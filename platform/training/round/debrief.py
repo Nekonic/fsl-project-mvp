@@ -151,7 +151,8 @@ def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
             timeline.append(row)
         elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""))) is not None:
             timeline.append({**row, "text": text})
-    return {**composed, "timeline": timeline}
+    bots = [{**bot, "closing": plain(str(bot.get("closing") or ""))} for bot in composed.get("bots") or []]
+    return {**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})}
 
 
 def bot_lines(found: Round) -> list[dict]:

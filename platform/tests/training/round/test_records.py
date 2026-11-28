@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from tests.training.round.conftest import bot_round, pvp
 from telemetry.models import Detection
 from training.models import BotRun, Round, RoundRecord
+from training.round import player_tokens
 from training.round import allocation as allocations
 from training.round import lifecycle as service
 from training.round import records, retention
@@ -60,6 +61,7 @@ def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_f
     found.refresh_from_db()
     ended = BotRun.objects.get(pk=run)
     assert (ended.status, ended.exit, ended.finished) == ("finished", "round_ended", found.ended)
+    assert player_tokens.token_usable(ended.player, found.ended), "the bot reads the ended round and its score"
     service.judge_late(found)
     assert records.keep_when_due(Round.objects.get(pk=found.pk)) is not None
 

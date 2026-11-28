@@ -76,16 +76,17 @@ def latest_run(player: Player) -> BotRun | None:
     return BotRun.objects.filter(player=player).order_by("-id").first()
 
 
-def stop(runs: Iterable[BotRun], exit_reason: str, at: datetime, status: str = FAILED) -> None:
+def stop(runs: Iterable[BotRun], exit_reason: str, at: datetime, status: str = FAILED, revoke: bool = True) -> None:
     for run in runs:
         BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=status, exit=exit_reason,
                                                                        finished=at)
-        player_tokens.revoke_token(run.player, at)
+        if revoke:
+            player_tokens.revoke_token(run.player, at)
 
 
 def end_with_round(found: Round, at: datetime) -> None:
     stop(BotRun.objects.filter(player__round=found).exclude(status__in=OVER).select_related("player"), ROUND_ENDED,
-         at, FINISHED)
+         at, FINISHED, revoke=False)
 
 
 def stance_of(player: Player) -> dict[str, Any] | None:

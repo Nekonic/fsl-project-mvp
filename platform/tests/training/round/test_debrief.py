@@ -50,13 +50,14 @@ def test_markdown_comes_off_a_note_but_a_payload_s_own_asterisks_stay():
 
 
 def test_a_debrief_kept_before_notes_were_filtered_is_shown_filtered():
-    kept = {"round": 1, "timeline": [{"lane": "attack", "kind": "bot_note", "at": AT.isoformat(), "note": kind,
+    kept = {"round": 1, "bots": [{"side": "attack", "closing": "**현재 상태**\n`kept` 그대로"}], "timeline": [{"lane": "attack", "kind": "bot_note", "at": AT.isoformat(), "note": kind,
                                       "text": text} for kind, text in BOT_NOTES]
                                     + [{"lane": "attack", "kind": "tool.started", "at": AT.isoformat(), "tool": "sqlmap"}]}
 
     shown = debrief.cleaned(kept)
 
     assert [(row.get("note"), row.get("text")) for row in shown["timeline"]] == SHOWN_NOTES + [(None, None)]
+    assert shown["bots"][0]["closing"] == "현재 상태\nkept 그대로"
 
 
 def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_score_s_alert_count(monkeypatch):

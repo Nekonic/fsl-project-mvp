@@ -11903,14 +11903,17 @@ behaviour, beyond wording and layout:
   access refusal as `접근 차단 <status>` with its request line.
 - The debrief's per-case alert count uses the score's own matching (marker, origin, up to the
   round end), so the timeline and the per-case table agree.
-- A bot run the round's end stopped is `finished` with exit `round_ended`, not `failed`.
+- A bot run the round's end stopped is `finished` with exit `round_ended`, not `failed`, and
+  its token is no longer revoked at that moment: the token already turns read-only at the end
+  and stops 15 minutes later, so the bot reads the ended round and its score as its prompt
+  says, instead of meeting 401 and writing to the learner that its session broke.
 - Disabling an account leaves a `DisabledAccount` row, so the users page keeps it under
   사용 중지 instead of 승인 대기; approving it again removes the row. A disabled account does
   not count toward the pending sign-up limit.
 - `ids/rules/` carries the rule file's path; the staff wargame list carries the recorded attack
   cases a round may test with, offered as choices in the problem editor with the objectives.
-- Markdown comes off a bot's notes and closing only as emphasis pairs and code spans, so a
-  payload's own `/**/` stays.
+- Markdown comes off a bot's notes and closing (in a kept record too) only as emphasis pairs
+  and code spans, so a payload's own `/**/` stays.
 - A record kept before the judge ran says it will not be judged, instead of promising a
   judgement.
 
