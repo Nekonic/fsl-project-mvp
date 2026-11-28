@@ -15,7 +15,7 @@ import { Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
 import { rememberTest, RuleTestTable, Untested } from "./RuleBench";
 import { versionNoteKey } from "./RuleVersions";
-import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
+import { caseGroups, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { judgedCase, VERDICT_NOTICE_MS, VerdictNotices } from "../console/VerdictNotices";
@@ -502,6 +502,20 @@ describe("RuleTestTable", () => {
     expect(screen.getAllByText("942100").length).toBe(1);
     expect(screen.getByText(t("rule_test.alert_times", { count: 3 }))).toBeTruthy();
     expect(screen.getByText("949110")).toBeTruthy();
+  });
+
+  it("says what the signature must contain when it does not match the case", () => {
+    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, verdict: "tp", corroborated: false, expect: "[administrator]", recorded_run: false, alerts: [{ rule: "10001", signature: "wp_capabilities injection" }] }]} />);
+    expect(screen.getByText(t("corroborated.expect", { expect: "[administrator]" }))).toBeTruthy();
+  });
+
+  it("counts a case's matching and unmatching runs apart instead of folding them into 불일치", () => {
+    const [group] = caseGroups([
+      { case: "corp-role", verdict: "tp", alerts: 1, corroborated: true, expect: "[administrator]" },
+      { case: "corp-role", verdict: "tp", alerts: 1, corroborated: false, expect: "[administrator]" },
+    ]);
+    expect(group?.corroborated).toEqual({ matched: 1, unmatched: 1 });
+    expect(group?.expect).toBe("[administrator]");
   });
 
   it("leaves the signature match blank for a row that drew no alert, whatever the API says", () => {
