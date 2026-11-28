@@ -10,9 +10,11 @@ Updated: 2026-11-29.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2`, since a replace just after midnight UTC+9 on
-2026-11-29 (exit 0, 14 min; role images unchanged: `cr-kali-bake5`,
-`cr-waf-bake6`, `cr-infra-bake3`, `cr-target-bake3`). Live with it:
+`dev` on `cr-platform2`, since a replace at 07:06 UTC+9 on 2026-11-29 with
+the second gate 2 review round's 16 fixes (exit 0, 14 min; role images
+unchanged: `cr-kali-bake5`, `cr-waf-bake6`, `cr-infra-bake3`,
+`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 2").
+Live with it:
 
 - One port. The site pane is `/site/<round>/<host>/` on 8000 under
   `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`
@@ -28,6 +30,20 @@ The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 
 ## Checked live today
+
+- After the round-2 fixes: a board pvp check (round 562) passed 19 of 19
+  steps and a corp pvp check (round 578) 21 of 21. From the platform VM,
+  `bin/acceptance --only test_objectives,test_judge_isolation,test_origin_spend,test_defence_shell,test_pvp`:
+  20 passed, 0 failed in 32 min. A Playwright check of the fixes (round
+  579, `~/.cache/fsl-work/findings-r2/`): the jump key stays the same across
+  the console's open and reload and the access page; Discover's nginx
+  error-log rows carry source_ip and the error line; Kibana after the end
+  says 끝난 라운드입니다. and loads no Kibana page; the defence console reads
+  공격자 달성 0 / 3; an unsettled loss reads 탐지 판정 중; a round past its
+  limit reads 끝내는 중 with no 기권; rule-test and score rows carry
+  `expect`; the debrief tells 출발지 포기 apart and says 3회 실행 on folded
+  benign rows; 시작 stays disabled while a seat is empty; the home hero says
+  6 like its tiles; pool 채우기 left the three ready free slots idle.
 
 - After the one-port replace: a board pvp check (round 542) passed 19 of 19
   steps and a corp pvp check (round 543) 21 of 21. Both checks now require
