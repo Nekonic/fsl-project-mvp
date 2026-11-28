@@ -73,6 +73,7 @@ class ProbeCase(serializers.Serializer):
 
 class IdsRules(serializers.Serializer):
     text = serializers.CharField(trim_whitespace=False)
+    path = serializers.CharField()
     version = serializers.IntegerField()
     recorded = serializers.BooleanField()
 

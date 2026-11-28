@@ -31,6 +31,21 @@ class ToolUnavailable(Unavailable):
 class UnknownTool(NotFound):
     code = "unknown_tool"
 
+
+@dataclass(frozen=True)
+class RefusedAnswer:
+    exit_code: int
+    output: str
+
+
+class PrefetchRefused(ToolUnavailable):
+    def __init__(self, case_name: str, status: int) -> None:
+        super().__init__(f"{case_name}: the target refused the prefetch GET with {status}.")
+        self.answer = RefusedAnswer(exit_code=0, output=f"http_code={status}\n")
+
+ANSWER_STATUS = re.compile(r"^HTTP/\S+ (\d{3})", re.MULTILINE)
+REFUSED_FROM = 400
+
 STARTUP_FAILURE = 125
 
 def unavailable(case_name: str, detail: str) -> ToolUnavailable:
@@ -86,6 +101,9 @@ def apply_prefetch(case: dict[str, Any], base_url: str, launch, timeout: float,
             f"(curl exit {result.exit_code}): {result.output.strip()[:200]}"
         )
     found = re.search(spec["pattern"], result.output or "")
+    answered = [int(code) for code in ANSWER_STATUS.findall(result.output or "")]
+    if not found and answered and answered[-1] >= REFUSED_FROM:
+        raise PrefetchRefused(case["name"], answered[-1])
     if not found:
         raise ToolUnavailable(
             f"{case['name']}: the token {spec['pattern']!r} was not on {spec['from']}, "

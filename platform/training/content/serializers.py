@@ -89,6 +89,11 @@ class CardLine(serializers.Serializer):
     name = serializers.CharField()
 
 
+class ProbeCaseChoice(serializers.Serializer):
+    name = serializers.CharField()
+    title = serializers.CharField()
+
+
 class Wargame(serializers.Serializer):
     id = serializers.CharField()
     title = serializers.CharField()
@@ -101,6 +106,11 @@ class Wargame(serializers.Serializer):
     waf_files = serializers.SerializerMethodField()
     cards = serializers.SerializerMethodField()
     objectives = serializers.SerializerMethodField()
+    probe_cases = serializers.SerializerMethodField()
+
+    @extend_schema_field(ProbeCaseChoice(many=True))
+    def get_probe_cases(self, wargame) -> list[dict]:
+        return self.context["probe_cases"](wargame.id)
 
     @extend_schema_field(ObjectiveName(many=True))
     def get_objectives(self, wargame) -> list[dict]:

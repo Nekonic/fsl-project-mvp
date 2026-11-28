@@ -37,7 +37,7 @@
 
 | 단위 | Django 앱 | 맡는 일 | 모델 |
 |---|---|---|---|
-| `users/` | `users` | 계정, 로그인·가입·승인, 차단, 플레이어 토큰 | `SignInBlock` |
+| `users/` | `users` | 계정, 로그인·가입·승인, 차단, 플레이어 토큰 | `SignInBlock`, `DisabledAccount` |
 | `sandbox/` | `sandbox`(모델 없음) | 훈련 환경: pool, Heat stack, 에지, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
 | `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근·오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor` |
 | `training/` | `training` | 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API, 레슨 자리 | `Wargame`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet` |
@@ -117,7 +117,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도·공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(판정 시점 decided 포함)  corroborate.py  objectives.py
-  users/       accounts.py(로그인·가입·승인)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
+  users/       accounts.py(로그인·가입·승인, 사용 중지는 DisabledAccount로 승인 대기와 구분)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급·조회·폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작)

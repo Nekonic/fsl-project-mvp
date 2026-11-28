@@ -5,6 +5,7 @@ import pytest
 
 from training.attack import cases as harness
 from training.attack.cases import build_request, load_cases
+from training.attack.tools import status
 
 
 def _launcher(exit_code=0, output="200"):
@@ -175,3 +176,15 @@ def test_the_prefetch_get_carries_the_action_marker_so_it_is_not_a_free_action()
     prefetch, sent = launched
     assert prefetch[-1] == f"{BASE}/form"
     assert "X-Request-ID: action-11" in prefetch and "X-Request-ID: action-11" in sent
+
+
+def test_a_case_whose_prefetch_the_waf_refuses_answers_with_the_refusal_so_the_case_is_recorded():
+    launch, launched = _launcher(output="HTTP/1.1 403 Forbidden\r\n\r\n<html>403</html>")
+    case = {"case_id": "c", "name": "n", "correlation": "marker",
+            "request": {"method": "POST", "path": "/a", "data": {"t": "{nonce}"},
+                        "prefetch": {"from": "/form", "pattern": r'"nonce":"([a-f0-9]+)"'}}}
+
+    ran = harness.fire(case, launch, BASE, marker="action-12")
+
+    assert len(launched) == 1, "the attack request is not sent after the WAF refused its form page"
+    assert status(ran.output) == 403

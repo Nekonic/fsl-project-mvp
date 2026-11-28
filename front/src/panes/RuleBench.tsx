@@ -96,7 +96,13 @@ const CASE_COLUMNS: Column<CaseVerdict>[] = [
 ];
 
 export function RuleTestTable({ cases }: { cases: CaseVerdict[] }) {
-  return <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" empty={t("rule_test.no_cases")} />;
+  const judged = cases.some((row) => row.corroborated !== null && row.alerts.length > 0);
+  return (
+    <Stack gap="sm">
+      <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" empty={t("rule_test.no_cases")} />
+      {judged && <Text tone="muted" small>{t("rule_test.corroborated_lead")}</Text>}
+    </Stack>
+  );
 }
 
 function AgainstApplied({ changes }: { changes: RuleTestResult["against_applied"] }) {
@@ -243,12 +249,10 @@ export function useRuleBench(body: string) {
   const test = (calls: Pick<BenchCalls, "test">) => step("test", async () => {
     const said = await calls.test();
     showProblems(asProblems(said.errors));
-    if (said.ok) {
-      testedHere.current = true;
-      setResult(said);
-      setTestedBody(body);
-      setPassedFor(body);
-    }
+    testedHere.current = true;
+    setResult(said);
+    setTestedBody(body);
+    setPassedFor(said.ok ? body : null);
     return said;
   });
 

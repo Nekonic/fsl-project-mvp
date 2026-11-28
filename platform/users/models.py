@@ -30,3 +30,8 @@ class VpnProfile(models.Model):
 
     class Meta:
         ordering = ["port"]
+
+
+class DisabledAccount(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="disabled_account")
+    at = models.DateTimeField(auto_now_add=True)

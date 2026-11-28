@@ -163,9 +163,10 @@ export interface LineListProps {
   addLabel: ComponentChildren;
   placeholder: string;
   onAdd: (text: string) => void | Promise<string | undefined>;
+  choices?: { id: string; options: Option[] };
 }
 
-export function LineList({ lines, removeLabel, onRemove, addLabel, placeholder, onAdd }: LineListProps) {
+export function LineList({ lines, removeLabel, onRemove, addLabel, placeholder, onAdd, choices }: LineListProps) {
   const [typed, setTyped] = useState("");
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -192,10 +193,15 @@ export function LineList({ lines, removeLabel, onRemove, addLabel, placeholder, 
         line.note && <p key={`n${index}`} class="field-error">{line.note}</p>,
       ])}
       <div class="line-add">
-        <input class="input input-mono" value={typed} placeholder={placeholder} aria-label={placeholder}
+        <input class="input input-mono" value={typed} placeholder={placeholder} aria-label={placeholder} list={choices?.id}
           onInput={(event) => { setTyped((event.currentTarget as HTMLInputElement).value); setRefusal(undefined); }}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void add(); } }} />
         <Button small disabled={!text} busy={busy} onClick={() => void add()}>{addLabel}</Button>
+        {choices && (
+          <datalist id={choices.id}>
+            {choices.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </datalist>
+        )}
       </div>
       {refusal && <p class="field-error">{refusal}</p>}
     </div>

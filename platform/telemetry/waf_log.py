@@ -80,22 +80,32 @@ def read_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def spent_by_defence(found: Round) -> dict[str, str]:
+    return dict(Origin.objects.filter(round=found, spent_by__in=(DENY, LIMIT_REQ)).values_list("ip", "spent_by"))
+
+
 def traffic(found: Round, after: str = "") -> dict:
     cfg = configured().elastic
     start = found.started or found.allocation.opened
     since = str(decoded(after).get("at") or start.isoformat()) if after else start.isoformat()
-    events, moved = elastic.settled_access_events(cfg.url, cfg.index_of(found.allocation.slot or 0), since,
-                                                  now=read_now())
+    index, now = cfg.index_of(found.allocation.slot or 0), read_now()
+    spent = spent_by_defence(found)
     by_origin: dict[str, dict] = {}
-    for event in events:
-        if not event["source_ip"]:
-            continue
-        origin = by_origin.setdefault(event["source_ip"], {"ip": event["source_ip"], "requests": 0, "refused": 0,
-                                                           "last_at": None})
-        origin["requests"] += 1
-        origin["refused"] += int(event["refused"])
-        if event["at"] and (origin["last_at"] is None or event["at"] > origin["last_at"]):
-            origin["last_at"] = event["at"]
+    while True:
+        events, moved = elastic.settled_access_events(cfg.url, index, since, now=now)
+        for event in events:
+            if not event["source_ip"]:
+                continue
+            origin = by_origin.setdefault(event["source_ip"], {"ip": event["source_ip"], "requests": 0, "refused": 0,
+                                                               "last_at": None,
+                                                               "spent_by": spent.get(event["source_ip"], "")})
+            origin["requests"] += 1
+            origin["refused"] += int(event["refused"])
+            if event["at"] and (origin["last_at"] is None or event["at"] > origin["last_at"]):
+                origin["last_at"] = event["at"]
+        if not events or moved == since:
+            break
+        since = moved
     return {"by_origin": sorted(by_origin.values(), key=lambda origin: origin["ip"]), "next": encoded({"at": moved})}
 
 

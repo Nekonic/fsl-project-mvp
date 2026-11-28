@@ -11888,3 +11888,32 @@ only the injected script by hash (it served nothing the console reads).
 
 Replaces: `CR_SITE_ORIGIN|CR_CONSOLE_ORIGIN|site_origin|nginx-origins`
 Replaces: `\b8002\b` except `docs/OPENSTACK.md`
+
+## 2026-11-28 — Gate 2 review round: the 21 countable findings fixed at their cause
+
+The live answer-blind round before gate 2 found 21 learner-facing defects. What changed in
+behaviour, beyond wording and layout:
+
+- A declared case whose form-page GET the WAF refuses (an origin denied before the case
+  fired) is recorded as the case with that status, so the refusal belongs to it and is not a
+  free action; before, the API answered 503 and the 403 counted as a request with no case.
+- `defence/traffic/` counts every page of the settled access log, not the first 1,000 rows,
+  and names an origin the defence spent (`spent_by` deny or limit_req; an origin the attacker
+  gave up stays unnamed, since it says nothing the defender did). The alert table shows an
+  access refusal as `접근 차단 <status>` with its request line.
+- The debrief's per-case alert count uses the score's own matching (marker, origin, up to the
+  round end), so the timeline and the per-case table agree.
+- A bot run the round's end stopped is `finished` with exit `round_ended`, not `failed`.
+- Disabling an account leaves a `DisabledAccount` row, so the users page keeps it under
+  사용 중지 instead of 승인 대기; approving it again removes the row. A disabled account does
+  not count toward the pending sign-up limit.
+- `ids/rules/` carries the rule file's path; the staff wargame list carries the recorded attack
+  cases a round may test with, offered as choices in the problem editor with the objectives.
+- Markdown comes off a bot's notes and closing only as emphasis pairs and code spans, so a
+  payload's own `/**/` stays.
+- A record kept before the judge ran says it will not be judged, instead of promising a
+  judgement.
+
+Rejected: grouping a terminal tool run's unmarked requests into one free action (the score's
+definition counts each logged request with no marker; the 케이스 없는 행동 note now says so).
+

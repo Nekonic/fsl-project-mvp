@@ -59,7 +59,7 @@ def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_f
     service.end_round(found, "ended_by_operator")
     found.refresh_from_db()
     ended = BotRun.objects.get(pk=run)
-    assert (ended.status, ended.exit, ended.finished) == ("failed", "round_ended", found.ended)
+    assert (ended.status, ended.exit, ended.finished) == ("finished", "round_ended", found.ended)
     service.judge_late(found)
     assert records.keep_when_due(Round.objects.get(pk=found.pk)) is not None
 

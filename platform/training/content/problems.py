@@ -55,6 +55,12 @@ def titled(rows, titles: Mapping[str, str]) -> list[dict]:
     return [{**row, "title": titles.get(row["case"], row["case"])} for row in rows]
 
 
+def probe_case_choices(wargame_id: str) -> list[dict[str, str]]:
+    read = catalog.read(source(), wargame_id)
+    return [{"name": case.name, "title": case.title or case.name} for case in read.cases
+            if case.malicious and case.name in read.recorded]
+
+
 def objective_names(wargame_id: str) -> list[dict[str, str]]:
     return [{"key": tier.key, "name": tier.name} for tier in catalog.read(source(), wargame_id).objectives]
 

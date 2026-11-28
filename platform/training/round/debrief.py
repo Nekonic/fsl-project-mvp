@@ -6,7 +6,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
+from domain.scoring.correlate import DetectionIndex
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
+from scoring import score as referee
 from telemetry import alerts as alert_feed
 from telemetry import events as log
 from training.content import bot_catalog
@@ -24,7 +26,8 @@ BOTH_SIDES = log.Viewer(sides=log.SIDES)
 BENIGN_VERDICTS = ("tn", "fp")
 SHOWN_NOTES = frozenset({"text", "result"})
 KOREAN = re.compile("[\uac00-\ud7a3]")
-EMPHASIS = re.compile(r"\*\*|__|`")
+CODE_SPAN = re.compile(r"`([^`\n]+)`")
+EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
 HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
 
 
@@ -36,14 +39,19 @@ def events_of(found: Round) -> list[dict]:
     return log.every(found.pk, BOTH_SIDES, TIMELINE_KINDS)
 
 
-def action_rows(found: Round, free_alerts: dict[str, int], seen: Sequence[DetectionRecord],
+def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
+    kept, detections = referee.up_to_the_end(found, acted, seen)
+    index = DetectionIndex.of(detections)
+    return {action.marker: len(index.matching(action.as_case())) for action in kept if action.marker}
+
+
+def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
                 requests: Sequence[ActionRecord]) -> list[dict]:
-    alerted = Counter(detection.marker for detection in seen if detection.marker)
     rows, free = [], defaultdict(list)
     for action in Action.objects.filter(round=found).order_by("started", "id"):
         if action.case_id:
             rows.append({"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
-                         "origin": action.source_ip, "alerts": alerted[action.marker]})
+                         "origin": action.source_ip, "alerts": alerted.get(action.marker, 0)})
         else:
             free[action.source_ip or ""].append((action.started, action.ended))
     for request in sorted(requests, key=lambda record: record.started_at):
@@ -118,7 +126,10 @@ def event_rows(found: Round) -> list[dict]:
 
 
 def plain(text: str) -> str:
-    return HEADING.sub("", EMPHASIS.sub("", text)).strip()
+    spans = CODE_SPAN.split(text)
+    kept = [span if odd else HEADING.sub("", EMPHASIS.sub(r"\2", span)) for odd, span in
+            ((index % 2 == 1, span) for index, span in enumerate(spans))]
+    return "".join(kept).strip()
 
 
 def shown_note(kind: str, text: str) -> str | None:
@@ -148,7 +159,7 @@ def bot_lines(found: Round) -> list[dict]:
     for run in bot_runs.runs_of(found):
         lines.append({"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
                       "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
-                      "closing": run.closing, "finished": when(run.finished),
+                      "closing": plain(run.closing), "finished": when(run.finished),
                       "left_of_round_s": bot_runs.left_of_round(run, found)})
     return lines
 
@@ -171,7 +182,8 @@ def compose(found: Round) -> dict[str, Any]:
     score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
-    timeline = (action_rows(found, free_alerts_of(score), seen, requests) + alert_rows(seen, owners)
+    timeline = (action_rows(found, free_alerts_of(score), scored_alerts(found, acted, seen), requests)
+                + alert_rows(seen, owners)
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=lambda row: row["at"] or "")

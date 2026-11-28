@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from cr import errors
 from users import blocks
+from users.models import DisabledAccount
 
 SIGN_UPS_PER_ADDRESS_PER_HOUR = 5
 PENDING_AT_MOST = 50
@@ -65,7 +66,7 @@ def password_errors(username: str, password: str) -> list[errors.FieldError]:
 
 def sign_up(request, username: str, password: str):
     users = get_user_model().objects
-    if users.filter(is_active=False).count() >= PENDING_AT_MOST:
+    if users.filter(is_active=False, disabled_account=None).count() >= PENDING_AT_MOST:
         raise errors.Unavailable(code="sign_ups_closed")
     if blocks.sign_ups_from(request) >= SIGN_UPS_PER_ADDRESS_PER_HOUR:
         raise errors.TooMany(code="sign_ups_throttled", params={"retry_after": blocks.COUNTED_FOR})
@@ -88,11 +89,12 @@ def user(username: str):
 
 
 def users():
-    return get_user_model().objects.order_by("is_active", "-date_joined")
+    return get_user_model().objects.select_related("disabled_account").order_by("is_active", "-date_joined")
 
 
 def approve(username: str):
     found = user(username)
+    DisabledAccount.objects.filter(user=found).delete()
     if not found.is_active:
         found.is_active = True
         found.save(update_fields=["is_active"])
@@ -106,7 +108,9 @@ def disable(username: str, by):
     if found.is_active:
         found.is_active = False
         found.save(update_fields=["is_active"])
+    DisabledAccount.objects.get_or_create(user=found)
     return found
+
 
 
 def standing_blocks():

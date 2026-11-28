@@ -66,6 +66,7 @@ class TrafficOrigin(serializers.Serializer):
     requests = serializers.IntegerField()
     refused = serializers.IntegerField()
     last_at = serializers.DateTimeField(allow_null=True)
+    spent_by = serializers.CharField(allow_blank=True)
 
 
 class Traffic(serializers.Serializer):

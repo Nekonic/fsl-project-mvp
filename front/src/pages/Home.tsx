@@ -1,6 +1,6 @@
 import { useMemo, useState } from "preact/hooks";
 import { ApiError, openAllocation, type Schemas } from "../api/client";
-import { useAction, useResource } from "../api/hooks";
+import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
 import { navigate } from "../router";
@@ -33,8 +33,9 @@ function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | unde
   };
 }
 
-function humanSides(line: RoundLine): Side[] {
-  return line.players.filter((player) => player.client === "human" && player.username !== null).map((player) => player.side);
+export function mySides(line: RoundLine, username: string | undefined): Side[] {
+  if (!username) return [];
+  return line.players.filter((player) => player.client === "human" && player.username === username).map((player) => player.side);
 }
 
 function openSides(line: RoundLine): Side[] {
@@ -42,14 +43,14 @@ function openSides(line: RoundLine): Side[] {
 }
 
 function MyPlayers({ rounds }: { rounds: RoundLine[] }) {
+  const username = useSession().me?.user;
   if (!rounds.length) return <Card pad="md"><Text tone="muted">{t("home.my_players_none")}</Text></Card>;
   return (
     <Card list>
       {rounds.map((line) => {
-        const sides = humanSides(line);
-        const first = sides[0] ?? "defence";
+        const sides = mySides(line, username);
         return (
-          <ListRow key={`r${line.round}`} id={t("round.name", { round: line.round })} href={to.player(line.round, first)}
+          <ListRow key={`r${line.round}`} id={t("round.name", { round: line.round })} href={sides[0] ? to.player(line.round, sides[0]) : to.result(line.round)}
             main={<><Text tone="heading">{roundTitle(line)}</Text><Text tone="muted" small>{tFor("matchup", line.matchup)}</Text></>}
             side={<>
               <Badge tone={phaseTone(line.phase)}>{tFor("phase", line.phase)}</Badge>
@@ -91,12 +92,12 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
 function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const [opening, setOpening] = useState<string | null>(null);
   const [openError, setOpenError] = useState<ApiError | undefined>(undefined);
-  const openRange = async (wargame: string) => {
-    setOpening(wargame);
+  const openRange = async (wargame: string, problem?: number) => {
+    setOpening(problem ? String(problem) : wargame);
     setOpenError(undefined);
     try {
       const allocation = await openAllocation(wargame);
-      navigate(to.allocation(allocation.allocation));
+      navigate(to.allocation(allocation.allocation, problem));
     } catch (failed) {
       setOpenError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
@@ -113,7 +114,7 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
             <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
-              <GroupHead title={t("kind.round")} sub={t("home.rounds_count", { n: group.rounds.length })} />
+              <GroupHead title={t("kind.round")} sub={t("home.rounds_count", { n: group.rounds.length + 1 })} />
               <Tiles>
                 <Tile icon={roundTileLook.icon} tone={roundTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
@@ -121,8 +122,8 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                 {group.rounds.map((problem) => (
                   <Tile key={problem.id} icon={roundTileLook.icon} tone={roundTileLook.tone} label={t("kind.round")} title={problem.title} text={problem.summary}
                     foot={<Badge>{sideLabel(problem.side)}</Badge>}
-                    action={<Button tone="primary" small busy={opening === problem.wargame} disabled={opening !== null && opening !== problem.wargame}
-                      onClick={() => void openRange(problem.wargame)}>{t("home.open_range")}</Button>} />
+                    action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
+                      onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
             </Group>

@@ -12,6 +12,7 @@ import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { setHash } from "../router";
 import { RoundLobby } from "./RoundLobby";
+import { mySides } from "./Home";
 import { wargameName } from "../wargame";
 
 function json(body: unknown): Response {
@@ -130,6 +131,39 @@ describe("RoundLobby problem body", () => {
     const shown = await screen.findByText((_, node) => node?.classList.contains("prose") === true && node.textContent === body);
     expect(shown.querySelector("b")).toBeNull();
     expect(screen.getByText(t("lobby.problem_body"))).toBeTruthy();
+  });
+});
+
+describe("RoundLobby asked problem", () => {
+  it("opens with the problem the home card asked for and the matchup its side plays", async () => {
+    history.replaceState(null, "", "/allocations/65?problem=7");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: [], body: "Asked body" });
+      if (url.startsWith("/api/problems/")) return json([
+        { id: 6, wargame: "board", side: "attack", title: "Other problem", summary: "", matchups: ["atk_vs_bot"], bot_steps: [] },
+        { id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: [] },
+      ]);
+      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    render(<RoundLobby params={{ allocation: "65" }} />);
+    expect(await screen.findByText("Asked body")).toBeTruthy();
+    expect((screen.getByLabelText(tFor("matchup", "def_vs_bot")) as HTMLInputElement).checked).toBe(true);
+    history.replaceState(null, "", "/");
+  });
+});
+
+describe("home seats", () => {
+  it("links only the signed-in player's own seats, not the opponent's", () => {
+    const line = { round: 9, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [
+      { side: "attack", client: "human", username: "operator", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+      { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+    ] } as Parameters<typeof mySides>[0];
+    expect(mySides(line, "learner-one")).toEqual(["defence"]);
+    expect(mySides(line, undefined)).toEqual([]);
   });
 });
 

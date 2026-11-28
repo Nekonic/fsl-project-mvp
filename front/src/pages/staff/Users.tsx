@@ -10,8 +10,9 @@ type Account = Schemas["Account"];
 type Block = Schemas["Block"];
 type Standing = "pending" | "active" | "disabled";
 
-function standingOf(account: Account): Standing {
-  return account.approved ? "active" : "pending";
+export function standingOf(account: Account): Standing {
+  if (account.approved) return "active";
+  return account.disabled ? "disabled" : "pending";
 }
 
 interface StandingSection {
@@ -25,7 +26,7 @@ interface StandingSection {
 const SECTIONS: StandingSection[] = [
   { standing: "pending", title: "users.pending", empty: "users.pending_none", tone: "warn", columns: ["account", "joined", "approve"] },
   { standing: "active", title: "users.active", empty: "users.active_none", tone: "neutral", columns: ["account", "role", "joined", "disable"] },
-  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "muted", columns: ["account", "role", "joined"] },
+  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "muted", columns: ["account", "role", "joined", "approve"] },
 ];
 
 function roleBadge(account: Account, muted: boolean) {

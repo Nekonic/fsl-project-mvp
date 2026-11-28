@@ -103,11 +103,18 @@ export function useAlertFeed(round: number, filter: AlertFilter) {
   return { alerts, error, loading, more, total, loadMore: () => void fetchPage(true, false) };
 }
 
+const HTTP_STATUS = /^\d{3}$/;
+
+export function refusedRequest(row: Alert): string | null {
+  const refused = row.engine === "waf" && HTTP_STATUS.test(row.rule) && row.signature.startsWith(`${row.rule} `);
+  return refused ? row.signature.slice(row.rule.length + 1) : null;
+}
+
 const ALERT_COLUMNS: Column<Alert>[] = [
   { key: "time", label: t("col.time"), kind: "mono", cell: (row) => clockSeconds(row.time) },
   { key: "engine", label: t("col.engine"), cell: (row) => <Badge tone={row.engine === "ids" ? "info" : "neutral"}>{tFor("engine", row.engine)}</Badge> },
-  { key: "rule", label: t("alerts.col.rule"), kind: "mono", cell: (row) => row.rule },
-  { key: "signature", label: t("alerts.col.signature"), kind: "wrap", cell: (row) => row.signature },
+  { key: "rule", label: t("alerts.col.rule"), kind: "mono", cell: (row) => (refusedRequest(row) === null ? row.rule : t("alerts.access_refused", { status: row.rule })) },
+  { key: "signature", label: t("alerts.col.signature"), kind: "wrap", cell: (row) => refusedRequest(row) ?? row.signature },
   { key: "src", label: t("col.origin_ip"), kind: "mono", cell: (row) => row.src_ip ?? <Text tone="faint">—</Text> },
   { key: "uri", label: t("alerts.col.uri"), kind: "break", cell: (row) => <Text mono small>{row.uri}</Text> },
   { key: "blocked", label: t("col.blocked"), cell: (row) => (row.blocked ? <Badge tone="danger">{t("alerts.blocked")}</Badge> : <Text tone="faint">—</Text>) },
@@ -118,6 +125,7 @@ const TRAFFIC_COLUMNS: Column<TrafficOrigin>[] = [
   { key: "requests", label: t("traffic.col.requests"), kind: "num", cell: (row) => count(row.requests) },
   { key: "refused", label: t("col.blocked"), kind: "num", cell: (row) => count(row.refused) },
   { key: "last", label: t("traffic.col.last_at"), kind: "num", cell: (row) => clock(row.last_at) },
+  { key: "spent", label: t("traffic.col.spent"), cell: (row) => (row.spent_by ? <Badge tone="ok">{tFor("traffic.spent_by", row.spent_by)}</Badge> : <Text tone="faint">—</Text>) },
 ];
 
 function TrafficByOrigin({ round }: { round: number }) {

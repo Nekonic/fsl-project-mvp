@@ -13,7 +13,7 @@ export function useProblemImport(onImported: (id: number) => void) {
     try {
       const doc = await readJsonFile(file).catch(() => null);
       if (!doc || typeof doc !== "object") {
-        setErrors([{ path: "", code: "malformed" }]);
+        setErrors([{ path: "", code: "not_a_problem_file" }]);
         return;
       }
       const said = await api.post("/api/staff/problems/import/", { body: doc as DocumentBody });
@@ -34,7 +34,7 @@ export function ImportButton({ busy, onFile }: { busy: boolean; onFile: (file: F
 export function ImportErrors({ errors }: { errors: ShownError[] }) {
   if (!errors.length) return null;
   return (
-    <Notice tone="danger" title={t("staff.errors_title", { count: errors.length })}>
+    <Notice tone="danger" title={t("staff.import_errors_title", { count: errors.length })}>
       <ErrorList items={errors.map((error) => ({ path: error.path, text: errorLine(error) }))} />
     </Notice>
   );

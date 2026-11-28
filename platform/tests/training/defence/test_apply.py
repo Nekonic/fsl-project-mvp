@@ -23,11 +23,12 @@ def applied_after_a_test(client, found, files, base_version):
     return client.post(url(found, "waf/apply/"), {"files": files, "base_version": base_version}, format="json")
 
 
-def test_reading_the_rules_before_any_apply_shows_the_live_file_at_version_zero(as_defender, board_round):
+def test_reading_the_rules_before_any_apply_shows_the_live_file_and_its_path_at_version_zero(as_defender, board_round):
     answer = as_defender.get(url(board_round, "ids/rules/"))
 
     assert answer.status_code == 200
-    assert answer.json() == {"text": BASELINE, "version": 0, "recorded": False}
+    assert answer.json() == {"text": BASELINE, "path": "/var/lib/suricata/rules/local.rules", "version": 0,
+                             "recorded": False}
 
 
 @pytest.mark.parametrize("method, tail", [("post", "ids/rules/apply/"), ("post", "ids/rules/check/"),

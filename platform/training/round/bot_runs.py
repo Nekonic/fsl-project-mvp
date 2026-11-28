@@ -17,7 +17,7 @@ from training.round import player_tokens
 QUEUED, RUNNING, FINISHED, FAILED = "queued", "running", "finished", "failed"
 OVER = (FINISHED, FAILED)
 ROUND_ENDED = "round_ended"
-FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", ROUND_ENDED, "timed_out"})
+FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", "timed_out"})
 NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
 SIDE_PROMPTS = {"attack": "attacker", "defence": "defender"}
@@ -76,16 +76,16 @@ def latest_run(player: Player) -> BotRun | None:
     return BotRun.objects.filter(player=player).order_by("-id").first()
 
 
-def fail(runs: Iterable[BotRun], exit_reason: str, at: datetime) -> None:
+def stop(runs: Iterable[BotRun], exit_reason: str, at: datetime, status: str = FAILED) -> None:
     for run in runs:
-        BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=FAILED, exit=exit_reason,
+        BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=status, exit=exit_reason,
                                                                        finished=at)
         player_tokens.revoke_token(run.player, at)
 
 
 def end_with_round(found: Round, at: datetime) -> None:
-    fail(BotRun.objects.filter(player__round=found).exclude(status__in=OVER).select_related("player"), ROUND_ENDED,
-         at)
+    stop(BotRun.objects.filter(player__round=found).exclude(status__in=OVER).select_related("player"), ROUND_ENDED,
+         at, FINISHED)
 
 
 def stance_of(player: Player) -> dict[str, Any] | None:
@@ -96,9 +96,9 @@ def stance_of(player: Player) -> dict[str, Any] | None:
 def claim(restarted: bool = False, launcher: Mapping | None = None) -> Claimed | None:
     at = timezone.now()
     if restarted:
-        fail(BotRun.objects.filter(status=RUNNING).select_related("player"), "launcher_restarted", at)
-    fail(BotRun.objects.filter(status=QUEUED, player__round__phase=Phase.ENDED.value).select_related("player"),
-         ROUND_ENDED, at)
+        stop(BotRun.objects.filter(status=RUNNING).select_related("player"), "launcher_restarted", at)
+    stop(BotRun.objects.filter(status=QUEUED, player__round__phase=Phase.ENDED.value).select_related("player"),
+         ROUND_ENDED, at, FINISHED)
     for run in BotRun.objects.filter(status=QUEUED, player__round__phase=Phase.RUNNING.value).order_by("queued", "id"):
         with transaction.atomic():
             if not BotRun.objects.filter(pk=run.pk, status=QUEUED).update(status=RUNNING, claimed=at,

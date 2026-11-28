@@ -187,3 +187,12 @@ def test_a_learner_is_refused_every_staff_problem_route(saved, as_learner):
     refused(as_learner.post("/api/staff/problems/", factories.round_problem(), format="json"), 403, "not_staff")
     refused(as_learner.get(f"/api/staff/problems/{problem_id}/export/"), 403, "not_staff")
     refused(as_learner.post("/api/staff/problems/validate/", factories.round_problem(), format="json"), 403, "not_staff")
+
+
+def test_the_staff_wargame_list_offers_the_recorded_attack_cases_a_round_may_test_with(source, as_staff):
+    listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
+
+    assert sorted(case["name"] for case in listed["board"]["probe_cases"]) == sorted(
+        ("board-sqli-search", "board-sqli-login-bypass"))
+    assert all(case["title"] for case in listed["board"]["probe_cases"])
+    assert listed["corp"]["probe_cases"] == []

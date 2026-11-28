@@ -11,6 +11,7 @@ export interface RoundSetupEditorProps {
   steps: Schemas["StepLine"][];
   cards: Schemas["CardLine"][];
   objectiveNames?: Record<string, string>;
+  probeCases?: Schemas["ProbeCaseChoice"][];
 }
 
 export function objectiveLabel(names: Record<string, string>, key: string): string {
@@ -32,7 +33,7 @@ function lineNote(errors: ShownError[], path: string): string | undefined {
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, cards, objectiveNames = {} }: RoundSetupEditorProps) {
+export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, cards, objectiveNames = {}, probeCases = [] }: RoundSetupEditorProps) {
   const change = (patch: Partial<SetupBody>) => onSetup({ ...setup, ...patch });
   const added = async (patch: Partial<SetupBody>, path: string) => {
     const next = { ...setup, ...patch };
@@ -88,6 +89,7 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
             lines={cases.map((name, index) => ({ text: name, bad: Boolean(lineNote(errors, `round.probe_cases[${index}]`)), note: lineNote(errors, `round.probe_cases[${index}]`) }))}
             removeLabel={t("staff.remove")} onRemove={(index) => change({ probe_cases: cases.filter((_, which) => which !== index) })}
             addLabel={t("staff.round.case_add")} placeholder={t("staff.round.case_placeholder")}
+            choices={{ id: "probe-case-choices", options: probeCases.filter((one) => !cases.includes(one.name)).map((one) => ({ value: one.name, label: one.title })) }}
             onAdd={(name) => added({ probe_cases: [...cases, name] }, `round.probe_cases[${cases.length}]`)} />
         </EditorGroup>
         <EditorGroup label={t("staff.round.objectives")}>
@@ -95,6 +97,7 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
             lines={objectives.map((key, index) => ({ text: objectiveLabel(objectiveNames, key), bad: Boolean(lineNote(errors, `round.objectives[${index}]`)), note: lineNote(errors, `round.objectives[${index}]`) }))}
             removeLabel={t("staff.remove")} onRemove={(index) => change({ objectives: objectives.filter((_, which) => which !== index) })}
             addLabel={t("staff.round.objective_add")} placeholder={t("staff.round.objective_placeholder")}
+            choices={{ id: "objective-choices", options: Object.entries(objectiveNames).filter(([key]) => !objectives.includes(key)).map(([key, name]) => ({ value: key, label: name })) }}
             onAdd={(key) => added({ objectives: [...objectives, key] }, `round.objectives[${objectives.length}]`)} />
         </EditorGroup>
       </FormGrid>

@@ -57,4 +57,6 @@ last message. Then stop.
 
 The learner reads what you write in the debrief and reads Korean: write every message you send, the intent note and
 your last message in Korean, as a Korean security practitioner would write them. Commands, tool names, codes and
-values you quote stay as they are.
+values you quote stay as they are. The debrief shows the intent note as plain text, so write it as prose with no
+Markdown (no `**`, headings, lists or code fences), and name things as the learner sees them on the screen, not by
+API names or platform states such as `round_score`, `kept` or a debrief.

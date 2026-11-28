@@ -6,7 +6,7 @@ import { ScoreReport } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
-import { Badge, Button, ErrorNotice, Hero, Loading, PageBody, Section, Stack, Table, type Column } from "../ui";
+import { Badge, Button, ErrorNotice, Hero, Loading, Notice, PageBody, Section, Stack, Table, type Column } from "../ui";
 import { DebriefReport, stepsLine } from "./Debrief";
 import { problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
@@ -77,7 +77,8 @@ export function RecordPage({ params }: PageProps) {
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
-        {record && debrief && <DebriefReport debrief={debrief} />}
+        {record?.incomplete && <Notice tone="warn">{t("records.incomplete_notice")}</Notice>}
+        {record && debrief && <DebriefReport debrief={{ ...debrief, pending: false }} />}
         {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
       </PageBody>
     </AppPage>

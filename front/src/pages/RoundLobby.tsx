@@ -4,7 +4,7 @@ import { holdAllocation } from "../api/follow";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
-import { navigate } from "../router";
+import { navigate, usePlace } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { botRunText } from "../botRun";
 import { clock } from "../format";
@@ -219,6 +219,7 @@ function PlayerPick({ side, botSide, staff, steps, choice, errors, onChoice }: P
 
 interface CreateRoundProps {
   allocation: Allocation;
+  asked: number | null;
   problems: Problem[];
   steps: StepLine[];
   onCreated: () => void;
@@ -226,6 +227,12 @@ interface CreateRoundProps {
 
 function matchupsOf(problems: Problem[]): Matchup[] {
   return MATCHUPS.filter((one) => one === "pvp" || problems.some((problem) => problem.matchups.includes(one)));
+}
+
+export function matchupFor(problem: Problem | undefined): Matchup | null {
+  if (!problem) return null;
+  const learnerPlays: Matchup = problem.side === "attack" ? "atk_vs_bot" : "def_vs_bot";
+  return problem.matchups.includes(learnerPlays) ? learnerPlays : ((problem.matchups[0] as Matchup | undefined) ?? null);
 }
 
 function stepsOf(problem: Problem | undefined, steps: StepLine[]): StepLine[] {
@@ -245,11 +252,12 @@ function ProblemBody({ problem }: { problem: string }) {
   );
 }
 
-function CreateRound({ allocation, problems, steps, onCreated }: CreateRoundProps) {
+function CreateRound({ allocation, asked, problems, steps, onCreated }: CreateRoundProps) {
   const staff = Boolean(useSession().me?.is_staff);
   const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
-  const [problem, setProblem] = useState("");
-  const [picked, setMatchup] = useState<Matchup>("pvp");
+  const [problem, setProblem] = useState(asked ? String(asked) : "");
+  const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
+  const picked = chosenMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
   const [players, setPlayers] = useState<Record<Side, PlayerChoice>>({
     attack: { kind: "open", username: "", bot: "", step: "" },
     defence: { kind: "open", username: "", bot: "", step: "" },
@@ -368,6 +376,7 @@ export function RoundLobby({ params }: PageProps) {
   });
   const problems = useResource("/api/problems/", {});
   const steps = useResource("/api/bot-steps/", {});
+  const asked = Number(usePlace().search.get("problem")) || null;
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const shown = allocation.data;
   const live = shown?.rounds.find((line) => line.phase !== "ended")?.round ?? null;
@@ -415,7 +424,7 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               <Rounds allocation={shown} onChanged={allocation.reload} />
-              <CreateRound allocation={shown} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
+              <CreateRound allocation={shown} asked={asked} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
             </>
           )}
         </Stack>

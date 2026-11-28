@@ -111,7 +111,7 @@ const alerts = [
 }));
 
 export const fixtures = [
-  reply("get", "/api/rounds/{round_id}/defence/ids/rules/", () => ({ text: idsText, version: idsHead.version, recorded: true })),
+  reply("get", "/api/rounds/{round_id}/defence/ids/rules/", () => ({ text: idsText, path: "/var/lib/suricata/rules/local.rules", version: idsHead.version, recorded: true })),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/", [
     { version: 2, applied_at: minutesFromNow(-6), tested: null, same_as_tested: false, sha: "5d1f0a9c3b7e44c2", source: "terminal" },
     { version: 1, applied_at: minutesFromNow(-14), tested: null, same_as_tested: false, sha: "a03c9e1d22f84b10", source: "setup" },
@@ -162,9 +162,9 @@ export const fixtures = [
   }),
   reply("get", "/api/rounds/{round_id}/defence/traffic/", {
     by_origin: [
-      { ip: "181.8.0.10", requests: 2012, refused: 0, last_at: minutesFromNow(-3) },
-      { ip: "5.188.10.10", requests: 1000, refused: 1000, last_at: minutesFromNow(-11) },
-      { ip: "175.192.0.11", requests: 31, refused: 0, last_at: minutesFromNow(-1) },
+      { ip: "181.8.0.10", requests: 2012, refused: 0, last_at: minutesFromNow(-3), spent_by: "" },
+      { ip: "5.188.10.10", requests: 1000, refused: 1000, last_at: minutesFromNow(-11), spent_by: "deny" },
+      { ip: "175.192.0.11", requests: 31, refused: 0, last_at: minutesFromNow(-1), spent_by: "" },
     ],
     next: "",
   }),

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from functools import partial
 
 import pytest
 from django.db import connection
@@ -11,7 +12,7 @@ from telemetry.models import Detection, Event
 from tests import rounds
 from tests.training.defence.conftest import SEARCH_RULE
 from training.defence import rules as service
-from training.models import Round
+from training.models import Origin, Round
 from training.round.player_tokens import issue_token
 
 BASE = "/api/rounds/{round}/defence/"
@@ -176,6 +177,21 @@ def test_the_traffic_cursor_stays_one_timestamp_however_many_requests_share_a_se
     assert [(row["ip"], row["requests"]) for row in first["by_origin"]] == [(ATTACKER, 400)]
     assert second.status_code == 200 and second.json()["by_origin"] == []
     assert len(first["next"]) < 100
+
+
+def test_traffic_counts_every_page_of_the_log_and_names_an_origin_the_defence_spent(as_defender, board_round,
+                                                                                   cyber_range, es, at, monkeypatch):
+    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(minutes=1))
+    monkeypatch.setattr(elastic, "settled_access_events", partial(elastic.settled_access_events, size=2))
+    Origin.objects.create(round=board_round, origin_id="o1", ip=ATTACKER, label="o1", spent_at=at, spent_by="deny")
+    for n in range(5):
+        es.add(f"p{n}", access(stamp(at, n), 403))
+    es.add("c1", access(stamp(at, 6), 200, ip=CUSTOMER))
+
+    shown = as_defender.get(url(board_round, "traffic/")).json()
+
+    assert [(row["ip"], row["requests"], row["spent_by"]) for row in shown["by_origin"]] == [
+        (ATTACKER, 5, "deny"), (CUSTOMER, 1, "")]
 
 
 def test_the_state_shows_the_brief_target_objectives_versions_and_alert_count(as_defender, board_round, cyber_range,

@@ -67,6 +67,7 @@ export function IdsRules({ round }: PaneProps) {
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
           {!rules.data.recorded && <Notice tone="warn">{t("ids.not_running")}</Notice>}
+          <Text mono small tone="muted">{rules.data.path}</Text>
           <Code>{live || t("waf.file.empty")}</Code>
           <Text tone="muted" small>{t("ids.terminal_note")}</Text>
         </PaneSection>

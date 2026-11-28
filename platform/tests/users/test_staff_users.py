@@ -11,7 +11,7 @@ def test_staff_list_accounts_with_the_waiting_ones_first(as_staff, make_user):
 
     assert listed[0]["username"] == "waiting" and listed[0]["approved"] is False
     assert {"operator", "waiting"} <= {account["username"] for account in listed}
-    assert set(listed[0]) == {"username", "approved", "is_staff", "joined"}
+    assert set(listed[0]) == {"username", "approved", "disabled", "is_staff", "joined"}
 
 
 def test_a_learner_and_a_stranger_are_refused_the_staff_routes(browser, as_learner):
@@ -33,6 +33,18 @@ def test_disabling_an_account_ends_its_session_and_its_sign_in(as_staff, learner
     refused(signed_in.get("/api/me/"), 401, "not_signed_in")
     refused(signed_in.post("/api/auth/login/", {"username": "learner", "password": PASSWORD}, format="json"),
             403, "account_pending")
+
+
+def test_a_disabled_account_is_listed_as_disabled_not_as_waiting_until_it_is_approved_again(as_staff, learner,
+                                                                                            make_user):
+    make_user("waiting", active=False)
+    as_staff.post(f"/api/staff/users/{learner.username}/disable/")
+
+    listed = {account["username"]: account for account in as_staff.get("/api/staff/users/").json()}
+    again = as_staff.post(f"/api/staff/users/{learner.username}/approve/").json()
+
+    assert (listed["learner"]["disabled"], listed["waiting"]["disabled"]) == (True, False)
+    assert (again["approved"], again["disabled"]) == (True, False)
 
 
 def test_staff_cannot_disable_their_own_account(as_staff, staff):

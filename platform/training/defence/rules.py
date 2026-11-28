@@ -161,7 +161,7 @@ def ids_rules(found: Round) -> dict:
     runner, sensor = first_sensor(found)
     live = suricata.current(runner, sensor)
     head = head_of(found, ENGINE_IDS)
-    return {"text": live, "version": head.version if head else 0,
+    return {"text": live, "path": sensor.rules, "version": head.version if head else 0,
             "recorded": head is not None and head.sha == ruletest.files_sha({IDS_FILE: live})}
 
 

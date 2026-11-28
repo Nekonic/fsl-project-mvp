@@ -5,11 +5,11 @@ type Account = components["schemas"]["Account"];
 type SlotStanding = components["schemas"]["SlotStanding"];
 
 const accounts: Account[] = [
-  { username: "pending-one", approved: false, is_staff: false, joined: "2026-11-20T09:12:00Z" },
-  { username: "admin", approved: true, is_staff: true, joined: "2026-10-02T08:00:00Z" },
-  { username: "learner-one", approved: true, is_staff: false, joined: "2026-11-03T10:00:00Z" },
-  { username: "learner-two", approved: true, is_staff: false, joined: "2026-11-03T11:00:00Z" },
-  { username: "learner-three", approved: true, is_staff: false, joined: "2026-11-12T12:00:00Z" },
+  { username: "pending-one", approved: false, disabled: false, is_staff: false, joined: "2026-11-20T09:12:00Z" },
+  { username: "admin", approved: true, disabled: false, is_staff: true, joined: "2026-10-02T08:00:00Z" },
+  { username: "learner-one", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T10:00:00Z" },
+  { username: "learner-two", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T11:00:00Z" },
+  { username: "learner-three", approved: true, disabled: false, is_staff: false, joined: "2026-11-12T12:00:00Z" },
 ];
 
 function accountWith(username: string | undefined, approved: boolean): Account {
@@ -82,8 +82,8 @@ export const fixtures = [
   reply("delete", "/api/staff/range/fabric/", undefined),
 
   reply("get", "/api/staff/wargames/", [
-    { id: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, objective_model: "loot", case_file: "board.yaml", default_traffic: null, waf_files: WAF_FILES, cards: BOARD_CARDS, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취" }] },
-    { id: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, objective_model: "effect", case_file: "corp.yaml", default_traffic: null, waf_files: WAF_FILES, cards: CORP_CARDS, objectives: [] },
+    { id: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, objective_model: "loot", case_file: "board.yaml", default_traffic: null, waf_files: WAF_FILES, cards: BOARD_CARDS, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취" }], probe_cases: [{ name: "board-sqli-search", title: "검색 SQL injection" }] },
+    { id: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, objective_model: "effect", case_file: "corp.yaml", default_traffic: null, waf_files: WAF_FILES, cards: CORP_CARDS, objectives: [], probe_cases: [] },
   ]),
   reply("post", "/api/staff/wargames/{wargame_id}/probes/record/", () => {
     probeReads = 0;

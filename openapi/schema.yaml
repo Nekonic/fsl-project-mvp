@@ -2618,6 +2618,9 @@ components:
           type: string
         approved:
           type: boolean
+        disabled:
+          type: boolean
+          readOnly: true
         is_staff:
           type: boolean
         joined:
@@ -2625,6 +2628,7 @@ components:
           format: date-time
       required:
       - approved
+      - disabled
       - is_staff
       - joined
       - username
@@ -3498,11 +3502,14 @@ components:
       properties:
         text:
           type: string
+        path:
+          type: string
         version:
           type: integer
         recorded:
           type: boolean
       required:
+      - path
       - recorded
       - text
       - version
@@ -4142,6 +4149,16 @@ components:
       - malicious
       - recorded
       - tool_case
+    ProbeCaseChoice:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+      required:
+      - name
+      - title
     ProbeFailure:
       type: object
       properties:
@@ -5191,11 +5208,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        spent_by:
+          type: string
       required:
       - ip
       - last_at
       - refused
       - requests
+      - spent_by
     UntestedCase:
       type: object
       properties:
@@ -5546,6 +5566,11 @@ components:
           items:
             $ref: '#/components/schemas/ObjectiveName'
           readOnly: true
+        probe_cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProbeCaseChoice'
+          readOnly: true
       required:
       - cards
       - case_file
@@ -5555,6 +5580,7 @@ components:
       - image
       - objective_model
       - objectives
+      - probe_cases
       - public_url
       - title
       - waf_files

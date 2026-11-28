@@ -13,6 +13,7 @@ from requests.utils import requote_uri
 from training.attack.tools import (
     MARKER_HEADER,
     STARTUP_FAILURE,
+    PrefetchRefused,
     ToolUnavailable,
     apply_prefetch,
     curl_argv,
@@ -80,7 +81,10 @@ def fire(case: dict[str, Any], launch: Launch, target_url: str, runs: str | None
         case = dict(case, case_id=marker, correlation="marker")
     if is_tool_case(case):
         return fire_tool(case, target_url, launch, runs)
-    case = apply_prefetch(case, target_url, launch, REQUEST_TIMEOUT)
+    try:
+        case = apply_prefetch(case, target_url, launch, REQUEST_TIMEOUT)
+    except PrefetchRefused as refused:
+        return refused.answer
     prepared = build_request(case, target_url)
     check_path_preserved(case["request"]["path"], prepared.url)
     return fire_http(case, prepared, launch)

@@ -202,7 +202,8 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .cell-wrap { white-space: normal; min-width: 140px; }
 .cell-nowrap { white-space: nowrap; }
 .cell-cut { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cell-break { word-break: break-all; }
+.cell-break { word-break: break-all; min-width: 160px; }
+.table-compact td.cell-wrap, .table-compact td.cell-break { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 639px) { .table th, .table td { padding-left: 6px; padding-right: 6px; } .table-grid th, .table-grid td { padding-left: 10px; padding-right: 10px; } .cell-wrap { min-width: 0; } }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

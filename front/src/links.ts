@@ -8,7 +8,7 @@ export const to = {
   records: () => "/records",
   record: (record: number) => `/records/${record}`,
   debrief: (round: number) => `/rounds/${round}/debrief`,
-  allocation: (allocation: number) => `/allocations/${allocation}`,
+  allocation: (allocation: number, problem?: number) => `/allocations/${allocation}${problem ? `?problem=${problem}` : ""}`,
   player: (round: number, side: Side) => `/rounds/${round}/${side}`,
   result: (round: number, side?: string) => `/rounds/${round}/result${side ? `?side=${side}` : ""}`,
   staffProblems: () => "/staff/problems",

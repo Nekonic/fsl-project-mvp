@@ -26,6 +26,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const [baseline, setBaseline] = useState<string | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
   const [checked, setChecked] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [exportError, setExportError] = useState<ApiError | undefined>(undefined);
   const create = useAction("post", "/api/staff/problems/");
@@ -61,6 +62,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const change = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
     setChecked(false);
+    setSaved(false);
   };
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
   const stale = update.error?.has("stale_revision") ? update.error : undefined;
@@ -79,6 +81,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
       : await create.run({ body });
     if (!said) return;
     setErrors([]);
+    setSaved(true);
     release();
     setBaseline(JSON.stringify(draft));
     if (problemId) stored.setData(said);
@@ -153,7 +156,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
           actions={<>
             <Button busy={validate.busy} onClick={() => void runCheck()}>{t("common.validate")}</Button>
             {problemId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
-            <Button tone="primary" busy={create.busy || update.busy} onClick={() => void runSave()}>{t("staff.save")}</Button>
+            <Button tone="primary" busy={create.busy || update.busy} disabled={problemId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>
           </>} />
 
         {stale && (
@@ -170,6 +173,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
           </EditorStrip>
         )}
         {checked && <EditorStrip tone="ok" title={t("staff.valid")} />}
+        {saved && !unsaved && <EditorStrip tone="ok" title={t("staff.saved")} />}
 
         <EditorSection ruled>
           <FormGrid>
@@ -202,7 +206,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
 
         <EditorSection>
           <RoundSetupEditor setup={draft.round} onSetup={(round) => change({ round })} errors={errors} checkAdd={checkAdd}
-            steps={steps.data ?? []} cards={chosenWargame?.cards ?? []} objectiveNames={objectiveNamesOf(chosenWargame)} />
+            steps={steps.data ?? []} cards={chosenWargame?.cards ?? []} objectiveNames={objectiveNamesOf(chosenWargame)} probeCases={chosenWargame?.probe_cases ?? []} />
           {publish}
         </EditorSection>
       </EditorCard>

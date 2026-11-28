@@ -33,8 +33,13 @@ class Me(serializers.Serializer):
 class Account(serializers.Serializer):
     username = serializers.CharField()
     approved = serializers.BooleanField(source="is_active")
+    disabled = serializers.SerializerMethodField()
     is_staff = serializers.BooleanField()
     joined = serializers.DateTimeField(source="date_joined")
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_disabled(self, account) -> bool:
+        return hasattr(account, "disabled_account")
 
 
 class Block(serializers.Serializer):

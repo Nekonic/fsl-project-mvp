@@ -44,6 +44,11 @@ def test_the_learner_sees_only_the_bot_s_korean_notes_without_markdown_and_none_
     assert [(row["note"], row["text"]) for row in debrief.note_rows(found)] == SHOWN_NOTES
 
 
+def test_markdown_comes_off_a_note_but_a_payload_s_own_asterisks_stay():
+    assert debrief.plain("**주입** `id=1 UNION/**/SELECT 1` 로 확인, 2**3 도 그대로") == (
+        "주입 id=1 UNION/**/SELECT 1 로 확인, 2**3 도 그대로")
+
+
 def test_a_debrief_kept_before_notes_were_filtered_is_shown_filtered():
     kept = {"round": 1, "timeline": [{"lane": "attack", "kind": "bot_note", "at": AT.isoformat(), "note": kind,
                                       "text": text} for kind, text in BOT_NOTES]
@@ -70,6 +75,17 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
     assert rows == [{"lane": "attack", "kind": "free_actions", "at": AT.isoformat(), "origin": ORIGIN, "count": 2,
                      "until": (AT + timedelta(seconds=30)).isoformat(), "alerts": 1}]
     assert [origin["alerts"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
+
+
+def test_a_case_line_counts_the_alerts_the_score_counts_not_every_alert_with_its_marker():
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    fired = rounds.case("m1", AT, malicious=True)
+    seen = [rounds.detection("in", AT + timedelta(seconds=1), marker="m1"),
+            rounds.detection("late", end + timedelta(minutes=1), marker="m1"),
+            rounds.detection("elsewhere", AT + timedelta(seconds=2), marker="m1", src_ip="203.0.113.99")]
+
+    assert debrief.scored_alerts(found, (fired,), seen) == {"m1": 1}
 
 
 def test_the_debrief_reads_the_round_s_alerts_and_actions_once_however_many_parts_use_them(monkeypatch):
