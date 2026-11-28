@@ -102,11 +102,17 @@ def fired_at(event: dict, fired: dict[str, datetime], end: datetime | None) -> d
     return min(event["at"], end) if end else event["at"]
 
 
+def latest_judgements(events: list[dict]) -> list[dict]:
+    last = {event["body"].get("action"): event["id"] for event in events if event["kind"] == "case.judged"}
+    return [event for event in events if event["kind"] != "case.judged" or last[event["body"].get("action")] == event["id"]]
+
+
 def event_rows(found: Round) -> list[dict]:
     fired = {record.action_id: record.started_at for record in lifecycle.logged_actions(found)}
     end = found.ended or found.ends_at
     rows, benign = [], {}
-    for event in events_of(found):
+    judged = latest_judgements(events_of(found))
+    for event in judged:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS:
             lane = BOTH

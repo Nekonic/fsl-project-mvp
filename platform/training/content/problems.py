@@ -51,8 +51,16 @@ def case_titles(wargame_id: str) -> dict[str, str]:
     return {case.name: case.title or case.name for case in catalog.read(source(), wargame_id).cases}
 
 
+def case_expects(wargame_id: str) -> dict[str, str | None]:
+    return {case.name: case.expect for case in catalog.read(source(), wargame_id).cases}
+
+
 def titled(rows, titles: Mapping[str, str]) -> list[dict]:
     return [{**row, "title": titles.get(row["case"], row["case"])} for row in rows]
+
+
+def with_expect(rows, expects: Mapping[str, str | None]) -> list[dict]:
+    return [{**row, "expect": expects.get(row["case"])} for row in rows]
 
 
 def probe_case_choices(wargame_id: str) -> list[dict[str, str]]:

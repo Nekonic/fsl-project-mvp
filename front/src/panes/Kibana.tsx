@@ -21,12 +21,13 @@ export function presetKibana(store: Storage | undefined = globalThis.localStorag
 }
 
 export function Kibana({ round }: PaneProps) {
-  const space = useResource("/api/rounds/{round_id}/defence/kibana/", { params: { round_id: round } }, { refreshOn: { round, kinds: ["round.started"] } });
-  if (space.data) presetKibana();
+  const space = useResource("/api/rounds/{round_id}/defence/kibana/", { params: { round_id: round } }, { refreshOn: { round, kinds: ["round.started", "round.ended"] } });
+  const shown = space.error ? undefined : space.data;
+  if (shown) presetKibana();
   return (
     <Pane scroll={false}>
-      {space.data
-        ? <Frame src={space.data.space_url} title={t("pane.kibana")} />
+      {shown
+        ? <Frame src={shown.space_url} title={t("pane.kibana")} />
         : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : t("common.loading")}</FrameEmpty>}
     </Pane>
   );

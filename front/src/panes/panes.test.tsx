@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t, tFor } from "../strings";
 import { CONFIRM_ARMED_MS, ConfirmButton, KeptPane } from "../ui";
-import { playerFacts } from "../console/RoundHeader";
+import { playerFacts, shownPhase } from "../console/RoundHeader";
 import { Alerts, newestFirst } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
@@ -38,14 +38,21 @@ afterEach(() => {
 });
 
 describe("Objectives", () => {
-  it("shows each objective with its Korean state and the tally", async () => {
+  it("shows each objective with its Korean state and the tally, on the defence side as the attacker's achievement", async () => {
     vi.stubGlobal("fetch", answering({ objectives }));
     render(<Objectives round={41} side="defence" placement="aside-lead" />);
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
-    expect(screen.getByText(t("objective.tally", { lost: 1, total: 2 }))).toBeTruthy();
-    expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
+    expect(screen.getByText(t("objective.tally.defence", { lost: 1, total: 2 }))).toBeTruthy();
+    expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
     expect(screen.getByText(t("objective.unseen"))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
+  });
+
+  it("says a fallen objective's detection is still being judged until the platform settles it", async () => {
+    vi.stubGlobal("fetch", answering({ objectives: [{ key: "a", name: "Objective A", state: "lost", seen: null }] }));
+    render(<Objectives round={45} side="defence" placement="aside-lead" />);
+    await waitFor(() => expect(screen.getByText(t("objective.settling"))).toBeTruthy());
+    expect(screen.queryByText(t("objective.unseen"))).toBeNull();
   });
 
   it("shows no tally before the round has its objectives", async () => {
@@ -548,6 +555,15 @@ describe("IdsRules", () => {
     expect(tested).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
     await waitFor(() => expect(tested).toEqual([sensor]));
+  });
+});
+
+describe("RoundHeader past the time limit", () => {
+  it("shows a running round whose limit has passed as ending rather than running", () => {
+    const endsAt = "2026-11-21T10:00:00Z";
+    expect(shownPhase({ phase: "running", ends_at: endsAt }, Date.parse(endsAt) - 1)).toBe("running");
+    expect(shownPhase({ phase: "running", ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
+    expect(shownPhase({ phase: "ended", ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
   });
 });
 

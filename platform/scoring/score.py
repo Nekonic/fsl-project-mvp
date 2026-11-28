@@ -138,12 +138,19 @@ def judge(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
     actions, detections = up_to_the_end(found, actions, detections)
     cases = [action.as_case() for action in actions]
     declared = [action for action, case in zip(actions, cases) if case.declared]
-    already = set(Verdict.objects.filter(round=found).values_list("action", flat=True))
+    already = {verdict.action: verdict for verdict in Verdict.objects.filter(round=found)}
     made: list[Verdict] = []
     for action, outcome in zip(declared, per_case(correlate(cases, detections), cases, detections)):
-        if action.action_id in already or not decided(outcome, action.ended_at, now, wait,
-                                                      running=action.action_id in running,
-                                                      round_over=found.ended is not None):
+        held = already.get(action.action_id)
+        if held is not None:
+            if (held.verdict, held.corroborated) != (outcome.verdict, outcome.corroborated):
+                held.verdict, held.alerts, held.corroborated, held.judged_at = (
+                    outcome.verdict, outcome.alerts, outcome.corroborated, now)
+                held.save(update_fields=["verdict", "alerts", "corroborated", "judged_at"])
+                made.append(held)
+            continue
+        if not decided(outcome, action.ended_at, now, wait, running=action.action_id in running,
+                       round_over=found.ended is not None):
             continue
         row, created = Verdict.objects.get_or_create(round=found, action=action.action_id, defaults={
             "case": outcome.case_id, "verdict": outcome.verdict, "alerts": outcome.alerts,

@@ -153,7 +153,7 @@ def test_settling_stores_whether_the_defence_saw_each_loss(board_target):
     changed = service.settle(found, actions, alerts)
 
     after = {one.key: one for one in losses.objectives(found)}
-    assert before["board-auth-user-admin"].seen is False
+    assert before["board-auth-user-admin"].seen is None
     assert changed == 1
     assert after["board-auth-user-admin"] == losses.ObjectiveState(key="board-auth-user-admin",
                                                                    name="게시판 관리자 계정 탈취", state="lost",

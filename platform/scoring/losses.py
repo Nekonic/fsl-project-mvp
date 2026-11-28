@@ -25,7 +25,7 @@ class ObjectiveState:
     key: str
     name: str
     state: str
-    seen: bool
+    seen: bool | None
 
 
 @dataclass(frozen=True)
@@ -125,5 +125,5 @@ def losses(found: Round) -> dict[str, ObjectiveLoss]:
 def objectives(found: Round) -> tuple[ObjectiveState, ...]:
     lost = losses(found)
     return tuple(ObjectiveState(key=tier["key"], name=tier["name"], state=LOST if tier["key"] in lost else KEPT,
-                                seen=tier["key"] in lost and lost[tier["key"]].seen)
+                                seen=lost[tier["key"]].seen if tier["key"] in lost else False)
                  for tier in declared(found))

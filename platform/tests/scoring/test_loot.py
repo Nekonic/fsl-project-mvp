@@ -131,7 +131,7 @@ def test_every_objective_the_round_put_at_stake_starts_kept_and_shows_lost_once_
     assert [(one.key, one.state) for one in before] == [("board-auth-user-partial", "kept"),
                                                         ("board-auth-user-admin", "kept")]
     assert [(one.key, one.state, one.seen) for one in losses.objectives(found)] == [
-        ("board-auth-user-partial", "lost", False), ("board-auth-user-admin", "kept", False)]
+        ("board-auth-user-partial", "lost", None), ("board-auth-user-admin", "kept", False)]
 
 
 def test_a_wargame_judged_by_its_effects_takes_no_loot():

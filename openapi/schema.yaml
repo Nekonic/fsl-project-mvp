@@ -3050,6 +3050,9 @@ components:
         corroborated:
           type: boolean
           nullable: true
+        expect:
+          type: string
+          nullable: true
       required:
       - alerts
       - case
@@ -3068,6 +3071,9 @@ components:
           $ref: '#/components/schemas/VerdictEnum'
         corroborated:
           type: boolean
+          nullable: true
+        expect:
+          type: string
           nullable: true
         alerts:
           type: array
@@ -3890,6 +3896,7 @@ components:
           $ref: '#/components/schemas/StateEnum'
         seen:
           type: boolean
+          nullable: true
       required:
       - key
       - name

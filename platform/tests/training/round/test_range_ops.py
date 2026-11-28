@@ -26,14 +26,24 @@ def test_staff_remove_what_an_earlier_range_left(as_staff, cloud):
     assert as_staff.delete("/api/staff/range/leftovers/").json() == {"removed": [{"kind": "server", "id": "srv-old"}]}
 
 
-def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds(as_staff, cloud, allocation):
+def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(
+        as_staff, cloud, allocation):
+    cloud.missing = {1, 2}
+
     shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
 
     assert [(one["slot"], one["refill"]["state"]) for one in shown] == [(1, "idle"), (2, "running")]
     assert refill.standing(service.store(), 2).wargame == "corp"
 
 
+def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(as_staff, cloud):
+    shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
+
+    assert [(one["slot"], one["refill"]["state"]) for one in shown] == [(1, "idle"), (2, "idle")]
+
+
 def test_the_rebuild_job_builds_and_configures_a_slot_the_pool_owes(as_staff, cloud):
+    cloud.missing = {1, 2}
     as_staff.post("/api/staff/range/pool/")
 
     service.advance_refills()

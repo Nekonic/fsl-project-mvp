@@ -128,11 +128,36 @@ def kept(held: list[Grant], config: JumpConfig) -> None:
     fresh.replace(target)
 
 
+def private_key_file(name: str, config: JumpConfig) -> Path:
+    return Path(config.directory) / "issued" / name
+
+
+def stored_private_key(grant: Grant, config: JumpConfig) -> str | None:
+    try:
+        return private_key_file(grant.name, config).read_text()
+    except FileNotFoundError:
+        return None
+
+
+def store_private_key(name: str, private: str, config: JumpConfig) -> None:
+    target = private_key_file(name, config)
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fresh = target.with_name(f".{name}.{os.getpid()}.{threading.get_ident()}")
+    fresh.write_text(private)
+    fresh.chmod(0o600)
+    fresh.replace(target)
+
+
 def issue(player_id: int, address: str, config: JumpConfig, box: str = "") -> Issued:
-    private, public = keypair(player_id, box)
-    grant = Grant(int(player_id), box_address(address), public, box)
+    forwarded = box_address(address)
     with _WRITING:
-        kept([held for held in grants(config) if held.name != grant.name] + [grant], config)
+        held = granted(player_id, config, box)
+        if held is not None and held.address == forwarded and (stored := stored_private_key(held, config)) is not None:
+            return Issued(held, stored)
+        private, public = keypair(player_id, box)
+        grant = Grant(int(player_id), forwarded, public, box)
+        store_private_key(grant.name, private, config)
+        kept([other for other in grants(config) if other.name != grant.name] + [grant], config)
     return Issued(grant, private)
 
 
@@ -142,6 +167,7 @@ def revoke(player_id: int, config: JumpConfig, box: str = "") -> Grant | None:
         dropped = next((grant for grant in held if grant.name == key_name(player_id, box)), None)
         if dropped is not None:
             kept([grant for grant in held if grant is not dropped], config)
+        private_key_file(key_name(player_id, box), config).unlink(missing_ok=True)
     return dropped
 
 

@@ -55,6 +55,10 @@ interface PlayerCellProps {
   onJoin: (round: number, side: Side) => void;
 }
 
+export function openSeat(line: RoundLine): boolean {
+  return line.players.some((player) => player.client === "human" && player.username === null);
+}
+
 function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
   const player = playerOf(line, side);
   if (!player) return <Text tone="faint">{t("lobby.player.none")}</Text>;
@@ -122,8 +126,9 @@ function Rounds({ allocation, onChanged }: RoundsProps) {
         if (line.phase === "created") {
           return (
             <Row>
-              <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>
+              <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready || openSeat(line)} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>
               {start.busy && startingRound === line.round && <Text small tone="muted">{t("lobby.starting")}</Text>}
+              {!start.busy && openSeat(line) && <Text small tone="muted">{t("error.players_open")}</Text>}
             </Row>
           );
         }

@@ -503,7 +503,10 @@ def case_titles(found: Round) -> dict[str, str]:
 
 def shown_score(found: Round, scored: referee.RoundScore) -> dict:
     shown = scored.shown()
-    shown["outcomes"]["per_case"] = content.titled(shown["outcomes"]["per_case"], case_titles(found))
+    wargame_id = found.snapshot["wargame"]["id"]
+    shown["outcomes"]["per_case"] = content.with_expect(content.titled(shown["outcomes"]["per_case"],
+                                                                       case_titles(found)),
+                                                        content.case_expects(wargame_id))
     return shown
 
 

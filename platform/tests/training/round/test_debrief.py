@@ -160,6 +160,17 @@ def test_judged_cases_sit_at_their_firing_time_and_repeated_benign_verdicts_are_
                     ("board-sqli-union", end.isoformat(), None)]
 
 
+def test_a_case_judged_again_shows_only_its_latest_verdict_on_the_timeline(monkeypatch):
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    monkeypatch.setattr(debrief.lifecycle, "logged_actions", lambda round_: (rounds.case("attack-1", AT, malicious=True),))
+    for verdict, alerts in (("fn", 0), ("tp", 2)):
+        log.append(found.pk, "case.judged", {"action": "attack-1", "case": "board-sqli-search", "title": "t",
+                                             "verdict": verdict, "alerts": alerts, "corroborated": None})
+
+    assert [(row["verdict"], row["alerts"]) for row in debrief.event_rows(found)] == [("tp", 2)]
+
+
 def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monkeypatch):
     end = AT + timedelta(minutes=10)
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)

@@ -11,8 +11,8 @@ import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { setHash } from "../router";
-import { RoundLobby } from "./RoundLobby";
-import { mySides } from "./Home";
+import { openSeat, RoundLobby } from "./RoundLobby";
+import { mySides, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 
 function json(body: unknown): Response {
@@ -167,6 +167,23 @@ describe("home seats", () => {
   });
 });
 
+describe("RoundLobby start", () => {
+  it("keeps the start shut while a human seat has no player, and a bot seat counts as filled", () => {
+    const line = (username: string | null) => ({ players: [
+      { side: "attack", client: "bot", username: null }, { side: "defence", client: "human", username },
+    ] }) as unknown as Parameters<typeof openSeat>[0];
+    expect(openSeat(line(null))).toBe(true);
+    expect(openSeat(line("learner-one"))).toBe(false);
+  });
+});
+
+describe("Home round count", () => {
+  it("counts in the hero the same tiles the wargame sections show, the 1:1 tile of each included", () => {
+    const rounds = [{}, {}, {}] as Parameters<typeof roundTileCount>[0]["wargames"][number]["rounds"];
+    expect(roundTileCount({ wargames: [{ wargame: "board", rounds: rounds.slice(0, 2) }, { wargame: "corp", rounds: rounds.slice(0, 2) }] })).toBe(6);
+  });
+});
+
 describe("RoundLobby create", () => {
   it("opens a pvp round from the wargame with no problem", async () => {
     const posted: unknown[] = [];
@@ -246,6 +263,20 @@ describe("debrief case title", () => {
   it("names a judged case by its title in the timeline when the row carries one", () => {
     expect(rowText({ lane: "attack", kind: "case.judged", at: null, case: "board-sqli-search", title: "Search SQLi", verdict: "tp" }))
       .toBe(t("debrief.row.case.judged", { case: "Search SQLi", verdict: tFor("verdict", "tp") }));
+  });
+});
+
+describe("debrief judged and origin lines", () => {
+  it("says how many runs a folded benign verdict line stands for", () => {
+    const row = { lane: "defence", kind: "case.judged", at: null, case: "board-normal-search", title: "Search", verdict: "tn", count: 2 };
+    expect(rowText(row)).toBe(t("debrief.row.case.judged_times", { case: "Search", count: "2", verdict: tFor("verdict", "tn") }));
+  });
+
+  it("tells an origin the attacker gave up apart from one the defence spent", () => {
+    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" }))
+      .toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));
+    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "deny" }))
+      .toBe(t("debrief.row.origin.spent", { ip: "5.188.10.10" }));
   });
 });
 

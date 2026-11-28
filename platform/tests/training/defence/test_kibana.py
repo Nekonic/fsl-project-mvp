@@ -114,6 +114,17 @@ def test_the_player_gets_the_discover_url_of_its_space_once_the_view_is_ready(as
     assert any(f"/s/{OWN_SPACE}/api/saved_objects/_import" in url for url in asked)
 
 
+def test_an_ended_round_hands_out_no_kibana_space_the_gate_would_refuse(as_defender, board_round, monkeypatch):
+    monkeypatch.setattr(kibana, "VIEWS", {})
+    board_round.phase = "ended"
+    board_round.save(update_fields=["phase"])
+
+    answer = as_defender.get(f"/api/rounds/{board_round.pk}/defence/kibana/")
+
+    assert answer.status_code == 409
+    assert answer.json()["errors"][0]["code"] == "round_closed"
+
+
 def test_a_kibana_that_cannot_make_the_view_is_unavailable(as_defender, board_round, monkeypatch):
     monkeypatch.setattr(kibana, "VIEWS", {})
 

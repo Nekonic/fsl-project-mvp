@@ -83,8 +83,12 @@ export function accessRefusal(row: TimelineRow): boolean {
     && typeof row.signature === "string" && row.signature.startsWith(`${rule} `);
 }
 
+export const GIVEN_UP_BY = "player";
+
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
   const params = paramsOf(row, marks);
+  if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
+  if (row.kind === "case.judged" && typeof row.count === "number" && row.count > 1) return t("debrief.row.case.judged_times", params);
   if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });
   if (row.kind === "alerts" && typeof row.rules === "number" && row.rules > 1) {
     return t("debrief.row.alerts_rules", { ...params, others: count(row.rules - 1) });

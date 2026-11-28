@@ -43,9 +43,13 @@ function CaseKind({ row }: { row: CaseVerdict }) {
 
 function Corroboration({ row }: { row: CaseVerdict }) {
   if (row.corroborated === null || !row.alerts.length) return <Text tone="faint">—</Text>;
-  return row.corroborated
-    ? <Text tone="ok">{t("corroborated.yes")}</Text>
-    : <Text tone="warn">{t("corroborated.no")}</Text>;
+  if (row.corroborated) return <Text tone="ok">{t("corroborated.yes")}</Text>;
+  return (
+    <Stack gap="sm">
+      <Text tone="warn">{t("corroborated.no")}</Text>
+      {row.expect && <Text tone="muted" small>{t("corroborated.expect", { expect: row.expect })}</Text>}
+    </Stack>
+  );
 }
 
 export interface AlertGroup {

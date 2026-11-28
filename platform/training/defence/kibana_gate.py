@@ -43,6 +43,8 @@ def prepare_kibana(found: Round, again: bool = True) -> bool:
 
 
 def kibana_space(found: Round) -> dict:
+    if found.phase == Phase.ENDED.value:
+        raise errors.Conflict(code="round_closed")
     cfg = configured()
     if not prepare_kibana(found, again=False):
         raise errors.Unavailable(code="kibana_unavailable")

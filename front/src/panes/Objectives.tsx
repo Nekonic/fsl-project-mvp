@@ -1,6 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { useResource } from "../api/hooks";
-import { errorText, t } from "../strings";
+import { errorText, t, type StringKey } from "../strings";
 import { AsideCard, AsideHead, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
 import type { PaneProps, Side } from "./types";
 
@@ -8,8 +8,15 @@ export interface ObjectiveShown {
   key: string;
   name: string;
   state: "kept" | "lost";
-  seen?: boolean;
+  seen?: boolean | null;
 }
+
+export const OBJECTIVES_SETTLING_READ_EVERY_MS = 5_000;
+
+const LABELS: Record<Side, { lost: StringKey; kept: StringKey; tally: StringKey }> = {
+  attack: { lost: "objective.lost", kept: "objective.kept", tally: "objective.tally" },
+  defence: { lost: "objective.lost.defence", kept: "objective.kept.defence", tally: "objective.tally.defence" },
+};
 
 const STATE_PATH = {
   attack: "/api/rounds/{round_id}/attack/state/",
@@ -37,24 +44,34 @@ export function useObjectives(round: number, side: Side) {
     };
   }, [round, reload]);
   const objectives: ObjectiveShown[] = state.data?.objectives ?? [];
+  const settling = objectives.some((objective) => objective.state === "lost" && objective.seen === null);
+  useEffect(() => {
+    if (!settling) return undefined;
+    const timer = setInterval(reload, OBJECTIVES_SETTLING_READ_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [settling, reload]);
   return { objectives, error: state.error, loading: state.loading && !state.data };
 }
 
-function ObjectiveBadges({ objective }: { objective: ObjectiveShown }) {
+function SeenBadge({ seen }: { seen: boolean | null }) {
+  if (seen === null) return <Badge tone="muted">{t("objective.settling")}</Badge>;
+  return seen ? <Badge tone="info">{t("objective.seen")}</Badge> : <Badge tone="muted">{t("objective.unseen")}</Badge>;
+}
+
+function ObjectiveBadges({ objective, side }: { objective: ObjectiveShown; side: Side }) {
+  const labels = LABELS[side];
   return (
     <Badges>
-      {objective.state === "lost" ? <Badge tone="danger">{t("objective.lost")}</Badge> : <Badge>{t("objective.kept")}</Badge>}
-      {objective.state === "lost" && objective.seen !== undefined && (
-        objective.seen ? <Badge tone="info">{t("objective.seen")}</Badge> : <Badge tone="muted">{t("objective.unseen")}</Badge>
-      )}
+      {objective.state === "lost" ? <Badge tone="danger">{t(labels.lost)}</Badge> : <Badge>{t(labels.kept)}</Badge>}
+      {objective.state === "lost" && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
     </Badges>
   );
 }
 
-function ObjectiveCard({ objective }: { objective: ObjectiveShown }) {
+function ObjectiveCard({ objective, side }: { objective: ObjectiveShown; side: Side }) {
   return (
     <AsideCard title={objective.name} lost={objective.state === "lost"}>
-      <ObjectiveBadges objective={objective} />
+      <ObjectiveBadges objective={objective} side={side} />
     </AsideCard>
   );
 }
@@ -62,7 +79,8 @@ function ObjectiveCard({ objective }: { objective: ObjectiveShown }) {
 export function Objectives({ round, side, placement }: PaneProps) {
   const { objectives, error, loading } = useObjectives(round, side);
   const lost = objectives.filter((objective) => objective.state === "lost").length;
-  const tally = objectives.length ? t("objective.tally", { lost, total: objectives.length }) : undefined;
+  const labels = LABELS[side];
+  const tally = objectives.length ? t(labels.tally, { lost, total: objectives.length }) : undefined;
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
 
   if (placement === "aside") {
@@ -71,7 +89,7 @@ export function Objectives({ round, side, placement }: PaneProps) {
         {body ?? objectives.map((objective) => (
           <RowLine key={objective.key}>
             <span>{objective.name}</span>
-            {objective.state === "lost" ? <Badge tone="danger">{t("objective.lost")}</Badge> : <Badge tone="muted">{t("objective.kept")}</Badge>}
+            {objective.state === "lost" ? <Badge tone="danger">{t(labels.lost)}</Badge> : <Badge tone="muted">{t(labels.kept)}</Badge>}
           </RowLine>
         ))}
       </AsideCard>
@@ -81,13 +99,13 @@ export function Objectives({ round, side, placement }: PaneProps) {
     return (
       <>
         <AsideHead title={t("pane.objectives")} value={tally} />
-        {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} />)}
+        {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} />)}
       </>
     );
   }
   return (
     <Pane title={t("pane.objectives")} meta={tally}>
-      {body ?? (error ? errorText(error) : <Stack gap="sm">{objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} />)}</Stack>)}
+      {body ?? (error ? errorText(error) : <Stack gap="sm">{objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} />)}</Stack>)}
     </Pane>
   );
 }

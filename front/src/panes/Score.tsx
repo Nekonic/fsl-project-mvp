@@ -118,7 +118,8 @@ export interface CaseGroup {
   firings: number;
   verdicts: Array<{ verdict: Verdict; firings: number }>;
   alerts: number;
-  corroborated: boolean | null;
+  corroborated: { matched: number; unmatched: number } | null;
+  expect: string | null;
 }
 
 export function caseGroups(lines: CaseLine[]): CaseGroup[] {
@@ -134,7 +135,10 @@ export function caseGroups(lines: CaseLine[]): CaseGroup[] {
       verdicts: VERDICT_ORDER.map((verdict) => ({ verdict, firings: held.filter((line) => line.verdict === verdict).length }))
         .filter((one) => one.firings > 0),
       alerts: held.reduce((sum, line) => sum + line.alerts, 0),
-      corroborated: detected.length ? detected.every((line) => line.corroborated) : null,
+      corroborated: detected.length
+        ? { matched: detected.filter((line) => line.corroborated).length, unmatched: detected.filter((line) => !line.corroborated).length }
+        : null,
+      expect: held.map((line) => line.expect).find(Boolean) ?? null,
     };
   });
   return groups.sort((one, other) => Number(other.attack) - Number(one.attack));
@@ -155,7 +159,15 @@ function VerdictCell({ group }: { group: CaseGroup }) {
 
 function CorroboratedCell({ group }: { group: CaseGroup }) {
   if (group.corroborated === null) return <Faint />;
-  return group.corroborated ? <>{t("corroborated.yes")}</> : <Text tone="warn">{t("corroborated.no")}</Text>;
+  const { matched, unmatched } = group.corroborated;
+  const mixed = matched > 0 && unmatched > 0;
+  return (
+    <Stack gap="sm">
+      {matched > 0 && <Text>{mixed ? t("result.verdict_times", { verdict: t("corroborated.yes"), count: count(matched) }) : t("corroborated.yes")}</Text>}
+      {unmatched > 0 && <Text tone="warn">{mixed ? t("result.verdict_times", { verdict: t("corroborated.no"), count: count(unmatched) }) : t("corroborated.no")}</Text>}
+      {unmatched > 0 && group.expect && <Text tone="muted" small>{t("corroborated.expect", { expect: group.expect })}</Text>}
+    </Stack>
+  );
 }
 
 function CaseOutcomes({ score }: { score: ScoreShown }) {
@@ -164,7 +176,7 @@ function CaseOutcomes({ score }: { score: ScoreShown }) {
     { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (group) => t(group.attack ? "case_kind.attack" : "case_kind.benign") },
     { key: "firings", label: t("result.firings"), kind: "num", cell: (group) => count(group.firings) },
     { key: "verdict", label: t("col.verdict"), kind: "nowrap", cell: (group) => <VerdictCell group={group} /> },
-    { key: "corroborated", label: t("col.corroborated"), kind: "nowrap", cell: (group) => <CorroboratedCell group={group} /> },
+    { key: "corroborated", label: t("col.corroborated"), cell: (group) => <CorroboratedCell group={group} /> },
   ];
   return (
     <Task title={t("result.cases_title")}>

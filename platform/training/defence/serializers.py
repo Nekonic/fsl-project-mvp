@@ -42,7 +42,7 @@ class ObjectiveState(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
     state = serializers.ChoiceField(choices=[("kept", "kept"), ("lost", "lost")])
-    seen = serializers.BooleanField()
+    seen = serializers.BooleanField(allow_null=True)
 
 
 class Version(serializers.Serializer):
@@ -123,6 +123,7 @@ class CaseVerdict(serializers.Serializer):
     malicious = serializers.BooleanField()
     verdict = serializers.ChoiceField(choices=VERDICTS)
     corroborated = serializers.BooleanField(allow_null=True)
+    expect = serializers.CharField(required=False, allow_null=True)
     alerts = ProbeAlert(many=True)
     recorded_run = serializers.BooleanField()
 

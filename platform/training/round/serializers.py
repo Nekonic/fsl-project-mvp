@@ -178,6 +178,7 @@ class CaseLine(serializers.Serializer):
     verdict = serializers.ChoiceField(choices=VERDICTS)
     alerts = serializers.IntegerField()
     corroborated = serializers.BooleanField(allow_null=True)
+    expect = serializers.CharField(required=False, allow_null=True)
 
 
 class Totals(serializers.Serializer):

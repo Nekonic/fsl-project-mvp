@@ -1,4 +1,4 @@
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { holdAllocation } from "../api/follow";
 import { useAction, useResource } from "../api/hooks";
 import { to } from "../links";
@@ -21,6 +21,22 @@ export const BOT_RUN_READ_EVERY_MS = 15_000;
 export const NOT_STARTED_READ_EVERY_MS = 5_000;
 const NOT_STARTED = new Set(["created", "starting"]);
 
+export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
+
+export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at">, now: number): string {
+  return round.phase === "running" && round.ends_at && Date.parse(round.ends_at) <= now ? "ending" : round.phase;
+}
+
+function useNow(ticking: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), PAST_LIMIT_CHECK_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [ticking]);
+  return now;
+}
+
 export function useRound(round: number) {
   const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
   const problemId = shown.data?.problem;
@@ -33,13 +49,15 @@ export function useRound(round: number) {
     const timer = setInterval(reloadRound, BOT_RUN_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [botUnsettled, reloadRound]);
-  const notStarted = Boolean(shown.data && NOT_STARTED.has(shown.data.phase));
+  const now = useNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at));
+  const ending = Boolean(shown.data && shownPhase(shown.data, now) === "ending");
+  const notStarted = Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
   useEffect(() => {
     if (!notStarted) return undefined;
     const timer = setInterval(reloadRound, NOT_STARTED_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [notStarted, reloadRound]);
-  return { round: shown.data, problem: problem.data, error: shown.error, reload: shown.reload };
+  return { round: shown.data, problem: problem.data, error: shown.error, reload: shown.reload, now };
 }
 
 type PlayerLine = Schemas["PlayerLine"];
@@ -65,9 +83,10 @@ export interface RoundHeaderProps {
 }
 
 export function RoundHeader({ round, side }: RoundHeaderProps) {
-  const { round: shown, problem, error, reload } = useRound(round);
+  const { round: shown, problem, error, reload, now } = useRound(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const ended = shown?.phase === "ended";
+  const phase = shown ? shownPhase(shown, now) : undefined;
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
   const what = [t("round.name", { round }), title, shown ? tFor("matchup", shown.matchup) : undefined].filter(Boolean).join(" · ");
 
@@ -81,12 +100,12 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
         side={side}
         sideLabel={t(side === "attack" ? "side.attack.team" : "side.defence.team")}
         what={what}
-        badges={shown && <Badge tone={shown.phase === "running" ? "ok" : "muted"}>{tFor("phase", shown.phase)}</Badge>}
+        badges={phase && <Badge tone={phase === "running" ? "ok" : "muted"}>{tFor("phase", phase)}</Badge>}
         facts={[
           ...(shown ? playerFacts(shown.players) : []),
           ...(shown?.ends_at && !ended ? [{ label: t("round.ends_at"), value: clock(shown.ends_at), mono: true }] : []),
         ]}
-        actions={!ended && shown?.phase === "running" && (
+        actions={phase === "running" && (
           <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
             {t("round.forfeit")}
           </ConfirmButton>

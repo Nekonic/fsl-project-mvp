@@ -60,6 +60,16 @@ def test_one_case_is_judged_once_however_many_alerts_follow_or_reads_run():
     assert Verdict.objects.filter(round=found).count() == 1
 
 
+def test_a_miss_judged_before_a_lagging_alert_arrived_is_judged_again_once_it_arrives():
+    found = a_round()
+    actions = [rounds.case(SQLI, AT, malicious=True, expect="sql injection")]
+    late = [rounds.detection("d1", AT, marker=SQLI, signature="ET WEB SQL Injection")]
+
+    assert judged(found, actions, [], AT + timedelta(seconds=32)) == [(SQLI, "fn", 0, None)]
+    assert judged(found, actions, late, AT + timedelta(seconds=50)) == [(SQLI, "tp", 1, True)]
+    assert list(Verdict.objects.filter(round=found).values_list("verdict", flat=True)) == ["tp"]
+
+
 def test_a_tool_case_still_running_is_not_judged_until_it_stops_or_the_round_ends():
     found = a_round()
     actions = [rounds.case(SQLI, AT, malicious=True, expect="sql injection")]

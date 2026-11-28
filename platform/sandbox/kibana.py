@@ -268,10 +268,55 @@ def _each_waf_message(emitted):
     )
 
 
+ERROR_MODULE = "nginx_error"
+ERROR_RULE_ID = ('[id "', '"]')
+ERROR_RULE_MESSAGE = ('[msg "', '"]')
+ERROR_CLIENT = ("client: ", ",")
+
+
+def _error_line():
+    return (
+        "def error = params['_source']['error']; "
+        "String line = error instanceof Map && error['message'] != null ? String.valueOf(error['message']) : ''; "
+    )
+
+
+def _between(name, marks):
+    opening, closing = marks
+    return (
+        f"String {name} = ''; int {name}At = line.indexOf({_literal(opening)}); "
+        f"if ({name}At >= 0) {{ int {name}From = {name}At + {len(opening)}; "
+        f"int {name}To = line.indexOf({_literal(closing)}, {name}From); "
+        f"if ({name}To > {name}From) {{ {name} = line.substring({name}From, {name}To); }} }} "
+    )
+
+
+def _error_rule_id():
+    return _error_line() + _between("id", ERROR_RULE_ID) + "if (id != '') { emit(id); }"
+
+
+def _error_rule():
+    return (
+        _error_line() + _between("id", ERROR_RULE_ID) + _between("said", ERROR_RULE_MESSAGE)
+        + "int body = line.indexOf(': *'); int text = body >= 0 ? line.indexOf(' ', body + 3) : -1; "
+        + "String told = (text > 0 ? line.substring(text + 1) : line).trim(); "
+        + "if (said != '') { emit((id + ' ' + said).trim()); } else if (told != '') { emit(told); }"
+    )
+
+
+def error_source_ip_script(shared):
+    return (
+        f"String module = {_value('event.module')}; "
+        f"if (module == {_literal(ERROR_MODULE)}) {{ {_error_line()}{_between('client', ERROR_CLIENT)}"
+        f"if (client != '') {{ emit(client); }} }} else {{ {shared} }}"
+    )
+
+
 def rule_id_script():
     return (
         f"String module = {_value('event.module')}; "
-        f"if (module == 'modsecurity') {{ {_each_waf_message('id')} }} "
+        f"if (module == {_literal(ERROR_MODULE)}) {{ {_error_rule_id()} }} "
+        f"else if (module == 'modsecurity') {{ {_each_waf_message('id')} }} "
         f"else if (doc.containsKey('alert.signature_id') && doc['alert.signature_id'].size() > 0) {{ "
         "emit(String.valueOf(doc['alert.signature_id'].value)); }"
     )
@@ -281,7 +326,8 @@ def rule_script():
     paired = "(id + ' ' + said).trim()"
     return (
         f"String module = {_value('event.module')}; "
-        f"if (module == 'modsecurity') {{ {_each_waf_message(paired)} }} "
+        f"if (module == {_literal(ERROR_MODULE)}) {{ {_error_rule()} }} "
+        f"else if (module == 'modsecurity') {{ {_each_waf_message(paired)} }} "
         f"else if (doc.containsKey('alert.signature') && doc['alert.signature'].size() > 0) {{ "
         f"emit(({_value('alert.signature_id')} + ' ' + String.valueOf(doc['alert.signature'].value)).trim()); }}"
     )
@@ -300,6 +346,8 @@ def session_view(pattern, waf, runtime):
         "rule": {"type": "keyword", "script": {"source": rule_script()}},
         "rule_id": {"type": "keyword", "script": {"source": rule_id_script()}},
         "log_source": {"type": "keyword", "script": {"source": log_source_script()}},
+        "source_ip": {"type": "keyword",
+                      "script": {"source": error_source_ip_script(runtime["source_ip"]["script"]["source"])}},
         "sensor": {"type": "keyword", "script": {"source": sensor_script(waf)}},
         "request_headers": {"type": "keyword", "script": {"source": request_headers_script()}},
         "request_body": {"type": "keyword", "script": {"source": request_body_script()}},

@@ -56,10 +56,19 @@ def test_sshd_reads_the_rendered_config(tmp_path):
     assert "Bad configuration option" not in read.stderr and "unsupported option" not in read.stderr, read.stderr
 
 
-def test_a_second_key_for_a_player_replaces_its_first_and_leaves_other_players_alone(config):
+def test_asking_again_for_the_same_box_hands_back_the_key_already_issued(config):
+    first = jump.issue(7, KALI, config)
+    again = jump.issue(7, KALI, config)
+
+    assert again == first
+    assert jump.grants(config) == [first.grant]
+    assert oct(jump.private_key_file(first.grant.name, config).stat().st_mode & 0o777) == "0o600"
+
+
+def test_a_key_for_a_player_s_new_box_address_replaces_its_first_and_leaves_other_players_alone(config):
     first = jump.issue(7, KALI, config)
     other = jump.issue(8, "10.20.1.5", config)
-    second = jump.issue(7, KALI, config)
+    second = jump.issue(7, "10.20.0.6", config)
 
     assert first.grant.public_key != second.grant.public_key
     assert jump.keys_file(config).read_text().splitlines() == [other.grant.line, second.grant.line]
@@ -67,6 +76,7 @@ def test_a_second_key_for_a_player_replaces_its_first_and_leaves_other_players_a
     assert jump.granted(8, config) == other.grant
     assert jump.revoke(7, config) == second.grant
     assert jump.grants(config) == [other.grant]
+    assert not jump.private_key_file(second.grant.name, config).exists()
     assert jump.revoke(7, config) is None
 
 

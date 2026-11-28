@@ -11920,3 +11920,32 @@ behaviour, beyond wording and layout:
 Rejected: grouping a terminal tool run's unmarked requests into one free action (the score's
 definition counts each logged request with no marker; the 케이스 없는 행동 note now says so).
 
+
+## 2026-11-29 — Gate 2 review round 2: the 16 countable findings fixed at their cause
+
+The second answer-blind round before gate 2 found 16 learner-facing defects. What changed in
+behaviour, beyond wording and layout:
+
+- The jump key is issued once per player and box: asking again for the same box address (the
+  attack console's terminal, the 내 PC 접속 page, a reload) hands back the key already issued,
+  kept 0600 under the jump directory's `issued/`, so a tunnel from the learner's PC survives
+  opening the console. A new box address issues a new key; closing the round drops both.
+- The Kibana session data view reads an nginx error-log line into `rule`, `rule_id` (the
+  ModSecurity `[id "…"]`) and `source_ip` (`client:`), so those rows are no longer blank in
+  Discover; `error.*` stays hidden from the flyout.
+- An ended round hands out no Kibana space (409 `round_closed`); the pane drops the frame when
+  the round ends instead of showing Kibana's own crash page under the gate's refusal.
+- A case verdict is judged again when a later read changes it (an alert that arrived after the
+  alert delay turns 미탐 into 정탐); the debrief timeline shows each action's latest verdict.
+- A lost objective's `seen` is unknown (null) until the first settle; the console shows
+  탐지 판정 중 and reads again, instead of a provisional 탐지 못함.
+- The rule test and the result table carry each case's `expect`, and an unmatched signature
+  says what it must contain; a case run several times shows matched and unmatched runs apart.
+- 'pool 채우기' leaves a free slot whose stack stands ready and serves its wargame alone,
+  instead of claiming a refill that made it unallocatable while nothing was rebuilt.
+- A round past its time limit shows 끝내는 중 and no 기권 until the end's final reads finish.
+
+Not a defect: two sqlmap cases of round 560 each drew exactly 8,581 WAF alerts. Their
+detections are distinct documents under distinct markers (no id shared); the WAF refused every
+payload, so the dump case never confirmed the injection and sent the same 2,065 requests as the
+detect case, each matching the same CRS rules (913100 and 949110 2,065 times each).

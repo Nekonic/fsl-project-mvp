@@ -137,6 +137,20 @@ def test_the_session_data_view_keeps_the_shared_columns_and_adds_the_engine_the_
     )
 
 
+def test_an_nginx_error_log_line_fills_the_rule_rule_id_and_source_ip_columns_while_error_stays_hidden():
+    view = a_session_view()
+    runtime = json.loads(view["attributes"]["runtimeFieldMap"])
+    hidden = {entry["value"] for entry in json.loads(view["attributes"]["sourceFilters"])}
+
+    for column in ("rule", "rule_id", "source_ip"):
+        source = runtime[column]["script"]["source"]
+        assert '"nginx_error"' in source and "['error']" in source and "['message']" in source, column
+    assert '"[id \\""' in runtime["rule_id"]["script"]["source"]
+    assert '"client: "' in runtime["source_ip"]["script"]["source"]
+    assert "src_ip" in runtime["source_ip"]["script"]["source"], "every other log keeps the shared source_ip"
+    assert "error.*" in hidden, "the line is read into the columns; the raw field stays out of the flyout"
+
+
 def test_the_session_data_view_shows_the_waf_s_recorded_request_body_as_one_field_and_keeps_the_rest_hidden():
     view = a_session_view()
     runtime = json.loads(view["attributes"]["runtimeFieldMap"])

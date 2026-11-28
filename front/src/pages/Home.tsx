@@ -20,7 +20,7 @@ type Side = Schemas["PlayerSideEnum"];
 
 const sideLabel = (side: string) => tFor("side", side);
 
-interface Catalogue {
+export interface Catalogue {
   wargames: Array<{ wargame: string; rounds: Problem[] }>;
 }
 
@@ -31,6 +31,14 @@ function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | unde
   return {
     wargames: order.map((wargame) => ({ wargame, rounds: rounds.filter((problem) => problem.wargame === wargame) })),
   };
+}
+
+export function roundTiles(group: Catalogue["wargames"][number]): number {
+  return group.rounds.length + 1;
+}
+
+export function roundTileCount(catalogue: Catalogue): number {
+  return catalogue.wargames.reduce((sum, group) => sum + roundTiles(group), 0);
 }
 
 export function mySides(line: RoundLine, username: string | undefined): Side[] {
@@ -114,7 +122,7 @@ function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
             <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
-              <GroupHead title={t("kind.round")} sub={t("home.rounds_count", { n: group.rounds.length + 1 })} />
+              <GroupHead title={t("kind.round")} sub={t("home.rounds_count", { n: roundTiles(group) })} />
               <Tiles>
                 <Tile icon={roundTileLook.icon} tone={roundTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
@@ -173,9 +181,8 @@ export function Home(_props: PageProps) {
     key: `r${line.round}`, name: t("round.name", { round: line.round }), wargame: wargameName(line.wargame), problem: problemOrNone(line), href: to.result(line.round),
   }));
 
-  const all = botRoundProblems(problems.data ?? []);
   const stats = [
-    { value: all.length, label: t("kind.round") },
+    { value: roundTileCount(catalogue), label: t("kind.round") },
     { value: catalogue.wargames.length, label: t("home.stat.wargames") },
   ];
 

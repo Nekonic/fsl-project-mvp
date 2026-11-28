@@ -121,9 +121,11 @@ def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletes
 
 
 def titled_result(found: Round, result: Mapping[str, Any]) -> dict:
-    titles = {case.name: case.title or case.name for case in wargame_of(found).cases}
-    return {**result, **{part: content.titled(result.get(part) or (), titles)
-                         for part in ("cases", "untested", "against_applied")}}
+    declared = wargame_of(found).cases
+    titles = {case.name: case.title or case.name for case in declared}
+    titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
+    titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
+    return {**result, **titled}
 
 
 def probes(found: Round) -> list[dict]:
