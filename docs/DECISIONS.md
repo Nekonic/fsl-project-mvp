@@ -12112,3 +12112,11 @@ And: "제출당시에는 동시 1명까지만 하긴할거야". At the submissio
 Replaces: `디브리핑|디버리핑|워드프레스|브루트포스|페이로드|레이트 ?리밋` in `strings/`, `front/src/`, `cases/`, `wargames/`, `README.md`, `docs/`
 Replaces: `[가-힣]\s?\([a-z][a-z \-]*\)` in `strings/`
 Replaces: `소진` in `strings/`
+
+## 2026-11-29 — External access: WireGuard only; the 2222 jump goes
+
+The user: "2222가 칼리잖아 근데 왜 굳이 열어? 그냥 와이어가드로 하면 되는거아니야?" and "ssh니까 왜 굳이 그걸 따로 2222로 놓냐 그거지 어차피 와이어가드로 다하는데".
+Replaces the 2026-11-24 rule that a learner reaches the board from their own PC through "the account's WireGuard profile …
+or the SSH config the access page shows": SSH to kali runs inside the WireGuard tunnel, so the platform's jump sshd on 2222
+and the access page's SSH config are removed. With the relay taking every account on one UDP port, the ports forwarded for
+external learners are TCP 8000 and UDP 51820. Done with the external-access work (user-orders #27), not before.
