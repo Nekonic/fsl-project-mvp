@@ -12023,3 +12023,6 @@ with more people. Work stays fast; what is built must also keep running for a ye
 
 Scale, the same day: "물론 제출까지는 3명 이하 / 제출 후에는 서버 더 추가해서 10명정도만". Up to 3 people use it at once until the
 FSL submission; after it, more servers are added for about 10.
+
+And: "코드는 ai가 쓰기 때문에 잘못만든거나 구조는 빠르게 바꿀 수 있도록". What was built wrong, and the structure itself,
+must stay quick to replace; the seams, the import checks, the OpenAPI contract and the change-scoped tests are what keep it so.
