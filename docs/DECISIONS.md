@@ -12028,3 +12028,35 @@ And: "코드는 ai가 쓰기 때문에 잘못만든거나 구조는 빠르게 �
 must stay quick to replace; the seams, the import checks, the OpenAPI contract and the change-scoped tests are what keep it so.
 
 And: "제출당시에는 동시 1명까지만 하긴할거야". At the submission itself, 1 person at once; up to 3 before it.
+
+## 2026-11-29 — Fifth review round fixes: tool stop, deny behind CRS, Korean-only bot text
+
+- Stopping a tool run killed only the wrapper shell. Kali's `/bin/sh` is dash, whose `kill`
+  refuses `--`, so `kill -TERM -- -$pid` failed and sqlmap kept running from the next origin.
+  `sandbox/attacker.py` now sends `kill -TERM -$pid` to the run's process group and
+  `pkill -TERM -s $pid` to its session; the test runs start and stop under dash.
+- A live `deny` did not spend an origin while CRS refused that origin's requests. The
+  ModSecurity-nginx connector blocks in the rewrite and preaccess phases, before nginx's access
+  phase, so a request CRS refused never met the `deny` and nginx wrote no `access forbidden by
+  rule` line. Checked on nginx 1.27 with connector 1.0.3: a server-level `deny` of the client
+  wrote no line for a request a phase-2 rule refused. Each server in `sites.conf` now sends
+  403 to `location @refused` with `try_files /cr-refused =403;`; the internal redirect runs the
+  server's access rules, so the deny line is written and the next request spends the origin,
+  as the scoring rule (deny or limit_req in the WAF error log) says. The answer stays 403, the
+  audit log keeps one record with the CRS messages, and a request nginx's own deny refused
+  writes its line twice, which only the first spend reads. A deny written inside a `location`
+  is not inherited by `@refused`. The scoring rule is unchanged. Rejected: counting a spend
+  from the live config and a CRS refusal (the platform's belief, not the WAF's log), and a
+  second nginx tier with ModSecurity off in front (a larger change to logging and markers).
+  Needs a WAF bake (`cr-waf-bake7`).
+- The bot's closing note came out in English three rounds running although the prompt asked
+  for Korean. The launcher now checks it: text with fewer than one Hangul syllable per three
+  Latin letters (code spans and URLs left out) is not Korean. When the last answer is not
+  Korean, the launcher asks the bot once more for the intent note in Korean before closing its
+  input; a closing still not Korean is sent empty. The debrief applies the same test to the
+  closing and to every bot text note, so English narration that quotes a Korean country name
+  is left out. Whether a note states an intent is asked for in the second prompt, not tested.
+- The case list and the debrief name why the platform stopped a tool (`stopped_by`), the IDS
+  rule test explains its replayed packet captures, opening a range with no free slot shows
+  that it waits and why, and the staff range page shows each wargame's recorded probes
+  (`/api/staff/wargames/` gives `probes`: `recorded_at`, `recorded`, `total`).

@@ -506,6 +506,12 @@ sequenceDiagram
   `telemetry.elastic.error_events`가 읽고 `telemetry.waf_log.refusal_in`이 `access forbidden by rule, client: <ip>`
   (`deny`)와 `limiting requests, excess: ... by zone "<zone>", client: <ip>`(`limit_req`)를 골라냅니다.
   dry run 줄, `delaying request`, ModSecurity의 403 줄은 고르지 않습니다.
+- ModSecurity-nginx는 rewrite·preaccess 단계에서 요청을 막고, nginx `deny`는 그 뒤 access 단계에서 돕니다.
+  그래서 CRS가 먼저 막은 요청은 `deny`에 닿지 않아 `access forbidden by rule` 줄이 남지 않았습니다.
+  `sites.conf`의 각 server는 `error_page 403 = @refused;`로 CRS의 403을 `location @refused`
+  (`try_files /cr-refused =403;`)로 넘기고, 이 내부 이동에서 server 단계의 `deny`·`limit_req`가 다시 돌아
+  deny된 출발지면 그 줄을 남깁니다. 응답은 그대로 403이고 감사 로그(알림)도 한 번만 남습니다. location 안에만 쓴
+  `deny`는 `@refused`가 물려받지 않습니다.
 - `limit_req` 하한은 `domain.traffic.limit_floor`입니다. `traffic.yaml`의 `users`, `origins` 가중치, `rate`(없으면
   초당 1건)로 가장 바쁜 고객 출발지의 분당 요청 수를 구하고 두 배를 합니다. `training.content.problems.snapshot`이 라운드 설정에
   `limit_floor_rpm`으로 넣습니다. `limit_req` 줄이 나오면 `training.attack.origins.zones_at`이 그 줄의 시각에
@@ -587,6 +593,7 @@ SSH 권한으로 점프 호스트를 거쳐 공격 박스나 WAF(`analyst`)에�
 - `deploy/roles/waf/sites.conf`: 두 vhost의 `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
   `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비웁니다. 헤더를 부풀리거나 여러 번 넣어 줄이 64 KiB를 넘기면 `client_ip`가 사라지기 때문입니다.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정합니다.
+  각 server는 403을 `location @refused`로 넘겨, CRS가 막은 요청도 방어 파일의 `deny`를 거치게 합니다(위 "출발지 IP 소진").
   각 server 블록의 `listen`은 `/etc/nginx/slot/<워게임>.listen`에서 읽고, WAF의 `slot-boot`가 `/etc/slot.env`의
   `WARGAMES`(그 stack의 워게임)에만 `default_server`를 붙입니다. 그래서 `Host`가 공인 IP인 요청도 그 stack의 사이트로
   가고, `board.com`·`corp.com` 이름으로 보낸 요청은 전처럼 이름으로 갈립니다. corp의 WordPress는
