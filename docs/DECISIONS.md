@@ -12120,3 +12120,17 @@ Replaces the 2026-11-24 rule that a learner reaches the board from their own PC 
 or the SSH config the access page shows": SSH to kali runs inside the WireGuard tunnel, so the platform's jump sshd on 2222
 and the access page's SSH config are removed. With the relay taking every account on one UDP port, the ports forwarded for
 external learners are TCP 8000 and UDP 51820. Done with the external-access work (user-orders #27), not before.
+
+## 2026-11-29 — Gate 2 counts score and broken findings; the defender's three mistakes
+
+The user, on the recommendations: "추천대로 하고 3번만 A로 하고 AI 봇은 돌려서 깎지 말고 다시 수정하라고 하면 되잖아".
+
+- Gate 2: a live review round passes when it finds no score finding (a score, mark or verdict that contradicts
+  what happened) and no broken finding (a page, button or process that does not work). Wording findings go to
+  the backlog in `docs/STATE.md` and do not hold gate 2.
+- A human defender's mistakes (user-orders #40, not built yet): a WAF or IDS change whose rule test refuses a
+  benign case counts one, and a deny of a normal customer's address counts one; blocking a crawler's or a
+  scanner's address counts nothing. The third mistake ends the round as 방어 실패: every objective not yet lost
+  counts as lost without a response (double). The WAF starts in DetectionOnly.
+- An AI defender meets the same refusal but is not counted and its round does not end; the refusal and its reason
+  go back to the bot to fix the rule.
