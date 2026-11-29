@@ -28,12 +28,12 @@ DESCRIPTIONS = {
     "round_events": "Read the round's event feed after a cursor. Pass the previous answer's `next` as `after` to "
                     "get only new events; you see only the kinds your side may see.",
     "round_topology": "Read the learner map of the range as your side may see it.",
-    "round_score": "Read the score once the round has ended: objectives lost and kept, per-case outcomes "
+    "round_score": "Read the score once the round has ended: the objectives the attacker took, per-case outcomes "
                    "(one declared case is one decision however many alerts it drew) and free actions by origin. "
                    "Refused with round_running while the round runs. `pending` is true until the platform has "
                    "waited for late alerts and judged the round once more; read again until it is false.",
     "allocation_heartbeat": "Keep the round's allocation alive; `allocation_id` is the `allocation` field of round_read.",
-    "attack_state": "Read the attack player's state: phase, brief, target hosts, objectives (kept or lost), "
+    "attack_state": "Read the attack player's state: phase, brief, target hosts, objectives and whether each was taken, "
                     "every origin with when and why it was spent, and the remaining block.",
     "attack_cases": "List the declared attack cases you may fire: case id, kind (http or tool), malicious, title.",
     "attack_fire_case": "Fire one declared case by id. An http case is sent at once; a tool case starts a tool "

@@ -42,12 +42,6 @@ interface ObjectiveMark {
 }
 
 const LANES = ["attack", "defence"] as const;
-const OBJECTIVE_STATE_WORDS = /`?\b(kept|lost)\b`?/g;
-
-export function shownBotText(said: string): string {
-  return said.replace(OBJECTIVE_STATE_WORDS, (_, word: string) => tFor("objective", word));
-}
-
 function text(row: TimelineRow, field: string): string {
   const value = row[field];
   return value === null || value === undefined || value === "" ? "—" : String(value);
@@ -74,7 +68,7 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   if (row.kind === "case.judged") params.verdict = tFor("verdict", text(row, "verdict"));
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
-    params.text = shownBotText(text(row, "text"));
+    params.text = text(row, "text");
   }
   if (typeof row.count === "number") params.count = count(row.count);
   if (typeof row.alerts === "number") params.alerts = count(row.alerts);
@@ -181,7 +175,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
         {bots.map((bot) => (
           <Stack key={bot.side} gap="sm">
             <Text strong small>{`${tFor("side", bot.side)} · ${stepName(bot.step)}`}</Text>
-            {bot.closing.trim() ? <Code wrap>{shownBotText(bot.closing)}</Code> : <Text tone="faint">{t("debrief.closing_none")}</Text>}
+            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t("debrief.closing_none")}</Text>}
           </Stack>
         ))}
       </Stack>

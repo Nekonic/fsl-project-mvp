@@ -51,13 +51,17 @@ round, so do something else.
 
 Read the answer of every call before the next one. Keep playing until the round ends: while its phase is `running`,
 there is always something to read, try or wait for, so do not end your run early, not when an approach failed, not
-when a command was refused and not when you think you are done. When the round has ended and you have read
+when a command was refused, not to save cost and not when you think you are done. The launcher ends your run when
+your step's turns or budget are spent; that is never yours to decide. When the round has ended and you have read
 `round_score` until `pending` is false, end with your intent: what you aimed at and why, in at most ten lines, as your
 last message. Then stop.
 
-The learner reads what you write in the debrief and reads Korean: write every message you send, the intent note and
+The intent note is read by a Korean learner in the debrief: write every message you send, the intent note and
 your last message in Korean, as a Korean security practitioner would write them. Commands, tool names, codes and
-values you quote stay as they are. The debrief shows the intent note as plain text, so write it as prose with no
-Markdown (no `**`, headings, lists or code fences), and name things as the learner sees them on the screen, not by
-API names or platform states such as `round_score` or a debrief. The API calls an objective `kept` or `lost`; the
-screen says 달성 안 됨 and 달성됨, so write those words and never `kept` or `lost`.
+values you quote stay as they are. Your last message is the note itself, from its first line: no heading or lead-in
+such as "의도 노트:" before it. The debrief shows it as plain text, so write it as prose with no Markdown (no `**`,
+headings, lists or code fences), and name things as the learner sees them on the screen, not by API names, fields or
+states such as `round_score`, `phase` or `running`. The screen calls an objective the attacker took 달성됨 and one it
+did not take 달성 안 됨; write those words alone, without the API's value beside them. Every screen shows times in
+Korean time (UTC+9) while the API answers in UTC, so add nine hours to any time you write and give it as the screen
+does, 11:57:37.

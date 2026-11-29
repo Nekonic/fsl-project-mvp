@@ -4,7 +4,7 @@ import { HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { DebriefReport, rowText, shownBotText } from "./Debrief";
+import { DebriefReport, rowText } from "./Debrief";
 import { safeNext } from "./Login";
 import { Result } from "./Result";
 import { RoundAttack } from "./RoundAttack";
@@ -282,8 +282,12 @@ describe("debrief judged and origin lines", () => {
 });
 
 describe("debrief bot text", () => {
-  it("shows the objective states the bot quoted from the API in the screen's words", () => {
-    expect(shownBotText("목표 세 개 모두 `kept`, 하나는 lost")).toBe(`목표 세 개 모두 ${t("objective.kept")}, 하나는 ${t("objective.lost")}`);
+  it("shows the bot's closing as the bot wrote it, never doubling a screen word it already used", () => {
+    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0,
+      closing: "목표 셋 모두 \"kept\"(달성 안 됨) 상태로 끝났습니다.", left_of_round_s: 0 };
+    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    expect(document.body.textContent).toContain("목표 셋 모두 \"kept\"(달성 안 됨) 상태로 끝났습니다.");
+    expect(document.body.textContent).not.toContain("\"달성 안 됨\"(달성 안 됨)");
   });
 });
 
