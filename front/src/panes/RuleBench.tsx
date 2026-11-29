@@ -92,7 +92,7 @@ const CASE_COLUMNS: Column<CaseVerdict>[] = [
     cell: (row) => (
       <Badges>
         <VerdictBadge verdict={row.verdict} />
-        {row.recorded_run && <Badge tone="neutral">{t("rule_test.recorded_run")}</Badge>}
+        {row.recorded_run && <Badge tone="neutral" title={t("rule_test.recorded_run_lead")}>{t("rule_test.recorded_run")}</Badge>}
       </Badges>
     ),
   },
@@ -102,9 +102,11 @@ const CASE_COLUMNS: Column<CaseVerdict>[] = [
 
 export function RuleTestTable({ cases }: { cases: CaseVerdict[] }) {
   const judged = cases.some((row) => row.corroborated !== null && row.alerts.length > 0);
+  const replayed = cases.some((row) => row.recorded_run);
   return (
     <Stack gap="sm">
       <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" empty={t("rule_test.no_cases")} />
+      {replayed && <Text tone="muted" small>{t("rule_test.recorded_run_lead")}</Text>}
       {judged && <Text tone="muted" small>{t("rule_test.corroborated_lead")}</Text>}
     </Stack>
   );

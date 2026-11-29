@@ -508,6 +508,12 @@ describe("VerdictNotices", () => {
 });
 
 describe("RuleTestTable", () => {
+  it("says what a replayed tool case is in learner words, as the WAF test does, and never the word probes", () => {
+    render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, verdict: "tp", corroborated: true, recorded_run: true, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
+    expect(document.body.textContent).toContain("패킷 캡처(pcap)");
+    expect(document.body.textContent).not.toContain("probes");
+  });
+
   it("folds repeated alerts of one rule into one line with a count", () => {
     const alert = { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" };
     render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, verdict: "tp", corroborated: true, recorded_run: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
