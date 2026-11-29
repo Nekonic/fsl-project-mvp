@@ -953,8 +953,8 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF after one reques
 
 - a request's access line reaches Elasticsearch as module `nginx_access` with
   its `request_id`, and a 200 makes no Detection (`GET defence/alerts/`);
-- a WAF rule test (`POST defence/waf/test/`) returns a verdict for one case,
-  and the live audit log's line count is unchanged; it passes only once the
+- a WAF rule test (`POST defence/waf/test/`) returns, for one case, whether it
+  alerted and whether the WAF refused it, and the live audit log's line count is unchanged; it passes only once the
   wargame's probes are recorded (below): before that every benign case lists
   in `untested_benign`, so this check and the reload checks that need a
   passed test come after the recordings;

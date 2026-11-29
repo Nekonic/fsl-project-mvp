@@ -271,8 +271,8 @@ a live range and passed.
 What ran on the range on 2026-11-23 and 2026-11-24 is under "Where things
 stand". Still not run on a range:
 
-- a live review round with zero countable findings, and a docs review
-  (three Playwright sweeps of every route, button and form for both seats
+- a live review round with no score finding and no broken finding, and a
+  docs review with no document out of step (three Playwright sweeps of every route, button and form for both seats
   ran on 2026-11-27, the last with no defect);
 - the edge's `pool` and `spent` sets after a reboot of the infra
   (`docs/OPENSTACK.md` §3.10, last check);
@@ -286,6 +286,10 @@ stand". Still not run on a range:
   range (three bot rounds at once on the PostgreSQL store and `def_vs_bot`
   rounds the attack bot played to the end ran on 2026-11-26, rounds 309 to
   311);
+- the WAF's DetectionOnly start, a human defender's mistakes (a rule test
+  that refuses a benign case, a deny of a customer address) and the round's
+  end as 방어 실패 with its penalty losses, and the new benign cases (comments
+  on post 16, corp's careers search and registrations) with their recordings;
 - the rulings of 2026-11-22 and 2026-11-23 not built yet (five attack
   origins, more benign kinds, Internet scanners, the board's attack paths).
   The response replay of the attack's own logged requests ran in round 309.
@@ -293,10 +297,12 @@ stand". Still not run on a range:
 ## Next steps, in order
 
 1. **External learners** (the user, 2026-11-25: the last task of the Player
-   vs AI work): the public-IP forwards of UDP 51820-51919, TCP 2222 and the
-   console, and `CR_VPN_HOST`.
-2. **Gate 2**: a live review round with zero countable findings and a docs
-   review, then present what changed with the evidence; on approval, move
+   vs AI work): remove the 2222 jump and the access page's SSH config, put
+   the relay on one UDP port, then the public-IP forwards of TCP 8000 and
+   UDP 51820, and `CR_VPN_HOST` (`docs/DECISIONS.md` 2026-11-29 "External
+   access: WireGuard only").
+2. **Gate 2**: a live review round with no score finding and no broken
+   finding (wording findings go to the backlog), and a docs review, then present what changed with the evidence; on approval, move
    the verified, tagged state onto `main`.
 
 Beside these, when they can: **the name `cr-platform`** (an admin removes
@@ -396,17 +402,13 @@ Elasticsearch at scoring time stay).
 - **Mockup fields the API does not send.** User names on players and the
   round bar, a past round's end and result, the allocation's opening time, a CRS preview, case and objective
   catalogs for the staff editor, and coded slot and server failures.
-- **Screens not yet one file to change.** Verdict tones differ between
-  `Score` and `RuleBench`; some cytoscape widths and margins in
+- **Screens not yet one file to change.** Some cytoscape widths and margins in
   `panes/Map.tsx` and the SVG stroke widths are still numbers in code.
 - **A round no one calls on does nothing.** The benign pass, origin loss,
-  alert ingest, verdicts and the time-limit end wait for the next request
+  alert ingest and the time-limit end wait for the next request
   for the round; a polling console or bot keeps it moving. The edge sets
   are not refilled mid-round, so a `slot-boot` reload of the table leaves
   them empty until the next round starts.
-- **Verdicts are never revised.** A notice sent before a late alert can
-  differ from the final score, which comes from the rows. The 30 s wait
-  before a miss (`CR_JUDGE_AFTER_SECONDS`) is an estimate, not measured.
 - **Two `restructure` placements left as they are**: the staff range views
   stay in `training/round` until the pool records which allocation holds a
   slot, and the score view stays there because it gathers both sides'

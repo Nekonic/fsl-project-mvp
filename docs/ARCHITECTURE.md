@@ -116,7 +116,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도·공격 카드, 카드 추첨)
-               scoring/  correlate.py  metrics.py(판정 시점 decided 포함)  corroborate.py  objectives.py
+               scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
   users/       accounts.py(로그인·가입·승인, 가입은 이메일 필수이고 `CR_SIGNUP_FROM` 내부 주소에서만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급·조회·폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
@@ -151,7 +151,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                내보내기·가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 난이도 3단계, cards.yaml ATT&CK 공격 카드 A1~A8 읽기)
     round/     allocation.py  할당 열기·하트비트·닫기·만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
-               lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 케이스 판정, 종료, 기권, 점수
+               lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 종료, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
                player_tokens.py  플레이어 토큰 해시·발급·회수
                views_catch_up.py  CatchingUpView: 요청마다 reading.catch_up을 부름
@@ -282,7 +282,7 @@ sequenceDiagram
   R-->>O: round, bot_tokens(한 번만)
   O->>R: POST /api/rounds/<r>/start/
   R->>R: 스냅숏 고정(봇 매치업은 문제, pvp는 워게임)
-  R->>D: posture 적용(센서 전부, WAF). 없으면 slot의 지금 룰 기록
+  R->>D: posture 적용(센서 전부, WAF). 없으면 slot의 지금 룰 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
   R->>S: board 비밀번호 새로 설정, baseline 읽기
   R->>A: 출발지 pool 채우기(에지 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
@@ -316,7 +316,7 @@ sequenceDiagram
 - 운영자 종료, 기권, 할당 만료로 끝나는 라운드도 끝내기 전에 읽기를 한 번 더 돌립니다. 이 마지막 읽기는 정상
   트래픽을 새로 보내지 않습니다. 라운드를 끝내는 요청은 기다리지 않고 바로 답합니다. 종료 시각에서
   `CR_JUDGE_AFTER_SECONDS`가 지난 뒤 그 라운드를 처음 읽는 요청(`lifecycle.judge_late`)이 라운드를 잡고 알림을 한 번
-  더 수집해 목표를 정하고 남은 케이스를 판정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남깁니다. 그래서 종료
+  더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남깁니다. 그래서 종료
   직전에 찍혔지만 늦게 도착한 알림도 점수에 들어가고, 그때까지 점수는 `pending: true`입니다. 시작 전에 끝난 라운드는
   바로 `judged_at`을 적습니다. 다른 요청이 읽는 중이면
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽습니다. 요청은 할당 만료를 보기 전에
@@ -374,6 +374,10 @@ sequenceDiagram
 
 ### 방어 API와 룰 테스트
 
+- WAF는 라운드 시작 때 DetectionOnly입니다(`sandbox.crs.detection_only`가 `crs-setup.conf`에
+  `SecRuleEngine DetectionOnly`를 덧붙임). posture가 `SecRuleEngine`을 적으면 그 모드를 따릅니다. `GET defence/waf/`는
+  지금 모드를 `rule_engine`(`On`, `Off`, `DetectionOnly`)으로 돌려주고, 방어자가 `SecRuleEngine On`을 적어 테스트를 통과하면
+  막기 시작합니다.
 - IDS 룰은 단독 센서를 다루듯 센서에서 고칩니다(2026-11-22 결정). API와 콘솔에는 IDS 룰을 쓰는 경로가 없고,
   `GET ids/rules/`는 센서가 지금 돌리는 룰 파일, 마지막 버전, 그 파일이 마지막 버전과 같은지(`recorded`)를 돌려줍니다.
   `ids/rules/test/`(probes로 테스트)와 버전 이력은 그대로 있습니다.
@@ -390,7 +394,10 @@ sequenceDiagram
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춥니다.
 - 룰 테스트를 통과해야 반영됩니다(2026-11-22 결정). 테스트는 엔진이 받아들이고(WAF 임시 설정의 `nginx -t`, IDS
   `suricata -T`) 라운드의 정상 케이스를 빠짐없이 시험해 WAF가 400·403으로 막은 것도, IDS가 경보를 낸 것도 없어야
-  통과입니다(`passed`, 걸린 케이스는 `failed_benign`). probes가 없어 시험하지 못한 정상 케이스가 하나라도 있거나 시험한
+  통과입니다(`passed`, 걸린 케이스는 `failed_benign`). WAF 테스트는 고객 주소를 `deny`하는 파일도 통과시키지 않습니다
+  (`denied_customers`). 사람 방어자의 라운드에서는 `failed_benign`이나 `denied_customers`가 있는 테스트가 실수 한 번으로
+  세어지고(`training/defence/mistakes.py`, `defence.mistake`, 방어 상태의 `mistakes`), 세 번째 실수로 라운드는 방어 실패
+  (`defender_failed`)로 끝납니다. 크롤러·스캐너 주소를 막는 것은 세지 않습니다. AI 방어자는 같은 거부를 받지만 세지 않습니다. probes가 없어 시험하지 못한 정상 케이스가 하나라도 있거나 시험한
   정상 케이스가 없으면 통과하지 못합니다(`untested_benign`). 통과하면 `ruletest.permitted`가 박스가 계산하는 해시를
   `sandbox.crs.permit`·`sandbox.suricata.permit`으로 root 전용 파일 `/var/lib/cr-reloaded/waf.passed`(cr-waf)와
   `.../ids.passed`(센서 노드)에 한 줄씩 적습니다. WAF 해시는 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로
@@ -458,12 +465,16 @@ sequenceDiagram
 `scoring/`에는 view가 없고, 점수 API는 `training/round/views.py`에 있습니다.
 
 ```
-{objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker}],
+{pending,
+ objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker, penalty}],
              kept:[{key, name, difficulty}], weighted},
  free_actions:{by_origin:[{ip, actions, alerts, refused}]}}
 ```
 
-- `objectives`: 대상의 정답 데이터로만 정합니다. board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
+- `penalty: true`인 잃은 목표는 대상의 정답 데이터가 아니라 규칙으로 잃은 것입니다. 방어 실패(`defender_failed`)로
+  끝난 라운드에서 남은 목표를 모두 대응 없이 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
+  없고 2배로 셉니다.
+- `objectives`: 대상의 정답 데이터로만 정합니다(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
   라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것입니다. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씁니다. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않습니다. `detected`는 귀속 구간의 공격 행동 가운데 하나라도 `expect`를
@@ -545,8 +556,8 @@ sequenceDiagram
 |---|---|
 | `round.started`, `round.ended`, `round.judged`, `player.joined` | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `origin.spent`, `origin.switched`, `origins.spent` | 공격, 스태프 |
-| `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key` | 방어, 스태프 |
-| `objective.lost` | 양쪽(누구 행동인지는 스태프만) |
+| `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake` | 방어, 스태프 |
+| `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
 이벤트는 피드일 뿐 저장소가 아닙니다. 점수와 판정은 이벤트가 아니라 행(`Action`, `Detection`, `ObjectiveLoss`,
 `RuleTest`, `RuleSet`)을 읽습니다.

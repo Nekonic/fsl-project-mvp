@@ -122,7 +122,7 @@ product until gate 2.
   defender's rule. Both rounds ran 15 minutes from start to `ends_at`.
 - corp's WAF rule test replays the re-recorded `corp-rogue-admin` probe,
   whose registration request carries the form's `-5` field ids, and the
-  defender's rule refuses it (TP).
+  defender's rule refuses it.
 - The full acceptance from the platform VM stopped at the one-hour limit:
   75 passed, 2 failed, 11 not reached (one group of 11 modules unfinished).
   `test_corp_authz.py::test_a_live_option_flip_is_lost_from_the_targets_own_row`
@@ -170,10 +170,13 @@ product until gate 2.
 
 ## Next, in order
 
-1. External learners: the public-IP forwards (TCP 8000, TCP 2222,
-   UDP 51820-51919) and `CR_VPN_HOST`.
-2. Gate 2: a live review round with zero countable findings and a docs
-   review, then the change and its evidence to the user.
+1. External learners: remove the 2222 jump and the access page's SSH
+   config, put the relay on one UDP port, then forward TCP 8000 and
+   UDP 51820 and set `CR_VPN_HOST` (`docs/DECISIONS.md` 2026-11-29
+   "External access: WireGuard only").
+2. Gate 2: a live review round with no score finding and no broken finding
+   (wording findings go to the backlog), and a docs review, then the change
+   and its evidence to the user.
 
 Written for a session that reaches the cloud through the user's VPN
 (Keystone http://10.0.0.10:5000, platform VM http://192.168.2.247:8000) and

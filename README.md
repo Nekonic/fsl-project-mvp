@@ -1,7 +1,7 @@
 # fsl-project-mvp
 
 사이버 공격·방어 훈련 플랫폼입니다. 공격 쪽은 웹사이트를 뚫고, 방어 쪽은 WAF(ModSecurity, OWASP CRS)와
-IDS(Suricata)로 막습니다. 플랫폼은 대상 시스템이 무엇을 잃었는지와 방어가 무엇을 맞히고 틀렸는지를 따로 채점합니다.
+IDS(Suricata)로 막습니다. 플랫폼은 대상 시스템이 무엇을 잃었는지로 채점합니다.
 
 워게임은 두 개입니다.
 
@@ -62,7 +62,7 @@ IDS(Suricata)로 막습니다. 플랫폼은 대상 시스템이 무엇을 잃었
   그 파일은 건드리지 않습니다. reload가 도는 동안(WAF는 `nginx -t`부터 새 worker가 뜰 때까지)은 그 파일을 저장할
   수 없습니다.
 - 플랫폼이 라운드 내내 정상 케이스와 고객 트래픽을 보냅니다. 공격 플레이어가 아무것도 하지 않아도 정상 트래픽이 흐릅니다.
-- 라운드는 시간 제한, 목표 전부 탈취, 공격 출발지 전부 소진, 운영자 종료, 한쪽 기권으로 끝납니다. 출발지 소진으로
+- 라운드는 시간 제한, 목표 전부 탈취, 공격 출발지 전부 소진, 운영자 종료, 한쪽 기권, 사람 방어자의 실수 3회(방어 실패)로 끝납니다. 출발지 소진으로
   끝나는 것은 정상 케이스가 한 바퀴 이상 돈 뒤입니다.
 
 ### 문제 내용
@@ -100,6 +100,8 @@ IDS(Suricata)로 막습니다. 플랫폼은 대상 시스템이 무엇을 잃었
   남지 않으므로 대응이 아닙니다.
 - 대응하지 못한 채 잃은 목표는 탐지 여부와 상관없이 2배로 셉니다. 목표 등급의 난이도가 가중치입니다. 탐지와 첫
   알림부터 첫 대응까지 걸린 시간은 점수 옆에 보여 주고 점수에 넣지 않습니다.
+- 방어 실패로 끝나면 남은 목표를 대응 없이 잃은 것으로 세고(2배) `penalty`로 따로 표시합니다. 대상의 정답 데이터가
+  아니라 규칙으로 잃은 것입니다.
 
 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없고, 어느 화면에도 보여 주지 않습니다(2026-11-29).
 
@@ -241,7 +243,7 @@ flowchart TB
 - Heat 필요
 - [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once): floating IP pool, [인터넷 연결](docs/OPENSTACK.md#26-internet-egress)
 - 아래 [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
-- Glance에 역할 이미지 4개(기본 이름 `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1`. 이름은 `compute.images`. 이 클라우드는 `cr-kali-bake5`, `cr-waf-bake6`, `cr-infra-bake3`, `cr-target-bake3`).
+- Glance에 역할 이미지 4개(기본 이름 `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1`. 이름은 `compute.images`. 이 클라우드는 `cr-kali-bake5`, `cr-waf-bake7`, `cr-infra-bake3`, `cr-target-bake4`).
   `deploy/roles/<역할>/install.sh`를 인터넷에 나갈 수 있는 빌더 VM에서 실행하고 스냅샷을 뜹니다.
   스냅샷의 `min_disk`는 빌더의 디스크 크기가 되므로, 빌더 flavor의 디스크가 훈련 환경 VM의 flavor보다 크면 stack이 뜨지 않습니다.
   절차는 [이미지](docs/OPENSTACK.md#36-images)에 있습니다. target 이미지는 구울 때 받은 board, corp

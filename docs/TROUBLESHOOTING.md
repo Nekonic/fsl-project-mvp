@@ -844,3 +844,27 @@ another generator dies and takes `cloud-init-generator` with it. This needs
 a new Kali bake (`docs/OPENSTACK.md` §3.6) under a new name, `cr-kali-bake2`,
 and `compute.images.kali: cr-kali-bake2` in `cloud.yaml`; the stacks still
 on `cr-kali-bake1` keep the race until they are replaced.
+
+## The platform lost its OpenStack password after a `chown -R` of `/opt/cr`
+
+### Symptom
+
+On 2026-11-29, after a session ran `chown -R` on `/opt/cr` on the platform VM,
+the platform could no longer read its OpenStack password.
+
+### Cause
+
+The platform container runs as uid 10001 and reads its secret files under
+`/opt/cr` (`openstack-password`, `claude-oauth-token` and `bots-launcher-key`
+owned by 10001 with mode 600, `store-password` owned by 10001:999 with mode
+640). The VM's user data creates them so (`deploy/openstack/platform.yaml`,
+after its one `chown -R ubuntu:ubuntu /opt/cr` of the fresh clone). A later
+`chown -R` hands them to another owner, and the container can no longer read
+them.
+
+### Fix
+
+Never run `chown -R` on `/opt/cr`, and never change the owner or mode of its
+secret files. When a file under `/opt/cr` needs another owner, change that one
+file. If it already happened, put each secret file back to the owner and mode
+above, or rebuild the platform VM (`bin/cloud up --replace`).

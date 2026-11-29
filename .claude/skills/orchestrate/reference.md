@@ -42,29 +42,14 @@ change to `bin/`, `deploy/`, a template or a test selects a handful.
 Each is the only file allowed to know its thing; keeping them the only ones is
 what lets a piece be swapped without touching the rest.
 
-- `platform/ingest/elastic.py` — Elasticsearch.
-- `platform/rules/suricata.py` — the Suricata process (a runner; it does not
-  import `subprocess`).
-- `platform/rules/crs.py` — the CRS/ModSecurity configuration and the nginx
-  reload.
-- `platform/kibana.py` — the Kibana API.
-- `platform/range/openstack.py` — the OpenStack API, and the read of the
-  session stack's live wiring that the learner map draws (Neutron and the
-  target VM's Docker networks; `range/wiring.py` parses it, `topology.py`
-  names it for the learner).
-- `platform/attacker.py` — the attacker box and its marker.
-- `platform/api/loot.py` — the board: reads the target's own records and
-  matches submitted stolen data against them.
-- `platform/api/effect.py` — corp: reads corp-db's own records (snapshot and
-  binary log) through the substrate runner.
-- `platform/scoring/`, `platform/scoreboard.py` — pure functions, no I/O, no
-  Django.
+The list of seams and their owners is in `CLAUDE.md` ("What must not break")
+and in the 격리 경계 table of `docs/ARCHITECTURE.md`; it is not copied here,
+so it cannot drift.
 
 Known exceptions in code today are listed in `CLAUDE.md` and in the isolation
 seams table of `docs/ARCHITECTURE.md`, which also has the declaration/substrate
 seam. `platform/tests/seams/test_isolation_seams.py` scans `platform/`, `front/src`, `bots/`, `test/` and `bin/` for each
 seam's marker strings and fails on a file outside the owner and its listed
 exceptions; the wiring read has no row there.
-Why one case is one decision, and the `expect`/`corroborated` rule, are in
-`CLAUDE.md` ("How the score works"); they are not copied here, so they cannot
-drift.
+The `expect`/`corroborated` rule is in `CLAUDE.md` ("How the score works");
+it is not copied here, so it cannot drift.

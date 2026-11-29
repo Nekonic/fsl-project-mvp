@@ -12246,8 +12246,10 @@ findings; the defender's three mistakes".
   questions, or a pasted build error from a programming club member. A practitioner would call them real developer
   traffic." The corp site's name Northwind (a Microsoft sample database name, round 3's aside, not a request) is kept:
   renaming it changes corp's image and its problem texts.
-- **Board image.** Post 16 is a new row of the board's seed, so the board image (built by CI on the push to `dev`)
-  and the slots built from it carry it; the customers' plan and the cases name `/posts/16/`.
+- **Board image.** Post 16 is a new row of the board's seed. The board image CI builds on the push to `dev` carries
+  it, but a slot runs the board image its target image pulled at bake (`--pull never`), so post 16 reaches the slots
+  only through a target rebake (`cr-target-bake4`) with `compute.target_tag` set to a `dev` commit that has it; the
+  customers' plan and the cases name `/posts/16/`.
 - **Recordings.** The new and changed benign cases need probes before a WAF or IDS test can pass in a round (a benign
   case with no recording fails the test): after the deploy, `bin/record-probes board` and `bin/record-probes corp`,
   then commit `wargames/<id>/probes/`.
