@@ -23,3 +23,10 @@ def test_every_server_block_answers_internal_with_its_site_s_404(server):
 
 def test_the_waf_config_holds_a_board_and_a_corp_server_block():
     assert {upstream(server) for server in SERVERS} >= {"board", "corp-wp"}
+
+
+@pytest.mark.parametrize("server", SERVERS, ids=lambda server: re.search(r"server_name\s+(\S+);", server)[1])
+def test_a_request_crs_refuses_still_meets_the_defence_s_deny_so_nginx_logs_the_deny(server):
+    assert re.search(r"include\s+/etc/nginx/defence/\S+\.conf;", server)
+    assert re.search(r"error_page\s+403\s*=\s*@refused;", server), server
+    assert re.search(r"location\s+@refused\s*\{\s*try_files\s+\S+\s+=403;\s*\}", server), server
