@@ -4,7 +4,7 @@ import { HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { DebriefReport, rowText } from "./Debrief";
+import { DebriefReport, rowText, shownBotText } from "./Debrief";
 import { safeNext } from "./Login";
 import { Result } from "./Result";
 import { RoundAttack } from "./RoundAttack";
@@ -267,16 +267,23 @@ describe("debrief case title", () => {
 });
 
 describe("debrief judged and origin lines", () => {
-  it("says how many runs a folded benign verdict line stands for", () => {
+  it("labels folded benign runs as the platform's traffic and says how many runs the line stands for", () => {
     const row = { lane: "defence", kind: "case.judged", at: null, case: "board-normal-search", title: "Search", verdict: "tn", count: 2 };
-    expect(rowText(row)).toBe(t("debrief.row.case.judged_times", { case: "Search", count: "2", verdict: tFor("verdict", "tn") }));
+    expect(rowText(row)).toBe(t("debrief.row.case.benign_times", { case: "Search", count: "2", verdict: tFor("verdict", "tn") }));
+    expect(rowText(row)).toContain("플랫폼 정상 트래픽");
   });
 
-  it("tells an origin the attacker gave up apart from one the defence spent", () => {
-    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" }))
-      .toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));
-    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "deny" }))
-      .toBe(t("debrief.row.origin.spent", { ip: "5.188.10.10" }));
+  it("names why an origin was spent: given up, deny or limit_req", () => {
+    const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
+    expect(spent("player")).toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));
+    expect(spent("deny")).toBe("출발지 5.188.10.10 소진 · 블루팀 deny로 차단");
+    expect(spent("limit_req")).toBe("출발지 5.188.10.10 소진 · 블루팀 limit_req에 걸림");
+  });
+});
+
+describe("debrief bot text", () => {
+  it("shows the objective states the bot quoted from the API in the screen's words", () => {
+    expect(shownBotText("목표 세 개 모두 `kept`, 하나는 lost")).toBe(`목표 세 개 모두 ${t("objective.kept")}, 하나는 ${t("objective.lost")}`);
   });
 });
 
@@ -389,12 +396,32 @@ describe("access page profile download", () => {
     for (let turn = 0; turn < 4; turn += 1) await settle();
     expect(screen.queryByText(t("access.vpn.download"))).toBeNull();
     fireEvent.click(screen.getByText(t("access.vpn.reissue")));
+    fireEvent.click(screen.getByText(t("access.vpn.reissue_confirm")));
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
     const [file] = saved;
     expect(saved.map((each) => each.name)).toEqual(["cr-kimab.conf"]);
     expect(file?.blob.type).toBe("text/plain");
     expect(await file?.blob.text()).toBe(profile);
     clicks.mockRestore();
+  });
+
+  it("warns before a reissue or revoke and acts only on the second press", async () => {
+    const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
+      targets: [], created: "2026-01-01T00:00:00Z", attached_round: null };
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/vpn/profile/" && init?.method) sent.push(init.method);
+      if (url === "/api/vpn/profile/") return json(row);
+      return json([]);
+    }));
+    render(<Access params={{}} />);
+    for (let turn = 0; turn < 4; turn += 1) await settle();
+    expect(screen.getByText(t("access.vpn.replace_warning"))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("access.vpn.reissue")));
+    fireEvent.click(screen.getByText(t("access.vpn.revoke")));
+    for (let turn = 0; turn < 2; turn += 1) await settle();
+    expect(sent.filter((method) => method !== "GET")).toEqual([]);
   });
 });
 

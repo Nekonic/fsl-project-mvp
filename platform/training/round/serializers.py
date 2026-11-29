@@ -259,6 +259,7 @@ class RemovedList(serializers.Serializer):
 class Fabric(serializers.Serializer):
     present = serializers.ListField(child=serializers.CharField())
     clean = serializers.BooleanField()
+    created = serializers.ListField(child=serializers.CharField())
 
 
 class Server(serializers.Serializer):

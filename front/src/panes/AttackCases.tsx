@@ -10,7 +10,7 @@ type CaseEntry = Schemas["CaseEntry"];
 type LastFired = NonNullable<CaseEntry["last"]>;
 
 const REFUSED_STATUSES = [400, 403];
-const CASE_EVENTS = ["action.sent", "tool.started", "tool.ended"];
+const CASE_EVENTS = ["action.sent", "tool.started", "tool.ended", "round.started"];
 
 export function FiredBadge({ fired, refused }: { fired: LastFired; refused: number[] }) {
   if (fired.run !== null && fired.running) return <Badge tone="info">{t("cases.tool_started")}</Badge>;

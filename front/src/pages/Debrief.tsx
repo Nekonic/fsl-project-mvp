@@ -42,6 +42,11 @@ interface ObjectiveMark {
 }
 
 const LANES = ["attack", "defence"] as const;
+const OBJECTIVE_STATE_WORDS = /`?\b(kept|lost)\b`?/g;
+
+export function shownBotText(said: string): string {
+  return said.replace(OBJECTIVE_STATE_WORDS, (_, word: string) => tFor("objective", word));
+}
 
 function text(row: TimelineRow, field: string): string {
   const value = row[field];
@@ -67,7 +72,10 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "origin.switched") params.ro = ro(text(row, "ip"));
   if (row.kind === "case.judged") params.verdict = tFor("verdict", text(row, "verdict"));
-  if (row.kind === "bot_note") params.note = tFor("debrief.note", text(row, "note"));
+  if (row.kind === "bot_note") {
+    params.note = tFor("debrief.note", text(row, "note"));
+    params.text = shownBotText(text(row, "text"));
+  }
   if (typeof row.count === "number") params.count = count(row.count);
   if (typeof row.alerts === "number") params.alerts = count(row.alerts);
   const objective = row.kind === "objective.lost" ? marks.find((one) => one.key === row.key) : undefined;
@@ -84,10 +92,15 @@ export function accessRefusal(row: TimelineRow): boolean {
 }
 
 export const GIVEN_UP_BY = "player";
+const BENIGN_VERDICTS = ["tn", "fp"];
 
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
   const params = paramsOf(row, marks);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
+  if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
+  if (row.kind === "case.judged" && BENIGN_VERDICTS.includes(text(row, "verdict"))) {
+    return t(typeof row.count === "number" && row.count > 1 ? "debrief.row.case.benign_times" : "debrief.row.case.benign", params);
+  }
   if (row.kind === "case.judged" && typeof row.count === "number" && row.count > 1) return t("debrief.row.case.judged_times", params);
   if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });
   if (row.kind === "alerts" && typeof row.rules === "number" && row.rules > 1) {
@@ -168,7 +181,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
         {bots.map((bot) => (
           <Stack key={bot.side} gap="sm">
             <Text strong small>{`${tFor("side", bot.side)} · ${stepName(bot.step)}`}</Text>
-            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t("debrief.closing_none")}</Text>}
+            {bot.closing.trim() ? <Code wrap>{shownBotText(bot.closing)}</Code> : <Text tone="faint">{t("debrief.closing_none")}</Text>}
           </Stack>
         ))}
       </Stack>

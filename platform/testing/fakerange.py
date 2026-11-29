@@ -168,6 +168,9 @@ class FakeCloud:
     def in_slot(self, number: int) -> FakeSlot:
         return self.held.setdefault(number, FakeSlot(slot=number))
 
+    def plan_fabric(self) -> FabricPlan:
+        return self.fabric
+
     def ensure_fabric(self) -> FabricPlan:
         return self.fabric
 

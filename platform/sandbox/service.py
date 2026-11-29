@@ -32,6 +32,7 @@ class Removed:
 class Fabric:
     present: tuple[str, ...]
     clean: bool
+    created: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,9 +120,14 @@ def removed(pairs) -> list[Removed]:
     return [Removed(kind=kind, id=str(ident)) for kind, ident in pairs]
 
 
+def fabric_state() -> Fabric:
+    plan = cloud_range().plan_fabric()
+    return Fabric(present=tuple(plan.present), clean=plan.clean)
+
+
 def build_fabric() -> Fabric:
     plan = cloud_range().ensure_fabric()
-    return Fabric(present=tuple(plan.present), clean=plan.clean)
+    return Fabric(present=tuple(plan.present), clean=plan.clean, created=plan.made)
 
 
 def remove_fabric() -> list[Removed]:

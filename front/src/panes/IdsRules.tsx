@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchOutcome, RuleTestSection, rememberTest, useLatestTest, useRuleBench } from "./RuleBench";
+import { BenchOutcome, RuleTestSection, rememberTest, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 const RULE_EVENTS = ["rule.applied", "rule.refused", "round.ended"];
@@ -30,6 +30,7 @@ export function IdsRules({ round }: PaneProps) {
   const bench = useRuleBench(live);
   useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench });
 
+  const ended = useRoundEnded(round);
   const [reread, setReread] = useState(false);
   usePaneShownAgain("ids_rules", rules.reload);
 
@@ -61,7 +62,8 @@ export function IdsRules({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.ids_rules")} meta={<AppliedMeta head={versions.head} loading={versions.loading} />}
-      actions={<Button small tone="primary" busy={bench.busy === "test"} disabled={!rules.data || bench.busy !== null} onClick={() => void test()}>{t("rules.test")}</Button>}>
+      actions={<Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null} onClick={() => void test()}>{t("rules.test")}</Button>}>
+      {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {rules.error && <ErrorNotice error={rules.error} />}
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>

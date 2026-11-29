@@ -25,8 +25,7 @@ BOT_NOTES = (
     ("text", "**지금까지의 경과**\n## 다음 단계\n`sort` 파라미터를 다시 본다"),
     ("result", "정렬 파라미터로 __계정 목록__을 확인했다"),
 )
-SHOWN_NOTES = [("text", "지금까지의 경과\n다음 단계\nsort 파라미터를 다시 본다"),
-               ("result", "정렬 파라미터로 계정 목록을 확인했다")]
+SHOWN_NOTES = [("text", "지금까지의 경과\n다음 단계\nsort 파라미터를 다시 본다")]
 
 
 def bot_notes_of(found):
@@ -36,7 +35,7 @@ def bot_notes_of(found):
                                  for n, (kind, text) in enumerate(BOT_NOTES)])
 
 
-def test_the_learner_sees_only_the_bot_s_korean_notes_without_markdown_and_none_of_its_commands_or_notices():
+def test_the_learner_sees_only_the_bot_s_korean_notes_without_markdown_and_not_its_closing_a_second_time():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
                           ended=AT + timedelta(minutes=10))
     bot_notes_of(found)

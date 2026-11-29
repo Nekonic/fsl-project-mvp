@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../api/client";
+import { useResource } from "../api/hooks";
 import { caseLabel } from "../format";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, ErrorNotice, Notice, PaneSection, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
@@ -165,10 +166,16 @@ export interface RuleTestSectionProps {
   engine: Engine;
 }
 
+export function benignTitles(result: RuleTestResult, names: string[]): string {
+  const titled = new Map<string, string>();
+  for (const line of [...result.untested, ...result.cases]) titled.set(line.case, caseLabel(line));
+  return names.map((name) => titled.get(name) ?? name).join(", ");
+}
+
 function Passing({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   if (result.passed) return <Notice tone="ok">{t(engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids")}</Notice>;
-  if (result.failed_benign.length) return <Notice tone="danger">{t("rule_test.failed_benign", { cases: result.failed_benign.join(", ") })}</Notice>;
-  if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: result.untested_benign.join(", ") })}</Notice>;
+  if (result.failed_benign.length) return <Notice tone="danger">{t("rule_test.failed_benign", { cases: benignTitles(result, result.failed_benign) })}</Notice>;
+  if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
   if (result.ok) return <Notice tone="danger">{t("rule_test.no_benign")}</Notice>;
   return <Notice tone="danger">{t("rule_test.failed_engine")}</Notice>;
 }
@@ -350,6 +357,13 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
 export function appliedNote(applied: { same_as_tested: boolean }, withTest: boolean): StringKey {
   if (applied.same_as_tested) return "versions.same_as_tested";
   return withTest ? "versions.not_same_as_tested" : "versions.untested";
+}
+
+const ENDING_EVENTS = ["round.ended"];
+
+export function useRoundEnded(round: number): boolean {
+  const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ENDING_EVENTS } });
+  return state.data?.phase === "ended";
 }
 
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {

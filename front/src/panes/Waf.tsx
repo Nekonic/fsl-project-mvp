@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useRuleBench, type BenchCalls } from "./RuleBench";
+import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 type WafFile = Schemas["WafFile"];
@@ -78,6 +78,7 @@ export function Waf({ round }: PaneProps) {
   const changed = draft ? changedOf(draft, live) : {};
   const body = JSON.stringify(changed);
   const bench = useRuleBench(body);
+  const ended = useRoundEnded(round);
 
   useEffect(() => {
     if (!read.data) return;
@@ -125,7 +126,8 @@ export function Waf({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.waf")} meta={<AppliedMeta head={versions.head} loading={versions.loading} />}
-      actions={<BenchButtons bench={bench} calls={calls} disabled={draft === null || !Object.keys(changed).length} />}>
+      actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || !Object.keys(changed).length} />}>
+      {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {read.error && <ErrorNotice error={read.error} />}
       {draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>

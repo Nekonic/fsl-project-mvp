@@ -338,7 +338,10 @@ def send_as_customer(found: Round, source_ip: str, method: str, path: str, host:
 
 
 def case_file(found: Round) -> Path:
-    return Path(configured().range.source) / CASES / found.snapshot["wargame"]["case_file"]
+    wargame = found.snapshot.get("wargame")
+    if not wargame:
+        raise errors.Conflict(code="round_not_started")
+    return Path(configured().range.source) / CASES / wargame["case_file"]
 
 
 def declared_cases(found: Round) -> list[dict[str, Any]]:
@@ -622,17 +625,17 @@ def read_commands(found: Round) -> int:
 
 def state(found: Round) -> State:
     held = origins.rows(found)
-    wargame = found.snapshot["wargame"]
-    problem = found.snapshot["problem"] or {"title": wargame["title"], "summary": "", "body": ""}
+    wargame = found.snapshot.get("wargame") or {}
+    problem = found.snapshot.get("problem") or {"title": wargame.get("title", "")}
     return State(
         round=found.pk, matchup=found.matchup, phase=found.phase, started=found.started, ends_at=found.ends_at,
         end_reason=found.end_reason,
-        brief=Brief(title=problem["title"], summary=problem["summary"], body=problem["body"]),
-        target=Target(public_url=wargame["public_url"], hosts=tuple(wargame["hosts"])),
+        brief=Brief(title=problem.get("title", ""), summary=problem.get("summary", ""), body=problem.get("body", "")),
+        target=Target(public_url=wargame.get("public_url", ""), hosts=tuple(wargame.get("hosts") or ())),
         objectives=tuple(ObjectiveLine(key=one.key, name=one.name, state=one.state)
                          for one in referee.objectives(found)),
         origins=origins.lines(held), remaining=origins.remaining_of(held),
-        takes_loot=referee.takes_loot(found))
+        takes_loot=bool(wargame) and referee.takes_loot(found))
 
 
 @dataclass(frozen=True)

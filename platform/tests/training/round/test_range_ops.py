@@ -10,7 +10,17 @@ def refill_state(number: int) -> str:
 def test_staff_build_the_fabric_and_read_what_already_stands(as_staff, cloud):
     built = as_staff.post("/api/staff/range/fabric/").json()
 
-    assert built == {"present": ["cr-attack", "cr-dmz"], "clean": True}
+    assert built == {"present": ["cr-attack", "cr-dmz"], "clean": True, "created": []}
+
+
+def test_staff_read_the_fabric_without_building_and_see_what_a_build_creates(as_staff, cloud):
+    cloud.fabric = fakerange.FabricPlan(present=("cr-attack",), networks=("cr-dmz",), keypair=True)
+
+    shown = as_staff.get("/api/staff/range/fabric/").json()
+    built = as_staff.post("/api/staff/range/fabric/").json()
+
+    assert shown == {"present": ["cr-attack"], "clean": False, "created": []}
+    assert built["created"] == ["cr-dmz", "cr-platform"]
 
 
 def test_staff_remove_the_fabric(as_staff, cloud):

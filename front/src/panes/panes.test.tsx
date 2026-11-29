@@ -13,7 +13,7 @@ import { fallenNames } from "./Loot";
 import { nodeLabel, zoneCaption } from "./Map";
 import { Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
-import { rememberTest, RuleTestTable, Untested } from "./RuleBench";
+import { benignTitles, rememberTest, RuleTestTable, Untested } from "./RuleBench";
 import { versionNoteKey } from "./RuleVersions";
 import { caseGroups, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -127,6 +127,13 @@ describe("Untested", () => {
     const untested = [1, 2, 3].map((n) => ({ case: `board-tool-${n}`, title: `도구 ${n}`, reason: "tool_case" }));
     render(<Untested untested={untested as Parameters<typeof Untested>[0]["untested"]} />);
     expect(screen.getAllByText(tFor("rule_test.untested", "tool_case"))).toHaveLength(1);
+  });
+});
+
+describe("benignTitles", () => {
+  it("names failed and untested benign cases by their titles", () => {
+    const result = { cases: [{ case: "corp-normal-home", title: "메인 페이지 방문" }], untested: [{ case: "corp-normal-signup", title: "회원가입", reason: "not_recorded" }] } as unknown as Parameters<typeof benignTitles>[0];
+    expect(benignTitles(result, ["corp-normal-home", "corp-normal-signup", "corp-other"])).toBe("메인 페이지 방문, 회원가입, corp-other");
   });
 });
 
@@ -569,6 +576,20 @@ describe("IdsRules", () => {
     expect(tested).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
     await waitFor(() => expect(tested).toEqual([sensor]));
+  });
+
+  it("turns the test button off once the round has ended instead of waiting for a 409", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/defence/state/")) return reply({ phase: "ended" });
+      return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded: true });
+    }));
+    render(<IdsRules round={53} side="defence" placement="main" />);
+    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("rules.test") }).hasAttribute("disabled")).toBe(true);
   });
 });
 

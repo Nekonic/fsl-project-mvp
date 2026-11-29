@@ -3,7 +3,7 @@ import { useAction, useResource, useSession } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
-import { Button, Card, CardHead, Code, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Section, Stack, Text } from "../ui";
+import { Button, Card, CardHead, Code, ConfirmButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Section, Stack, Text } from "../ui";
 
 type Ssh = Schemas["Ssh"];
 type RoundLine = Schemas["RoundLine"];
@@ -75,13 +75,16 @@ function Profile() {
   return (
     <Card pad="md">
       <CardHead title={t("access.vpn.title")} actions={<>
-        <Button tone="primary" small busy={issue.busy} onClick={() => void reissue()}>
-          {t(held ? "access.vpn.reissue" : "access.vpn.issue")}
-        </Button>
-        {held && <Button tone="ghost" small busy={revoke.busy} onClick={() => void drop()}>{t("access.vpn.revoke")}</Button>}
+        {held
+          ? <ConfirmButton tone="primary" small busy={issue.busy} confirm={t("access.vpn.reissue_confirm")} onConfirm={() => void reissue()}>
+            {t("access.vpn.reissue")}
+          </ConfirmButton>
+          : <Button tone="primary" small busy={issue.busy} onClick={() => void reissue()}>{t("access.vpn.issue")}</Button>}
+        {held && <ConfirmButton small busy={revoke.busy} confirm={t("access.vpn.revoke_confirm")} onConfirm={() => void drop()}>{t("access.vpn.revoke")}</ConfirmButton>}
       </>} />
       <Stack>
         <Text tone="muted">{t("access.vpn.lead")}</Text>
+        {held && !issued && <Text tone="muted" small>{t("access.vpn.replace_warning")}</Text>}
         {issue.error && <ErrorNotice error={issue.error} />}
         {revoke.error && <ErrorNotice error={revoke.error} />}
         {shown.error && !missing && <ErrorNotice error={shown.error} />}

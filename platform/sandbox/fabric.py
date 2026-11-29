@@ -49,6 +49,11 @@ class Plan:
     leftovers: tuple[str, ...] = ()
 
     @property
+    def made(self) -> tuple[str, ...]:
+        return (*self.networks, *(subnet.name for subnet in self.subnets), *((KEYPAIR,) if self.keypair else ()),
+                *self.groups)
+
+    @property
     def clean(self) -> bool:
         return not (self.networks or self.subnets or self.keypair or self.groups
                     or self.reach or self.ntp or self.collector or self.confine or self.drifted)

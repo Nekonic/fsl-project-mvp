@@ -5,7 +5,7 @@ import pytest
 from scoring import baseline as referee
 from tests import rounds
 from tests.scoring.targets import TRUTH, board_target
-from tests.training.attack.conftest import url
+from tests.training.attack.conftest import codes, url
 from training.attack import actions
 
 pytestmark = pytest.mark.django_db
@@ -60,3 +60,15 @@ def test_the_state_names_the_brief_the_target_the_objectives_and_every_origin(as
     assert all(set(objective) == {"key", "name", "state"} for objective in state["objectives"])
     assert [origin["id"] for origin in state["origins"]] == ["ru", "br", "us"]
     assert all(origin["spent_at"] is None and origin["spent_by"] == "" for origin in state["origins"])
+
+
+def test_before_the_start_the_state_answers_and_the_cases_say_the_round_has_not_started(browser, learner, cloud):
+    waiting = rounds.opened(rounds.problem(), phase="created")
+    waiting.snapshot, waiting.started = {}, None
+    waiting.save(update_fields=["snapshot", "started"])
+    browser.force_authenticate(rounds.playing(waiting, "attack", learner).user)
+
+    state, cases = browser.get(url(waiting, "state/")), browser.get(url(waiting, "cases/"))
+
+    assert (state.status_code, state.json()["phase"], state.json()["takes_loot"]) == (200, "created", False)
+    assert (cases.status_code, codes(cases)) == (409, ["round_not_started"])

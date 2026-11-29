@@ -2256,6 +2256,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Errors'
   /api/staff/range/fabric/:
+    get:
+      operationId: staff_fabric
+      tags:
+      - staff
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Fabric'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
     post:
       operationId: staff_fabric_build
       tags:
@@ -3437,8 +3457,13 @@ components:
             type: string
         clean:
           type: boolean
+        created:
+          type: array
+          items:
+            type: string
       required:
       - clean
+      - created
       - present
     FinishAskRequest:
       type: object

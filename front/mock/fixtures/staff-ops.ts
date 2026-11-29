@@ -78,7 +78,8 @@ export const fixtures = [
   refuse("post", "/api/staff/range/pool/", 409, [{ path: "", code: "range_not_cloud" }], { variant: "not-cloud" }),
   reply("delete", "/api/staff/range/pool/", undefined),
   reply("delete", "/api/staff/range/leftovers/", undefined),
-  reply("post", "/api/staff/range/fabric/", { present: ["cr-fabric-net", "cr-fabric-router"], clean: true }),
+  reply("get", "/api/staff/range/fabric/", { present: ["cr-fabric-net", "cr-fabric-router"], clean: true, created: [] }),
+  reply("post", "/api/staff/range/fabric/", { present: ["cr-fabric-net", "cr-fabric-router"], clean: true, created: [] }),
   reply("delete", "/api/staff/range/fabric/", undefined),
 
   reply("get", "/api/staff/wargames/", [

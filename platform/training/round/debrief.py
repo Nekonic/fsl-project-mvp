@@ -24,7 +24,7 @@ SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
 TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS
 BOTH_SIDES = log.Viewer(sides=log.SIDES)
 BENIGN_VERDICTS = ("tn", "fp")
-SHOWN_NOTES = frozenset({"text", "result"})
+SHOWN_NOTES = frozenset({"text"})
 KOREAN = re.compile("[\uac00-\ud7a3]")
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")

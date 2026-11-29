@@ -341,6 +341,10 @@ def shown_removed(found) -> Response:
 class StaffFabric(MatchView):
     permission_classes = [accounts.IsStaff]
 
+    @extend_schema(tags=STAFF_TAGS, responses=serializers.Fabric, operation_id="staff_fabric")
+    def get(self, request):
+        return Response(serializers.Fabric(asdict(sandbox.fabric_state())).data)
+
     @extend_schema(tags=STAFF_TAGS, request=None, responses=serializers.Fabric, operation_id="staff_fabric_build")
     def post(self, request):
         return Response(serializers.Fabric(asdict(sandbox.build_fabric())).data)

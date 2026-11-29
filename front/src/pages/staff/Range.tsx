@@ -110,7 +110,9 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
   const [busy, setBusy] = useState<Operation["id"] | undefined>(undefined);
   const [failed, setFailed] = useState<ApiError | undefined>(undefined);
   const [done, setDone] = useState<Operation["id"] | undefined>(undefined);
-  const [fabric, setFabric] = useState<Fabric | undefined>(undefined);
+  const standing = useResource("/api/staff/range/fabric/", {});
+  const [built, setFabric] = useState<Fabric | undefined>(undefined);
+  const fabric = standing.data;
   const groups: Array<{ title: "range.pool" | "range.fabric"; operations: Operation[] }> = [
     {
       title: "range.pool",
@@ -123,8 +125,8 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
     {
       title: "range.fabric",
       operations: [
-        { id: "fabric_build", tone: "primary", send: async () => setFabric(await api.post("/api/staff/range/fabric/")) },
-        { id: "fabric_remove", tone: "danger", confirm: true, send: async () => { await api.delete("/api/staff/range/fabric/"); setFabric(undefined); } },
+        { id: "fabric_build", tone: "primary", send: async () => { setFabric(await api.post("/api/staff/range/fabric/")); standing.reload(); } },
+        { id: "fabric_remove", tone: "danger", confirm: true, send: async () => { await api.delete("/api/staff/range/fabric/"); setFabric(undefined); standing.reload(); } },
       ],
     },
   ];
@@ -156,13 +158,14 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
       {fabric && (
         <OpRow>
           <Badge tone={fabric.clean ? "ok" : "warn"}>{t(fabric.clean ? "range.fabric_clean" : "range.fabric_dirty")}</Badge>
-          <Text mono small tone="muted">{fabric.present.join(" · ")}</Text>
+          <Text small tone="muted">{t("range.fabric_present", { names: fabric.present.join(" · ") || "—" })}</Text>
+          {built && built.created.length > 0 && <Text small tone="muted">{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
         </OpRow>
       )}
       {notCloud && !failed && <OpRow><Text small tone="danger">{errorText(notCloud)}</Text></OpRow>}
       {(failed || done) && (
         <OpRow>
-          {failed ? <Text small tone="danger">{errorText(failed)}</Text> : done && <Text small tone="ok">{tFor("range.op_done", done)}</Text>}
+          {failed ? <Text small tone="danger">{errorText(failed)}</Text> : done && <Text small tone="ok">{tFor("range.op_done", done === "fabric_build" && built?.clean ? "fabric_present" : done)}</Text>}
         </OpRow>
       )}
     </Card>
