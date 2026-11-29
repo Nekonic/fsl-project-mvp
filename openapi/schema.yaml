@@ -4,6 +4,28 @@ info:
   version: '1'
 paths:
   /api/allocations/:
+    get:
+      operationId: allocation_list
+      tags:
+      - match
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AllocationShown'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
     post:
       operationId: allocation_open
       tags:

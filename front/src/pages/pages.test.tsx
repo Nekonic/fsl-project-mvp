@@ -12,7 +12,7 @@ import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { setHash } from "../router";
 import { openSeat, RoundLobby } from "./RoundLobby";
-import { mySides, ProblemTiles, roundTileCount } from "./Home";
+import { Home, mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 
 function json(body: unknown): Response {
@@ -188,6 +188,20 @@ describe("Home range wait", () => {
   });
 });
 
+describe("Home held range", () => {
+  it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      return json([]);
+    }));
+    render(<Home params={{}} />);
+    const back = await screen.findByText(t("home.held_range.back"));
+    expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
+    expect(screen.queryByText(t("home.my_players_none"))).toBeNull();
+  });
+});
+
 describe("Home round count", () => {
   it("counts in the hero the same tiles the wargame sections show, the 1:1 tile of each included", () => {
     const rounds = [{}, {}, {}] as Parameters<typeof roundTileCount>[0]["wargames"][number]["rounds"];
@@ -256,6 +270,12 @@ describe("bot stopped early", () => {
     expect(await screen.findByText(`${tFor("bot_run", "finished")} · ${t("bot.stopped_early")}`)).toBeTruthy();
   });
 
+  it("names a bot that forfeited by the round's own end reason", () => {
+    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "forfeit_attack", cost_usd: null, turns: null, refusals: 0, closing: "", left_of_round_s: null };
+    render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    expect(screen.getByText(tFor("end_reason", "forfeit_attack"))).toBeTruthy();
+  });
+
   it("says in the debrief bot line when the bot stopped before the round ended", () => {
     const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0, closing: "", left_of_round_s: 600 };
     render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
@@ -287,8 +307,8 @@ describe("debrief judged and origin lines", () => {
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
     expect(spent("player")).toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));
-    expect(spent("deny")).toBe("출발지 5.188.10.10 소진 · 블루팀 deny로 차단");
-    expect(spent("limit_req")).toBe("출발지 5.188.10.10 소진 · 블루팀 limit_req에 걸림");
+    expect(spent("deny")).toBe("잃은 IP 5.188.10.10 · 블루팀 deny로 차단");
+    expect(spent("limit_req")).toBe("잃은 IP 5.188.10.10 · 블루팀 limit_req에 걸림");
   });
 });
 

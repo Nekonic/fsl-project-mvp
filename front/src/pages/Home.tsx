@@ -17,6 +17,7 @@ type Problem = Schemas["LearnerProblemSummary"];
 type Wargame = Schemas["LearnerWargame"];
 type RoundLine = Schemas["RoundLine"];
 type Side = Schemas["PlayerSideEnum"];
+type HeldRange = Schemas["AllocationShown"];
 
 const sideLabel = (side: string) => tFor("side", side);
 
@@ -50,11 +51,16 @@ function openSides(line: RoundLine): Side[] {
   return line.players.filter((player) => player.client === "human" && player.username === null).map((player) => player.side);
 }
 
-function MyPlayers({ rounds }: { rounds: RoundLine[] }) {
+function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] }) {
   const username = useSession().me?.user;
-  if (!rounds.length) return <Card pad="md"><Text tone="muted">{t("home.my_players_none")}</Text></Card>;
+  if (!rounds.length && !held.length) return <Card pad="md"><Text tone="muted">{t("home.my_players_none")}</Text></Card>;
   return (
     <Card list>
+      {held.map((range) => (
+        <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation)}
+          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text tone="muted" small>{t("home.held_range")}</Text></>}
+          side={<Button tone="ghost" small href={to.allocation(range.allocation)}>{t("home.held_range.back")}</Button>} />
+      ))}
       {rounds.map((line) => {
         const sides = mySides(line, username);
         return (
@@ -186,6 +192,7 @@ export function Home(_props: PageProps) {
   const problems = useResource("/api/problems/", {});
   const wargames = useResource("/api/wargames/", {});
   const mineRounds = useResource("/api/rounds/", { query: { mine: true } });
+  const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
 
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
@@ -208,9 +215,9 @@ export function Home(_props: PageProps) {
       <PageBody>
         <Stack gap="lg">
           <Section title={t("home.my_players")}>
-            {mineRounds.loading
+            {mineRounds.loading || heldRanges.loading
               ? <Loading>{t("common.loading")}</Loading>
-              : <MyPlayers rounds={roundsOpen} />}
+              : <MyPlayers rounds={roundsOpen} held={heldRanges.data ?? []} />}
           </Section>
           {joinableShown.length > 0 && (
             <Section title={t("home.joinable")}>

@@ -755,6 +755,19 @@ def test_a_korean_closing_ends_the_run_with_no_second_ask():
     assert transcript.finish(0, False)["closing"] == KOREAN_CLOSING
 
 
+def test_a_closing_that_opens_with_english_working_notes_keeps_only_the_korean_note():
+    gate, said, closed = closing_gate()
+    transcript = launcher.Transcript(hidden=())
+    written = ("Budget is nearly exhausted (pending stayed true on both checks). I'll stop here and write the final "
+               "intent note with what's confirmed: no objective was lost.\n\n" + KOREAN_CLOSING)
+
+    gate.answered(result_of(written))
+    transcript.take(result_of(written))
+
+    assert closed == [True] and said == ["opening"]
+    assert transcript.finish(0, False)["closing"] == KOREAN_CLOSING
+
+
 def test_a_run_whose_turns_are_spent_closes_with_no_second_ask():
     gate, said, closed = closing_gate()
 

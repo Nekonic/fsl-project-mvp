@@ -230,6 +230,7 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
   return (
     <Card>
       <CardHead title={t("range.recording")} />
+      <Text tone="muted" small>{t("range.recording_lead")}</Text>
       <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id} empty={<Text tone="muted">{t("range.wargames_none")}</Text>}
         columns={[
           { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} wargames={new Map([[wargame.id, wargame]])} /> },
@@ -239,8 +240,11 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
             key: "record", label: "", kind: "end",
             cell: (wargame) => (
               <RowActions error={record.errorFor(wargame.id) && errorText(record.errorFor(wargame.id))}>
-                <Button small busy={record.busyFor(wargame.id)} onClick={() => void record.run(wargame.id, { params: { wargame_id: wargame.id } })
-                  .then((said) => said.data && onAllocation(wargame.id, said.data.allocation))}>
+                <Button small busy={record.busyFor(wargame.id)} onClick={() => {
+                  if (!window.confirm(t("range.confirm.record", { wargame: wargameName(wargame.id) }))) return;
+                  void record.run(wargame.id, { params: { wargame_id: wargame.id } })
+                    .then((said) => said.data && onAllocation(wargame.id, said.data.allocation));
+                }}>
                   {t("range.record")}
                 </Button>
               </RowActions>

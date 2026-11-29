@@ -95,3 +95,12 @@ def test_a_run_that_stopped_while_its_round_ran_on_says_how_much_of_the_round_wa
     [player] = PlayerLine(started.players.filter(client="bot"), many=True).data
     assert line["status"] == "finished" and line["left_of_round_s"] == int(left) > 60
     assert player["left_of_round_s"] == line["left_of_round_s"]
+
+
+def test_a_bot_that_forfeits_its_round_ends_with_the_round_s_own_end_reason(started, launcher):
+    claim(launcher)
+    bot = started.players.get(client="bot")
+
+    service.forfeit(started, bot)
+
+    assert [line["exit"] for line in debrief.bot_lines(started)] == ["forfeit_attack"]

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useResource } from "../api/hooks";
 import { clock } from "../format";
@@ -18,9 +19,38 @@ const VERSIONS_PATH = {
 } as const;
 
 const APPLY_EVENTS = ["rule.applied", "round.ended"];
+export const UNRECORDED_REREAD_MS = 5_000;
+
+const versionReaders = new Map<string, Set<() => void>>();
+
+export function reloadRuleVersions(round: number, engine: Engine): void {
+  versionReaders.get(`${round}:${engine}`)?.forEach((reload) => reload());
+}
+
+export function useRereadUntilRecorded(round: number, engine: Engine, recorded: boolean | undefined, ended: boolean, reread: () => void): void {
+  const was = useRef(recorded);
+  useEffect(() => {
+    if (was.current === false && recorded === true) reloadRuleVersions(round, engine);
+    was.current = recorded;
+    if (recorded !== false || ended) return undefined;
+    const timer = setInterval(reread, UNRECORDED_REREAD_MS);
+    return () => clearInterval(timer);
+  }, [round, engine, recorded, ended, reread]);
+}
 
 export function useRuleVersions(round: number, engine: Engine) {
   const shown = useResource(VERSIONS_PATH[engine], { params: { round_id: round } }, { refreshOn: { round, kinds: APPLY_EVENTS } });
+  const { reload } = shown;
+  useEffect(() => {
+    const key = `${round}:${engine}`;
+    const readers = versionReaders.get(key) ?? new Set<() => void>();
+    versionReaders.set(key, readers);
+    readers.add(reload);
+    return () => {
+      readers.delete(reload);
+      if (!readers.size) versionReaders.delete(key);
+    };
+  }, [round, engine, reload]);
   const versions: EngineVersion[] = (shown.data ?? []).map((one) => ({ ...one, engine }));
   const head = versions.reduce<EngineVersion | undefined>((best, one) => (!best || one.version > best.version ? one : best), undefined);
   return { versions, head, error: shown.error, loading: shown.loading && !shown.data, reload: shown.reload };

@@ -60,7 +60,7 @@ def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_f
     service.end_round(found, "ended_by_operator")
     found.refresh_from_db()
     ended = BotRun.objects.get(pk=run)
-    assert (ended.status, ended.exit, ended.finished) == ("finished", "round_ended", found.ended)
+    assert (ended.status, ended.exit, ended.finished) == ("finished", "ended_by_operator", found.ended)
     assert player_tokens.token_usable(ended.player, found.ended), "the bot reads the ended round and its score"
     service.judge_late(found)
     assert records.keep_when_due(Round.objects.get(pk=found.pk)) is not None
@@ -69,9 +69,9 @@ def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_f
                                                    "closing": "계정 덤프를 노렸습니다"}, format="json")
     reported = BotRun.objects.get(pk=run)
     kept = RoundRecord.objects.get(round_number=found.pk)
-    assert (reported.exit, reported.cost_usd, reported.turns, reported.finished) == ("round_ended", 0.4, 12,
+    assert (reported.exit, reported.cost_usd, reported.turns, reported.finished) == ("ended_by_operator", 0.4, 12,
                                                                                     found.ended)
-    assert (kept.bot["attack"]["exit"], kept.bot["attack"]["cost_usd"]) == ("round_ended", 0.4)
+    assert (kept.bot["attack"]["exit"], kept.bot["attack"]["cost_usd"]) == ("ended_by_operator", 0.4)
     assert kept.debrief["bots"][0]["closing"] == "계정 덤프를 노렸습니다"
 
 

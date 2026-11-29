@@ -14,7 +14,7 @@ import { nodeLabel, zoneCaption } from "./Map";
 import { Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleTestTable, Untested } from "./RuleBench";
-import { versionNoteKey } from "./RuleVersions";
+import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { caseGroups, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
@@ -510,7 +510,7 @@ describe("VerdictNotices", () => {
 describe("RuleTestTable", () => {
   it("says what a replayed tool case is and what probes are, as the WAF test does", () => {
     render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, verdict: "tp", corroborated: true, recorded_run: true, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(document.body.textContent).toContain("패킷 캡처(pcap)");
+    expect(document.body.textContent).toContain("pcap을 IDS가 다시 읽어");
     expect(document.body.textContent).toContain("probes는");
   });
 
@@ -601,6 +601,52 @@ describe("IdsRules", () => {
     render(<IdsRules round={53} side="defence" placement="main" />);
     expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
     expect(screen.getByRole("button", { name: t("rules.test") }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("rule versions after an apply", () => {
+  it("reloads the sidebar's 적용 기록 when the WAF pane applies, with no event needed", async () => {
+    let applied = 1;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/waf/versions/")) {
+        return reply(Array.from({ length: applied }, (_, index) => ({ version: index + 1, applied_at: `2026-11-21T10:0${index}:00Z`, tested: null, same_as_tested: false, sha: `sha${index + 1}`, source: "console" })));
+      }
+      return reply([]);
+    }));
+    render(<RuleVersions round={61} side="defence" placement="main" />);
+    await screen.findByText("sha1");
+    applied = 2;
+    reloadRuleVersions(61, "waf");
+    expect(await screen.findByText("sha2")).toBeTruthy();
+  });
+});
+
+describe("IdsRules after a terminal reload", () => {
+  it("reads the sensor's rules again while they differ from the last applied version, until it is recorded", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    let recorded = false;
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
+      reads += 1;
+      return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded });
+    }));
+    render(<IdsRules round={62} side="defence" placement="main" />);
+    expect(await screen.findByText(t("ids.not_running"))).toBeTruthy();
+    recorded = true;
+    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
+    await waitFor(() => expect(screen.queryByText(t("ids.not_running"))).toBeNull());
+    const after = reads;
+    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
+    expect(reads).toBe(after);
+    vi.useRealTimers();
   });
 });
 

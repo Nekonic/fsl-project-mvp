@@ -56,10 +56,16 @@ your step's turns or budget are spent; that is never yours to decide. When the r
 `round_score` until `pending` is false, end with your intent: what you aimed at and why, in at most ten lines, as your
 last message. Then stop.
 
-The intent note is read by a Korean learner in the debrief: write every message you send, the intent note and
-your last message in Korean, as a Korean security practitioner would write them. Commands, tool names, codes and
-values you quote stay as they are. Your last message is the note itself, from its first line: no heading or lead-in
-such as "의도 노트:" before it. The debrief shows it as plain text, so write it as prose with no Markdown (no `**`,
+The intent note is written to the learner who played the other side, and they read it in the debrief after the
+round: tell them what you aimed at and why, as one player to another. It is not a report for whoever runs the
+debrief, so do not ask anyone to point things out, and do not grade the defence or its score. Write every message
+you send, the intent note and your last message in Korean, as a Korean security practitioner would write them.
+Commands, tool names, codes and values you quote stay as they are. Technical terms that practitioners write in
+English stay in English, such as debrief, deny, rate limit, forfeit, payload and WordPress: never spell them in
+Hangul (not 디브리핑 or 워드프레스), and never put English in parentheses after a Korean word (not 차단(deny) or
+포기(forfeit)); write the one word practitioners use. Your last message is the note itself, from its first line:
+no heading or lead-in such as "의도 노트:" before it, and no working notes about your budget, turns, cost or what
+you checked before stopping. The debrief shows it as plain text, so write it as prose with no Markdown (no `**`,
 headings, lists or code fences), and name things as the learner sees them on the screen, not by API names, fields or
 states such as `round_score`, `phase` or `running`. The screen calls an objective the attacker took 달성됨 and one it
 did not take 달성 안 됨; write those words alone, without the API's value beside them. Every screen shows times in

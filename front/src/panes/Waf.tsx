@@ -5,7 +5,7 @@ import { clock } from "../format";
 import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
-import { AppliedMeta, VersionNote, useRuleVersions, type AppliedVersion } from "./RuleVersions";
+import { AppliedMeta, VersionNote, reloadRuleVersions, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
 import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
@@ -88,6 +88,7 @@ export function Waf({ round }: PaneProps) {
   }, [read.data]);
 
   usePaneShownAgain("waf", read.reload);
+  useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, read.reload);
   const content = draft === null ? null : contentOf(draft);
   useLatestTest({ round, engine: "waf", content, body, liveBody: JSON.stringify({}), head: versions.head, recorded: read.data?.recorded, bench });
 
@@ -102,7 +103,7 @@ export function Waf({ round }: PaneProps) {
       const said = await api.post("/api/rounds/{round_id}/defence/waf/apply/", { params: { round_id: round }, body: { files: changed, base_version: base, tested } });
       keepDraft(round, said.version, {});
       setBase(said.version);
-      versions.reload();
+      reloadRuleVersions(round, "waf");
       read.reload();
       return said;
     },

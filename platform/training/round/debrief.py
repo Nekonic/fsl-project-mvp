@@ -12,7 +12,7 @@ from scoring import score as referee
 from telemetry import alerts as alert_feed
 from telemetry import events as log
 from training.content import bot_catalog
-from training.models import Action, Player, Round
+from training.models import Action, Player, Round, RuleSet
 from training.round import bot_runs
 from training.round import lifecycle
 
@@ -33,6 +33,12 @@ CODE_SPAN = re.compile(r"`([^`\n]+)`")
 EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
 HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
 LEAD_IN_END = (":", "：")
+PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
+WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])", re.IGNORECASE)
+ENGLISH_GLOSS = re.compile(r"(?<=[가-힣])\s?\([a-z][a-z \-]*\)")
+HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
+                    "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit"}
 
 
 def when(at: datetime | None) -> str | None:
@@ -100,12 +106,20 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
     return rows
 
 
-def fired_at(event: dict, fired: dict[str, datetime], end: datetime | None) -> datetime:
+def live_at(found: Round) -> dict[tuple[str, int], datetime]:
+    return {(held.engine, held.version): held.took_effect for held in RuleSet.objects.filter(round=found)}
+
+
+def fired_at(event: dict, fired: dict[str, datetime], end: datetime | None,
+             live: dict[tuple[str, int], datetime] | None = None) -> datetime:
     if event["kind"] == "case.judged" and event["body"].get("action") in fired:
         return fired[event["body"]["action"]]
     if event["kind"] == "origin.spent" and event["body"].get("spent_at"):
         return datetime.fromisoformat(event["body"]["spent_at"])
-    return min(event["at"], end) if end else event["at"]
+    at = event["at"]
+    if event["kind"] == "rule.applied":
+        at = (live or {}).get((event["body"].get("engine"), event["body"].get("version")), at)
+    return min(at, end) if end else at
 
 
 def latest_judgements(events: list[dict]) -> list[dict]:
@@ -117,6 +131,7 @@ def event_rows(found: Round) -> list[dict]:
     fired = {record.action_id: record.started_at for record in lifecycle.logged_actions(found)}
     end = found.ended or found.ends_at
     rows, benign = [], {}
+    live = live_at(found)
     judged = latest_judgements(events_of(found))
     for event in judged:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
@@ -124,7 +139,7 @@ def event_rows(found: Round) -> list[dict]:
             lane = BOTH
         if lane is None:
             continue
-        at = fired_at(event, fired, end)
+        at = fired_at(event, fired, end, live)
         verdict = event["body"].get("verdict") if event["kind"] == "case.judged" else None
         if verdict not in BENIGN_VERDICTS:
             rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **event["body"]})
@@ -150,20 +165,36 @@ def written_in_korean(text: str) -> bool:
     return syllables > 0 and syllables * LATIN_PER_SYLLABLE >= len(LATIN.findall(prose))
 
 
+def in_practitioners_words(text: str) -> str:
+    for spelled, term in HANGUL_SPELLINGS.items():
+        text = text.replace(spelled, term)
+    return ENGLISH_GLOSS.sub("", text)
+
+
+def without_working_talk(paragraph: str) -> str:
+    sentences = SENTENCE_BREAK.split(paragraph.strip())
+    return " ".join(sentence for sentence in sentences if not WORKING_TALK.search(sentence))
+
+
+def korean_paragraphs(text: str) -> str:
+    kept = (without_working_talk(paragraph) for paragraph in PARAGRAPH_BREAK.split(text)
+            if written_in_korean(paragraph) and not paragraph.strip().endswith(LEAD_IN_END))
+    return "\n\n".join(paragraph for paragraph in kept if paragraph)
+
+
 def shown_closing(text: str) -> str:
-    shown = plain(text)
-    return "" if shown.endswith(LEAD_IN_END) or not written_in_korean(shown) else shown
+    return in_practitioners_words(korean_paragraphs(plain(text)))
 
 
 def shown_note(kind: str, text: str) -> str | None:
-    if kind not in SHOWN_NOTES or not written_in_korean(text):
+    if kind not in SHOWN_NOTES:
         return None
-    return plain(text) or None
+    return shown_closing(text) or None
 
 
 def note_rows(found: Round) -> list[dict]:
     rows = [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
-             "text": shown_note(note.kind, note.text), "closing": plain(note.run.closing)}
+             "text": shown_note(note.kind, note.text), "closing": shown_closing(note.run.closing)}
             for note in bot_runs.notes_of(found)]
     return [{key: value for key, value in row.items() if key != "closing"} for row in rows
             if row["text"] and row["text"] != row["closing"]]
@@ -172,7 +203,7 @@ def note_rows(found: Round) -> list[dict]:
 def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
     written = [str(bot.get("closing") or "") for bot in composed.get("bots") or []]
     bots = [{**bot, "closing": shown_closing(closing)} for bot, closing in zip(composed.get("bots") or [], written)]
-    closings = {plain(closing) for closing in written if plain(closing)}
+    closings = {shown_closing(closing) for closing in written if shown_closing(closing)}
     timeline = []
     for row in composed.get("timeline") or []:
         if row.get("kind") != "bot_note":

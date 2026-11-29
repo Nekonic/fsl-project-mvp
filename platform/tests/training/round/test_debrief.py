@@ -8,7 +8,7 @@ from telemetry.waf_log import OriginRequest
 from telemetry.models import Detection
 from tests import rounds
 from training.attack.actions import origin_record
-from training.models import BotNote, BotRun, Player
+from training.models import BotNote, BotRun, Player, RuleSet
 from training.round import debrief
 
 pytestmark = pytest.mark.django_db
@@ -85,6 +85,23 @@ def test_a_closing_in_english_is_shown_as_no_closing_rather_than_in_english():
                                  'Origins "러시아" and "브라질" were spent.') == ""
 
 
+WORKING_NOTES_THEN_NOTE = ("Budget is nearly exhausted (pending stayed true on both checks). I'll stop here and write "
+                           "the final intent note with what's confirmed: no objective was lost.\n\n"
+                           "로그인 폼의 SQL injection으로 관리자 계정을 노렸습니다. 예산 제약으로 라운드를 일찍 마쳤습니다. "
+                           "출발지가 막힌 뒤에는 다음 IP로 옮겨 다시 시도했습니다.")
+
+
+def test_a_closing_that_opens_with_english_working_notes_shows_only_its_korean_note_without_the_budget_talk():
+    assert debrief.shown_closing(WORKING_NOTES_THEN_NOTE) == ("로그인 폼의 SQL injection으로 관리자 계정을 노렸습니다. "
+                                                              "출발지가 막힌 뒤에는 다음 IP로 옮겨 다시 시도했습니다.")
+
+
+def test_english_in_parentheses_after_a_korean_word_and_hangul_spellings_of_english_terms_are_not_shown():
+    written = "출발지가 차단(deny)되자 요청 속도 제한(rate limiting)이 없는 로그인을 노렸고, 디버리핑에서 워드프레스를 다뤘습니다."
+
+    assert debrief.shown_closing(written) == "출발지가 차단되자 요청 속도 제한이 없는 로그인을 노렸고, debrief에서 WordPress를 다뤘습니다."
+
+
 def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log_was_read():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     refused = AT + timedelta(seconds=31, milliseconds=107)
@@ -94,6 +111,22 @@ def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log
     rows = [row for row in debrief.event_rows(found) if row["kind"] == "origin.spent"]
 
     assert [(row["ip"], row["at"]) for row in rows] == [(ORIGIN, refused.isoformat())]
+
+
+def test_a_waf_version_is_placed_when_its_reload_made_it_live_so_the_deny_it_holds_comes_after_it():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    reloaded = AT + timedelta(seconds=9, milliseconds=650)
+    RuleSet.objects.create(round=found, engine="waf", version=2, sha="b" * 64, source="console",
+                           applied_at=AT + timedelta(seconds=11, milliseconds=300), reloaded=reloaded.timestamp())
+    log.append(found.pk, "rule.applied", {"engine": "waf", "version": 2, "source": "console"}, player_side="defence")
+    log.append(found.pk, "origin.spent", {"ip": ORIGIN, "by": "deny",
+                                          "spent_at": (AT + timedelta(seconds=10)).isoformat()}, player_side="attack")
+
+    rows = sorted((row for row in debrief.event_rows(found) if row["kind"] in ("rule.applied", "origin.spent")),
+                  key=lambda row: row["at"])
+
+    assert [(row["kind"], row["at"]) for row in rows] == [("rule.applied", reloaded.isoformat()),
+                                                          ("origin.spent", (AT + timedelta(seconds=10)).isoformat())]
 
 
 def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_score_s_alert_count(monkeypatch):

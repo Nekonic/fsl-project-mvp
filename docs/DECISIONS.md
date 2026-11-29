@@ -12060,3 +12060,55 @@ And: "제출당시에는 동시 1명까지만 하긴할거야". At the submissio
   rule test explains its replayed packet captures, opening a range with no free slot shows
   that it waits and why, and the staff range page shows each wargame's recorded probes
   (`/api/staff/wargames/` gives `probes`: `recorded_at`, `recorded`, `total`).
+
+## 2026-11-29 — Sixth review round fixes: the bot note per paragraph, one end reason, held ranges, live times
+
+- The bot's closing opened with an English paragraph of its working notes ("Budget is nearly
+  exhausted...") and passed the Hangul ratio because the Korean tail outweighed it. The launcher
+  and the debrief now judge the closing per paragraph (split on blank lines): a paragraph that is
+  not Korean by the same ratio is dropped, and so is any sentence of the bot's own working talk
+  (예산, 비용, 턴, budget, pending, round_score). A paragraph that ends on a lead-in colon is
+  dropped. The launcher asks once more only when nothing Korean is left.
+- The Korean that remained read as written for the debrief's author, with Hangul spellings of
+  English terms and English glosses in parentheses. The prompt now says the note is written to
+  the learner who played the other side, not to whoever runs the debrief, with no grading of
+  the defence, no working talk, English terms in English (debrief, deny, rate limit, forfeit,
+  payload, WordPress) and no English in parentheses after a Korean word. The debrief also
+  filters mechanically: a lowercase English gloss in parentheses right after a Hangul syllable
+  is removed (`차단(deny)` shows as `차단`), and the known Hangul spellings (디브리핑, 디버리핑,
+  워드프레스, 브루트포스, 페이로드, 레이트 리밋) are replaced by the English term. The same forms
+  are refused in the product text below.
+- A bot run stopped by its round's end now takes the round's end reason as its exit
+  (`forfeit_attack` and so on, `round_ended` only when the round has none), and the debrief's
+  bot table names it with the same `end_reason` string as the result header: a bot that
+  forfeited shows 공격 기권 there too. The record page header names the end reason.
+- 내 자리 on home lists a range the learner holds with no round under way, with a way back to
+  it: `GET /api/allocations/` (`allocation_list`) answers the caller's open, unexpired round
+  allocations that hold no unfinished round. Opening a range still takes a new slot; the list is
+  how a learner returns to the one they hold.
+- A WAF apply from the console now reloads every reader of that engine's versions in the page
+  (the sidebar's 적용 기록 included), not only the WAF pane's own; the `rule.applied` event stays
+  the path for other tabs and for terminal applies.
+- When the live rule file differs from the last applied version, the IDS and WAF panes reread
+  every 5 seconds until it is recorded, so a terminal reload shows as the new version within
+  seconds, and the notice says what to do: reload from the terminal, and until then the sensor
+  or the WAF runs the last applied version. "다음 요청" is gone.
+- A version's live time (`RuleSet.took_effect`) is the earlier of the reload it recorded and the
+  moment it was stored, for console applies as for terminal ones; it was the stored time for a
+  console apply, which comes after `nginx -t`, the reload and the post-apply checks, about 1 to
+  2 seconds after the WAF went live. The debrief places a `rule.applied` row at that live time,
+  so a deny the version holds comes after it; a spend keeps its refusal time. Scoring's response
+  test reads the same property, so a version now counts from when it went live.
+- One name for a spent origin on every screen, following the attack console's 남은 IP / 잃은 IP
+  (2026-11-20, HP replaced by 남은 IP): the traffic table says 잃은 IP · deny로 차단, the debrief
+  잃은 IP 5.188.10.10 · 블루팀 deny로 차단, the end reason IP를 모두 잃음. The developer docs keep
+  소진 for the mechanism.
+- The corp problem text spelled WordPress in Hangul. It lives only in database rows, so it was
+  corrected through the staff API on the deployed platform, and every problem's text was
+  checked for other Hangul spellings of English terms.
+- The staff probes card says what probes are, that its number counts the cases with probes
+  against the wargame's cases, and what 만들기 does, and asks before it takes a slot.
+
+Replaces: `디브리핑|디버리핑|워드프레스|브루트포스|페이로드|레이트 ?리밋` in `strings/`, `front/src/`, `cases/`, `wargames/`, `README.md`, `docs/`
+Replaces: `[가-힣]\s?\([a-z][a-z \-]*\)` in `strings/`
+Replaces: `소진` in `strings/`

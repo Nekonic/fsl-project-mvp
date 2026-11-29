@@ -290,9 +290,9 @@ class RuleSet(models.Model):
 
     @property
     def took_effect(self) -> datetime:
-        if self.source == "terminal" and self.reloaded is not None:
-            return datetime.fromtimestamp(self.reloaded, UTC)
-        return self.applied_at
+        if self.reloaded is None:
+            return self.applied_at
+        return min(self.applied_at, datetime.fromtimestamp(self.reloaded, UTC))
 
     class Meta:
         ordering = ["round_id", "engine", "version"]

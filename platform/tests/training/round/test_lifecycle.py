@@ -36,6 +36,21 @@ def test_opening_an_allocation_takes_a_free_slot_that_serves_the_wargame(as_lear
     assert Allocation.objects.get(pk=shown["allocation"]).opened_by == learner
 
 
+def test_my_held_allocations_list_the_ranges_i_hold_with_no_round_under_way(as_learner, cloud, learner, make_user):
+    held = allocations.open_allocation(learner, "board")
+    playing = allocations.open_allocation(learner, "corp")
+    other = make_user("other")
+    service.create_round(playing, None, "pvp", {"attack": {"username": learner.username},
+                                                 "defence": {"username": other.username}})
+
+    listed = as_learner.get("/api/allocations/")
+    as_learner.force_authenticate(other)
+
+    assert listed.status_code == 200, listed.content
+    assert [(line["allocation"], line["wargame"]) for line in listed.json()] == [(held.pk, "board")]
+    assert as_learner.get("/api/allocations/").json() == []
+
+
 def test_a_full_range_answers_range_unavailable_with_a_retry_hint(as_learner, cloud, make_user):
     allocations.open_allocation(make_user("first"), "board")
 

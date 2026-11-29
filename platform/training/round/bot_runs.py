@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from cr import errors
-from domain.round_rules import BOT, Phase
+from domain.round_rules import BOT, END_REASONS, Phase
 from training.content import bot_catalog
 from training.models import BotNote, BotRun, Player, Round
 from training.round import player_tokens
@@ -17,6 +17,7 @@ from training.round import player_tokens
 QUEUED, RUNNING, FINISHED, FAILED = "queued", "running", "finished", "failed"
 OVER = (FINISHED, FAILED)
 ROUND_ENDED = "round_ended"
+ROUND_END_EXITS = (ROUND_ENDED, *END_REASONS)
 FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", "timed_out"})
 NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
@@ -85,8 +86,8 @@ def stop(runs: Iterable[BotRun], exit_reason: str, at: datetime, status: str = F
 
 
 def end_with_round(found: Round, at: datetime) -> None:
-    stop(BotRun.objects.filter(player__round=found).exclude(status__in=OVER).select_related("player"), ROUND_ENDED,
-         at, FINISHED, revoke=False)
+    stop(BotRun.objects.filter(player__round=found).exclude(status__in=OVER).select_related("player"),
+         found.end_reason or ROUND_ENDED, at, FINISHED, revoke=False)
 
 
 def stance_of(player: Player) -> dict[str, Any] | None:
@@ -128,7 +129,7 @@ def finish(run: BotRun, exit_reason: str, cost_usd: float | None, turns: int | N
     tally = {"cost_usd": cost_usd, "turns": turns, "refusals": refusals, "closing": closing[:NOTE_TEXT_MAX * 5]}
     if not BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=status, exit=exit_reason,
                                                                             finished=at, **tally):
-        BotRun.objects.filter(pk=run.pk, exit=ROUND_ENDED, cost_usd=None, turns=None).update(**tally)
+        BotRun.objects.filter(pk=run.pk, exit__in=ROUND_END_EXITS, cost_usd=None, turns=None).update(**tally)
     player_tokens.revoke_token(run.player, at)
     run.refresh_from_db()
     return run

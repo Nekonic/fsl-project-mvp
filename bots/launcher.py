@@ -74,9 +74,13 @@ KOREAN_SYLLABLE = re.compile("[\uac00-\ud7a3]")
 LATIN_LETTER = re.compile("[A-Za-z]")
 NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
 LATIN_PER_SYLLABLE = 3
-ASK_AGAIN = ("Your last message is shown to a Korean learner in the debrief as your intent note, and it was not "
-             "written in Korean. Write the note again, in Korean, as a Korean security practitioner would: what you "
-             "aimed at and why, in at most ten lines of plain prose, not the score. Then stop.")
+PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
+SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
+WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])", re.IGNORECASE)
+ASK_AGAIN = ("Your last message was not written in Korean. Write your intent note again, in Korean, to the learner "
+             "you played against, as a Korean security practitioner would: what you aimed at and why, in at most ten "
+             "lines of plain prose. Technical terms stay in English (debrief, deny, rate limit, forfeit), with no "
+             "English in parentheses after a Korean word. No score, no budget or turns. Then stop.")
 
 
 UTC9 = timezone(timedelta(hours=9))
@@ -120,6 +124,17 @@ def written_in_korean(text: str) -> bool:
     prose = NOT_PROSE.sub("", text)
     syllables = len(KOREAN_SYLLABLE.findall(prose))
     return syllables > 0 and syllables * LATIN_PER_SYLLABLE >= len(LATIN_LETTER.findall(prose))
+
+
+def without_working_talk(paragraph: str) -> str:
+    sentences = SENTENCE_BREAK.split(paragraph.strip())
+    return " ".join(sentence for sentence in sentences if not WORKING_TALK.search(sentence))
+
+
+def korean_closing(text: str) -> str:
+    paragraphs = (without_working_talk(paragraph) for paragraph in PARAGRAPH_BREAK.split(text.strip())
+                  if written_in_korean(paragraph))
+    return "\n\n".join(paragraph for paragraph in paragraphs if paragraph)
 
 
 def masked(text: str, hidden: tuple[str, ...]) -> str:
@@ -213,7 +228,7 @@ class Transcript:
         closing = result.get("result") if isinstance(result.get("result"), str) and not result.get("is_error") else ""
         closing = masked(closing, self.hidden)[:CLOSING_MAX]
         return {"exit": exit_reason[:32], "cost_usd": result.get("total_cost_usd"), "turns": self.turns or None,
-                "refusals": self.refusals, "closing": closing if written_in_korean(closing) else ""}
+                "refusals": self.refusals, "closing": korean_closing(closing)}
 
 
 def pace_note(pace: Mapping) -> str:
@@ -424,7 +439,7 @@ class Closing:
                 return
             text = self.last.get("result")
             ask = (not self.asked and not self.last.get("is_error") and isinstance(text, str)
-                   and not written_in_korean(text))
+                   and not korean_closing(text))
             if ask:
                 self.asked = True
                 self.said += 1

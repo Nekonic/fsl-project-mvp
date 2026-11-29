@@ -68,7 +68,7 @@ export function RecordPage({ params }: PageProps) {
   const debrief = debriefOf(record?.debrief);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const lead = record
-    ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record)].filter(Boolean).join(" · ")]
+    ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record), record.end_reason ? tFor("end_reason", record.end_reason) : ""].filter(Boolean).join(" · ")]
     : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: t("page.records"), href: to.records() }, { label: title }]}>

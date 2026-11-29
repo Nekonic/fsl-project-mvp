@@ -5,7 +5,7 @@ import { clock } from "../format";
 import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
-import { AppliedMeta, VersionNote, useRuleVersions, type AppliedVersion } from "./RuleVersions";
+import { AppliedMeta, VersionNote, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
 import { BenchOutcome, RuleTestSection, rememberTest, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
@@ -33,6 +33,7 @@ export function IdsRules({ round }: PaneProps) {
   const ended = useRoundEnded(round);
   const [reread, setReread] = useState(false);
   usePaneShownAgain("ids_rules", rules.reload);
+  useRereadUntilRecorded(round, "ids", rules.data?.recorded, ended, rules.reload);
 
   const test = async () => {
     setReread(false);

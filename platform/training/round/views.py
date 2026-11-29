@@ -61,6 +61,10 @@ class MatchView(CatchingUpView):
 class Allocations(MatchView):
     permission_classes = [auth.Approved]
 
+    @extend_schema(tags=TAGS, responses=serializers.AllocationShown(many=True), operation_id="allocation_list")
+    def get(self, request):
+        return Response([shown_allocation(held) for held in allocations.held_without_a_round(request.user)])
+
     @extend_schema(tags=TAGS, request=serializers.OpenAllocation, responses={201: serializers.AllocationShown},
                    operation_id="allocation_open")
     def post(self, request):

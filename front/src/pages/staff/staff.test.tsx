@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/preact";
+import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
@@ -72,5 +72,25 @@ describe("Range", () => {
     const page = render(<Range params={{}} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain("18/20"));
     expect(page.container.textContent).toContain(t("range.probe_state.recorded"));
+  });
+
+  it("says what the probes count is and asks before 만들기 takes a slot", async () => {
+    const posted: string[] = [];
+    vi.stubGlobal("confirm", vi.fn(() => false));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") posted.push(url);
+      if (url === "/api/staff/range/") return json({ slots: [] });
+      if (url === "/api/staff/wargames/") {
+        return json([{ id: "board", title: "board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
+          waf_files: [], cards: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
+      }
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.recording_lead")));
+    fireEvent.click(page.getByText(t("range.record")));
+    expect(window.confirm).toHaveBeenCalledOnce();
+    expect(posted).toEqual([]);
   });
 });
