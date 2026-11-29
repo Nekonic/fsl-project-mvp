@@ -57,7 +57,8 @@ COLUMNS = {
     "wp_posts": {"ID": 1, "post_author": 2, "post_content": 5, "post_title": 6, "post_status": 8},
 }
 
-_TIMESTAMP = re.compile(r"^SET TIMESTAMP=(\d+)")
+_TIMESTAMP = re.compile(r"^SET TIMESTAMP=(\d+(?:\.\d+)?)")
+_COMMITTED = re.compile(r"SET @@session\.original_commit_timestamp=(\d+)")
 _ROW = re.compile(r"^### (INSERT INTO|UPDATE|DELETE FROM) `[^`]+`\.`([A-Za-z0-9_]+)`")
 _SECTION = re.compile(r"^### (SET|WHERE)$")
 _COLUMN = re.compile(r"^###\s+@(\d+)=(.*)$")
@@ -172,6 +173,7 @@ def credited(spec: dict, baseline: dict, changes: list[Change]):
 def parse_binlog(text: str, since: datetime | None = None) -> list[Change]:
     changes: list[Change] = []
     clock: datetime | None = None
+    committed: datetime | None = None
     at: datetime | None = None
     table = kind = section = None
     columns: dict[int, str] = {}
@@ -181,16 +183,21 @@ def parse_binlog(text: str, since: datetime | None = None) -> list[Change]:
             changes.append(Change(table=table, kind=kind, at=at, columns=dict(columns)))
 
     for line in text.splitlines():
+        commit = _COMMITTED.search(line)
+        if commit:
+            seconds, micros = divmod(int(commit.group(1)), 1_000_000)
+            committed = datetime.fromtimestamp(seconds, tz=timezone.utc) + timedelta(microseconds=micros)
+            continue
         stamp = _TIMESTAMP.match(line)
         if stamp:
-            clock = datetime.fromtimestamp(int(stamp.group(1)), tz=timezone.utc)
+            clock = datetime.fromtimestamp(float(stamp.group(1)), tz=timezone.utc)
             continue
         head = _ROW.match(line)
         if head:
             flush()
             kind = _KIND[head.group(1)]
             table = head.group(2)
-            at = clock
+            at = committed or clock
             section = None
             columns = {}
             continue

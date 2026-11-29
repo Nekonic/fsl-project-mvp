@@ -50,16 +50,19 @@ def test_changes_before_the_since_mark_are_dropped():
     assert _parse("corp-option-flip.binlog", since=latest + timedelta(seconds=1)) == []
 
 
-def test_each_change_carries_the_timestamp_of_its_own_transaction():
+def test_each_change_carries_the_commit_time_of_its_own_transaction_to_the_microsecond():
     changes = _parse("corp-option-flip.binlog")
     flip = next(
         c for c in changes
         if c.columns.get(effect.COLUMNS["wp_options"]["option_name"]) == "users_can_register"
     )
-    assert flip.at.tzinfo == timezone.utc
-    assert flip.at.timestamp() == 1791109664
-    assert changes[-1].at.timestamp() == 1791109674
-    assert sorted({c.at.timestamp() for c in changes}) == [1791109664, 1791109666, 1791109674]
+    assert flip.at == datetime(2026, 10, 4, 10, 27, 44, 344259, tzinfo=timezone.utc)
+    assert changes[-1].at == datetime(2026, 10, 4, 10, 27, 54, 859688, tzinfo=timezone.utc)
+
+
+def test_a_change_without_a_commit_time_keeps_the_statement_second():
+    changes = effect.parse_binlog(_post_row(1, "insert", "publish", "post"))
+    assert [c.at for c in changes] == [datetime.fromtimestamp(1791112159, tz=timezone.utc)]
 
 
 def _post_row(post_id, kind, status, post_type):

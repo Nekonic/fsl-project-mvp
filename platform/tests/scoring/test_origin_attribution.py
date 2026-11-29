@@ -59,3 +59,24 @@ def test_a_corp_effect_without_an_action_takes_the_attribution_window(corp_targe
 
     stored = ObjectiveLoss.objects.get(round=found)
     assert (stored.earliest, stored.latest) == (ROGUE_ADMIN_AT - ATTRIBUTION_WINDOW, ROGUE_ADMIN_AT + CLOCK_SKEW)
+
+
+def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(corp_target):
+    found = rounds.opened(rounds.problem("corp"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
+    baselines.take_baseline(found, corp_target)
+    second = ROGUE_ADMIN_AT.replace(microsecond=0)
+    earlier = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(seconds=60), malicious=True,
+                          expect="option", source_ip=ORIGIN)
+    taker = rounds.case("corp-rogue-admin", second + timedelta(milliseconds=144), malicious=True,
+                        expect="user registration", source_ip="181.8.0.10")
+    alerts = [rounds.detection("d1", earlier.started_at + timedelta(milliseconds=500), marker="corp-option-flip",
+                               signature="ET SCAN generic", src_ip=ORIGIN),
+              rounds.detection("d2", taker.started_at + timedelta(milliseconds=200), marker="corp-rogue-admin",
+                               signature="CR corp user registration admin role", src_ip="181.8.0.10")]
+    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
+
+    losses.observe_effects(found, corp_target, [earlier, taker])
+    lost = service.score(found, [earlier, taker], alerts, responses=spent).shown()["objectives"]["lost"]
+
+    assert [(one["key"], one["detected"], one["responded"], one["attributed_marker"]) for one in lost] == [
+        ("corp-rogue-admin", True, False, "corp-rogue-admin")]

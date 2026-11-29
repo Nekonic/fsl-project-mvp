@@ -6,7 +6,7 @@ from testing.fakes import FakeRunner, FakeTarget, board_runner, corp_runner
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 TRUTH = json.loads((FIXTURES / "board-auth-users.json").read_text())
-ROGUE_ADMIN_AT = datetime.fromtimestamp(1791106939, tz=timezone.utc)
+ROGUE_ADMIN_AT = datetime(2026, 10, 4, 9, 42, 19, 489622, tzinfo=timezone.utc)
 CORP_STATE = {"wp_usermeta": "1\n", "wp_options": "users_can_register\t0\ndefault_role\tsubscriber\n",
               "wp_posts": "1\n"}
 
