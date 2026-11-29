@@ -6,17 +6,24 @@ problems in `docs/TROUBLESHOOTING.md`; the current design in
 `docs/ARCHITECTURE.md`, the historical 2026-11-19 design in
 `docs/specs/2026-11-19-side-split-design.md`; detail in `git log`.
 
-Updated: 2026-11-29.
+Updated: 2026-11-30.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2`, since a replace at 19:44 UTC+9 on 2026-11-29 with
-the sixth gate 2 review round's 10 fixes (exit 0, 14 min; role images
-unchanged: `cr-waf-bake7`, `cr-kali-bake5`, `cr-infra-bake3`,
-`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Sixth review round
-fixes"). The corp problems' WordPress spelling was fixed through the staff
-API before the replace's backup, so the restored store carries it. The store
-backups taken by the replaces of the day are in
+`dev` on `cr-platform2`, with the WAF's DetectionOnly start, a human
+defender's three mistakes and the new benign cases (`docs/DECISIONS.md`
+2026-11-29), on `cr-target-bake4` (board post 16; `cr-waf-bake7`,
+`cr-kali-bake5`, `cr-infra-bake3` unchanged). On 2026-11-30 (UTC+9): the
+target bake (`install.sh` 11.5 min, snapshot 5 min), a replace at 01:06
+(exit 0, 25 min, every slot rebuilt on the new target image),
+`bin/record-probes board` (21 of 21, 30 min) and `corp` (10 of 10), the
+probes committed, a second replace at 02:02 (exit 0, 13.5 min, slots
+stood) so the platform's clone carries them, and a third at 03:42 (exit 0,
+13 min) with the debrief fix below; rule tests read the probes
+from `/opt/cr/wargames`, so new recordings reach a round only through a
+replace. Before that, since about 22:45 UTC+9 on 2026-11-29, it ran `dev` up
+to the v1.0.0 decision (sign-up, no per-case score), and since 19:44 the
+sixth gate 2 review round's fixes. The store backups of the replaces are in
 `~/.cache/fsl-work/backup-safe/`.
 Live with it:
 
@@ -30,12 +37,31 @@ Live with it:
   turns the hooks on once: `git config core.hooksPath .githooks`.
 - The terminals run with `TZ='<+09>-9'`, so `date` shows `+09`.
 
-Sign-up (on `dev`, not deployed) needs an email and is accepted only from `CR_SIGNUP_FROM` internal ranges (`docs/DECISIONS.md` 2026-11-29 "Sign-up only from inside").
+Sign-up needs an email and is accepted only from `CR_SIGNUP_FROM` internal ranges (`docs/DECISIONS.md` 2026-11-29 "Sign-up only from inside").
 
 The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 
 ## Checked live today
+
+- After the DetectionOnly start and the mistakes (2026-11-30, UTC+9), on the
+  second replace: from the platform VM, `bin/acceptance --only test_rule_test_isolation,test_block_everything,test_concurrent_rounds,test_score_reveal,test_board_loot,test_objectives,test_pvp`:
+  22 passed, 0 failed in 33.5 min (4, 2, 3, 5, 3, 3 and 2). A board pvp
+  check (round 672) 19 of 19 and a corp pvp check 21 of 21, each turning
+  the WAF from DetectionOnly to On before its rule. A Playwright check of
+  the mistakes (round 675, `~/.cache/fsl-work/pvp-check/mistakes/`) 15 of
+  15: the DetectionOnly notice and `rule_engine` DetectionOnly at the start,
+  On after a passed test and apply, a rule refusing
+  `board-normal-comment-orm-order` counted once (남은 기회 2/3, named by its
+  title), a `deny` of a customer address counted once (1/3, the address
+  named), a third mistake ending the round as 방어 실패, and the three kept
+  objectives lost with `penalty`, no response and no attribution, marked
+  방어 실패로 잃음 with the penalty note on both result pages. A test whose
+  file nginx refused (`invalid parameter`) counted nothing. The debrief
+  printed the mistake rows as raw codes (`benign_refused`); fixed (the event
+  body names it `mistake`) and deployed by the third replace; the same
+  check again (round 676) 15 of 15, the debrief now reading `실수: 정상 고객 IP deny ·
+  남은 기회 1`.
 
 - After the round-6 fixes: a board pvp check (round 643) 19 of
   19 steps and a corp pvp check (round 644) 21 of 21. From the platform VM,
