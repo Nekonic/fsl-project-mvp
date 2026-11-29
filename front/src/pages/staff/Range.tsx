@@ -40,7 +40,8 @@ function WargameName({ id, wargames }: { id: string; wargames: Map<string, Warga
   );
 }
 
-function Servers({ standing }: { standing: SlotStanding | undefined }) {
+function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
+  if (!standing && reading) return <Text tone="faint" small>{t("range.servers_reading")}</Text>;
   if (!standing) return <Text tone="faint">—</Text>;
   const byHost = new Map(standing.servers.map((server) => [server.host, server]));
   const hosts = [...HOSTS.filter((host) => byHost.has(host)), ...standing.servers.map((server) => server.host).filter((host) => !HOSTS.includes(host))];
@@ -62,9 +63,10 @@ function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; 
   );
 }
 
-function SlotsCard({ slots, pool, wargames, probeAllocations }: {
+function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
   slots: SlotLine[];
   pool: Map<number, SlotStanding>;
+  poolReading: boolean;
   wargames: Map<string, Wargame>;
   probeAllocations: Set<number>;
 }) {
@@ -89,7 +91,7 @@ function SlotsCard({ slots, pool, wargames, probeAllocations }: {
         ? <Text tone="faint">—</Text>
         : t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation }),
     },
-    { key: "servers", label: t("range.col.servers"), cell: (slot) => <Servers standing={pool.get(slot.slot)} /> },
+    { key: "servers", label: t("range.col.servers"), cell: (slot) => <Servers standing={pool.get(slot.slot)} reading={poolReading} /> },
   ];
   return (
     <Card>
@@ -256,7 +258,7 @@ export function Range(_props: PageProps) {
         <Section title={t("page.staff.range")} large>
           <Stack>
             {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
-              <SlotsCard slots={range.data.slots} pool={bySlot} wargames={byWargame} probeAllocations={new Set(probeAllocations.values())} />
+              <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} wargames={byWargame} probeAllocations={new Set(probeAllocations.values())} />
             )}
             {poolRefused && <ErrorNotice error={poolRefused} />}
             <OperationsCard notCloud={pool.error?.has("range_not_cloud") ? pool.error : undefined} onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />

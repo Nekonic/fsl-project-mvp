@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
+import { Range } from "./Range";
 import { standingOf, Users } from "./Users";
 
 function json(body: unknown): Response {
@@ -40,5 +41,21 @@ describe("Users", () => {
     const account = { username: "x", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
     expect(standingOf({ ...account, disabled: true })).toBe("disabled");
     expect(standingOf({ ...account, disabled: false })).toBe("pending");
+  });
+});
+
+describe("Range", () => {
+  it("says the servers are being read while the pool has not answered, instead of a bare dash", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/range/pool/") return new Promise<Response>(() => undefined);
+      if (url === "/api/staff/range/") {
+        return json({ slots: [{ slot: 1, wargame: "board", allocation: 7, refill: { state: "idle", reason: "" } }] });
+      }
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.servers_reading")));
   });
 });
