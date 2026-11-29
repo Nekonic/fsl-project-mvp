@@ -10,11 +10,11 @@ Updated: 2026-11-29.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2`, since a replace at 10:48 UTC+9 on 2026-11-29 with
-the third gate 2 review round's 7 fixes (exit 0, 14 min; role images
-unchanged: `cr-kali-bake5`, `cr-waf-bake6`, `cr-infra-bake3`,
-`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 3").
-The store backups taken by the two replaces of the day are in
+`dev` on `cr-platform2`, since a replace at 16:19 UTC+9 on 2026-11-29 with
+the fifth gate 2 review round's 8 fixes (exit 0, 23 min; the WAF on the new
+`cr-waf-bake7`, the rest unchanged: `cr-kali-bake5`, `cr-infra-bake3`,
+`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Fifth review round
+fixes"). The store backups taken by the replaces of the day are in
 `~/.cache/fsl-work/backup-safe/`.
 Live with it:
 
@@ -32,6 +32,23 @@ The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 
 ## Checked live today
+
+- After the round-5 fixes: a board pvp check (round 607) passed 19 of 19
+  steps and a corp pvp check 21 of 21. From the platform VM,
+  `CR_PLATFORM_URL=http://192.168.2.247:8000 uv run bin/acceptance --only test_tool_cases,test_origin_spend,test_bot_rounds,test_score_reveal,test_objectives`:
+  17 passed, 2 failed in 35 min; the two were `test_origin_spend` asserting
+  the `origin.spent` body without its `spent_at`, fixed in the test, and
+  `test_origin_spend` again: 6 passed. On a fresh platform VM `bin/acceptance`
+  needs `uv run` (the system python has no pytest). A Playwright check
+  (rounds 619 and 622, `~/.cache/fsl-work/pvp-check/fixes-r5/`): the staff
+  probes card shows 있음 with 18/18 and 7/7; the IDS test shows `pcap 재생`
+  with its explanation; a live `deny` spent its origin 10 to 12 s after
+  apply on a request CRS refused, with no request passing CRS; a sqlmap
+  tamper run from the next origin stopped with `origin_spent`, exit 143, and
+  its output grew 0 bytes in the next 60 s; the case badge reads
+  `IP를 잃어 플랫폼이 중지` and the debrief `도구 중지 · 출발지 IP를 잃어 플랫폼이 멈춤`;
+  with the corp slot held, range 열기 shows `빈 range를 기다리는 중` and
+  그만 기다리기 clears it. A `def_vs_bot` round (623, step 2, Sonnet 5.5, ended by the operator after 8 min) left a closing in Korean prose on the first ask, naming what the bot aimed at and why; no English bot text reached the timeline.
 
 - After the round-3 fixes: a board pvp check (round 584) passed 19 of 19
   steps and a corp pvp check (round 585) 21 of 21. From the platform VM,
