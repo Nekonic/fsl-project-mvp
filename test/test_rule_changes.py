@@ -8,7 +8,7 @@ def test_criterion_4_a_rule_that_alerts_on_a_benign_case_fails_its_rule_test(rul
 
     tested = rules_round["noisy_test"]
     assert not tested["passed"] and BENIGN_SEARCH in tested["failed_benign"], (
-        f"a rule hitting 'release' was tested and the benign search for 'release notes' "
+        f"a rule hitting the query 모니터 was tested and the benign search for '모니터 암' "
         f"did not fail it: {tested['failed_benign']}"
     )
     assert plays.replayed(tested)[BENIGN_SEARCH]["alerted"], plays.replayed(tested)[BENIGN_SEARCH]

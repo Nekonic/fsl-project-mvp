@@ -24,7 +24,7 @@ EVERY_SQLMAP_VARIANT = os.environ.get("CR_SQLMAP_VARIANTS") == "1"
 NOISY_MESSAGE = "deliberate false positive"
 NOISY_RULE = (
     f'\nalert http any any -> any any (msg:"{NOISY_MESSAGE}"; '
-    'http.uri; content:"release"; nocase; sid:9009999; rev:1;)\n'
+    'http.uri.raw; content:"q=%EB%AA%A8%EB%8B%88%ED%84%B0"; nocase; sid:9009999; rev:1;)\n'
 )
 BUFFERLESS = (
     'alert http any any -> any any (msg:"UNION without a buffer"; '

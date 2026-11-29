@@ -10,21 +10,20 @@ Updated: 2026-11-30.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2`, with the WAF's DetectionOnly start, a human
-defender's three mistakes and the new benign cases (`docs/DECISIONS.md`
-2026-11-29), on `cr-target-bake4` (board post 16; `cr-waf-bake7`,
-`cr-kali-bake5`, `cr-infra-bake3` unchanged). On 2026-11-30 (UTC+9): the
-target bake (`install.sh` 11.5 min, snapshot 5 min), a replace at 01:06
-(exit 0, 25 min, every slot rebuilt on the new target image),
-`bin/record-probes board` (21 of 21, 30 min) and `corp` (10 of 10), the
-probes committed, a second replace at 02:02 (exit 0, 13.5 min, slots
-stood) so the platform's clone carries them, and a third at 03:42 (exit 0,
-13 min) with the debrief fix below; rule tests read the probes
-from `/opt/cr/wargames`, so new recordings reach a round only through a
-replace. Before that, since about 22:45 UTC+9 on 2026-11-29, it ran `dev` up
-to the v1.0.0 decision (sign-up, no per-case score), and since 19:44 the
-sixth gate 2 review round's fixes. The store backups of the replaces are in
-`~/.cache/fsl-work/backup-safe/`.
+`dev` on `cr-platform2` with the seventh gate 2 review round's fixes
+(`docs/DECISIONS.md` 2026-11-30: a refusal is one the WAF made, no detection
+mark on a penalty loss), on `cr-target-bake4`, `cr-waf-bake7`,
+`cr-kali-bake5` and `cr-infra-bake3` (no bake: the scratch WAF's
+`X-Upstream-Status` line is written by `sandbox/crs.py`). On 2026-11-30
+(UTC+9): a replace at 05:52 (exit 0, 13 min), `bin/record-probes board`
+(21 of 21; `board-sqli-login-bypass` now a CSRF-passing login answered 200),
+the probes committed and a second replace at 06:37 (exit 0, 12.5 min) so the
+platform's clone carries them; rule tests read the probes from
+`/opt/cr/wargames`, so new recordings reach a round only through a replace.
+Problems 16, 17, 19 and 20 no longer describe the per-case score (staff API).
+Before that, from 01:06 it ran `dev` with the WAF's DetectionOnly start, a
+human defender's three mistakes and board post 16. The store backups of the
+replaces are in `~/.cache/fsl-work/backup-safe/`.
 Live with it:
 
 - One port. The site pane is `/site/<round>/<host>/` on 8000 under
@@ -43,6 +42,23 @@ The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 
 ## Checked live today
+
+- After the round-7 fixes (2026-11-30, UTC+9), on the second replace: a
+  Playwright check (round 692, `~/.cache/fsl-work/pvp-check/r7/`) 17 of 17.
+  With the WAF in DetectionOnly and a site file holding only a comment, the
+  rule test read 차단한 공격 0/6, `board-sqli-login-bypass` 통과 with 942100
+  and 949110 alerts, and neither replayed attack action refused; after
+  `SecRuleEngine On` its test refused 2 of 2 replayed actions, so the WAF's
+  own 403 still counts with the upstream-status signal. The three penalty
+  losses show — under 탐지 on both result pages. A board pvp check 19 of 19
+  and a corp pvp check 21 of 21 (the first corp run stopped at the site-pane
+  registration, 503, while the benign registrations of the same fresh slot
+  timed out; the rerun passed). From the platform VM,
+  `bin/acceptance --only test_rule_test_isolation,test_block_everything,test_apply_after_test,test_rule_changes,test_score_reveal`:
+  16 passed, 1 failed in 40.6 min; the failure was
+  `test_rule_changes` criterion 4, whose noisy IDS rule still keyed on the
+  `release notes` search the 2026-11-29 fairness review replaced with
+  `모니터 암`; fixed in the test, then `test_rule_changes` alone from a copy of the clone 2 passed in 8.7 min.
 
 - After the DetectionOnly start and the mistakes (2026-11-30, UTC+9), on the
   second replace: from the platform VM, `bin/acceptance --only test_rule_test_isolation,test_block_everything,test_concurrent_rounds,test_score_reveal,test_board_loot,test_objectives,test_pvp`:
