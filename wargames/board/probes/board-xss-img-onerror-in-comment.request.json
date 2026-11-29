@@ -1,8 +1,8 @@
 {
-  "body": "csrfmiddlewaretoken=5zaVjYaOPSYM3Kk0PPmo7QFfLVlFuEC635tBBR1YXVMDHaqkmhRqOXHM7LX5YuN2&body=%3Cimg+src%3Dx+onerror%3Dalert%281%29%3E",
+  "body": "csrfmiddlewaretoken=VRU6WHKGWYgA7mmmsEFtfTlIV7MYTBKzgsDqEpHcZV5h95yR9ELfWhBEfscSkH2u&body=%3Cimg+src%3Dx+onerror%3Dalert%281%29%3E",
   "headers": {
     "Content-Type": "application/x-www-form-urlencoded",
-    "Cookie": "csrftoken=TLrThSlSjTFAJmsZhz8pqlAe0vHvGFNdRhKzzLc2rWtrnMyjO1Dr7sCLmljVavY9",
+    "Cookie": "csrftoken=Ea3zoaGPrvufJyPiPkdQehpScnYDobx6ZLMT6SDlusjWLh1NwkjCVFFOwIoxPhP1",
     "Origin": "http://board.com",
     "Referer": "http://board.com/posts/1/"
   },

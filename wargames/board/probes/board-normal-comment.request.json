@@ -1,8 +1,8 @@
 {
-  "body": "csrfmiddlewaretoken=3IK9qMuctmxEAjOHyjwvfSfI91sBvbAZqz0vgs72aG0fQlbF8tAE7kNJVf3SimAJ&body=%EC%B6%94%EC%B2%9C%ED%95%B4+%EC%A3%BC%EC%8B%A0+%EC%96%87%EC%9D%80+%EC%B1%85%EC%9C%BC%EB%A1%9C+%EC%8B%9C%EC%9E%91%ED%96%88%EB%8A%94%EB%8D%B0+%EB%81%9D%EA%B9%8C%EC%A7%80+%EC%9D%BD%EC%97%88%EC%96%B4%EC%9A%94.+%EA%B0%90%EC%82%AC%ED%95%A9%EB%8B%88%EB%8B%A4.",
+  "body": "csrfmiddlewaretoken=jOMG9ZO1c2Zz0QoTXMeK6oiDE0jfyVANpmGZY2Z0F4WCJrKGwCEYCAn6HVwxZleG&body=%EC%B6%94%EC%B2%9C%ED%95%B4+%EC%A3%BC%EC%8B%A0+%EC%96%87%EC%9D%80+%EC%B1%85%EC%9C%BC%EB%A1%9C+%EC%8B%9C%EC%9E%91%ED%96%88%EB%8A%94%EB%8D%B0+%EB%81%9D%EA%B9%8C%EC%A7%80+%EC%9D%BD%EC%97%88%EC%96%B4%EC%9A%94.+%EA%B0%90%EC%82%AC%ED%95%A9%EB%8B%88%EB%8B%A4.",
   "headers": {
     "Content-Type": "application/x-www-form-urlencoded",
-    "Cookie": "csrftoken=rSdXviuI0PYGsnqIPkhSh67Ylw754rZyOJtjlY7yH9rhIpNGpul19yFZ7KImRCZi",
+    "Cookie": "csrftoken=AUwbkF0xmXY9PEKbf8JJK4SpnLWLhynKGsqu9IbwPZVcyf6YOY9XggXSqG93IY1D",
     "Origin": "http://board.com",
     "Referer": "http://board.com/posts/7/"
   },
