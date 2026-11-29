@@ -113,6 +113,16 @@ def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log
     assert [(row["ip"], row["at"]) for row in rows] == [(ORIGIN, refused.isoformat())]
 
 
+def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_apart():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    log.append(found.pk, "defence.mistake", {"mistake": "customer_denied", "engine": "waf", "test": 7, "count": 2,
+                                             "left": 1}, player_side="defence")
+
+    rows = [row for row in debrief.event_rows(found) if row["lane"] == "defence"]
+
+    assert [(row["kind"], row["mistake"], row["left"]) for row in rows] == [("defence.mistake", "customer_denied", 1)]
+
+
 def test_a_waf_version_is_placed_when_its_reload_made_it_live_so_the_deny_it_holds_comes_after_it():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     reloaded = AT + timedelta(seconds=9, milliseconds=650)

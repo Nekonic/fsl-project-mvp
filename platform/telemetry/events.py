@@ -61,7 +61,7 @@ KINDS: dict[str, Kind] = {
     "limit.shared_key": Kind({"zone": TEXT}, DEFENCE_SIDE),
     "objective.lost": Kind({"key": TEXT, "name": TEXT}, BOTH, staff_fields={"attributed_marker": MAYBE_TEXT},
                            optional={"penalty": FLAG}),
-    "defence.mistake": Kind({"kind": TEXT, "engine": TEXT, "test": MAYBE_NUMBER, "count": NUMBER, "left": NUMBER},
+    "defence.mistake": Kind({"mistake": TEXT, "engine": TEXT, "test": MAYBE_NUMBER, "count": NUMBER, "left": NUMBER},
                             DEFENCE_SIDE),
 }
 

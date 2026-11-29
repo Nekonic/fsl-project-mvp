@@ -74,7 +74,7 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   const objective = row.kind === "objective.lost" ? marks.find((one) => one.key === row.key) : undefined;
   if (objective && row.penalty !== true) params.name = `${text(row, "name")} · ${t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
   if (row.kind === "defence.mistake") {
-    params.mistake = tFor("debrief.mistake", text(row, "kind"));
+    params.mistake = tFor("debrief.mistake", text(row, "mistake"));
     params.left = text(row, "left");
   }
   return params;

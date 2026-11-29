@@ -47,6 +47,6 @@ def counted(found: Round, player: Player | None, test: RuleTest) -> dict | None:
     except IntegrityError:
         return {"kind": kind, "counted": False, "left": round_rules.mistakes_left(count_of(found))}
     left = round_rules.mistakes_left(count_of(found))
-    log.append(found.pk, "defence.mistake", {"kind": kind, "engine": test.engine, "test": test.pk,
+    log.append(found.pk, "defence.mistake", {"mistake": kind, "engine": test.engine, "test": test.pk,
                                              "count": MISTAKES_ALLOWED - left, "left": left}, player_side=DEFENCE)
     return {"kind": kind, "counted": True, "left": left}

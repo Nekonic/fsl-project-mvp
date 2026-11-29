@@ -297,6 +297,13 @@ describe("debrief case title", () => {
   });
 });
 
+describe("debrief defender mistake", () => {
+  it("says which mistake the defender made and how many chances are left", () => {
+    expect(rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "customer_denied", engine: "waf", count: 2, left: 1 }))
+      .toBe(t("debrief.row.defence.mistake", { mistake: t("debrief.mistake.customer_denied"), left: "1" }));
+  });
+});
+
 describe("debrief judged and origin lines", () => {
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
