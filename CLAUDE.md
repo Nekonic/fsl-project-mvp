@@ -34,7 +34,8 @@ tags and pushes to `dev` and to working branches need no gate: push a verified
 state to `dev` as a fast-forward, keep as many branches as the work needs, and
 tag a version (`vMAJOR.MINOR.PATCH`) when a verified state is worth keeping.
 `main` holds only the best version: a tagged state that passed the full
-`bin/verify`, a live review round with zero countable findings, and a docs
+`bin/verify`, a live review round with no score finding and no broken finding (wording
+findings go to the backlog; 2026-11-29), and a docs
 review that found no document out of step with the code, moved there as a fast-forward after gate 2. Never force-push `dev` or `main`.
 
 Do not ask; decide and report: deploys, test scope, internal names, doc
