@@ -11997,8 +11997,10 @@ from round 3 after being called fixed. What changed in behaviour:
   so it matches the console and the 403.
 - When a record is kept before the final judge has run, every action is judged first. The
   timeline then counts the same benign runs as the table.
-- A problem with a bot matchup needs at least one bot step. A problem with an attack bot also
-  needs at least one card. Without them, no round can be made from the problem.
+- A published problem with a bot matchup needs at least one bot step, and one with an attack
+  bot also needs at least one card; learners can only pick a step, so without them no learner
+  round can be made. An unpublished problem may lack them, because staff can seat a named bot
+  (the acceptance driver does).
 - Staff range shows '서버 상태 읽는 중…' until the pool answers, not '—'.
 - The WAF test still leaves tool cases untested, and the reason it gives is now the real one.
   A tool case is recorded only as a pcap, with no `request.json`, so the WAF test has no
