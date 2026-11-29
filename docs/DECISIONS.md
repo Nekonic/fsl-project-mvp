@@ -12006,3 +12006,10 @@ from round 3 after being called fixed. What changed in behaviour:
   A tool case is recorded only as a pcap, with no `request.json`, so the WAF test has no
   request to send; the IDS test reads that pcap. The old text said the WAF test sends only
   HTTP, but sqlmap traffic is HTTP.
+
+## 2026-11-29 — v1.0 removed; the first release tag is v1.0.0 at gate 2
+
+The user: "애초에 1.0에 뭘 한게 없고 기억상 올린적도 없는데 태그만 만들고 … 태그만 만들어놓은거로 알고있어".
+The tag v1.0 pointed at an early commit of 2026-09-19 on old-dev, never reached main, and had no
+recorded verify, review round or docs review behind it. It is deleted (its hash is in backup-safe).
+The first version tag is v1.0.0, set on the state that passes gate 2.
