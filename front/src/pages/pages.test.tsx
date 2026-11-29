@@ -347,6 +347,25 @@ describe("attack console of a wargame that takes no loot", () => {
   });
 });
 
+describe("attack console before the round starts", () => {
+  it("shows no spent-origins alarm and no 0 / 0 while the pool is not filled yet", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/rounds/83/attack/state/") {
+        return json({ round: 83, matchup: "pvp", phase: "waiting", started: null, ends_at: null, end_reason: "",
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.com/", hosts: ["corp.com"] },
+          objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
+      }
+      if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
+      return new Response(JSON.stringify({ errors: [{ path: "", code: "round_not_started" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<RoundAttack params={{ round: "83" }} />);
+    for (let turn = 0; turn < 4; turn += 1) await settle();
+    expect(screen.queryByText(t("error.origins_spent"))).toBeNull();
+    expect(screen.queryAllByText("0 / 0")).toEqual([]);
+  });
+});
+
 describe("result of a round the viewer only played", () => {
   it("does not ask for an allocation the viewer does not operate", async () => {
     const asked: string[] = [];

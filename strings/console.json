@@ -328,6 +328,7 @@
   "lobby.pvp_lead": "1:1 대전은 문제를 고르지 않습니다. {wargame}의 목표와 공격 케이스 전부로 겨룹니다.",
   "origins.current": "현재 IP",
   "origins.left": "남은 IP",
+  "origins.before_start": "라운드가 시작되면 배정",
   "origins.spent": "잃은 IP",
   "origins.spent_by.deny": "deny로 차단",
   "origins.spent_by.limit_req": "limit_req에 걸림",

@@ -68,8 +68,13 @@ function OriginsCard({ state, round, onChanged }: { state: AttackState; round: n
   );
 }
 
-function leftValue(remaining: Remaining): string {
-  return `${count(remaining.left)} / ${count(remaining.total)}`;
+function poolNotFilled(state: AttackState): boolean {
+  return state.phase !== "running" && state.phase !== "ended" && state.remaining.total === 0;
+}
+
+function leftValue(state: AttackState): string {
+  if (poolNotFilled(state)) return t("origins.before_start");
+  return `${count(state.remaining.left)} / ${count(state.remaining.total)}`;
 }
 
 export function Origins({ round, placement }: PaneProps) {
@@ -82,13 +87,13 @@ export function Origins({ round, placement }: PaneProps) {
   }
 
   const remaining = shown.remaining;
-  const current = <KeyValue items={[[t("origins.current"), <Text mono>{originName(remaining)}</Text>], [t("origins.left"), <Text mono>{leftValue(remaining)}</Text>]]} />;
+  const current = <KeyValue items={[[t("origins.current"), <Text mono>{originName(remaining)}</Text>], [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
   const origins = <OriginsCard state={shown} round={round} onChanged={state.reload} />;
 
   if (placement === "aside-lead") {
     return (
       <>
-        <AsideHead title={t("origins.left")} value={<Text mono>{leftValue(remaining)}</Text>} sub={[t("origins.current"), <Text mono>{originName(remaining)}</Text>]} />
+        <AsideHead title={t("origins.left")} value={<Text mono>{leftValue(shown)}</Text>} sub={[t("origins.current"), <Text mono>{originName(remaining)}</Text>]} />
         {origins}
       </>
     );
@@ -96,13 +101,13 @@ export function Origins({ round, placement }: PaneProps) {
   if (placement === "aside") {
     return (
       <>
-        <AsideCard title={t("pane.origins")} meta={<Text mono>{leftValue(remaining)}</Text>}>{current}</AsideCard>
+        <AsideCard title={t("pane.origins")} meta={<Text mono>{leftValue(shown)}</Text>}>{current}</AsideCard>
         {origins}
       </>
     );
   }
   return (
-    <Pane title={t("pane.origins")} meta={<Text mono>{leftValue(remaining)}</Text>}>
+    <Pane title={t("pane.origins")} meta={<Text mono>{leftValue(shown)}</Text>}>
       {current}
       {origins}
     </Pane>
@@ -111,6 +116,6 @@ export function Origins({ round, placement }: PaneProps) {
 
 export function OriginsSpentBanner({ round }: { round: number }) {
   const state = useAttackState(round);
-  if (!state.data || state.data.remaining.left > 0 || state.data.phase === "ended") return null;
+  if (state.data?.phase !== "running" || state.data.remaining.left > 0) return null;
   return <Banner tone="danger" title={t("error.origins_spent")} />;
 }
