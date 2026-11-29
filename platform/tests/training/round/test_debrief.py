@@ -61,6 +61,16 @@ def test_a_debrief_kept_before_notes_were_filtered_is_shown_filtered():
     assert shown["bots"][0]["closing"] == "정렬 파라미터로 계정 목록을 확인했다"
 
 
+def test_a_closing_that_ends_on_its_heading_with_no_note_after_it_is_shown_as_no_closing():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
+    BotRun.objects.create(player=Player.objects.create(round=found, side="attack", client="bot", step="3"),
+                          model="claude-haiku-5-5",
+                          closing="예산 제약으로 여기서 마칩니다.\n\n디펜더 디브리핑을 위한 의도 노트(한국어):\n")
+
+    assert [line["closing"] for line in debrief.bot_lines(found)] == [""]
+
+
 def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_score_s_alert_count(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     tunnelled = tuple(origin_record(OriginRequest(id=doc_id, at=AT + timedelta(seconds=offset), ip=ORIGIN,

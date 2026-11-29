@@ -29,6 +29,7 @@ KOREAN = re.compile("[\uac00-\ud7a3]")
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
 HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
+LEAD_IN_END = (":", "：")
 
 
 def when(at: datetime | None) -> str | None:
@@ -138,6 +139,11 @@ def plain(text: str) -> str:
     return "".join(kept).strip()
 
 
+def shown_closing(text: str) -> str:
+    shown = plain(text)
+    return "" if shown.endswith(LEAD_IN_END) else shown
+
+
 def shown_note(kind: str, text: str) -> str | None:
     if kind not in SHOWN_NOTES or not KOREAN.search(text):
         return None
@@ -153,8 +159,9 @@ def note_rows(found: Round) -> list[dict]:
 
 
 def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
-    bots = [{**bot, "closing": plain(str(bot.get("closing") or ""))} for bot in composed.get("bots") or []]
-    closings = {bot["closing"] for bot in bots if bot["closing"]}
+    written = [str(bot.get("closing") or "") for bot in composed.get("bots") or []]
+    bots = [{**bot, "closing": shown_closing(closing)} for bot, closing in zip(composed.get("bots") or [], written)]
+    closings = {plain(closing) for closing in written if plain(closing)}
     timeline = []
     for row in composed.get("timeline") or []:
         if row.get("kind") != "bot_note":
@@ -169,7 +176,7 @@ def bot_lines(found: Round) -> list[dict]:
     for run in bot_runs.runs_of(found):
         lines.append({"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
                       "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
-                      "closing": plain(run.closing), "finished": when(run.finished),
+                      "closing": shown_closing(run.closing), "finished": when(run.finished),
                       "left_of_round_s": bot_runs.left_of_round(run, found)})
     return lines
 
