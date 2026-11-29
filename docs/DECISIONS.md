@@ -12013,3 +12013,10 @@ The user: "애초에 1.0에 뭘 한게 없고 기억상 올린적도 없는데 �
 The tag v1.0 pointed at an early commit of 2026-09-19 on old-dev, never reached main, and had no
 recorded verify, review round or docs review behind it. It is deleted (its hash is in backup-safe).
 The first version tag is v1.0.0, set on the state that passes gate 2.
+
+## 2026-11-29 — The repo's purpose: FSL submission, then a year of stable operation
+
+The user: "1차적으로 FSL 제출(완성본) / 그 후에 1년 안정적으로 운영 후에, 인원 늘려서 프라이빗 저장소에서 관리 / 빠르게 만들고 하는것 맞는데 안정적인 운영까지 포함".
+CLAUDE.md said the repo built the product "cheaply enough to throw away — the real one lives in another repo". That was wrong:
+this repo is the product. It goes to FSL as a finished version, then runs for a year, then moves to a private repository
+with more people. Work stays fast; what is built must also keep running for a year without the session that built it.

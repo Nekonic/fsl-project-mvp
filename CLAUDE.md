@@ -2,10 +2,13 @@
 
 A cyber attack/defence training range: a red team attacks a web app, a blue
 team defends with Suricata and ModSecurity, the platform scores the defence.
-This repo builds that product cheaply enough to throw away — the real one lives
-in another repo — to find out which screens, scoring and stack it should have.
-Build it, measure it, keep what survives, write down what did not. A Django
-replacement was built in full, measured and discarded in a day.
+This repo is the product. It is submitted to FSL as a finished version first,
+then runs stably for a year, and after that moves, with more people, to a
+private repository (2026-11-29, the user's ruling). Work stays fast — build it,
+measure it, keep what survives, write down what did not; a Django replacement
+was built in full, measured and discarded in a day — and stable operation is
+part of the goal: what is built must keep running for a year without the
+session that built it.
 
 ## How work runs here
 
