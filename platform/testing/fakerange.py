@@ -119,6 +119,7 @@ class FakeSlot(AttackRange):
         for runner in (self.box, self.customers):
             for post in (1, 7, 16):
                 runner.answer(f"board.com/posts/{post}/", POST_PAGE)
+            runner.answer("board.com/accounts/login/", POST_PAGE)
         self.defence.runner("sensor").rules = SENSOR_BASELINE
 
     @property
