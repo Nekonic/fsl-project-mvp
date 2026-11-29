@@ -96,7 +96,7 @@ class Conflict(DomainError):
         "stale_revision", "test_busy", "already_playing", "player_taken", "in_use",
         "own_account", "loot_not_taken", "allocation_closed", "players_open", "objective_fallen", "round_started",
         "probe_running", "round_open", "range_not_cloud", "not_tested",
-        "vpn_ports_full",
+        "vpn_ports_full", "range_held",
     })
 
 

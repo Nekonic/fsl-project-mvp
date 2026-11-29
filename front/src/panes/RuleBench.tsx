@@ -205,7 +205,7 @@ function MistakeCounted({ result }: { result: RuleTestResult }) {
   if (!mistake) return null;
   if (!mistake.counted) return <Notice tone="warn">{t("rule_test.mistake.repeated", { left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
   if (mistake.left === 0) return <Notice tone="danger">{t("rule_test.mistake.last")}</Notice>;
-  return <Notice tone="danger">{t("rule_test.mistake.counted", { left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
+  return <Notice tone="danger">{t("rule_test.mistake.counted", { count: MISTAKES_ALLOWED - mistake.left, left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
 }
 
 export const MISTAKES_ALLOWED = 3;

@@ -264,7 +264,7 @@ export async function openAllocation(wargame: string, init: OpenInit = {}) {
   const until = Date.now() + (init.within ?? SLOT_WAIT_LIMIT_MS);
   for (;;) {
     try {
-      return await api.post("/api/allocations/", { body: { wargame }, signal: init.signal });
+      return await api.post("/api/allocations/", { body: { wargame } });
     } catch (error) {
       if (!(error instanceof ApiError) || !error.has("range_unavailable") || Date.now() > until) throw error;
       const retryAfter = Number(error.param("retry_after")) || SLOT_WAIT_EVERY_MS / 1000;

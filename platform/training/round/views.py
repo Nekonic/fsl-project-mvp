@@ -65,11 +65,12 @@ class Allocations(MatchView):
     def get(self, request):
         return Response([shown_allocation(held) for held in allocations.held_without_a_round(request.user)])
 
-    @extend_schema(tags=TAGS, request=serializers.OpenAllocation, responses={201: serializers.AllocationShown},
+    @extend_schema(tags=TAGS, request=serializers.OpenAllocation,
+                   responses={200: serializers.AllocationShown, 201: serializers.AllocationShown},
                    operation_id="allocation_open")
     def post(self, request):
-        held = allocations.open_allocation(request.user, given(serializers.OpenAllocation, request.data)["wargame"])
-        return Response(shown_allocation(held), status=status.HTTP_201_CREATED)
+        held, made = allocations.opened_or_held(request.user, given(serializers.OpenAllocation, request.data)["wargame"])
+        return Response(shown_allocation(held), status=status.HTTP_201_CREATED if made else status.HTTP_200_OK)
 
 
 class Allocation(MatchView):

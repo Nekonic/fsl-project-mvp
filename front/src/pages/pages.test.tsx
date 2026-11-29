@@ -188,6 +188,50 @@ describe("Home range wait", () => {
   });
 });
 
+describe("Home range open", () => {
+  it("sends one open however fast the button is pressed twice", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(String(input));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+        { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+    const button = screen.getByText(t("home.open_range"));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/626"));
+    expect(posts).toEqual(["/api/allocations/"]);
+  });
+
+  it("sends no second open from a page shown again while the first is still under way", async () => {
+    history.replaceState(null, "", "/");
+    const posts: string[] = [];
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(String(input));
+      await answered;
+      return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+        { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    const catalogue = { wargames: [{ wargame: "corp", rounds: [] }] };
+    const first = render(<ProblemTiles catalogue={catalogue} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    first.unmount();
+
+    render(<ProblemTiles catalogue={catalogue} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    answer();
+    await settle();
+
+    expect(posts).toEqual(["/api/allocations/"]);
+  });
+});
+
 describe("Home held range", () => {
   it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

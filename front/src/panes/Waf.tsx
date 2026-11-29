@@ -10,6 +10,7 @@ import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, us
 import type { PaneProps } from "./types";
 
 type WafFile = Schemas["WafFile"];
+type WafRead = Schemas["WafRead"];
 
 const BELOW_FLOOR = "limit.below_floor";
 const SHARED_KEY = "limit.shared_key";
@@ -74,11 +75,17 @@ export function Waf({ round }: PaneProps) {
   const [path, setPath] = useState<string>("");
   const [base, setBase] = useState(0);
   const [opened, setOpened] = useState<number | null>(null);
+  const [appliedOver, setAppliedOver] = useState<WafRead | null>(null);
   const live = read.data ? asMap(read.data.files) : {};
   const changed = draft ? changedOf(draft, live) : {};
   const body = JSON.stringify(changed);
   const bench = useRuleBench(body);
   const ended = useRoundEnded(round);
+  const rereading = appliedOver !== null && !read.error && (read.data === appliedOver || read.loading);
+
+  useEffect(() => {
+    if (appliedOver !== null && !rereading) setAppliedOver(null);
+  }, [appliedOver, rereading]);
 
   useEffect(() => {
     if (!read.data) return;
@@ -102,6 +109,7 @@ export function Waf({ round }: PaneProps) {
     apply: async (tested) => {
       const said = await api.post("/api/rounds/{round_id}/defence/waf/apply/", { params: { round_id: round }, body: { files: changed, base_version: base, tested } });
       keepDraft(round, said.version, {});
+      if (read.data) setAppliedOver(read.data);
       setBase(said.version);
       reloadRuleVersions(round, "waf");
       read.reload();
@@ -130,10 +138,10 @@ export function Waf({ round }: PaneProps) {
       actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || !Object.keys(changed).length} />}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {read.error && <ErrorNotice error={read.error} />}
-      {draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
+      {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {read.data && !read.data.recorded && <Notice tone="warn">{t("waf.not_running")}</Notice>}
-          {read.data && <RuleEngineNote mode={read.data.rule_engine} />}
+          {read.data && <RuleEngineNote mode={read.data.rule_engine} ended={ended} />}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Text tone="muted" small mono>{path}</Text>
           <CodeEditor minLines={12} value={draft[path] ?? ""} badLines={badLines} label={fileName(path)}
@@ -157,8 +165,9 @@ export function Waf({ round }: PaneProps) {
   );
 }
 
-function RuleEngineNote({ mode }: { mode: Schemas["WafRead"]["rule_engine"] }) {
+function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: boolean }) {
   if (mode === "On") return <Text tone="muted" small>{t("waf.rule_engine.on")}</Text>;
+  if (ended) return <Text tone="muted" small>{t(mode === "Off" ? "waf.rule_engine.off.ended" : "waf.rule_engine.detection_only.ended")}</Text>;
   return <Notice tone="info">{t(mode === "Off" ? "waf.rule_engine.off" : "waf.rule_engine.detection_only")}</Notice>;
 }
 

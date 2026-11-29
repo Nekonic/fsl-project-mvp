@@ -12285,3 +12285,20 @@ The seventh gate 2 review round found two score defects (`~/.cache/fsl-work/gate
   writes `front yes` or `front no` into its plan and `bin/verify --changed` runs the front build and vitest on
   `front yes`, so a committed change under `front/`, `strings/` or `openapi/` since the merge-base with `dev` is
   tested.
+
+## 2026-11-30 — One idle range per learner; the WAF pane waits for its fresh read
+
+The eighth gate 2 review round found two broken findings (`~/.cache/fsl-work/gate2-r8-findings.json`).
+
+- **Opening a range.** A learner who already holds a range with no round under way gets that range back (200, the
+  same `allocation`) when opening the same wargame again, and a `range_held` refusal (409, naming the range held)
+  for another wargame. The check runs under the lock that picks the slot, before and after the OpenStack read, so
+  an open that lands while another is still choosing a slot returns the first one. Staff are not limited: they run
+  several ranges at once (acceptance, probes, bot rounds). The console sends no second open while one is in flight,
+  across a remount of the home page too, and leaving the page no longer aborts the open request itself.
+- **The WAF pane after 적용.** From the apply response until a read of the WAF's files that began after it lands, the
+  pane shows a loading line in place of the mode notice, the file list and the editor, so it never shows the new
+  version beside the old files' DetectionOnly notice or `수정함`.
+- **Wording.** A counted mistake says which one it is (`실수 2회째로 기록됐습니다`). The start message says
+  "보통 20초에서 1분 남짓", from the last ten rounds' `round.started` event minus `Round.started` (23 to 66 s, median
+  38 s). In an ended round the WAF pane states the mode the round ended in and no longer says how to switch it.

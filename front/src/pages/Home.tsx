@@ -103,24 +103,30 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
   );
 }
 
+let rangeOpening: string | null = null;
+
 export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
-  const [opening, setOpening] = useState<string | null>(null);
+  const [opening, setOpening] = useState<string | null>(rangeOpening);
   const [waiting, setWaiting] = useState<string | null>(null);
   const [openError, setOpenError] = useState<ApiError | undefined>(undefined);
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
   const openRange = async (wargame: string, problem?: number) => {
+    if (rangeOpening !== null) return;
     const abort = new AbortController();
+    const key = problem ? String(problem) : wargame;
+    rangeOpening = key;
     stop.current = abort;
-    setOpening(problem ? String(problem) : wargame);
+    setOpening(key);
     setOpenError(undefined);
     try {
       const allocation = await openAllocation(wargame, { signal: abort.signal, onWaiting: () => setWaiting(wargame) });
-      navigate(to.allocation(allocation.allocation, problem));
+      if (!abort.signal.aborted) navigate(to.allocation(allocation.allocation, problem));
     } catch (failed) {
       if (abort.signal.aborted) return;
       setOpenError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
+      if (rangeOpening === key) rangeOpening = null;
       if (stop.current === abort) {
         stop.current = null;
         setOpening(null);

@@ -31,19 +31,40 @@ def held_slots() -> set[int]:
     return set(Allocation.objects.filter(closed=None).exclude(slot=None).values_list("slot", flat=True))
 
 
+def already_held(user, wargame_id: str) -> Allocation | None:
+    if getattr(user, "is_staff", False):
+        return None
+    held = held_without_a_round(user)
+    if not held:
+        return None
+    same = next((one for one in held if one.wargame_id == wargame_id), None)
+    if same is None:
+        raise errors.Conflict(code="range_held", params={"allocation": held[0].pk, "wargame": held[0].wargame_id})
+    return same
+
+
 def open_allocation(user, wargame_id: str, purpose: str = ROUND) -> Allocation:
+    return opened_or_held(user, wargame_id, purpose, keep_held=False)[0]
+
+
+def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool = True) -> tuple[Allocation, bool]:
     if wargame_id not in {wargame.pk for wargame in content.wargames()}:
         raise errors.Invalid(code="unknown_wargame", path="wargame")
     expire()
     retention.prune()
+    with choosing:
+        if keep_held and (held := already_held(user, wargame_id)) is not None:
+            return held, False
     whole = substrate.whole_range()
     with choosing:
+        if keep_held and (held := already_held(user, wargame_id)) is not None:
+            return held, False
         number = sandbox.free_slot(whole, wargame_id, held_slots())
         if number is None:
             raise sandbox.unavailable()
         return Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=number,
-                                    opened_by=user if getattr(user, "pk", None) else None,
-                                    expires_at=timezone.now() + idle(), browse_marker=uuid.uuid4().hex)
+                                         opened_by=user if getattr(user, "pk", None) else None,
+                                         expires_at=timezone.now() + idle(), browse_marker=uuid.uuid4().hex), True
 
 
 def held_without_a_round(user) -> list[Allocation]:

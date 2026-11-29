@@ -416,6 +416,61 @@ describe("Waf", () => {
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
   });
 
+  it("shows no old mode notice or edited mark between an apply and the fresh read of the WAF", async () => {
+    document.cookie = "cr_csrf=token";
+    localStorage.clear();
+    wafAnswering(true);
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    let applied = false;
+    let landFresh: () => void = () => undefined;
+    const fresh = new Promise<void>((resolve) => { landFresh = resolve; });
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.endsWith("/waf/test/")) {
+        return json({ test: 5, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
+      }
+      if (init?.method === "POST" && url.endsWith("/waf/apply/")) {
+        applied = true;
+        return json({ version: 3, applied_at: "2026-11-21T10:05:00Z", same_as_tested: true, sha: "c0ffee00c0ffee00aa" });
+      }
+      if (applied && url.endsWith("/defence/waf/")) {
+        await fresh;
+        return json({ files: [{ path: SETUP, text: "SecRuleEngine On\n" }, { path: HTTP, text: "" }], sha: "c0ffee00c0ffee00aa", version: 3, recorded: true, rule_engine: "On" });
+      }
+      return answered(input, init);
+    }));
+    render(<Waf round={12} side="defence" placement="main" />);
+
+    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "SecRuleEngine On\n" } });
+    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
+    await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByText(t("rules.apply")));
+
+    await waitFor(() => expect(screen.getByText(t("waf.reading_applied"))).toBeTruthy());
+    expect(screen.queryByText(t("waf.rule_engine.detection_only"))).toBeNull();
+    expect(document.body.textContent).not.toContain(t("waf.file.edited"));
+
+    landFresh();
+    expect(await screen.findByText(t("waf.rule_engine.on"))).toBeTruthy();
+    expect(screen.queryByText(t("waf.reading_applied"))).toBeNull();
+  });
+
+  it("does not tell the learner to switch the mode in an ended round", async () => {
+    wafAnswering(true);
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/defence/state/")) {
+        return new Response(JSON.stringify({ phase: "ended" }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return answered(input, init);
+    }));
+    render(<Waf round={13} side="defence" placement="main" />);
+
+    expect(await screen.findByText(t("waf.rule_engine.detection_only.ended"))).toBeTruthy();
+    expect(screen.queryByText(t("waf.rule_engine.detection_only"))).toBeNull();
+  });
+
   it("says when the files on the WAF are not the recorded version", async () => {
     wafAnswering(false);
     render(<Waf round={7} side="defence" placement="main" />);

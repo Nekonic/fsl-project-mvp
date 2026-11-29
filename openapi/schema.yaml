@@ -40,6 +40,12 @@ paths:
       - player_token: []
       - cr_session: []
       responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllocationShown'
+          description: ''
         '201':
           content:
             application/json:
@@ -5770,6 +5776,7 @@ components:
       - probe_running
       - problem_not_allowed
       - range_drifted
+      - range_held
       - range_not_cloud
       - range_unavailable
       - required

@@ -36,6 +36,51 @@ def test_opening_an_allocation_takes_a_free_slot_that_serves_the_wargame(as_lear
     assert Allocation.objects.get(pk=shown["allocation"]).opened_by == learner
 
 
+def test_opening_the_same_wargame_again_gives_back_the_range_the_learner_already_holds(as_learner, cloud, learner):
+    first = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    again = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+
+    assert first.status_code == 201 and again.status_code == 200, again.content
+    assert again.json()["allocation"] == first.json()["allocation"]
+    assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
+
+
+def test_an_open_that_lands_while_another_is_choosing_a_slot_gives_back_that_one(as_learner, cloud, learner, monkeypatch):
+    from sandbox import substrate
+
+    whole_range = substrate.whole_range
+    landed = []
+
+    def meanwhile(*given):
+        if not landed:
+            monkeypatch.setattr(substrate, "whole_range", whole_range)
+            landed.append(allocations.open_allocation(learner, "board"))
+        return whole_range(*given)
+
+    monkeypatch.setattr(substrate, "whole_range", meanwhile)
+    answer = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+
+    assert answer.status_code == 200, answer.content
+    assert answer.json()["allocation"] == landed[0].pk
+    assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
+
+
+def test_a_learner_holding_a_range_with_no_round_is_refused_another_wargame(as_learner, cloud, learner):
+    held = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json").json()
+
+    answer = as_learner.post("/api/allocations/", {"wargame": "corp"}, format="json")
+
+    assert refused(answer, 409, "range_held")["params"] == {"allocation": held["allocation"], "wargame": "board"}
+    assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
+
+
+def test_staff_may_hold_several_ranges_with_no_round(as_staff, cloud):
+    first = as_staff.post("/api/allocations/", {"wargame": "corp"}, format="json")
+    again = as_staff.post("/api/allocations/", {"wargame": "board"}, format="json")
+
+    assert first.status_code == 201 and again.status_code == 201, again.content
+
+
 def test_my_held_allocations_list_the_ranges_i_hold_with_no_round_under_way(as_learner, cloud, learner, make_user):
     held = allocations.open_allocation(learner, "board")
     playing = allocations.open_allocation(learner, "corp")

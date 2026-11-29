@@ -435,6 +435,11 @@ Elasticsearch at scoring time stay).
   read `(지금 프로필은 못 씀)` in note style. `/signup` keeps a server field
   error after the field changes. The rule test result names a refused benign
   case and its rules but not its request.
+- **Review round 8 wording, left (2026-11-30).** A broken chained `SecRule` at the end of a file is reported at the
+  next included file, which the editor does not list (`REQUEST-901-INITIALIZATION.conf`), with the scratch path in
+  libmodsecurity's text. The debrief's alert rows give no blocked count. The attack bot's intent note can give a time
+  off by the UTC+9 offset; no check holds a bot note's times against the timeline. The round clock starts at the
+  start request, so a timed round loses its start-up (20 to 66 s) from its limit.
 - **No route serves the probe recordings.** `training/content/probes.py` writes them to
   the platform's `CR_PROBES_OUT`; they are copied off the platform VM by hand
   before they are committed.
