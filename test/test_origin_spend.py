@@ -134,7 +134,8 @@ def test_the_first_origin_is_spent_and_the_box_moves_to_the_next(spent_round):
     spent = [event for event in spent_round["events"] if event["kind"] == "origin.spent"]
 
     assert "origin.spent" in kinds and "origin.switched" in kinds, kinds
-    assert spent[0]["body"] == {"ip": spent_round["first"]["ip"], "by": "deny"}, spent[0]
+    assert (spent[0]["body"]["ip"], spent[0]["body"]["by"]) == (spent_round["first"]["ip"], "deny"), spent[0]
+    assert spent[0]["body"]["spent_at"], spent[0]
     assert spent_round["state"]["remaining"]["origin"]["ip"] != spent_round["first"]["ip"]
     assert spent_round["first"]["ip"] in spent_round["state"]["remaining"]["spent"]
 
@@ -209,5 +210,5 @@ def test_a_geo_return_403_and_a_limit_below_the_floor_spend_nothing(limited_roun
 def test_a_limit_above_the_floor_spends_the_origin_it_refused(limited_round):
     spent = [event["body"] for event in limited_round["above"]]
 
-    assert {"ip": limited_round["first"], "by": "limit_req"} in spent, (
+    assert (limited_round["first"], "limit_req") in {(body["ip"], body["by"]) for body in spent}, (
         f"a limit_req above the floor refused {limited_round['first']} and spent nothing: {spent}")
