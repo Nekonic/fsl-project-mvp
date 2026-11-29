@@ -146,18 +146,21 @@ def shown_note(kind: str, text: str) -> str | None:
 
 def note_rows(found: Round) -> list[dict]:
     rows = [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
-             "text": shown_note(note.kind, note.text)} for note in bot_runs.notes_of(found)]
-    return [row for row in rows if row["text"]]
+             "text": shown_note(note.kind, note.text), "closing": plain(note.run.closing)}
+            for note in bot_runs.notes_of(found)]
+    return [{key: value for key, value in row.items() if key != "closing"} for row in rows
+            if row["text"] and row["text"] != row["closing"]]
 
 
 def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
+    bots = [{**bot, "closing": plain(str(bot.get("closing") or ""))} for bot in composed.get("bots") or []]
+    closings = {bot["closing"] for bot in bots if bot["closing"]}
     timeline = []
     for row in composed.get("timeline") or []:
         if row.get("kind") != "bot_note":
             timeline.append(row)
-        elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""))) is not None:
+        elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""))) is not None and text not in closings:
             timeline.append({**row, "text": text})
-    bots = [{**bot, "closing": plain(str(bot.get("closing") or ""))} for bot in composed.get("bots") or []]
     return {**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})}
 
 
