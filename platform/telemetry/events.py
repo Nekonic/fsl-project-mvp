@@ -49,7 +49,7 @@ KINDS: dict[str, Kind] = {
     "tool.started": Kind({"run": NUMBER, "tool": TEXT}, ATTACK_SIDE),
     "tool.ended": Kind({"run": NUMBER, "exit_code": MAYBE_NUMBER, "stopped_by": MAYBE_TEXT}, ATTACK_SIDE),
     "command.run": Kind({"command": TEXT}, ATTACK_SIDE),
-    "origin.spent": Kind({"ip": TEXT, "by": TEXT}, ATTACK_SIDE),
+    "origin.spent": Kind({"ip": TEXT, "by": TEXT, "spent_at": MAYBE_TEXT}, ATTACK_SIDE),
     "origin.switched": Kind({"ip": TEXT}, ATTACK_SIDE),
     "origins.spent": Kind({}, ATTACK_SIDE),
     "alert.seen": Kind({"alert": NUMBER, "engine": TEXT, "signature": TEXT}, DEFENCE_SIDE),

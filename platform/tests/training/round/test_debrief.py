@@ -71,6 +71,17 @@ def test_a_closing_that_ends_on_its_heading_with_no_note_after_it_is_shown_as_no
     assert [line["closing"] for line in debrief.bot_lines(found)] == [""]
 
 
+def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log_was_read():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    refused = AT + timedelta(seconds=31, milliseconds=107)
+    log.append(found.pk, "origin.spent", {"ip": ORIGIN, "by": "deny", "spent_at": refused.isoformat()},
+               player_side="attack")
+
+    rows = [row for row in debrief.event_rows(found) if row["kind"] == "origin.spent"]
+
+    assert [(row["ip"], row["at"]) for row in rows] == [(ORIGIN, refused.isoformat())]
+
+
 def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_score_s_alert_count(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     tunnelled = tuple(origin_record(OriginRequest(id=doc_id, at=AT + timedelta(seconds=offset), ip=ORIGIN,

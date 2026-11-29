@@ -37,8 +37,8 @@ def denied(found, *ips):
 
 
 def kinds(found):
-    return [(event["kind"], event["body"]) for event in log.after(found.pk, 0, ATTACK_VIEW).events
-            if event["kind"].startswith("origin")]
+    return [(event["kind"], {key: value for key, value in event["body"].items() if key != "spent_at"})
+            for event in log.after(found.pk, 0, ATTACK_VIEW).events if event["kind"].startswith("origin")]
 
 
 def test_the_pool_holds_every_attack_origin_and_the_box_wears_the_default_first(attack_round, cloud):

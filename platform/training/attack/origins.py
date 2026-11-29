@@ -155,7 +155,9 @@ def give_up(found: Round, worn: Origin) -> Origin | None:
 def cut(found: Round, fallen: Sequence[Origin], reached) -> list[errors.Unavailable]:
     settings = configured()
     for row in fallen:
-        log.append(found.pk, "origin.spent", {"ip": row.ip, "by": row.spent_by}, player_side="attack")
+        log.append(found.pk, "origin.spent", {"ip": row.ip, "by": row.spent_by,
+                                              "spent_at": row.spent_at.isoformat() if row.spent_at else None},
+                   player_side="attack")
     router = reached.runner(settings.edge.role)
     refused: list[errors.Unavailable] = []
     for row in fallen:

@@ -100,6 +100,8 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
 def fired_at(event: dict, fired: dict[str, datetime], end: datetime | None) -> datetime:
     if event["kind"] == "case.judged" and event["body"].get("action") in fired:
         return fired[event["body"]["action"]]
+    if event["kind"] == "origin.spent" and event["body"].get("spent_at"):
+        return datetime.fromisoformat(event["body"]["spent_at"])
     return min(event["at"], end) if end else event["at"]
 
 
