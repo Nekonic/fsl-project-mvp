@@ -153,7 +153,7 @@ def stop_run(box, run_id: int) -> None:
     folder = _run_dir(run_id)
     _ran(box, (
         f"[ -f {folder}/pid ] || exit 0; pid=$(cat {folder}/pid); "
-        f"kill -TERM -- -$pid 2>/dev/null || kill -TERM $pid 2>/dev/null || true; "
+        f"kill -TERM -$pid 2>/dev/null; pkill -TERM -s $pid 2>/dev/null; kill -TERM $pid 2>/dev/null; true; "
         f"[ -f {folder}/exit ] || echo 143 > {folder}/exit"
     ), f"stop run {run_id}")
 

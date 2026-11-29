@@ -2,6 +2,7 @@ import os
 import pathlib
 import re
 import subprocess
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -9,7 +10,7 @@ import pytest
 from cr.config import BoxConfig
 from cr.errors import NotFound
 from sandbox import attacker as box
-from sandbox.runner import Node, Segment, Shape
+from sandbox.runner import Node, Ran, Segment, Shape
 from testing.fakes import FakeLauncher, FakeRunner
 
 DEPLOY = pathlib.Path(__file__).resolve().parents[3] / "deploy"
@@ -123,13 +124,35 @@ def test_a_run_still_going_is_not_done_and_an_unknown_run_is_not_found():
     assert missing.value.code == "unknown_run"
 
 
-def test_stopping_a_run_kills_its_process_group_and_marks_it_ended():
-    kali = FakeRunner()
+def _dash_box(argv, stdin=None, timeout=60.0):
+    script = argv[-1]
+    done = subprocess.run(["dash", "-c", script], input=stdin, capture_output=True, text=True, timeout=timeout)
+    return Ran(exit_code=done.returncode, output=done.stdout + done.stderr)
 
-    box.stop_run(kali, 12)
 
-    script = kali.sent[0].argv[-1]
-    assert "kill -TERM -- -$pid" in script and "/var/lib/cr-runs/12/exit" in script
+def _alive(pid: int) -> bool:
+    status = pathlib.Path(f"/proc/{pid}/status")
+    return status.exists() and "State:\tZ" not in status.read_text()
+
+
+def test_stopping_a_run_under_dash_kills_the_tool_it_started_not_only_its_wrapper(tmp_path, monkeypatch):
+    monkeypatch.setattr(box, "RUNS", str(tmp_path))
+    box.start_run(_dash_box, 12, ["sh", "-c", f"echo $$ > {tmp_path}/tool; exec sleep 60"])
+    tool_pid_file = tmp_path / "tool"
+    for _ in range(50):
+        if tool_pid_file.exists() and tool_pid_file.read_text().strip():
+            break
+        time.sleep(0.1)
+    tool = int(tool_pid_file.read_text())
+
+    box.stop_run(_dash_box, 12)
+
+    for _ in range(50):
+        if not _alive(tool):
+            break
+        time.sleep(0.1)
+    assert not _alive(tool)
+    assert (tmp_path / "12" / "exit").read_text().strip() == "143"
 
 
 def _hook(tmp_path):
