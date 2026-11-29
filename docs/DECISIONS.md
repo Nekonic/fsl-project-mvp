@@ -12020,3 +12020,6 @@ The user: "1차적으로 FSL 제출(완성본) / 그 후에 1년 안정적으로
 CLAUDE.md said the repo built the product "cheaply enough to throw away — the real one lives in another repo". That was wrong:
 this repo is the product. It goes to FSL as a finished version, then runs for a year, then moves to a private repository
 with more people. Work stays fast; what is built must also keep running for a year without the session that built it.
+
+Scale, the same day: "물론 제출까지는 3명 이하 / 제출 후에는 서버 더 추가해서 10명정도만". Up to 3 people use it at once until the
+FSL submission; after it, more servers are added for about 10.

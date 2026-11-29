@@ -8,7 +8,8 @@ private repository (2026-11-29, the user's ruling). Work stays fast — build it
 measure it, keep what survives, write down what did not; a Django replacement
 was built in full, measured and discarded in a day — and stable operation is
 part of the goal: what is built must keep running for a year without the
-session that built it.
+session that built it. Scale: up to 3 people at once until the submission;
+after it, more servers for about 10 (2026-11-29, the user's ruling).
 
 ## How work runs here
 
