@@ -12,6 +12,8 @@ CATALOG = {
             "board-browse": CatalogCase(malicious=False, recorded=True),
         },
         objectives=frozenset({"db-dump"}),
+        steps=frozenset({"1"}),
+        cards=frozenset({"A1"}),
     )
 }
 
@@ -19,7 +21,7 @@ ROUND = {
     "problem": {"wargame": "board", "side": "defence", "title": "Hold the board",
                 "summary": "s", "body": "b", "published": False},
     "round": {"matchups": ["def_vs_bot"], "probe_cases": ["board-sqli"], "objectives": ["db-dump"],
-              "benign_every_s": 30, "time_limit_s": None},
+              "benign_every_s": 30, "time_limit_s": None, "bot_steps": ["1"], "cards": ["A1"]},
 }
 
 def errors(doc):
@@ -61,6 +63,14 @@ def test_the_document_must_carry_a_problem():
 ])
 def test_round_errors_come_back_by_path(edit, expected):
     assert errors(changed(ROUND, edit)) == [expected]
+
+
+def test_a_bot_matchup_needs_a_bot_step_and_an_attack_bot_needs_a_card():
+    bare = changed(ROUND, lambda d: d["round"].update(bot_steps=[], cards=[]))
+    attacker_side = changed(bare, lambda d: (d["problem"].update(side="attack"), d["round"].update(matchups=["atk_vs_bot"])))
+
+    assert errors(bare) == [("round.bot_steps", "required"), ("round.cards", "cards_missing")]
+    assert errors(attacker_side) == [("round.bot_steps", "required")]
 
 
 def test_every_side_allows_only_its_own_bot_matchup():

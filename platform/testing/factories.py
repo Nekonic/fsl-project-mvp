@@ -9,7 +9,7 @@ ROUND = {
                 "summary": "Placeholder summary", "body": "Placeholder body", "published": False},
     "round": {"matchups": ["def_vs_bot"], "posture": "placeholder start", "probe_cases": [],
               "objectives": ["board-auth-user-admin"], "traffic": None, "benign_every_s": 30,
-              "time_limit_s": 900, "bot_steps": [], "cards": []},
+              "time_limit_s": 900, "bot_steps": ["1"], "cards": ["A1"]},
     "start_posture": {"name": "placeholder start", "suricata_rules": "", "waf_files": WAF_FILES},
 }
 

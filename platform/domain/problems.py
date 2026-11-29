@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from domain.round_rules import ALLOWED_MATCHUPS, Matchup, Side
+from domain.round_rules import ALLOWED_MATCHUPS, Matchup, Side, bot_sides
 from domain.types import FieldError
 
 PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
@@ -86,11 +86,24 @@ def _round(setup: Mapping, wargame: WargameCatalog | None, side: object) -> list
     errors.extend(_listed(setup, "objectives", wargame, _objective))
     errors.extend(_listed(setup, "bot_steps", wargame, _step))
     errors.extend(_listed(setup, "cards", wargame, _card))
+    errors.extend(_bot_seats(setup))
 
     if "benign_every_s" in setup and not _positive(setup["benign_every_s"]):
         errors.append(FieldError("round.benign_every_s", "not_a_positive_integer"))
     if setup.get("time_limit_s") is not None and not _positive(setup["time_limit_s"]):
         errors.append(FieldError("round.time_limit_s", "not_a_positive_integer"))
+    return errors
+
+
+def _bot_seats(setup: Mapping) -> list[FieldError]:
+    matchups = setup.get("matchups")
+    played = [matchup for matchup in matchups if matchup in tuple(Matchup)] if isinstance(matchups, list) else []
+    seats = {side for matchup in played for side in bot_sides(matchup)}
+    errors = []
+    if seats and not setup.get("bot_steps"):
+        errors.append(FieldError("round.bot_steps", "required"))
+    if Side.ATTACK.value in seats and not setup.get("cards"):
+        errors.append(FieldError("round.cards", "cards_missing"))
     return errors
 
 
