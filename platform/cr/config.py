@@ -28,6 +28,7 @@ NGINX_RELOAD = "nginx -t 2>&1 && nginx -s reload 2>&1"
 NGINX_PID = "/tmp/nginx.pid"
 RELOAD_SNAPSHOTS = "/var/lib/cr-reloaded"
 SUBSTRATE = "sandbox.openstack.connect"
+SIGN_UP_FROM = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
 
 
 @dataclass(frozen=True)
@@ -272,6 +273,11 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
         ground_truth=GroundTruthConfig(board_port=int(environ.get("BOARD_PORT") or GroundTruthConfig.board_port)),
         refill=RefillConfig(directory=environ.get("CR_REFILL_DIR") or RefillConfig.directory),
     )
+
+
+def sign_up_from(environ: Mapping[str, str] = os.environ) -> tuple[str, ...]:
+    given = [network.strip() for network in environ.get("CR_SIGNUP_FROM", "").split(",") if network.strip()]
+    return tuple(given) or SIGN_UP_FROM
 
 
 def configured() -> Config:

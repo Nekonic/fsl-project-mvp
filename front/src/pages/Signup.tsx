@@ -6,10 +6,11 @@ import { fieldErrors, formErrors, t } from "../strings";
 import { Button, Field, Form, FormErrorLines, Input, Prose } from "../ui";
 import { AuthCard, useLeaveWhenSignedIn } from "../shell/AuthCard";
 
-const SIGN_UP_FIELDS = ["username", "password"];
+const SIGN_UP_FIELDS = ["email", "username", "password"];
 
 export function Signup(_props: PageProps) {
   const signUp = useAction("post", "/api/auth/signup/");
+  const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   useLeaveWhenSignedIn(to.home());
@@ -20,9 +21,13 @@ export function Signup(_props: PageProps) {
       {signUp.data
         ? <Prose>{t("signup.pending")}</Prose>
         : (
-          <Form onSubmit={() => void signUp.run({ body: { username, password } })}>
+          <Form onSubmit={() => void signUp.run({ body: { email, username, password } })}>
+            <Field label={t("auth.email")} error={byField.email}>
+              <Input value={email} onValue={setEmail} name="email" type="email" autoFocus autoComplete="email" autoCapitalize="off"
+                spellcheck={false} required bad={Boolean(byField.email)} />
+            </Field>
             <Field label={t("auth.username")} error={byField.username}>
-              <Input value={username} onValue={setUsername} name="username" autoFocus autoComplete="username" autoCapitalize="off"
+              <Input value={username} onValue={setUsername} name="username" autoComplete="username" autoCapitalize="off"
                 spellcheck={false} required bad={Boolean(byField.username)} />
             </Field>
             <Field label={t("auth.password")} hint={t("signup.password_rule")} error={byField.password}>

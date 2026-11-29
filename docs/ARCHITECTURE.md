@@ -117,7 +117,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도·공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(판정 시점 decided 포함)  corroborate.py  objectives.py
-  users/       accounts.py(로그인·가입·승인, 사용 중지는 DisabledAccount로 승인 대기와 구분)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
+  users/       accounts.py(로그인·가입·승인, 가입은 이메일 필수이고 `CR_SIGNUP_FROM` 내부 주소에서만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급·조회·폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작)

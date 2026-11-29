@@ -14,8 +14,9 @@ def sign_in(browser, username, password=PASSWORD):
     return browser.post("/api/auth/login/", {"username": username, "password": password}, format="json")
 
 
-def sign_up(browser, username, password=STRONG):
-    return browser.post("/api/auth/signup/", {"username": username, "password": password}, format="json")
+def sign_up(browser, username, password=STRONG, email=None):
+    return browser.post("/api/auth/signup/", {"email": email or f"{username}@example.com", "username": username,
+                                              "password": password}, format="json")
 
 
 def test_the_csrf_route_sets_the_cookie_the_console_reads(browser):
@@ -50,8 +51,8 @@ def test_an_account_waiting_for_approval_is_told_so_only_with_its_own_password(b
     refused(sign_in(browser, "waiting", "wrong-password-0"), 401, "wrong_credentials")
 
 
-def test_a_sign_up_waits_for_a_staff_approval_before_it_can_sign_in(browser, staff):
-    answer = sign_up(browser, "newcomer")
+def test_a_sign_up_waits_for_a_staff_approval_before_it_can_sign_in(browser, inside, staff):
+    answer = sign_up(inside, "newcomer")
 
     assert answer.status_code == 201 and answer.json() == {"user": "newcomer", "approved": False}
     refused(sign_in(browser, "newcomer", STRONG), 403, "account_pending")
@@ -64,45 +65,66 @@ def test_a_sign_up_waits_for_a_staff_approval_before_it_can_sign_in(browser, sta
     assert sign_in(browser, "newcomer", STRONG).status_code == 200
 
 
-def test_a_taken_username_is_refused_whatever_its_case(browser, learner):
-    refused(sign_up(browser, "LEARNER"), 400, "username_taken", path="username")
+def test_a_taken_username_is_refused_whatever_its_case(inside, learner):
+    refused(sign_up(inside, "LEARNER"), 400, "username_taken", path="username")
 
 
-def test_a_weak_password_names_each_rule_it_breaks(browser):
-    found = refused(sign_up(browser, "newcomer", "1234"), 400, "password_too_short", path="password")
-    refused(sign_up(browser, "newcomer", "1234"), 400, "password_entirely_numeric", path="password")
+def test_a_weak_password_names_each_rule_it_breaks(inside):
+    found = refused(sign_up(inside, "newcomer", "1234"), 400, "password_too_short", path="password")
+    refused(sign_up(inside, "newcomer", "1234"), 400, "password_entirely_numeric", path="password")
 
     assert found["params"] == {"min_length": 8}
 
 
-def test_a_username_with_other_characters_is_invalid(browser):
-    refused(sign_up(browser, "two words"), 400, "invalid", path="username")
+def test_a_username_with_other_characters_is_invalid(inside):
+    refused(sign_up(inside, "two words"), 400, "invalid", path="username")
 
 
-def test_missing_fields_are_required_by_path(browser):
-    answer = browser.post("/api/auth/signup/", {}, format="json")
+def test_missing_fields_are_required_by_path(inside):
+    answer = inside.post("/api/auth/signup/", {}, format="json")
 
     refused(answer, 400, "required", path="username")
     refused(answer, 400, "required", path="password")
+    refused(answer, 400, "required", path="email")
 
 
-def test_one_address_signs_up_at_most_five_times_an_hour(browser):
+def test_a_sign_up_keeps_its_email_and_refuses_a_taken_one_whatever_its_case(inside):
+    assert sign_up(inside, "first", email="first@example.com").status_code == 201
+    assert get_user_model().objects.get(username="first").email == "first@example.com"
+
+    refused(sign_up(inside, "second", email="FIRST@example.com"), 400, "email_taken", path="email")
+    refused(sign_up(inside, "third", email="not-an-address"), 400, "invalid", path="email")
+
+
+def test_a_sign_up_from_outside_the_internal_networks_is_refused(browser):
+    refused(sign_up(browser, "outsider"), 403, "sign_up_internal_only")
+
+    assert not get_user_model().objects.filter(username="outsider").exists()
+
+
+def test_the_internal_networks_come_from_the_environment(inside, monkeypatch):
+    monkeypatch.setenv("CR_SIGNUP_FROM", "192.168.2.0/24")
+
+    refused(sign_up(inside, "newcomer"), 403, "sign_up_internal_only")
+
+
+def test_one_address_signs_up_at_most_five_times_an_hour(inside):
     for number in range(signin.SIGN_UPS_PER_ADDRESS_PER_HOUR):
-        assert sign_up(browser, f"newcomer{number}").status_code == 201
+        assert sign_up(inside, f"newcomer{number}").status_code == 201
 
-    answer = sign_up(browser, "one-too-many")
+    answer = sign_up(inside, "one-too-many")
 
     refused(answer, 429, "sign_ups_throttled")
     assert answer["Retry-After"] == "3600"
     assert not get_user_model().objects.filter(username="one-too-many").exists()
 
 
-def test_sign_up_closes_while_too_many_accounts_wait(browser, make_user, monkeypatch):
+def test_sign_up_closes_while_too_many_accounts_wait(inside, make_user, monkeypatch):
     monkeypatch.setattr(signin, "PENDING_AT_MOST", 2)
     make_user("waiting1", active=False)
     make_user("waiting2", active=False)
 
-    refused(sign_up(browser, "newcomer"), 503, "sign_ups_closed")
+    refused(sign_up(inside, "newcomer"), 503, "sign_ups_closed")
 
 
 def test_signing_out_ends_the_session(browser, learner):

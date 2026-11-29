@@ -5,11 +5,11 @@ type Account = components["schemas"]["Account"];
 type SlotStanding = components["schemas"]["SlotStanding"];
 
 const accounts: Account[] = [
-  { username: "pending-one", approved: false, disabled: false, is_staff: false, joined: "2026-11-20T09:12:00Z" },
-  { username: "admin", approved: true, disabled: false, is_staff: true, joined: "2026-10-02T08:00:00Z" },
-  { username: "learner-one", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T10:00:00Z" },
-  { username: "learner-two", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T11:00:00Z" },
-  { username: "learner-three", approved: true, disabled: false, is_staff: false, joined: "2026-11-12T12:00:00Z" },
+  { username: "pending-one", email: "pending-one@example.com", approved: false, disabled: false, is_staff: false, joined: "2026-11-20T09:12:00Z" },
+  { username: "admin", email: "admin@example.com", approved: true, disabled: false, is_staff: true, joined: "2026-10-02T08:00:00Z" },
+  { username: "learner-one", email: "learner-one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T10:00:00Z" },
+  { username: "learner-two", email: "learner-two@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T11:00:00Z" },
+  { username: "learner-three", email: "learner-three@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-11-12T12:00:00Z" },
 ];
 
 function accountWith(username: string | undefined, approved: boolean): Account {

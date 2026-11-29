@@ -11,7 +11,7 @@ def test_staff_list_accounts_with_the_waiting_ones_first(as_staff, make_user):
 
     assert listed[0]["username"] == "waiting" and listed[0]["approved"] is False
     assert {"operator", "waiting"} <= {account["username"] for account in listed}
-    assert set(listed[0]) == {"username", "approved", "disabled", "is_staff", "joined"}
+    assert set(listed[0]) == {"username", "email", "approved", "disabled", "is_staff", "joined"}
 
 
 def test_a_learner_and_a_stranger_are_refused_the_staff_routes(browser, as_learner):

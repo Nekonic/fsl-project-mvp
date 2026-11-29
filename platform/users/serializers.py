@@ -8,6 +8,7 @@ class Credentials(serializers.Serializer):
 
 
 class SignUp(Credentials):
+    email = serializers.EmailField(max_length=254)
     username = serializers.RegexField(r"^[\w.@+-]+\Z", max_length=150)
 
 
@@ -32,6 +33,7 @@ class Me(serializers.Serializer):
 
 class Account(serializers.Serializer):
     username = serializers.CharField()
+    email = serializers.CharField()
     approved = serializers.BooleanField(source="is_active")
     disabled = serializers.SerializerMethodField()
     is_staff = serializers.BooleanField()

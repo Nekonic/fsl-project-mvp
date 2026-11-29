@@ -50,6 +50,14 @@ def from_the_platform_host(given: str) -> bool:
     return any(caller in ipaddress.ip_network(network, strict=False) for network in own)
 
 
+def within(request, networks) -> bool:
+    given = address(request)
+    if not is_address(given):
+        return False
+    caller = ipaddress.ip_address(given)
+    return any(caller in ipaddress.ip_network(network, strict=False) for network in networks)
+
+
 def standing(request) -> SignInBlock | None:
     if from_the_platform_host(address(request)):
         return None

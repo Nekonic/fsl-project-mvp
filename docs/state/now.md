@@ -30,6 +30,8 @@ Live with it:
   turns the hooks on once: `git config core.hooksPath .githooks`.
 - The terminals run with `TZ='<+09>-9'`, so `date` shows `+09`.
 
+Sign-up (on `dev`, not deployed) needs an email and is accepted only from `CR_SIGNUP_FROM` internal ranges (`docs/DECISIONS.md` 2026-11-29 "Sign-up only from inside").
+
 The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 

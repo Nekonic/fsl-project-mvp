@@ -12134,3 +12134,18 @@ The user, on the recommendations: "추천대로 하고 3번만 A로 하고 AI �
   counts as lost without a response (double). The WAF starts in DetectionOnly.
 - An AI defender meets the same refusal but is not counted and its round does not end; the refusal and its reason
   go back to the bot to fix the rule.
+
+## 2026-11-29 — Sign-up only from inside, with an email, approved by staff
+
+The user: "회원가입은 내부에서만 가능해. 회원가입 email, id, pw 보내면 관리자가 직접승인하는 형식."
+
+- Sign-up takes email, username and password. The email is required, validated, and unique
+  case-insensitively; it is kept on Django's `User.email`, so no migration. The staff users page
+  shows it for pending and active accounts. Accounts still start inactive until staff approve.
+- Sign-up is accepted only from the networks in `CR_SIGNUP_FROM` (comma-separated CIDRs, default
+  `10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8`; loopback so the platform VM's own
+  callers keep working). The address checked is the one sign-in blocks use: uvicorn trusts
+  `X-Forwarded-For` only from 127.0.0.1, where nginx sets it to `$remote_addr`. Outside, the API
+  answers `403 sign_up_internal_only` before it reads the body, and the sign-up page says to ask
+  the administrator. The check lives only in the platform; nginx keeps its `limit_req` and no
+  second deny, so one place decides. The login page's sign-up link stays.

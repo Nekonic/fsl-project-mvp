@@ -20,12 +20,12 @@ interface StandingSection {
   title: StringKey;
   empty: StringKey;
   tone: BadgeTone;
-  columns: Array<"account" | "role" | "joined" | "approve" | "disable">;
+  columns: Array<"account" | "email" | "role" | "joined" | "approve" | "disable">;
 }
 
 const SECTIONS: StandingSection[] = [
-  { standing: "pending", title: "users.pending", empty: "users.pending_none", tone: "warn", columns: ["account", "joined", "approve"] },
-  { standing: "active", title: "users.active", empty: "users.active_none", tone: "neutral", columns: ["account", "role", "joined", "disable"] },
+  { standing: "pending", title: "users.pending", empty: "users.pending_none", tone: "warn", columns: ["account", "email", "joined", "approve"] },
+  { standing: "active", title: "users.active", empty: "users.active_none", tone: "neutral", columns: ["account", "email", "role", "joined", "disable"] },
   { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "muted", columns: ["account", "role", "joined", "approve"] },
 ];
 
@@ -45,6 +45,7 @@ function AccountsCard({ section, accounts, onChanged }: { section: StandingSecti
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
   const every: Record<StandingSection["columns"][number], Column<Account>> = {
     account: { key: "account", label: t("users.col.account"), cell: (account) => <IdentityCell name={account.username} /> },
+    email: { key: "email", label: t("users.col.email"), cell: (account) => <Text tone="muted" cut title={account.email}>{account.email}</Text> },
     role: { key: "role", label: t("users.col.role"), cell: (account) => roleBadge(account, muted) },
     joined: { key: "joined", label: t("users.col.joined"), kind: "nowrap", cell: (account) => <Text tone="muted">{day(account.joined)}</Text> },
     approve: {

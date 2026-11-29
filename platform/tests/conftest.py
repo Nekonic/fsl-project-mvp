@@ -9,6 +9,7 @@ if str(REPO_ROOT) not in sys.path:
 
 PASSWORD = "plain-placeholder-41"
 CALLER = "203.0.113.7"
+INSIDE_CALLER = "10.20.0.7"
 
 
 @pytest.fixture
@@ -25,6 +26,13 @@ def browser(db, forget_counts):
     from rest_framework.test import APIClient
 
     return APIClient(REMOTE_ADDR=CALLER)
+
+
+@pytest.fixture
+def inside(db, forget_counts):
+    from rest_framework.test import APIClient
+
+    return APIClient(REMOTE_ADDR=INSIDE_CALLER)
 
 
 @pytest.fixture

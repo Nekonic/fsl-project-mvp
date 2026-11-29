@@ -38,7 +38,7 @@ describe("Users", () => {
   });
 
   it("keeps a disabled account apart from one waiting for approval", () => {
-    const account = { username: "x", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
+    const account = { username: "x", email: "x@example.com", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
     expect(standingOf({ ...account, disabled: true })).toBe("disabled");
     expect(standingOf({ ...account, disabled: false })).toBe("pending");
   });

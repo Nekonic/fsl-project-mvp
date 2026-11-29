@@ -48,6 +48,7 @@ class SignUp(APIView):
     @extend_schema(tags=ACCOUNTS, request=serializers.SignUp, responses={201: serializers.SignedUp},
                    operation_id="auth_signup")
     def post(self, request):
+        service.refuse_from_outside(request)
         given = serializers.SignUp(data=request.data)
         given.is_valid(raise_exception=True)
         user = service.sign_up(request, **given.validated_data)

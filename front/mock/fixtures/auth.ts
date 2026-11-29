@@ -33,6 +33,8 @@ export const fixtures = [
   reply("post", "/api/auth/logout/", undefined, { status: 204 }),
   reply("post", "/api/auth/signup/", (asked) => ({ user: asked.body?.username ?? "new-learner", approved: false }), { status: 201 }),
   refuse("post", "/api/auth/signup/", 400, [{ path: "username", code: "username_taken" }], { variant: "username-taken" }),
+  refuse("post", "/api/auth/signup/", 400, [{ path: "email", code: "email_taken" }], { variant: "email-taken" }),
+  refuse("post", "/api/auth/signup/", 403, [{ path: "", code: "sign_up_internal_only" }], { variant: "outside" }),
   refuse("post", "/api/auth/signup/", 400, [
     { path: "password", code: "password_too_short", params: { min_length: 8 } },
     { path: "password", code: "password_entirely_numeric" },

@@ -9,6 +9,7 @@ from django.middleware.csrf import get_token
 from django.utils import timezone
 
 from cr import errors
+from cr.config import sign_up_from
 from users import blocks
 from users.models import DisabledAccount
 
@@ -64,19 +65,27 @@ def password_errors(username: str, password: str) -> list[errors.FieldError]:
     return []
 
 
-def sign_up(request, username: str, password: str):
+def refuse_from_outside(request) -> None:
+    if not blocks.within(request, sign_up_from()):
+        raise errors.NotAPlayer(code="sign_up_internal_only")
+
+
+def sign_up(request, email: str, username: str, password: str):
+    refuse_from_outside(request)
     users = get_user_model().objects
     if users.filter(is_active=False, disabled_account=None).count() >= PENDING_AT_MOST:
         raise errors.Unavailable(code="sign_ups_closed")
     if blocks.sign_ups_from(request) >= SIGN_UPS_PER_ADDRESS_PER_HOUR:
         raise errors.TooMany(code="sign_ups_throttled", params={"retry_after": blocks.COUNTED_FOR})
     refusals = []
+    if users.filter(email__iexact=email).exists():
+        refusals.append(errors.FieldError(path="email", code="email_taken"))
     if users.filter(username__iexact=username).exists():
         refusals.append(errors.FieldError(path="username", code="username_taken"))
     refusals += password_errors(username, password)
     if refusals:
         raise errors.Invalid(errors=tuple(refusals))
-    user = users.create_user(username=username, password=password, is_active=False)
+    user = users.create_user(username=username, email=email, password=password, is_active=False)
     blocks.count_sign_up(request)
     return user
 

@@ -4,7 +4,7 @@ from rest_framework import exceptions, serializers
 from rest_framework.test import APIClient
 
 from cr import errors, handler
-from tests.conftest import CALLER
+from tests.conftest import CALLER, INSIDE_CALLER
 from tests.shape import refused
 from users import accounts as signin
 from users import blocks
@@ -27,7 +27,9 @@ def strict_sign_in(browser, staff):
 
 def closed_sign_up(browser, staff, monkeypatch):
     monkeypatch.setattr(signin, "PENDING_AT_MOST", 0)
-    return browser.post("/api/auth/signup/", {"username": "late", "password": "violet-harbour-1187"}, format="json")
+    return APIClient(REMOTE_ADDR=INSIDE_CALLER).post(
+        "/api/auth/signup/", {"email": "late@example.com", "username": "late", "password": "violet-harbour-1187"},
+        format="json")
 
 
 def own_disable(browser, staff):
