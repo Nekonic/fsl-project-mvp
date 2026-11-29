@@ -64,6 +64,7 @@ class LastFired(serializers.Serializer):
     run = serializers.IntegerField(allow_null=True)
     running = serializers.BooleanField()
     exit_code = serializers.IntegerField(allow_null=True)
+    stopped_by = serializers.CharField(allow_null=True)
 
 
 class CaseEntry(serializers.Serializer):

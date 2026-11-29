@@ -96,6 +96,7 @@ class LastFired:
     run: int | None
     running: bool
     exit_code: int | None
+    stopped_by: str | None
 
 
 @dataclass(frozen=True)
@@ -355,7 +356,8 @@ def last_fired(found: Round) -> dict[str, LastFired]:
         run = getattr(action, "run", None)
         latest[action.case_id] = LastFired(
             at=action.started, status=(action.meta or {}).get("status"), run=run.pk if run else None,
-            running=bool(run and run.ended is None), exit_code=run.exit_code if run else None)
+            running=bool(run and run.ended is None), exit_code=run.exit_code if run else None,
+            stopped_by=run.stopped_by if run else None)
     return latest
 
 

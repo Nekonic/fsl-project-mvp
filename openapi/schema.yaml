@@ -3637,12 +3637,16 @@ components:
         exit_code:
           type: integer
           nullable: true
+        stopped_by:
+          type: string
+          nullable: true
       required:
       - at
       - exit_code
       - run
       - running
       - status
+      - stopped_by
     LearnerProblem:
       type: object
       properties:

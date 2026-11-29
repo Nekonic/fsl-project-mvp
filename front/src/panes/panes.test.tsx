@@ -182,7 +182,7 @@ describe("shellStateOf", () => {
 });
 
 describe("FiredBadge", () => {
-  const last = { at: "2026-01-01T00:00:00Z", status: null, run: 7, running: true, exit_code: null };
+  const last = { at: "2026-01-01T00:00:00Z", status: null, run: 7, running: true, exit_code: null, stopped_by: null };
   it("shows a tool case running until its run ends, then how it ended", () => {
     const shown = render(<FiredBadge fired={last} refused={[403]} />);
     expect(shown.container.textContent).toBe(t("cases.tool_started"));
@@ -190,6 +190,11 @@ describe("FiredBadge", () => {
     expect(shown.container.textContent).toBe(t("cases.tool_ended"));
     shown.rerender(<FiredBadge fired={{ ...last, run: null, running: false, status: 403 }} refused={[403]} />);
     expect(shown.container.textContent).toBe("403");
+  });
+
+  it("says the platform stopped a tool because its origin was spent", () => {
+    const shown = render(<FiredBadge fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_spent" }} refused={[403]} />);
+    expect(shown.container.textContent).toBe(t("cases.tool_stopped.origin_spent"));
   });
 });
 

@@ -91,6 +91,9 @@ const BENIGN_VERDICTS = ["tn", "fp"];
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
   const params = paramsOf(row, marks);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
+  if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
+    return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");
+  }
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
   if (row.kind === "case.judged" && BENIGN_VERDICTS.includes(text(row, "verdict"))) {
     return t(typeof row.count === "number" && row.count > 1 ? "debrief.row.case.benign_times" : "debrief.row.case.benign", params);

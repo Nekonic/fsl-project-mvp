@@ -281,6 +281,14 @@ describe("debrief judged and origin lines", () => {
   });
 });
 
+describe("debrief tool end", () => {
+  it("says the platform stopped a tool because its origin was spent rather than only the exit code", () => {
+    const ended = rowText({ lane: "attack", kind: "tool.ended", at: null, run: 3, exit_code: 143, stopped_by: "origin_spent" });
+    expect(ended).toContain("IP");
+    expect(ended).not.toContain("143");
+  });
+});
+
 describe("debrief bot text", () => {
   it("shows the bot's closing as the bot wrote it, never doubling a screen word it already used", () => {
     const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0,

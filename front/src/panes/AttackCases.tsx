@@ -1,7 +1,7 @@
 import { useAction, useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { caseLabel, count } from "../format";
-import { t } from "../strings";
+import { t, tFor } from "../strings";
 import { AsideCard, Badge, Button, ErrorNotice, Loading, Pane, RowLine, Text } from "../ui";
 import { attackWritesOpen, useAttackState } from "./Origins";
 import type { PaneProps } from "./types";
@@ -14,6 +14,9 @@ const CASE_EVENTS = ["action.sent", "tool.started", "tool.ended", "round.started
 
 export function FiredBadge({ fired, refused }: { fired: LastFired; refused: number[] }) {
   if (fired.run !== null && fired.running) return <Badge tone="info">{t("cases.tool_started")}</Badge>;
+  if (fired.run !== null && fired.stopped_by) {
+    return <Badge tone="danger">{tFor("cases.tool_stopped", fired.stopped_by, { code: String(fired.exit_code ?? "-") }, "cases.tool_exit")}</Badge>;
+  }
   if (fired.run !== null) {
     return fired.exit_code === 0
       ? <Badge tone="ok">{t("cases.tool_ended")}</Badge>
