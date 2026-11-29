@@ -334,6 +334,13 @@ def test_the_attacker_prompt_tells_how_an_origin_is_spent_and_how_to_switch_orig
         assert named in prompt, named
 
 
+def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_and_the_note_grades_no_score():
+    prompt = play.system_prompt("attack", driving_the_cli=True)
+
+    assert "`penalty`" in prompt and "방어 실패로 잃음" in prompt and "Never claim such an objective" in prompt
+    assert "Do not describe the score at all" in prompt
+
+
 def test_the_claude_code_prompt_adds_the_cli_and_the_loop_prompt_leaves_it_out():
     assert "python -m bots.cli" in play.system_prompt("defence", driving_the_cli=True)
     assert "python -m bots.cli" not in play.system_prompt("defence")

@@ -118,10 +118,10 @@ def test_the_scratch_test_replays_each_probe_to_loopback_and_reads_its_own_audit
     found = crs.scratch_test(FILES, waf, WAF, 7, PROBES)
 
     assert found == {
-        "board-sqli-union": {"status": 403, "alerts": [
+        "board-sqli-union": {"status": 403, "refused": True, "alerts": [
             {"rule": "942100", "signature": "SQL Injection Attack Detected via libinjection"},
             {"rule": "949110", "signature": "Inbound Anomaly Score Exceeded"}]},
-        "board-normal-comment": {"status": 200, "alerts": []},
+        "board-normal-comment": {"status": 200, "refused": False, "alerts": []},
     }
     [replay] = waf.matching("replay.sh")
     assert replayed_requests(replay.stdin) == [
@@ -177,3 +177,23 @@ def test_no_probes_send_no_replay():
 
     assert crs.scratch_test(FILES, waf, WAF, 7, []) == {}
     assert not waf.matching("replay.sh")
+
+
+def replayed_as(output: str) -> FakeRunner:
+    return (FakeRunner().answer(LIVE_FILES, EMPTY_LIVE)
+            .answer("nginx -t -p", "nginx: configuration file test is successful")
+            .answer("replay.sh", output)
+            .answer("audit.log", AUDIT))
+
+
+def test_a_403_the_recorded_upstream_answered_is_the_site_s_own_answer_and_no_refusal():
+    found = crs.scratch_test(FILES, replayed_as("cr.probe 0 403 403\ncr.probe 1 403 \n"), WAF, 7, PROBES)
+
+    assert {marker: (answer["status"], answer["refused"]) for marker, answer in found.items()} == {
+        "board-sqli-union": (403, False), "board-normal-comment": (403, True)}
+
+
+def test_a_bad_gateway_is_no_refusal_and_a_403_over_the_upstream_s_200_is_the_waf_s():
+    found = crs.scratch_test(FILES, replayed_as("cr.probe 0 502 \ncr.probe 1 403 200\n"), WAF, 7, PROBES)
+
+    assert [answer["refused"] for answer in found.values()] == [False, True]

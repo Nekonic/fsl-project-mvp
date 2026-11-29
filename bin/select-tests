@@ -47,6 +47,9 @@ DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+")
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 
 
+FRONT_FOLDERS = ("front/", "strings/", "openapi/")
+
+
 def is_docs(path: str) -> bool:
     return path.startswith(DOCS_PREFIXES) or path.endswith(DOCS_SUFFIXES)
 
@@ -497,16 +500,21 @@ def report(chosen: Selection, root: Path, out=sys.stdout) -> None:
         say("\nacceptance: none — nothing changed reaches the range")
 
 
+def front_reached(chosen: Selection) -> bool:
+    return any(path.startswith(FRONT_FOLDERS) for path in chosen.changed)
+
+
 def plan_lines(chosen: Selection) -> list[str]:
+    front = f"front {'yes' if front_reached(chosen) else 'no'}"
     if chosen.docs_only or not chosen.changed:
-        return ["unit none", "acceptance none"]
+        return ["unit none", "acceptance none", front]
     lines = [f"unit {chosen.unit_kind}"]
     if chosen.unit_kind == "some":
         lines += [f"unit-file {test.removeprefix('platform/')}" for test in sorted(chosen.unit)]
     lines.append(f"acceptance {chosen.acceptance_kind}")
     if chosen.acceptance_kind == "some":
         lines += [f"acceptance-module {PurePosixPath(test).stem}" for test in sorted(chosen.acceptance)]
-    return lines
+    return lines + [front]
 
 
 def main(argv: list[str] | None = None) -> int:

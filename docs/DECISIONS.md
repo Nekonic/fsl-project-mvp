@@ -12253,3 +12253,35 @@ findings; the defender's three mistakes".
 - **Recordings.** The new and changed benign cases need probes before a WAF or IDS test can pass in a round (a benign
   case with no recording fails the test): after the deploy, `bin/record-probes board` and `bin/record-probes corp`,
   then commit `wargames/<id>/probes/`.
+
+## 2026-11-30 — A refusal is one the WAF made; penalty losses carry no detection mark
+
+The seventh gate 2 review round found two score defects (`~/.cache/fsl-work/gate2-r7-findings.json`).
+
+- **A 403 the site made is no refusal.** The rule test, and through it the response-mark replay, counted any 400 or
+  403 as the WAF refusing the request. The scratch instance's upstream answers each probe with its recorded response,
+  and `board-sqli-login-bypass` was recorded as Django's CSRF failure page (403), so with the WAF in DetectionOnly
+  and no rule a test read "차단한 공격 1/6". Now the scratch nginx adds `X-Upstream-Status: $upstream_status` to
+  every answer (`add_header ... always`, written into the scratch config by `sandbox/crs.py`, no WAF bake), and a
+  replayed request counts as refused only when its status is 400 or 403 and the upstream did not answer that same
+  status: a ModSecurity or nginx refusal before the upstream has none, a response-phase refusal over the upstream's
+  200 has 200. A defender's own `add_header` in a site file drops the line for that block, and then every 400 or
+  403 there counts as before.
+- **The live table.** A ModSecurity audit record is `blocked` only when its status is 400 or 403 and
+  `producer.secrules_engine` is `Enabled`; in DetectionOnly ModSecurity refuses nothing. The access log's `refused`
+  is still any 400 or 403 nginx logged: telling the site's own 403 apart there needs `$upstream_status` in the
+  WAF's `sites.conf`, which is baked into the WAF image (`docs/STATE.md`).
+- **The recording.** `board-sqli-login-bypass` now posts the login form as an attacker does: the login page's
+  `csrftoken` cookie and `csrfmiddlewaretoken`, form-encoded, so the board answers the login attempt (200, wrong
+  credentials) instead of 403. No other recording held a 400 or 403 (`board-path-traversal-static` holds the board's
+  404).
+- **Past marks.** Of the stored rounds, one (678) fired `board-sqli-login-bypass`; recomputing its score without
+  those replays' refusals changes no 대응 mark. The CSRF 403 showed as "차단" in the case table of three DetectionOnly
+  tests of round 679, which had no login-bypass action.
+- **Penalty losses.** The result page's 탐지 column shows — for an objective lost under the 방어 실패 rule, as the
+  debrief does: no attribution window, so no detection was judged.
+- **Also.** The attack bot's prompt says a `penalty` loss is not its achievement and that the intent note describes
+  no score. Problem texts still promising the per-case score were rewritten through the staff API. `bin/select-tests`
+  writes `front yes` or `front no` into its plan and `bin/verify --changed` runs the front build and vitest on
+  `front yes`, so a committed change under `front/`, `strings/` or `openapi/` since the merge-base with `dev` is
+  tested.

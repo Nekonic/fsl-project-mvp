@@ -80,6 +80,7 @@ def test_a_request_modsecurity_refused_is_one_blocked_alert_not_a_second_access_
     modsecurity_at, access_at = (stamp(at), stamp(at, 1)) if first == "modsecurity" else (stamp(at, 1), stamp(at))
     refused = modsecurity(modsecurity_at, marker=marker or "")
     refused["transaction"]["response"] = {"http_code": 403}
+    refused["transaction"]["producer"] = {"secrules_engine": "Enabled"}
     reads = {"modsecurity": ("w1", refused),
              "access": ("a1", dict(access(access_at, 403, marker=marker), request="GET /accounts/login/ HTTP/1.1"))}
 
@@ -277,6 +278,7 @@ def test_a_start_posture_with_no_waf_files_starts_the_live_files_in_detection_on
 def refused_request(at, marker, ip):
     found = modsecurity(at, marker=marker or "", ip=ip)
     found["transaction"]["response"] = {"http_code": 403}
+    found["transaction"]["producer"] = {"secrules_engine": "Enabled"}
     return found
 
 

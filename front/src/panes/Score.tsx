@@ -74,7 +74,7 @@ function Objectives({ score }: { score: ScoreShown }) {
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name, title: (line) => line.key },
     { key: "difficulty", label: t("result.difficulty"), kind: "num", cell: (line) => count(line.difficulty) },
     { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
-    { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.detected} tone="ok" />) },
+    { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Faint /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     { key: "weight", label: t("result.weight"), kind: "nowrap", cell: (line) => judged(line, () => <Weight line={line} />) },
     {

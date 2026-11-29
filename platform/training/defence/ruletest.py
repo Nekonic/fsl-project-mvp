@@ -24,7 +24,6 @@ from telemetry import events as log
 from training.models import RuleSet, RuleTest
 
 CHECK_SCRATCH_ID = 999999
-REFUSED_STATUSES = (400, 403)
 DEFENCE = "defence"
 IDS_FILE = "local.rules"
 STAGED = "staged"
@@ -213,7 +212,7 @@ def waf_replayed(files: Mapping[str, str], wired: Wired, recordings: Sequence[Re
 def waf_alerts(found: Mapping[str, dict]) -> list[DetectionRecord]:
     return [DetectionRecord(detection_id=f"{marker}:{at}", timestamp=verdicts.RECORDING_TIME, src_ip=None,
                             marker=marker, engine=ENGINE_WAF, rule=alert["rule"], signature=alert["signature"],
-                            blocked=answer["status"] in REFUSED_STATUSES)
+                            blocked=bool(answer.get("refused")))
             for marker, answer in found.items() for at, alert in enumerate(answer["alerts"])]
 
 
@@ -274,12 +273,10 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
                                 [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
         probed = {recording.marker for recording in tested}
         alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed})
-        refused = frozenset(marker for marker in probed
-                            if replayed.get(marker, {}).get("status") in REFUSED_STATUSES)
+        refused = frozenset(marker for marker in probed if replayed.get(marker, {}).get("refused"))
         failed_benign = [recording.case for recording in benign
-                         if replayed.get(recording.marker, {}).get("status") in REFUSED_STATUSES]
-        actions = [{"marker": marker,
-                    "refused": replayed.get(unseen[attack["marker"]], {}).get("status") in REFUSED_STATUSES}
+                         if replayed.get(recording.marker, {}).get("refused")]
+        actions = [{"marker": marker, "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
                    for attack in attacks if not attack.get("body_missing")
                    for marker in attack.get("markers") or [attack["marker"]]]
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,

@@ -246,6 +246,12 @@ describe("ScoreReport", () => {
     expect(screen.getByText(t("result.objective_points", { points: "5" }))).toBeTruthy();
   });
 
+  it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
+    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
+    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
+    expect(cellsOf("Board admin account").slice(2, 4)).toEqual([t("objective.lost_by_penalty"), "—"]);
+  });
+
   it("titles the free actions as requests outside any case and says they are not the origin's whole traffic", () => {
     render(<ScoreReport score={score} />);
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();

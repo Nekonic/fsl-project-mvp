@@ -303,3 +303,14 @@ def test_an_access_record_the_waf_did_not_refuse_makes_no_detection(status):
 
 def test_the_old_refused_log_module_is_no_evidence_any_more():
     assert normalize("es9", dict(ACCESS, event={"module": "nginx"})) == []
+
+
+@pytest.mark.parametrize(("engine", "blocked"), [("DetectionOnly", False), ("Enabled", True)])
+def test_a_refusing_status_in_the_audit_log_is_blocked_only_when_modsecurity_enforced_its_rules(engine, blocked):
+    doc = modsec_doc([{"message": "SQL Injection Attack Detected"}])
+    doc["transaction"]["response"] = {"http_code": 403}
+    doc["transaction"]["producer"] = {"secrules_engine": engine}
+
+    [det] = normalize("es11", doc)
+
+    assert det["blocked"] is blocked

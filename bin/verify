@@ -166,6 +166,7 @@ front_reached() {
   [ "$CHANGED" = 0 ] && return 0
   [ -n "$(git status --porcelain -- front strings openapi 2>/dev/null)" ] && return 0
   [ -n "$BASE" ] && [ -n "$(git diff --name-only "$BASE" -- front strings openapi 2>/dev/null)" ] && return 0
+  grep -qx "front yes" "$PLAN" 2>/dev/null && return 0
   return 1
 }
 

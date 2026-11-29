@@ -45,7 +45,15 @@
   request:
     method: POST
     path: /accounts/login/
-    json:
+    prefetch:
+      from: /accounts/login/
+      pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
+    headers:
+      Cookie: "csrftoken={cookie}"
+      Origin: "http://board.com"
+      Referer: "http://board.com/accounts/login/"
+    data:
+      csrfmiddlewaretoken: "{token}"
       username: "' OR 1=1--"
       password: "anything"
 

@@ -236,3 +236,48 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
     assert seen == [("GET", '/s/?q=1%27&x=a"b\\c', "board.com", "probe-1", ""),
                     ("POST", "/evil/", "localhost", "probe-2", "@/etc/passwd\nnext"),
                     ("PUT", "/../up", "localhost", "probe-3", "")]
+
+
+def answering(status: int, upstream: str | None):
+    class Answering(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def answer(self) -> None:
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            self.send_response(status)
+            if upstream is not None:
+                self.send_header(crs.UPSTREAM_HEADER, upstream)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST = answer
+
+        def log_message(self, shape, *args) -> None:
+            return
+
+    return Answering
+
+
+@pytest.mark.parametrize(("status", "upstream", "refused"), [
+    (403, "403", False), (403, None, True), (403, "200", True), (400, None, True), (200, "200", False)])
+def test_the_replay_tells_the_site_s_own_403_from_a_403_the_waf_made(tmp_path, status, upstream, refused):
+    probes = [{"marker": "probe-1", "method": "POST", "path": "/accounts/login/", "body": "a=1"}]
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), answering(status, upstream)) as serving:
+        threading.Thread(target=serving.serve_forever, daemon=True).start()
+        scratch = crs.Scratch(prefix=str(tmp_path), port=serving.server_address[1], upstream_port=0)
+        try:
+            ran = subprocess.run(["sh"], input=crs.replay_script(scratch, probes), capture_output=True, text=True,
+                                 timeout=30)
+        finally:
+            serving.shutdown()
+
+    assert crs.replayed_answers(ran.stdout, probes) == {"probe-1": {"status": status, "refused": refused}}
+
+
+def test_the_scratch_instance_names_the_upstream_s_status_on_every_answer_its_own_refusals_included():
+    filled = sed_over(live_waf().probe_template, (WAF / "probe.conf").read_text())
+
+    http_block = filled[filled.index("http {"):]
+    assert filled.count(crs.UPSTREAM_STATUS_LINE) == 1
+    assert http_block.index("modsecurity on;") < http_block.index(crs.UPSTREAM_STATUS_LINE) < http_block.index("server {")
+    assert crs.UPSTREAM_STATUS_LINE.endswith(" always;"), "nginx adds a header to a 403 it makes only with always"

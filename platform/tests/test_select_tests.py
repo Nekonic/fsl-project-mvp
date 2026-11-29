@@ -80,7 +80,7 @@ def test_a_docs_only_change_selects_no_test(repo):
     chosen = selector.select(root, {"README.md": "M", "docs/STATE.md": "M"})
 
     assert chosen.docs_only
-    assert selector.plan_lines(chosen) == ["unit none", "acceptance none"]
+    assert selector.plan_lines(chosen) == ["unit none", "acceptance none", "front no"]
 
 
 def test_a_module_change_selects_the_test_files_that_import_it(repo):
@@ -102,6 +102,20 @@ def test_a_front_change_selects_the_tests_naming_that_file(repo):
 
     assert selected(chosen) == ["test_score_pane.py"]
     assert chosen.acceptance_kind == "none", "the front end is not range-facing"
+
+
+def test_a_committed_front_change_since_the_default_base_tells_bin_verify_to_run_the_front_tests(repo):
+    root = repo(SMALL)
+    git(root, "branch", "dev")
+    write(root, {"front/src/panes/Score.tsx": "export function Score() { return 1 }\n"})
+    git(root, "commit", "-qam", "front")
+
+    chosen = selector.select(root, selector.changed_files(root, selector.default_base(root)))
+
+    assert chosen.changed == {"front/src/panes/Score.tsx": "M"}
+    assert selector.plan_lines(chosen)[-1] == "front yes"
+    assert selector.plan_lines(selector.select(root, {"platform/topology.py": "M"}))[-1] == "front no"
+    assert 'grep -qx "front yes" "$PLAN"' in (ROOT / "bin/verify").read_text()
 
 
 def test_a_data_file_a_requested_view_reads_selects_the_test_requesting_it(repo):
@@ -203,7 +217,7 @@ def test_an_acceptance_test_is_chosen_by_the_file_it_names(repo):
     assert sorted(chosen.acceptance) == ["test/test_rules.py"]
     assert selector.plan_lines(chosen) == [
         "unit some", "unit-file tests/test_rule_file.py",
-        "acceptance some", "acceptance-module test_rules",
+        "acceptance some", "acceptance-module test_rules", "front no",
     ]
 
 

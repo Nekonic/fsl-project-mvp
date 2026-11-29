@@ -4,9 +4,8 @@ from pathlib import Path
 
 import yaml
 
-from sandbox import kibana
+from sandbox import crs, kibana
 from telemetry import elastic
-from training.defence import ruletest
 
 ROOT = Path(__file__).resolve().parents[2]
 VHOSTS = ROOT / "deploy/roles/waf/sites.conf"
@@ -78,7 +77,7 @@ def test_every_request_is_logged_not_only_the_refused_ones():
 def test_the_one_refused_map_names_the_statuses_the_platform_counts_as_refused():
     statuses = sorted(int(code) for code, flag in refused_map().items() if code != "default" and flag == "true")
 
-    assert statuses == list(elastic.REFUSED_STATUSES) == list(ruletest.REFUSED_STATUSES) == [400, 403]
+    assert statuses == list(elastic.REFUSED_STATUSES) == list(crs.REFUSED_STATUSES) == [400, 403]
     assert refused_map()["default"] == "false"
 
 

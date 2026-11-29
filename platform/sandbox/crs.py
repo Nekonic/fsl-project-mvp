@@ -37,7 +37,10 @@ PROBE_TIMEOUT = 15
 SCRATCH_TIMEOUT = 600.0
 READY_POLLS = 50
 REPLAYED_TAG = "cr.probe"
-REPLAYED = re.compile(r"^cr\.probe (\d+) (\d{3})$", re.M)
+REPLAYED = re.compile(r"^cr\.probe (\d+) (\d{3}) ?(\S*)$", re.M)
+UPSTREAM_HEADER = "X-Upstream-Status"
+UPSTREAM_STATUS_LINE = f"add_header {UPSTREAM_HEADER} $upstream_status always;"
+REFUSED_STATUSES = (400, 403)
 
 
 def workers_of(pid: str) -> str:
@@ -403,7 +406,9 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
         f"sed -i -e 's#{config.tree}#{scratch.tree}#g' -e 's#^SecAuditLog .*#SecAuditLog {scratch.audit}#' "
         f"{scratch.tree}/modsecurity.conf; "
         f"sed -e 's#@prefix@#{scratch.prefix}#g' -e 's#@port@#{scratch.port}#g' "
-        f"-e 's#@upstream_port@#{scratch.upstream_port}#g' {shlex.quote(config.probe_template)} > {scratch.conf}; "
+        f"-e 's#@upstream_port@#{scratch.upstream_port}#g' "
+        f"-e 's#^\\(\\s*\\)modsecurity on;#&\\n\\1{UPSTREAM_STATUS_LINE}#' "
+        f"{shlex.quote(config.probe_template)} > {scratch.conf}; "
         f"find {scratch.sites} -name '*.conf' -exec sed -i -E "
         f"'s#proxy_pass[[:space:]]+[^;]+;#proxy_pass http://{LOOPBACK}:{scratch.upstream_port};#g' {{}} +"
     )
@@ -457,7 +462,8 @@ def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
     headers = [f"Host: {probe.get('host') or 'localhost'}", f"X-Request-ID: {probe['marker']}"]
     headers += [f"{name}: {value}" for name, value in (probe.get("headers") or {}).items()
                 if name.lower() not in ("host", "x-request-id", "content-length")]
-    lines = ['output = "/dev/null"', f'write-out = "{REPLAYED_TAG} {at} %{{http_code}}\\n"',
+    written = f"{REPLAYED_TAG} {at} %{{http_code}} %header{{{UPSTREAM_HEADER.lower()}}}"
+    lines = ['output = "/dev/null"', f'write-out = "{written}\\n"',
              f"max-time = {PROBE_TIMEOUT}", "path-as-is", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
     lines += [f"header = {_config_value(header)}" for header in headers]
     if probe.get("body") is not None:
@@ -481,8 +487,20 @@ def replay_script(scratch: Scratch, probes: Sequence[dict]) -> str:
 
 
 def replayed_statuses(output: str, probes: Sequence[dict]) -> dict[str, int]:
-    answered = {int(at): int(status) for at, status in REPLAYED.findall(output)}
-    return {probe["marker"]: answered.get(at, 0) for at, probe in enumerate(probes)}
+    return {marker: answer["status"] for marker, answer in replayed_answers(output, probes).items()}
+
+
+def refused_by_waf(status: int, upstream: str) -> bool:
+    return status in REFUSED_STATUSES and upstream != str(status)
+
+
+def replayed_answers(output: str, probes: Sequence[dict]) -> dict[str, dict]:
+    answered = {int(at): (int(status), upstream) for at, status, upstream in REPLAYED.findall(output)}
+    found = {}
+    for at, probe in enumerate(probes):
+        status, upstream = answered.get(at, (0, ""))
+        found[probe["marker"]] = {"status": status, "refused": refused_by_waf(status, upstream)}
+    return found
 
 
 def upstream_ready(port: int) -> str:
@@ -531,9 +549,9 @@ def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequen
         replayed = gateway(["sh", "-c", f"cat > {scratch.prefix}/replay.sh && sh {scratch.prefix}/replay.sh"],
                            stdin=replay_script(scratch, probes),
                            timeout=SCRATCH_TIMEOUT + PROBE_TIMEOUT * len(probes)) if probes else None
-        statuses = replayed_statuses(replayed.output if replayed else "", probes)
+        answers = replayed_answers(replayed.output if replayed else "", probes)
         alerts = audit_alerts(gateway(["sh", "-c", f"cat {scratch.audit} 2>/dev/null; true"]).output)
-        return {marker: {"status": status, "alerts": alerts.get(marker, [])} for marker, status in statuses.items()}
+        return {marker: {**answer, "alerts": alerts.get(marker, [])} for marker, answer in answers.items()}
     finally:
         gateway(["sh", "-c", (f"nginx -p {scratch.prefix} -c {scratch.conf} -s stop 2>/dev/null; "
                               f"kill \"$(cat {scratch.prefix}/run/upstream.pid 2>/dev/null)\" 2>/dev/null; "

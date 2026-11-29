@@ -19,6 +19,7 @@ FETCH_TIMEOUT = 10.0
 ACCESS_MODULE = "nginx_access"
 ERROR_MODULE = "nginx_error"
 REFUSED_STATUSES = (400, 403)
+SECRULES_ENFORCING = "Enabled"
 PAGE = 1000
 LATE_SECONDS = 30.0
 SETTLE_SECONDS = 15.0
@@ -153,7 +154,8 @@ def _normalize_modsecurity(doc_id: str, doc: dict[str, Any]) -> list[dict[str, A
     marker = _header_lookup(request.get("headers") or {})
     timestamp = _parse_time(transaction.get("time_stamp")) or _parse_time(doc.get("@timestamp"))
     src_ip = transaction.get("client_ip")
-    refused = _as_int((transaction.get("response") or {}).get("http_code")) in REFUSED_STATUSES
+    refused = (_as_int((transaction.get("response") or {}).get("http_code")) in REFUSED_STATUSES
+               and (transaction.get("producer") or {}).get("secrules_engine") == SECRULES_ENFORCING)
 
     detections = []
     for position, message in enumerate(messages):

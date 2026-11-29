@@ -1,3 +1,5 @@
+import json
+
 from django.utils import timezone
 
 from training.defence import rules as service
@@ -74,3 +76,15 @@ def test_a_tunnelled_request_replayed_without_its_body_is_left_out_of_what_the_t
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
     assert [one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]] == ["log:a1"]
+
+
+def test_a_403_the_site_itself_answered_in_the_recording_is_no_refusal_by_the_waf(as_defender, board_round, defender,
+                                                                                    source, cyber_range):
+    recording = source / "wargames/board/probes/board-sqli-login-bypass.response.json"
+    recording.write_text(json.dumps({"status": 403, "body": "CSRF verification failed"}))
+    sent(board_round, defender, "m-login", "case", case_id="board-sqli-login-bypass", malicious=True)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-login", "refused": False}]
+    assert next(row for row in shown["cases"] if row["case"] == "board-sqli-login-bypass")["refused"] is False

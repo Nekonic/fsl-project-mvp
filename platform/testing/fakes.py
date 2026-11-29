@@ -264,8 +264,12 @@ class Gateway(Recorded):
             self.snapshot = dict(self.files)
             self.snapshot_at += 1
 
-    def answered(self, marker: str, url: str) -> int:
-        return 403 if marker in self.blocks or any(path in url for path in self.refused_paths) else 200
+    def answered(self, marker: str, url: str) -> str:
+        if marker in self.blocks or any(path in url for path in self.refused_paths):
+            return "403 "
+        recorded = next((probe.get("response") for probe in self.probes if probe.get("marker") == marker), None)
+        status = (recorded or {}).get("status") or 200
+        return f"{status} {status}"
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)

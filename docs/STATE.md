@@ -403,11 +403,6 @@ Elasticsearch at scoring time stay).
   catalogs for the staff editor, and coded slot and server failures.
 - **Screens not yet one file to change.** Some cytoscape widths and margins in
   `panes/Map.tsx` and the SVG stroke widths are still numbers in code.
-- **`bin/verify --changed` skips `front/` for committed changes.** Its front
-  check looks at uncommitted files and at a base given on the command line;
-  with no base, a committed change under `front/` reports "no file under
-  front/ ... changed" and runs neither the build nor vitest (2026-11-30; the
-  debrief fix's vitest was run by hand, 142 passed).
 - **A round no one calls on does nothing.** The benign pass, origin loss,
   alert ingest and the time-limit end wait for the next request
   for the round; a polling console or bot keeps it moving. The edge sets
@@ -425,9 +420,21 @@ Elasticsearch at scoring time stay).
 - **A changed case needs its probe recorded again.** The board and corp
   recordings were made on the 2026-11-23 range; a case whose request changes
   needs a new recording, as `board-path-traversal-static` did.
-- **A recorded 400 or 403 response.** The scratch WAF's upstream answers a
-  replayed case with its recorded response, so a case whose recording is a
-  400 or 403 from the site reads as refused by the WAF.
+- **The access log's `refused` is any 400 or 403.** The live table's nginx
+  rows and the per-origin refused counts still count a 403 the site made
+  (a CSRF failure, say) as the WAF's; `$upstream_status` in the
+  `sites.conf` `refused` map fixes it and needs a WAF bake (`docs/DECISIONS.md`
+  2026-11-30). The rule test and ModSecurity's rows already tell them apart.
+- **Review round 7 wording, left (2026-11-30).** The 라운드 만들기 form shows
+  its controls in a range whose objective already fell, and only the 409 says
+  so. A disabled account signing in reads 관리자 승인을 기다리는 계정입니다.
+  `/staff/users` labels re-enabling a disabled account 승인, and 사용 중지
+  runs on one press. The `/staff/range` probes card's paragraph has no inner
+  padding (and `/access` cards slightly). Problem import errors show JSON
+  paths and not the allowed values the 400 carries. The VPN confirm buttons
+  read `(지금 프로필은 못 씀)` in note style. `/signup` keeps a server field
+  error after the field changes. The rule test result names a refused benign
+  case and its rules but not its request.
 - **No route serves the probe recordings.** `training/content/probes.py` writes them to
   the platform's `CR_PROBES_OUT`; they are copied off the platform VM by hand
   before they are committed.

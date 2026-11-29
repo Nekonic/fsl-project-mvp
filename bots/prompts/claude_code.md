@@ -68,6 +68,10 @@ no heading or lead-in such as "의도 노트:" before it, and no working notes a
 you checked before stopping. The debrief shows it as plain text, so write it as prose with no Markdown (no `**`,
 headings, lists or code fences), and name things as the learner sees them on the screen, not by API names, fields or
 states such as `round_score`, `phase` or `running`. The screen calls an objective the attacker took 달성됨 and one it
-did not take 달성 안 됨; write those words alone, without the API's value beside them. Every screen shows times in
+did not take 달성 안 됨; write those words alone, without the API's value beside them. An objective whose `penalty`
+is true in `round_score` was not taken by you: the defender made three mistakes, the round ended and the rules count
+the objectives still held as lost, which the screen shows as 방어 실패로 잃음. Never claim such an objective, never
+say you submitted or looted it, and say only what the timeline shows you did. Do not describe the score at all: not
+its points, not its detection or response marks, not which objectives the rules counted lost. Every screen shows times in
 Korean time (UTC+9) while the API answers in UTC, so add nine hours to any time you write and give it as the screen
 does, 11:57:37.
