@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError, waitUntil, type Schemas } from "../../api/client";
 import { useResource, useRowAction } from "../../api/hooks";
-import { count } from "../../format";
+import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
@@ -189,8 +189,20 @@ function useProbeProgress(allocation: number | undefined): ProbeProgress | undef
   return progress;
 }
 
-function ProbeState({ progress }: { progress: ProbeProgress | undefined }) {
-  if (!progress) return <Text tone="faint">—</Text>;
+type RecordedProbes = Wargame["probes"];
+
+function RecordedState({ probes }: { probes: RecordedProbes }) {
+  if (!probes) return <Badge tone="warn">{t("range.probe_state.none")}</Badge>;
+  return (
+    <Row>
+      <Badge tone="ok">{t("range.probe_state.recorded")}</Badge>
+      <Text small tone="muted">{`${day(probes.recorded_at)} ${clock(probes.recorded_at)}`}</Text>
+    </Row>
+  );
+}
+
+function ProbeState({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
+  if (!progress) return <RecordedState probes={probes} />;
   return (
     <Row>
       <Badge tone={PROBE_TONE[progress.state] ?? "neutral"}>{tFor("range.probe_state", progress.state)}</Badge>
@@ -199,8 +211,8 @@ function ProbeState({ progress }: { progress: ProbeProgress | undefined }) {
   );
 }
 
-function ProbeCases({ progress }: { progress: ProbeProgress | undefined }) {
-  if (!progress) return <Text tone="faint">—</Text>;
+function ProbeCases({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
+  if (!progress) return probes ? <Text mono>{`${count(probes.recorded)}/${count(probes.total)}`}</Text> : <Text tone="faint">—</Text>;
   const finished = progress.done.length + progress.failed.length;
   return (
     <Stack gap="sm">
@@ -221,8 +233,8 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
       <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id} empty={<Text tone="muted">{t("range.wargames_none")}</Text>}
         columns={[
           { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} wargames={new Map([[wargame.id, wargame]])} /> },
-          { key: "state", label: t("col.state"), kind: "nowrap", cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} part="state" /> },
-          { key: "cases", label: t("range.col.cases"), cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} part="cases" /> },
+          { key: "state", label: t("col.state"), kind: "nowrap", cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="state" /> },
+          { key: "cases", label: t("range.col.cases"), cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="cases" /> },
           {
             key: "record", label: "", kind: "end",
             cell: (wargame) => (
@@ -239,9 +251,9 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
   );
 }
 
-function ProbeRow({ allocation, part }: { allocation: number | undefined; part: "state" | "cases" }) {
+function ProbeRow({ allocation, probes, part }: { allocation: number | undefined; probes: RecordedProbes; part: "state" | "cases" }) {
   const progress = useProbeProgress(allocation);
-  return part === "state" ? <ProbeState progress={progress} /> : <ProbeCases progress={progress} />;
+  return part === "state" ? <ProbeState progress={progress} probes={probes} /> : <ProbeCases progress={progress} probes={probes} />;
 }
 
 export function Range(_props: PageProps) {

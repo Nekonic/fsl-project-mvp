@@ -4409,6 +4409,20 @@ components:
       - started
       - steps
       - wargame
+    RecordedProbes:
+      type: object
+      properties:
+        recorded_at:
+          type: string
+          format: date-time
+        recorded:
+          type: integer
+        total:
+          type: integer
+      required:
+      - recorded
+      - recorded_at
+      - total
     Refill:
       type: object
       properties:
@@ -5607,6 +5621,11 @@ components:
           items:
             $ref: '#/components/schemas/ProbeCaseChoice'
           readOnly: true
+        probes:
+          allOf:
+          - $ref: '#/components/schemas/RecordedProbes'
+          nullable: true
+          readOnly: true
       required:
       - cards
       - case_file
@@ -5617,6 +5636,7 @@ components:
       - objective_model
       - objectives
       - probe_cases
+      - probes
       - public_url
       - title
       - waf_files

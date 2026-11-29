@@ -196,3 +196,10 @@ def test_the_staff_wargame_list_offers_the_recorded_attack_cases_a_round_may_tes
         ("board-sqli-search", "board-sqli-login-bypass"))
     assert all(case["title"] for case in listed["board"]["probe_cases"])
     assert listed["corp"]["probe_cases"] == []
+
+
+def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_how_many_cases_they_hold(source, as_staff):
+    listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
+
+    board = listed["board"]["probes"]
+    assert board["recorded_at"] and 0 < board["recorded"] <= board["total"]

@@ -550,6 +550,8 @@
   "range.probe_state.recording": "만드는 중",
   "range.probe_state.done": "완료",
   "range.probe_state.failed": "실패",
+  "range.probe_state.recorded": "있음",
+  "range.probe_state.none": "없음",
   "range.wargames_none": "등록된 워게임이 없습니다.",
   "mark.yes": "O",
   "mark.no": "X",

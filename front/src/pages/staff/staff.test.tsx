@@ -58,4 +58,19 @@ describe("Range", () => {
     const page = render(<Range params={{}} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.servers_reading")));
   });
+
+  it("shows the probes a wargame already has when this page started no recording", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/range/") return json({ slots: [] });
+      if (url === "/api/staff/wargames/") {
+        return json([{ id: "board", title: "board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
+          waf_files: [], cards: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
+      }
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain("18/20"));
+    expect(page.container.textContent).toContain(t("range.probe_state.recorded"));
+  });
 });

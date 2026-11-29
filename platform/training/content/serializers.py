@@ -94,6 +94,12 @@ class ProbeCaseChoice(serializers.Serializer):
     title = serializers.CharField()
 
 
+class RecordedProbes(serializers.Serializer):
+    recorded_at = serializers.DateTimeField()
+    recorded = serializers.IntegerField()
+    total = serializers.IntegerField()
+
+
 class Wargame(serializers.Serializer):
     id = serializers.CharField()
     title = serializers.CharField()
@@ -107,6 +113,11 @@ class Wargame(serializers.Serializer):
     cards = serializers.SerializerMethodField()
     objectives = serializers.SerializerMethodField()
     probe_cases = serializers.SerializerMethodField()
+    probes = serializers.SerializerMethodField()
+
+    @extend_schema_field(RecordedProbes(allow_null=True))
+    def get_probes(self, wargame) -> dict | None:
+        return self.context["probes_of"](wargame.id)
 
     @extend_schema_field(ProbeCaseChoice(many=True))
     def get_probe_cases(self, wargame) -> list[dict]:

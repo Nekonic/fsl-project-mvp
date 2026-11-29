@@ -69,6 +69,13 @@ def probe_case_choices(wargame_id: str) -> list[dict[str, str]]:
             if case.malicious and case.name in read.recorded]
 
 
+def probes_of(wargame_id: str) -> dict | None:
+    read = catalog.read(source(), wargame_id)
+    if read.probes is None:
+        return None
+    return {"recorded_at": read.probes.recorded_at, "recorded": len(read.recorded), "total": len(read.cases)}
+
+
 def objective_names(wargame_id: str) -> list[dict[str, str]]:
     return [{"key": tier.key, "name": tier.name} for tier in catalog.read(source(), wargame_id).objectives]
 
