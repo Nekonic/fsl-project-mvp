@@ -10,11 +10,13 @@ Updated: 2026-11-29.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2`, since a replace at 16:19 UTC+9 on 2026-11-29 with
-the fifth gate 2 review round's 8 fixes (exit 0, 23 min; the WAF on the new
-`cr-waf-bake7`, the rest unchanged: `cr-kali-bake5`, `cr-infra-bake3`,
-`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Fifth review round
-fixes"). The store backups taken by the replaces of the day are in
+`dev` on `cr-platform2`, since a replace at 19:44 UTC+9 on 2026-11-29 with
+the sixth gate 2 review round's 10 fixes (exit 0, 14 min; role images
+unchanged: `cr-waf-bake7`, `cr-kali-bake5`, `cr-infra-bake3`,
+`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Sixth review round
+fixes"). The corp problems' WordPress spelling was fixed through the staff
+API before the replace's backup, so the restored store carries it. The store
+backups taken by the replaces of the day are in
 `~/.cache/fsl-work/backup-safe/`.
 Live with it:
 
@@ -33,6 +35,23 @@ product until gate 2.
 
 ## Checked live today
 
+- After the round-6 fixes: a board pvp check (round 643) 19 of
+  19 steps and a corp pvp check (round 644) 21 of 21. From the platform VM,
+  `bin/acceptance --only test_bot_rounds,test_origin_spend,test_score_reveal,test_apply_after_test,test_rule_changes,test_pvp`:
+  20 passed, 2 errors in 41 min; the two were `test_pvp` waiting 30 min
+  for a board slot while six groups shared three, and `test_pvp` alone then
+  passed 2 of 2. `bin/select-tests` named all 88 acceptance tests (the
+  change reaches `training/models.py`), past the hour, so these modules,
+  the ones that hold the changed behaviour, ran instead. A Playwright check
+  of the fixes (rounds 645 to 648) passed 10 of 10 steps: the probes card's
+  lead and confirm, 내 자리 listing a held range, the sidebar's 적용 기록 0.7 s
+  after a WAF apply, 잃은 IP on both consoles, an IDS terminal reload
+  recorded in 13 s with no page load, the deny version before the spend in
+  the debrief, no Hangul WordPress in problem text. A Player vs AI round
+  (642): the bot's notes and closing were Korean with no gloss; the attack
+  bot ended its own run after 3 minutes, following a safeguard refusal,
+  and its closing is a mid-round status rather than an intent note (open
+  point below).
 - After the round-5 fixes: a board pvp check (round 607) passed 19 of 19
   steps and a corp pvp check 21 of 21. From the platform VM,
   `CR_PLATFORM_URL=http://192.168.2.247:8000 uv run bin/acceptance --only test_tool_cases,test_origin_spend,test_bot_rounds,test_score_reveal,test_objectives`:

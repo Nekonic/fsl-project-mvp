@@ -308,6 +308,7 @@ Elasticsearch at scoring time stay).
 
 ## Record of the trees, one line each
 
+- `gate2-fix6` (2026-11-29): one replace (exit 0, 14 min); the 10 countable findings of the sixth answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Sixth review round fixes"), the corp problem text through the staff API; a board pvp check (round 643) 19 of 19, a corp pvp check (round 644) 21 of 21; six acceptance modules from the platform VM 22 passed with `test_pvp` rerun alone after a slot wait; a Playwright check of the fixes 10 of 10 (rounds 645 to 648).
 - `gate2-fix3` (2026-11-29): two replaces (exit 0, 12 and 14 min); the 7 countable findings of the third answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 3"); a board pvp check (round 584) 19 of 19, a corp pvp check (round 585) 21 of 21; `test_origin_spend`, `test_origins`, `test_pvp` and `test_apply_after_test` from the platform VM 15 passed, 0 failed in 11 min; a Playwright check of the seven fixes 11 of 11 steps (round 594).
 - `gate2-fix2` (2026-11-29): one replace (exit 0, 14 min); the 16 countable findings of the second answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29); a board pvp check (round 562) 19 of 19, a corp pvp check (round 578) 21 of 21; `test_objectives`, `test_judge_isolation`, `test_origin_spend`, `test_defence_shell`, `test_pvp` 20 passed, 0 failed; each fix checked with Playwright on round 579.
 
@@ -327,6 +328,7 @@ Elasticsearch at scoring time stay).
 
 ## Open points
 
+- An attack bot can end its own run mid-round after a safeguard refusal (round 642, step 2, 3 minutes in); its last message then stands as the closing though it is a status, not an intent note. The launcher takes any final result of the attack side as the end of the run.
 - **The attack bot and the model's safeguards.** The attack bot is Haiku,
   Sonnet and Opus 5.5 at steps 1, 2 and 3 again (`docs/DECISIONS.md`
   2026-11-25: the earlier Sonnet and Opus refusals came from runs without
