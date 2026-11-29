@@ -65,11 +65,14 @@ def test_round_errors_come_back_by_path(edit, expected):
     assert errors(changed(ROUND, edit)) == [expected]
 
 
-def test_a_bot_matchup_needs_a_bot_step_and_an_attack_bot_needs_a_card():
+def test_a_published_bot_matchup_needs_a_bot_step_and_an_attack_bot_needs_a_card():
     bare = changed(ROUND, lambda d: d["round"].update(bot_steps=[], cards=[]))
-    attacker_side = changed(bare, lambda d: (d["problem"].update(side="attack"), d["round"].update(matchups=["atk_vs_bot"])))
+    published = changed(bare, lambda d: d["problem"].update(published=True))
+    attacker_side = changed(published, lambda d: (d["problem"].update(side="attack"),
+                                                  d["round"].update(matchups=["atk_vs_bot"])))
 
-    assert errors(bare) == [("round.bot_steps", "required"), ("round.cards", "cards_missing")]
+    assert errors(bare) == []
+    assert errors(published) == [("round.bot_steps", "required"), ("round.cards", "cards_missing")]
     assert errors(attacker_side) == [("round.bot_steps", "required")]
 
 

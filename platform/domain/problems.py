@@ -44,7 +44,7 @@ def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog]) -> list
     elif not isinstance(setup, Mapping):
         errors.append(FieldError("round", "not_an_object"))
     else:
-        errors.extend(_round(setup, wargame, side))
+        errors.extend(_round(setup, wargame, side, problem.get("published") is True))
     return errors
 
 
@@ -68,7 +68,7 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[Fi
     return errors
 
 
-def _round(setup: Mapping, wargame: WargameCatalog | None, side: object) -> list[FieldError]:
+def _round(setup: Mapping, wargame: WargameCatalog | None, side: object, published: bool) -> list[FieldError]:
     errors = unknown_fields(setup, ROUND_FIELDS, "round")
     matchups = setup.get("matchups")
     if not isinstance(matchups, list) or not matchups:
@@ -86,7 +86,8 @@ def _round(setup: Mapping, wargame: WargameCatalog | None, side: object) -> list
     errors.extend(_listed(setup, "objectives", wargame, _objective))
     errors.extend(_listed(setup, "bot_steps", wargame, _step))
     errors.extend(_listed(setup, "cards", wargame, _card))
-    errors.extend(_bot_seats(setup))
+    if published:
+        errors.extend(_bot_seats(setup))
 
     if "benign_every_s" in setup and not _positive(setup["benign_every_s"]):
         errors.append(FieldError("round.benign_every_s", "not_a_positive_integer"))
