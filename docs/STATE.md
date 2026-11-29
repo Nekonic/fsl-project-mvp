@@ -307,6 +307,7 @@ Elasticsearch at scoring time stay).
 
 ## Record of the trees, one line each
 
+- `gate2-fix3` (2026-11-29): two replaces (exit 0, 12 and 14 min); the 7 countable findings of the third answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 3"); a board pvp check (round 584) 19 of 19, a corp pvp check (round 585) 21 of 21; `test_origin_spend`, `test_origins`, `test_pvp` and `test_apply_after_test` from the platform VM 15 passed, 0 failed in 11 min; a Playwright check of the seven fixes 11 of 11 steps (round 594).
 - `gate2-fix2` (2026-11-29): one replace (exit 0, 14 min); the 16 countable findings of the second answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29); a board pvp check (round 562) 19 of 19, a corp pvp check (round 578) 21 of 21; `test_objectives`, `test_judge_isolation`, `test_origin_spend`, `test_defence_shell`, `test_pvp` 20 passed, 0 failed; each fix checked with Playwright on round 579.
 
 - `guardrails` and `one-port` (2026-11-28): one replace (exit 0, 14 min); a board pvp check (round 542) 19 of 19 and a corp pvp check (round 543) 21 of 21 with the site frame on `:8000/site/` under `script-src 'none'`; `test_front_door` and `test_range_isolation` 13 passed, 0 failed.

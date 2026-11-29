@@ -10,10 +10,12 @@ Updated: 2026-11-29.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2`, since a replace at 07:06 UTC+9 on 2026-11-29 with
-the second gate 2 review round's 16 fixes (exit 0, 14 min; role images
+`dev` on `cr-platform2`, since a replace at 10:48 UTC+9 on 2026-11-29 with
+the third gate 2 review round's 7 fixes (exit 0, 14 min; role images
 unchanged: `cr-kali-bake5`, `cr-waf-bake6`, `cr-infra-bake3`,
-`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 2").
+`cr-target-bake3`; `docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 3").
+The store backups taken by the two replaces of the day are in
+`~/.cache/fsl-work/backup-safe/`.
 Live with it:
 
 - One port. The site pane is `/site/<round>/<host>/` on 8000 under
@@ -30,6 +32,24 @@ The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 
 ## Checked live today
+
+- After the round-3 fixes: a board pvp check (round 584) passed 19 of 19
+  steps and a corp pvp check (round 585) 21 of 21. From the platform VM,
+  `CR_PLATFORM_URL=http://192.168.2.247:8000 bin/acceptance --only test_origin_spend,test_origins,test_pvp,test_apply_after_test`:
+  15 passed, 0 failed in 11 min. Without `CR_PLATFORM_URL` the run reaches
+  no platform: 8000 listens only on the VM's own address, and Django
+  refuses that address as a host. A Playwright check of the fixes (rounds
+  588 on the first replace, 594 on the second, 11 of 11 steps each; `~/.cache/fsl-work/pvp-check/fixes-r3/`): the attack
+  console before the start shows no server error (state 200, cases 409
+  `round_not_started`) and lists the cases once the round starts; a WAF
+  test that refuses every request names the benign cases by title; deny of
+  the attacker's address spends the origin, and the debrief reads
+  `출발지 5.188.10.10 소진 · 블루팀 deny로 차단` and 플랫폼 정상 트래픽; after
+  the end the IDS and WAF test buttons are off with a notice; 다시 발급 and
+  폐기 arm on the first press and send nothing; 공유 네트워크 shows
+  `있음: cr-mgmt` on load, and a build reports that nothing needed creating.
+  A kept bot record (round 582) shows the closing once and no `kept`.
+  Seen in passing: one `GET defence/traffic/` 503 during a rule test.
 
 - After the round-2 fixes: a board pvp check (round 562) passed 19 of 19
   steps and a corp pvp check (round 578) 21 of 21. From the platform VM,

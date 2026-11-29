@@ -11949,3 +11949,24 @@ Not a defect: two sqlmap cases of round 560 each drew exactly 8,581 WAF alerts. 
 detections are distinct documents under distinct markers (no id shared); the WAF refused every
 payload, so the dump case never confirmed the injection and sent the same 2,065 requests as the
 detect case, each matching the same CRS rules (913100 and 949110 2,065 times each).
+
+## 2026-11-29 — Gate 2 review round 3: the 7 countable findings fixed at their cause
+
+The third answer-blind round before gate 2 found 7 countable defects (round 2 had 16). What
+changed in behaviour:
+
+- Before a round starts its snapshot is empty. `attack_state` now answers with empty brief and
+  target fields and `takes_loot` false, and `attack_cases` answers 409 `round_not_started`
+  instead of a 500. The attack console reads the cases again on `round.started`.
+- A rule test that fails on benign cases names them by their titles.
+- The debrief no longer shows the bot's closing twice. The `result` note and a last text note
+  that repeats the closing stay out of the timeline. The objective states `kept` and `lost` the
+  bot quotes from the API are shown as 달성 안 됨 and 달성됨, and the prompt asks for those words.
+- Once the round has ended, the IDS and WAF panes turn off test, check and apply and say why.
+  They no longer wait for a 409.
+- On 내 PC 접속, 다시 발급 and 폐기 act only on a second press, and the page says beforehand
+  that the current profile stops working.
+- The debrief names why an origin was spent (블루팀 deny, 블루팀 limit_req, or 포기). It
+  labels benign runs 플랫폼 정상 트래픽, so they no longer read as the defender's actions.
+- Staff read the shared network's state on load (`GET /api/staff/range/fabric/`,
+  `staff_fabric`). A build answers `created`, and the page says when nothing needed creating.
