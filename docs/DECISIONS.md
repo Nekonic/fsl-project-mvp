@@ -11970,3 +11970,37 @@ changed in behaviour:
   labels benign runs 플랫폼 정상 트래픽, so they no longer read as the defender's actions.
 - Staff read the shared network's state on load (`GET /api/staff/range/fabric/`,
   `staff_fabric`). A build answers `created`, and the page says when nothing needed creating.
+
+## 2026-11-29 — Gate 2 review round 4: the 9 countable findings fixed at their cause
+
+The fourth answer-blind round before gate 2 found 9 countable defects. Three of them came back
+from round 3 after being called fixed. What changed in behaviour:
+
+- A corp objective falls at its transaction's commit time, to the microsecond (the GTID event's
+  `original_commit_timestamp`). Before, the time came from `SET TIMESTAMP`, a whole second. A
+  change made 0.3 s into a second was therefore dated before the action that made it, and the
+  100 ms skew left that action out of the window. The loss went to an earlier attack instead,
+  and took that attack's unmatched alert (detection X) and its spent origin (an unearned
+  response O). Losses already stored keep their old times.
+- Before a round starts, the attack console shows no '출발지 IP를 모두 소진했습니다'. 남은 IP
+  reads '라운드가 시작되면 배정' instead of 0 / 0, because the pool is filled at the start.
+- The debrief shows the bot's text as the bot wrote it. The blind rewrite of kept and lost into
+  Korean is gone, because it doubled a phrase the bot had already written in Korean. The tool
+  descriptions no longer name the API states, and the prompt asks for 달성됨 and 달성 안 됨
+  on their own.
+- If a bot closing ends on its heading (a last line ending in ':') with nothing after it, the
+  debrief shows it as no closing. The prompt now says that a Korean learner reads the note,
+  that the last message is the note itself from its first line, that times are written in
+  UTC+9 as the screens show them, that API fields and states are left out, and that cost is
+  never a reason to stop.
+- `origin.spent` carries `spent_at`, taken from the refusal. The debrief places the row there,
+  so it matches the console and the 403.
+- When a record is kept before the final judge has run, every action is judged first. The
+  timeline then counts the same benign runs as the table.
+- A problem with a bot matchup needs at least one bot step. A problem with an attack bot also
+  needs at least one card. Without them, no round can be made from the problem.
+- Staff range shows '서버 상태 읽는 중…' until the pool answers, not '—'.
+- The WAF test still leaves tool cases untested, and the reason it gives is now the real one.
+  A tool case is recorded only as a pcap, with no `request.json`, so the WAF test has no
+  request to send; the IDS test reads that pcap. The old text said the WAF test sends only
+  HTTP, but sqlmap traffic is HTTP.

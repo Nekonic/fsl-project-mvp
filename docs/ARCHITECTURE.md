@@ -462,7 +462,8 @@ sequenceDiagram
 ```
 
 - `objectives`: 대상의 정답 데이터로만 정합니다. board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
-  라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것입니다. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
+  라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것입니다. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
+  초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씁니다. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않습니다. `detected`는 귀속 구간의 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지, `responded`는 목표를 잃기 전에 그 행동들의 출발지가 소진됐거나(`Origin.spent_by`가
   `deny`·`limit_req`) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 콘솔이나 터미널로 올라간 WAF 버전(`RuleSet`, `setup`
