@@ -12174,3 +12174,9 @@ The user: "TP/FP/FN/TN 점수 완전히 제거." Then, offered to keep it on the
   removed with them.
 
 Replaces: `정탐|미탐|오탐|정상 통과|TP/FP/FN/TN|case\.judged|outcomes\W{0,4}per_case` except `docs/STATE.md`, `front/src/panes/panes.test.tsx`
+
+## 2026-11-29 — v1.0.0 is the version submitted to FSL
+
+The user: "1.0이 일단 fsl 완성본이라니까" and, of the WAF and three-mistakes work, "40은 게이트 2 전에 해야지".
+The first release tag, v1.0.0, is set at gate 2 on the state submitted to FSL as the finished version; everything
+that submission needs lands before gate 2, the DetectionOnly start and the defender's three mistakes included.
