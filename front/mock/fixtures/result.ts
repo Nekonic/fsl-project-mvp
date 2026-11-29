@@ -3,7 +3,7 @@ import { refuse, reply } from "../fixture";
 export const score = {
   pending: false,
   objectives: {
-    lost: [{ key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a" }],
+    lost: [{ key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a", penalty: false }],
     kept: [
       { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4 },
       { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5 },

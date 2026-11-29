@@ -241,8 +241,8 @@ def table_of(result: Mapping[str, Any]) -> verdicts.VerdictTable:
 
 
 def failed(found: Sequence[dict]) -> dict:
-    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "actions": [],
-            "errors": list(found), "cases": [],
+    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "denied_customers": [],
+            "actions": [], "errors": list(found), "cases": [],
             "untested": [], "against_applied": []}
 
 
@@ -254,7 +254,7 @@ def applied_table(round_id: int, engine: str) -> verdicts.VerdictTable | None:
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
-           round_id: int, attacks: Sequence[dict] = ()) -> dict:
+           round_id: int, attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> dict:
     tested = [recording for recording in recordings
               if verdicts.untested_reason(recording.probe(engine), engine) is None]
     benign = [recording for recording in tested if not recording.malicious]
@@ -266,7 +266,9 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
         refused = frozenset()
+        denied = []
     else:
+        denied = crs.denied_addresses(given, customers, wired.waf)
         unseen = unseen_markers(attacks, test_id)
         replayed = waf_replayed(given, wired, tested, test_id,
                                 [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
@@ -282,9 +284,9 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
                    for marker in attack.get("markers") or [attack["marker"]]]
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
                            applied_table(round_id, engine), refused)
-    return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign,
-            "failed_benign": failed_benign, "untested_benign": untested_benign, "actions": actions, "errors": [],
-            **shown(table)}
+    return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
+            "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
+            "actions": actions, "errors": [], **shown(table)}
 
 
 def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[dict]:
@@ -294,12 +296,12 @@ def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[d
 
 
 def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
-            round_id: int, attacks: Sequence[dict] = ()) -> dict:
+            round_id: int, attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> dict:
     found_errors = syntax_errors(engine, given, wired, test_id)
     if found_errors:
         return failed(found_errors)
     try:
-        return judged(engine, given, wired, recordings, test_id, round_id, attacks)
+        return judged(engine, given, wired, recordings, test_id, round_id, attacks, customers)
     except crs.WafRefused as refused:
         return failed(refused_files(refused))
 
@@ -319,7 +321,7 @@ def forget_passed(wired: Wired) -> None:
 
 
 def run(found, player, engine: str, given: Any, recordings: Sequence[Recording], wired: Wired,
-        attacks: Sequence[dict] = ()) -> RuleTest:
+        attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> RuleTest:
     if engine == ENGINE_IDS and not wired.sensors:
         raise errors.Unavailable(code="sensor_unavailable")
     with busy(found.allocation_id, engine):
@@ -327,7 +329,7 @@ def run(found, player, engine: str, given: Any, recordings: Sequence[Recording],
         made = RuleTest.objects.create(round=found, player=player, engine=engine, sha=files_sha(files), files=files)
         try:
             result = outcome(engine, given if engine == ENGINE_IDS else files, wired, recordings, made.pk, found.pk,
-                             attacks)
+                             attacks, customers)
             if result["passed"]:
                 permitted(engine, files, wired)
         except BaseException:

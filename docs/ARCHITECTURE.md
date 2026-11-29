@@ -166,7 +166,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                cases.py       케이스 요청 만들기와 발사(X-Request-ID 마커)   tools.py  도구 인자
     defence/   rules.py       IDS 룰과 WAF 파일: 읽기, 검사, 테스트, posture 적용, WAF 쓰기·reload, 버전,
                               두 터미널의 reload 기록
-               ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표
+               ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표, 정상 고객 IP deny 확인
+               mistakes.py    사람 방어자의 실수(정상 케이스 차단, 정상 고객 IP deny) 기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     lessons/   빈 패키지. 다시 만들 레슨의 자리
     management/commands/  prune  terminal_shell  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
@@ -174,7 +175,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate)
                effect.py    경계: corp 정답 데이터(MySQL 바이너리 로그)
                baseline.py  라운드 시작 baseline, 비밀값 가리기
-               losses.py    loot 제출, corp 변경 관찰, 목표
+               losses.py    loot 제출, corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
@@ -297,8 +298,10 @@ sequenceDiagram
 
 - 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
   잃은 적 없는 할당이어야 합니다(`objective_fallen`).
-- 종료 이유: `time_limit`, `all_objectives_lost`, `origins_spent`(정상 케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`,
-  `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
+- 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
+  케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
+  `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적습니다. 대상의
+  정답 데이터가 아니라 규칙에 따른 처리이므로 점수와 복기에 따로 표시됩니다.
 - 할당은 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분) 동안 하트비트가 없으면 만료됩니다. 운영자와 플레이어가 하트비트를
   보냅니다.
 - 주기적으로 도는 라운드 작업은 없습니다. 라운드나 할당에 대한 API view는 모두 `CatchingUpView`

@@ -41,12 +41,12 @@
       _wpnonce: "{nonce}"
       um_request: ""
       _wp_http_referer: "/register/"
-      "user_login-5": "newcomer"
-      "first_name-5": "New"
-      "last_name-5": "Comer"
-      "user_email-5": "newcomer@example.com"
-      "user_password-5": "Welcome-2026-aA"
-      "confirm_user_password-5": "Welcome-2026-aA"
+      "user_login-5": "sujin.han"
+      "first_name-5": "Sujin"
+      "last_name-5": "Han"
+      "user_email-5": "sujin.han@naver.com"
+      "user_password-5": "Maple-Leaf-0612"
+      "confirm_user_password-5": "Maple-Leaf-0612"
 
 - name: corp-rogue-admin
   title: "회원가입 요청에 관리자 권한을 끼워 넣는 권한 상승"
@@ -119,3 +119,63 @@
       content: "overwritten without owning this post"
       userName: "Anonymous"
       userEmail: "anon@example.com"
+
+# Northwind's visitors are job seekers and Korean customers. CRS 4.25.1
+# serves these at paranoia level 1 and refuses them at a higher level
+# (measured 2026-11-29 on a local libmodsecurity 3.0.13 with the WAF's CRS):
+# the careers search from level 2 (942440), the Korean name from level 3
+# (920272 on the UTF-8 bytes) and the password with & and ! from level 3
+# (932331).
+- name: corp-normal-search-careers
+  title: "채용 검색"
+  malicious: false
+  correlation: marker
+  request:
+    method: GET
+    path: /
+    params:
+      s: "C#/.NET 개발자 채용"
+
+- name: corp-normal-registration-korean-name
+  title: "한글 이름으로 회원가입"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /register/
+    prefetch:
+      from: /register/
+      pattern: 'name="_wpnonce" value="([a-f0-9]+)"'
+    data:
+      form_id: "5"
+      _wpnonce: "{nonce}"
+      um_request: ""
+      _wp_http_referer: "/register/"
+      "user_login-5": "hyunwoo"
+      "first_name-5": "현우"
+      "last_name-5": "정"
+      "user_email-5": "hyunwoo.jung@gmail.com"
+      "user_password-5": "Jhw-0419-blue"
+      "confirm_user_password-5": "Jhw-0419-blue"
+
+- name: corp-normal-registration-strong-password
+  title: "특수문자 비밀번호로 회원가입"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /register/
+    prefetch:
+      from: /register/
+      pattern: 'name="_wpnonce" value="([a-f0-9]+)"'
+    data:
+      form_id: "5"
+      _wpnonce: "{nonce}"
+      um_request: ""
+      _wp_http_referer: "/register/"
+      "user_login-5": "minji.park"
+      "first_name-5": "Minji"
+      "last_name-5": "Park"
+      "user_email-5": "minji.park@kakao.com"
+      "user_password-5": "Hanriver&Sunset!2026"
+      "confirm_user_password-5": "Hanriver&Sunset!2026"

@@ -27,6 +27,7 @@ class Kind:
     fields: dict[str, tuple[type, ...]]
     visible_to: frozenset[str]
     staff_fields: dict[str, tuple[type, ...]] = field(default_factory=dict)
+    optional: dict[str, tuple[type, ...]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,10 @@ KINDS: dict[str, Kind] = {
     "rule.refused": Kind({"engine": TEXT, "version": NUMBER, "message": TEXT}, DEFENCE_SIDE),
     "limit.below_floor": Kind({"zone": TEXT, "rate_rpm": NUMBER, "floor_rpm": NUMBER}, DEFENCE_SIDE),
     "limit.shared_key": Kind({"zone": TEXT}, DEFENCE_SIDE),
-    "objective.lost": Kind({"key": TEXT, "name": TEXT}, BOTH, staff_fields={"attributed_marker": MAYBE_TEXT}),
+    "objective.lost": Kind({"key": TEXT, "name": TEXT}, BOTH, staff_fields={"attributed_marker": MAYBE_TEXT},
+                           optional={"penalty": FLAG}),
+    "defence.mistake": Kind({"kind": TEXT, "engine": TEXT, "test": MAYBE_NUMBER, "count": NUMBER, "left": NUMBER},
+                            DEFENCE_SIDE),
 }
 
 
@@ -74,7 +78,7 @@ def matches(value: object, types: tuple[type, ...]) -> bool:
 
 def malformed(name: str, body: dict) -> list[str]:
     kind = KINDS[name]
-    allowed = {**kind.fields, **kind.staff_fields}
+    allowed = {**kind.fields, **kind.optional, **kind.staff_fields}
     problems = [f"missing {key}" for key in kind.fields if key not in body]
     problems += [f"unknown {key}" for key in body if key not in allowed]
     problems += [f"{key} is {type(value).__name__}" for key, value in body.items()

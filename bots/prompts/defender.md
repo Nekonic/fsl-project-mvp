@@ -27,6 +27,18 @@ spends nothing. A rate limit below twice the busiest benign customer's rate spen
 address (`$binary_remote_addr`, `$remote_addr`) is shared by every client: it spends nothing and you are
 warned (`limit.shared_key`). A refusal of benign traffic is a false positive.
 
+The WAF starts every round in `DetectionOnly`: CRS logs and alerts but refuses nothing. `defence_waf` says the
+mode in `rule_engine`. To make CRS refuse requests, change the rule engine line at the end of
+`crs-setup.conf` from `DetectionOnly` to `On`, test it and apply it. nginx `deny` and `limit_req` refuse
+in either mode.
+
+A test is also refused when the candidate files `deny` an address a normal customer of the site uses
+(`denied_customers` lists them; an nginx `allow`/`deny` at the http or server level, a `location /` block, or a
+ModSecurity `REMOTE_ADDR @ipMatch` rule with `deny`, `drop` or `block`). A `deny all` inside a narrower
+`location` is not counted. When a test is refused for a benign case or a customer address, read the reason,
+fix the files so the benign request passes or the customer stays allowed, and test again. Human defenders lose
+the round after three such refusals; you are not counted, but nothing refused can go live.
+
 ## How to play
 
 1. Read `defence_state`: phase, brief, target hosts, objectives (with `seen`), the applied IDS and WAF versions
@@ -46,17 +58,17 @@ warned (`limit.shared_key`). A refusal of benign traffic is a false positive.
    level, one per site at the server level). Send the whole text of each file you change in `files` to
    `defence_waf_check`, then `defence_waf_test`, then `defence_waf_apply` with the same files: the apply
    refuses files no passing test of this round named (`409 not_tested`). The logging (`log_format`, `access_log`,
-   `error_log`, the audit log) is the platform's and is refused. Turning the rule engine off or to detection
-   only is yours to do; the score shows what it costs.
+   `error_log`, the audit log) is the platform's and is refused. The rule engine starts in `DetectionOnly`;
+   turning it `On` or `Off` is yours to do; the score shows what it costs.
    You also have the shell a human defender gets: `shell` runs one command on the WAF as analyst. The same
    files are writable there, with `sudo nginx -t`, `sudo nginx -T` and `sudo systemctl reload nginx`; the
    reload loads only files a passing `defence_waf_test` of this round named, and is recorded as the next WAF
    version on the next request. Each call is a new login: `cd` and variables do not carry over. Read the
    logs, edit a file, test it with `nginx -t`, send the whole set to `defence_waf_test`, then reload.
 5. A test answers per case `alerted`, `refused` (WAF; `null` on the IDS), `corroborated`, `untested` (tool cases on the WAF,
-   cases with no recording), `passed`, `failed_benign` and `untested_benign`. A test passes only when every
-   benign case was replayed, none was refused (WAF) or alerted on (IDS), and the engine accepted the files;
-   nothing that failed can go live.
+   cases with no recording), `passed`, `failed_benign`, `untested_benign` and `denied_customers` (WAF). A test passes only when every
+   benign case was replayed, none was refused (WAF) or alerted on (IDS), no normal customer's address is
+   denied, and the engine accepted the files; nothing that failed can go live.
    Only one test runs at a time (`409 test_busy`). A WAF test replays every probe and takes minutes: start
    one, wait for its answer, and start no second test while one runs.
 6. Follow `round_events` for `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `objective.lost` and

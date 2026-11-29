@@ -30,6 +30,12 @@ def test_the_time_limit_ends_the_round():
     assert ended(state(time_limit_s=61)) is None
 
 
+def test_a_human_defender_s_third_mistake_ends_the_round_and_a_bot_s_never_does():
+    assert ended(state(defender_mistakes=2, defender_counted=True)) is None
+    assert ended(state(defender_mistakes=3, defender_counted=True, objectives_lost=2)) == "defender_failed"
+    assert ended(state(defender_mistakes=5, defender_counted=False)) is None
+
+
 def test_losing_every_objective_ends_the_round():
     assert ended(state(objectives_lost=2)) == "all_objectives_lost"
     assert ended(state(objectives_total=0, objectives_lost=0)) is None

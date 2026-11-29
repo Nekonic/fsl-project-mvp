@@ -133,6 +133,7 @@ export function Waf({ round }: PaneProps) {
       {draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {read.data && !read.data.recorded && <Notice tone="warn">{t("waf.not_running")}</Notice>}
+          {read.data && <RuleEngineNote mode={read.data.rule_engine} />}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Text tone="muted" small mono>{path}</Text>
           <CodeEditor minLines={12} value={draft[path] ?? ""} badLines={badLines} label={fileName(path)}
@@ -154,6 +155,11 @@ export function Waf({ round }: PaneProps) {
       {opened !== null && <StoredVersion round={round} version={opened} />}
     </Pane>
   );
+}
+
+function RuleEngineNote({ mode }: { mode: Schemas["WafRead"]["rule_engine"] }) {
+  if (mode === "On") return <Text tone="muted" small>{t("waf.rule_engine.on")}</Text>;
+  return <Notice tone="info">{t(mode === "Off" ? "waf.rule_engine.off" : "waf.rule_engine.detection_only")}</Notice>;
 }
 
 export function LimitWarningBanner({ round }: { round: number }) {

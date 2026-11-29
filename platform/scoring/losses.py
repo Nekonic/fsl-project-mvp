@@ -26,6 +26,7 @@ class ObjectiveState:
     name: str
     state: str
     seen: bool | None
+    penalty: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,20 @@ def lose(found: Round, fired: Iterable[Mapping[str, Any]], at: datetime, earlies
                 "attributed_marker": marker})
             if created:
                 log.append(found.pk, "objective.lost",
-                           {"key": tier["key"], "name": tier["name"], "attributed_marker": marker})
+                           {"key": tier["key"], "name": tier["name"], "attributed_marker": marker, "penalty": False})
+                fell.append(Fallen(key=tier["key"], name=tier["name"], difficulty=int(tier["difficulty"])))
+    return tuple(fell)
+
+
+def penalise_kept(found: Round, at: datetime) -> tuple[Fallen, ...]:
+    fell = []
+    with transaction.atomic():
+        for tier in declared(found):
+            _, created = ObjectiveLoss.objects.get_or_create(round=found, key=tier["key"], defaults={
+                "name": tier["name"], "achieved_at": at, "penalty": True, "seen": False})
+            if created:
+                log.append(found.pk, "objective.lost", {"key": tier["key"], "name": tier["name"],
+                                                        "attributed_marker": None, "penalty": True})
                 fell.append(Fallen(key=tier["key"], name=tier["name"], difficulty=int(tier["difficulty"])))
     return tuple(fell)
 
@@ -125,5 +139,6 @@ def losses(found: Round) -> dict[str, ObjectiveLoss]:
 def objectives(found: Round) -> tuple[ObjectiveState, ...]:
     lost = losses(found)
     return tuple(ObjectiveState(key=tier["key"], name=tier["name"], state=LOST if tier["key"] in lost else KEPT,
-                                seen=lost[tier["key"]].seen if tier["key"] in lost else False)
+                                seen=lost[tier["key"]].seen if tier["key"] in lost else False,
+                                penalty=tier["key"] in lost and lost[tier["key"]].penalty)
                  for tier in declared(found))

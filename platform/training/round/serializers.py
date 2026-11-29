@@ -157,6 +157,7 @@ class LostObjective(serializers.Serializer):
     responded = serializers.BooleanField()
     response_seconds = serializers.FloatField(allow_null=True)
     attributed_marker = serializers.CharField(allow_null=True)
+    penalty = serializers.BooleanField()
 
 
 class KeptObjective(serializers.Serializer):

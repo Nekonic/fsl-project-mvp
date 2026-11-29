@@ -105,6 +105,7 @@ class ObjectiveRecord:
     earliest: datetime | None = None
     latest: datetime | None = None
     by_loot: bool = False
+    penalty: bool = False
 
     @property
     def lost(self) -> bool:

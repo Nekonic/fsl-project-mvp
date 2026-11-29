@@ -46,6 +46,10 @@ class DefenceRange:
     def node_runner(self, role: str):
         return self.nodes.setdefault(role, SensorNode(sensor=self.sensors.setdefault(role, Sensor())))
 
+    def describe(self) -> Shape:
+        return Shape(segments=(segment("ru", "Russia", RU, ()), segment("us", "United States", US, US_CUSTOMERS),
+                               segment("br", "Brazil", BR, BR_CUSTOMERS)), sensors=())
+
     def address(self, role: str) -> str:
         return {"waf": WAF_MANAGEMENT, "sensor": SENSOR_MANAGEMENT}.get(role, "")
 
@@ -113,7 +117,8 @@ class FakeSlot(AttackRange):
         super().__post_init__()
         self.customers.answer("cr.records=", RECORDS)
         for runner in (self.box, self.customers):
-            runner.answer("board.com/posts/1/", POST_PAGE)
+            for post in (1, 7, 16):
+                runner.answer(f"board.com/posts/{post}/", POST_PAGE)
         self.defence.runner("sensor").rules = SENSOR_BASELINE
 
     @property

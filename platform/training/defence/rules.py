@@ -13,14 +13,15 @@ from django.utils import timezone
 
 from cr import config, errors
 from cr.config import configured
+from domain.round_rules import MISTAKES_ALLOWED
 from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
-from sandbox import crs, substrate, suricata
+from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
 from telemetry import waf_log
 from telemetry import events as log
 from telemetry.models import Detection
 from training.content import problems as content
-from training.defence import ruletest, terminal
+from training.defence import mistakes, ruletest, terminal
 from training.models import Action, Allocation, Player, Round, RuleSet, RuleTest
 
 DEFENCE = "defence"
@@ -75,7 +76,20 @@ def state(found: Round) -> dict:
         "objectives": [vars(objective) for objective in referee.objectives(found)],
         "ids": {"version": version_of(found, ENGINE_IDS)}, "waf": {"version": version_of(found, ENGINE_WAF)},
         "alerts_total": Detection.objects.filter(round=found).count(),
+        "mistakes": mistakes.summary(found, case_titles(found)),
     }
+
+
+def case_titles(found: Round) -> dict[str, str]:
+    wargame = (found.snapshot.get("wargame") or {}).get("id")
+    declared = content.read_catalog().get(wargame) if wargame else None
+    return {case.name: case.title or case.name for case in declared.cases} if declared else {}
+
+
+def customer_addresses(found: Round, cfg: config.Config | None = None) -> list[str]:
+    cfg = cfg or configured()
+    described = substrate.range_of(found, cfg).describe()
+    return [address for origin in customers.customer_origins(described, cfg.box) for address in origin["addresses"]]
 
 
 def wargame_of(found: Round):
@@ -178,7 +192,8 @@ def waf_files(found: Round) -> dict:
     head = head_of(found, ENGINE_WAF)
     sha = ruletest.files_sha(live)
     return {"files": [{"path": path, "text": text} for path, text in live.items()], "sha": sha,
-            "version": head.version if head else 0, "recorded": head is not None and head.sha == sha}
+            "version": head.version if head else 0, "recorded": head is not None and head.sha == sha,
+            "rule_engine": crs.rule_engine(live, waf)}
 
 
 def versions(found: Round, engine: str) -> list[RuleSet]:
@@ -245,7 +260,15 @@ def test_rules(found: Round, player: Player | None, engine: str, given: Any,
     engine_given(engine)
     chosen = recordings(found, cases)
     attacks = attack_requests(found) if engine == ENGINE_WAF else []
-    return ruletest.run(found, player, engine, given, chosen, wired(found), attacks)
+    addresses = customer_addresses(found) if engine == ENGINE_WAF else []
+    made = ruletest.run(found, player, engine, given, chosen, wired(found), attacks, addresses)
+    made.result = {**made.result, "mistake": mistakes.counted(found, player, made)}
+    made.save(update_fields=["result"])
+    return made
+
+
+def defender_failed(found: Round) -> bool:
+    return mistakes.counted_for(found) and mistakes.count_of(found) >= MISTAKES_ALLOWED
 
 
 def rule_test(found: Round, engine: str, test_id: int) -> RuleTest:
@@ -427,10 +450,12 @@ def apply_posture(found: Round) -> None:
         apply_ids(found, posture["suricata_rules"], version_of(found, ENGINE_IDS), source=SETUP)
     else:
         record_live_ids(found, SETUP)
-    if posture.get("waf_files"):
-        apply_waf(found, posture["waf_files"], version_of(found, ENGINE_WAF), source=SETUP)
-    else:
-        record_live_waf(found, SETUP)
+    reached = wired(found)
+    given = dict(posture.get("waf_files") or {})
+    starting = crs.read(reached.gateway, reached.waf) | given
+    if not crs.names_rule_engine(given, reached.waf):
+        starting = crs.detection_only(starting, reached.waf)
+    apply_waf(found, starting, version_of(found, ENGINE_WAF), source=SETUP)
 
 
 def record_terminal_reload(found: Round) -> bool:

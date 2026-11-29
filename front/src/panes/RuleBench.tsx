@@ -194,10 +194,21 @@ export function benignTitles(result: RuleTestResult, names: string[]): string {
 function Passing({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   if (result.passed) return <Notice tone="ok">{t(engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids")}</Notice>;
   if (result.failed_benign.length) return <Notice tone="danger">{t("rule_test.failed_benign", { cases: benignTitles(result, result.failed_benign) })}</Notice>;
+  if (result.denied_customers.length) return <Notice tone="danger">{t("rule_test.denied_customers", { addresses: result.denied_customers.join(", ") })}</Notice>;
   if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
   if (result.ok) return <Notice tone="danger">{t("rule_test.no_benign")}</Notice>;
   return <Notice tone="danger">{t("rule_test.failed_engine")}</Notice>;
 }
+
+function MistakeCounted({ result }: { result: RuleTestResult }) {
+  const mistake = result.mistake;
+  if (!mistake) return null;
+  if (!mistake.counted) return <Notice tone="warn">{t("rule_test.mistake.repeated", { left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
+  if (mistake.left === 0) return <Notice tone="danger">{t("rule_test.mistake.last")}</Notice>;
+  return <Notice tone="danger">{t("rule_test.mistake.counted", { left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
+}
+
+export const MISTAKES_ALLOWED = 3;
 
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const waf = engine === "waf";
@@ -223,6 +234,7 @@ export function RuleTestSection({ result, stale, untestedText, engine }: RuleTes
     <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
       meta={<CaughtCounts result={result} engine={engine} />}>
       {stale ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} />}
+      {!stale && <MistakeCounted result={result} />}
       <AgainstApplied changes={result.against_applied} engine={engine} />
       <RuleTestTable cases={result.cases} />
       <Untested untested={result.untested} />

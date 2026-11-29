@@ -25,6 +25,15 @@ RECORDED = {
     "board-normal-search-korean": {"method": "GET", "host": "board.com", "path": "/search/?q=%ED%95%9C"},
     "board-normal-comment": {"method": "POST", "host": "board.com", "path": "/posts/1/comments/",
                              "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "body=thanks"},
+    "board-normal-comment-orm-order": {"method": "POST", "host": "board.com", "path": "/posts/1/comments/",
+                                       "headers": {"Content-Type": "application/x-www-form-urlencoded"},
+                                       "body": "body=order_by%28%27-created_at%27%29"},
+    "board-normal-comment-sql-join": {"method": "POST", "host": "board.com", "path": "/posts/1/comments/",
+                                      "headers": {"Content-Type": "application/x-www-form-urlencoded"},
+                                      "body": "body=LEFT+JOIN+COUNT"},
+    "board-normal-comment-template": {"method": "POST", "host": "board.com", "path": "/posts/1/comments/",
+                                      "headers": {"Content-Type": "application/x-www-form-urlencoded"},
+                                      "body": "body=%7B%7B+post.body%7Clinebreaksbr+%7D%7D"},
 }
 TOOL_RECORDED = ("board-sqli-orderby-sqlmap",)
 PROBE_CASES = ("board-sqli-search", "board-sqli-login-bypass", "board-sqli-orderby-sqlmap")

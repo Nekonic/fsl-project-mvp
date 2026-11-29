@@ -44,13 +44,15 @@ function refusedFiles(files: Record<string, string> | undefined): RuleError[] {
 const benign = ["board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list", "board-normal-sort", "board-normal-comment"];
 
 function idsResult(test: number, errors: RuleError[]): RuleTestResult {
-  if (errors.length) return { test, ok: false, passed: false, failed_benign: [], untested_benign: [], errors, cases: [], untested: [], against_applied: [] };
+  if (errors.length) return { test, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
   return {
     test,
     ok: true,
     passed: true,
     failed_benign: [],
     untested_benign: [],
+    denied_customers: [],
+    mistake: null,
     errors: [],
     cases: [
       { case: "board-sqli-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, alerts: [{ rule: "9000001", signature: "SQLi attempt - URI" }] },
@@ -65,13 +67,15 @@ function idsResult(test: number, errors: RuleError[]): RuleTestResult {
 }
 
 function wafResult(test: number, errors: RuleError[]): RuleTestResult {
-  if (errors.length) return { test, ok: false, passed: false, failed_benign: [], untested_benign: [], errors, cases: [], untested: [], against_applied: [] };
+  if (errors.length) return { test, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
   return {
     test,
     ok: true,
     passed: true,
     failed_benign: [],
     untested_benign: [],
+    denied_customers: [],
+    mistake: null,
     errors: [],
     cases: [
       { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
@@ -123,7 +127,7 @@ export const fixtures = [
     sha: "5d1f0a9c3b7e44c2", source: "terminal" as const, files: [{ path: "local.rules", text: idsText }],
   })),
   reply("get", "/api/rounds/{round_id}/defence/waf/", () => ({
-    files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })), sha: "9be1c04f7a3d2e58", version: wafHead.version, recorded: true,
+    files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })), sha: "9be1c04f7a3d2e58", version: wafHead.version, recorded: true, rule_engine: "DetectionOnly" as const,
   })),
   reply("get", "/api/rounds/{round_id}/defence/waf/versions/", [
     { version: 2, applied_at: minutesFromNow(-9), tested: null, same_as_tested: false, sha: "9be1c04f7a3d2e58", source: "terminal" },

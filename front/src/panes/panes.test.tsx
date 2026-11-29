@@ -23,8 +23,8 @@ import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
 
 const objectives = [
-  { key: "objective-a", name: "Objective A", state: "lost", seen: false },
-  { key: "objective-b", name: "Objective B", state: "kept", seen: false },
+  { key: "objective-a", name: "Objective A", state: "lost", seen: false, penalty: false },
+  { key: "objective-b", name: "Objective B", state: "kept", seen: false, penalty: false },
 ];
 
 function answering(body: unknown) {
@@ -236,8 +236,8 @@ describe("ScoreReport", () => {
 
   it("shows each objective's difficulty and the points it adds, full when unanswered and half when answered, summing to the objective score", () => {
     const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a" },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: null },
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a", penalty: false },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: null, penalty: false },
     ];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 5 } }} />);
     expect(cellsOf("Board accounts, partial").slice(0, 2)).toEqual(["Board accounts, partial", "2"]);

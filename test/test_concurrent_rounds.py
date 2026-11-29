@@ -15,7 +15,7 @@ def probed(played: plays.Played) -> int:
 
 
 def with_waf_probe(played: plays.Played) -> dict[str, str]:
-    return plays.appended(played, plays.CRS_EXCLUSIONS, plays.refusing_path(PROBE_PATH, 10077))
+    return plays.appended(played, plays.CRS_EXCLUSIONS, plays.refusing_path(PROBE_PATH, 10077), plays.RULE_ENGINE_ON)
 
 
 @pytest.fixture(scope="module")

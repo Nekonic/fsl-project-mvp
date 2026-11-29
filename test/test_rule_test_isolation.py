@@ -29,15 +29,25 @@ def ground_truth(played: plays.Played) -> list[tuple[str, str]]:
 def tested_round():
     with plays.Round("board", SETUP) as played:
         before_truth, before_alerts = ground_truth(played), plays.alerts(played)
+        engine_at_start = plays.done("defence_waf", played.defence, round_id=played.round)["rule_engine"]
         ids = plays.rule_test_ids(played, plays.declared_rules(played.wargame) + CANDIDATE)
         edited = {**plays.appended(played, plays.CRS_SETUP, plays.paranoia(2)),
                   **plays.appended(played, plays.CRS_EXCLUSIONS, plays.STATIC_EXCLUDED)}
         waf = plays.rule_test_waf(played, edited)
-        live = plays.fired(played, PROBED)["marker"]
+        sent = plays.fired(played, PROBED)
+        live = sent["marker"]
         after_alerts = plays.alerts_until(played, lambda listed: bool(plays.marked(listed, live)))
         yield {"ids": ids, "waf": waf, "before_truth": before_truth, "after_truth": ground_truth(played),
                "before_alerts": before_alerts, "after_alerts": after_alerts, "live": live,
-               "probes": plays.probes_listed(played)}
+               "probes": plays.probes_listed(played), "engine_at_start": engine_at_start, "sent": sent}
+
+
+def test_the_waf_starts_in_detection_only_and_crs_still_alerts_on_the_attack(tested_round):
+    assert tested_round["engine_at_start"] == "DetectionOnly", tested_round["engine_at_start"]
+    assert tested_round["sent"].get("status") != 403, (
+        f"CRS refused {PROBED} although the round's WAF starts in DetectionOnly: {tested_round['sent']}")
+    assert plays.marked(tested_round["after_alerts"], tested_round["live"]), (
+        "CRS in DetectionOnly logged no alert for the attack, so detection does not work before blocking is on")
 
 
 def test_both_rule_tests_answer_a_table(tested_round):

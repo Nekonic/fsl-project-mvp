@@ -108,10 +108,12 @@ def test_fire_raises_when_the_request_never_reaches_the_target_as_the_case_built
 BENIGN_KEPT = {
     "board.yaml": {
         "board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
-        "board-normal-sort", "board-normal-search-korean", "board-normal-comment",
+        "board-normal-sort", "board-normal-search-korean", "board-normal-comment", "board-normal-comment-orm-order",
+        "board-normal-comment-sql-join", "board-normal-comment-template",
     },
     "corp.yaml": {
         "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
+        "corp-normal-search-careers", "corp-normal-registration-korean-name", "corp-normal-registration-strong-password",
     },
 }
 
@@ -137,7 +139,8 @@ def test_the_comment_cases_post_the_form_with_the_cookie_and_the_token_the_form_
         harness.fire(dict(cases[name], case_id="c"), launch, "http://board.com")
 
         fetched, posted = launched
-        assert "-i" in fetched and fetched[-1] == "http://board.com/posts/1/", "the form page's Set-Cookie is read"
+        form_page = "http://board.com" + cases[name]["request"]["prefetch"]["from"]
+        assert "-i" in fetched and fetched[-1] == form_page, "the form page's Set-Cookie is read"
         assert not [part for part in fetched if "{" in part], "no placeholder goes out on the form page's GET"
         assert "Cookie: csrftoken=Cookie64" in posted
         body = posted[posted.index("--data-binary") + 1]

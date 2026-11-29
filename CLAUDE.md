@@ -134,6 +134,18 @@ none of them; a benign case with no recording fails the test. The test says
 pass or fail, which replayed attack cases it refused (WAF) or alerted on (IDS),
 which benign case failed it, and for each alert whether it survives `expect`.
 
+Every round's WAF starts in `DetectionOnly`: CRS logs and alerts, so detection
+works, but refuses nothing until the defender sets `SecRuleEngine On` in
+`crs-setup.conf`; nginx `deny` and `limit_req` refuse in either mode. A human
+defender's mistakes are counted (2026-11-29, the user's ruling): a WAF or IDS
+change whose rule test refuses (WAF) or alerts on (IDS) a benign case counts
+one, and a WAF change that denies an address a normal customer of the round
+uses is refused and counts one; one change counts once. The third mistake ends
+the round as `defender_failed` (방어 실패), and `scoring/` records every
+objective not yet lost as lost without a response, marked `penalty`. A penalty
+loss is the platform's rule, not the target's ground truth, and the score and
+debrief say so. An AI defender gets the same refusals and is never counted.
+
 ## What must not break
 
 - `test/` stays green, in particular attack cases draw alerts that survive
@@ -142,7 +154,9 @@ which benign case failed it, and for each alert whether it survives `expect`.
 - The benign cases in `cases/` stay; deleting them lets a rule that blocks
   everything pass its rule test and makes the platform pointless.
 - The target decides whether it was beaten; never mark an objective from the
-  platform's own belief about an attack. The objective layer's value is that
+  platform's own belief about an attack. The one exception is the
+  `defender_failed` penalty, a rule of the game recorded with `penalty` set and
+  shown as such, never as the attacker's achievement. The objective layer's value is that
   its ground truth is orthogonal to the detector.
 - The isolation seams hold (paths under `platform/`):
   `telemetry/elastic.py` is the only file that knows Elasticsearch, the

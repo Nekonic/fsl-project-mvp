@@ -16,3 +16,7 @@ class CatchingUpView(APIView):
             catch_up(request)
         for what in self.needs_reads:
             lifecycle.refuse_if_unread(request.round, what)
+
+
+def end_if_defender_failed(request) -> None:
+    lifecycle.end_if_defender_failed(request.round)

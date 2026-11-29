@@ -3295,6 +3295,8 @@ components:
           $ref: '#/components/schemas/Version'
         alerts_total:
           type: integer
+        mistakes:
+          $ref: '#/components/schemas/Mistakes'
       required:
       - alerts_total
       - brief
@@ -3302,6 +3304,7 @@ components:
       - ends_at
       - ids
       - matchup
+      - mistakes
       - objectives
       - phase
       - round
@@ -3374,6 +3377,7 @@ components:
     EndedReasonEnum:
       enum:
       - time_limit
+      - defender_failed
       - all_objectives_lost
       - origins_spent
       - ended_by_operator
@@ -3383,12 +3387,21 @@ components:
       type: string
       description: |-
         * `time_limit` - time_limit
+        * `defender_failed` - defender_failed
         * `all_objectives_lost` - all_objectives_lost
         * `origins_spent` - origins_spent
         * `ended_by_operator` - ended_by_operator
         * `forfeit_attack` - forfeit_attack
         * `forfeit_defence` - forfeit_defence
         * `allocation_expired` - allocation_expired
+    EngineEnum:
+      enum:
+      - ids
+      - waf
+      type: string
+      description: |-
+        * `ids` - ids
+        * `waf` - waf
     Event:
       type: object
       properties:
@@ -3750,12 +3763,15 @@ components:
         attributed_marker:
           type: string
           nullable: true
+        penalty:
+          type: boolean
       required:
       - attributed_marker
       - detected
       - difficulty
       - key
       - name
+      - penalty
       - responded
       - response_seconds
     MatchupEnum:
@@ -3805,6 +3821,70 @@ components:
         * `PATCH` - PATCH
         * `DELETE` - DELETE
         * `OPTIONS` - OPTIONS
+    MistakeCase:
+      type: object
+      properties:
+        case:
+          type: string
+        title:
+          type: string
+      required:
+      - case
+      - title
+    MistakeKindEnum:
+      enum:
+      - benign_refused
+      - customer_denied
+      type: string
+      description: |-
+        * `benign_refused` - benign_refused
+        * `customer_denied` - customer_denied
+    MistakeMade:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/MistakeKindEnum'
+        engine:
+          $ref: '#/components/schemas/EngineEnum'
+        test:
+          type: integer
+          nullable: true
+        at:
+          type: string
+          format: date-time
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/MistakeCase'
+        addresses:
+          type: array
+          items:
+            type: string
+      required:
+      - addresses
+      - at
+      - cases
+      - engine
+      - kind
+      - test
+    Mistakes:
+      type: object
+      properties:
+        counted:
+          type: boolean
+        allowed:
+          type: integer
+        left:
+          type: integer
+        made:
+          type: array
+          items:
+            $ref: '#/components/schemas/MistakeMade'
+      required:
+      - allowed
+      - counted
+      - left
+      - made
     NextOrigin:
       type: object
       properties:
@@ -3899,9 +3979,12 @@ components:
         seen:
           type: boolean
           nullable: true
+        penalty:
+          type: boolean
       required:
       - key
       - name
+      - penalty
       - seen
       - state
     Objectives:
@@ -4644,6 +4727,16 @@ components:
       required:
       - errors
       - ok
+    RuleEngineEnum:
+      enum:
+      - 'On'
+      - 'Off'
+      - DetectionOnly
+      type: string
+      description: |-
+        * `On` - On
+        * `Off` - Off
+        * `DetectionOnly` - DetectionOnly
     RuleError:
       type: object
       properties:
@@ -4678,6 +4771,14 @@ components:
           type: array
           items:
             type: string
+        denied_customers:
+          type: array
+          items:
+            type: string
+        mistake:
+          allOf:
+          - $ref: '#/components/schemas/TestMistake'
+          nullable: true
         errors:
           type: array
           items:
@@ -4697,8 +4798,10 @@ components:
       required:
       - against_applied
       - cases
+      - denied_customers
       - errors
       - failed_benign
+      - mistake
       - ok
       - passed
       - test
@@ -5165,6 +5268,19 @@ components:
       - title
       - updated
       - wargame
+    TestMistake:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/MistakeKindEnum'
+        counted:
+          type: boolean
+        left:
+          type: integer
+      required:
+      - counted
+      - kind
+      - left
     ToolSpec:
       type: object
       properties:
@@ -5505,9 +5621,12 @@ components:
           type: integer
         recorded:
           type: boolean
+        rule_engine:
+          $ref: '#/components/schemas/RuleEngineEnum'
       required:
       - files
       - recorded
+      - rule_engine
       - sha
       - version
     WafTestRequest:

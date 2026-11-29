@@ -36,7 +36,7 @@ from training.content import problems as content
 from training.defence import kibana_gate
 from training.defence import rules as defence
 from training.defence import terminal as defence_terminal
-from training.models import Allocation, Problem, Round, Player
+from training.models import Allocation, Mistake, Problem, Round, Player
 from training.round import auth
 from training.round import bot_runs
 from training.round import site
@@ -321,6 +321,8 @@ def finish(found: Round, reason: str, sides_closed: bool = False) -> Round:
         found.refresh_from_db()
         return found
     found.refresh_from_db()
+    if reason == round_rules.DEFENDER_FAILED:
+        losses.penalise_kept(found, found.ended or timezone.now())
     bot_runs.end_with_round(found, found.ended or timezone.now())
     if not sides_closed:
         close_sides(found)
@@ -385,7 +387,16 @@ def state_of(found: Round, at: datetime) -> RoundState:
         time_limit_s=(found.snapshot.get("round") or {}).get("time_limit_s"),
         objectives_total=len(shown), objectives_lost=sum(1 for one in shown if one.state == losses.LOST),
         origins_total=left.total, origins_left=left.left,
-        benign_passes=customers.passes(found))
+        benign_passes=customers.passes(found),
+        defender_mistakes=Mistake.objects.filter(round=found, side="defence").count(),
+        defender_counted=bool(found.matchup) and round_rules.mistakes_counted(found.matchup))
+
+
+def end_if_defender_failed(found: Round) -> Round:
+    found.refresh_from_db()
+    if found.phase == RUNNING and defence.defender_failed(found):
+        return end_round(found, round_rules.DEFENDER_FAILED)
+    return found
 
 
 def read_every() -> timedelta:

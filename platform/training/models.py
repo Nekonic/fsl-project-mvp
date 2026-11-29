@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from django.conf import settings
 from django.db import models
 
-from domain.round_rules import BOT, END_REASONS, HUMAN, Matchup, Phase
+from domain.round_rules import BENIGN_REFUSED, BOT, CUSTOMER_DENIED, END_REASONS, HUMAN, Matchup, Phase
 from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 
 PROBLEM_SIDES = [("attack", "attack"), ("defence", "defence"), ("both", "both")]
@@ -297,3 +297,23 @@ class RuleSet(models.Model):
     class Meta:
         ordering = ["round_id", "engine", "version"]
         constraints = [models.UniqueConstraint(fields=["round", "engine", "version"], name="one_rule_set_per_version")]
+
+
+MISTAKE_KINDS = [(kind, kind) for kind in (BENIGN_REFUSED, CUSTOMER_DENIED)]
+
+
+class Mistake(models.Model):
+    round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="mistakes")
+    side = models.CharField(max_length=8, choices=PLAYER_SIDES)
+    kind = models.CharField(max_length=16, choices=MISTAKE_KINDS)
+    engine = models.CharField(max_length=8, choices=ENGINE_CHOICES)
+    sha = models.CharField(max_length=64)
+    test = models.ForeignKey(RuleTest, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    cases = models.JSONField(default=list)
+    addresses = models.JSONField(default=list)
+    at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["round_id", "at", "id"]
+        constraints = [models.UniqueConstraint(fields=["round", "side", "engine", "sha"],
+                                               name="one_mistake_per_change")]

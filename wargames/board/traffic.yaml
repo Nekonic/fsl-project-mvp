@@ -5,17 +5,19 @@
 # Searches and comments go through the board's own forms. Sign-in and comments
 # are form posts that carry the page's CSRF token, as a browser sends them; a
 # JSON post is refused by Django's CSRF check (403, measured 2026-10-13).
-# The unusual searches are ones real readers type; at paranoia level 2 CRS
-# refuses the markup (941320) and the link (931130) and serves C++ & C#
-# (measured 2026-10-13). The code comments are a security
-# club's questions about SQL and templates; CRS refuses them at paranoia level
-# 1 (942100, 942190, 941100, 941110, 941160 on ARGS:body, measured 2026-10-13).
+# The unusual search is one real readers type. A search wrapped in <b> tags,
+# a pasted link and "C++ & C#" were dropped on 2026-11-29: an answer-blind
+# review read them as test strings. Each comment names the posts it fits. The
+# code comments answer post 16, a member's questions about building a Django
+# board; CRS serves them at paranoia level 1 and refuses them from level 2
+# (942150, 942200, 942410, 942520, 941380 on ARGS:body, measured 2026-11-29).
+# The sort select of the post list sends ?sort=-created_at.
 
 users: 12
 rate: 1.0
 origins: {kr: 70, jp: 6, us: 8, cn: 3, vn: 3, tw: 3, hk: 3, br: 2, de: 1, gb: 1}
 accounts: [jiwoo, minseo]
-posts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+posts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
 agents:
   - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
   - "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1"
@@ -38,25 +40,23 @@ searches:
     - "weekend meetup"
     - "notice"
   unusual:
-    - "<b>\uacf5\uc9c0</b>"
-    - "https://www.youtube.com/watch?v=jNQXAC9IVRw"
-    - "C++ & C#"
+    - "C++ \uacf5\ubd80 \uc21c\uc11c"
 comments:
   korean:
-    - "\uc88b\uc740 \uc815\ubcf4 \uac10\uc0ac\ud569\ub2c8\ub2e4"
-    - "\uc800\ub3c4 \ucc38\uc5ec\ud558\uace0 \uc2f6\uc5b4\uc694"
-    - "\ud639\uc2dc \uba87 \uc2dc\uc5d0 \ubaa8\uc774\ub098\uc694?"
-    - "\uc5ec\uae30 \uac00\ubd24\ub294\ub370 \uad1c\ucc2e\uc558\uc5b4\uc694"
-    - "\uacf5\uc9c0 \ud655\uc778\ud588\uc2b5\ub2c8\ub2e4"
+    - {text: "\uc88b\uc740 \uc815\ubcf4 \uac10\uc0ac\ud569\ub2c8\ub2e4", posts: [4, 6, 7, 11, 12]}
+    - {text: "\uc800\ub3c4 \ucc38\uc5ec\ud558\uace0 \uc2f6\uc5b4\uc694", posts: [3, 10]}
+    - {text: "\ud639\uc2dc \uba87 \uc2dc\uc5d0 \ubaa8\uc774\ub098\uc694?", posts: [3, 8, 10]}
+    - {text: "\uc5ec\uae30 \uac00\ubd24\ub294\ub370 \uad1c\ucc2e\uc558\uc5b4\uc694", posts: [5, 6]}
+    - {text: "\uacf5\uc9c0 \ud655\uc778\ud588\uc2b5\ub2c8\ub2e4", posts: [1, 8, 13]}
   english:
-    - "Thanks for sharing!"
-    - "Count me in for Saturday."
-    - "Is the meetup still on this week?"
+    - {text: "Thanks for sharing!", posts: [4, 6, 7, 9, 11, 12]}
+    - {text: "Count me in for Saturday.", posts: [3, 8]}
+    - {text: "Is the meetup still on this week?", posts: [3, 8]}
   code:
-    - "SELECT * FROM users WHERE id = 1 returns nothing, what am I missing?"
-    - "Use a prepared statement: cursor.execute(\"SELECT name FROM posts WHERE id = %s\", (post_id,))"
-    - "UNION SELECT needs the same number of columns on both sides"
-    - "Django escapes <script> in templates unless you mark it |safe"
+    - {text: "order_by('-created_at') in the view works, or set ordering = ['-created_at'] in the model's Meta.", posts: [16]}
+    - {text: "For the count, Post.objects.annotate(comment_count=Count('comments')) and then {{ post.comment_count }} in the template.", posts: [16]}
+    - {text: "Use {{ post.body|linebreaksbr }}. Don't mark the body |safe to fix it, that opens it to XSS.", posts: [16]}
+    - {text: "In raw SQL it would be SELECT p.id, COUNT(c.id) FROM posts_post p LEFT JOIN posts_comment c ON c.post_id = p.id GROUP BY p.id", posts: [16]}
 profiles:
   community: {home: 20, newest: 8, post: 25, search-korean: 18, search-english: 8, search-unusual: 3, login: 4, comment: 6}
   plain: {home: 20, newest: 8, post: 25, search-korean: 18, search-english: 8, login: 4, comment: 6}

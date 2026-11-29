@@ -194,3 +194,19 @@ def test_a_zone_not_keyed_by_the_client_s_address_is_shared_and_has_no_rate():
               "limit_req_zone $binary_remote_addr$uri zone=perpage:1m rate=90r/m;\n")
 
     assert crs.limit_zones_in(dumped) == crs.LimitZones(rates={"perpage": 90}, shared=frozenset({"all", "one"}))
+
+
+def test_a_deny_counts_against_a_customer_address_only_where_it_reaches_the_whole_site():
+    customers = ["73.0.0.11", "73.0.0.12"]
+
+    assert crs.denied_addresses({BOARD: "location /wp-admin/ {\n    deny all;\n}\n"}, customers) == []
+    assert crs.denied_addresses({BOARD: "allow 73.0.0.11;\ndeny all;\n"}, customers) == ["73.0.0.12"]
+    assert crs.denied_addresses({HTTP: "# deny 73.0.0.0/24;\ndeny 5.188.10.10;\n"}, customers) == []
+    assert crs.denied_addresses({EXCLUSIONS: 'SecRule REMOTE_ADDR "@ipMatch 73.0.0.12" \\\n    "id:1001,phase:1,deny"\n'},
+                                customers) == ["73.0.0.12"]
+
+
+def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
+    assert crs.rule_engine({SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly\n"}) == "DetectionOnly"
+    assert crs.rule_engine({SETUP: "SecRuleEngine DetectionOnly\n", AFTER: "SecRuleEngine On\n"}) == "On"
+    assert crs.detection_only({SETUP: "SecRuleEngine DetectionOnly\n"}, WAF) == {SETUP: "SecRuleEngine DetectionOnly\n"}

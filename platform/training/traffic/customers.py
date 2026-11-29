@@ -164,12 +164,14 @@ def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]
     return found
 
 
-def comment_text(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: random.Random,
-                 kind: str | None) -> str:
+def comment_of(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: random.Random,
+               kind: str | None) -> dict:
     if kind:
-        return rng.choice(declared["comments"][kind])
-    korean = persona["origin"] == KOREAN and rng.random() >= KOREAN_WRITES_ENGLISH
-    return rng.choice(declared["comments"]["korean" if korean else "english"])
+        chosen = rng.choice(declared["comments"][kind])
+    else:
+        korean = persona["origin"] == KOREAN and rng.random() >= KOREAN_WRITES_ENGLISH
+        chosen = rng.choice(declared["comments"]["korean" if korean else "english"])
+    return dict(chosen) if isinstance(chosen, Mapping) else {"text": chosen}
 
 
 def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], rng: random.Random) -> list[dict]:
@@ -187,10 +189,11 @@ def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], 
         return [{"step": "login.form", "method": "GET", "path": "/accounts/login/"},
                 {"step": "login", "method": "POST", "path": "/accounts/login/", "csrf": True, "follow": True,
                  "form": {"username": account["username"], "password": account["password"], "next": ""}}]
-    post = rng.choice(declared["posts"])
+    said = comment_of(declared, persona, rng, COMMENTS[action])
+    post = rng.choice(said.get("posts") or declared["posts"])
     return [{"step": "post", "method": "GET", "path": f"/posts/{post}/"},
             {"step": "comment", "method": "POST", "path": f"/posts/{post}/comments/", "csrf": True, "follow": True,
-             "form": {"body": comment_text(declared, persona, rng, COMMENTS[action])}}]
+             "form": {"body": said["text"]}}]
 
 
 def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str, Any]], rng: random.Random,

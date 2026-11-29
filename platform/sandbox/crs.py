@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import ipaddress
 import json
 import re
 import shlex
@@ -123,9 +124,118 @@ def _decoded(lines: Sequence[str], config: WafConfig) -> dict[str, str]:
         raise WafUnreadable("the WAF files came back garbled") from garbled
 
 
+RULE_ENGINE = re.compile(r"^\s*SecRuleEngine\s+(On|Off|DetectionOnly)\s*$", re.IGNORECASE | re.MULTILINE)
+ENGINE_MODES = {"on": "On", "off": "Off", "detectiononly": "DetectionOnly"}
+BUILT_IN_ENGINE = "On"
+
+
+def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
+    loaded = sorted((path for path in config.files if PurePosixPath(config.tree) in PurePosixPath(path).parents),
+                    key=lambda path: (PurePosixPath(path).name != CRS_SETUP, PurePosixPath(path).name))
+    said = [mode for path in loaded for mode in RULE_ENGINE.findall(files.get(path, ""))]
+    return ENGINE_MODES[said[-1].lower()] if said else BUILT_IN_ENGINE
+
+
+def names_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
+    return any(RULE_ENGINE.search(text) for path, text in files.items()
+               if PurePosixPath(config.tree) in PurePosixPath(path).parents)
+
+
 def detection_only(files: Mapping[str, str], config: WafConfig) -> dict[str, str]:
+    if rule_engine(files, config) == "DetectionOnly":
+        return dict(files)
     setup = next(path for path in config.files if PurePosixPath(path).name == CRS_SETUP)
     return {**files, setup: files.get(setup, "").rstrip("\n") + f"\n{DETECTION_ONLY}\n"}
+
+
+ACCESS_RULE = re.compile(r"^(allow|deny)\s+(\S+)$")
+IP_MATCH = re.compile(r'^SecRule\s+REMOTE_ADDR\s+"(!?)@ipMatch\s+([^"]+)"\s+"([^"]*)"', re.IGNORECASE)
+DISRUPTIVE = re.compile(r"(?:^|,)\s*(deny|drop|block)\s*(?:,|$)", re.IGNORECASE)
+EVERYONE = "all"
+
+
+@dataclass(frozen=True)
+class AccessBlock:
+    location: bool
+    rules: tuple[tuple[str, str], ...]
+
+
+def _statements(text: str) -> list[tuple[str, str]]:
+    kept = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+    found, current = [], ""
+    for character in kept:
+        if character in ";{}":
+            found.append((" ".join(current.split()), character))
+            current = ""
+        else:
+            current += character
+    return found
+
+
+def access_blocks(text: str) -> list[AccessBlock]:
+    stack: list[tuple[bool, list[tuple[str, str]]]] = [(False, [])]
+    closed: list[AccessBlock] = []
+    for statement, end in _statements(text):
+        if end == "{":
+            stack.append((statement.split()[:1] == ["location"], []))
+        elif end == "}":
+            if len(stack) > 1:
+                location, rules = stack.pop()
+                closed.append(AccessBlock(location=location, rules=tuple(rules)))
+        elif matched := ACCESS_RULE.match(statement):
+            stack[-1][1].append((matched.group(1), matched.group(2)))
+    while stack:
+        location, rules = stack.pop()
+        closed.append(AccessBlock(location=location, rules=tuple(rules)))
+    return [block for block in closed if block.rules]
+
+
+def _covers(argument: str, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if argument == EVERYONE:
+        return True
+    try:
+        return address in ipaddress.ip_network(argument, strict=False)
+    except ValueError:
+        return False
+
+
+def denied_by_block(block: AccessBlock, address) -> bool:
+    for action, argument in block.rules:
+        if _covers(argument, address):
+            return action == "deny" and not (block.location and argument == EVERYONE)
+    return False
+
+
+def _rule_lines(text: str) -> list[str]:
+    joined = re.sub(r"\\\s*\n", " ", text)
+    return [line.strip() for line in joined.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+
+def denied_by_modsecurity(text: str, address) -> bool:
+    for line in _rule_lines(text):
+        matched = IP_MATCH.match(line)
+        if not matched or not DISRUPTIVE.search(matched.group(3)):
+            continue
+        listed = any(_covers(one.strip(), address) for one in matched.group(2).split(",") if one.strip())
+        if listed != bool(matched.group(1)):
+            return True
+    return False
+
+
+def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
+    nginx = [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
+    modsecurity = [text for path, text in files.items() if PurePosixPath(config.tree) in PurePosixPath(path).parents]
+    blocks = [block for text in nginx for block in access_blocks(text)]
+    found = []
+    for given in addresses:
+        try:
+            address = ipaddress.ip_address(given)
+        except ValueError:
+            continue
+        if (any(denied_by_block(block, address) for block in blocks)
+                or any(denied_by_modsecurity(text, address) for text in modsecurity)):
+            found.append(given)
+    return found
 
 
 LIMIT_ZONE = re.compile(r"(?:^|[;{}\s])limit_req_zone\s+([^;]*);")

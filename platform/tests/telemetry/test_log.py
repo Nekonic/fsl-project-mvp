@@ -16,7 +16,7 @@ SPEC_VISIBILITY = {
     "action.sent": "attack", "tool.started": "attack", "tool.ended": "attack", "command.run": "attack",
     "origin.spent": "attack", "origin.switched": "attack", "origins.spent": "attack",
     "alert.seen": "defence", "rule.tested": "defence", "rule.applied": "defence",
-    "rule.refused": "defence",
+    "rule.refused": "defence", "defence.mistake": "defence",
     "limit.below_floor": "defence", "limit.shared_key": "defence", "objective.lost": "both",
 }
 AUDIENCES = {

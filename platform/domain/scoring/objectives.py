@@ -44,6 +44,7 @@ class Breach:
     response_seconds: float | None
     attributed_marker: str | None
     detection_ids: tuple[str, ...]
+    penalty: bool = False
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,11 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
     found = []
     for objective in objectives:
         if objective.achieved_at is None:
+            continue
+        if objective.penalty:
+            found.append(Breach(key=objective.key, name=objective.name, category=objective.category,
+                                difficulty=objective.difficulty, detected=False, responded=False,
+                                response_seconds=None, attributed_marker=None, detection_ids=(), penalty=True))
             continue
         inside = in_window(objective.achieved_at, candidates, objective.earliest, objective.latest)
         alerted = first_alert(inside)

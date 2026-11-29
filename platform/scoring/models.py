@@ -12,6 +12,7 @@ class ObjectiveLoss(models.Model):
     latest = models.DateTimeField(null=True, blank=True)
     attributed_marker = models.CharField(max_length=128, null=True, blank=True)
     seen = models.BooleanField(null=True, default=None)
+    penalty = models.BooleanField(default=False)
 
     class Meta:
         db_table = "scoring_objective"

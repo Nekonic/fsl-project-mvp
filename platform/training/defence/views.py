@@ -5,7 +5,7 @@ from training.defence import kibana_gate, serializers
 from training.defence import rules as service
 from training.defence import terminal as defence_terminal
 from training.round import auth
-from training.round.views_catch_up import CatchingUpView
+from training.round.views_catch_up import CatchingUpView, end_if_defender_failed
 
 TAGS = ["defence"]
 IDS, WAF = "ids", "waf"
@@ -19,6 +19,7 @@ def given(serializer, data):
 
 def test_result(found, made) -> dict:
     return serializers.RuleTestResult({"test": made.pk, "passed": False, "failed_benign": [], "untested_benign": [],
+                                       "denied_customers": [], "mistake": None,
                                        **service.titled_result(found, made.result)}).data
 
 
@@ -75,6 +76,7 @@ class IdsTest(DefenceView):
     def post(self, request, round_id: int):
         asked = given(serializers.IdsTest, request.data)
         made = service.test_rules(request.round, request.player, IDS, asked["text"], asked.get("cases"))
+        end_if_defender_failed(request)
         return Response(test_result(request.round, made))
 
 
@@ -104,6 +106,7 @@ class WafTest(DefenceView):
     def post(self, request, round_id: int):
         asked = given(serializers.WafTest, request.data)
         made = service.test_rules(request.round, request.player, WAF, asked["files"], asked.get("cases"))
+        end_if_defender_failed(request)
         return Response(test_result(request.round, made))
 
 

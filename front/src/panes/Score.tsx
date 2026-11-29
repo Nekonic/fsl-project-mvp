@@ -21,6 +21,7 @@ interface ObjectiveLine {
   detected: boolean;
   responded: boolean;
   responseSeconds: number | null;
+  penalty: boolean;
 }
 
 const SCORE_EVENTS = ["round.ended", "round.judged"];
@@ -32,10 +33,10 @@ function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
       key: objective.key, name: objective.name, difficulty: objective.difficulty, lost: true, detected: objective.detected, responded: objective.responded,
-      responseSeconds: objective.response_seconds,
+      responseSeconds: objective.response_seconds, penalty: objective.penalty,
     })),
     ...score.objectives.kept.map((objective) => ({
-      key: objective.key, name: objective.name, difficulty: objective.difficulty, lost: false, detected: false, responded: false, responseSeconds: null,
+      key: objective.key, name: objective.name, difficulty: objective.difficulty, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false,
     })),
   ];
 }
@@ -52,8 +53,9 @@ function Faint() {
   return <Text tone="faint">—</Text>;
 }
 
-function Taken({ lost }: { lost: boolean }) {
-  return lost ? <Text tone="danger" strong>{t("objective.lost")}</Text> : <Text tone="muted">{t("objective.kept")}</Text>;
+function Taken({ line }: { line: ObjectiveLine }) {
+  if (line.penalty) return <Text tone="danger" strong>{t("objective.lost_by_penalty")}</Text>;
+  return line.lost ? <Text tone="danger" strong>{t("objective.lost")}</Text> : <Text tone="muted">{t("objective.kept")}</Text>;
 }
 
 function Weight({ line }: { line: ObjectiveLine }) {
@@ -71,7 +73,7 @@ function Objectives({ score }: { score: ScoreShown }) {
   const columns: Column<ObjectiveLine>[] = [
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name, title: (line) => line.key },
     { key: "difficulty", label: t("result.difficulty"), kind: "num", cell: (line) => count(line.difficulty) },
-    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken lost={line.lost} /> },
+    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.detected} tone="ok" />) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     { key: "weight", label: t("result.weight"), kind: "nowrap", cell: (line) => judged(line, () => <Weight line={line} />) },
@@ -85,6 +87,7 @@ function Objectives({ score }: { score: ScoreShown }) {
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
         <Text tone="muted" small>{t("result.objective_points_rule")}</Text>
+        {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_rule")}</Text>}
       </Stack>
     </Task>
   );

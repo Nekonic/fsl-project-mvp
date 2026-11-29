@@ -12180,3 +12180,74 @@ Replaces: `정탐|미탐|오탐|정상 통과|TP/FP/FN/TN|case\.judged|outcomes\
 The user: "1.0이 일단 fsl 완성본이라니까" and, of the WAF and three-mistakes work, "40은 게이트 2 전에 해야지".
 The first release tag, v1.0.0, is set at gate 2 on the state submitted to FSL as the finished version; everything
 that submission needs lands before gate 2, the DetectionOnly start and the defender's three mistakes included.
+
+## 2026-11-29 — The WAF starts in DetectionOnly; a human defender's third mistake ends the round
+
+The user (user-orders #40): "처음부터 차단하는 버릇 키우면 안되니까", "방어자도 뭐 3번 이상 틀리면 바로 끝내도록",
+"정상 고객 IP를 deny한 것도 1회 / 봇은 상관없음 / 막 억울하지 않게 정상고객은 진짜 정상고객으로 해줘 뭐 이상하게
+말나오게 하지 말고 이 프로젝트 그걸로 끝날수도 있으니까". Builds the 2026-11-29 entry "Gate 2 counts score and broken
+findings; the defender's three mistakes".
+
+- **DetectionOnly start.** At round start the platform appends `SecRuleEngine DetectionOnly` to `crs-setup.conf`
+  (the image's `modsecurity.conf` keeps `SecRuleEngine On` above it; the last directive CRS loads wins). CRS still
+  evaluates every request and writes the audit record, so alerts and 탐지 work as before; it refuses nothing. The
+  defender turns blocking on by changing that line to `SecRuleEngine On` and testing and applying the file; the WAF
+  pane names the mode (`rule_engine` in `GET defence/waf/`) and says how. nginx `deny` and `limit_req` refuse in
+  either mode, so origin spends are unchanged. The rule test runs the candidate files as they are: a DetectionOnly
+  candidate refuses nothing, so it passes the benign gate and cannot earn 대응 by refusing the attack. A staff posture
+  that names `SecRuleEngine` in its own WAF files keeps that mode (a staff choice for a lesson; the acceptance check
+  of a block-everything WAF uses it). Measured before building on a local nginx with libmodsecurity 3.0.13 and the
+  WAF's CRS 4.25.1: DetectionOnly after On answers 200 with the audit record and its CRS messages, On after
+  DetectionOnly answers 403. No WAF bake: the platform writes the line into a file the defender already edits.
+- **Mistakes.** A human defender's WAF or IDS rule test that refuses (WAF) or alerts on (IDS) a benign case counts
+  one. A WAF candidate that denies an address of the round's customers (the addresses of `cr-customers` that
+  `sandbox/customers.py` reads from the stack) fails its test with `denied_customers` and counts one. The deny is read
+  from the candidate files by `sandbox/crs.py`: nginx `allow`/`deny` at the http or server level and in each block,
+  first match wins, and ModSecurity `SecRule REMOTE_ADDR "@ipMatch …"` with `deny`, `drop` or `block` (`!@ipMatch`
+  included); a `deny all` inside a narrower `location` (closing `/wp-admin/`, say) is a path rule and is not counted.
+  One change counts once: a test refusing a benign case and denying a customer counts one, and testing the same files
+  again counts nothing (`Mistake`, one per round, side, engine and files hash). Crawler and scanner addresses count
+  nothing; the traffic model has none yet (2026-11-22, not built), so today every customer address is a human
+  customer's. The console shows 남은 기회 2/3 with each mistake above the defence panes, the test result says
+  whether it counted, and the debrief has a `defence.mistake` row.
+- **The third mistake** ends the round as `defender_failed` (방어 실패), right after the test that made it. Every
+  objective not yet lost is recorded lost by `scoring/losses.py` with `penalty` set, no attribution and no response,
+  so it counts double. The score, the result page and the debrief mark these as lost by the rule, not achieved by
+  the attacker: the target decides whether it was beaten, and a penalty loss is the platform's rule, recorded apart so
+  the two are never confused (CLAUDE.md, "What must not break").
+- **An AI defender** gets the same refusals with their reasons (`failed_benign`, `denied_customers`) to fix its files;
+  it is never counted and its round never ends for it. The defence bot's prompt says so.
+- **Benign cases a higher paranoia level trips.** Added, each served at paranoia level 1 and refused above it
+  (measured on the same local WAF): board comments with code that a developers' board answers with,
+  `order_by('-created_at')` (PL2, 942520), a LEFT JOIN and `annotate(Count(...))` answer (PL2, 942150, 942370, 942410)
+  and a `{{ post.body|linebreaksbr }}` template tip (PL2, 941380); corp's careers search `C#/.NET 개발자 채용` (PL2, 942440), a registration with a Korean name (PL3,
+  920272) and one with a password holding `&` and `!` (PL3, 932331). A comment holding `<script>` was not added:
+  CRS refuses it at paranoia level 1 (941100, 941110, 941160), so turning blocking on would fail the test before any
+  tuning. corp staff writing an HTML notice was not added: any new published post is corp's content-write objective
+  in the target's ground truth.
+- **Fairness review.** Four answer-blind reviews (Opus, each given only the list of every benign request of both
+  wargames, with method, path, body and source, and asked whether a working web security practitioner would call each
+  a normal customer request for the site, flagging anything that reads as an attack, a probe or contrived). Round 1
+  flagged 4 of 48: the `<b>공지</b>` search (an HTML injection probe's shape; dropped), the `O'Brien` search (a stock
+  quote test string; now `Can't resolve 'react'`, a webpack error a developer searches, still the case that separates
+  a rule keyed on a quote from one keyed on injection), the YouTube link (the first video ever uploaded, a known
+  placeholder) and corp's `newcomer` / "New Comer" sign-up sharing a password with another (now `sujin.han`, each
+  sign-up with its own password; the xkcd password it called a mild tell is now `Hanriver&Sunset!2026`). Round 2
+  flagged the `@example.com` addresses (RFC 2606, a fixture; now naver.com, gmail.com, kakao.com), the pasted
+  documentation link that replaced the YouTube one (dropped, as a case and as a customers' search) and
+  `C++ & C#` (now `C++ 공부 순서`). Round 3, told what each post is about, flagged comments landing on posts they do
+  not fit and the old English SQL comments answering nothing asked: the board gains post 16, a member's three
+  questions about building a Django board (newest first, comment counts, line breaks), which the three code comments
+  answer; every customers' comment now names the posts it fits (`posts:` in `traffic.yaml`), and the club's code
+  comments are four English answers to post 16 (served at paranoia level 1, refused from level 2, measured). Round 4
+  flagged 2 of 45, both context: the `release notes` search (now `모니터 암`, post 11) and a "the fix in the second
+  reply worked" comment on a thread with no fix (now thanks for a book recommendation, on post 7). Its verdict on the
+  rest: "Nothing here reads as a probe or a payload ... Each one is an on-topic answer to one of post 16's three
+  questions, or a pasted build error from a programming club member. A practitioner would call them real developer
+  traffic." The corp site's name Northwind (a Microsoft sample database name, round 3's aside, not a request) is kept:
+  renaming it changes corp's image and its problem texts.
+- **Board image.** Post 16 is a new row of the board's seed, so the board image (built by CI on the push to `dev`)
+  and the slots built from it carry it; the customers' plan and the cases name `/posts/16/`.
+- **Recordings.** The new and changed benign cases need probes before a WAF or IDS test can pass in a round (a benign
+  case with no recording fails the test): after the deploy, `bin/record-probes board` and `bin/record-probes corp`,
+  then commit `wargames/<id>/probes/`.

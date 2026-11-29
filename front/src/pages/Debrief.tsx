@@ -72,7 +72,11 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   if (typeof row.count === "number") params.count = count(row.count);
   if (typeof row.alerts === "number") params.alerts = count(row.alerts);
   const objective = row.kind === "objective.lost" ? marks.find((one) => one.key === row.key) : undefined;
-  if (objective) params.name = `${text(row, "name")} · ${t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
+  if (objective && row.penalty !== true) params.name = `${text(row, "name")} · ${t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
+  if (row.kind === "defence.mistake") {
+    params.mistake = tFor("debrief.mistake", text(row, "kind"));
+    params.left = text(row, "left");
+  }
   return params;
 }
 
@@ -88,6 +92,7 @@ export const GIVEN_UP_BY = "player";
 
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
   const params = paramsOf(row, marks);
+  if (row.kind === "objective.lost" && row.penalty === true) return t("debrief.row.objective.lost_by_penalty", params);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
     return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");

@@ -6,6 +6,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from sandbox import crs
 from telemetry import alerts as alert_feed
 from telemetry import elastic
 from telemetry.models import Detection, Event
@@ -17,6 +18,7 @@ from training.round.player_tokens import issue_token
 
 BASE = "/api/rounds/{round}/defence/"
 HTTP = "/etc/nginx/defence/http.conf"
+SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 ATTACKER = "198.51.100.9"
 CUSTOMER = "203.0.113.50"
 LATER_LOG = timedelta(seconds=1.5)
@@ -206,8 +208,9 @@ def test_the_state_shows_the_brief_target_objectives_versions_and_alert_count(as
     assert shown["brief"]["title"] == "Placeholder round"
     assert shown["target"] == {"public_url": "http://board.com", "hosts": ["board.com"]}
     assert shown["objectives"] == [{"key": "board-auth-user-admin", "name": shown["objectives"][0]["name"],
-                                    "state": "kept", "seen": False}]
+                                    "state": "kept", "seen": False, "penalty": False}]
     assert (shown["ids"], shown["waf"], shown["alerts_total"]) == ({"version": 1}, {"version": 0}, 1)
+    assert shown["mistakes"] == {"counted": True, "allowed": 3, "left": 3, "made": []}
 
 
 def test_a_bot_defence_player_reaches_its_side_with_its_token(browser, board_round):
@@ -258,7 +261,7 @@ def test_the_round_start_posture_is_applied_to_both_engines(board_round, cyber_r
     assert [(one.version, one.source) for one in service.versions(board_round, "waf")] == [(1, "setup")]
 
 
-def test_a_start_posture_with_no_waf_files_records_the_live_files_as_the_first_version(board_round, cyber_range):
+def test_a_start_posture_with_no_waf_files_starts_the_live_files_in_detection_only(board_round, cyber_range):
     board_round.snapshot["round"]["posture"] = {"name": "start", "suricata_rules": "", "waf_files": {}}
     board_round.save()
     cyber_range.gateway.files[HTTP] = "deny 192.0.2.1;\n"
@@ -267,7 +270,8 @@ def test_a_start_posture_with_no_waf_files_records_the_live_files_as_the_first_v
 
     [first] = service.versions(board_round, "waf")
     assert (first.version, first.source, first.files[HTTP]) == (1, "setup", "deny 192.0.2.1;\n")
-    assert cyber_range.gateway.workers == 1, "recording what runs reloads nothing"
+    assert first.files[SETUP].endswith("SecRuleEngine DetectionOnly\n")
+    assert crs.rule_engine(cyber_range.gateway.files) == "DetectionOnly"
 
 
 def refused_request(at, marker, ip):

@@ -18,7 +18,7 @@ from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
 ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "origin.spent", "origin.switched")
-DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused")
+DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
 TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS
@@ -212,7 +212,8 @@ def card_of(found: Round) -> dict[str, Any] | None:
 
 def objective_marks(score: dict) -> list[dict]:
     return [{"key": one["key"], "name": one["name"], "detected": one["detected"], "responded": one["responded"],
-             "response_seconds": one["response_seconds"]} for one in score["objectives"]["lost"]]
+             "response_seconds": one["response_seconds"], "penalty": one["penalty"]}
+            for one in score["objectives"]["lost"]]
 
 
 def compose(found: Round) -> dict[str, Any]:

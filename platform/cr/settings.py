@@ -141,5 +141,6 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {"ProblemSideEnum": "training.models.PROBLEM_SIDES",
                             "MatchupEnum": "training.models.MATCHUPS",
                             "PlayerSideEnum": "training.models.PLAYER_SIDES", "RoundPhaseEnum": "training.models.PHASES",
-                            "BotRunStatusEnum": "training.models.RUN_STATES"},
+                            "BotRunStatusEnum": "training.models.RUN_STATES",
+                            "MistakeKindEnum": "training.models.MISTAKE_KINDS"},
 }

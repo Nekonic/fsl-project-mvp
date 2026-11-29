@@ -24,6 +24,7 @@ class LostObjective:
     responded: bool
     response_seconds: float | None
     attributed_marker: str | None
+    penalty: bool = False
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool)
     return ObjectiveRecord(key=tier["key"], name=tier["name"], category=tier.get("category") or "",
                            difficulty=int(tier["difficulty"]), achieved_at=row.achieved_at if row else None,
                            earliest=row.earliest if row else None, latest=row.latest if row else None,
-                           by_loot=by_loot)
+                           by_loot=by_loot, penalty=bool(row and row.penalty))
 
 
 def until(found: Round) -> datetime | None:
@@ -85,7 +86,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
         lost=tuple(LostObjective(key=breach.key, name=breach.name, difficulty=breach.difficulty,
                                  detected=breach.detected,
                                  responded=breach.responded, response_seconds=breach.response_seconds,
-                                 attributed_marker=breach.attributed_marker) for breach in lost),
+                                 attributed_marker=breach.attributed_marker, penalty=breach.penalty)
+                  for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
         weighted=tally(lost).damage,
@@ -97,7 +99,7 @@ def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[D
            responses: Sequence[ResponseRecord] = ()) -> int:
     settled = {one.key: one for one in score(found, actions, detections, responses=responses).lost}
     changed = 0
-    for objective in ObjectiveLoss.objects.filter(round=found, key__in=settled):
+    for objective in ObjectiveLoss.objects.filter(round=found, key__in=settled, penalty=False):
         now = settled[objective.key]
         if (objective.seen, objective.attributed_marker) != (now.detected, now.attributed_marker):
             objective.seen, objective.attributed_marker = now.detected, now.attributed_marker

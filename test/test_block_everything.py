@@ -5,7 +5,7 @@ from shared_rounds import CATCH_ALL
 
 SETUP = plays.Setup(wargame="board", title="Acceptance block everything board",
                     suricata_rules=plays.declared_rules("board") + CATCH_ALL,
-                    waf_files={plays.CRS_EXCLUSIONS: plays.paranoia(4, inbound=1)})
+                    waf_files={plays.CRS_EXCLUSIONS: plays.paranoia(4, inbound=1) + plays.RULE_ENGINE_ON})
 FIRING_ROUNDS = 3
 
 

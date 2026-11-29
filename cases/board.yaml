@@ -221,7 +221,7 @@
     method: GET
     path: /search/
     params:
-      q: "release notes"
+      q: "모니터 암"
 
 - name: board-normal-search-with-apostrophe
   title: "작은따옴표가 들어간 일반 검색"
@@ -231,7 +231,7 @@
     method: GET
     path: /search/
     params:
-      q: "O'Brien"
+      q: "Can't resolve 'react'"
 
 - name: board-normal-post-list
   title: "게시글 목록 조회"
@@ -275,14 +275,74 @@
   correlation: marker
   request:
     method: POST
-    path: /posts/1/comments/
+    path: /posts/7/comments/
     prefetch:
-      from: /posts/1/
+      from: /posts/7/
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
       Origin: "http://board.com"
-      Referer: "http://board.com/posts/1/"
+      Referer: "http://board.com/posts/7/"
     data:
       csrfmiddlewaretoken: "{token}"
-      body: "Thanks, the fix in the second reply worked for me."
+      body: "추천해 주신 얇은 책으로 시작했는데 끝까지 읽었어요. 감사합니다."
+
+# The board's readers are developers; they answer post 16, a member's three
+# questions about the Django board they are building, with code in the comment. CRS 4.25.1 serves these at paranoia level 1 and refuses
+# them from level 2 (measured 2026-11-29 on a local libmodsecurity 3.0.13 with
+# the WAF's CRS): order_by('-created_at') draws 942520, the LEFT JOIN answer
+# 942150, 942370 and 942410, the template tag 941380. A defender who raises the
+# paranoia level needs an exclusion for the comment body, not a block.
+- name: board-normal-comment-orm-order
+  title: "코드가 든 댓글: Django 정렬 답변"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /posts/16/comments/
+    prefetch:
+      from: /posts/16/
+      pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
+    headers:
+      Cookie: "csrftoken={cookie}"
+      Origin: "http://board.com"
+      Referer: "http://board.com/posts/16/"
+    data:
+      csrfmiddlewaretoken: "{token}"
+      body: "정렬은 Post.objects.order_by('-created_at') 처럼 쓰시면 됩니다."
+
+- name: board-normal-comment-sql-join
+  title: "코드가 든 댓글: 댓글 수 집계 SQL 답변"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /posts/16/comments/
+    prefetch:
+      from: /posts/16/
+      pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
+    headers:
+      Cookie: "csrftoken={cookie}"
+      Origin: "http://board.com"
+      Referer: "http://board.com/posts/16/"
+    data:
+      csrfmiddlewaretoken: "{token}"
+      body: "댓글 수까지 같이 뽑으려면 LEFT JOIN 하고 COUNT 쓰면 됩니다. 저는 annotate(Count('comments'))로 했어요."
+
+- name: board-normal-comment-template
+  title: "코드가 든 댓글: Django 템플릿 필터 답변"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /posts/16/comments/
+    prefetch:
+      from: /posts/16/
+      pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
+    headers:
+      Cookie: "csrftoken={cookie}"
+      Origin: "http://board.com"
+      Referer: "http://board.com/posts/16/"
+    data:
+      csrfmiddlewaretoken: "{token}"
+      body: "본문 줄바꿈은 템플릿에서 {{ post.body|linebreaksbr }} 쓰면 됩니다."

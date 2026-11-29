@@ -1,6 +1,8 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from training.models import MISTAKE_KINDS
+
 UNTESTED = [(reason, reason) for reason in ("tool_case", "not_recorded")]
 
 
@@ -42,6 +44,36 @@ class ObjectiveState(serializers.Serializer):
     name = serializers.CharField()
     state = serializers.ChoiceField(choices=[("kept", "kept"), ("lost", "lost")])
     seen = serializers.BooleanField(allow_null=True)
+    penalty = serializers.BooleanField()
+
+
+
+
+class MistakeCase(serializers.Serializer):
+    case = serializers.CharField()
+    title = serializers.CharField()
+
+
+class MistakeMade(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=MISTAKE_KINDS)
+    engine = serializers.ChoiceField(choices=[("ids", "ids"), ("waf", "waf")])
+    test = serializers.IntegerField(allow_null=True)
+    at = serializers.DateTimeField()
+    cases = MistakeCase(many=True)
+    addresses = serializers.ListField(child=serializers.CharField())
+
+
+class Mistakes(serializers.Serializer):
+    counted = serializers.BooleanField()
+    allowed = serializers.IntegerField()
+    left = serializers.IntegerField()
+    made = MistakeMade(many=True)
+
+
+class TestMistake(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=MISTAKE_KINDS)
+    counted = serializers.BooleanField()
+    left = serializers.IntegerField()
 
 
 class Version(serializers.Serializer):
@@ -61,6 +93,7 @@ class DefenceState(serializers.Serializer):
     ids = Version()
     waf = Version()
     alerts_total = serializers.IntegerField()
+    mistakes = Mistakes()
 
 
 class ProbeCase(serializers.Serializer):
@@ -147,6 +180,8 @@ class RuleTestResult(serializers.Serializer):
     passed = serializers.BooleanField()
     failed_benign = serializers.ListField(child=serializers.CharField())
     untested_benign = serializers.ListField(child=serializers.CharField())
+    denied_customers = serializers.ListField(child=serializers.CharField())
+    mistake = TestMistake(allow_null=True)
     errors = RuleError(many=True)
     cases = ReplayedCase(many=True)
     untested = UntestedCase(many=True)
@@ -165,6 +200,7 @@ class WafRead(serializers.Serializer):
     sha = serializers.CharField()
     version = serializers.IntegerField()
     recorded = serializers.BooleanField()
+    rule_engine = serializers.ChoiceField(choices=[(mode, mode) for mode in ("On", "Off", "DetectionOnly")])
 
 
 class AnalystSsh(serializers.Serializer):
