@@ -1,0 +1,12 @@
+{
+  "body": "csrfmiddlewaretoken=6p0Z2ZRvPOAmNmDbe1Chobc3xj7U7HUoTWFFXcc82CjhA6OFErJoX16MZlLiItGV&body=%EC%A0%95%EB%A0%AC%EC%9D%80+Post.objects.order_by%28%27-created_at%27%29+%EC%B2%98%EB%9F%BC+%EC%93%B0%EC%8B%9C%EB%A9%B4+%EB%90%A9%EB%8B%88%EB%8B%A4.",
+  "headers": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "csrftoken=C9j4sTUoanVBhECqoDLVzQIee3pDWi8gpGYKn6f1nbEw4oNUO3S28GCXG531x4UN",
+    "Origin": "http://board.com",
+    "Referer": "http://board.com/posts/16/"
+  },
+  "host": "board.com",
+  "method": "POST",
+  "path": "/posts/16/comments/"
+}

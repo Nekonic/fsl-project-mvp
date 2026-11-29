@@ -2,40 +2,55 @@
   "cases": {
     "corp-content-write": {
       "malicious": true,
-      "marker": "probe-6da16bafeae7",
+      "marker": "probe-a1ade60a4168",
       "tool_case": false
     },
     "corp-normal-home": {
       "malicious": false,
-      "marker": "probe-741998b96c90",
+      "marker": "probe-cab11366c39e",
       "tool_case": false
     },
     "corp-normal-registration": {
       "malicious": false,
-      "marker": "probe-c9b87da09259",
+      "marker": "probe-74f3751c77ee",
+      "tool_case": false
+    },
+    "corp-normal-registration-korean-name": {
+      "malicious": false,
+      "marker": "probe-d0be15ad267c",
       "tool_case": false
     },
     "corp-normal-registration-page": {
       "malicious": false,
-      "marker": "probe-088f039024f1",
+      "marker": "probe-79a2114edb65",
+      "tool_case": false
+    },
+    "corp-normal-registration-strong-password": {
+      "malicious": false,
+      "marker": "probe-7bae61b2fee2",
       "tool_case": false
     },
     "corp-normal-search": {
       "malicious": false,
-      "marker": "probe-6c4a61700f3e",
+      "marker": "probe-5c415368123c",
+      "tool_case": false
+    },
+    "corp-normal-search-careers": {
+      "malicious": false,
+      "marker": "probe-d90f2a574da0",
       "tool_case": false
     },
     "corp-option-flip": {
       "malicious": true,
-      "marker": "probe-7169b9117564",
+      "marker": "probe-64d0c29bde41",
       "tool_case": false
     },
     "corp-rogue-admin": {
       "malicious": true,
-      "marker": "probe-91a402d227c3",
+      "marker": "probe-561efb3a9ce7",
       "tool_case": false
     }
   },
   "image": "ghcr.io/nekonic/cr-corp",
-  "recorded_at": "2026-11-28T08:23:06.254416+00:00"
+  "recorded_at": "2026-11-29T16:34:25.188916+00:00"
 }

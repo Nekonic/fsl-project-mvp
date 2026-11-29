@@ -2,5 +2,5 @@
   "headers": {},
   "host": "board.com",
   "method": "GET",
-  "path": "/search/?q=release+notes"
+  "path": "/search/?q=%EB%AA%A8%EB%8B%88%ED%84%B0+%EC%95%94"
 }

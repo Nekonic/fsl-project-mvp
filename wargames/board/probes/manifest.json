@@ -2,95 +2,110 @@
   "cases": {
     "board-normal-comment": {
       "malicious": false,
-      "marker": "probe-2bd9ed1c8e82",
+      "marker": "probe-9c6ed090e365",
+      "tool_case": false
+    },
+    "board-normal-comment-orm-order": {
+      "malicious": false,
+      "marker": "probe-8bc8f8e569d7",
+      "tool_case": false
+    },
+    "board-normal-comment-sql-join": {
+      "malicious": false,
+      "marker": "probe-e2b82b1a7fa4",
+      "tool_case": false
+    },
+    "board-normal-comment-template": {
+      "malicious": false,
+      "marker": "probe-ec8050f8c706",
       "tool_case": false
     },
     "board-normal-post-list": {
       "malicious": false,
-      "marker": "probe-f5a23e6312cc",
+      "marker": "probe-a7410f01a79e",
       "tool_case": false
     },
     "board-normal-search": {
       "malicious": false,
-      "marker": "probe-ee5778906336",
+      "marker": "probe-6cc5b188b9b6",
       "tool_case": false
     },
     "board-normal-search-korean": {
       "malicious": false,
-      "marker": "probe-25883b54062a",
+      "marker": "probe-ea6a2543f8eb",
       "tool_case": false
     },
     "board-normal-search-with-apostrophe": {
       "malicious": false,
-      "marker": "probe-6be9bc693743",
+      "marker": "probe-459c1b141f59",
       "tool_case": false
     },
     "board-normal-sort": {
       "malicious": false,
-      "marker": "probe-0b0c2982578b",
+      "marker": "probe-89a103ec1c4e",
       "tool_case": false
     },
     "board-path-traversal-static": {
       "malicious": true,
-      "marker": "probe-36a532a7a7d8",
+      "marker": "probe-b8684a1e699c",
       "tool_case": false
     },
     "board-sqli-login-bypass": {
       "malicious": true,
-      "marker": "probe-bd89c17fb73e",
+      "marker": "probe-fb4ebbb1dc49",
       "tool_case": false
     },
     "board-sqli-orderby-sqlmap": {
       "malicious": true,
-      "marker": "probe-2e8f95ac5eab",
+      "marker": "probe-a294b08fadba",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-detect": {
       "malicious": true,
-      "marker": "probe-06b6c3e453f5",
+      "marker": "probe-59400fb59497",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-random-agent": {
       "malicious": true,
-      "marker": "probe-e4edca74d55f",
+      "marker": "probe-794d2a1f6ee6",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-skip-waf": {
       "malicious": true,
-      "marker": "probe-c8b932f3fcc5",
+      "marker": "probe-fff3e3513397",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-tamper": {
       "malicious": true,
-      "marker": "probe-9741fd25fb62",
+      "marker": "probe-8709dfc3af41",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-versioned": {
       "malicious": true,
-      "marker": "probe-13d3ef36dde6",
+      "marker": "probe-d1573c87675e",
       "tool_case": true
     },
     "board-sqli-search": {
       "malicious": true,
-      "marker": "probe-c6b746e83359",
+      "marker": "probe-137422cf6690",
       "tool_case": false
     },
     "board-sqli-union-search": {
       "malicious": true,
-      "marker": "probe-12eb0d985d70",
+      "marker": "probe-36108a5eeb4a",
       "tool_case": false
     },
     "board-xss-img-onerror-in-comment": {
       "malicious": true,
-      "marker": "probe-4aede9b85c42",
+      "marker": "probe-025bfafba337",
       "tool_case": false
     },
     "board-xss-script-tag-in-search": {
       "malicious": true,
-      "marker": "probe-01d32555412c",
+      "marker": "probe-4d8b8b246c97",
       "tool_case": false
     }
   },
   "image": "ghcr.io/nekonic/cr-board",
-  "recorded_at": "2026-11-23T09:58:53.820173+00:00"
+  "recorded_at": "2026-11-29T16:49:11.874468+00:00"
 }
