@@ -715,6 +715,54 @@ def test_the_launcher_s_own_lines_go_to_its_log_and_never_to_the_learner_s_notes
     assert "model claude-sonnet-5-5" in capsys.readouterr().err
 
 
+ENGLISH_CLOSING = "Final result confirmed: pending is false, 12/12 malicious cases detected, 0 objectives lost."
+KOREAN_CLOSING = "board.com 검색 파라미터의 SQL injection으로 계정 테이블을 노렸고, 차단된 뒤에는 출발지를 바꿔 다시 시도했습니다."
+
+
+def result_of(text: str) -> dict:
+    return {"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "result": text}
+
+
+def closing_gate():
+    said, closed = [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
+    gate.say("opening")
+    gate.want()
+    return gate, said, closed
+
+
+def test_an_english_closing_is_asked_for_once_more_in_korean_and_left_out_when_it_stays_english(capsys):
+    gate, said, closed = closing_gate()
+    transcript = launcher.Transcript(hidden=())
+
+    gate.answered(result_of(ENGLISH_CLOSING))
+    assert len(said) == 2 and "Korean" in said[1] and not closed
+    gate.answered(result_of(ENGLISH_CLOSING))
+    transcript.take(result_of(ENGLISH_CLOSING))
+
+    assert closed == [True] and len(said) == 2
+    assert transcript.finish(0, False)["closing"] == ""
+
+
+def test_a_korean_closing_ends_the_run_with_no_second_ask():
+    gate, said, closed = closing_gate()
+    transcript = launcher.Transcript(hidden=())
+
+    gate.answered(result_of(KOREAN_CLOSING))
+    transcript.take(result_of(KOREAN_CLOSING))
+
+    assert closed == [True] and said == ["opening"]
+    assert transcript.finish(0, False)["closing"] == KOREAN_CLOSING
+
+
+def test_a_run_whose_turns_are_spent_closes_with_no_second_ask():
+    gate, said, closed = closing_gate()
+
+    gate.answered({**result_of(""), "subtype": "error_max_turns", "is_error": True})
+
+    assert closed == [True] and said == ["opening"]
+
+
 def test_a_claude_child_that_failed_finishes_as_an_error_with_its_text_only_in_the_log(capsys):
     transcript = launcher.Transcript(hidden=())
 
@@ -765,13 +813,13 @@ def test_notes_are_masked_of_the_player_token_the_run_key_and_any_anthropic_key(
         {"type": "text", "text": f"token {TOKEN} key run-key-placeholder and sk-ant-oat01-AbC_123-x"},
         {"type": "tool_use", "name": "Bash", "input": {"command": f"python -m bots.cli attack_state # {TOKEN}"}}]}})
     transcript.take({"type": "result", "subtype": "success", "num_turns": 3, "total_cost_usd": 0.5,
-                     "result": f"closing sk-ant-api03-zzz {TOKEN}"})
+                     "result": f"공격 의도를 정리한 마무리 노트입니다 sk-ant-api03-zzz {TOKEN}"})
 
     texts = " ".join(note["text"] for note in transcript.taken())
     finished = transcript.finish(0, False)
     assert TOKEN not in texts and "run-key-placeholder" not in texts and "sk-ant-" not in texts
     assert finished == {"exit": "success", "cost_usd": 0.5, "turns": 3, "refusals": 0,
-                        "closing": "closing [hidden] [hidden]"}
+                        "closing": "공격 의도를 정리한 마무리 노트입니다 [hidden] [hidden]"}
 
 
 class RoundSeen:

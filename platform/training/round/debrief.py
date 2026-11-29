@@ -26,6 +26,9 @@ BOTH_SIDES = log.Viewer(sides=log.SIDES)
 BENIGN_VERDICTS = ("tn", "fp")
 SHOWN_NOTES = frozenset({"text"})
 KOREAN = re.compile("[\uac00-\ud7a3]")
+LATIN = re.compile("[A-Za-z]")
+NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
+LATIN_PER_SYLLABLE = 3
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
 HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
@@ -141,13 +144,19 @@ def plain(text: str) -> str:
     return "".join(kept).strip()
 
 
+def written_in_korean(text: str) -> bool:
+    prose = NOT_PROSE.sub("", text)
+    syllables = len(KOREAN.findall(prose))
+    return syllables > 0 and syllables * LATIN_PER_SYLLABLE >= len(LATIN.findall(prose))
+
+
 def shown_closing(text: str) -> str:
     shown = plain(text)
-    return "" if shown.endswith(LEAD_IN_END) else shown
+    return "" if shown.endswith(LEAD_IN_END) or not written_in_korean(shown) else shown
 
 
 def shown_note(kind: str, text: str) -> str | None:
-    if kind not in SHOWN_NOTES or not KOREAN.search(text):
+    if kind not in SHOWN_NOTES or not written_in_korean(text):
         return None
     return plain(text) or None
 

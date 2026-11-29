@@ -71,6 +71,20 @@ def test_a_closing_that_ends_on_its_heading_with_no_note_after_it_is_shown_as_no
     assert [line["closing"] for line in debrief.bot_lines(found)] == [""]
 
 
+ENGLISH_QUOTING_KOREAN = ('Origin "러시아" got banned (defender response). Moved to "아르헨티나". '
+                          "Let's check events and continue.")
+
+
+def test_english_narration_that_quotes_a_korean_country_name_is_not_shown_as_a_bot_note():
+    assert debrief.shown_note("text", ENGLISH_QUOTING_KOREAN) is None
+    assert debrief.shown_note("text", "sqlmap으로 board.com 로그인 폼의 SQL injection을 다시 시도한다") is not None
+
+
+def test_a_closing_in_english_is_shown_as_no_closing_rather_than_in_english():
+    assert debrief.shown_closing("Final result confirmed: pending is false, 12/12 malicious cases detected. "
+                                 'Origins "러시아" and "브라질" were spent.') == ""
+
+
 def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log_was_read():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     refused = AT + timedelta(seconds=31, milliseconds=107)

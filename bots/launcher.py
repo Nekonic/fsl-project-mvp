@@ -10,7 +10,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -70,6 +70,13 @@ FAILED_RUN = "error"
 OUT_OF_TURNS = "error_max_turns"
 OUT_OF_BUDGET = "error_max_budget_usd"
 WATCHED_SIDES = frozenset({"defence"})
+KOREAN_SYLLABLE = re.compile("[\uac00-\ud7a3]")
+LATIN_LETTER = re.compile("[A-Za-z]")
+NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
+LATIN_PER_SYLLABLE = 3
+ASK_AGAIN = ("Your last message is shown to a Korean learner in the debrief as your intent note, and it was not "
+             "written in Korean. Write the note again, in Korean, as a Korean security practitioner would: what you "
+             "aimed at and why, in at most ten lines of plain prose, not the score. Then stop.")
 
 
 UTC9 = timezone(timedelta(hours=9))
@@ -107,6 +114,12 @@ class Settings:
                    credential=read_secret(environment.get(CREDENTIAL_FILE_VARIABLE, DEFAULT_CREDENTIAL_FILE)),
                    runs_max=len(users), poll_s=float(environment.get(POLL_VARIABLE) or 5),
                    run_seconds=float(environment.get(RUN_SECONDS_VARIABLE) or 7200), users=users)
+
+
+def written_in_korean(text: str) -> bool:
+    prose = NOT_PROSE.sub("", text)
+    syllables = len(KOREAN_SYLLABLE.findall(prose))
+    return syllables > 0 and syllables * LATIN_PER_SYLLABLE >= len(LATIN_LETTER.findall(prose))
 
 
 def masked(text: str, hidden: tuple[str, ...]) -> str:
@@ -198,8 +211,9 @@ class Transcript:
         else:
             exit_reason = str(result.get("subtype") or CRASHED) if result or returncode == 0 else CRASHED
         closing = result.get("result") if isinstance(result.get("result"), str) and not result.get("is_error") else ""
+        closing = masked(closing, self.hidden)[:CLOSING_MAX]
         return {"exit": exit_reason[:32], "cost_usd": result.get("total_cost_usd"), "turns": self.turns or None,
-                "refusals": self.refusals, "closing": masked(closing, self.hidden)[:CLOSING_MAX]}
+                "refusals": self.refusals, "closing": closing if written_in_korean(closing) else ""}
 
 
 def pace_note(pace: Mapping) -> str:
@@ -373,6 +387,56 @@ class Conversation:
                 pass
 
 
+class Closing:
+    def __init__(self, say: Callable[[str], None], close: Callable[[], None]):
+        self.speak = say
+        self.close = close
+        self.lock = threading.Lock()
+        self.said = 0
+        self.answers = 0
+        self.wanted = False
+        self.asked = False
+        self.done = False
+        self.last: Mapping = {}
+
+    def say(self, text: str) -> None:
+        with self.lock:
+            if self.done:
+                return
+            self.said += 1
+        self.speak(text)
+
+    def want(self) -> None:
+        with self.lock:
+            self.wanted = True
+        self.settle()
+
+    def answered(self, event: Mapping, spent: bool = False) -> None:
+        with self.lock:
+            self.answers += 1
+            self.last = event
+            self.asked = self.asked or spent
+        self.settle()
+
+    def settle(self) -> None:
+        with self.lock:
+            if self.done or not self.wanted or self.answers < self.said:
+                return
+            text = self.last.get("result")
+            ask = (not self.asked and not self.last.get("is_error") and isinstance(text, str)
+                   and not written_in_korean(text))
+            if ask:
+                self.asked = True
+                self.said += 1
+            else:
+                self.done = True
+        if ask:
+            log("the closing is not in Korean; asking once more")
+            self.speak(ASK_AGAIN)
+        else:
+            self.close()
+
+
 def followed(event: Mapping, transcript: Transcript, claimed: Mapping, watch: Watch) -> None:
     if event.get("type") != "result":
         return
@@ -415,14 +479,15 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                                  cwd="/")
         child.stdin.write(system)
         conversation = Conversation(child.stdin)
-        conversation.say(opening_text(claimed, state))
+        closing = Closing(conversation.say, conversation.close)
+        closing.say(opening_text(claimed, state))
         watch = None
         reader = None
         if claimed["side"] in WATCHED_SIDES:
             reader = CheckReader(settings, claimed)
-            watch = Watch(reader, conversation.say, conversation.close, state.get("phase"))
+            watch = Watch(reader, closing.say, closing.want, state.get("phase"))
         else:
-            conversation.close()
+            closing.want()
 
         def flushing():
             while not stop.wait(FLUSH_SECONDS):
@@ -455,6 +520,9 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 transcript.take(event)
                 if watch is not None:
                     followed(event, transcript, claimed, watch)
+                if event.get("type") == "result":
+                    closing.answered(event, spent=transcript.spent(int(claimed["max_turns"]),
+                                                                   float(claimed["budget_usd"])) is not None)
         conversation.close()
         returncode = child.wait()
     except OSError as unstartable:

@@ -176,7 +176,10 @@ reported as notes (`bot_run_report`) with the player token, the run key,
 the credential and any `sk-ant-` string masked, and the closing text, cost, turns and refusal count with
 `bot_run_finish`. The model Claude Code started on, each result line and a failed child's error text go to the
 launcher's log only, never to the notes the learner reads. A child whose result says `is_error` (a revoked OAuth
-token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
+token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing must be
+Korean prose: when the bot's last answer has fewer than one Hangul syllable per three Latin letters (code spans and
+URLs left out), the launcher asks it once more for the intent note in Korean before closing its input, and a closing
+still not Korean is sent empty; the debrief applies the same test to the closing and to each bot text note. A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
 restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` (2) runs at once.
 
