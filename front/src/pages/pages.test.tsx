@@ -12,7 +12,7 @@ import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { setHash } from "../router";
 import { openSeat, RoundLobby } from "./RoundLobby";
-import { mySides, roundTileCount } from "./Home";
+import { mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 
 function json(body: unknown): Response {
@@ -174,6 +174,17 @@ describe("RoundLobby start", () => {
     ] }) as unknown as Parameters<typeof openSeat>[0];
     expect(openSeat(line(null))).toBe(true);
     expect(openSeat(line("learner-one"))).toBe(false);
+  });
+});
+
+describe("Home range wait", () => {
+  it("says it is waiting for a free range and why while the platform has none", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [{ path: "", code: "range_unavailable", params: { retry_after: 5 } }] }),
+      { status: 503, headers: { "Content-Type": "application/json" } })));
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    expect(screen.getByText(t("home.waiting_range"))).toBeTruthy();
   });
 });
 

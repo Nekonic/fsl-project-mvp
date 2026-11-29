@@ -256,7 +256,11 @@ export function waitForAllocation(allocation: number, init: WaitInit<Schemas["Al
   );
 }
 
-export async function openAllocation(wargame: string, init: WaitInit<Schemas["AllocationDetail"]> = {}) {
+export interface OpenInit extends WaitInit<Schemas["AllocationDetail"]> {
+  onWaiting?: () => void;
+}
+
+export async function openAllocation(wargame: string, init: OpenInit = {}) {
   const until = Date.now() + (init.within ?? SLOT_WAIT_LIMIT_MS);
   for (;;) {
     try {
@@ -264,6 +268,7 @@ export async function openAllocation(wargame: string, init: WaitInit<Schemas["Al
     } catch (error) {
       if (!(error instanceof ApiError) || !error.has("range_unavailable") || Date.now() > until) throw error;
       const retryAfter = Number(error.param("retry_after")) || SLOT_WAIT_EVERY_MS / 1000;
+      init.onWaiting?.();
       await pause(retryAfter * 1000, init.signal);
     }
   }

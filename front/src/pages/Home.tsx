@@ -1,4 +1,4 @@
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { ApiError, openAllocation, type Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
@@ -7,7 +7,7 @@ import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Badges, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, PageBody, Section, Stack, Table, TargetHead, Text,
+  Badge, Badges, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, roundTileLook, type Column,
 } from "../ui";
 import { botRoundProblems, problemOrNone, roundTitle } from "./roundText";
@@ -97,25 +97,41 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
   );
 }
 
-function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
+export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const [opening, setOpening] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const [openError, setOpenError] = useState<ApiError | undefined>(undefined);
+  const stop = useRef<AbortController | null>(null);
+  useEffect(() => () => stop.current?.abort(), []);
   const openRange = async (wargame: string, problem?: number) => {
+    const abort = new AbortController();
+    stop.current = abort;
     setOpening(problem ? String(problem) : wargame);
     setOpenError(undefined);
     try {
-      const allocation = await openAllocation(wargame);
+      const allocation = await openAllocation(wargame, { signal: abort.signal, onWaiting: () => setWaiting(wargame) });
       navigate(to.allocation(allocation.allocation, problem));
     } catch (failed) {
+      if (abort.signal.aborted) return;
       setOpenError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
-      setOpening(null);
+      if (stop.current === abort) {
+        stop.current = null;
+        setOpening(null);
+        setWaiting(null);
+      }
     }
   };
 
   return (
     <Stack gap="lg">
       <ErrorNotice error={openError} />
+      {waiting && (
+        <Notice tone="info" title={t("home.waiting_range")}
+          action={<Button small onClick={() => stop.current?.abort()}>{t("home.waiting_range.stop")}</Button>}>
+          {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
+        </Notice>
+      )}
       {catalogue.wargames
         .map((group) => (
           <Group key={group.wargame}>
