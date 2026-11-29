@@ -29,7 +29,7 @@ def test_a_record_is_written_once_judged_and_the_runs_finished_and_survives_prun
                                                                {"step": "1"}).json()["round"]))
     run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "success", "cost_usd": 0.4, "turns": 12,
-                                                   "closing": "aimed at the account dump"}, format="json")
+                                                   "closing": "계정 덤프를 노렸습니다"}, format="json")
 
     assert records.keep_when_due(Round.objects.get(pk=found.pk)) is None
     service.end_round(found, "ended_by_operator")
@@ -38,7 +38,7 @@ def test_a_record_is_written_once_judged_and_the_runs_finished_and_survives_prun
     records.keep_when_due(Round.objects.get(pk=found.pk))
     kept = RoundRecord.objects.get(round_number=found.pk)
     assert not kept.incomplete and kept.bot["attack"]["exit"] == "success" and kept.defence_user == opens_bot_rounds
-    assert kept.debrief["bots"][0]["closing"] == "aimed at the account dump"
+    assert kept.debrief["bots"][0]["closing"] == "계정 덤프를 노렸습니다"
 
     allocations.close_allocation(allocation)
     settings.RETAIN_CLOSED_MINUTES = 0
@@ -66,13 +66,13 @@ def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_f
     assert records.keep_when_due(Round.objects.get(pk=found.pk)) is not None
 
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "timed_out", "cost_usd": 0.4, "turns": 12,
-                                                   "closing": "aimed at the account dump"}, format="json")
+                                                   "closing": "계정 덤프를 노렸습니다"}, format="json")
     reported = BotRun.objects.get(pk=run)
     kept = RoundRecord.objects.get(round_number=found.pk)
     assert (reported.exit, reported.cost_usd, reported.turns, reported.finished) == ("round_ended", 0.4, 12,
                                                                                     found.ended)
     assert (kept.bot["attack"]["exit"], kept.bot["attack"]["cost_usd"]) == ("round_ended", 0.4)
-    assert kept.debrief["bots"][0]["closing"] == "aimed at the account dump"
+    assert kept.debrief["bots"][0]["closing"] == "계정 덤프를 노렸습니다"
 
 
 def test_records_older_than_90_days_are_pruned(learner):

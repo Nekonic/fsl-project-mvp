@@ -103,7 +103,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
     listed = as_staff.get("/api/staff/wargames/").json()
 
     assert [wargame["id"] for wargame in listed] == ["board", "corp"]
-    assert {key: value for key, value in listed[0].items() if key != "probe_cases"} == {
+    assert {key: value for key, value in listed[0].items() if key not in ("probe_cases", "probes")} == {
                          "id": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
                          "public_url": "http://board.com", "hosts": ["board.com"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",
