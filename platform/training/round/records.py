@@ -41,8 +41,6 @@ def keep(found: Round) -> RoundRecord | None:
     if RoundRecord.objects.filter(round_number=found.pk).exists():
         return None
     incomplete = found.judged_at is None or not bot_runs.runs_over(found)
-    if found.ended is not None and found.judged_at is None:
-        frozen(found, "the verdicts", lifecycle.judge)
     players = {player.side: player for player in Player.objects.filter(round=found)}
     score = frozen(found, "the score", lambda one: lifecycle.shown_score(one, lifecycle.score(one)))
     try:

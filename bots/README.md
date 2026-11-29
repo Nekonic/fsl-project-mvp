@@ -123,10 +123,9 @@ write answers `409 origins_spent` and the round ends.
 
 ## The attack baseline and what is scored
 
-The attack bot's baseline is firing the declared cases with `attack_fire_case`. Declared cases and the benign
-cases the platform fires are the only actions that enter TP/FP/FN/TN, one decision per case however many
-alerts it draws. Free actions (`attack_send`, tool runs, shell traffic) are attributed by source address and
-time and are never scored as TP/FP/FN/TN; they appear under `free_actions` in the score. Objectives are lost
+The attack bot's baseline is firing the declared cases with `attack_fire_case`. The score is the objectives the
+attacker took, each marked for detection and response. Free actions (`attack_send`, tool runs, shell traffic)
+are attributed by source address and time and appear under `free_actions` in the score. Objectives are lost
 only when the target's own data says so.
 
 ## The launcher

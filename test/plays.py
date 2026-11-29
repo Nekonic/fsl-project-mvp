@@ -579,17 +579,12 @@ def score_when_ready(played: Played, until: Callable[[dict], bool], timeout: flo
     return last
 
 
-def per_case(scored: dict) -> dict[str, dict]:
-    chosen: dict[str, dict] = {}
-    for line in scored["outcomes"]["per_case"]:
-        held = chosen.get(line["case"])
-        if held is None or (line["alerts"] and not held["alerts"]):
-            chosen[line["case"]] = line
-    return chosen
+def naming(listed: list[dict], marker: str, expect: str) -> list[dict]:
+    return [alert for alert in marked(listed, marker) if expect.lower() in alert["signature"].lower()]
 
 
-def totals(scored: dict) -> dict:
-    return scored["outcomes"]["totals"]
+def replayed(tested: dict) -> dict[str, dict]:
+    return {row["case"]: row for row in tested["cases"]}
 
 
 def events(played: Played, kinds: set[str] | None = None) -> list[dict]:

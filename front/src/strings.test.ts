@@ -59,9 +59,9 @@ describe("console strings", () => {
     expect(codes.filter((code) => !hasString(`error.${code}`))).toEqual([]);
   });
 
-  it("names the verdicts in Korean, never as TP, FP, FN or TN", () => {
+  it("keeps no verdict label and no TP, FP, FN or TN abbreviation", () => {
     for (const verdict of ["tp", "fn", "fp", "tn"]) {
-      expect(hasString(`verdict.${verdict}`)).toBe(true);
+      expect(hasString(`verdict.${verdict}`)).toBe(false);
     }
     expect(Object.entries(table).filter(([, value]) => ABBREVIATION.test(value))).toEqual([]);
   });

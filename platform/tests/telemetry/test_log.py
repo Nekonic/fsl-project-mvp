@@ -17,7 +17,7 @@ SPEC_VISIBILITY = {
     "origin.spent": "attack", "origin.switched": "attack", "origins.spent": "attack",
     "alert.seen": "defence", "rule.tested": "defence", "rule.applied": "defence",
     "rule.refused": "defence",
-    "limit.below_floor": "defence", "limit.shared_key": "defence", "case.judged": "defence", "objective.lost": "both",
+    "limit.below_floor": "defence", "limit.shared_key": "defence", "objective.lost": "both",
 }
 AUDIENCES = {
     "both": kinds.BOTH, "attack": kinds.ATTACK_SIDE, "defence": kinds.DEFENCE_SIDE,

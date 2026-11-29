@@ -21,9 +21,9 @@
   토큰을 가짐
 - **매치업**: `pvp`, `def_vs_bot`(사람 수비 vs AI 공격 봇), `atk_vs_bot`(사람 공격 vs AI 수비 봇)
 - **slot**: `cr-slot-N`의 N. 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호
-- **케이스**: `cases/<wargame>.yaml`에 선언한 공격 요청이나 정상 요청. 알림이 몇 건 나오든 판정은 1건
-- **자유 행동**: 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 묶어 따로 보고하고
-  정탐·오탐으로 세지 않음
+- **케이스**: `cases/<wargame>.yaml`에 선언한 공격 요청이나 정상 요청
+- **자유 행동**: 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 묶어 목표에 귀속하고
+  결과 화면에는 따로 보여 줌
 - **출발지**(`Origin`): 공격 박스가 요청을 보내는 주소 하나. WAF가 `deny`나 `limit_req`로 막으면 소진
 - **마커**: 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스는 플랫폼이 붙이고, 알림과 행동을 이 값으로 매칭.
   누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 매칭(`correlate._sent_from`)
@@ -41,7 +41,7 @@
 | `sandbox/` | `sandbox`(모델 없음) | 훈련 환경: pool, Heat stack, 에지, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
 | `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근·오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor` |
 | `training/` | `training` | 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API, 레슨 자리 | `Wargame`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet` |
-| `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 케이스 판정, 점수 | `ObjectiveLoss`, `Verdict` |
+| `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
 함께 쓰는 것: `cr/`(설정, 오류, URL, 스키마), `domain/`(Django 없는 규칙 함수), `testing/`(가짜 클라우드, 가짜
 훈련 환경, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`, `round/`, `traffic/`, `attack/`, `defence/`,
@@ -113,7 +113,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
                strings.py   strings/server.json 읽기
-  domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 판정표)
+  domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도·공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(판정 시점 decided 포함)  corroborate.py  objectives.py
@@ -170,12 +170,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     lessons/   빈 패키지. 다시 만들 레슨의 자리
     management/commands/  prune  terminal_shell  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
-  scoring/     Objective, Verdict. 대상의 정답 데이터를 읽는 유일한 단위
+  scoring/     Objective. 대상의 정답 데이터를 읽는 유일한 단위
                loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate)
                effect.py    경계: corp 정답 데이터(MySQL 바이너리 로그)
                baseline.py  라운드 시작 baseline, 비밀값 가리기
                losses.py    loot 제출, corp 변경 관찰, 목표
-               score.py     점수, 케이스 판정(judge), 종료 시각까지 자르기
+               score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)
@@ -204,7 +204,6 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                staff/(Problems  Postures  Users  Range)
   src/console/ Console.tsx(layouts.ts의 선언대로 레일, 본문, 오른쪽 열을 그림)  RoundHeader.tsx
-               VerdictNotices.tsx(방어 콘솔 머리의 판정 알림)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인·가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
                hooks.ts(useResource, useEvents 등)  schema.d.ts(생성, 커밋 안 함)
@@ -289,10 +288,10 @@ sequenceDiagram
   loop 라운드에 API 요청이 올 때(CatchingUpView, 한 번에 하나, CR_READ_EVERY_SECONDS 간격, CR_READ_IN_BACKGROUND=1이면 요청과 따로 도는 스레드에서)
     R->>D: 알림 수집, 터미널 reload 기록
     R->>A: 오류 로그로 출발지 소진, 명령 기록 읽기, 박스에서 끝난 도구 실행 닫기
-    R->>S: corp 변경 관찰, 목표 정리, 케이스 판정(case.judged)
+    R->>S: corp 변경 관찰, 목표 정리
     R->>R: 고객 기록과 정상 케이스, 종료 조건
   end
-  R->>R: end_round: 고객 중지, 알림 지연만큼 기다린 뒤 알림 수집, 남은 케이스 판정, 이벤트, 터미널 권한 회수
+  R->>R: end_round: 고객 중지, 알림 지연만큼 기다린 뒤 알림 수집, 이벤트, 터미널 권한 회수
   O->>R: GET /api/rounds/<r>/score/
 ```
 
@@ -418,10 +417,11 @@ sequenceDiagram
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씁니다. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log를 읽은 뒤 내립니다.
-  - WAF에서 도구 케이스는 `untested: tool_case`, probes가 없는 케이스는 `untested: not_recorded`입니다. 미탐이 아닙니다.
+  - WAF에서 도구 케이스는 `untested: tool_case`, probes가 없는 케이스는 `untested: not_recorded`입니다. 놓친 것이 아니라 테스트하지 않은 것입니다.
     도구 케이스의 probes는 pcap뿐이고 `<case>.request.json`이 없어, WAF 테스트가 보낼 요청이 없습니다.
-  - 판정은 `domain.verdicts`가 마커로 알림을 묶고 케이스 하나를 한 번 판정하고 `expect`로 수법을 확인합니다.
-    `against_applied`는 적용된 버전의 테스트 결과와 비교합니다.
+  - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`(알림이 났는지), `refused`(WAF가 막았는지,
+    IDS는 `null`), `corroborated`(`expect`를 통과했는지)를 냅니다. TP, FP, FN, TN 같은 분류나 합계는 없습니다.
+    `against_applied`는 적용된 버전의 테스트 결과와 비교해 막음(WAF)·알림(IDS)이 바뀐 케이스를 `was`·`now`로 냅니다.
   - 할당·엔진마다 한 번에 하나만 돌고, 두 번째는 `409 test_busy`입니다.
 - `apply/`(WAF만): `base_version`이 최신이 아니면 `409 stale_version`. 같은 파일로 통과한 테스트가 없으면
   `409 not_tested`이고, 있으면 그 테스트를 붙여 `same_as_tested`로 기록합니다.
@@ -457,7 +457,6 @@ sequenceDiagram
 ```
 {objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker}],
              kept:[{key, name, difficulty}], weighted},
- outcomes:{per_case:[{case, verdict, alerts, corroborated}], totals, note:"one_case_one_decision"},
  free_actions:{by_origin:[{ip, actions, alerts, refused}]}}
 ```
 
@@ -474,26 +473,20 @@ sequenceDiagram
   대응이 아닙니다. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모읍니다. `weighted`는 대응한 목표를 난이도(`difficulty`)의
   절반, 대응하지 못한 목표를 난이도 그대로 셉니다. 점수 화면은 목표마다 난이도와 더해진 점수를 보여 줘서 학습자가 합을 맞춰 볼 수 있습니다. `response_seconds`는 첫 알림부터 첫 대응까지 초이고, 둘 중 하나라도
   없으면 비어 있습니다. `Objective.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담습니다.
-- `outcomes`: 선언된 케이스와 플랫폼이 보낸 정상 케이스만. 케이스 하나는 결정 하나입니다.
-- `free_actions`: 자유 행동을 출발지별로. TP/FP/FN/TN에 들어가지 않습니다.
+- `free_actions`: 자유 행동을 출발지별로.
+- 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없습니다(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씁니다.
 - 출발지 요청: WAF 접근 로그에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재·소진 모두, `Origin` 행)에서 온
   요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동입니다(`telemetry/waf_log.origin_requests`,
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS·VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어갑니다.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셉니다. board의 귀속 구간(loot 전 2분)에 들어가고, corp도 그 시각에 겹친
   행동이 없으면 귀속 구간을 board와 같은 2분으로 저장합니다. 그 출발지를 소진하면 대응 O입니다. 점수는 판정 때 접근
-  로그를 읽으므로 로그가 늦게 들어와도 됩니다. loot 제출, corp 변경 관찰, 케이스 판정(`case.judged`)은 DB의 행동만 봅니다.
+  로그를 읽으므로 로그가 늦게 들어와도 됩니다. loot 제출과 corp 변경 관찰은 DB의 행동만 봅니다.
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냅니다. 같은
   `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙입니다. 접근 로그에는 헤더와 본문이 없으므로
   본문 없이 보내고 POST·PUT·PATCH는 `body_missing`으로 표시하며, 그 줄은 테스트의 `actions`에 넣지 않아 버전 대응의
   근거가 되지 않습니다. URI가 있는 알림은 요청 대상이 로그의 요청 대상과 같은 출발지 요청에만 붙습니다. 2026-11-23의 "공격이 보낸 요청을 로그에서 꺼내
   현재 버전과 후보에 두 번 보내는" 재전송과는 다른 것이고, 그것은 만들지 않았습니다.
-- 판정 알림: 라운드를 읽을 때마다(`lifecycle.READS`의 마지막 단계)와 늦은 판정 때(`round.judged` 앞)
-  `lifecycle.judge`가 `scoring.score.judge`를 부릅니다. 점수와 같은 상관 분석으로 케이스마다 판정하되,
-  `domain.scoring.metrics.decided`가 판정할 때가 됐는지 정합니다. 끝난 케이스에 알림이 묶였으면 바로, 알림이 없으면
-  끝나고 `CR_JUDGE_AFTER_SECONDS`(기본 30초) 뒤에, 실행 중인 도구 케이스는 끝난 뒤에, 라운드가 끝났으면 모두입니다.
-  판정은 `scoring.Verdict` 행(라운드와 행동마다 하나, 유일 제약)으로 남기고 새로 만든 행만 `case.judged`
-  `{action, case, verdict, alerts, corroborated}` 이벤트로 냅니다. 방어 쪽 콘솔은 이 이벤트를 판정 알림으로 띄웁니다.
 - 플레이어는 라운드가 끝난 뒤에만 읽습니다(진행 중은 `409 round_running`). `?correlation=marker|window`는 스태프만 씁니다.
   `pending`은 늦은 판정(`Round.judged_at`)이 끝나기 전까지 참입니다.
 
@@ -549,7 +542,7 @@ sequenceDiagram
 |---|---|
 | `round.started`, `round.ended`, `round.judged`, `player.joined` | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `origin.spent`, `origin.switched`, `origins.spent` | 공격, 스태프 |
-| `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `case.judged` | 방어, 스태프 |
+| `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key` | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만) |
 
 이벤트는 피드일 뿐 저장소가 아닙니다. 점수와 판정은 이벤트가 아니라 행(`Action`, `Detection`, `ObjectiveLoss`,

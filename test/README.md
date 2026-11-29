@@ -43,12 +43,15 @@ acceptance check reads as "passed".
    requests through `POST requests/` and runs tools through `POST tools/`.
    Every answer carries the action's marker, and `plays.marked` ties the alerts
    in `GET defence/alerts/` to it by `request_id`.
-4. The platform fires the benign cases itself, every `benign_every_s`, so TN
-   and FP come from the customers, never from the attack player.
-5. The score is read as the operator (`GET /api/rounds/<id>/score/`,
-   `?correlation=` for the strategy comparison). One declared case is one line
-   of `outcomes.per_case` however many alerts it drew; free actions are
-   reported apart in `free_actions` and never enter TP/FP/FN/TN.
+4. The platform fires the benign cases itself, every `benign_every_s`, so benign
+   traffic comes from the customers, never from the attack player. A rule test
+   (`plays.rule_test_ids`, `plays.rule_test_waf`) replays every benign case and
+   fails when one is refused (WAF) or alerted on (IDS).
+5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
+   objectives with their detection and response marks, and the free actions by
+   origin. There is no per-case TP, FP, FN, TN; a test that needs to know
+   whether a case was detected reads the alerts by marker (`plays.marked`,
+   `plays.naming` for the case's `expect`) or the rule test's `cases`.
 6. `plays.close` ends the round and closes the allocation, which deletes the slot's
    stack and builds it again.
 
@@ -79,12 +82,12 @@ pass in any order.
 
 | Fixture | Tests it serves |
 |---|---|
-| `full_run` (every malicious case, one sqlmap run) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology`, `test_strategy_honesty` |
+| `full_run` (every malicious case, one sqlmap run) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
 | `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`) |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
-| `rules_round` | four rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off; a `generic probe` rule that catches the SQLi without naming it |
+| `rules_round` | three rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the noisy rule fails its rule test; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then rule tests of it and of a `generic probe` rule that catches the SQLi without naming it |
 | `terminal_round` | the attacker box, the command feed and the front door |
-| `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) and `test_strategy_comparison` |
+| `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
 | `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the weighted objective number, a detected but unanswered loss) |
 
 The red-team run fires every malicious case in `cases/board.yaml`

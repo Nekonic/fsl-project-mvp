@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 from cr import errors
 from cr.config import SensorConfig, WafConfig
 from domain import verdicts
-from domain.types import ENGINE_IDS, ENGINE_WAF, FN, FP, TN, TP, DetectionRecord
+from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
 from sandbox import crs, suricata
 from sandbox.runner import Runner
 from telemetry import events as log
@@ -219,11 +219,10 @@ def waf_alerts(found: Mapping[str, dict]) -> list[DetectionRecord]:
 
 def shown(table: verdicts.VerdictTable) -> dict:
     return {
-        "cases": [{"case": row.case, "malicious": row.malicious, "verdict": row.verdict,
+        "cases": [{"case": row.case, "malicious": row.malicious, "alerted": row.alerted, "refused": row.refused,
                    "corroborated": row.corroborated,
                    "alerts": [{"rule": rule, "signature": signature} for rule, signature in row.alerts],
                    "recorded_run": row.recorded_run} for row in table.cases],
-        "totals": dict(table.totals),
         "untested": [{"case": row.case, "reason": row.reason} for row in table.untested],
         "against_applied": [{"case": row.case, "was": row.was, "now": row.now} for row in table.against_applied],
     }
@@ -231,11 +230,11 @@ def shown(table: verdicts.VerdictTable) -> dict:
 
 def table_of(result: Mapping[str, Any]) -> verdicts.VerdictTable:
     return verdicts.VerdictTable(
-        cases=tuple(verdicts.CaseVerdict(case=row["case"], malicious=row["malicious"], verdict=row["verdict"],
+        cases=tuple(verdicts.CaseVerdict(case=row["case"], malicious=row["malicious"],
+                                         alerted=bool(row.get("alerted")), refused=row.get("refused"),
                                          corroborated=row["corroborated"],
                                          alerts=tuple((alert["rule"], alert["signature"]) for alert in row["alerts"]),
                                          recorded_run=row["recorded_run"]) for row in result.get("cases", ())),
-        totals=tuple(result.get("totals", {}).items()),
         untested=(),
         against_applied=(),
     )
@@ -243,7 +242,7 @@ def table_of(result: Mapping[str, Any]) -> verdicts.VerdictTable:
 
 def failed(found: Sequence[dict]) -> dict:
     return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "actions": [],
-            "errors": list(found), "cases": [], "totals": {TP: 0, FN: 0, FP: 0, TN: 0},
+            "errors": list(found), "cases": [],
             "untested": [], "against_applied": []}
 
 
@@ -266,12 +265,15 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         alerted = {alert.marker for alert in alerts}
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
+        refused = frozenset()
     else:
         unseen = unseen_markers(attacks, test_id)
         replayed = waf_replayed(given, wired, tested, test_id,
                                 [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
         probed = {recording.marker for recording in tested}
         alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed})
+        refused = frozenset(marker for marker in probed
+                            if replayed.get(marker, {}).get("status") in REFUSED_STATUSES)
         failed_benign = [recording.case for recording in benign
                          if replayed.get(recording.marker, {}).get("status") in REFUSED_STATUSES]
         actions = [{"marker": marker,
@@ -279,7 +281,7 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
                    for attack in attacks if not attack.get("body_missing")
                    for marker in attack.get("markers") or [attack["marker"]]]
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
-                           applied_table(round_id, engine))
+                           applied_table(round_id, engine), refused)
     return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "actions": actions, "errors": [],
             **shown(table)}

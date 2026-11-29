@@ -1015,7 +1015,7 @@ def test_a_test_job_is_polled_until_the_worker_stores_the_platform_s_answer(plat
     monkeypatch.setattr(cli, "spawned_worker", lambda path: None)
     env = {**environment(platform), cli.TESTS_DIR_VARIABLE: str(tmp_path)}
     answer = {"test": 41, "ok": True, "passed": True, "failed_benign": [], "untested_benign": [], "errors": [],
-              "cases": [], "totals": {}, "untested": [], "against_applied": []}
+              "cases": [], "untested": [], "against_applied": []}
     platform.on("POST", f"/api/rounds/{ROUND}/defence/waf/test/", body=answer)
 
     code, started = run_cli(["defence_waf_test", "--json", json.dumps(WAF_FILES)], env=env)

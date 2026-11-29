@@ -15,8 +15,6 @@ ENGINE_IDS = "ids"
 ENGINE_WAF = "waf"
 ENGINES = (ENGINE_IDS, ENGINE_WAF)
 
-TP, FN, FP, TN = "tp", "fn", "fp", "tn"
-
 RESPONSE_ORIGIN = "origin"
 RESPONSE_VERSION = "version"
 
@@ -130,19 +128,6 @@ class CaseMatch:
 class CorrelationResult:
     matches: tuple[CaseMatch, ...]
     unmatched_detection_ids: tuple[str, ...]
-    warnings: tuple[tuple[str, ...], ...]
-
-
-@dataclass(frozen=True)
-class Score:
-    tp: int
-    fp: int
-    fn: int
-    tn: int
-    precision: float
-    recall: float
-    f1: float
-    false_positive_rate: float
     warnings: tuple[tuple[str, ...], ...]
 
 

@@ -28,14 +28,21 @@ def running(allocation, learner, other):
     return found
 
 
-def test_a_silent_attacker_still_ends_with_true_negatives_from_the_benign_schedule(as_operator, running):
+def kept_alerts(found):
+    from scoring import score as referee
+    from telemetry import alerts as alert_feed
+
+    return referee.up_to_the_end(found, [], alert_feed.detections(found))[1]
+
+
+def test_a_silent_attacker_still_ends_with_the_benign_schedule_fired_and_nothing_lost(as_operator, running):
     as_operator.get(url(running, "events/"))
     service.end_round(running, "ended_by_operator")
 
-    totals = as_operator.get(url(running, "score/")).json()["outcomes"]["totals"]
+    score = as_operator.get(url(running, "score/")).json()
 
-    assert totals["tn"] == len(customers.benign_cases(running)) > 0
-    assert totals["tp"] == totals["fn"] == totals["fp"] == 0
+    assert len(customers.benign_cases(running)) > 0
+    assert score["objectives"]["lost"] == [] and score["objectives"]["weighted"] == 0
 
 
 def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_address_never_an_attack_origin(cloud,
@@ -121,14 +128,13 @@ def test_another_read_failing_leaves_the_alerts_answer_alone(monkeypatch, as_ope
     assert as_operator.get(url(running, "defence/alerts/")).status_code == 200
 
 
-def test_the_score_keeps_objectives_outcomes_and_free_actions_apart(as_operator, running, learner):
+def test_the_score_is_the_objectives_and_the_free_actions(as_operator, running, learner):
     attack.send(running, running.players.get(side="attack"), "GET", "/?q=free")
     service.end_round(running, "ended_by_operator")
 
     score = as_operator.get(url(running, "score/")).json()
 
-    assert set(score) == {"pending", "objectives", "outcomes", "free_actions"}
-    assert score["outcomes"]["note"] == "one_case_one_decision"
+    assert set(score) == {"pending", "objectives", "free_actions"}
     assert [one["actions"] for one in score["free_actions"]["by_origin"]] == [1]
     assert score["objectives"]["lost"] == [] and score["objectives"]["kept"]
 
@@ -143,7 +149,7 @@ def test_a_player_reads_the_score_only_after_the_end_and_never_picks_the_correla
     refused(browser.get(url(found, "score/")), 409, "round_running")
     browser.force_authenticate(allocation.opened_by)
     mid_round = browser.get(url(found, "score/"))
-    assert mid_round.status_code == 200 and "totals" in mid_round.json()["outcomes"]
+    assert mid_round.status_code == 200 and "lost" in mid_round.json()["objectives"]
     service.end_round(found, "ended_by_operator")
 
     browser.force_authenticate(player)
@@ -277,30 +283,16 @@ def kinds_for(found, side):
     return [(event["kind"], event["body"]) for event in log.after(found.pk, 0, log.Viewer(sides=frozenset({side}))).events]
 
 
-def test_a_read_judges_each_benign_case_once_the_alert_delay_is_out_and_only_the_defence_sees_it(running):
-    service.catch_up(running)
-    assert not [kind for kind, _ in kinds_for(running, "defence") if kind == "case.judged"]
-
-    service.judge(running, timezone.now() + timedelta(seconds=31))
-    service.judge(running, timezone.now() + timedelta(seconds=62))
-
-    judged = [body for kind, body in kinds_for(running, "defence") if kind == "case.judged"]
-    assert sorted(body["case"] for body in judged) == sorted(customers.benign_cases(running))
-    assert {(body["verdict"], body["alerts"], body["corroborated"]) for body in judged} == {("tn", 0, None)}
-    assert "case.judged" not in [kind for kind, _ in kinds_for(running, "attack")]
-
-
-def test_the_read_after_the_alert_delay_judges_the_cases_left_before_it_says_the_round_was_judged(
-        as_operator, running, settings):
+def test_the_read_after_the_alert_delay_says_the_round_was_judged(as_operator, running, settings):
     service.catch_up(running)
     service.end_round(running, "ended_by_operator")
     settings.JUDGE_AFTER_SECONDS = 0
 
-    per_case = as_operator.get(url(running, "score/")).json()["outcomes"]["per_case"]
+    scored = as_operator.get(url(running, "score/")).json()
     shown = [kind for kind, _ in kinds_for(running, "defence")]
-    judged = [index for index, kind in enumerate(shown) if kind == "case.judged"]
 
-    assert len(judged) == len(per_case) > 0 and max(judged) < shown.index("round.judged")
+    assert scored["pending"] is False and "round.judged" in shown
+    assert "outcomes" not in scored
 
 
 def test_a_round_ended_between_reads_reads_the_logs_once_more_before_it_ends(monkeypatch, running):
@@ -390,7 +382,7 @@ def fired_case(browser, found, attacker_user, case):
     return answer.json()["marker"]
 
 
-def test_a_fired_case_its_alert_names_ends_the_round_as_a_true_positive_beside_the_benign_true_negatives(
+def test_a_fired_case_s_alert_is_kept_against_its_marker_once_the_round_ends(
         monkeypatch, browser, running, other, learner):
     from testing.fakes import FakeElastic
 
@@ -400,10 +392,9 @@ def test_a_fired_case_its_alert_names_ends_the_round_as_a_true_positive_beside_t
     service.end_round(running, "ended_by_operator")
 
     browser.force_authenticate(learner)
-    totals = browser.get(url(running, "score/")).json()["outcomes"]["totals"]
 
-    assert totals["tp"] == 1
-    assert totals["tn"] == len(customers.benign_cases(running)) > 0
+    assert browser.get(url(running, "score/")).status_code == 200
+    assert [one.marker for one in kept_alerts(running)] == [marker]
 
 
 def test_an_alert_that_reaches_elasticsearch_after_the_end_counts_once_the_alert_delay_passed(
@@ -419,11 +410,12 @@ def test_an_alert_that_reaches_elasticsearch_after_the_end_counts_once_the_alert
     browser.force_authenticate(learner)
 
     early = browser.get(url(running, "score/")).json()
+    seen_early = [one.marker for one in kept_alerts(running)]
     settings.JUDGE_AFTER_SECONDS = 0
     late = browser.get(url(running, "score/")).json()
 
-    assert (early["pending"], early["outcomes"]["totals"]["tp"]) == (True, 0)
-    assert (late["pending"], late["outcomes"]["totals"]["tp"]) == (False, 1)
+    assert (early["pending"], seen_early) == (True, [])
+    assert (late["pending"], [one.marker for one in kept_alerts(running)]) == (False, [marker])
     assert Event.objects.filter(round_id=running.pk, kind="round.judged").count() == 1
 
 
@@ -447,7 +439,7 @@ def test_the_reads_at_a_round_s_end_fire_no_benign_pass(monkeypatch, running):
     assert fired == []
 
 
-def test_an_alert_stamped_after_the_round_ended_does_not_turn_its_case_into_a_true_positive(browser, running, other,
+def test_an_alert_stamped_after_the_round_ended_is_not_scored(browser, running, other,
                                                                                            learner):
     from telemetry.models import Detection
 
@@ -458,10 +450,9 @@ def test_an_alert_stamped_after_the_round_ended_does_not_turn_its_case_into_a_tr
                              signature="SQL injection in search", timestamp=running.ended + timedelta(seconds=1),
                              src_ip="5.188.10.10", marker=marker)
 
-    browser.force_authenticate(learner)
-    totals = browser.get(url(running, "score/")).json()["outcomes"]["totals"]
+    running.refresh_from_db()
 
-    assert (totals["tp"], totals["fn"]) == (0, 1)
+    assert [one.detection_id for one in kept_alerts(running)] == []
 
 
 def edge_loads(cloud):

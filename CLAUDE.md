@@ -99,11 +99,9 @@ National Institute of Korean Language's norms.
 
 ## How the score works
 
-Two separate numbers; the first is the primary score.
-
-What the red team took: the target flips its own ground truth when an objective
+The score is what the red team took: the target flips its own ground truth when an objective
 falls — for the board, loot that exactly matches the round-start snapshot of
-its secret. That is the score: which objectives were lost, and for each one two
+its secret. Which objectives were lost, and for each one two
 marks, detection and response, each O or X. Detection is O when any attack
 action in the objective's attribution window drew an alert that survives
 `expect`. Response is O when, before the objective fell, an origin those actions
@@ -120,33 +118,29 @@ target's own stored data does. The final judge runs on the first read once
 `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is
 `pending`.
 
-What the defence got wrong: TP, FP, FN, TN per attack case, from matching
-alerts to the cases that caused them. Reported beside the first number, never
-folded in — a defence that blocks everything scores perfectly here and loses
-every objective. A false positive cannot reach a live sensor: no WAF or IDS
-change goes live, from the console or the terminal, without a rule test of the
-same files that replayed every benign case of the round and refused (WAF) or
-alerted on (IDS) none of them; a benign case with no recording fails the test,
-so the live FP count measures only traffic the benign cases do not model.
+An alert survives `expect` when the case names a substring its signature should
+match and the alert mentions it; an alert whose signature also fires on benign
+traffic does not survive it. A free action (a request, tool run, command or
+site-pane request with no declared case, or a request in the WAF access log
+from one of the round's attacker origins, current or spent, that no action
+marker names) is attributed to objectives by source and time like a case, and
+the result page counts it apart under `free_actions`.
 
-One case is one decision however many alerts it drew (`board-sqli-orderby-sqlmap`
-sends about 2,000 requests through the WAF and draws many alerts, and counts once); say so when
-reporting, because per-alert counting measures the alert threshold, not the
-defence. A true positive must also
-survive `expect`: the case names a substring its signature should match, and an
-alert that does not mention the attack's mechanism is reported
-`corroborated: false`. Only declared cases and the platform-fired benign cases
-enter TP/FP/FN/TN; a free action (a request, tool run, command or site-pane
-request with no declared case, or a request in the WAF access log from one of
-the round's attacker origins, current or spent, that no action marker names)
-is reported apart under `free_actions` and never scored as one.
+There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
+user's ruling). The benign cases still matter: no WAF or IDS change goes live,
+from the console or the terminal, without a rule test of the same files that
+replayed every benign case of the round and refused (WAF) or alerted on (IDS)
+none of them; a benign case with no recording fails the test. The test says
+pass or fail, which replayed attack cases it refused (WAF) or alerted on (IDS),
+which benign case failed it, and for each alert whether it survives `expect`.
 
 ## What must not break
 
-- `test/` stays green, in particular TP > 0 and TN > 0 — attacks detected,
-  benign traffic passes. That is the hypothesis.
-- The benign cases in `cases/` stay; deleting them makes the score look
-  good and the platform pointless.
+- `test/` stays green, in particular attack cases draw alerts that survive
+  `expect`, and benign cases pass the rule test of the round's own rules —
+  attacks detected, benign traffic passes. That is the hypothesis.
+- The benign cases in `cases/` stay; deleting them lets a rule that blocks
+  everything pass its rule test and makes the platform pointless.
 - The target decides whether it was beaten; never mark an objective from the
   platform's own belief about an attack. The objective layer's value is that
   its ground truth is orthogonal to the detector.

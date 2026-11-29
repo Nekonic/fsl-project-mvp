@@ -47,7 +47,7 @@ def test_every_wargame_keeps_its_named_benign_cases(wargame_id):
     wargame = catalog.read(REPO, wargame_id)
 
     assert KEPT_BENIGN[wargame_id] <= set(wargame.benign_cases), (
-        "the benign cases are what TN and FP are measured on; deleting one makes the score look better")
+        "the benign cases are what the rule test replays; deleting one lets a rule that blocks everything go live")
 
 
 def test_the_probe_manifest_marks_its_cases_recorded(source):

@@ -2,17 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from domain.scoring.correlate import correlate
-from domain.scoring.metrics import ONE_CASE_ONE_DECISION, OriginActivity, decided, free_actions, per_case
-from domain.scoring.metrics import score as case_totals
+from domain.scoring.metrics import OriginActivity, free_actions
 from domain.scoring.objectives import attempts, breaches, tally
 from domain.types import ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import LOOT_VERIFIED, declared, objective_model
 from scoring.losses import losses
-from scoring.models import ObjectiveLoss, Verdict
+from scoring.models import ObjectiveLoss
 from training.models import Round
 
 
@@ -35,37 +34,16 @@ class KeptObjective:
 
 
 @dataclass(frozen=True)
-class CaseLine:
-    case: str
-    verdict: str
-    alerts: int
-    corroborated: bool | None
-
-
-@dataclass(frozen=True)
-class Totals:
-    tp: int
-    fp: int
-    fn: int
-    tn: int
-
-
-@dataclass(frozen=True)
 class RoundScore:
     lost: tuple[LostObjective, ...]
     kept: tuple[KeptObjective, ...]
     weighted: float
-    per_case: tuple[CaseLine, ...]
-    totals: Totals
     free_actions: tuple[OriginActivity, ...]
-    note: str = ONE_CASE_ONE_DECISION
 
     def shown(self) -> dict[str, Any]:
         return {
             "objectives": {"lost": [vars(one) for one in self.lost], "kept": [vars(one) for one in self.kept],
                            "weighted": self.weighted},
-            "outcomes": {"per_case": [vars(line) for line in self.per_case], "totals": vars(self.totals),
-                         "note": self.note},
             "free_actions": {"by_origin": [vars(origin) for origin in self.free_actions]},
         }
 
@@ -100,7 +78,6 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
     actions, detections = up_to_the_end(found, actions, detections)
     cases = [action.as_case() for action in actions]
     result = correlate(cases, detections, correlation)
-    totals = case_totals(result)
     records = objective_records(found)
     lost = breaches(records, attempts(cases, result, detections), responses)
     fallen = {breach.key for breach in lost}
@@ -111,11 +88,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  attributed_marker=breach.attributed_marker) for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
-        weighted=tally(lost, totals.fp).damage,
-        per_case=tuple(CaseLine(case=outcome.case_id, verdict=outcome.verdict, alerts=outcome.alerts,
-                                corroborated=outcome.corroborated)
-                       for outcome in per_case(result, cases, detections)),
-        totals=Totals(tp=totals.tp, fp=totals.fp, fn=totals.fn, tn=totals.tn),
+        weighted=tally(lost).damage,
         free_actions=free_actions(result, cases, detections),
     )
 
@@ -132,29 +105,3 @@ def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[D
             changed += 1
     return changed
 
-
-def judge(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-          running: set[str], now: datetime, wait: timedelta) -> list[Verdict]:
-    actions, detections = up_to_the_end(found, actions, detections)
-    cases = [action.as_case() for action in actions]
-    declared = [action for action, case in zip(actions, cases) if case.declared]
-    already = {verdict.action: verdict for verdict in Verdict.objects.filter(round=found)}
-    made: list[Verdict] = []
-    for action, outcome in zip(declared, per_case(correlate(cases, detections), cases, detections)):
-        held = already.get(action.action_id)
-        if held is not None:
-            if (held.verdict, held.corroborated) != (outcome.verdict, outcome.corroborated):
-                held.verdict, held.alerts, held.corroborated, held.judged_at = (
-                    outcome.verdict, outcome.alerts, outcome.corroborated, now)
-                held.save(update_fields=["verdict", "alerts", "corroborated", "judged_at"])
-                made.append(held)
-            continue
-        if not decided(outcome, action.ended_at, now, wait, running=action.action_id in running,
-                       round_over=found.ended is not None):
-            continue
-        row, created = Verdict.objects.get_or_create(round=found, action=action.action_id, defaults={
-            "case": outcome.case_id, "verdict": outcome.verdict, "alerts": outcome.alerts,
-            "corroborated": outcome.corroborated, "judged_at": now})
-        if created:
-            made.append(row)
-    return made

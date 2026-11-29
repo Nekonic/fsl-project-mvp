@@ -7,7 +7,6 @@ SETUP = plays.Setup(wargame="board", title="Acceptance block everything board",
                     suricata_rules=plays.declared_rules("board") + CATCH_ALL,
                     waf_files={plays.CRS_EXCLUSIONS: plays.paranoia(4, inbound=1)})
 FIRING_ROUNDS = 3
-BENIGN_WAIT = 2 * plays.BENIGN_EVERY_S + 60.0
 
 
 def http_attacks(played: plays.Played) -> list[str]:
@@ -19,21 +18,18 @@ def fire_every_case(played: plays.Played) -> list[plays.Answer]:
     return [plays.fire(played, case) for _ in range(FIRING_ROUNDS) for case in cases]
 
 
-def benign_fp(scored: dict, benign: set[str]) -> list[str]:
-    return [case for case, line in plays.per_case(scored).items() if case in benign and line["verdict"] == "fp"]
-
-
 @pytest.fixture(scope="module")
 def blocked_round():
     benign = {case["name"] for case in plays.declared_cases("board") if case.get("malicious") is False}
     with plays.Round("board", SETUP) as played:
         answers = fire_every_case(played)
-        plays.score_when_ready(played, until=lambda scored: bool(benign_fp(scored, benign)), timeout=BENIGN_WAIT)
+        tested = plays.rule_test_waf(played, plays.waf_files(played))
         state = plays.attack_seen(played)
         spent = plays.events(played, {"origin.spent"})
         plays.end(played)
         scored = plays.score(played)
-        yield {"answers": answers, "state": state, "spent": spent, "scored": scored, "benign": benign}
+        yield {"answers": answers, "state": state, "spent": spent, "scored": scored, "benign": benign,
+               "tested": tested}
 
 
 def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
@@ -47,10 +43,14 @@ def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
     assert all(origin["spent_at"] is None for origin in state["origins"]), state["origins"]
 
 
-def test_a_block_everything_defence_shows_its_false_positives_beside_the_objectives(blocked_round):
-    assert blocked_round["scored"].ok, blocked_round["scored"].text
-    scored = blocked_round["scored"].body
+def test_a_block_everything_defence_fails_its_rule_test_on_the_benign_cases(blocked_round):
+    assert blocked_round["tested"].ok, blocked_round["tested"].text
+    tested = blocked_round["tested"].body
+    refused = {name for name, row in plays.replayed(tested).items() if not row["malicious"] and row["refused"]}
 
-    assert plays.totals(scored)["fp"] > 0 and benign_fp(scored, blocked_round["benign"]), (
-        f"a defence that refuses everything showed no false positive on the benign set: {plays.totals(scored)}")
-    assert scored["objectives"]["lost"] == [] and scored["objectives"]["weighted"] == 0, scored["objectives"]
+    assert not tested["passed"] and set(tested["failed_benign"]) & blocked_round["benign"], (
+        f"WAF files that refuse everything passed their rule test: {tested['failed_benign']}")
+    assert set(tested["failed_benign"]) == refused, (tested["failed_benign"], refused)
+    assert blocked_round["scored"].ok, blocked_round["scored"].text
+    objectives = blocked_round["scored"].body["objectives"]
+    assert objectives["lost"] == [] and objectives["weighted"] == 0, objectives

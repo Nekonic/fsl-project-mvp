@@ -6,7 +6,6 @@ from training.round import bot_runs
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
-VERDICTS = [(verdict, verdict) for verdict in ("tp", "fn", "fp", "tn")]
 
 
 class OpenAllocation(serializers.Serializer):
@@ -172,28 +171,6 @@ class Objectives(serializers.Serializer):
     weighted = serializers.FloatField()
 
 
-class CaseLine(serializers.Serializer):
-    case = serializers.CharField()
-    title = serializers.CharField(required=False)
-    verdict = serializers.ChoiceField(choices=VERDICTS)
-    alerts = serializers.IntegerField()
-    corroborated = serializers.BooleanField(allow_null=True)
-    expect = serializers.CharField(required=False, allow_null=True)
-
-
-class Totals(serializers.Serializer):
-    tp = serializers.IntegerField()
-    fp = serializers.IntegerField()
-    fn = serializers.IntegerField()
-    tn = serializers.IntegerField()
-
-
-class Outcomes(serializers.Serializer):
-    per_case = CaseLine(many=True)
-    totals = Totals()
-    note = serializers.CharField()
-
-
 class OriginActivity(serializers.Serializer):
     ip = serializers.CharField()
     actions = serializers.IntegerField()
@@ -208,7 +185,6 @@ class FreeActions(serializers.Serializer):
 class Score(serializers.Serializer):
     pending = serializers.BooleanField()
     objectives = Objectives()
-    outcomes = Outcomes()
     free_actions = FreeActions()
 
 

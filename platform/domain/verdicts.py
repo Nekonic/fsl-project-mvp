@@ -10,10 +10,6 @@ from domain.types import (
     CORRELATION_MARKER,
     ENGINE_IDS,
     ENGINE_WAF,
-    FN,
-    FP,
-    TN,
-    TP,
     CaseRecord,
     DetectionRecord,
 )
@@ -37,7 +33,8 @@ class Probe:
 class CaseVerdict:
     case: str
     malicious: bool
-    verdict: str
+    alerted: bool
+    refused: bool | None
     corroborated: bool | None
     alerts: tuple[tuple[str, str], ...]
     recorded_run: bool
@@ -52,22 +49,18 @@ class Untested:
 @dataclass(frozen=True)
 class Change:
     case: str
-    was: str
-    now: str
+    was: bool
+    now: bool
 
 
 @dataclass(frozen=True)
 class VerdictTable:
     cases: tuple[CaseVerdict, ...]
-    totals: tuple[tuple[str, int], ...]
     untested: tuple[Untested, ...]
     against_applied: tuple[Change, ...]
 
     def verdict_of(self, case: str) -> CaseVerdict | None:
         return next((row for row in self.cases if row.case == case), None)
-
-    def total(self, verdict: str) -> int:
-        return dict(self.totals)[verdict]
 
 
 def untested_reason(probe: Probe, engine: str) -> str | None:
@@ -83,6 +76,7 @@ def table(
     alerts: Sequence[DetectionRecord],
     engine: str,
     applied: VerdictTable | None = None,
+    refused: frozenset[str] = frozenset(),
 ) -> VerdictTable:
     if engine not in (ENGINE_IDS, ENGINE_WAF):
         raise ValueError(f"unknown engine {engine!r}")
@@ -108,11 +102,13 @@ def table(
     result = correlate(cases, alerts)
     by_id = {alert.detection_id: alert for alert in alerts}
     tool = {probe.case for probe in tested if probe.tool_case}
+    marker = {probe.case: probe.marker for probe in tested}
     rows = tuple(
         CaseVerdict(
             case=outcome.case_id,
             malicious=outcome.malicious,
-            verdict=outcome.verdict,
+            alerted=outcome.detected,
+            refused=marker[outcome.case_id] in refused if engine == ENGINE_WAF else None,
             corroborated=outcome.corroborated,
             alerts=tuple((by_id[d].rule, by_id[d].signature) for d in outcome.detection_ids),
             recorded_run=outcome.case_id in tool,
@@ -121,18 +117,21 @@ def table(
     )
     return VerdictTable(
         cases=rows,
-        totals=tuple((v, sum(1 for row in rows if row.verdict == v)) for v in (TP, FN, FP, TN)),
         untested=untested,
         against_applied=_changes(rows, applied),
     )
 
 
+def caught(row: CaseVerdict) -> bool:
+    return row.alerted if row.refused is None else row.refused
+
+
 def _changes(rows: Sequence[CaseVerdict], applied: VerdictTable | None) -> tuple[Change, ...]:
     if applied is None:
         return ()
-    before = {row.case: row.verdict for row in applied.cases}
+    before = {row.case: caught(row) for row in applied.cases}
     return tuple(
-        Change(row.case, before[row.case], row.verdict)
+        Change(row.case, before[row.case], caught(row))
         for row in rows
-        if row.case in before and before[row.case] != row.verdict
+        if row.case in before and before[row.case] != caught(row)
     )

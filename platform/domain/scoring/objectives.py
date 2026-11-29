@@ -54,7 +54,6 @@ class Scoreboard:
     responded: int
     coverage: float | None
     damage: float
-    false_positives: int
 
 
 def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
@@ -160,7 +159,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
     return tuple(found)
 
 
-def tally(lost: Sequence[Breach], false_positives: int) -> Scoreboard:
+def tally(lost: Sequence[Breach]) -> Scoreboard:
     total = sum(breach.difficulty for breach in lost)
     detected_difficulty = sum(breach.difficulty for breach in lost if breach.detected)
     responded_difficulty = sum(breach.difficulty for breach in lost if breach.responded)
@@ -171,5 +170,4 @@ def tally(lost: Sequence[Breach], false_positives: int) -> Scoreboard:
         responded=sum(1 for breach in lost if breach.responded),
         coverage=detected_difficulty / total if total else None,
         damage=total - responded_difficulty + RESPONDED_WEIGHT * responded_difficulty,
-        false_positives=false_positives,
     )

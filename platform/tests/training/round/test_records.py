@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 
 from tests.training.round.conftest import bot_round, pvp
 from telemetry.models import Detection
-from training.models import BotRun, CustomerRequest, Round, RoundRecord
+from training.models import BotRun, Round, RoundRecord
 from training.round import player_tokens
 from training.round import allocation as allocations
 from training.round import lifecycle as service
@@ -95,23 +95,6 @@ def test_a_pvp_record_names_its_wargame_and_no_problem(as_learner, allocation, l
     assert kept.problem is None and (line["wargame"], line["problem"], line["problem_title"]) == ("board", None, None)
 
 
-def test_a_record_kept_before_the_judge_ran_counts_each_benign_run_in_its_timeline_as_its_table_does(
-        allocation, learner, other):
-    found = service.start_round(pvp(allocation, other, learner))
-    service.end_round(found, "ended_by_operator")
-    found.refresh_from_db()
-    for n in range(4):
-        CustomerRequest.objects.create(round=found, marker=f"c{n}", action="browse", user="u", origin="o",
-                                       source_ip="10.0.3.20", method="GET", path="/", status=200,
-                                       sent_at=found.ended - timedelta(seconds=10 - n), benign_case="board-normal-post-list")
-
-    kept = records.keep(Round.objects.get(pk=found.pk))
-
-    [row] = [row for row in kept.debrief["timeline"] if row["kind"] == "case.judged"]
-    runs = [line for line in kept.score["outcomes"]["per_case"] if line["case"] == "board-normal-post-list"]
-    assert kept.incomplete and row["count"] == len(runs) == 4
-
-
 def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_alerts_again(
         as_learner, allocation, learner, other, monkeypatch):
     found = service.start_round(pvp(allocation, other, learner))
@@ -121,7 +104,7 @@ def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_a
 
     shown = as_learner.get(f"/api/rounds/{found.pk}/score/").json()
 
-    assert shown["outcomes"]["totals"] == kept.score["outcomes"]["totals"]
+    assert shown["objectives"] == kept.score["objectives"]
 
 
 def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, learner, other):

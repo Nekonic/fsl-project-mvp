@@ -65,7 +65,6 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   if ("engine" in row) params.engine = engineOf(row);
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "origin.switched") params.ro = ro(text(row, "ip"));
-  if (row.kind === "case.judged") params.verdict = tFor("verdict", text(row, "verdict"));
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
     params.text = text(row, "text");
@@ -86,7 +85,6 @@ export function accessRefusal(row: TimelineRow): boolean {
 }
 
 export const GIVEN_UP_BY = "player";
-const BENIGN_VERDICTS = ["tn", "fp"];
 
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
   const params = paramsOf(row, marks);
@@ -95,10 +93,6 @@ export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
     return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");
   }
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
-  if (row.kind === "case.judged" && BENIGN_VERDICTS.includes(text(row, "verdict"))) {
-    return t(typeof row.count === "number" && row.count > 1 ? "debrief.row.case.benign_times" : "debrief.row.case.benign", params);
-  }
-  if (row.kind === "case.judged" && typeof row.count === "number" && row.count > 1) return t("debrief.row.case.judged_times", params);
   if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });
   if (row.kind === "alerts" && typeof row.rules === "number" && row.rules > 1) {
     return t("debrief.row.alerts_rules", { ...params, others: count(row.rules - 1) });

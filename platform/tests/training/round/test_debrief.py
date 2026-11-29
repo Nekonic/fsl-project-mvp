@@ -8,7 +8,7 @@ from telemetry.waf_log import OriginRequest
 from telemetry.models import Detection
 from tests import rounds
 from training.attack.actions import origin_record
-from training.models import BotNote, BotRun, Player, RuleSet
+from training.models import Action, BotNote, BotRun, Player, RuleSet
 from training.round import debrief
 
 pytestmark = pytest.mark.django_db
@@ -210,40 +210,13 @@ def test_a_case_s_alerts_are_one_line_at_its_first_alert_naming_its_most_frequen
         ((AT + timedelta(seconds=5)).isoformat(), "949110", 1, 1)]
 
 
-def test_judged_cases_sit_at_their_firing_time_and_repeated_benign_verdicts_are_one_row(monkeypatch):
-    end = AT + timedelta(minutes=10)
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
-    fired = [rounds.case("attack-1", AT, malicious=True),
-             rounds.case("benign-1", AT + timedelta(seconds=5), malicious=False),
-             rounds.case("benign-2", AT + timedelta(seconds=9), malicious=False)]
-    monkeypatch.setattr(debrief.lifecycle, "logged_actions", lambda round_: tuple(fired))
-    for action, case, verdict in (("attack-1", "board-sqli-search", "tp"), ("benign-1", "board-normal-home", "tn"),
-                                  ("benign-2", "board-normal-home", "tn"), ("gone", "board-sqli-union", "fn")):
-        log.append(found.pk, "case.judged", {"action": action, "case": case, "title": case, "verdict": verdict, "alerts": 0,
-                                             "corroborated": None})
-
-    rows = sorted((row["case"], row["at"], row.get("count")) for row in debrief.event_rows(found))
-
-    assert rows == [("board-normal-home", (AT + timedelta(seconds=5)).isoformat(), 2),
-                    ("board-sqli-search", AT.isoformat(), None),
-                    ("board-sqli-union", end.isoformat(), None)]
-
-
-def test_a_case_judged_again_shows_only_its_latest_verdict_on_the_timeline(monkeypatch):
-    end = AT + timedelta(minutes=10)
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
-    monkeypatch.setattr(debrief.lifecycle, "logged_actions", lambda round_: (rounds.case("attack-1", AT, malicious=True),))
-    for verdict, alerts in (("fn", 0), ("tp", 2)):
-        log.append(found.pk, "case.judged", {"action": "attack-1", "case": "board-sqli-search", "title": "t",
-                                             "verdict": verdict, "alerts": alerts, "corroborated": None})
-
-    assert [(row["verdict"], row["alerts"]) for row in debrief.event_rows(found)] == [("tp", 2)]
-
-
 def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monkeypatch):
     end = AT + timedelta(minutes=10)
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
     fired = (rounds.case("board-sqli-search", AT, malicious=True),)
+    Action.objects.create(round=found, player=rounds.playing(found, "attack", bot_name="b"), kind="case",
+                          case_id="board-sqli-search", malicious=True, marker="m-1", correlation="marker",
+                          source_ip="198.51.100.7", started=AT, ended=AT)
     monkeypatch.setattr(debrief.lifecycle, "logged_actions", lambda round_: fired)
     monkeypatch.setattr(debrief.lifecycle, "actions", lambda round_: fired)
     monkeypatch.setattr(debrief.lifecycle.attack, "running", lambda round_: set())
@@ -251,10 +224,8 @@ def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monke
     monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: [])
     title = debrief.lifecycle.case_titles(found)["board-sqli-search"]
 
-    debrief.lifecycle.judge(found, at=end + timedelta(hours=1))
     composed = debrief.compose(found)
 
-    [judged] = [event["body"] for event in debrief.events_of(found) if event["kind"] == "case.judged"]
-    assert title != "board-sqli-search" and judged["title"] == title
-    assert [line["title"] for line in composed["score"]["outcomes"]["per_case"]] == [title]
+    assert title != "board-sqli-search"
     assert [row["title"] for row in composed["timeline"] if row.get("case")] == [title]
+    assert "outcomes" not in composed["score"]

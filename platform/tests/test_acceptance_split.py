@@ -64,9 +64,9 @@ def test_the_red_team_run_is_shared_by_the_modules_that_read_it():
     shared = split.shared_by_module()
 
     assert "full_run" in shared["test_acceptance"]
-    assert "full_run" in shared["test_strategy_honesty"]
+    assert "full_run" in shared["test_board"]
     assert "board_round" in shared["test_board_loot"]
-    assert shared["test_window_correlation"] == shared["test_strategy_comparison"] == {"terminal_windows"}
+    assert shared["test_window_correlation"] == {"terminal_windows"}
     assert not shared["test_concurrent_rounds"], (
         "a helper's argument was read as the red-team fixture"
     )

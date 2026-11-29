@@ -292,18 +292,6 @@ def judge_after() -> timedelta:
     return timedelta(seconds=settings.JUDGE_AFTER_SECONDS)
 
 
-def judge(found: Round, at: datetime | None = None) -> int:
-    made = referee.judge(found, logged_actions(found), alert_feed.detections(found), attack.running(found),
-                         at or timezone.now(), judge_after())
-    titles = case_titles(found) if made else {}
-    for verdict in made:
-        log.append(found.pk, "case.judged", {"action": verdict.action, "case": verdict.case,
-                                             "title": titles.get(verdict.case, verdict.case),
-                                             "verdict": verdict.verdict, "alerts": verdict.alerts,
-                                             "corroborated": verdict.corroborated})
-    return len(made)
-
-
 def end_time(found: Round) -> datetime:
     now = timezone.now()
     return min(now, found.ends_at) if found.ends_at else now
@@ -355,7 +343,6 @@ def judge_late(found: Round) -> bool:
     try:
         stepped(found, ALERTS_READ, lambda one: alert_feed.ingest_alerts(one))
         guarded(found, "settling the objectives", settle)
-        stepped(found, "judging the cases", judge)
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, judged_at=timezone.now())
     log.append(found.pk, "round.judged", {})
@@ -386,7 +373,6 @@ READS = (
     ("recording a reload done in a defence terminal", lambda found: defence.record_terminal_reload(found)),
     ("the customers", lambda found: customers.catch_up(found)),
     ("settling the objectives", settle),
-    ("judging the cases", judge),
 )
 FINAL_READS = tuple(read for read in READS if read[0] != "the customers")
 
@@ -502,12 +488,7 @@ def case_titles(found: Round) -> dict[str, str]:
 
 
 def shown_score(found: Round, scored: referee.RoundScore) -> dict:
-    shown = scored.shown()
-    wargame_id = found.snapshot["wargame"]["id"]
-    shown["outcomes"]["per_case"] = content.with_expect(content.titled(shown["outcomes"]["per_case"],
-                                                                       case_titles(found)),
-                                                        content.case_expects(wargame_id))
-    return shown
+    return scored.shown()
 
 
 def score_for(found: Round, viewer_staff: bool, operator: bool, correlation: str | None) -> referee.RoundScore:

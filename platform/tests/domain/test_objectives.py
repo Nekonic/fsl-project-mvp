@@ -43,29 +43,21 @@ def scored(cases, alerts, responses=(), taken=30):
 
 
 def test_an_untouched_round_has_no_coverage_and_no_damage():
-    board = tally([], false_positives=0)
+    board = tally([])
 
     assert (board.objectives, board.coverage, board.damage) == (0, None, 0)
 
 
 def test_an_objective_lost_without_a_response_counts_double_whatever_detection_says():
-    assert tally([breach("a", 3, False, detected=True)], 0).damage == 2 * tally([breach("a", 3, True)], 0).damage
-    assert tally([breach("a", 3, False, detected=True)], 0).damage == tally([breach("a", 3, False, False)], 0).damage
+    assert tally([breach("a", 3, False, detected=True)]).damage == 2 * tally([breach("a", 3, True)]).damage
+    assert tally([breach("a", 3, False, detected=True)]).damage == tally([breach("a", 3, False, False)]).damage
 
 
 def test_tier_difficulty_is_the_weight():
-    board = tally([breach("easy", 1, True), breach("hard", 4, False, detected=False)], 0)
+    board = tally([breach("easy", 1, True), breach("hard", 4, False, detected=False)])
 
     assert board.coverage == 1 / 5
     assert board.damage == 4 + 0.5 * 1
-
-
-def test_false_positives_are_reported_beside_damage_never_inside_it():
-    quiet = tally([breach("a", 2, False)], 0)
-    noisy = tally([breach("a", 2, False)], 40)
-
-    assert noisy.damage == quiet.damage
-    assert noisy.false_positives == 40
 
 
 def test_an_objective_is_credited_to_the_last_attempt_before_it():
@@ -149,7 +141,7 @@ def test_a_detected_loss_with_no_response_counts_full():
     found = scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")])
 
     assert (found.detected, found.responded, found.response_seconds) == (True, False, None)
-    assert tally([found], 0).damage == 3
+    assert tally([found]).damage == 3
 
 
 def refusing(seconds, *markers):
@@ -160,7 +152,7 @@ def test_a_version_applied_after_the_first_action_answers_a_loss_no_alert_saw():
     found = scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")])
 
     assert (found.detected, found.responded, found.response_seconds) == (False, True, None)
-    assert tally([found], 0).damage == 1.5
+    assert tally([found]).damage == 1.5
 
 
 def test_a_version_answers_a_loss_only_when_its_test_replayed_the_attack_s_requests_and_refused_them():

@@ -28,8 +28,8 @@ DESCRIPTIONS = {
     "round_events": "Read the round's event feed after a cursor. Pass the previous answer's `next` as `after` to "
                     "get only new events; you see only the kinds your side may see.",
     "round_topology": "Read the learner map of the range as your side may see it.",
-    "round_score": "Read the score once the round has ended: the objectives the attacker took, per-case outcomes "
-                   "(one declared case is one decision however many alerts it drew) and free actions by origin. "
+    "round_score": "Read the score once the round has ended: the objectives the attacker took, each with its "
+                   "detection and response marks, and free actions by origin. "
                    "Refused with round_running while the round runs. `pending` is true until the platform has "
                    "waited for late alerts and judged the round once more; read again until it is false.",
     "allocation_heartbeat": "Keep the round's allocation alive; `allocation_id` is the `allocation` field of round_read.",
@@ -67,7 +67,7 @@ DESCRIPTIONS = {
     "defence_ids_versions": "List the recorded Suricata rule versions: each one's hash, whether it came from the "
                             "round's setup or a reload in the IDS terminal, and whether it was the tested text.",
     "defence_ids_test": "Test Suricata rule text against the recorded probes, never the live range. Answers "
-                        "with per-case tp/fn/fp/tn, corroboration and totals. It passes only when no benign case "
+                        "per case whether it alerted, and corroboration. It passes only when no benign case "
                         "alerts and the sensor accepts the rules; only a file a passing test named can be "
                         "reloaded. Only one test runs at a time.",
     "defence_ids_test_result": "Read a stored Suricata rule test by its id.",

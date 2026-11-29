@@ -8,8 +8,7 @@ import type { Engine } from "./RuleVersions";
 
 
 export type RuleTestResult = Schemas["RuleTestResult"];
-export type CaseVerdict = Schemas["CaseVerdict"];
-export type Verdict = Schemas["VerdictEnum"];
+export type ReplayedCase = Schemas["ReplayedCase"];
 export type RuleCheck = Schemas["RuleCheck"];
 
 export interface RuleProblem {
@@ -25,24 +24,41 @@ export interface AppliedNow {
   same_as_tested: boolean;
 }
 
-const VERDICT_TONE: Record<Verdict, BadgeTone> = { tp: "ok", fn: "danger", fp: "warn", tn: "muted" };
-const VERDICT_ORDER: Verdict[] = ["tp", "fn", "fp", "tn"];
 const REQUEST_ONLY_PATHS = new Set(["", "base_version", "tested", "cases"]);
 
 export function fileName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
-export function VerdictBadge({ verdict }: { verdict: Verdict }) {
-  return <Badge tone={VERDICT_TONE[verdict]}>{tFor("verdict", verdict)}</Badge>;
+export function caught(row: ReplayedCase): boolean {
+  return row.refused === null ? row.alerted : row.refused;
 }
 
-function CaseKind({ row }: { row: CaseVerdict }) {
+function caughtKey(waf: boolean, on: boolean): StringKey {
+  if (waf) return on ? "rule_test.refused" : "rule_test.let_through";
+  return on ? "rule_test.alerted" : "rule_test.no_alert";
+}
+
+function caughtTone(malicious: boolean, on: boolean): BadgeTone {
+  if (malicious) return on ? "ok" : "warn";
+  return on ? "danger" : "muted";
+}
+
+export function CaughtBadge({ row }: { row: ReplayedCase }) {
+  const on = caught(row);
+  return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on))}</Badge>;
+}
+
+function ChangeBadge({ on, waf }: { on: boolean; waf: boolean }) {
+  return <Badge tone="neutral">{t(caughtKey(waf, on))}</Badge>;
+}
+
+function CaseKind({ row }: { row: ReplayedCase }) {
   if (!row.malicious) return <>{t("case_kind.benign")}</>;
   return <>{row.recorded_run ? t("case_kind.tool") : t("case_kind.attack")}</>;
 }
 
-function Corroboration({ row }: { row: CaseVerdict }) {
+function Corroboration({ row }: { row: ReplayedCase }) {
   if (row.corroborated === null || !row.alerts.length) return <Text tone="faint">—</Text>;
   if (row.corroborated) return <Text tone="ok">{t("corroborated.yes")}</Text>;
   return (
@@ -59,7 +75,7 @@ export interface AlertGroup {
   count: number;
 }
 
-export function alertGroups(alerts: CaseVerdict["alerts"]): AlertGroup[] {
+export function alertGroups(alerts: ReplayedCase["alerts"]): AlertGroup[] {
   const byRule = new Map<string, AlertGroup>();
   for (const alert of alerts) {
     const key = JSON.stringify([alert.rule, alert.signature]);
@@ -70,7 +86,7 @@ export function alertGroups(alerts: CaseVerdict["alerts"]): AlertGroup[] {
   return [...byRule.values()].sort((one, other) => other.count - one.count);
 }
 
-function CaseAlerts({ row }: { row: CaseVerdict }) {
+function CaseAlerts({ row }: { row: ReplayedCase }) {
   if (!row.alerts.length) return <Text tone="faint">—</Text>;
   return (
     <Stack gap="sm">
@@ -84,14 +100,14 @@ function CaseAlerts({ row }: { row: CaseVerdict }) {
   );
 }
 
-const CASE_COLUMNS: Column<CaseVerdict>[] = [
+const CASE_COLUMNS: Column<ReplayedCase>[] = [
   { key: "case", label: t("col.case"), kind: "key", cell: (row) => caseLabel(row) },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (row) => <CaseKind row={row} /> },
   {
-    key: "verdict", label: t("col.verdict"),
+    key: "result", label: t("col.result"),
     cell: (row) => (
       <Badges>
-        <VerdictBadge verdict={row.verdict} />
+        <CaughtBadge row={row} />
         {row.recorded_run && <Badge tone="neutral" title={t("rule_test.recorded_run_lead")}>{t("rule_test.recorded_run")}</Badge>}
       </Badges>
     ),
@@ -100,7 +116,7 @@ const CASE_COLUMNS: Column<CaseVerdict>[] = [
   { key: "alerts", label: t("col.alerts"), kind: "wrap", cell: (row) => <CaseAlerts row={row} /> },
 ];
 
-export function RuleTestTable({ cases }: { cases: CaseVerdict[] }) {
+export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
   const judged = cases.some((row) => row.corroborated !== null && row.alerts.length > 0);
   const replayed = cases.some((row) => row.recorded_run);
   return (
@@ -112,15 +128,16 @@ export function RuleTestTable({ cases }: { cases: CaseVerdict[] }) {
   );
 }
 
-function AgainstApplied({ changes }: { changes: RuleTestResult["against_applied"] }) {
+function AgainstApplied({ changes, engine }: { changes: RuleTestResult["against_applied"]; engine: Engine }) {
   if (!changes.length) return null;
+  const waf = engine === "waf";
   return (
     <Stack gap="sm">
       {changes.map((change) => (
         <Notice key={change.case}>
           <Text tone="muted">{t("rule_test.against_applied")}</Text>{" "}
           <Text tone="heading">{caseLabel(change)}</Text>{" "}
-          <VerdictBadge verdict={change.was} /> <Text tone="faint">→</Text> <VerdictBadge verdict={change.now} />
+          <ChangeBadge on={change.was} waf={waf} /> <Text tone="faint">→</Text> <ChangeBadge on={change.now} waf={waf} />
         </Notice>
       ))}
     </Stack>
@@ -182,6 +199,18 @@ function Passing({ result, engine }: { result: RuleTestResult; engine: Engine })
   return <Notice tone="danger">{t("rule_test.failed_engine")}</Notice>;
 }
 
+export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
+  const waf = engine === "waf";
+  const attacks = result.cases.filter((row) => row.malicious);
+  const benign = result.cases.filter((row) => !row.malicious);
+  return (
+    <Stats>
+      <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${attacks.filter(caught).length}/${attacks.length}`} />
+      <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
+    </Stats>
+  );
+}
+
 export function RuleTestSection({ result, stale, untestedText, engine }: RuleTestSectionProps) {
   if (!result) {
     return (
@@ -192,9 +221,9 @@ export function RuleTestSection({ result, stale, untestedText, engine }: RuleTes
   }
   return (
     <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
-      meta={<Stats>{VERDICT_ORDER.map((verdict) => <Stat key={verdict} label={tFor("verdict", verdict)} value={result.totals[verdict]} />)}</Stats>}>
+      meta={<CaughtCounts result={result} engine={engine} />}>
       {stale ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} />}
-      <AgainstApplied changes={result.against_applied} />
+      <AgainstApplied changes={result.against_applied} engine={engine} />
       <RuleTestTable cases={result.cases} />
       <Untested untested={result.untested} />
     </PaneSection>

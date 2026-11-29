@@ -33,7 +33,7 @@ def test_a_waf_test_replays_the_round_s_attack_requests_and_records_which_it_ref
     assert stored["actions"] == [{"marker": "m-case", "refused": False}, {"marker": "m-free", "refused": True}]
     free = next(probe for probe in cyber_range.gateway.probes if probe.get("body") == "x=1")
     assert (free["method"], free["path"], free["body"]) == ("POST", "/search/?q=%27+or+2%3D2--", "x=1")
-    assert "actions" not in shown and shown["totals"]["fp"] == 0
+    assert "actions" not in shown and shown["failed_benign"] == []
 
 
 def test_a_rule_keyed_on_the_live_request_id_refuses_no_replayed_attack(as_defender, board_round, defender,

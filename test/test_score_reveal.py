@@ -14,8 +14,8 @@ def test_a_player_reads_no_score_while_the_round_runs_and_reads_it_once_ended(bo
 
     after = board_round["score_once_ended"]
     assert after.status == 200, after.text
-    assert set(after.body) >= {"objectives", "outcomes", "free_actions"}, after.body
-    assert "tp" not in after.body["objectives"], "the objective number and the per-case outcomes are kept apart"
+    assert set(after.body) >= {"objectives", "free_actions"}, after.body
+    assert "outcomes" not in after.body, "the per-case TP, FP, FN, TN classification is no longer part of the score"
 
 
 @pytest.mark.parametrize("shared, wargame, detected_in_round, responded_in_round", [

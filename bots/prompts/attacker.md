@@ -27,10 +27,8 @@
 - A lost objective counts double when the defender did not respond before it fell, whatever detection says. A
   response is either spending an origin your actions came from, or a WAF version, live after your actions'
   first alert, whose rule test refused your actions' own replayed requests.
-- Declared test cases (`attack_cases`, run with `attack_fire_case`) are what the defence's TP/FN is measured
-  on. One case is one decision however many requests and alerts it causes.
-- Free actions (`attack_send`, tool runs, shell traffic) are attributed by source address and time. They are
-  never counted as TP/FP/FN/TN; they serve only to reach objectives.
+- Declared test cases (`attack_cases`, run with `attack_fire_case`) and free actions (`attack_send`, tool runs,
+  shell traffic) are attributed to objectives by source address and time.
 
 ## Origins
 

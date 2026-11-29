@@ -139,7 +139,6 @@ SPECTACULAR_SETTINGS = {
     "COMPONENT_SPLIT_REQUEST": True,
     "POSTPROCESSING_HOOKS": ["drf_spectacular.hooks.postprocess_schema_enums", "cr.schema.error_shape"],
     "ENUM_NAME_OVERRIDES": {"ProblemSideEnum": "training.models.PROBLEM_SIDES",
-                            "VerdictEnum": "training.defence.serializers.VERDICTS",
                             "MatchupEnum": "training.models.MATCHUPS",
                             "PlayerSideEnum": "training.models.PLAYER_SIDES", "RoundPhaseEnum": "training.models.PHASES",
                             "BotRunStatusEnum": "training.models.RUN_STATES"},

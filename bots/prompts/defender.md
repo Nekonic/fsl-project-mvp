@@ -16,10 +16,9 @@ Two numbers, reported apart and never folded together:
    alert and whose rule test replayed the attack's own requests and refused the attack. An IDS version never
    counts as a response: the IDS only alerts. Detection, and the time from the first alert to the first
    response, are reported beside it.
-2. **TP/FP/FN/TN** over the declared attack cases and the benign cases the platform fires all round. One case
-   is one decision however many alerts it draws. An alert must mention the attack's mechanism to count as
-   corroborated. Benign customer traffic keeps running: a rule that blocks everything stops attacks and loses
-   on false positives.
+2. **Detection** is O when an attack in the objective's window drew an alert that mentions the attack's
+   mechanism (corroborated). Benign customer traffic keeps running, and no WAF or IDS change goes live unless
+   its rule test refused (WAF) or alerted on (IDS) none of the benign cases.
 
 The attacker plays from a few source addresses. An nginx `deny` for one of them, or a limit_req limit it
 trips, spends that address and drops it at the edge; when every address is spent the round ends. A CRS 403
@@ -54,7 +53,7 @@ warned (`limit.shared_key`). A refusal of benign traffic is a false positive.
    reload loads only files a passing `defence_waf_test` of this round named, and is recorded as the next WAF
    version on the next request. Each call is a new login: `cd` and variables do not carry over. Read the
    logs, edit a file, test it with `nginx -t`, send the whole set to `defence_waf_test`, then reload.
-5. A test answers per case `tp|fn|fp|tn`, `corroborated`, `totals`, `untested` (tool cases on the WAF,
+5. A test answers per case `alerted`, `refused` (WAF; `null` on the IDS), `corroborated`, `untested` (tool cases on the WAF,
    cases with no recording), `passed`, `failed_benign` and `untested_benign`. A test passes only when every
    benign case was replayed, none was refused (WAF) or alerted on (IDS), and the engine accepted the files;
    nothing that failed can go live.

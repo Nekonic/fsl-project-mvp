@@ -21,8 +21,9 @@ SQLMAP = "board-sqli-orderby-sqlmap"
 LAST_ATTACK = "board-path-traversal-static"
 EVERY_SQLMAP_VARIANT = os.environ.get("CR_SQLMAP_VARIANTS") == "1"
 
+NOISY_MESSAGE = "deliberate false positive"
 NOISY_RULE = (
-    '\nalert http any any -> any any (msg:"deliberate false positive"; '
+    f'\nalert http any any -> any any (msg:"{NOISY_MESSAGE}"; '
     'http.uri; content:"release"; nocase; sid:9009999; rev:1;)\n'
 )
 BUFFERLESS = (
@@ -118,26 +119,28 @@ def full_run(stack_is_up):
         markers = {name: plays.fired(played, name)["marker"] for name in red_team_cases()}
         benign = benign_names()
 
-        def ready(scored):
-            listed = plays.alerts(played)
-            return (plays.totals(scored)["tp"] > 0 and "waf" in {alert["engine"] for alert in listed}
+        def ready(listed):
+            return ("waf" in {alert["engine"] for alert in listed}
                     and bool(plays.marked(listed, markers[CONTROL]))
                     and bool(plays.marked(listed, markers[LAST_ATTACK]))
-                    and "ids" in plays.engines(listed, markers[UNION])
-                    and bool(benign & set(plays.per_case(scored))))
+                    and "ids" in plays.engines(listed, markers[UNION]))
 
-        scored = plays.score_when_ready(played, until=ready)
+        plays.alerts_until(played, ready)
+        scored = plays.score(played).body
+        tested = plays.rule_test_ids(played, plays.ids_rules(played)["text"])
+        assert tested.ok, tested.text
         return {
             "own_sources": {"127.0.0.1", "::1", *platform_addresses(log_collector(played.allocation)),
                             *run(WAF, ["hostname", "-I"], allocation=played.allocation).stdout.split()},
             "round": played.round,
             "score": scored,
             "markers": markers,
+            "benign": benign,
+            "rule_test": tested.body,
             "alerts": plays.alerts(played),
             "cases": plays.cases_listed(played),
             "declared": plays.declared_cases("board"),
             "topology": plays.topology(played),
-            "scored_by": {strategy: plays.score(played, strategy).body for strategy in ("marker", "window")},
         }
 
 
@@ -206,9 +209,7 @@ def rules_round(stack_is_up):
         def bufferless_caught(listed):
             return any(alert["signature"].startswith("UNION without a buffer") for alert in plays.marked(listed, union))
 
-        listed = plays.alerts_until(played, bufferless_caught)
-        seen["bufferless"] = (plays.score_when_ready(played, until=lambda scored: UNION in plays.per_case(scored)),
-                              union, listed)
+        seen["bufferless"] = (union, plays.alerts_until(played, bufferless_caught))
 
     noisy_rules = baseline + PORTED_RULE + NOISY_RULE
     with plays.Round("board", plays.Setup(wargame="board", title="Acceptance noisy rules board",
@@ -221,11 +222,15 @@ def rules_round(stack_is_up):
             return any(alert["signature"] == PORTED_MESSAGE
                        for marker in noisy_markers.values() for alert in plays.marked(listed, marker))
 
+        def benign_alerted(listed):
+            return any(alert["signature"] == NOISY_MESSAGE and alert["request_id"]
+                       and alert["request_id"] not in noisy_markers.values() for alert in listed)
+
         plays.alerts_until(played, ported_caught)
-        seen["after_noisy"] = plays.score_when_ready(
-            played, until=lambda scored: plays.per_case(scored).get(BENIGN_SEARCH, {}).get("verdict") == "fp",
-            timeout=NOISY_WAIT)
-        seen["noisy_alerts"] = plays.alerts(played)
+        seen["noisy_alerts"] = plays.alerts_until(played, benign_alerted, timeout=NOISY_WAIT)
+        noisy_test = plays.rule_test_ids(played, noisy_rules)
+        assert noisy_test.ok, noisy_test.text
+        seen["noisy_test"] = noisy_test.body
         seen["noisy_origins"] = {origin["ip"] for origin in plays.attack_seen(played)["origins"]}
         seen["attacker_processes"] = run(ATTACKER, ["ps", "-eo", "user=,args="], allocation=played.allocation).stdout
 
@@ -234,27 +239,18 @@ def rules_round(stack_is_up):
         assert engine_off.ok, engine_off.text
         seen["catch_all_markers"] = {name: plays.fired(played, name)["marker"] for name in CATCH_ALL_ATTACKS}
 
-        def caught_both_ways(scored):
-            verdicts = {case: line["verdict"] for case, line in plays.per_case(scored).items()}
-            return (all(verdicts.get(name) == "tp" for name in CATCH_ALL_ATTACKS)
-                    and "fp" in {verdicts.get(name) for name in CATCH_ALL_BENIGN})
+        attack_markers = set(seen["catch_all_markers"].values())
 
-        seen["after_catch_all"] = plays.score_when_ready(played, until=caught_both_ways, timeout=NOISY_WAIT)
-        seen["catch_all_alerts"] = plays.alerts(played)
+        def caught_both_ways(listed):
+            return (all(plays.marked(listed, marker) for marker in attack_markers)
+                    and any(alert["signature"] == CATCH_ALL_MESSAGE and alert["request_id"]
+                            and alert["request_id"] not in attack_markers for alert in listed))
 
-        plays.replay(played)
-        engine_off = plays.tune_waf(played, plays.appended(played, plays.CRS_SETUP, plays.RULE_ENGINE_OFF))
-        assert engine_off.ok, engine_off.text
-        generic = plays.apply_ids(played, GENERIC_PROBE)
-        assert generic.ok, generic.text
-        plays.fired(played, CONTROL)
-
-        def generic_judged(scored):
-            lines = plays.per_case(scored)
-            return (lines.get(CONTROL, {}).get("verdict") == "tp"
-                    and any(name in lines for name in CATCH_ALL_BENIGN))
-
-        seen["after_generic"] = plays.score_when_ready(played, until=generic_judged, timeout=NOISY_WAIT)
+        seen["catch_all_alerts"] = plays.alerts_until(played, caught_both_ways, timeout=NOISY_WAIT)
+        for name, text in (("catch_all_test", CATCH_ALL), ("generic_test", GENERIC_PROBE)):
+            tested = plays.rule_test_ids(played, text)
+            assert tested.ok, tested.text
+            seen[name] = tested.body
     return seen
 
 
@@ -300,17 +296,11 @@ def terminal_windows(stack_is_up):
 
         def ready(scored):
             free = {row["ip"]: row for row in scored["free_actions"]["by_origin"]}
-            line = plays.per_case(scored).get(CONTROL, {})
-            return line.get("verdict") == "tp" and free.get(seen["origin"]["ip"], {}).get("alerts", 0) > 0
+            return free.get(seen["origin"]["ip"], {}).get("alerts", 0) > 0
 
         seen["score"] = plays.score_when_ready(played, until=ready)
-        seen["by"] = {strategy: plays.score(played, strategy).body for strategy in ("marker", "window")}
         seen["alerts"] = plays.alerts(played)
     return seen
-
-
-def verdicts_of(scored: dict) -> dict[str, str]:
-    return {case: line["verdict"] for case, line in plays.per_case(scored).items()}
 
 
 def wordpress_db(sql):

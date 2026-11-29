@@ -1,7 +1,6 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-VERDICTS = [(verdict, verdict) for verdict in ("tp", "fn", "fp", "tn")]
 UNTESTED = [(reason, reason) for reason in ("tool_case", "not_recorded")]
 
 
@@ -117,22 +116,16 @@ class ProbeAlert(serializers.Serializer):
     signature = serializers.CharField()
 
 
-class CaseVerdict(serializers.Serializer):
+class ReplayedCase(serializers.Serializer):
     case = serializers.CharField()
     title = serializers.CharField(required=False)
     malicious = serializers.BooleanField()
-    verdict = serializers.ChoiceField(choices=VERDICTS)
+    alerted = serializers.BooleanField()
+    refused = serializers.BooleanField(allow_null=True)
     corroborated = serializers.BooleanField(allow_null=True)
     expect = serializers.CharField(required=False, allow_null=True)
     alerts = ProbeAlert(many=True)
     recorded_run = serializers.BooleanField()
-
-
-class VerdictTotals(serializers.Serializer):
-    tp = serializers.IntegerField()
-    fn = serializers.IntegerField()
-    fp = serializers.IntegerField()
-    tn = serializers.IntegerField()
 
 
 class UntestedCase(serializers.Serializer):
@@ -144,8 +137,8 @@ class UntestedCase(serializers.Serializer):
 class Change(serializers.Serializer):
     case = serializers.CharField()
     title = serializers.CharField(required=False)
-    was = serializers.ChoiceField(choices=VERDICTS)
-    now = serializers.ChoiceField(choices=VERDICTS)
+    was = serializers.BooleanField()
+    now = serializers.BooleanField()
 
 
 class RuleTestResult(serializers.Serializer):
@@ -155,8 +148,7 @@ class RuleTestResult(serializers.Serializer):
     failed_benign = serializers.ListField(child=serializers.CharField())
     untested_benign = serializers.ListField(child=serializers.CharField())
     errors = RuleError(many=True)
-    cases = CaseVerdict(many=True)
-    totals = VerdictTotals()
+    cases = ReplayedCase(many=True)
     untested = UntestedCase(many=True)
     against_applied = Change(many=True)
 

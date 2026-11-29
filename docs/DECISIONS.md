@@ -12149,3 +12149,28 @@ The user: "회원가입은 내부에서만 가능해. 회원가입 email, id, pw
   answers `403 sign_up_internal_only` before it reads the body, and the sign-up page says to ask
   the administrator. The check lives only in the platform; nginx keeps its `limit_req` and no
   second deny, so one place decides. The login page's sign-up link stays.
+
+## 2026-11-29 — The per-case TP/FP/FN/TN score is removed, from every screen
+
+The user: "TP/FP/FN/TN 점수 완전히 제거." Then, offered to keep it on the defender's screen: "아니다 그럼 방어자 화면에서 빼자".
+
+- The score is the lost objectives alone, each with its detection and response marks, plus the free actions by origin. The
+  score API's `outcomes` (`per_case`, `totals`, `note`) is gone, and the result page, the debrief and kept records no longer
+  show 탐지 결과 or 케이스별 결과.
+- The live verdict notices go with it: the platform no longer judges each case during the round (`scoring.score.judge`, the
+  `Verdict` model and its table, the `case.judged` event, the defence console's notices, the debrief's judged rows). The
+  late judge still ingests the alerts once more and settles the objectives before `round.judged`.
+- The rule test keeps its gate and loses its verdicts. A test still passes only when the engine accepts the files and no
+  benign case of the round is refused (WAF) or alerted on (IDS), and still names the benign case that failed it. Per case
+  it now says `alerted`, `refused` (WAF; `null` on the IDS) and `corroborated`, with no tp/fn/fp/tn and no totals; the
+  screen says 차단 / 통과 (WAF) or 알림 있음 / 알림 없음 (IDS) and counts 차단한 공격 and 차단한 정상. `against_applied` compares
+  the refusal (WAF) or the alert (IDS) with the applied version's test.
+- Kept because the objective score and the gate use them: the benign cases in `cases/` and the platform firing them, the
+  `expect` corroboration behind detection O (an alert whose signature also fires on benign traffic still does not count),
+  and `free_actions`.
+- The hypothesis the tests hold is now: attack cases draw alerts that name their mechanism, and benign cases pass the rule
+  test of the round's own rules. The acceptance checks read the alerts by marker and the rule test instead of the score;
+  `test_strategy_honesty` and `test_strategy_comparison` compared per-case counts between correlation strategies and were
+  removed with them.
+
+Replaces: `정탐|미탐|오탐|정상 통과|TP/FP/FN/TN|case\.judged|outcomes\W{0,4}per_case` except `docs/STATE.md`, `front/src/panes/panes.test.tsx`

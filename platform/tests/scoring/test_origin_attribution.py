@@ -33,8 +33,6 @@ def test_an_origin_request_is_a_free_action():
 
     scored = service.score(found, actions, alerts).shown()
 
-    assert scored["outcomes"]["totals"] == {"tp": 0, "fp": 0, "fn": 1, "tn": 0}
-    assert [line["case"] for line in scored["outcomes"]["per_case"]] == [SQLI]
     assert scored["free_actions"] == {"by_origin": [{"ip": ORIGIN, "actions": 2, "alerts": 1, "refused": 0}]}
 
 

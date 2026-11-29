@@ -1,4 +1,5 @@
 import plays
+from shared_rounds import CONTROL
 
 
 def test_a_board_round_starts_with_no_objective_lost(board_round):
@@ -29,7 +30,7 @@ def test_a_breach_is_scored_and_attributed_to_the_attack_that_took_it(board_roun
 def test_attacks_the_defence_detected_take_no_objective_without_the_target_s_own_record(full_run):
     objectives = full_run["score"]["objectives"]
 
-    assert plays.totals(full_run["score"])["tp"] > 0
+    assert plays.marked(full_run["alerts"], full_run["markers"][CONTROL])
     assert objectives["lost"] == [], (
         f"no loot was submitted and the board's data did not change, yet the score marked objectives lost: "
         f"{objectives['lost']}. Only the target decides an objective")

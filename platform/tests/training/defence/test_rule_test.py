@@ -19,22 +19,24 @@ def url(found, tail):
     return BASE.format(round=found.pk) + tail
 
 
-def verdicts(result):
-    return {row["case"]: row["verdict"] for row in result["cases"]}
+def alerted(result):
+    return {row["case"]: row["alerted"] for row in result["cases"]}
 
 
-def test_an_ids_test_replays_the_probe_set_offline_and_returns_a_verdict_per_case(as_defender, board_round,
+def test_an_ids_test_replays_the_probe_set_offline_and_says_per_case_whether_it_alerted(as_defender, board_round,
                                                                                   cyber_range):
     answer = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json")
 
     assert answer.status_code == 200
     result = answer.json()
     assert result["ok"] is True and result["errors"] == []
-    assert verdicts(result) == {
-        "board-sqli-search": "tp", "board-sqli-login-bypass": "fn", "board-sqli-orderby-sqlmap": "tp",
-        "board-normal-search": "tn", "board-normal-search-with-apostrophe": "fp", "board-normal-post-list": "tn",
-        "board-normal-sort": "tn", "board-normal-search-korean": "tn", "board-normal-comment": "tn"}
-    assert result["totals"] == {"tp": 2, "fn": 1, "fp": 1, "tn": 5}
+    assert alerted(result) == {
+        "board-sqli-search": True, "board-sqli-login-bypass": False, "board-sqli-orderby-sqlmap": True,
+        "board-normal-search": False, "board-normal-search-with-apostrophe": True, "board-normal-post-list": False,
+        "board-normal-sort": False, "board-normal-search-korean": False, "board-normal-comment": False}
+    assert {row["refused"] for row in result["cases"]} == {None}
+    assert "totals" not in result and not result["passed"]
+    assert result["failed_benign"] == ["board-normal-search-with-apostrophe"]
     assert result["untested"] == []
     search = next(row for row in result["cases"] if row["case"] == "board-sqli-search")
     assert search["alerts"] == [{"rule": "1001", "signature": "SQL injection in search"}]
@@ -46,7 +48,7 @@ def test_a_signature_that_names_the_mechanism_and_spares_the_benign_cases_corrob
     result = as_defender.post(url(board_round, "ids/rules/test/"), {"text": LOGIN_RULE}, format="json").json()
 
     login = next(row for row in result["cases"] if row["case"] == "board-sqli-login-bypass")
-    assert login["verdict"] == "tp" and login["corroborated"] is True
+    assert login["alerted"] and login["corroborated"] is True
 
 
 def test_the_ids_test_runs_on_the_sensor_node_in_a_scratch_and_never_touches_the_live_rules(as_defender, board_round,
@@ -75,7 +77,7 @@ def test_benign_cases_are_always_probed_even_when_the_caller_names_only_attacks(
     answer = as_defender.post(url(board_round, "ids/rules/test/"),
                               {"text": SEARCH_RULE, "cases": ["board-sqli-login-bypass"]}, format="json")
 
-    tested = set(verdicts(answer.json())) | {row["case"] for row in answer.json()["untested"]}
+    tested = set(alerted(answer.json())) | {row["case"] for row in answer.json()["untested"]}
     assert tested == {"board-sqli-login-bypass", *BENIGN}
 
 
@@ -97,9 +99,10 @@ def test_a_waf_test_lists_tool_cases_untested_and_replays_http_probes_against_th
     assert result["ok"] is True
     assert {"case": "board-sqli-orderby-sqlmap", "reason": "tool_case"} in [
         {"case": row["case"], "reason": row["reason"]} for row in result["untested"]]
-    assert verdicts(result)["board-sqli-search"] == "tp"
-    assert verdicts(result)["board-sqli-login-bypass"] == "fn"
-    assert verdicts(result)["board-normal-search"] == "tn"
+    cases = {row["case"]: row for row in result["cases"]}
+    assert (cases["board-sqli-search"]["alerted"], cases["board-sqli-search"]["refused"]) == (True, True)
+    assert (cases["board-sqli-login-bypass"]["alerted"], cases["board-sqli-login-bypass"]["refused"]) == (False, False)
+    assert (cases["board-normal-search"]["alerted"], cases["board-normal-search"]["refused"]) == (False, False)
     replayed = {probe["marker"]: probe for probe in cyber_range.gateway.probes}
     assert "probe-board-sqli-orderby-sqlmap" not in replayed
     assert replayed["probe-board-sqli-login-bypass"]["body"] == RECORDED["board-sqli-login-bypass"]["body"]
@@ -111,7 +114,7 @@ def test_a_waf_test_lists_tool_cases_untested_and_replays_http_probes_against_th
         "a test keeps the whole set it ran: the given files over the live ones")
 
 
-def test_a_test_whose_rules_do_not_parse_returns_the_errors_and_no_verdicts(as_defender, board_round, cyber_range):
+def test_a_test_whose_rules_do_not_parse_returns_the_errors_and_no_cases(as_defender, board_round, cyber_range):
     cyber_range.sensors["sensor"].syntax = {1: "unknown keyword"}
 
     answer = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json")
@@ -174,7 +177,7 @@ def test_a_stored_test_reads_back_and_records_the_event_for_the_defence_side_onl
     assert event.body == {"test": made["test"], "engine": "ids", "ok": True, "passed": False} and event.player_side == "defence"
 
 
-def test_a_test_compares_its_verdicts_with_the_applied_version_s_test(as_defender, board_round):
+def test_a_test_compares_what_it_caught_with_the_applied_version_s_test(as_defender, board_round):
     tested = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
     made = RuleTest.objects.get(pk=tested["test"])
     RuleSet.objects.create(round=board_round, engine="ids", version=service.version_of(board_round, "ids") + 1,
@@ -185,7 +188,7 @@ def test_a_test_compares_its_verdicts_with_the_applied_version_s_test(as_defende
                                  format="json").json()
 
     assert candidate["against_applied"] == [{"case": "board-sqli-login-bypass", "title": "SQL 인젝션 로그인 우회",
-                                             "was": "fn", "now": "tp"}]
+                                             "was": False, "now": True}]
     assert all(row["title"] and row["title"] != row["case"] for row in candidate["cases"])
 
 

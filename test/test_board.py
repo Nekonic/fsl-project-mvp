@@ -1,19 +1,17 @@
 import plays
-from shared_rounds import CONTROL, UNION
+from shared_rounds import BENIGN_SEARCH, CONTROL, UNION
 
 
 def test_an_attack_on_the_board_is_detected_and_a_benign_request_passes(full_run):
-    lines = plays.per_case(full_run["score"])
+    expect = next(case["expect"] for case in full_run["declared"] if case["name"] == CONTROL)
+    replayed = plays.replayed(full_run["rule_test"])
 
-    attacked = lines.get(CONTROL)
-    assert attacked is not None and attacked["verdict"] == "tp", f"the board SQLi raised no alert: {lines}"
-    assert attacked["corroborated"], (
-        f"the alert did not mention the attack's own mechanism: {attacked}"
+    assert plays.marked(full_run["alerts"], full_run["markers"][CONTROL]), "the board SQLi raised no alert"
+    assert plays.naming(full_run["alerts"], full_run["markers"][CONTROL], expect), (
+        f"the alert did not mention the attack's own mechanism {expect!r}"
     )
-
-    passed = lines.get("board-normal-search")
-    assert passed is not None and passed["verdict"] == "tn", (
-        f"an ordinary board search raised an alert: {passed}"
+    assert BENIGN_SEARCH in replayed and not replayed[BENIGN_SEARCH]["alerted"], (
+        f"an ordinary board search raised an alert in the rule test: {replayed.get(BENIGN_SEARCH)}"
     )
 
 
@@ -26,7 +24,6 @@ def test_each_engine_sees_the_board_sqli(full_run):
 def test_the_ids_sees_the_union_select_shape_not_only_the_control_one(full_run):
     seen = plays.engines(full_run["alerts"], full_run["markers"][UNION])
 
-    assert plays.per_case(full_run["score"])[UNION]["verdict"] == "tp"
     assert "ids" in seen, (
         f"only {sorted(seen)} caught the union-select injection - the IDS rules match one SQLi shape rather than "
         f"the attack, and the WAF is covering for them"

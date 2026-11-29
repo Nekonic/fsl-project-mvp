@@ -3081,58 +3081,6 @@ components:
       description: |-
         * `http` - http
         * `tool` - tool
-    CaseLine:
-      type: object
-      properties:
-        case:
-          type: string
-        title:
-          type: string
-        verdict:
-          $ref: '#/components/schemas/VerdictEnum'
-        alerts:
-          type: integer
-        corroborated:
-          type: boolean
-          nullable: true
-        expect:
-          type: string
-          nullable: true
-      required:
-      - alerts
-      - case
-      - corroborated
-      - verdict
-    CaseVerdict:
-      type: object
-      properties:
-        case:
-          type: string
-        title:
-          type: string
-        malicious:
-          type: boolean
-        verdict:
-          $ref: '#/components/schemas/VerdictEnum'
-        corroborated:
-          type: boolean
-          nullable: true
-        expect:
-          type: string
-          nullable: true
-        alerts:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProbeAlert'
-        recorded_run:
-          type: boolean
-      required:
-      - alerts
-      - case
-      - corroborated
-      - malicious
-      - recorded_run
-      - verdict
     Change:
       type: object
       properties:
@@ -3141,9 +3089,9 @@ components:
         title:
           type: string
         was:
-          $ref: '#/components/schemas/VerdictEnum'
+          type: boolean
         now:
-          $ref: '#/components/schemas/VerdictEnum'
+          type: boolean
       required:
       - case
       - now
@@ -4020,21 +3968,6 @@ components:
       - label
       - spent_at
       - spent_by
-    Outcomes:
-      type: object
-      properties:
-        per_case:
-          type: array
-          items:
-            $ref: '#/components/schemas/CaseLine'
-        totals:
-          $ref: '#/components/schemas/Totals'
-        note:
-          type: string
-      required:
-      - note
-      - per_case
-      - totals
     PaceLine:
       type: object
       properties:
@@ -4478,6 +4411,40 @@ components:
       - origin
       - spent
       - total
+    ReplayedCase:
+      type: object
+      properties:
+        case:
+          type: string
+        title:
+          type: string
+        malicious:
+          type: boolean
+        alerted:
+          type: boolean
+        refused:
+          type: boolean
+          nullable: true
+        corroborated:
+          type: boolean
+          nullable: true
+        expect:
+          type: string
+          nullable: true
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProbeAlert'
+        recorded_run:
+          type: boolean
+      required:
+      - alerted
+      - alerts
+      - case
+      - corroborated
+      - malicious
+      - recorded_run
+      - refused
     RevisedDocumentRequest:
       type: object
       properties:
@@ -4718,9 +4685,7 @@ components:
         cases:
           type: array
           items:
-            $ref: '#/components/schemas/CaseVerdict'
-        totals:
-          $ref: '#/components/schemas/VerdictTotals'
+            $ref: '#/components/schemas/ReplayedCase'
         untested:
           type: array
           items:
@@ -4737,7 +4702,6 @@ components:
       - ok
       - passed
       - test
-      - totals
       - untested
       - untested_benign
     RunLine:
@@ -4811,14 +4775,11 @@ components:
           type: boolean
         objectives:
           $ref: '#/components/schemas/Objectives'
-        outcomes:
-          $ref: '#/components/schemas/Outcomes'
         free_actions:
           $ref: '#/components/schemas/FreeActions'
       required:
       - free_actions
       - objectives
-      - outcomes
       - pending
     SendRequestRequest:
       type: object
@@ -5248,22 +5209,6 @@ components:
       - edges
       - nodes
       - zones
-    Totals:
-      type: object
-      properties:
-        tp:
-          type: integer
-        fp:
-          type: integer
-        fn:
-          type: integer
-        tn:
-          type: integer
-      required:
-      - fn
-      - fp
-      - tn
-      - tp
     Traffic:
       type: object
       properties:
@@ -5330,34 +5275,6 @@ components:
       required:
       - errors
       - ok
-    VerdictEnum:
-      enum:
-      - tp
-      - fn
-      - fp
-      - tn
-      type: string
-      description: |-
-        * `tp` - tp
-        * `fn` - fn
-        * `fp` - fp
-        * `tn` - tn
-    VerdictTotals:
-      type: object
-      properties:
-        tp:
-          type: integer
-        fn:
-          type: integer
-        fp:
-          type: integer
-        tn:
-          type: integer
-      required:
-      - fn
-      - fp
-      - tn
-      - tp
     Version:
       type: object
       properties:

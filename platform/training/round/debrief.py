@@ -18,12 +18,11 @@ from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
 ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "origin.spent", "origin.switched")
-DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "case.judged")
+DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
 TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS
 BOTH_SIDES = log.Viewer(sides=log.SIDES)
-BENIGN_VERDICTS = ("tn", "fp")
 SHOWN_NOTES = frozenset({"text"})
 KOREAN = re.compile("[\uac00-\ud7a3]")
 LATIN = re.compile("[A-Za-z]")
@@ -110,10 +109,7 @@ def live_at(found: Round) -> dict[tuple[str, int], datetime]:
     return {(held.engine, held.version): held.took_effect for held in RuleSet.objects.filter(round=found)}
 
 
-def fired_at(event: dict, fired: dict[str, datetime], end: datetime | None,
-             live: dict[tuple[str, int], datetime] | None = None) -> datetime:
-    if event["kind"] == "case.judged" and event["body"].get("action") in fired:
-        return fired[event["body"]["action"]]
+def fired_at(event: dict, end: datetime | None, live: dict[tuple[str, int], datetime] | None = None) -> datetime:
     if event["kind"] == "origin.spent" and event["body"].get("spent_at"):
         return datetime.fromisoformat(event["body"]["spent_at"])
     at = event["at"]
@@ -122,34 +118,19 @@ def fired_at(event: dict, fired: dict[str, datetime], end: datetime | None,
     return min(at, end) if end else at
 
 
-def latest_judgements(events: list[dict]) -> list[dict]:
-    last = {event["body"].get("action"): event["id"] for event in events if event["kind"] == "case.judged"}
-    return [event for event in events if event["kind"] != "case.judged" or last[event["body"].get("action")] == event["id"]]
-
-
 def event_rows(found: Round) -> list[dict]:
-    fired = {record.action_id: record.started_at for record in lifecycle.logged_actions(found)}
     end = found.ended or found.ends_at
-    rows, benign = [], {}
+    rows = []
     live = live_at(found)
-    judged = latest_judgements(events_of(found))
-    for event in judged:
+    for event in events_of(found):
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS:
             lane = BOTH
         if lane is None:
             continue
-        at = fired_at(event, fired, end, live)
-        verdict = event["body"].get("verdict") if event["kind"] == "case.judged" else None
-        if verdict not in BENIGN_VERDICTS:
-            rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **event["body"]})
-            continue
-        held = benign.setdefault((event["body"]["case"], verdict), {
-            "lane": lane, "kind": event["kind"], "at": when(at), **event["body"], "alerts": 0, "count": 0, "until": when(at)})
-        held["count"] += 1
-        held["alerts"] += event["body"].get("alerts") or 0
-        held["at"], held["until"] = min(held["at"], when(at)), max(held["until"], when(at))
-    return rows + list(benign.values())
+        at = fired_at(event, end, live)
+        rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **event["body"]})
+    return rows
 
 
 def plain(text: str) -> str:

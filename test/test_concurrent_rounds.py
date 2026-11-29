@@ -32,7 +32,6 @@ def two_allocations(stack_is_up):
             "open": {row["round"] for row in plays.open_rounds()},
             "second_alerts": plays.alerts_until(second, lambda listed: bool(plays.marked(listed, own))),
         }
-        seen["second_lines"] = [line["case"] for line in plays.score(second).body["outcomes"]["per_case"]]
 
         tuned = plays.tune_waf(second, with_waf_probe(second))
         assert tuned.ok, tuned.text
@@ -64,8 +63,6 @@ def test_an_attack_in_one_round_draws_no_alert_in_the_other(two_allocations):
         f"round {two_allocations['second']} took in alerts drawn by round {two_allocations['first']}'s attack: its "
         f"index or its sensor is shared"
     )
-    assert two_allocations["second_lines"].count(CASE) == 1, (
-        f"round {two_allocations['first']}'s case was scored in the other: {two_allocations['second_lines']}")
 
 
 def test_two_rounds_tune_their_own_waf_and_their_own_sensor(two_allocations):

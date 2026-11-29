@@ -1,47 +1,50 @@
-from collections import Counter
-
 import plays
 from shared_rounds import CATCH_ALL_BENIGN, CONTROL, SQLMAP, benign_names
 
 
 def test_ground_truth_contains_both_labels(full_run):
-    scored = set(plays.per_case(full_run["score"]))
+    replayed = plays.replayed(full_run["rule_test"])
 
-    assert scored & set(full_run["markers"])
-    assert scored & benign_names(), (
-        "without benign cases, a rule that blocks everything scores perfectly"
+    assert {name for name, row in replayed.items() if row["malicious"]} & set(full_run["markers"])
+    assert benign_names() and benign_names() <= set(replayed), (
+        f"without benign cases, a rule that blocks everything passes its rule test: {sorted(replayed)}"
     )
 
 
-def test_criterion_3_true_positive_is_not_zero(score):
-    assert plays.totals(score)["tp"] > 0, f"no attack was detected at all. Score: {score}"
+def test_criterion_3_attack_cases_draw_alerts_that_name_their_mechanism(full_run):
+    expecting = {case["name"]: case["expect"] for case in full_run["declared"]
+                 if case.get("malicious") and case.get("expect") and case["name"] in full_run["markers"]}
+    named = [name for name, expect in expecting.items()
+             if plays.naming(full_run["alerts"], full_run["markers"][name], expect)]
+    credited = [name for name, row in plays.replayed(full_run["rule_test"]).items()
+                if row["malicious"] and row["corroborated"] is True]
+
+    assert named, f"no attack case drew an alert that names its mechanism: {sorted(expecting)}"
+    assert credited, (
+        f"the round's own rules corroborate no attack case in their rule test, so detection O is out of reach: "
+        f"{full_run['rule_test']['cases']}")
 
 
-def test_criterion_3_true_negative_is_not_zero(score):
-    assert plays.totals(score)["tn"] > 0, (
-        f"all benign traffic raised an alert, so scoring false positives is "
-        f"meaningless. Score: {score}"
-    )
+def test_criterion_3_benign_cases_pass_the_rule_test(full_run):
+    tested = full_run["rule_test"]
+    benign = {name: row for name, row in plays.replayed(tested).items() if not row["malicious"]}
+
+    assert tested["passed"] and tested["failed_benign"] == [] and tested["untested_benign"] == [], tested
+    assert benign and not [name for name, row in benign.items() if row["alerted"]], (
+        f"the round's own rules alerted on benign traffic, so no change could go live: {benign}")
 
 
-def test_every_case_the_attack_bot_fired_is_one_decision_in_the_score(full_run):
-    lines = full_run["score"]["outcomes"]["per_case"]
-    named = Counter(line["case"] for line in lines)
-    sqlmap = [line for line in lines if line["case"] == SQLMAP]
+def test_one_sqlmap_run_draws_many_alerts_under_its_one_marker(full_run):
+    drawn = plays.marked(full_run["alerts"], full_run["markers"][SQLMAP])
 
-    assert {name: named[name] for name in full_run["markers"]} == dict.fromkeys(full_run["markers"], 1), named
-    assert len(sqlmap) == 1 and sqlmap[0]["alerts"] > 1, (
-        f"{SQLMAP} sends many requests through the WAF and must draw many alerts on one line: {sqlmap}")
-    assert sum(plays.totals(full_run["score"]).values()) == len(lines), plays.totals(full_run["score"])
-    assert sum(line["alerts"] for line in lines) > len(lines), "the totals count alerts, not cases"
+    assert len(drawn) > 1, f"{SQLMAP} sends many requests through the WAF and must draw many alerts: {len(drawn)}"
 
 
-def test_detections_are_spread_across_cases(score):
-    owners = [line["case"] for line in score["outcomes"]["per_case"] if line["alerts"] > 0]
+def test_detections_are_spread_across_cases(full_run):
+    owners = [name for name, marker in full_run["markers"].items() if plays.marked(full_run["alerts"], marker)]
 
     assert len(owners) > 1, (
-        f"only one case was detected; alerts may have collapsed onto one case. "
-        f"Score: {score}"
+        f"only one case was detected; alerts may have collapsed onto one case: {owners}"
     )
 
 
@@ -57,25 +60,13 @@ def test_the_stack_does_not_attack_itself(full_run):
     )
 
 
-def test_the_real_rule_set_still_gets_the_credit(full_run):
-    expecting = {case["name"] for case in full_run["declared"] if case.get("malicious") and case.get("expect")}
-    lines = plays.per_case(full_run["score"])
-    credited = [name for name in expecting if lines.get(name, {}).get("corroborated") is True]
+def test_an_alert_that_does_not_name_the_mechanism_is_not_corroborated(rules_round):
+    replayed = plays.replayed(rules_round["generic_test"])
 
-    assert credited, (
-        f"the baseline defence corroborates nothing either, so the check now "
-        f"rejects every rule set rather than only indiscriminate ones: "
-        f"{[(name, lines.get(name, {}).get('corroborated')) for name in sorted(expecting)]}"
-    )
-
-
-def test_a_true_positive_whose_alert_does_not_name_the_mechanism_is_not_corroborated(rules_round):
-    lines = plays.per_case(rules_round["after_generic"])
-
-    assert any(name in lines for name in CATCH_ALL_BENIGN), "no benign case ran beside the generic rule"
-    assert lines[CONTROL]["verdict"] == "tp" and lines[CONTROL]["corroborated"] is False, (
+    assert any(name in replayed for name in CATCH_ALL_BENIGN), "no benign case was replayed beside the generic rule"
+    assert replayed[CONTROL]["alerted"] and replayed[CONTROL]["corroborated"] is False, (
         f"a rule whose message says 'generic probe' caught the SQL injection and was credited with naming it: "
-        f"{lines[CONTROL]}")
+        f"{replayed[CONTROL]}")
 
 
 def test_benign_traffic_comes_from_the_infra_not_the_attacker(rules_round):

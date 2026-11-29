@@ -15,10 +15,9 @@ import { Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleTestTable, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { caseGroups, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
+import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
-import { judgedCase, VERDICT_NOTICE_MS, VerdictNotices } from "../console/VerdictNotices";
 import { Waf } from "./Waf";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
@@ -219,14 +218,13 @@ describe("Score while the final judge is pending", () => {
 });
 
 describe("ScoreReport", () => {
-  it("marks each lost objective detected and responded with the response time, heads them with the objective score and counts the four verdicts", () => {
+  it("marks each lost objective detected and responded with the response time and heads them with the objective score", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "2", t("objective.lost"), t("mark.yes"), t("mark.yes"), t("result.weight_half", { points: "1" }), t("result.seconds", { seconds: "42" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", "4", t("objective.kept"), "—", "—", "—", "—"]);
     expect(screen.getByText(t("result.objective_points", { points: "1" }))).toBeTruthy();
     expect(screen.getByText(t("result.objective_points_rule"))).toBeTruthy();
-    const verdicts = ["tp", "fn", "fp", "tn"].map((verdict, index) => `${tFor("verdict", verdict)} ${[2, 1, 0, 6][index]}`);
-    expect(screen.getByText(verdicts.join(" · "))).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
 
   it("shows a pending mark instead of detection, response and weight until the judge", () => {
@@ -246,29 +244,6 @@ describe("ScoreReport", () => {
     expect(cellsOf("Board accounts, partial")[5]).toBe(t("result.weight_half", { points: "1" }));
     expect(cellsOf("Board admin account")[5]).toBe(t("result.weight_full", { points: "4" }));
     expect(screen.getByText(t("result.objective_points", { points: "5" }))).toBeTruthy();
-  });
-
-  it("folds every firing of a case into one row with its count and keeps the API's totals", () => {
-    const fired = { case: "board-normal-search", verdict: "tn" as const, alerts: 0, corroborated: null };
-    const perCase = [...Array.from({ length: 11 }, () => fired), { ...fired, verdict: "fp" as const, alerts: 2 }];
-    render(<ScoreReport score={{ ...score, outcomes: { ...score.outcomes, per_case: perCase, totals: { tp: 0, fn: 0, fp: 1, tn: 11 } } }} />);
-    const cells = cellsOf("board-normal-search");
-    expect(screen.getAllByText("board-normal-search").length).toBe(1);
-    expect(cells[2]).toBe("12");
-    expect(cells[3]).toContain(t("result.verdict_times", { verdict: tFor("verdict", "tn"), count: "11" }));
-    expect(cells[3]).toContain(t("result.verdict_times", { verdict: tFor("verdict", "fp"), count: "1" }));
-    expect(screen.getByText(["tp", "fn", "fp", "tn"].map((verdict, index) => `${tFor("verdict", verdict)} ${[0, 0, 1, 11][index]}`).join(" · "))).toBeTruthy();
-  });
-
-  it("names a case by its title and keeps the id when no title came", () => {
-    const perCase = [
-      { case: "board-sqli-search", title: "Search SQLi", verdict: "tp" as const, alerts: 1, corroborated: true },
-      { case: "board-normal-search", verdict: "tn" as const, alerts: 0, corroborated: null },
-    ];
-    render(<ScoreReport score={{ ...score, outcomes: { ...score.outcomes, per_case: perCase } }} />);
-    expect(cellsOf("Search SQLi")[0]).toBe("Search SQLi");
-    expect(screen.queryByText("board-sqli-search")).toBeNull();
-    expect(cellsOf("board-normal-search")[0]).toBe("board-normal-search");
   });
 
   it("titles the free actions as requests outside any case and says they are not the origin's whole traffic", () => {
@@ -378,7 +353,7 @@ describe("Waf", () => {
     const answered = vi.mocked(fetch).getMockImplementation()!;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST" && String(input).endsWith("/waf/test/")) {
-        return new Response(JSON.stringify({ test: 5, ok: true, passed, failed_benign: passed ? [] : ["board-normal-search"], untested_benign: [], errors: [], cases: [], totals: { tp: 0, fn: 0, fp: passed ? 0 : 1, tn: 0 }, untested: [], against_applied: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ test: 5, ok: true, passed, failed_benign: passed ? [] : ["board-normal-search"], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return answered(input, init);
     }));
@@ -425,7 +400,7 @@ describe("Waf", () => {
     const answered = vi.mocked(fetch).getMockImplementation()!;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).endsWith("/waf/tests/11/")) {
-        return new Response(JSON.stringify({ test: 11, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], totals: { tp: 1, fn: 0, fp: 0, tn: 6 }, untested: [], against_applied: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ test: 11, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return answered(input, init);
     }));
@@ -443,106 +418,47 @@ describe("Waf", () => {
   });
 });
 
-describe("VerdictNotices", () => {
-  type Judged = { id: number; kind: string; at: string; player_side: null; body: Record<string, unknown> };
-
-  function judgedEvent(id: number, body: Record<string, unknown>): Judged {
-    return { id, kind: "case.judged", at: "2026-11-21T10:00:00Z", player_side: null, body };
-  }
-
-  function servingEvents(backlog: Judged[]) {
-    const released = [...backlog];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const after = Number(new URL(String(input), "http://localhost").searchParams.get("after") ?? 0);
-      const events = released.filter((event) => event.id > after);
-      const next = events.length ? events[events.length - 1]!.id : after;
-      return new Response(JSON.stringify({ events, next }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    return (fresh: Judged[]) => released.push(...fresh);
-  }
-
-  const line = (name: string, verdict: string) => t("verdict_notice.line", { case: name, verdict: tFor("verdict", verdict) });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("shows only cases judged after the page opened, leaves out normal traffic that passed, newest first", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const release = servingEvents([judgedEvent(1, { case: "board-sqli-old", verdict: "tp", alerts: 1, corroborated: true })]);
-    render(<VerdictNotices round={1041} />);
-    await vi.advanceTimersByTimeAsync(0);
-    release([
-      judgedEvent(2, { case: "board-sqli-search", verdict: "tp", alerts: 3, corroborated: false }),
-      judgedEvent(3, { case: "board-normal-post-list", verdict: "tn", alerts: 0, corroborated: null }),
-      judgedEvent(4, { case: "board-normal-search", verdict: "fp", alerts: 1, corroborated: null }),
-    ]);
-    await vi.advanceTimersByTimeAsync(3_000);
-
-    const first = screen.getByText(line("board-normal-search", "fp"));
-    const second = screen.getByText(line("board-sqli-search", "tp"));
-    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText(`${t("verdict_notice.alerts", { count: 3 })} · ${t("verdict_notice.not_corroborated")}`)).toBeTruthy();
-    expect(screen.queryByText(line("board-sqli-old", "tp"))).toBeNull();
-    expect(screen.queryByText(line("board-normal-post-list", "tn"))).toBeNull();
-  });
-
-  it("closes a notice on request and every other one by itself after a few seconds", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const release = servingEvents([]);
-    render(<VerdictNotices round={1042} />);
-    await vi.advanceTimersByTimeAsync(0);
-    release([
-      judgedEvent(1, { case: "board-sqli-search", verdict: "tp", alerts: 3, corroborated: true }),
-      judgedEvent(2, { case: "board-normal-search", verdict: "fp", alerts: 1, corroborated: null }),
-    ]);
-    await vi.advanceTimersByTimeAsync(3_000);
-
-    fireEvent.click(screen.getAllByText(t("verdict_notice.close"))[0] as HTMLElement);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(screen.queryByText(line("board-normal-search", "fp"))).toBeNull();
-    expect(screen.getByText(line("board-sqli-search", "tp"))).toBeTruthy();
-    await vi.advanceTimersByTimeAsync(VERDICT_NOTICE_MS);
-    expect(screen.queryByText(line("board-sqli-search", "tp"))).toBeNull();
-  });
-});
-
 describe("RuleTestTable", () => {
   it("says what a replayed tool case is and what probes are, as the WAF test does", () => {
-    render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, verdict: "tp", corroborated: true, recorded_run: true, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(document.body.textContent).toContain("pcap을 IDS가 다시 읽어");
+    render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
+    expect(document.body.textContent).toContain("pcap을 IDS가 다시 읽었고");
     expect(document.body.textContent).toContain("probes는");
   });
 
   it("folds repeated alerts of one rule into one line with a count", () => {
     const alert = { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" };
-    render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, verdict: "tp", corroborated: true, recorded_run: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
+    render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
     expect(screen.getAllByText("942100").length).toBe(1);
     expect(screen.getByText(t("rule_test.alert_times", { count: 3 }))).toBeTruthy();
     expect(screen.getByText("949110")).toBeTruthy();
   });
 
   it("says what the signature must contain when it does not match the case", () => {
-    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, verdict: "tp", corroborated: false, expect: "[administrator]", recorded_run: false, alerts: [{ rule: "10001", signature: "wp_capabilities injection" }] }]} />);
+    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: true, refused: false, corroborated: false, expect: "[administrator]", recorded_run: false, alerts: [{ rule: "10001", signature: "wp_capabilities injection" }] }]} />);
     expect(screen.getByText(t("corroborated.expect", { expect: "[administrator]" }))).toBeTruthy();
-  });
-
-  it("counts a case's matching and unmatching runs apart instead of folding them into 불일치", () => {
-    const [group] = caseGroups([
-      { case: "corp-role", verdict: "tp", alerts: 1, corroborated: true, expect: "[administrator]" },
-      { case: "corp-role", verdict: "tp", alerts: 1, corroborated: false, expect: "[administrator]" },
-    ]);
-    expect(group?.corroborated).toEqual({ matched: 1, unmatched: 1 });
-    expect(group?.expect).toBe("[administrator]");
   });
 
   it("leaves the signature match blank for a row that drew no alert, whatever the API says", () => {
     render(<RuleTestTable cases={[
-      { case: "board-sqli-orderby", malicious: true, verdict: "fn", corroborated: false, recorded_run: false, alerts: [] },
-      { case: "board-normal-search", malicious: false, verdict: "tn", corroborated: null, recorded_run: false, alerts: [] },
+      { case: "board-sqli-orderby", malicious: true, alerted: false, refused: null, corroborated: false, recorded_run: false, alerts: [] },
+      { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
     ]} />);
     expect(screen.queryByText(t("corroborated.no"))).toBeNull();
     expect(screen.queryByText(t("corroborated.yes"))).toBeNull();
+  });
+
+  it("says per case whether the WAF refused it and whether the IDS alerted on it", () => {
+    render(<RuleTestTable cases={[
+      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, alerts: [] },
+      { case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, alerts: [] },
+      { case: "board-xss", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, alerts: [] },
+      { case: "board-normal-sort", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
+    ]} />);
+    expect(screen.getByText(t("rule_test.refused"))).toBeTruthy();
+    expect(screen.getByText(t("rule_test.let_through"))).toBeTruthy();
+    expect(screen.getByText(t("rule_test.alerted"))).toBeTruthy();
+    expect(screen.getByText(t("rule_test.no_alert"))).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
 });
 
@@ -555,7 +471,7 @@ describe("IdsRules", () => {
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/tests/9/")) return reply({ test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], totals: { tp: 1, fn: 0, fp: 0, tn: 6 }, untested: [], against_applied: [] });
+      if (url.endsWith("/tests/9/")) return reply({ test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
       return reply({ text: rules, version: 1, recorded: true });
     }));
     render(<IdsRules round={51} side="defence" placement="main" />);
@@ -575,7 +491,7 @@ describe("IdsRules", () => {
       if (url.endsWith("/versions/")) return reply([]);
       if (url.endsWith("/rules/test/")) {
         tested.push(JSON.parse(String(init?.body)).text);
-        return reply({ test: 3, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], totals: { tp: 0, fn: 0, fp: 0, tn: 6 }, untested: [], against_applied: [] });
+        return reply({ test: 3, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
       }
       return reply({ text: sensor, version: 1, recorded: true });
     }));
@@ -674,14 +590,6 @@ describe("RoundHeader players", () => {
       { side: "attack", client: "bot", username: null, bot_name: "claude-code", step: "2", bot_run: "finished", left_of_round_s: 600 } as Parameters<typeof playerFacts>[0][number],
     ]);
     expect(facts[0]?.value).toBe(`${t("round.player_bot", { name: tFor("bot_step", "2") })} · ${tFor("bot_run", "finished")} · ${t("bot.stopped_early")}`);
-  });
-});
-
-describe("VerdictNotices case name", () => {
-  it("names the judged case by its title when the event carries one", () => {
-    const event = { id: 1, kind: "case.judged", at: "2026-11-21T10:00:00Z", player_side: null, body: { case: "board-sqli-search", title: "Search SQLi", verdict: "tp" } };
-    expect(judgedCase(event).caseName).toBe("Search SQLi");
-    expect(judgedCase({ ...event, body: { case: "board-sqli-search", verdict: "tp" } }).caseName).toBe("board-sqli-search");
   });
 });
 

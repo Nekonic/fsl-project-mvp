@@ -282,7 +282,7 @@ elif [ "$warmed" -eq 2 ]; then
   exit 1
 else
   fail "no allocation got a slot whose round could start (reason above) - attacks would"
-  echo "     leave and hit nothing, and the acceptance run would report TP 0 as if"
+  echo "     leave and hit nothing, and the acceptance run would report no detection as if"
   echo "     the defence had failed."
   exit 1
 fi

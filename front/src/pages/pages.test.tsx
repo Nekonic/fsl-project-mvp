@@ -291,19 +291,13 @@ describe("debrief of a pvp round", () => {
 });
 
 describe("debrief case title", () => {
-  it("names a judged case by its title in the timeline when the row carries one", () => {
-    expect(rowText({ lane: "attack", kind: "case.judged", at: null, case: "board-sqli-search", title: "Search SQLi", verdict: "tp" }))
-      .toBe(t("debrief.row.case.judged", { case: "Search SQLi", verdict: tFor("verdict", "tp") }));
+  it("names a fired case by its title in the timeline when the row carries one", () => {
+    expect(rowText({ lane: "attack", kind: "case", at: null, case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2 }))
+      .toBe(t("debrief.row.case", { case: "Search SQLi", origin: "5.188.10.10", alerts: "2" }));
   });
 });
 
 describe("debrief judged and origin lines", () => {
-  it("labels folded benign runs as the platform's traffic and says how many runs the line stands for", () => {
-    const row = { lane: "defence", kind: "case.judged", at: null, case: "board-normal-search", title: "Search", verdict: "tn", count: 2 };
-    expect(rowText(row)).toBe(t("debrief.row.case.benign_times", { case: "Search", count: "2", verdict: tFor("verdict", "tn") }));
-    expect(rowText(row)).toContain("플랫폼 정상 트래픽");
-  });
-
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
     expect(spent("player")).toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));

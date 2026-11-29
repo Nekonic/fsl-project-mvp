@@ -1,7 +1,4 @@
-import pytest
-
-import plays
-from shared_rounds import CONTROL, with_token
+from shared_rounds import with_token
 
 
 def test_a_free_tool_run_is_attributed_to_its_origin_by_time_and_source(terminal_windows):
@@ -19,11 +16,3 @@ def test_the_free_tool_s_traffic_drew_alerts_from_the_origin_it_left_by(terminal
     assert drawn, "the free tool's probe drew no alert, so there was nothing to attribute"
     assert {alert["src_ip"] for alert in drawn} == {terminal_windows["origin"]["ip"]}
 
-
-@pytest.mark.parametrize("strategy", ["marker", "window"])
-def test_a_free_action_never_becomes_a_per_case_decision(terminal_windows, strategy):
-    lines = {line["case"] for line in terminal_windows["by"][strategy]["outcomes"]["per_case"]}
-
-    declared = {case["name"] for case in plays.declared_cases("board")}
-
-    assert CONTROL in lines and lines <= declared, sorted(lines - declared)
