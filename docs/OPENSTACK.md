@@ -111,7 +111,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | Kolla-Ansible cloud with Heat, Glance, Nova, Neutron (ML2/OVN) | done (this cloud) | §2 |
 | Project `fsl-range`, member user, clouds.yaml entry, quota check, flavor choice | `bin/cloud init` as admin (2026-11-15); flavors and quotas are never created or raised by it | §3 |
 | Base image, stock Ubuntu 24.04, upload with checksum check | `bin/cloud init` when missing; done (this cloud, 2026-10-20) | §3.6 |
-| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`), which the range runs since; `cr-target-bake4` from `dev` on 2026-11-30 (board post 16) | §3.6 |
+| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`), which the range runs since; `cr-target-bake4` from `dev` on 2026-11-30 (board post 16); `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` from `fix-all-range` on 2026-11-30 | §3.6 |
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
@@ -665,7 +665,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-11-30 `cr-kali-bake5`, `cr-waf-bake7`, `cr-infra-bake3`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-11-30 `cr-kali-bake6`, `cr-waf-bake8`, `cr-infra-bake4`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -715,8 +715,8 @@ with the links resolved.
 
 | Role | Builder's base | `install.sh` installs |
 |---|---|---|
-| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, the operator log hook, `set-origin`, `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42; sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init") |
-| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, and `/etc/nginx/slot/board.listen` and `corp.listen`, the `listen` of each `server` (images baked before 2026-11-25 lack them, so their default server is always board and a corp slot's bare address reaches no site) |
+| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, the operator log hook, `set-origin`, `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42; sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
+| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, and `/etc/nginx/slot/board.listen` and `corp.listen`, the `listen` of each `server` (images baked before 2026-11-25 lack them, so their default server is always board and a corp slot's bare address reaches no site) |
 | `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging` or one whose sha256 is not in `/var/lib/cr-reloaded/ids.passed`, and loads that copy), `edge.nft` with the `pool` and `spent` sets, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
 | `target` | `compute.base_image` | Docker and Compose; board's and corp's compose files rendered for a VM (`render.py`: fronts published on the stack's addresses, databases on the internal `<w>_backend`), their images pulled from GHCR at `CR_IMAGE_TAG` (required), brought up once and their volumes kept as the pristine data, `wargames.service` |
 
@@ -857,6 +857,19 @@ jump host, with the four-slot pool standing: `install.sh` about 11.5 min,
 snapshot about 5 min, 5,677,121,536 bytes, `min_disk` 30 GB. The WAF, infra and kali roles had not changed since
 their bakes, and corp's images had not changed since `cr-target-bake3`, so
 corp's new benign cases needed no other bake.
+
+On 2026-11-30 (UTC+9) `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` were baked
+from `fix-all-range` (the WAF's `refused` map and access-log timings, the
+customers program's bot headers, the Kali banner) with the four-slot pool
+standing, on `cr-platform` with the group `cr-bake`, reached through the
+platform VM as a jump host. A second `m1.medium` builder beside the kali one
+failed with `No valid host was found.`, but a `dba.small` (1 vCPU, 2 GB, 30 GB)
+fit, so the WAF and then the infra were baked on `dba.small` while kali ran on
+`m1.medium`: WAF `install.sh` about 25 min, snapshot about 3 min,
+4,768,923,648 bytes; infra `install.sh` about 5 min, snapshot about 2 min,
+3,057,778,688 bytes; kali snapshot 11 min 34 s (`queued` about 9 min, then
+`saving`), 14,111,735,808 bytes; each `min_disk` 30 GB. `cloud.yaml` names
+the three since.
 
 On 2026-11-28 `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` were baked
 from `sweep-fix` on `m1.medium` builders on the development VM's network with
@@ -1476,8 +1489,21 @@ record's `network` resource is `cr-dev`'s network, and the guard above names
 `cr-dev`. That stop is right: `stack delete cr-platform` would have Heat try
 the four resources it still records, which are `cr-dev`'s. Moving the
 platform back to the name `cr-platform` needs an admin to remove that stack
-record from Heat's database; which command does it on this release is
-**[unverified]**. Until then the platform stays `cr-platform2`.
+record from Heat's database. On 2026-11-30 an admin on con01 first backed
+up Heat's database (`mariadb-dump` to `/home/con01/heat-backup-20261130.sql`),
+then marked the record deleted: `update stack set deleted_at=now() where
+id='5d281d5d-5054-48f4-a376-c1cb87eb5556' and name='cr-platform' and
+deleted_at is null` (1 row). Since then Heat's `find_stack('cr-platform')`
+returns nothing and `platform.stack` is `cr-platform` again; `heat-manage
+purge_deleted` removes the rows left behind.
+
+`bin/platform-rebuild` knows only the stack `platform.stack` names. Under a
+new name it finds no stack, so it backs up nothing from the running platform,
+restores the newest backup in `backups/`, and leaves the old stack standing
+with its server, the reserved floating IP and the `cr-platform.mgmt` port.
+Moving from `cr-platform2` to `cr-platform` therefore takes a backup and
+`openstack stack delete cr-platform2` (after the port check above) before
+`bin/cloud up --replace`.
 
 `bin/cloud up --replace` ran end to end on 2026-11-24 as stack
 `cr-platform2`: the first run stopped at the first sign-in (step 7 above,
