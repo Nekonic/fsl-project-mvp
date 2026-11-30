@@ -111,7 +111,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | Kolla-Ansible cloud with Heat, Glance, Nova, Neutron (ML2/OVN) | done (this cloud) | §2 |
 | Project `fsl-range`, member user, clouds.yaml entry, quota check, flavor choice | `bin/cloud init` as admin (2026-11-15); flavors and quotas are never created or raised by it | §3 |
 | Base image, stock Ubuntu 24.04, upload with checksum check | `bin/cloud init` when missing; done (this cloud, 2026-10-20) | §3.6 |
-| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`), which the range runs since; `cr-target-bake4` from `dev` on 2026-11-30 (board post 16); `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` from `fix-all-range` on 2026-11-30 | §3.6 |
+| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`), which the range runs since; `cr-target-bake4` from `dev` on 2026-11-30 (board post 16); `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` from `fix-all-range` on 2026-11-30; `cr-infra-bake5` from `fix-live` on 2026-11-30 (a bot's own `Host` and `Accept`) | §3.6 |
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
@@ -665,7 +665,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-11-30 `cr-kali-bake6`, `cr-waf-bake8`, `cr-infra-bake4`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-11-30 `cr-kali-bake6`, `cr-waf-bake8`, `cr-infra-bake5`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -857,6 +857,13 @@ jump host, with the four-slot pool standing: `install.sh` about 11.5 min,
 snapshot about 5 min, 5,677,121,536 bytes, `min_disk` 30 GB. The WAF, infra and kali roles had not changed since
 their bakes, and corp's images had not changed since `cr-target-bake3`, so
 corp's new benign cases needed no other bake.
+
+On 2026-11-30 (UTC+9) `cr-infra-bake5` was baked from `fix-live` (the customers
+program sends a bot's own `Host` and `Accept`) on a `dba.small` builder on
+`cr-platform` with the group `cr-bake`, reached through the platform VM as a
+jump host, with the four-slot pool standing: `install.sh` 2.5 min, snapshot
+2 min 15 s, 3,063,480,320 bytes, `min_disk` 30 GB; the builder was deleted
+before the replace.
 
 On 2026-11-30 (UTC+9) `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` were baked
 from `fix-all-range` (the WAF's `refused` map and access-log timings, the
