@@ -336,7 +336,7 @@ sequenceDiagram
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/users/<id>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/probes/record/`, `/api/staff/probes/<a>/` | pool 운영, probes 만들기(`training/round`, `training/content`) |
-| `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드, 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`) |
+| `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드, 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,probes,ids/rules,ids/rules/versions,ids/rules/versions/<n>,ids/rules/test,ids/rules/tests/<t>,ids/terminal,waf,waf/versions,waf/versions/<n>,waf/check,waf/test,waf/tests/<t>,waf/apply,terminal,kibana}/` | 방어 API. IDS 룰을 쓰는 경로는 없음. `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
@@ -393,7 +393,7 @@ sequenceDiagram
   멈추고, `sudo nginx -t`·`-T`도 지금 파일에 같은 검사를 돌립니다. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춥니다.
 - 룰 테스트를 통과해야 반영됩니다(2026-11-22 결정). 테스트는 엔진이 받아들이고(WAF 임시 설정의 `nginx -t`, IDS
-  `suricata -T`) 라운드의 정상 케이스를 빠짐없이 시험해 WAF가 400·403으로 막은 것도, IDS가 경보를 낸 것도 없어야
+  `suricata -T`) 라운드의 정상 케이스를 빠짐없이 시험해 WAF가 막은 것(아래 WAF 항목의 정의)도, IDS가 경보를 낸 것도 없어야
   통과입니다(`passed`, 걸린 케이스는 `failed_benign`). WAF 테스트는 고객 주소를 `deny`하는 파일도 통과시키지 않습니다
   (`denied_customers`). 사람 방어자의 라운드에서는 `failed_benign`이나 `denied_customers`가 있는 테스트가 실수 한 번으로
   세어지고(`training/defence/mistakes.py`, `defence.mistake`, 방어 상태의 `mistakes`), 세 번째 실수로 라운드는 방어 실패
@@ -426,7 +426,9 @@ sequenceDiagram
     밖의 임시 `eve.json`을 읽습니다.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
     `probe-upstream.py`를 upstream으로 씁니다. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
-    `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log를 읽은 뒤 내립니다.
+    `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log를 읽은 뒤 내립니다. 임시 nginx는
+    `X-Upstream-Status` 헤더를 붙이고, 400·403이면서 upstream이 같은 상태로 답하지 않은 요청만 WAF가 막은 것으로 셉니다.
+    사이트가 녹화에서 준 403은 막음이 아닙니다(2026-11-30 결정).
   - WAF에서 도구 케이스는 `untested: tool_case`, probes가 없는 케이스는 `untested: not_recorded`입니다. 놓친 것이 아니라 테스트하지 않은 것입니다.
     도구 케이스의 probes는 pcap뿐이고 `<case>.request.json`이 없어, WAF 테스트가 보낼 요청이 없습니다.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`(알림이 났는지), `refused`(WAF가 막았는지,

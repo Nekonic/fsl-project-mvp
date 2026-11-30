@@ -1880,9 +1880,9 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 
 | VM (`cr-slot-<n>-<node>`) | Image | Learner |
 |---|---|---|
-| `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake4`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
-| `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake5`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
-| `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake2`): Ubuntu, nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
+| `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake5`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
+| `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake7`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
+| `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake3`): Ubuntu, nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
 | `target` | `cr-target-bake1` (**(this cloud)** `cr-target-bake4`): Ubuntu, Docker, board and corp at the baked tag | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
@@ -1994,7 +1994,11 @@ the attack player is root there all the same.
 An allocation (`POST /api/allocations/`) is given a slot that no open allocation holds, that
 the pool assigns to its wargame and whose refill is `idle`; the choice runs
 under one lock. When there is none it answers `503 range_unavailable` with
-`retry_after`. No slot of another wargame is retargeted.
+`retry_after`. No slot of another wargame is retargeted. A learner holds at most one
+range with no round under way: opening the same wargame again answers `200` with
+that allocation, another wargame `409 range_held` naming it; the check runs under
+the same lock, before and after the OpenStack read. Staff may hold several
+(`docs/DECISIONS.md` 2026-11-30 "One idle range per learner").
 
 Closing an allocation, by its operator or because no heartbeat came for
 `CR_ALLOCATION_IDLE_MINUTES` (30), ends its open rounds, deletes its stack and
