@@ -234,6 +234,23 @@ resources:
                   ExecStart=/usr/bin/docker compose -f /opt/cr/compose.yaml up -d
                   [Install]
                   WantedBy=multi-user.target
+              - path: /etc/systemd/system/cr-geoip.service
+                content: |
+                  [Unit]
+                  Wants=network-online.target
+                  After=network-online.target
+                  [Service]
+                  Type=oneshot
+                  User=ubuntu
+                  ExecStart=/usr/bin/python3 /opt/cr/bin/fetch-geoip
+              - path: /etc/systemd/system/cr-geoip.timer
+                content: |
+                  [Timer]
+                  OnCalendar=weekly
+                  Persistent=true
+                  RandomizedDelaySec=6h
+                  [Install]
+                  WantedBy=timers.target
             runcmd:
               - [sh, -c, "for attempt in 1 2 3 4 5 6 7 8 9 10; do apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git nodejs chrony && exit 0; sleep 15; done; exit 1"]
               - [sysctl, --system]
@@ -252,6 +269,7 @@ resources:
               - [usermod, -aG, docker, ubuntu]
               - [systemctl, daemon-reload]
               - [systemctl, enable, --now, cr-platform.service]
+              - [systemctl, enable, --now, cr-geoip.timer]
               - [sh, -c, "curl -fsSL -o /tmp/uv.tar.gz https://github.com/astral-sh/uv/releases/download/0.13.8/uv-x86_64-unknown-linux-gnu.tar.gz && echo '5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91  /tmp/uv.tar.gz' | sha256sum -c - && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 uv-x86_64-unknown-linux-gnu/uv && rm /tmp/uv.tar.gz"]
               - [systemd-run, --collect, --no-block, --unit=cr-venv, --uid=ubuntu, --gid=ubuntu, sh, -c, "exec 9>/tmp/cr-venv.lock && flock 9 && /usr/local/bin/uv sync --quiet --frozen --project /opt/cr --python /usr/bin/python3"]
 

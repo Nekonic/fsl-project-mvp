@@ -131,7 +131,7 @@ def platform_vm_config():
 
 def test_the_platform_vm_pulls_and_never_builds():
     _, config = platform_vm_config()
-    [unit] = [e for e in config["write_files"] if e["path"].startswith("/etc/systemd/system/")]
+    [unit] = [e for e in config["write_files"] if e["path"] == "/etc/systemd/system/cr-platform.service"]
     text = unit["content"] + "\n".join(" ".join(map(str, c)) for c in config["runcmd"])
 
     assert "build" not in re.sub(r"--no-build", "", text), text
@@ -156,6 +156,58 @@ def test_the_platform_vm_fetches_its_geoip_database_before_starting():
     fetched = commands.index("python3 /opt/cr/bin/fetch-geoip")
     started = next(i for i, c in enumerate(commands) if "cr-platform.service" in c)
     assert fetched < started
+
+
+def test_the_platform_vm_fetches_the_geoip_database_again_every_week_as_the_checkout_s_owner():
+    _, config = platform_vm_config()
+    written = {entry["path"]: entry["content"] for entry in config["write_files"]}
+    commands = [" ".join(map(str, c)) for c in config["runcmd"]]
+    service = written["/etc/systemd/system/cr-geoip.service"]
+    timer = written["/etc/systemd/system/cr-geoip.timer"]
+
+    assert "ExecStart=/usr/bin/python3 /opt/cr/bin/fetch-geoip" in service.splitlines()
+    assert "User=ubuntu" in service.splitlines(), "the checkout and its ingest-geoip folder belong to ubuntu"
+    assert {"OnCalendar=weekly", "Persistent=true"} <= set(timer.splitlines()), (
+        "MaxMind's GeoLite licence asks a new release to replace the old within 30 days; a monthly run can be 31")
+    assert "systemctl enable --now cr-geoip.timer" in commands
+
+
+def fetch_geoip():
+    loader = SourceFileLoader("fetch_geoip", str(ROOT / "bin/fetch-geoip"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def archived(payload: bytes) -> bytes:
+    import io
+
+    held = io.BytesIO()
+    with tarfile.open(fileobj=held, mode="w:gz") as archive:
+        member = tarfile.TarInfo("GeoLite2-City_20261128/GeoLite2-City.mmdb")
+        member.size = len(payload)
+        archive.addfile(member, io.BytesIO(payload))
+    return held.getvalue()
+
+
+def test_fetch_geoip_replaces_the_database_in_one_rename_and_skips_a_release_it_already_holds(tmp_path, monkeypatch):
+    import hashlib
+
+    module = fetch_geoip()
+    tgz = archived(b"new release")
+    monkeypatch.setattr(module, "HOME", tmp_path)
+    monkeypatch.setattr(module, "manifest", lambda: [{"name": "GeoLite2-City.tgz", "url": "https://x/db.tgz",
+                                                        "md5_hash": hashlib.md5(tgz).hexdigest()}])
+    downloads = []
+    monkeypatch.setattr(module, "downloaded", lambda url: downloads.append(url) or tgz)
+    (tmp_path / "GeoLite2-City.mmdb").write_bytes(b"old release")
+
+    assert module.main() == 0 and (tmp_path / "GeoLite2-City.mmdb").read_bytes() == b"new release"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["GeoLite2-City.mmdb", "GeoLite2-City.tgz.md5"], (
+        "Elasticsearch reloads any *.mmdb it sees change in config/ingest-geoip, so a half-written file must never "
+        "carry that name")
+    assert module.main() == 0 and len(downloads) == 1, "the weekly run downloads only a release it does not hold"
 
 
 def test_the_range_key_never_enters_the_user_data():

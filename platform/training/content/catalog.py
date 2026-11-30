@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -19,6 +22,7 @@ FIELDS = ("id", "title", "image", "public_url", "hosts", "objective_model", "cas
 OBJECTIVE_MODELS = ("loot_verified", "effect_observed")
 WAF = "waf"
 TIER_FIELDS = ("key", "name", "category", "difficulty")
+SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", "probes/manifest.json")
 
 
 class CatalogBroken(ServerError):
@@ -94,15 +98,50 @@ class Wargame:
         )
 
 
+RECHECK_SECONDS = 5.0
+_parsed: dict[tuple[str, str], tuple[float, str, Wargame]] = {}
+_listed: dict[str, tuple[float, tuple[str, ...]]] = {}
+_parsed_lock = threading.Lock()
+
+
 def wargame_ids(root: Path) -> list[str]:
-    return sorted(path.parent.name for path in (root / WARGAMES).glob(f"*/{DECLARED}"))
+    with _parsed_lock:
+        held = _listed.get(str(root))
+    if held is not None and time.monotonic() - held[0] < RECHECK_SECONDS:
+        return list(held[1])
+    found = sorted(path.parent.name for path in (root / WARGAMES).glob(f"*/{DECLARED}"))
+    with _parsed_lock:
+        _listed[str(root)] = (time.monotonic(), tuple(found))
+    return found
 
 
 def wargames(root: Path) -> list[Wargame]:
     return [read(root, wargame_id) for wargame_id in wargame_ids(root)]
 
 
+def sources_digest(root: Path, wargame_id: str) -> str:
+    folder = root / WARGAMES / wargame_id
+    digest = hashlib.sha256()
+    for path in [folder / name for name in SOURCES] + sorted((root / CASES).glob("*.yaml")):
+        digest.update(str(path).encode())
+        digest.update(path.read_bytes() if path.is_file() else b"\0missing")
+    return digest.hexdigest()
+
+
 def read(root: Path, wargame_id: str) -> Wargame:
+    key = (str(root), wargame_id)
+    with _parsed_lock:
+        held = _parsed.get(key)
+    if held is not None and time.monotonic() - held[0] < RECHECK_SECONDS:
+        return held[2]
+    digest = sources_digest(root, wargame_id)
+    wargame = held[2] if held is not None and held[1] == digest else parsed(root, wargame_id)
+    with _parsed_lock:
+        _parsed[key] = (time.monotonic(), digest, wargame)
+    return wargame
+
+
+def parsed(root: Path, wargame_id: str) -> Wargame:
     folder = root / WARGAMES / wargame_id
     declared = loaded(folder / DECLARED)
     if not isinstance(declared, dict):

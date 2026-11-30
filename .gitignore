@@ -15,6 +15,8 @@ deploy/suricata/logs/
 /store-password
 /.env
 deploy/elastic/ingest-geoip/*.mmdb
+deploy/elastic/ingest-geoip/*.md5
+deploy/elastic/ingest-geoip/.*.part
 /deploy/openstack/cloud.yaml
 /front/src/api/schema.d.ts
 /front/node_modules/

@@ -12500,3 +12500,40 @@ The user: "19건 말고도 다 고처". Two items of `docs/STATE.md` that needed
   apply, holding only a lock of the API server's process (`engine_held`, a `threading.RLock`), had not yet recorded
   it. `engine_held` now also takes a PostgreSQL advisory lock per round and engine (`pg_advisory_lock(round, 1)` for
   the WAF, `2` for the IDS), which every process shares; on SQLite, the unit tests' store, it stays the process lock.
+
+## 2026-11-30 — The catalog parsed once; a new index's missing shards read as nothing yet; GeoLite refreshed weekly
+
+The user, 2026-11-30: "19건 말고도 다 고처" (fix the rest too, not only the 19 findings).
+
+- **`defence_state` parsed every wargame's YAML on each call.** Three board rounds read every 2 s for 7 min gave
+  `defence_state` 4 of 329 reads over 5 s (max 6.5 s), while `attack_state` stayed under 2.5 s. Timed in the platform
+  container with no round running: the service took 193 ms, 186 ms of it `content.read_catalog()` (the case titles
+  of the mistakes list), which parses `wargame.yaml`, `topology.yaml`, `traffic.yaml`, `objectives.yaml` and the case
+  file of both wargames; the objectives, the alert count and the mistakes took 5 ms between them. The API server is
+  one waitress process (16 threads) on a 2-core VM, and with `CR_READ_IN_BACKGROUND=1` the rounds' readers run in
+  the same process, so the parse waits for the interpreter lock: beside six busy threads it took 2.4 s median and
+  2.7 s max. `training/content/catalog.py` now keeps each parsed wargame and the folder list, looks at the files
+  again at most every 5 s (`RECHECK_SECONDS`), and parses again only when the bytes of a source file changed
+  (SHA-256 over them). Beside the same six threads a cached read takes under 1 ms. A cache over a time window,
+  rather than a check of the files on every call, because every file read also gives up the interpreter lock and
+  waits to take it back: checking the bytes on every call still took 1.2 s median there. The background readers'
+  own case titles and expects (`content.case_titles`, `case_expects`) go through the same cache.
+- **A search of a just-made index whose shard is not started reads as nothing yet.** Elasticsearch answers 503
+  "Search rejected due to missing shards" (or `no_shard_available_action_exception`) when a search with
+  `allow_partial_search_results=false` meets a shard that is not started, as `.ds-logs-3-sensors-…-000001` was
+  just after a fresh slot's first sensor log. `telemetry/elastic.py` searches again after 0.25, 0.5 and 1 s; if the
+  shard is still not started, `fetch_after` returns no documents with the cursor unchanged and `settled_after` returns
+  no documents without moving its `since`, so no window is skipped and the next read takes its records. Any other
+  failure stays `elastic_unavailable`. Partial results stay refused: a partial answer is read as complete.
+- **GeoLite2-City is fetched again every week.** MaxMind's GeoLite licence asks that a new release replace the old
+  within 30 days; the README said the database was loaded once. The platform VM's cloud-init writes
+  `cr-geoip.service` (runs `bin/fetch-geoip` as `ubuntu`, who owns the checkout) and `cr-geoip.timer`
+  (`OnCalendar=weekly`, `Persistent=true`, `RandomizedDelaySec=6h`). Weekly, not monthly: a monthly run can come 31
+  days after a release. `bin/fetch-geoip` downloads only when the manifest's MD5 differs from the one it recorded
+  (`GeoLite2-City.tgz.md5`), and writes the database to a hidden `.part` file and renames it, so Elasticsearch never
+  sees a half-written `.mmdb`. Elasticsearch reloads it without a restart: Elastic's guide for managing your own
+  databases places `.mmdb` files in each node's `ingest-geoip` config directory, and the module that reads it
+  (`ConfigDatabases`, Elasticsearch 8.15.0) "is monitored and files updates are picked up and may cause databases
+  being loaded or removed at runtime", logging `database file changed [...], reload database...`. The attribution
+  stays in `deploy/elastic/ingest-geoip/README.md`. The running platform VM gets the timer at its next
+  `bin/cloud up --replace`.

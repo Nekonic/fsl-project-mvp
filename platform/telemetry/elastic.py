@@ -25,10 +25,17 @@ LATE_SECONDS = 30.0
 SETTLE_SECONDS = 15.0
 PIPELINE_TRIES = 30
 PIPELINE_PAUSE = 2.0
+SHARD_WAITS = (0.25, 0.5, 1.0)
+SHARDS_NOT_STARTED = ("missing shards", "no_shard_available_action_exception")
 
 
 class ElasticUnavailable(Unavailable):
     code = "elastic_unavailable"
+
+
+class ShardsNotStarted(ElasticUnavailable):
+    pass
+
 
 def _posted(url: str, index: str, call: str, body: dict[str, Any]) -> requests.Response:
     try:
@@ -37,6 +44,8 @@ def _posted(url: str, index: str, call: str, body: dict[str, Any]) -> requests.R
         raise ElasticUnavailable(f"could not reach Elasticsearch: {exc}") from exc
     if response.status_code == 404:
         raise ElasticUnavailable(f"index {index!r} does not exist. Filebeat may not have shipped anything yet.")
+    if response.status_code == 503 and any(said in response.text for said in SHARDS_NOT_STARTED):
+        raise ShardsNotStarted(f"a shard of {index!r} is not started yet: {response.text[:500]}")
     if not response.ok:
         raise ElasticUnavailable(f"Elasticsearch returned {response.status_code}: {response.text[:500]}")
     return response
@@ -272,8 +281,15 @@ def _search(url: str, index: str, filters: list[dict], size: int, must_not: list
         "sort": [{"@timestamp": {"order": "asc", "format": "strict_date_optional_time_nanos"}}],
         "query": {"bool": {"filter": filters, "must_not": must_not or []}},
     }
-    return _posted(url, index, "_search?allow_partial_search_results=false", body).json().get(
-        "hits", {}).get("hits", [])
+    for wait in (*SHARD_WAITS, None):
+        try:
+            return _posted(url, index, "_search?allow_partial_search_results=false", body).json().get(
+                "hits", {}).get("hits", [])
+        except ShardsNotStarted:
+            if wait is None:
+                raise
+            time.sleep(wait)
+    return []
 
 
 def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PAGE,
@@ -283,7 +299,10 @@ def fetch_after(url: str, index: str, cursor: dict | None = None, size: int = PA
     filters = [_range("@timestamp", {"gte": lowest})] if lowest else []
     if module:
         filters.append({"term": {"event.module": module}})
-    hits = _search(url, index, filters, size, [{"ids": {"values": sorted(_seen_of(previous))}}])
+    try:
+        hits = _search(url, index, filters, size, [{"ids": {"values": sorted(_seen_of(previous))}}])
+    except ShardsNotStarted:
+        return [], previous
     if not hits:
         return [], previous
     latest = _later(previous.get("at"), _sorted_at(hits[-1]))
@@ -296,7 +315,10 @@ def settled_after(url: str, index: str, since: str, until: datetime, size: int =
     filters: list[dict] = [_range("@timestamp", {"gte": since, "lt": _iso(until)})]
     if module:
         filters.append({"term": {"event.module": module}})
-    hits = _search(url, index, filters, size)
+    try:
+        hits = _search(url, index, filters, size)
+    except ShardsNotStarted:
+        return [], since
     if len(hits) < size:
         return _documents(hits), _later(since, _iso(until))
     last = _sorted_at(hits[-1])

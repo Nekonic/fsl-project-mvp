@@ -161,3 +161,42 @@ def test_an_unreachable_elasticsearch_is_a_domain_unavailable():
         with pytest.raises(elastic.ElasticUnavailable) as refused:
             elastic.fetch_after(URL, "logs-*")
     assert refused.value.code == "elastic_unavailable" and refused.value.status == 503
+
+
+MISSING_SHARDS = json.dumps({"error": {"type": "search_phase_execution_exception", "reason": (
+    "Search rejected due to missing shards [[.ds-logs-3-sensors-2026.11.30-000001][0]]. "
+    "Consider using `allow_partial_search_results` setting to bypass this error.")}, "status": 503})
+
+
+def missing_shards():
+    from unittest.mock import MagicMock
+
+    return MagicMock(ok=False, status_code=503, text=MISSING_SHARDS)
+
+
+def test_a_new_index_whose_shard_is_not_started_yet_is_searched_again_after_a_short_wait(monkeypatch):
+    from unittest.mock import MagicMock
+
+    monkeypatch.setattr(elastic, "SHARD_WAITS", (0, 0, 0))
+    found = MagicMock(ok=True, status_code=200)
+    found.json.return_value = {"hits": {"hits": [{"_id": "d1", "_source": access("2026-11-30T11:00:00Z"),
+                                                   "sort": ["2026-11-30T11:00:00Z"]}]}}
+    with patch("telemetry.elastic.requests.post", side_effect=[missing_shards(), missing_shards(), found]):
+        documents, _ = elastic.fetch_after(URL, "logs-*")
+
+    assert [doc_id for doc_id, _ in documents] == ["d1"], (
+        "just after a deploy a search of a just-made sensors index answered 503 'missing shards' once and "
+        "defence_alerts answered elastic_unavailable")
+
+
+def test_a_shard_still_not_started_after_the_waits_reads_as_nothing_yet_and_keeps_the_cursor(monkeypatch):
+    monkeypatch.setattr(elastic, "SHARD_WAITS", (0, 0))
+    cursor = {"at": "2026-11-30T11:00:00Z", "seen": {}}
+    with patch("telemetry.elastic.requests.post", side_effect=lambda *a, **k: missing_shards()) as posted:
+        documents, kept = elastic.fetch_after(URL, "logs-*", cursor)
+        settled, since = elastic.settled_after(URL, "logs-*", "2026-11-30T11:00:00Z",
+                                               datetime(2026, 11, 30, 11, 5, tzinfo=timezone.utc))
+
+    assert (documents, kept, settled, since) == ([], cursor, [], "2026-11-30T11:00:00Z"), (
+        "a settled read that took no answer for an empty window would skip the window's records")
+    assert posted.call_count == 6

@@ -399,7 +399,7 @@ allow ran only once the install stopped waiting on the update's exit.
 
 | Who | Reaches | For |
 |---|---|---|
-| platform VM (cloud-init, `cr-platform.service`, `cr-venv`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
+| platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
 | a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra, target); ghcr.io (target) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` and MySQL; `cr-board`, `cr-corp`, `cr-corp-db` |
 | the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org | `bin/cloud`; `git ls-remote`; the check that the images can be pulled; `uv run`'s sync |
 
@@ -1230,7 +1230,13 @@ The server's cloud-init does these steps:
    `CR_SYSLOG_PUBLISH=0.0.0.0` and `CR_IMAGE_TAG` (the clone's commit), and
    fetches the GeoIP database (`bin/fetch-geoip`).
 7. Enables `cr-platform.service`, which runs `docker compose pull` and
-   `up -d`.
+   `up -d`, and `cr-geoip.timer`, which runs `bin/fetch-geoip` as `ubuntu`
+   once a week (`OnCalendar=weekly`, `Persistent=true`): it downloads a
+   GeoLite2-City release only when the manifest's MD5 differs from the one it
+   holds, and puts the new `.mmdb` in place with one rename. Elasticsearch
+   watches `config/ingest-geoip` and reloads a changed `.mmdb` without a
+   restart (`deploy/elastic/ingest-geoip/README.md`). A platform VM booted
+   before 2026-11-30 gets the timer at its next `bin/cloud up --replace`.
 8. Installs uv from its GitHub release tarball, pinned to one version and
    checked against that tarball's SHA-256, into `/usr/local/bin/uv` [U2].
 9. Makes `/opt/cr/.venv` in the background (the unit `cr-venv`):

@@ -344,7 +344,16 @@ backlog items. Before them, then:
   injection and the login bypass, read every 2 s for 7 min from the
   development VM: `defence_state` 329 reads, median 0.87 s, max 6.5 s, 4 over
   5 s; `attack_state`, the round read and the alert list never over 2.5 s.
-  Still open: which part of `defence_state` takes the time is not measured.
+  Measured in the platform container on 2026-11-30, with no round running:
+  `defence_state`'s service took 193 ms, 186 ms of it parsing every
+  wargame's YAML (`content.read_catalog`, for the case titles), the
+  objectives, alert count and mistakes 5 ms between them; `attack_state`
+  parses nothing. Under the background readers the parse waits for the
+  interpreter lock: with six busy threads beside it, 2.4 s median and 2.7 s
+  max. The catalog now keeps each parsed wargame and looks at its files
+  again at most every 5 s, parsing only when their bytes changed
+  (`training/content/catalog.py`): the same check 0 ms. Not yet
+  measured live under three rounds.
 - **Acceptance checks that read Elasticsearch directly.**
   `test/test_event_time.py`, `test/test_geoip_durable.py`,
   `test/test_origin_placement.py` and `test/test_waf_geolocation.py` query
@@ -360,9 +369,10 @@ backlog items. Before them, then:
   503 `elastic_unavailable` twice in `test_acceptance`: Elasticsearch
   rejected the search for "missing shards" of
   `.ds-logs-3-sensors-2026.11.30-000001`, the index a fresh slot's first
-  sensor log made; ten minutes later the same module passed 8 of 8. Whether
-  the platform should retry such a search, or ask for partial results while
-  an index is new, is open.
+  sensor log made. Since 2026-11-30 `telemetry/elastic.py` searches such an
+  index again after 0.25, 0.5 and 1 s and then reads it as nothing yet,
+  keeping the cursor where it was, so the next read takes the records;
+  any other 503 is still `elastic_unavailable`. Not yet seen live.
 
 ## Decisions left for a person
 
@@ -377,8 +387,11 @@ backlog items. Before them, then:
   for the line "This product includes GeoLite Data created by MaxMind". For
   the MVP the user took the lightest path (2026-10-02): the `.mmdb` is not
   committed, `bin/fetch-geoip` pulls it and `deploy/elastic/ingest-geoip/README.md`
-  carries the attribution. Whether to carry the database and that obligation
-  into the production repo, and the 30-day refresh, is still open.
+  carries the attribution; since 2026-11-30 the platform VM's
+  `cr-geoip.timer` runs it weekly and Elasticsearch reloads a changed
+  `.mmdb` without a restart (`docs/DECISIONS.md` 2026-11-30). Whether to
+  carry the database and that obligation into the production repo is
+  still open.
   Cloudflare Radar's shares are CC BY-NC 4.0, fine here, to be looked at
   before they move to the production repo.
 

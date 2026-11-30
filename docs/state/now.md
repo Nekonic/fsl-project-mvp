@@ -264,8 +264,9 @@ product until gate 2.
 - Round 406's `ground_truth_unavailable` (2026-11-27) cannot be explained:
   its round, its log and its sensor data are gone (`docs/DECISIONS.md`
   2026-11-30, range fixes); a round that does not start now logs why.
-- Whether a platform read under three rounds still runs past 5 s now that it
-  runs off the request thread (`CR_READ_IN_BACKGROUND=1`) is not measured.
+- Whether `defence_state` under three rounds stays under 2.5 s now that the
+  wargame catalog is parsed once (`docs/DECISIONS.md` 2026-11-30 "The
+  catalog parsed once") is not measured live.
 - The rest is in `docs/STATE.md` "Not live-verified" and "Open points".
 
 ## Next, in order

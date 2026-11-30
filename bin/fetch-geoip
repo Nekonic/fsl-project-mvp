@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import io
-import sys
+import json
+import os
 import tarfile
 import urllib.request
 from pathlib import Path
@@ -17,8 +18,6 @@ WANT = "GeoLite2-City"
 
 def manifest() -> list[dict]:
     with urllib.request.urlopen(ENDPOINT, timeout=30) as answer:
-        import json
-
         return json.load(answer)
 
 
@@ -29,13 +28,24 @@ def entry(name: str) -> dict:
     raise SystemExit(f"{name}.tgz is not in the GeoIP manifest")
 
 
-def fetched(url: str, md5_hash: str) -> bytes:
+def downloaded(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=120) as answer:
-        payload = answer.read()
+        return answer.read()
+
+
+def fetched(url: str, md5_hash: str) -> bytes:
+    payload = downloaded(url)
     got = hashlib.md5(payload).hexdigest()
     if got != md5_hash:
         raise SystemExit(f"checksum mismatch: wanted {md5_hash}, got {got}")
     return payload
+
+
+def held_release(into: Path, name: str) -> str:
+    stamp = into / f"{name}.tgz.md5"
+    if not (into / f"{name}.mmdb").is_file() or not stamp.is_file():
+        return ""
+    return stamp.read_text().strip()
 
 
 def extract(tgz: bytes, name: str, into: Path) -> Path:
@@ -46,17 +56,24 @@ def extract(tgz: bytes, name: str, into: Path) -> Path:
         if member is None:
             raise SystemExit(f"{name}.mmdb is not inside the downloaded archive")
         source = archive.extractfile(member)
+        partial = into / f".{name}.mmdb.part"
+        partial.write_bytes(source.read())
+        partial.chmod(0o644)
         destination = into / f"{name}.mmdb"
-        destination.write_bytes(source.read())
+        os.replace(partial, destination)
         return destination
 
 
 def main() -> int:
     HOME.mkdir(parents=True, exist_ok=True)
     database = entry(WANT)
+    if held_release(HOME, WANT) == database["md5_hash"]:
+        print(f"{WANT} ({database['md5_hash']}) is already in place", flush=True)
+        return 0
     print(f"fetching {WANT} ({database['md5_hash']})", flush=True)
     placed = extract(fetched(database["url"], database["md5_hash"]), WANT, HOME)
-    print(f"placed {placed.relative_to(ROOT)} ({placed.stat().st_size} bytes)")
+    (HOME / f"{WANT}.tgz.md5").write_text(database["md5_hash"] + "\n")
+    print(f"placed {placed} ({placed.stat().st_size} bytes)")
     return 0
 
 

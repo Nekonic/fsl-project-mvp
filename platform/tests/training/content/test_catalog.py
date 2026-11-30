@@ -153,3 +153,26 @@ def test_a_secret_without_the_role_that_holds_it_is_refused(source):
 
     with pytest.raises(catalog.CatalogBroken, match="role"):
         catalog.read(source, "board")
+
+
+def test_an_unchanged_wargame_is_parsed_once_and_a_changed_file_is_read_again(source, monkeypatch):
+    parsed = []
+    parse = yaml.safe_load
+    monkeypatch.setattr(catalog.yaml, "safe_load", lambda text: parsed.append(1) or parse(text))
+    first = catalog.read(source, "board")
+    once = len(parsed)
+
+    digested = []
+    digest = catalog.sources_digest
+    monkeypatch.setattr(catalog, "sources_digest", lambda *given: digested.append(1) or digest(*given))
+
+    assert catalog.read(source, "board") is first and len(parsed) == once and not digested, (
+        "defence_state reads the catalog on every call; parsing its YAML each time took 0.19 s of a 0.19 s read, "
+        "and every file read waits for the interpreter lock behind the rounds' background readers")
+
+    monkeypatch.setattr(catalog, "RECHECK_SECONDS", 0)
+    assert catalog.read(source, "board") is first and len(parsed) == once and digested
+
+    rewritten(source, "board", title="changed")
+
+    assert catalog.read(source, "board").title == "changed"
