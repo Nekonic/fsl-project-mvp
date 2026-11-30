@@ -32,7 +32,7 @@ def test_disabling_an_account_ends_its_session_and_its_sign_in(as_staff, learner
 
     refused(signed_in.get("/api/me/"), 401, "not_signed_in")
     refused(signed_in.post("/api/auth/login/", {"username": "learner", "password": PASSWORD}, format="json"),
-            403, "account_pending")
+            403, "account_disabled")
 
 
 def test_a_disabled_account_is_listed_as_disabled_not_as_waiting_until_it_is_approved_again(as_staff, learner,

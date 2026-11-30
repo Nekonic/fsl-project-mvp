@@ -486,6 +486,13 @@ describe("RuleTestTable", () => {
     expect(document.body.textContent).toContain("probes는");
   });
 
+  it("opens a refused row to the request the WAF refused, as it was recorded", () => {
+    render(<RuleTestTable cases={[{ case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: true, corroborated: null, recorded_run: false, alerts: [], request: { method: "GET", host: "board.com", path: "/search/?q=O%27Reilly", body: null } }]} />);
+    expect(screen.getByText(t("rule_test.refused_request"))).toBeTruthy();
+    expect(document.body.textContent).toContain("GET /search/?q=O%27Reilly");
+    expect(document.body.textContent).toContain("Host: board.com");
+  });
+
   it("folds repeated alerts of one rule into one line with a count", () => {
     const alert = { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" };
     render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);

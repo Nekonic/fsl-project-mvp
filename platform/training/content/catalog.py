@@ -76,6 +76,10 @@ class Wargame:
         return frozenset(self.probes.cases) if self.probes else frozenset()
 
     @property
+    def secret_rotates(self) -> bool:
+        return bool(self.secret.get("rotate"))
+
+    @property
     def benign_cases(self) -> tuple[str, ...]:
         return tuple(case.name for case in self.cases if not case.malicious and not case.tool_case)
 

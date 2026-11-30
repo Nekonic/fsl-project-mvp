@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -37,8 +39,8 @@ def arguments(argv: list[str]) -> argparse.Namespace:
         prog="record-probes",
         description="Records the wargame's probe set on a probe allocation through the staff route "
                     "POST /api/staff/wargames/<id>/probes/record/ and follows its progress until the allocation "
-                    "is released. The platform writes the recordings under its CR_PROBES_OUT; copy "
-                    "<CR_PROBES_OUT>/<id>/probes/ into wargames/<id>/probes/ and commit it.")
+                    "is released, then downloads them through GET /api/staff/wargames/<id>/probes/ into "
+                    "wargames/<id>/probes/ to commit.")
     parser.add_argument("wargame", choices=wargames())
     parser.add_argument("--platform", default=os.environ.get("CR_PLATFORM_URL") or DEFAULT_PLATFORM,
                         help="the platform's base URL (default: CR_PLATFORM_URL or %(default)s)")
@@ -74,6 +76,24 @@ class Platform:
 
     def progress(self, allocation: int) -> tuple[int, dict]:
         return self.answered(lambda client: rest.request(client, "staff_probes_progress", allocation_id=allocation))
+
+    def recordings(self, wargame: str) -> tuple[int, bytes]:
+        try:
+            answer = rest.request(self.signed_in(), "staff_probes_download", wargame_id=wargame)
+        except (requests.RequestException, signin.Refused) as gone:
+            self.client = None
+            return 0, str(gone).encode()
+        return int(answer.status_code), answer.content
+
+
+def unpacked(bundle: bytes, folder: Path) -> list[str]:
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.iterdir():
+        if old.is_file():
+            old.unlink()
+    with tarfile.open(fileobj=io.BytesIO(bundle)) as archive:
+        archive.extractall(folder, filter="data")
+        return sorted(archive.getnames())
 
 
 def said(body: dict) -> str:
@@ -123,7 +143,8 @@ def outcome(progress: dict) -> int:
     return 1 if progress.get("failed") else 0
 
 
-def main(argv: list[str], platform=None, say=print, sleep=time.sleep, clock=time.monotonic) -> int:
+def main(argv: list[str], platform=None, say=print, sleep=time.sleep, clock=time.monotonic,
+         into: Path | None = None) -> int:
     given = arguments(argv)
     platform = platform or Platform(given.platform)
     try:
@@ -133,9 +154,15 @@ def main(argv: list[str], platform=None, say=print, sleep=time.sleep, clock=time
     except Refused as refused:
         say(str(refused))
         return 2
-    if progress.get("state") == DONE:
-        say(f"the platform wrote the recordings to <CR_PROBES_OUT>/{given.wargame}/probes/; copy them into "
-            f"wargames/{given.wargame}/probes/ and commit them")
+    if progress.get("state") != DONE:
+        return outcome(progress)
+    folder = into or ROOT / "wargames" / given.wargame / "probes"
+    status, bundle = platform.recordings(given.wargame)
+    if status != 200:
+        say(f"record-probes: downloading the recordings was refused ({status}): {bundle[:300].decode('utf-8', 'replace')}")
+        return 2
+    written = unpacked(bundle, folder)
+    say(f"wrote {len(written)} files into wargames/{given.wargame}/probes/; commit them")
     return outcome(progress)
 
 

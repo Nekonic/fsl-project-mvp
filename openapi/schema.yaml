@@ -2510,6 +2510,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/probes/:
+    get:
+      operationId: staff_probes_download
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/x-tar:
+              schema:
+                type: string
+                format: binary
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/wargames/{wargame_id}/probes/record/:
     post:
       operationId: staff_probes_record
@@ -2747,6 +2775,8 @@ components:
           nullable: true
         ready:
           type: boolean
+        objective_fallen:
+          type: boolean
         expires_at:
           type: string
           format: date-time
@@ -2762,6 +2792,7 @@ components:
       - allocation
       - closed
       - expires_at
+      - objective_fallen
       - ready
       - rounds
       - slot
@@ -2778,6 +2809,8 @@ components:
           nullable: true
         ready:
           type: boolean
+        objective_fallen:
+          type: boolean
         expires_at:
           type: string
           format: date-time
@@ -2789,6 +2822,7 @@ components:
       - allocation
       - closed
       - expires_at
+      - objective_fallen
       - ready
       - slot
       - wargame
@@ -3087,6 +3121,29 @@ components:
       description: |-
         * `http` - http
         * `tool` - tool
+    CaseLine:
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        malicious:
+          type: boolean
+        tool_case:
+          type: boolean
+        recorded:
+          type: boolean
+        expect:
+          type: string
+          nullable: true
+      required:
+      - expect
+      - malicious
+      - name
+      - recorded
+      - title
+      - tool_case
     Change:
       type: object
       properties:
@@ -3970,7 +4027,13 @@ components:
           type: string
         name:
           type: string
+        category:
+          type: string
+        difficulty:
+          type: integer
       required:
+      - category
+      - difficulty
       - key
       - name
     ObjectiveState:
@@ -4480,6 +4543,24 @@ components:
       required:
       - reason
       - state
+    RefusedRequest:
+      type: object
+      properties:
+        method:
+          type: string
+        host:
+          type: string
+          nullable: true
+        path:
+          type: string
+        body:
+          type: string
+          nullable: true
+      required:
+      - body
+      - host
+      - method
+      - path
     Remaining:
       type: object
       properties:
@@ -4526,6 +4607,8 @@ components:
             $ref: '#/components/schemas/ProbeAlert'
         recorded_run:
           type: boolean
+        request:
+          $ref: '#/components/schemas/RefusedRequest'
       required:
       - alerted
       - alerts
@@ -5694,6 +5777,11 @@ components:
           items:
             $ref: '#/components/schemas/ProbeCaseChoice'
           readOnly: true
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseLine'
+          readOnly: true
         probes:
           allOf:
           - $ref: '#/components/schemas/RecordedProbes'
@@ -5702,6 +5790,7 @@ components:
       required:
       - cards
       - case_file
+      - cases
       - default_traffic
       - hosts
       - id
@@ -5716,6 +5805,7 @@ components:
     ErrorCodeEnum:
       type: string
       enum:
+      - account_disabled
       - account_pending
       - allocation_closed
       - already_playing
@@ -5747,6 +5837,7 @@ components:
       - min_length
       - min_value
       - name_taken
+      - no_recordings
       - not_a_boolean
       - not_a_choice
       - not_a_list

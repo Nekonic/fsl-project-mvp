@@ -200,7 +200,7 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
     rows = debrief.alert_rows(refusals)
 
     assert rows == [{"lane": "defence", "kind": "alerts", "at": AT.isoformat(), "engine": "waf", "rule": "403",
-                     "signature": "403 GET /p0 HTTP/1.1", "count": 3, "rules": 1,
+                     "signature": "403 GET /p0 HTTP/1.1", "count": 3, "blocked": 3, "rules": 1,
                      "until": (AT + timedelta(seconds=2)).isoformat()}]
 
 
@@ -218,6 +218,15 @@ def test_a_case_s_alerts_are_one_line_at_its_first_alert_naming_its_most_frequen
         (AT.isoformat(), "949110", 3, 2), ((AT + timedelta(seconds=3)).isoformat(), "403", 1, 1),
         ((AT + timedelta(seconds=4)).isoformat(), "942100", 1, 1),
         ((AT + timedelta(seconds=5)).isoformat(), "949110", 1, 1)]
+
+
+def test_an_alert_line_counts_how_many_of_its_alerts_the_waf_refused():
+    seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker="case-1",
+                            engine="waf", rule="942100", signature="SQL Injection", blocked=n < 2) for n in range(5)]
+
+    [row] = debrief.alert_rows(seen, frozenset({"case-1"}))
+
+    assert (row["count"], row["blocked"]) == (5, 2)
 
 
 def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monkeypatch):

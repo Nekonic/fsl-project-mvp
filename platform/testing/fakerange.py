@@ -6,7 +6,7 @@ from sandbox.fabric import Plan as FabricPlan
 from sandbox.pool import Plan
 from sandbox.runner import Node, Segment, Shape
 from sandbox.wiring import Wiring
-from testing.fakes import BOARD_TRUTH, FakeRunner, Gateway, Sensor, SensorNode, board_runner
+from testing.fakes import BOARD_TRUTH, FakeEdge, FakeRunner, Gateway, Sensor, SensorNode, board_runner
 
 KALI = "cr-kali"
 CUSTOMERS = "cr-customers"
@@ -61,7 +61,7 @@ class DefenceRange:
 @dataclass
 class AttackRange:
     box: FakeRunner = field(default_factory=FakeRunner)
-    edge: FakeRunner = field(default_factory=FakeRunner)
+    edge: FakeRunner = field(default_factory=FakeEdge)
     customers: FakeRunner = field(default_factory=FakeRunner)
     launched: list[str] = field(default_factory=list)
     segments_given: tuple[Segment, ...] = field(default_factory=lambda: (

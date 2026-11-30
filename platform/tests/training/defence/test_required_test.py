@@ -1,3 +1,4 @@
+import json
 import shutil
 
 from sandbox import crs, suricata
@@ -25,6 +26,19 @@ def test_a_waf_test_that_refuses_a_benign_case_does_not_pass(as_defender, board_
     assert result["ok"] is True and result["passed"] is False
     assert result["failed_benign"] == ["board-normal-search-with-apostrophe"]
     assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == []
+
+
+def test_a_waf_test_row_shows_the_refused_benign_request_as_recorded(as_defender, board_round, cyber_range, source):
+    cyber_range.gateway.blocks = {"probe-board-normal-search-with-apostrophe": "SQL Injection Attack"}
+    recorded = json.loads((source / "wargames" / "board" / "probes"
+                           / "board-normal-search-with-apostrophe.request.json").read_text(encoding="utf-8"))
+
+    result = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    rows = {row["case"]: row for row in result["cases"]}
+    assert rows["board-normal-search-with-apostrophe"]["request"] == {
+        "method": recorded["method"], "host": recorded["host"], "path": recorded["path"], "body": recorded.get("body")}
+    assert "request" not in rows["board-normal-search"]
 
 
 def test_an_ids_test_that_alerts_on_a_benign_case_does_not_pass(as_defender, board_round, cyber_range):

@@ -538,8 +538,26 @@ def shown_as_the_view_shows(method, uri, body):
     return json.dumps(given).encode()
 
 
-def forward(method, uri, headers, body, config: KibanaConfig, send=urllib.request.urlopen):
-    body = shown_as_the_view_shows(method, uri, body)
+def from_time(method, uri, body, since):
+    asked = GATED.fullmatch(uri.partition("?")[0])
+    if since is None or method != "POST" or not asked or not SEARCH.fullmatch(asked["route"]):
+        return body
+    try:
+        given = json.loads(body)
+    except ValueError:
+        return body
+    params = given.get("params") if isinstance(given, dict) else None
+    search = params.get("body") if isinstance(params, dict) else None
+    if not isinstance(search, dict):
+        return body
+    asked_query = search.get("query")
+    search["query"] = {"bool": {"must": [asked_query] if isinstance(asked_query, dict) else [],
+                                "filter": [{"range": {"@timestamp": {"gte": since}}}]}}
+    return json.dumps(given).encode()
+
+
+def forward(method, uri, headers, body, config: KibanaConfig, since=None, send=urllib.request.urlopen):
+    body = from_time(method, uri, shown_as_the_view_shows(method, uri, body), since)
     origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(config.url))
     sent = {name: value for name, value in headers.items()
             if name.lower() in FORWARDED_HEADERS or name.lower().startswith(FORWARDED_PREFIXES)}

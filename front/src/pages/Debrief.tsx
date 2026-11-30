@@ -91,12 +91,19 @@ export function accessRefusal(row: TimelineRow): boolean {
 export const GIVEN_UP_BY = "player";
 
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
+  const said = eventText(row, marks);
+  if (row.kind !== "alerts" || accessRefusal(row) || typeof row.blocked !== "number" || row.blocked < 1) return said;
+  return `${said}${t("debrief.row.alerts_blocked", { blocked: count(row.blocked) })}`;
+}
+
+function eventText(row: TimelineRow, marks: ObjectiveMark[]): string {
   const params = paramsOf(row, marks);
   if (row.kind === "objective.lost" && row.penalty === true) return t("debrief.row.objective.lost_by_penalty", params);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
     return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");
   }
+  if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
   if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });
   if (row.kind === "alerts" && typeof row.rules === "number" && row.rules > 1) {

@@ -298,7 +298,8 @@ function CreateRound({ allocation, asked, problems, steps, onCreated }: CreateRo
   };
   const seats = { attack: seatOf("attack"), defence: seatOf("defence") };
   const stepless = SIDES.some((side) => seats[side].kind === "bot" && !seats[side].step);
-  const blocked = closed || !allocation.ready || unended || (!pvp && !chosen) || stepless;
+  const fallen = allocation.objective_fallen;
+  const blocked = closed || !allocation.ready || unended || fallen || (!pvp && !chosen) || stepless;
 
   const submit = async () => {
     if (blocked) return;
@@ -322,7 +323,7 @@ function CreateRound({ allocation, asked, problems, steps, onCreated }: CreateRo
     }
   };
 
-  const reason = closed ? t("lobby.closed_notice") : !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : stepless ? t("lobby.step_none") : "";
+  const reason = closed ? t("lobby.closed_notice") : !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : fallen ? t("error.objective_fallen") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : stepless ? t("lobby.step_none") : "";
 
   return (
     <Task title={t("lobby.create")}>

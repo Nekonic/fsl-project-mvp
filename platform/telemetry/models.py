@@ -53,3 +53,8 @@ class AlertCursor(models.Model):
 class AccessCursor(models.Model):
     allocation = models.OneToOneField(Allocation, on_delete=models.CASCADE, related_name="access_cursor")
     cursor = models.JSONField(default=dict)
+
+
+class KeptRequests(models.Model):
+    round = models.OneToOneField(Round, on_delete=models.CASCADE, related_name="kept_requests")
+    requests = models.JSONField(default=list)

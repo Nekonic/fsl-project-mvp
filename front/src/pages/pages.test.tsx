@@ -275,6 +275,20 @@ describe("RoundLobby create", () => {
   });
 });
 
+describe("RoundLobby fallen objective", () => {
+  it("says the objective fell and keeps the create button off before the press", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 66, wargame: "corp", slot: 4, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    render(<RoundLobby params={{ allocation: "66" }} />);
+    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
+    expect((await screen.findByText(t("lobby.create_submit"))).closest("button")?.disabled).toBe(true);
+  });
+});
+
 describe("RoundLobby start", () => {
   it("says the round is starting while the start call runs", async () => {
     let started: (value: Response) => void = () => undefined;
@@ -385,6 +399,18 @@ describe("debrief alert lines", () => {
   it("says how many other rules a case's alert line folds in", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
     expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · Anomaly Score 외 룰 3개`);
+  });
+
+  it("says how many of a line's alerts the WAF refused", () => {
+    const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "942100", signature: "SQL Injection", count: 1982, blocked: 1900, rules: 1 };
+    expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · SQL Injection · 그중 1,900건 차단`);
+  });
+});
+
+describe("debrief loot refusals", () => {
+  it("says why a loot submission took no objective", () => {
+    expect(rowText({ lane: "attack", kind: "loot.refused", at: null, reason: "no_match", matched: 0 })).toBe(t("debrief.row.loot.refused.no_match"));
+    expect(rowText({ lane: "attack", kind: "loot.refused", at: null, reason: "already_lost", matched: 3 })).toContain("3개");
   });
 });
 

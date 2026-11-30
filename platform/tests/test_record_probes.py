@@ -1,6 +1,9 @@
 import importlib.util
+import io
 import itertools
 import json
+import tarfile
+import tempfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -24,11 +27,26 @@ def progress(state, done=(), failed=(), total=3, allocation=7):
                  "failed": list(failed)}
 
 
+def bundle(files):
+    held = io.BytesIO()
+    with tarfile.open(fileobj=held, mode="w") as archive:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return held.getvalue()
+
+
 class Platform:
-    def __init__(self, recorded=(202, {"allocation": 7}), progresses=()):
+    def __init__(self, recorded=(202, {"allocation": 7}), progresses=(), recordings=(200, bundle({}))):
         self.recorded = recorded
         self.progresses = iter(progresses)
+        self.held_recordings = recordings
         self.calls = []
+
+    def recordings(self, wargame):
+        self.calls.append(("recordings", wargame))
+        return self.held_recordings
 
     def record(self, wargame):
         self.calls.append(("record", wargame))
@@ -52,9 +70,10 @@ class Clock:
         self.now += seconds
 
 
-def run(platform, *argv):
+def run(platform, *argv, into=None):
     said, clock = [], Clock()
-    code = command().main(["board", *argv], platform=platform, say=said.append, sleep=clock.sleep, clock=clock)
+    code = command().main(["board", *argv], platform=platform, say=said.append, sleep=clock.sleep, clock=clock,
+                          into=into or Path(tempfile.mkdtemp()))
     return code, said, clock
 
 
@@ -65,12 +84,24 @@ def test_it_starts_one_recording_and_follows_the_allocation_until_the_platform_s
     code, said, clock = run(platform, "--poll", "5")
 
     assert code == 0
-    assert platform.calls == [("record", "board"), *[("progress", 7)] * 4]
+    assert platform.calls == [("record", "board"), *[("progress", 7)] * 4, ("recordings", "board")]
     assert clock.slept == [5.0, 5.0, 5.0]
     assert said[0] == "recording board on probe allocation 7"
     assert said[1:4] == ["board allocation 7: recording, 0/3 recorded", "board allocation 7: recording, 1/3 recorded",
                          "board allocation 7: done, 3/3 recorded"], "an unchanged progress is not printed twice"
     assert "wargames/board/probes/" in said[-1]
+
+
+def test_a_finished_recording_is_downloaded_into_the_wargame_s_probes_in_place_of_the_old_ones(tmp_path):
+    (tmp_path / "board-old.pcap").write_bytes(b"old")
+    platform = Platform(progresses=[progress("done", ["a", "b", "c"])],
+                        recordings=(200, bundle({"manifest.json": b"{}", "board-sqli-search.pcap": b"pcap"})))
+
+    code, said, _ = run(platform, into=tmp_path)
+
+    assert code == 0
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["board-sqli-search.pcap", "manifest.json"]
+    assert (tmp_path / "board-sqli-search.pcap").read_bytes() == b"pcap"
 
 
 def test_a_case_the_platform_could_not_record_fails_the_run_and_is_named():

@@ -470,6 +470,19 @@ def test_a_read_after_a_spend_never_flushes_the_edge_so_the_spent_origin_stays_d
     assert edge_loads(cloud) == loaded
 
 
+def test_a_read_puts_the_round_s_addresses_back_into_an_edge_that_rebooted_mid_round(cloud, as_operator, running):
+    attack.next_origin(running, running.players.get(side="attack"))
+    edge = cloud.in_slot(1).edge
+    held = {name: set(addresses) for name, addresses in edge.sets.items()}
+    edge.rebooted()
+    read_due(running)
+
+    as_operator.get(url(running, "events/"))
+
+    assert held["pool"] and held["spent"]
+    assert edge.sets == held
+
+
 def test_a_read_after_the_round_ended_loads_nothing_into_the_edge(cloud, as_operator, running):
     service.end_round(running, "ended_by_operator")
     emptied = edge_loads(cloud)

@@ -78,6 +78,7 @@ class RoundState:
 @dataclass(frozen=True)
 class AllocationState:
     objective_fallen: bool
+    secret_rotates: bool = False
 
 
 def may_end(state: RoundState) -> bool:
@@ -128,4 +129,4 @@ def mistake_of(failed_benign, denied_customers) -> str | None:
 
 
 def may_start_scored(allocation_state: AllocationState) -> bool:
-    return not allocation_state.objective_fallen
+    return not allocation_state.objective_fallen or allocation_state.secret_rotates

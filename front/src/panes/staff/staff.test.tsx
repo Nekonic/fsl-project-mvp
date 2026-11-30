@@ -5,6 +5,7 @@ import { t } from "../../strings";
 import { LineList } from "../../ui";
 import { fieldName } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
+import { WargameCatalog } from "./WargameCatalog";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -69,6 +70,25 @@ describe("LineList", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain("refused"));
     expect(added).toEqual(["no-such-case"]);
     expect((page.getByLabelText("id") as HTMLInputElement).value).toBe("no-such-case");
+  });
+});
+
+describe("WargameCatalog", () => {
+  it("lists the wargame's objectives and cases with their kind, probes and match string", () => {
+    const wargame = {
+      id: "board", objectives: [{ key: "board-auth-user-admin", name: "Admin taken", category: "Credential Access", difficulty: 4 }],
+      cases: [
+        { name: "board-sqli-search", title: "Search SQLi", malicious: true, tool_case: false, recorded: true, expect: "SQL" },
+        { name: "board-normal-search", title: "Search", malicious: false, tool_case: false, recorded: false, expect: null },
+      ],
+    } as unknown as Parameters<typeof WargameCatalog>[0]["wargame"];
+    const page = render(<WargameCatalog wargame={wargame} />);
+    const text = page.container.textContent ?? "";
+    expect(text).toContain("Admin taken");
+    expect(text).toContain("Credential Access");
+    expect(text).toContain(t("case_kind.benign"));
+    expect(text).toContain(t("staff.catalog.recorded_yes"));
+    expect(text).toContain("SQL");
   });
 });
 

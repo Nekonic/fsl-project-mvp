@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import quote
@@ -114,6 +115,7 @@ SETTINGS = {
 }
 
 _connected: dict[tuple, tuple["Cloud", object]] = {}
+KNOWN_HOSTS = "known_hosts"
 _set_up: set[str] = set()
 _lan_groups_made = threading.Lock()
 _held: dict[tuple[str, int], "Held"] = {}
@@ -289,6 +291,10 @@ def _counts(text: str) -> tuple[tuple[str, int], ...]:
     if any(count < 0 for _, count in counts) or (counts and not sum(count for _, count in counts)):
         raise ValueError(f"{SETTINGS['pool']} is {text!r}; a pool holds one slot or more")
     return counts
+
+
+def known_hosts(ssh_key: str) -> Path:
+    return Path(ssh_key).expanduser().with_name(KNOWN_HOSTS)
 
 
 def forget() -> None:
@@ -796,6 +802,8 @@ class OpenStack:
             f"  ControlPath {SHARED_CONNECTIONS}",
             f"  ControlPersist {SHARED_FOR}",
         ]
+        if reaching.ssh_key:
+            defaults.append(f'  UserKnownHostsFile "{known_hosts(reaching.ssh_key)}"')
         generation = self._generations.get(address)
         aliased = [f"Host {address}", f"  HostKeyAlias {generation}"] if generation else []
         written.write_text("\n".join(included + aliased + defaults) + "\n")
@@ -1080,8 +1088,9 @@ class OpenStack:
     def plan_slots(self) -> list[pool.Plan]:
         stacks, servers = self._stacks(), self._all(SERVERS, "servers")
         collector = self._collector(servers)
-        return [self.in_slot(number)._plan(stacks.get(number), servers, collector)
-                for number in range(1, self.slots + 1)]
+        with ThreadPoolExecutor(max_workers=self.slots) as planning:
+            return list(planning.map(lambda number: self.in_slot(number)._plan(stacks.get(number), servers, collector),
+                                     range(1, self.slots + 1)))
 
     def ensure_slot(self, renew: bool = True, wargame: str = "") -> pool.Plan:
         with _booting:

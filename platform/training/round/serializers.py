@@ -47,6 +47,7 @@ class AllocationShown(serializers.Serializer):
     wargame = serializers.CharField(source="wargame_id")
     slot = serializers.IntegerField(allow_null=True)
     ready = serializers.BooleanField()
+    objective_fallen = serializers.BooleanField()
     expires_at = serializers.DateTimeField()
     closed = serializers.DateTimeField(allow_null=True)
 

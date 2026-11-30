@@ -338,6 +338,8 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .aside-fold > summary::-webkit-details-marker { display: none; }
 .aside-fold > summary::after { content: "\25B8"; color: var(--text-muted); }
 .aside-fold[open] > summary::after { content: "\25BE"; }
+.case-request { flex-basis: 100%; }
+.case-request > summary { cursor: pointer; color: var(--text-muted); }
 .aside-fold[open] > summary { padding-bottom: 6px; border-bottom: 1px solid var(--border-subdued); }
 .row-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border-subdued); }
 .row-line:first-child { border-top: 0; }

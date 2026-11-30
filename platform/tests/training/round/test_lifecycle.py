@@ -297,6 +297,43 @@ def test_starting_freezes_the_snapshot_applies_the_posture_takes_the_baseline_an
     refused(as_operator.post(url(found, "start/")), 409, "round_started")
 
 
+def test_the_round_clock_starts_once_the_range_is_set_up_not_at_the_start_request(
+        monkeypatch, cloud, allocation, problem, learner):
+    from scoring import baseline as referee
+
+    found = driven(allocation, problem, learner)
+    asked = timezone.now()
+    took_baseline = referee.take_baseline
+
+    def slow_baseline(*given, **named):
+        made = took_baseline(*given, **named)
+        monkeypatch.setattr(service.timezone, "now", lambda: asked + timedelta(seconds=60))
+        return made
+
+    monkeypatch.setattr(referee, "take_baseline", slow_baseline)
+    service.start_round(found)
+    found.refresh_from_db()
+
+    assert found.started == asked + timedelta(seconds=60)
+    assert found.ends_at == found.started + timedelta(seconds=900)
+
+
+def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(settings, cloud, allocation, problem,
+                                                                                 learner):
+    from django.core.management import call_command
+
+    settings.READ_IN_BACKGROUND = False
+    found = driven(allocation, problem, learner)
+    service.start_round(found)
+    Round.objects.filter(pk=found.pk).update(started=timezone.now() - timedelta(seconds=901),
+                                             ends_at=timezone.now() - timedelta(seconds=1))
+
+    call_command("refill_slots", every=0, rounds=1)
+    found.refresh_from_db()
+
+    assert (found.phase, found.end_reason) == ("ended", "time_limit")
+
+
 def test_a_staff_edit_mid_round_changes_nothing_in_the_running_round(allocation, problem, learner, other):
     from training.content import problems as content
 
@@ -326,7 +363,7 @@ def test_a_failed_start_leaves_the_round_created_to_try_again(monkeypatch, alloc
     assert found.phase == "created" and found.started is None
 
 
-def test_an_allocation_where_an_objective_fell_starts_no_new_scored_round(allocation, learner, other):
+def test_a_board_allocation_where_an_objective_fell_starts_another_scored_round(as_learner, allocation, learner, other):
     from scoring.models import ObjectiveLoss
 
     found = pvp(allocation, other, learner)
@@ -334,15 +371,25 @@ def test_an_allocation_where_an_objective_fell_starts_no_new_scored_round(alloca
     ObjectiveLoss.objects.create(round=found, key="board-auth-user-admin", name="admin", achieved_at=timezone.now())
     service.end_round(found, "ended_by_operator")
 
-    with pytest.raises(errors.Conflict) as raised:
-        pvp(allocation, other, learner)
-    assert raised.value.code == "objective_fallen"
+    assert as_learner.get(f"/api/allocations/{allocation.pk}/").json()["objective_fallen"] is False
+    assert pvp(allocation, other, learner).phase == "created"
 
-    allocations.close_allocation(allocation)
-    sandbox.advance_refills()
-    sandbox.advance_refills()
-    fresh = allocations.open_allocation(learner, "board")
-    assert fresh.pk != allocation.pk and pvp(fresh, other, learner).phase == "created"
+
+def test_a_corp_allocation_where_an_objective_fell_says_so_and_starts_no_new_scored_round(
+        as_learner, cloud, learner, other):
+    from scoring.models import ObjectiveLoss
+
+    held = allocations.open_allocation(learner, "corp")
+    assert as_learner.get(f"/api/allocations/{held.pk}/").json()["objective_fallen"] is False
+    found = pvp(held, other, learner)
+    service.start_round(found)
+    ObjectiveLoss.objects.create(round=found, key="corp-rogue-admin", name="admin", achieved_at=timezone.now())
+    service.end_round(found, "ended_by_operator")
+
+    assert as_learner.get(f"/api/allocations/{held.pk}/").json()["objective_fallen"] is True
+    with pytest.raises(errors.Conflict) as raised:
+        pvp(held, other, learner)
+    assert raised.value.code == "objective_fallen"
 
 
 @pytest.mark.parametrize("side", ["attack", "defence"])

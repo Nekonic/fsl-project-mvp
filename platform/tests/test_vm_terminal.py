@@ -35,6 +35,7 @@ def test_the_attack_player_gets_a_login_shell_as_the_kali_learner_account_on_the
     assert asked.read_text().split("\n")[1:4] == ["terminal_shell", "attack", "3"]
     argv = seen.read_text().split("\n")
     assert "ubuntu@10.31.0.180" in argv and "HostKeyAlias=cr-srv-1" in argv
+    assert "UserKnownHostsFile=/data/ssh/known_hosts" in argv
     assert remote_command(seen).startswith("sudo -i -u kali ") and remote_command(seen).endswith(" bash -l")
 
 

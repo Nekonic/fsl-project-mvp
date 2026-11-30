@@ -90,16 +90,22 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
                 at: datetime | None = None) -> LootVerdict:
     if objective_model(found) != LOOT_VERIFIED:
         raise errors.Conflict(code="loot_not_taken")
-    if not loot.canonicalize(value):
-        raise errors.Invalid(code="loot_format", path="value")
     truth = found.baseline
     if not isinstance(truth, dict) or not truth:
         raise errors.Conflict(code="round_not_started")
+    if not loot.canonicalize(value):
+        log.append(found.pk, "loot.refused", {"reason": "format", "matched": 0}, player_side="attack")
+        raise errors.Invalid(code="loot_format", path="value")
     at = at or timezone.now()
-    fired, _ = loot.tiers_fired(tiers(found), loot.matched(value, truth), truth)
+    matched = loot.matched(value, truth)
+    fired, _ = loot.tiers_fired(tiers(found), matched, truth)
     earliest, latest = at - ATTRIBUTION_WINDOW, at + CLOCK_SKEW
     credited = attribute(at, [attempt_of(action) for action in actions], earliest, latest)
-    return LootVerdict(fell=lose(found, fired, at, earliest, latest, credited.marker if credited else None))
+    verdict = LootVerdict(fell=lose(found, fired, at, earliest, latest, credited.marker if credited else None))
+    if not verdict.lost:
+        log.append(found.pk, "loot.refused", {"reason": "already_lost" if matched else "no_match",
+                                              "matched": len(matched)}, player_side="attack")
+    return verdict
 
 
 def window_of(at: datetime, actions: Sequence[ActionRecord]) -> tuple[ActionRecord, ...]:

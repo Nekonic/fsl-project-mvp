@@ -81,6 +81,17 @@ class Posture(serializers.Serializer):
 class ObjectiveName(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
+    category = serializers.CharField()
+    difficulty = serializers.IntegerField()
+
+
+class CaseLine(serializers.Serializer):
+    name = serializers.CharField()
+    title = serializers.CharField()
+    malicious = serializers.BooleanField()
+    tool_case = serializers.BooleanField()
+    recorded = serializers.BooleanField()
+    expect = serializers.CharField(allow_null=True)
 
 
 class CardLine(serializers.Serializer):
@@ -113,7 +124,12 @@ class Wargame(serializers.Serializer):
     cards = serializers.SerializerMethodField()
     objectives = serializers.SerializerMethodField()
     probe_cases = serializers.SerializerMethodField()
+    cases = serializers.SerializerMethodField()
     probes = serializers.SerializerMethodField()
+
+    @extend_schema_field(CaseLine(many=True))
+    def get_cases(self, wargame) -> list[dict]:
+        return self.context["cases_of"](wargame.id)
 
     @extend_schema_field(RecordedProbes(allow_null=True))
     def get_probes(self, wargame) -> dict | None:

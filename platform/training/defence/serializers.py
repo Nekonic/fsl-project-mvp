@@ -149,6 +149,13 @@ class ProbeAlert(serializers.Serializer):
     signature = serializers.CharField()
 
 
+class RefusedRequest(serializers.Serializer):
+    method = serializers.CharField()
+    host = serializers.CharField(allow_null=True)
+    path = serializers.CharField()
+    body = serializers.CharField(allow_null=True)
+
+
 class ReplayedCase(serializers.Serializer):
     case = serializers.CharField()
     title = serializers.CharField(required=False)
@@ -159,6 +166,7 @@ class ReplayedCase(serializers.Serializer):
     expect = serializers.CharField(required=False, allow_null=True)
     alerts = ProbeAlert(many=True)
     recorded_run = serializers.BooleanField()
+    request = RefusedRequest(required=False)
 
 
 class UntestedCase(serializers.Serializer):

@@ -241,6 +241,15 @@ def test_a_rebuilt_instance_or_a_new_one_on_an_old_address_is_reached_again(host
     )
 
 
+def test_host_keys_are_kept_beside_the_platform_s_key_so_they_outlive_the_container(tmp_path):
+    (tmp_path / "ssh_config").write_text("")
+    reached = adapter({"key": tmp_path / "ssh" / "id_ed25519", "home": tmp_path})
+
+    written = reached._config(tmp_path / "written_config", "10.0.0.5").read_text()
+
+    assert f'UserKnownHostsFile "{tmp_path / "ssh" / "known_hosts"}"' in written
+
+
 def test_a_command_that_outlives_its_timeout_is_named_as_such(host):
     with pytest.raises(RangeUnavailable, match="did not finish within 1s"):
         attacker(host)(["sleep", "5"], timeout=1)

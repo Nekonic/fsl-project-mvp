@@ -52,6 +52,36 @@ class FakeRunner:
         return [one for one in self.sent if part in one.text]
 
 
+EDGE_FLUSH = re.compile(r"^flush set \S+ \S+ (\S+)$")
+EDGE_ADD = re.compile(r"^add element \S+ \S+ (\S+) \{ (.*) \}$")
+
+
+@dataclass
+class FakeEdge(FakeRunner):
+    sets: dict[str, set[str]] = field(default_factory=dict)
+
+    def __call__(self, argv: list[str], stdin: str | None = None, timeout: float = 60.0) -> Ran:
+        said = super().__call__(argv, stdin, timeout)
+        if argv[:2] == ["nft", "-f"]:
+            for line in (stdin or "").splitlines():
+                self.applied(line)
+        elif argv[:1] == ["nft"] and len(argv) == 2:
+            self.applied(argv[1])
+        elif argv[:4] == ["nft", "-j", "list", "set"] and not said.output:
+            listed = sorted(self.sets.get(argv[-1], set()))
+            return Ran(exit_code=0, output=json.dumps({"nftables": [{"set": {"name": argv[-1], "elem": listed}}]}))
+        return said
+
+    def applied(self, line: str) -> None:
+        if flushed := EDGE_FLUSH.match(line):
+            self.sets[flushed.group(1)] = set()
+        elif added := EDGE_ADD.match(line):
+            self.sets.setdefault(added.group(1), set()).update(one.strip() for one in added.group(2).split(","))
+
+    def rebooted(self) -> None:
+        self.sets.clear()
+
+
 @dataclass
 class FakeLauncher:
     runner: FakeRunner = field(default_factory=FakeRunner)

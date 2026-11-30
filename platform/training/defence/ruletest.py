@@ -216,12 +216,20 @@ def waf_alerts(found: Mapping[str, dict]) -> list[DetectionRecord]:
             for marker, answer in found.items() for at, alert in enumerate(answer["alerts"])]
 
 
-def shown(table: verdicts.VerdictTable) -> dict:
+def refused_request(recording: Recording) -> dict:
+    asked = json.loads(recording.request.read_text(encoding="utf-8"))
+    return {"method": asked.get("method", ""), "host": asked.get("host"), "path": asked.get("path", ""),
+            "body": asked.get("body")}
+
+
+def shown(table: verdicts.VerdictTable, requests: Mapping[str, dict] | None = None) -> dict:
+    requests = requests or {}
     return {
         "cases": [{"case": row.case, "malicious": row.malicious, "alerted": row.alerted, "refused": row.refused,
                    "corroborated": row.corroborated,
                    "alerts": [{"rule": rule, "signature": signature} for rule, signature in row.alerts],
-                   "recorded_run": row.recorded_run} for row in table.cases],
+                   "recorded_run": row.recorded_run,
+                   **({"request": requests[row.case]} if row.case in requests else {})} for row in table.cases],
         "untested": [{"case": row.case, "reason": row.reason} for row in table.untested],
         "against_applied": [{"case": row.case, "was": row.was, "now": row.now} for row in table.against_applied],
     }
@@ -266,6 +274,7 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         actions = []
         refused = frozenset()
         denied = []
+        requests = {}
     else:
         denied = crs.denied_addresses(given, customers, wired.waf)
         unseen = unseen_markers(attacks, test_id)
@@ -279,11 +288,13 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         actions = [{"marker": marker, "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
                    for attack in attacks if not attack.get("body_missing")
                    for marker in attack.get("markers") or [attack["marker"]]]
+        requests = {recording.case: refused_request(recording) for recording in tested
+                    if recording.marker in refused and recording.request.is_file()}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
                            applied_table(round_id, engine), refused)
     return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
-            "actions": actions, "errors": [], **shown(table)}
+            "actions": actions, "errors": [], **shown(table, requests)}
 
 
 def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[dict]:

@@ -3,7 +3,7 @@ import { api, ApiError, type Schemas } from "../api/client";
 import { useResource } from "../api/hooks";
 import { caseLabel } from "../format";
 import { t, tFor, type StringKey } from "../strings";
-import { Badge, Badges, Button, ErrorNotice, Notice, PaneSection, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
+import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
 import type { Engine } from "./RuleVersions";
 
 
@@ -100,6 +100,22 @@ function CaseAlerts({ row }: { row: ReplayedCase }) {
   );
 }
 
+export function requestText(request: NonNullable<ReplayedCase["request"]>): string {
+  const head = `${request.method} ${request.path}`;
+  const lines = [head, ...(request.host ? [`Host: ${request.host}`] : []), ...(request.body ? ["", request.body] : [])];
+  return lines.join("\n");
+}
+
+function RefusedRequest({ row }: { row: ReplayedCase }) {
+  if (!row.request) return null;
+  return (
+    <details class="case-request">
+      <summary>{t("rule_test.refused_request")}</summary>
+      <Code wrap>{requestText(row.request)}</Code>
+    </details>
+  );
+}
+
 const CASE_COLUMNS: Column<ReplayedCase>[] = [
   { key: "case", label: t("col.case"), kind: "key", cell: (row) => caseLabel(row) },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (row) => <CaseKind row={row} /> },
@@ -109,6 +125,7 @@ const CASE_COLUMNS: Column<ReplayedCase>[] = [
       <Badges>
         <CaughtBadge row={row} />
         {row.recorded_run && <Badge tone="neutral" title={t("rule_test.recorded_run_lead")}>{t("rule_test.recorded_run")}</Badge>}
+        <RefusedRequest row={row} />
       </Badges>
     ),
   },

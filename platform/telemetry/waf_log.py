@@ -12,6 +12,7 @@ from typing import Any
 from cr import errors
 from cr.config import configured
 from telemetry import elastic
+from telemetry.models import KeptRequests
 from training.models import Action, Origin, Round
 
 DENY = "deny"
@@ -130,7 +131,29 @@ def logged_rows(found: Round):
         yield from fresh
 
 
+def kept(request: OriginRequest) -> dict:
+    return {"id": request.id, "at": request.at.isoformat(), "ip": request.ip, "method": request.method,
+            "host": request.host, "path": request.path}
+
+
+def from_kept(row: Mapping[str, Any]) -> OriginRequest:
+    return OriginRequest(id=row["id"], at=datetime.fromisoformat(row["at"]), ip=row["ip"], method=row["method"],
+                         host=row.get("host"), path=row["path"])
+
+
+def keep_requests(found: Round) -> None:
+    KeptRequests.objects.update_or_create(round=found, defaults={
+        "requests": [kept(request) for request in logged_origin_requests(found)]})
+
+
 def origin_requests(found: Round) -> tuple[OriginRequest, ...]:
+    held = KeptRequests.objects.filter(round=found).first()
+    if held is not None:
+        return tuple(from_kept(row) for row in held.requests)
+    return logged_origin_requests(found)
+
+
+def logged_origin_requests(found: Round) -> tuple[OriginRequest, ...]:
     if found.started is None:
         return ()
     ips = set(Origin.objects.filter(round=found).values_list("ip", flat=True))

@@ -7,6 +7,7 @@ import { objectiveNamesOf, usePostures, useWargames, wargameLabel } from "./cata
 import { useLeaveGuard } from "../../router";
 import { asShownErrors, blankDraft, built, downloadJson, draftOf, fieldName, postureInline, SIDES, textUnder, type Draft, type SetupBody } from "./document";
 import { RoundSetupEditor } from "./RoundSetupEditor";
+import { WargameCatalog } from "./WargameCatalog";
 
 export interface ProblemEditorProps {
   problemId: number | null;
@@ -207,6 +208,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         <EditorSection>
           <RoundSetupEditor setup={draft.round} onSetup={(round) => change({ round })} errors={errors} checkAdd={checkAdd}
             steps={steps.data ?? []} cards={chosenWargame?.cards ?? []} objectiveNames={objectiveNamesOf(chosenWargame)} probeCases={chosenWargame?.probe_cases ?? []} />
+          <WargameCatalog wargame={chosenWargame} />
           {publish}
         </EditorSection>
       </EditorCard>

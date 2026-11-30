@@ -11,15 +11,21 @@ OWN_SPACE = "soc-logs-1"
 SEARCH = {"params": {"index": "logs-1-*", "body": {"query": {"match_all": {}}}}}
 
 
+class Forwarded(list):
+    since: list
+
+
 @pytest.fixture
 def forwarded(monkeypatch):
-    sent = []
+    sent, held = Forwarded(), []
 
-    def forward(method, uri, headers, body, config):
+    def forward(method, uri, headers, body, config, since=None):
         sent.append((method, uri, body))
+        held.append(since)
         return 200, [("Content-Type", "application/json"), ("kbn-name", "kibana")], b'{"rawResponse":{"hits":{}}}'
 
     monkeypatch.setattr(kibana, "forward", forward)
+    sent.since = held
     return sent
 
 
@@ -35,6 +41,21 @@ def test_the_gate_forwards_a_discover_search_of_the_player_s_own_space(as_defend
     assert answer.content == b'{"rawResponse":{"hits":{}}}'
     assert answer["kbn-name"] == "kibana"
     assert forwarded[0][:2] == ("POST", f"/kibana/s/{OWN_SPACE}/internal/search/ese")
+
+
+def test_the_gate_shows_a_learner_only_the_logs_from_their_round_s_start_not_an_earlier_allocation_s(
+        as_defender, forwarded, board_round):
+    gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=SEARCH)
+
+    assert forwarded.since == [board_round.started.isoformat()]
+
+
+def test_a_search_is_held_to_logs_from_the_given_time_and_keeps_its_own_query():
+    sent = json.loads(kibana.from_time("POST", f"/kibana/s/{OWN_SPACE}/internal/search/ese",
+                                       json.dumps(SEARCH).encode(), "2026-11-30T00:00:00+00:00"))
+
+    assert sent["params"]["body"]["query"] == {"bool": {
+        "must": [{"match_all": {}}], "filter": [{"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]}}
 
 
 def test_the_gate_refuses_another_round_s_space_in_korean_without_forwarding(as_defender, forwarded):

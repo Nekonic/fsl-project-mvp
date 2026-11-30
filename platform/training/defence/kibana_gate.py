@@ -63,6 +63,17 @@ def kibana_spaces(user) -> dict[str, str] | None:
     return {kibana.session_view_id(index): index for player in held if (index := index_of(player.round, cfg))}
 
 
+def space_since(user, space: str | None) -> str | None:
+    if getattr(user, "is_staff", False) or space is None or getattr(user, "pk", None) is None:
+        return None
+    cfg = configured()
+    held = (Player.objects.filter(user_id=user.pk, side=DEFENCE).exclude(round__phase=Phase.ENDED.value)
+            .select_related("round__allocation"))
+    started = [player.round.started or player.round.allocation.opened for player in held
+               if kibana.session_view_id(index_of(player.round, cfg)) == space]
+    return min(started).isoformat() if started else None
+
+
 def kibana_gate(user, method: str, uri: str, headers: Mapping[str, str], body: bytes) -> GateAnswer:
     spaces, asked = kibana_spaces(user), kibana.space_of(uri)
     if spaces is not None and asked is not None and asked not in spaces:
@@ -70,7 +81,8 @@ def kibana_gate(user, method: str, uri: str, headers: Mapping[str, str], body: b
     if kibana.refusal(method, uri, body, spaces):
         return GateAnswer(status=FORBIDDEN, refused="kibana.refused.call")
     try:
-        status, kept, answered = kibana.forward(method, uri, headers, body, configured().kibana)
+        status, kept, answered = kibana.forward(method, uri, headers, body, configured().kibana,
+                                                since=space_since(user, asked))
     except (OSError, ValueError):
         return GateAnswer(status=BAD_GATEWAY, refused="kibana.unanswered")
     return GateAnswer(status=status, headers=tuple(kept), body=answered)

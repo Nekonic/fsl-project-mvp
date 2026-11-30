@@ -44,3 +44,20 @@ def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothi
         waf_log.OriginRequest(id="from-spent", at=START + timedelta(seconds=20), ip=SPENT, method="POST",
                              host="board.com", path="/accounts/login/"))
     assert [one.marker for one in found_requests] == ["log:tunnelled", "log:from-spent"]
+
+
+def test_a_judged_round_keeps_its_origin_requests_so_a_wiped_log_store_does_not_drop_its_free_actions(settings):
+    from training.round import lifecycle
+
+    settings.JUDGE_AFTER_SECONDS = 0
+    found = rounds.opened(rounds.problem(), phase="ended", started=START, ended=START + timedelta(minutes=10))
+    Origin.objects.create(round=found, origin_id="o1", ip=CURRENT, label="current")
+    es = FakeElastic()
+    es.add("tunnelled", logged(10, CURRENT))
+    with patch("telemetry.elastic.requests.post", es.post):
+        assert lifecycle.judge_late(found)
+        found.refresh_from_db()
+        assert found.judged_at is not None
+
+    with patch("telemetry.elastic.requests.post", FakeElastic().post):
+        assert [one.marker for one in waf_log.origin_requests(found)] == ["log:tunnelled"]

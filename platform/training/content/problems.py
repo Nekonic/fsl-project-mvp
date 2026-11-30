@@ -76,8 +76,20 @@ def probes_of(wargame_id: str) -> dict | None:
     return {"recorded_at": read.probes.recorded_at, "recorded": len(read.recorded), "total": len(read.cases)}
 
 
-def objective_names(wargame_id: str) -> list[dict[str, str]]:
-    return [{"key": tier.key, "name": tier.name} for tier in catalog.read(source(), wargame_id).objectives]
+def secret_rotates(wargame_id: str) -> bool:
+    return catalog.read(source(), wargame_id).secret_rotates
+
+
+def objective_names(wargame_id: str) -> list[dict[str, Any]]:
+    return [{"key": tier.key, "name": tier.name, "category": tier.category, "difficulty": tier.difficulty}
+            for tier in catalog.read(source(), wargame_id).objectives]
+
+
+def cases_of(wargame_id: str) -> list[dict[str, Any]]:
+    read = catalog.read(source(), wargame_id)
+    return [{"name": case.name, "title": case.title or case.name, "malicious": case.malicious,
+             "tool_case": case.tool_case, "recorded": case.name in read.recorded, "expect": case.expect}
+            for case in read.cases]
 
 
 def waf_files() -> list[str]:

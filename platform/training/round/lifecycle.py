@@ -28,6 +28,7 @@ from scoring import losses
 from scoring import score as referee
 from telemetry import alerts as alert_feed
 from telemetry import events as log
+from telemetry import waf_log
 from training.attack import actions as attack
 from training.attack import origins
 from training.content import bot_catalog
@@ -63,8 +64,13 @@ class Created:
     bot_tokens: dict[str, str]
 
 
+def objective_fallen(held: Allocation) -> bool:
+    return not round_rules.may_start_scored(AllocationState(
+        objective_fallen=losses.fallen_on(held.pk), secret_rotates=content.secret_rotates(held.wargame_id)))
+
+
 def refuse_fallen(held: Allocation) -> None:
-    if not round_rules.may_start_scored(AllocationState(objective_fallen=losses.fallen_on(held.pk))):
+    if objective_fallen(held):
         raise errors.Conflict(code="objective_fallen")
 
 
@@ -240,6 +246,7 @@ def start_round(found: Round) -> Round:
         found.refresh_from_db()
         raise
     prepare_kibana(found)
+    running_from(found, timezone.now())
     customers.begin(found, passwords)
     if not Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=RUNNING):
         found.refresh_from_db()
@@ -250,6 +257,13 @@ def start_round(found: Round) -> Round:
     log.append(found.pk, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
     bot_runs.queue(found)
     return found
+
+
+def running_from(found: Round, begun: datetime) -> None:
+    limit = (found.snapshot.get("round") or {}).get("time_limit_s")
+    found.started = begun
+    found.ends_at = begun + timedelta(seconds=int(limit)) if limit else None
+    Round.objects.filter(pk=found.pk, phase=STARTING).update(started=found.started, ends_at=found.ends_at)
 
 
 def attach_tunnel(found: Round) -> None:
@@ -345,6 +359,7 @@ def judge_late(found: Round) -> bool:
     try:
         stepped(found, ALERTS_READ, lambda one: alert_feed.ingest_alerts(one))
         guarded(found, "settling the objectives", settle)
+        guarded(found, "keeping the origins' requests", waf_log.keep_requests)
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, judged_at=timezone.now())
     log.append(found.pk, "round.judged", {})
@@ -366,6 +381,7 @@ def observe(found: Round) -> None:
 
 
 ALERTS_READ = "ingesting alerts"
+EDGE_KEPT = "keeping the edge's address sets"
 READS = (
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
     ("spending origins from the WAF error log", lambda found: attack.spend_from_log(found)),
@@ -374,9 +390,10 @@ READS = (
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     ("recording a reload done in a defence terminal", lambda found: defence.record_terminal_reload(found)),
     ("the customers", lambda found: customers.catch_up(found)),
+    (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),
 )
-FINAL_READS = tuple(read for read in READS if read[0] != "the customers")
+FINAL_READS = tuple(read for read in READS if read[0] not in ("the customers", EDGE_KEPT))
 
 
 def state_of(found: Round, at: datetime) -> RoundState:
@@ -571,6 +588,10 @@ def site_requests(found: Round, playing: list[Player], after: int = 0) -> list[d
 
 def record_probes(wargame_id: str, user) -> Allocation:
     return probes.record(wargame_id, user)
+
+
+def probe_recordings(wargame_id: str) -> bytes:
+    return probes.recordings(wargame_id)
 
 
 def probe_progress(allocation_id: int) -> probes.Progress:

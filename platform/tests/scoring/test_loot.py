@@ -160,3 +160,21 @@ def test_loot_that_holds_no_username_and_hash_pair_is_refused_as_a_format_error(
 
     assert (refused.value.code, refused.value.errors[0].path) == ("loot_format", "value")
     assert not ObjectiveLoss.objects.filter(round=found).exists()
+
+
+def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attacker_and_the_debrief_see(board_target):
+    found = started(board_target)
+    taken = {name: digest for name, digest in TRUTH.items()}
+
+    losses.submit_loot(found, {"admin": "x" * 20}, at=AT)
+    losses.submit_loot(found, taken, at=AT)
+    losses.submit_loot(found, taken, at=AT + timedelta(minutes=1))
+    with pytest.raises(errors.Invalid):
+        losses.submit_loot(found, [["admin"]], at=AT)
+
+    refusals = [event["body"] for event in log.after(found.pk, 0, Viewer(sides=frozenset({"attack"}))).events
+                if event["kind"] == "loot.refused"]
+    assert refusals == [{"reason": "no_match", "matched": 0}, {"reason": "already_lost", "matched": len(TRUTH)},
+                        {"reason": "format", "matched": 0}]
+    assert not [event for event in log.after(found.pk, 0, Viewer(sides=frozenset({"defence"}))).events
+                if event["kind"] == "loot.refused"]

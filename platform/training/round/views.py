@@ -2,6 +2,8 @@ import json
 from dataclasses import asdict
 
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
+from django.http import HttpResponse
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import renderers, status
 from rest_framework.response import Response
@@ -25,6 +27,7 @@ BOT_TAGS = ["bots"]
 RECORD_TAGS = ["records"]
 REFUSAL_HEADER = "X-Error-Code"
 STAFF_TAGS = ["staff"]
+TAR = "application/x-tar"
 
 
 def given(serializer, data):
@@ -35,6 +38,7 @@ def given(serializer, data):
 
 def shown_allocation(held, serializer=serializers.AllocationShown):
     held.ready = allocations.ready(held)
+    held.objective_fallen = service.objective_fallen(held)
     return serializer(held).data
 
 
@@ -391,6 +395,14 @@ class RecordProbes(MatchView):
     def post(self, request, wargame_id: str):
         held = service.record_probes(wargame_id, request.user)
         return Response(serializers.ProbeAllocation(held).data, status=status.HTTP_202_ACCEPTED)
+
+
+class ProbeRecordings(MatchView):
+    permission_classes = [accounts.IsStaff]
+
+    @extend_schema(tags=STAFF_TAGS, responses={(200, TAR): OpenApiTypes.BINARY}, operation_id="staff_probes_download")
+    def get(self, request, wargame_id: str):
+        return HttpResponse(service.probe_recordings(wargame_id), content_type=TAR)
 
 
 class ProbeProgress(MatchView):

@@ -172,7 +172,8 @@ def advance_refills() -> list[refill.Refill]:
             for owed in refill.owed(kept)]
 
 
-def keep_refilling(every: float, rounds: int | None = None, pause: Callable[[float], None] = time.sleep) -> int:
+def keep_refilling(every: float, rounds: int | None = None, pause: Callable[[float], None] = time.sleep,
+                   also: Callable[[], None] | None = None) -> int:
     done = 0
     while rounds is None or done < rounds:
         started = time.monotonic()
@@ -180,6 +181,11 @@ def keep_refilling(every: float, rounds: int | None = None, pause: Callable[[flo
             advance_refills()
         except Exception:
             logger.exception("advancing the slot refills failed")
+        if also is not None:
+            try:
+                also()
+            except Exception:
+                logger.exception("reading the rounds nobody reads failed")
         done += 1
         if rounds is None or done < rounds:
             pause(max(0.0, every - (time.monotonic() - started)))

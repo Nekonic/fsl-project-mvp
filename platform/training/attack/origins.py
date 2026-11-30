@@ -133,6 +133,15 @@ def load_edge(found: Round, reached) -> None:
     edge.restart(reached.runner(settings.edge.role), pool, spent, settings.edge)
 
 
+def keep_edge(found: Round) -> None:
+    held = rows(found)
+    if not held:
+        return
+    settings, reached = configured(), range_of(found)
+    if edge.listed(reached.runner(settings.edge.role), settings.edge.pool, settings.edge) != {row.ip for row in held}:
+        load_edge(found, reached)
+
+
 def close_edge(found: Round) -> None:
     if not rows(found):
         return

@@ -4,12 +4,14 @@ import pytest
 
 from domain.round_rules import (
     ALLOWED_MATCHUPS,
+    AllocationState,
     Matchup,
     Phase,
     RoundState,
     Side,
     ended,
     may_end,
+    may_start_scored,
 )
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
@@ -60,3 +62,9 @@ def test_only_a_running_round_ends(phase):
 
 def test_a_both_sides_problem_takes_both_matchups_against_a_bot():
     assert ALLOWED_MATCHUPS[Side.BOTH] == {Matchup.DEF_VS_BOT, Matchup.ATK_VS_BOT}
+
+
+@pytest.mark.parametrize(("fallen", "rotates", "allowed"), [
+    (False, False, True), (True, False, False), (True, True, True), (False, True, True)])
+def test_a_fallen_objective_refuses_a_scored_round_only_when_its_secret_does_not_rotate(fallen, rotates, allowed):
+    assert may_start_scored(AllocationState(objective_fallen=fallen, secret_rotates=rotates)) is allowed

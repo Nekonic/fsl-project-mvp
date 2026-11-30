@@ -17,7 +17,7 @@ from training.round import bot_runs
 from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
-ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "origin.spent", "origin.switched")
+ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "origin.spent", "origin.switched", "loot.refused")
 DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
@@ -100,6 +100,7 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         rule, signature = max(rules, key=rules.__getitem__)
         rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(first.timestamp), "engine": engine,
                      "rule": rule, "signature": signature, "count": len(held),
+                     "blocked": sum(1 for one in held if one.blocked),
                      "rules": len({one.rule or one.signature for one in held}),
                      "until": when(max(one.timestamp for one in held))})
     return rows

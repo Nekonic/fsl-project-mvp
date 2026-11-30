@@ -31,16 +31,19 @@ def refused_while_blocked(request) -> None:
     })
 
 
-def awaits_approval(username: str, password: str) -> bool:
+def inactive_refusal(username: str, password: str) -> str | None:
     waiting = get_user_model().objects.filter(username=username, is_active=False).first()
-    return waiting is not None and waiting.check_password(password)
+    if waiting is None or not waiting.check_password(password):
+        return None
+    return "account_disabled" if DisabledAccount.objects.filter(user=waiting).exists() else "account_pending"
 
 
 def sign_in(request, username: str, password: str):
     refused_while_blocked(request)
     user = auth.authenticate(request, username=username, password=password)
-    if user is None and awaits_approval(username, password):
-        raise errors.NotAPlayer(code="account_pending")
+    refusal = inactive_refusal(username, password) if user is None else None
+    if refusal is not None:
+        raise errors.NotAPlayer(code=refusal)
     if user is None:
         blocks.failed(request, username)
         refused_while_blocked(request)

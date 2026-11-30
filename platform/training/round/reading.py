@@ -2,6 +2,7 @@ import threading
 
 from django.conf import settings
 from django.db import connection
+from django.db.models import Q
 
 from training.models import Allocation, Round
 from training.round import allocation as allocations
@@ -18,6 +19,17 @@ def catch_up(request) -> None:
         read_behind(found.pk if found is not None else None, held.pk if held is not None else None)
         return
     read_now(found, held)
+
+
+def read_every_round() -> None:
+    owed = Round.objects.select_related("allocation").filter(
+        Q(phase=lifecycle.RUNNING) | Q(phase=lifecycle.ENDED, judged_at=None))
+    for found in owed:
+        if settings.READ_IN_BACKGROUND:
+            read_behind(found.pk, None)
+        else:
+            read_now(found, found.allocation)
+    allocations.expire()
 
 
 def read_now(found, held) -> None:
