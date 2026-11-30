@@ -19,7 +19,7 @@ import requests
 
 from bots import play, rest, signin, tools
 from bots.relay import Relay
-from bots.watch import SeatGone, Unread, Watch, interval_of, next_start
+from bots.watch import EndWatch, SeatGone, Unread, Watch, interval_of, next_start
 
 PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 KEY_FILE_VARIABLE = "CR_BOT_LAUNCHER_KEY_FILE"
@@ -36,6 +36,8 @@ CREDENTIAL_VARIABLE = "CLAUDE_CODE_OAUTH_TOKEN"
 CLAUDE = "claude"
 CLAUDE_CODE_VERSION_VARIABLE = "CR_CLAUDE_CODE_VERSION"
 STOP_GRACE_SECONDS = 15.0
+CLOSING_GRACE_SECONDS = 600.0
+TIMELINE_PAGES_MAX = 50
 SEAT_GONE = (401,)
 ALLOWED = ("Bash(python -m bots.cli *)", "Bash(sleep *)", "Edit(/*.json)")
 DENIED = ("mcp__*", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(less *)", "Bash(more *)", "Bash(grep *)",
@@ -70,6 +72,7 @@ FAILED_RUN = "error"
 OUT_OF_TURNS = "error_max_turns"
 OUT_OF_BUDGET = "error_max_budget_usd"
 WATCHED_SIDES = frozenset({"defence"})
+ROUND_ENDED = "round_ended"
 KOREAN_SYLLABLE = re.compile("[\uac00-\ud7a3]")
 LATIN_LETTER = re.compile("[A-Za-z]")
 NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
@@ -81,6 +84,11 @@ ASK_AGAIN = ("Your last message was not written in Korean. Write your intent not
              "you played against, as a Korean security practitioner would: what you aimed at and why, in at most ten "
              "lines of plain prose. Technical terms stay in English (debrief, deny, rate limit, forfeit), with no "
              "English in parentheses after a Korean word. No score, no budget or turns. Then stop.")
+ASK_NOTE = ("Your run is over. Write your intent note now as your last message, in Korean, to the learner you played "
+            "against: what you aimed at and why, in at most ten lines of plain prose, with no status or progress "
+            "report, no score, no budget or turns. Every time you write is the screen's UTC+9: add nine hours to the "
+            "API's UTC time. Then stop.")
+CLOCK_TIME = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])")
 
 
 UTC9 = timezone(timedelta(hours=9))
@@ -215,7 +223,7 @@ class Transcript:
             return OUT_OF_BUDGET
         return None
 
-    def finish(self, returncode: int | None, timed_out: bool) -> dict:
+    def finish(self, returncode: int | None, timed_out: bool, note: str = "") -> dict:
         result = self.result or {}
         if timed_out:
             exit_reason = TIMED_OUT
@@ -225,8 +233,7 @@ class Transcript:
             exit_reason = FAILED_RUN
         else:
             exit_reason = str(result.get("subtype") or CRASHED) if result or returncode == 0 else CRASHED
-        closing = result.get("result") if isinstance(result.get("result"), str) and not result.get("is_error") else ""
-        closing = masked(closing, self.hidden)[:CLOSING_MAX]
+        closing = masked(note, self.hidden)[:CLOSING_MAX]
         return {"exit": exit_reason[:32], "cost_usd": result.get("total_cost_usd"), "turns": self.turns or None,
                 "refusals": self.refusals, "closing": korean_closing(closing)}
 
@@ -311,6 +318,42 @@ def state_of(settings: Settings, claimed: Mapping):
         return answer.json()
     except (requests.RequestException, ValueError) as unreadable:
         return {"unread": str(unreadable)}
+
+
+def timeline_times(settings: Settings, claimed: Mapping) -> list[datetime]:
+    session = signin.playing(settings.platform_url, claimed["token"], 30.0)
+    times, after = [], 0
+    try:
+        for _ in range(TIMELINE_PAGES_MAX):
+            page = rest.request(session, "round_events", round_id=claimed["round"], after=after).json()
+            events = page.get("events") or []
+            times += [datetime.fromisoformat(str(event["at"]).replace("Z", "+00:00")) for event in events
+                      if event.get("at")]
+            moved = int(page.get("next") or after)
+            if not events or moved <= after:
+                break
+            after = moved
+    except (requests.RequestException, ValueError, AttributeError, TypeError) as unreadable:
+        log(f"run {claimed['run']}: timeline not read for the note's times: {unreadable}")
+    return times
+
+
+def clock_keys(at: datetime) -> tuple[str, str]:
+    return at.strftime("%H:%M:%S"), at.strftime("%H:%M")
+
+
+def on_screen_times(note: str, times: list[datetime]) -> str:
+    utc = {key for at in times for key in clock_keys(at.astimezone(timezone.utc))}
+    screen = {key for at in times for key in clock_keys(at.astimezone(UTC9))}
+
+    def shifted(found: re.Match) -> str:
+        hour, minute, second = int(found[1]), int(found[2]), found[3]
+        key = f"{hour:02d}:{minute:02d}" + (f":{second}" if second else "")
+        if key not in utc or key in screen:
+            return found[0]
+        return f"{(hour + 9) % 24:02d}:{minute:02d}" + (f":{second}" if second else "")
+
+    return CLOCK_TIME.sub(shifted, note)
 
 
 class CheckReader:
@@ -413,6 +456,9 @@ class Closing:
         self.asked = False
         self.done = False
         self.last: Mapping = {}
+        self.end_message: int | None = None
+        self.note = ""
+        self.wanted_event = threading.Event()
 
     def say(self, text: str) -> None:
         with self.lock:
@@ -421,9 +467,12 @@ class Closing:
             self.said += 1
         self.speak(text)
 
-    def want(self) -> None:
+    def want(self, announced: bool = False) -> None:
         with self.lock:
-            self.wanted = True
+            if not self.wanted:
+                self.wanted = True
+                self.end_message = self.said if announced else None
+        self.wanted_event.set()
         self.settle()
 
     def answered(self, event: Mapping, spent: bool = False) -> None:
@@ -437,19 +486,34 @@ class Closing:
         with self.lock:
             if self.done or not self.wanted or self.answers < self.said:
                 return
+            heard = self.end_message is not None and self.answers >= self.end_message
             text = self.last.get("result")
-            ask = (not self.asked and not self.last.get("is_error") and isinstance(text, str)
-                   and not korean_closing(text))
-            if ask:
+            text = text if heard and isinstance(text, str) and not self.last.get("is_error") else ""
+            ask = None
+            if korean_closing(text):
+                self.note = text
+                self.done = True
+            elif not self.asked and not self.last.get("is_error"):
                 self.asked = True
                 self.said += 1
+                self.end_message = self.said
+                ask = ASK_AGAIN if text else ASK_NOTE
             else:
                 self.done = True
-        if ask:
+        if ask == ASK_AGAIN:
             log("the closing is not in Korean; asking once more")
-            self.speak(ASK_AGAIN)
+        elif ask == ASK_NOTE:
+            log("the last answer came before the end was announced; asking for the intent note")
+        if ask:
+            self.speak(ask)
         else:
             self.close()
+
+
+def stopped_after_grace(closing: Closing, stop: threading.Event, halt: Callable[[], None], grace_s: float) -> None:
+    closing.wanted_event.wait()
+    if not stop.wait(grace_s):
+        halt()
 
 
 def followed(event: Mapping, transcript: Transcript, claimed: Mapping, watch: Watch) -> None:
@@ -482,6 +546,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
     stop = threading.Event()
     timed_out = threading.Event()
     returncode = None
+    closing = None
     scratch = tempfile.TemporaryDirectory(prefix="cr-bot-home-") if user is None else None
     try:
         relay_url = relay.start()
@@ -496,13 +561,9 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         conversation = Conversation(child.stdin)
         closing = Closing(conversation.say, conversation.close)
         closing.say(opening_text(claimed, state))
-        watch = None
-        reader = None
-        if claimed["side"] in WATCHED_SIDES:
-            reader = CheckReader(settings, claimed)
-            watch = Watch(reader, closing.say, closing.want, state.get("phase"))
-        else:
-            closing.want()
+        reader = CheckReader(settings, claimed)
+        watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
+        watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), state.get("phase"))
 
         def flushing():
             while not stop.wait(FLUSH_SECONDS):
@@ -512,6 +573,11 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
             if not stop.wait(settings.run_seconds):
                 timed_out.set()
                 stopped(child, user)
+
+        def halted():
+            log(f"run {run}: no closing {CLOSING_GRACE_SECONDS:g} s after the run was over; stopping the bot")
+            transcript.ended_by = transcript.ended_by or ROUND_ENDED
+            stopped(child, user)
 
         def watching():
             interval = interval_of(claimed)
@@ -524,8 +590,9 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
 
         threading.Thread(target=flushing, daemon=True).start()
         threading.Thread(target=overdue, daemon=True).start()
-        if watch is not None:
-            threading.Thread(target=watching, daemon=True).start()
+        threading.Thread(target=stopped_after_grace, args=(closing, stop, halted, CLOSING_GRACE_SECONDS),
+                         daemon=True).start()
+        threading.Thread(target=watching, daemon=True).start()
         for line in child.stdout:
             try:
                 event = json.loads(line)
@@ -533,8 +600,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 continue
             if isinstance(event, dict):
                 transcript.take(event)
-                if watch is not None:
-                    followed(event, transcript, claimed, watch)
+                followed(event, transcript, claimed, watch)
                 if event.get("type") == "result":
                     closing.answered(event, spent=transcript.spent(int(claimed["max_turns"]),
                                                                    float(claimed["budget_usd"])) is not None)
@@ -544,11 +610,14 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         log(f"run {run}: the bot did not start: {unstartable}")
     finally:
         stop.set()
+        if closing is not None:
+            closing.wanted_event.set()
         relay.stop()
         if scratch is not None:
             scratch.cleanup()
     reported(session, run, transcript.taken())
-    finished = transcript.finish(returncode, timed_out.is_set())
+    note = on_screen_times(closing.note, timeline_times(settings, claimed)) if closing and closing.note else ""
+    finished = transcript.finish(returncode, timed_out.is_set(), note)
     try:
         rest.request(session, "bot_run_finish", body=finished, run_id=run)
     except requests.RequestException as unreachable:

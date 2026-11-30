@@ -4,6 +4,7 @@ import json
 import os
 import re
 import threading
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -734,7 +735,7 @@ def closing_gate():
     said, closed = [], []
     gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
     gate.say("opening")
-    gate.want()
+    gate.want(announced=True)
     return gate, said, closed
 
 
@@ -748,7 +749,7 @@ def test_an_english_closing_is_asked_for_once_more_in_korean_and_left_out_when_i
     transcript.take(result_of(ENGLISH_CLOSING))
 
     assert closed == [True] and len(said) == 2
-    assert transcript.finish(0, False)["closing"] == ""
+    assert transcript.finish(0, False, gate.note)["closing"] == ""
 
 
 def test_a_korean_closing_ends_the_run_with_no_second_ask():
@@ -759,7 +760,7 @@ def test_a_korean_closing_ends_the_run_with_no_second_ask():
     transcript.take(result_of(KOREAN_CLOSING))
 
     assert closed == [True] and said == ["opening"]
-    assert transcript.finish(0, False)["closing"] == KOREAN_CLOSING
+    assert transcript.finish(0, False, gate.note)["closing"] == KOREAN_CLOSING
 
 
 def test_a_closing_that_opens_with_english_working_notes_keeps_only_the_korean_note():
@@ -772,7 +773,68 @@ def test_a_closing_that_opens_with_english_working_notes_keeps_only_the_korean_n
     transcript.take(result_of(written))
 
     assert closed == [True] and said == ["opening"]
-    assert transcript.finish(0, False)["closing"] == KOREAN_CLOSING
+    assert transcript.finish(0, False, gate.note)["closing"] == KOREAN_CLOSING
+
+
+def test_a_progress_note_written_before_the_end_is_announced_is_not_the_closing_and_the_note_is_asked_for():
+    said, closed = [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
+    gate.say("opening")
+    gate.answered(result_of("SQL injection 시도가 막혀서 다른 출발지로 바꾸는 중입니다. 진행 상황은 다음과 같습니다."))
+    gate.want()
+
+    assert said[-1] == launcher.ASK_NOTE and not closed and gate.note == ""
+    gate.answered(result_of(KOREAN_CLOSING))
+    assert closed == [True] and gate.note == KOREAN_CLOSING
+
+
+def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_the_end_is_announced():
+    seen = RoundSeen()
+    said, closed = [], []
+
+    def read(operation, params):
+        return {"phase": seen.phase, "end_reason": "time" if seen.phase == "ended" else ""}
+
+    watching = watch.EndWatch(read, said.append, lambda: closed.append(True), "running")
+    watching.tick()
+    watching.turn_ended()
+    watching.tick()
+    watching.tick()
+    seen.phase = "ended"
+    watching.tick()
+
+    assert said[0] == watch.KEEP_PLAYING and len(said) == 2 and "The round has ended (end_reason time)" in said[1]
+    assert "UTC+9" in said[1] and watching.announced and closed == [True]
+
+
+def test_a_bot_that_writes_no_closing_after_its_run_is_over_is_stopped_once_the_grace_passes():
+    gate, said, closed = closing_gate()
+    stop, halted = threading.Event(), []
+    waiting = threading.Thread(target=launcher.stopped_after_grace, args=(gate, stop, lambda: halted.append(1), 0.05))
+    waiting.start()
+    waiting.join(2)
+
+    assert halted == [1] and not waiting.is_alive()
+
+
+def test_a_bot_that_closed_in_time_is_not_stopped_by_the_grace():
+    gate, said, closed = closing_gate()
+    stop, halted = threading.Event(), []
+    waiting = threading.Thread(target=launcher.stopped_after_grace, args=(gate, stop, lambda: halted.append(1), 5.0))
+    waiting.start()
+    stop.set()
+    waiting.join(2)
+
+    assert halted == [] and not waiting.is_alive()
+
+
+def test_a_note_time_written_in_utc_is_moved_to_the_screen_s_utc9_and_a_screen_time_stays():
+    times = [datetime(2026, 11, 27, 2, 57, 37, tzinfo=timezone.utc),
+             datetime(2026, 11, 27, 3, 10, 5, tzinfo=timezone.utc)]
+    note = "02:57:37에 검색 파라미터를 노렸고 12:10:05에 다른 출발지로 바꿨습니다. 03:10쯤 막혔습니다. 버전 1:2:3"
+
+    assert launcher.on_screen_times(note, times) == ("11:57:37에 검색 파라미터를 노렸고 12:10:05에 다른 출발지로 "
+                                                     "바꿨습니다. 12:10쯤 막혔습니다. 버전 1:2:3")
 
 
 def test_a_run_whose_turns_are_spent_closes_with_no_second_ask():
@@ -832,11 +894,11 @@ def test_notes_are_masked_of_the_player_token_the_run_key_and_any_anthropic_key(
     transcript.take({"type": "assistant", "message": {"content": [
         {"type": "text", "text": f"token {TOKEN} key run-key-placeholder and sk-ant-oat01-AbC_123-x"},
         {"type": "tool_use", "name": "Bash", "input": {"command": f"python -m bots.cli attack_state # {TOKEN}"}}]}})
-    transcript.take({"type": "result", "subtype": "success", "num_turns": 3, "total_cost_usd": 0.5,
-                     "result": f"공격 의도를 정리한 마무리 노트입니다 sk-ant-api03-zzz {TOKEN}"})
+    note = f"공격 의도를 정리한 마무리 노트입니다 sk-ant-api03-zzz {TOKEN}"
+    transcript.take({"type": "result", "subtype": "success", "num_turns": 3, "total_cost_usd": 0.5, "result": note})
 
     texts = " ".join(note["text"] for note in transcript.taken())
-    finished = transcript.finish(0, False)
+    finished = transcript.finish(0, False, note)
     assert TOKEN not in texts and "run-key-placeholder" not in texts and "sk-ant-" not in texts
     assert finished == {"exit": "success", "cost_usd": 0.5, "turns": 3, "refusals": 0,
                         "closing": "공격 의도를 정리한 마무리 노트입니다 [hidden] [hidden]"}
@@ -1100,7 +1162,6 @@ def test_the_next_watch_check_is_timed_from_the_start_of_the_last_one_and_skips_
 
 
 def test_a_launcher_line_starts_with_the_time_in_utc9(capsys):
-    from datetime import datetime, timezone
 
     launcher.log("claimed run 4", now=datetime(2026, 11, 27, 20, 33, 45, tzinfo=timezone.utc))
 

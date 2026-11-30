@@ -7,6 +7,13 @@ from dataclasses import dataclass, field
 
 DEFAULT_WATCH_S = 30.0
 ENDED = "ended"
+RUNNING = "running"
+SCREEN_TIMES = ("Every time you write in the note is a time on the learner's screen, UTC+9: add nine hours to the "
+                "API's UTC time, so an event at 2026-11-27T02:57:37Z is written 11:57:37.")
+ATTACK_ENDED = ("The round has ended (end_reason {reason}). Read round_score until pending is false, then write your "
+                "intent note as your last message and stop; no further messages will come. " + SCREEN_TIMES)
+KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
+                "and carry on with your next action; the launcher tells you when the round has ended.")
 LINES_MAX = 20
 ALERT_PAGES_MAX = 5
 ALERT_FIELDS = ("id", "time", "engine", "rule", "signature", "src_ip", "uri", "blocked")
@@ -99,7 +106,8 @@ def feed_text(feed: Feed, seen: Seen) -> str:
     parts = []
     if feed.ended:
         parts.append(f"The round has ended (end_reason {feed.end_reason or 'none'}). Read round_score until "
-                     f"pending is false, then stop; no further feeds will come.")
+                     f"pending is false, then write your intent note as your last message and stop; no further "
+                     f"feeds will come. {SCREEN_TIMES}")
     elif feed.phase_changed:
         parts.append(f"The phase is now {feed.phase}.")
     if feed.alerts:
@@ -124,6 +132,7 @@ class Watch:
         self.seen = Seen(phase=phase)
         self.idle = False
         self.closed = False
+        self.announced = False
         self.lock = threading.Lock()
 
     def turn_ended(self) -> None:
@@ -184,6 +193,7 @@ class Watch:
             return
         if state.get("phase") == ENDED:
             self.sent(self.ending(state))
+            self.announced = True
             self.stop()
             return
         if not self.idle:
@@ -191,3 +201,50 @@ class Watch:
         feed = self.gathered(state)
         if feed.news:
             self.sent(feed)
+
+
+class EndWatch:
+    def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
+                 operation: str = "attack_state"):
+        self.read = read
+        self.say = say
+        self.close = close
+        self.operation = operation
+        self.phase = phase
+        self.idle = False
+        self.closed = False
+        self.announced = False
+        self.lock = threading.Lock()
+
+    def turn_ended(self) -> None:
+        with self.lock:
+            self.idle = True
+
+    def stop(self) -> None:
+        with self.lock:
+            if self.closed:
+                return
+            self.closed = True
+        self.close()
+
+    def tick(self) -> None:
+        if self.closed:
+            return
+        try:
+            state = self.read(self.operation, {})
+        except SeatGone:
+            self.stop()
+            return
+        except Unread:
+            return
+        self.phase = state.get("phase", self.phase)
+        if self.phase == ENDED:
+            self.say(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"))
+            self.announced = True
+            self.stop()
+            return
+        with self.lock:
+            nudged = self.idle and self.phase == RUNNING
+            self.idle = self.idle and not nudged
+        if nudged:
+            self.say(KEEP_PLAYING)

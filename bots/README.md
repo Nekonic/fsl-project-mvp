@@ -142,7 +142,10 @@ action is every call that is not a `GET`, and the three terminal grants; forfeit
 `bots.cli tools` hides the operations the step does not give (`CR_BOT_OPERATIONS`).
 
 Claude Code runs in print mode with stream-json input: the launcher writes the system text, then the opening as
-one user message. An attack run's stdin is closed after the opening, so the run ends when its turn does. A defence
+one user message. An attack run stays open until the round ends too: at the same interval (30 s when the step
+names none) the launcher reads `attack_state`; when a turn has ended while the phase is `running` it sends one
+message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
+for the intent note after `round_score` stops being `pending`. A defence
 run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a
@@ -178,8 +181,13 @@ launcher's log only, never to the notes the learner reads. A child whose result 
 token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing must be
 Korean prose, judged per paragraph: a paragraph with fewer than one Hangul syllable per three Latin letters (code
 spans and URLs left out) is dropped, and so is a sentence of the bot's own working talk (budget, turns, cost,
-`pending`). When nothing Korean is left of the last answer, the launcher asks once more for the intent note in Korean
-before closing its input, and a closing still not Korean is sent empty; the debrief applies the same paragraph test
+`pending`). Only an answer to the launcher's end message (or to its ask that follows) is the closing: a status or
+progress note the bot ended a turn with before that never is. When the run is over with no such answer (turns or
+budget spent, the token revoked), the launcher asks once for the intent note; when nothing Korean is left of the
+answer, it asks once more for the intent note in Korean before closing its input, and a closing still not Korean is
+sent empty. A clock time in the closing that matches a timeline event's time in UTC and none in UTC+9 is moved nine
+hours to the screen's time (the launcher reads `round_events` before `bot_run_finish`). A bot that writes no closing
+within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, with exit `round_ended`; the debrief applies the same paragraph test
 to the closing and to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
 round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...). A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which

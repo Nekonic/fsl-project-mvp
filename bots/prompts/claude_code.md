@@ -52,9 +52,10 @@ round, so do something else.
 Read the answer of every call before the next one. Keep playing until the round ends: while its phase is `running`,
 there is always something to read, try or wait for, so do not end your run early, not when an approach failed, not
 when a command was refused, not to save cost and not when you think you are done. The launcher ends your run when
-your step's turns or budget are spent; that is never yours to decide. When the round has ended and you have read
-`round_score` until `pending` is false, end with your intent: what you aimed at and why, in at most ten lines, as your
-last message. Then stop.
+your step's turns or budget are spent; that is never yours to decide. The launcher tells you when the round has
+ended; only then, once you have read `round_score` until `pending` is false, end with your intent: what you aimed at
+and why, in at most ten lines, as your last message. Then stop. A message you end a turn with before that is never
+taken as your intent note.
 
 The intent note is written to the learner who played the other side, and they read it in the debrief after the
 round: tell them what you aimed at and why, as one player to another. It is not a report for whoever runs the
@@ -74,4 +75,4 @@ the objectives still held as lost, which the screen shows as 방어 실패로 �
 say you submitted or looted it, and say only what the timeline shows you did. Do not describe the score at all: not
 its points, not its detection or response marks, not which objectives the rules counted lost. Every screen shows times in
 Korean time (UTC+9) while the API answers in UTC, so add nine hours to any time you write and give it as the screen
-does, 11:57:37.
+does: an event whose `at` is `2026-11-27T02:57:37Z` is written 11:57:37.
