@@ -43,6 +43,7 @@ bashrc_for() {
   home=$(getent passwd "$1" | cut -d: -f6)
   [ -n "$home" ] && [ -d "$home" ] || return 0
   install -m 0644 -o "$1" -g "$(id -gn "$1")" bashrc "$home/.bashrc"
+  install -m 0644 -o "$1" -g "$(id -gn "$1")" bash_logout "$home/.bash_logout"
 }
 
 cloud_init_on_every_boot() {
@@ -56,6 +57,7 @@ commands_audited_for() {
   chmod 0640 /etc/audit/rules.d/60-commands.rules
   install -d -m 0755 /usr/local/libexec
   install -m 0755 command-heartbeat /usr/local/libexec/command-heartbeat
+  install -m 0755 command-mark /usr/local/libexec/command-mark
   printf 'active = yes\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO\nformat = string\n' \
     "$(command -v audisp-syslog)" > /etc/audit/plugins.d/syslog.conf
   sed "s/@router@/$ROUTER/" command-shipper.conf > /etc/rsyslog.d/60-commands.conf
@@ -89,6 +91,9 @@ touch /etc/kali-motd/disable-all
 
 install -m 0644 bashrc /root/.bashrc
 install -m 0644 bashrc /etc/skel/.bashrc
+install -m 0644 bash_logout /root/.bash_logout
+install -m 0644 bash_logout /etc/skel/.bash_logout
+usermod -s /bin/bash root
 key_only_login_for kali
 bashrc_for kali
 

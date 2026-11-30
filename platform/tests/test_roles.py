@@ -183,12 +183,39 @@ def test_kali_audits_the_learner_s_execs_and_keeps_no_command_log_of_its_own():
     assert {"auditd", "rsyslog"} <= set(assigned("kali/install.sh")["SYSTEM"].split())
     assert "auditd.service rsyslog.service command-heartbeat.timer" in script
     assert rules.splitlines() == [
+        "-w /usr/local/libexec/command-mark -p x -k mark",
         "-a always,exit -F arch=b64 -S execve -F auid=1000 -k commands",
         "-a always,exit -F arch=b32 -S execve -F auid=1000 -k commands",
         "-w /usr/local/libexec/command-heartbeat -p x -k heartbeat"]
     assert "/var/log/commands.log" not in script.replace("rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log", "")
     assert "OnUnitActiveSec=30s" in text("kali/command-heartbeat.timer")
     assert "ExecStart=/usr/local/libexec/command-heartbeat" in text("kali/command-heartbeat.service")
+
+
+def test_every_kali_shell_marks_its_prompt_and_the_start_of_each_typed_line_and_root_s_shell_is_bash_too():
+    script = text("kali/install.sh")
+    bashrc = text("kali/bashrc")
+
+    assert "install -m 0755 command-mark /usr/local/libexec/command-mark" in script
+    assert text("kali/command-mark") == "#!/bin/sh\nexit 0\n"
+    assert bashrc.rstrip().splitlines()[-2:] == [
+        'PROMPT_COMMAND=(command_idle "${PROMPT_COMMAND[@]}")',
+        "PS0=\"${PS0-}\"'$(/usr/local/libexec/command-mark typed $$)'"]
+    assert text("kali/bash_logout").splitlines()[0] == '/usr/local/libexec/command-mark idle "$$"'
+    assert {"install -m 0644 bashrc /root/.bashrc", "install -m 0644 bash_logout /root/.bash_logout",
+            "install -m 0644 bash_logout /etc/skel/.bash_logout", "usermod -s /bin/bash root"} \
+        <= set(script.splitlines())
+    assert 'bash_logout "$home/.bash_logout"' in script
+    assert 'key=\\"mark\\"' in text("kali/command-shipper.conf")
+
+
+def test_the_idle_mark_keeps_the_exit_status_the_prompt_reports():
+    shell = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-ic", 'source "$1"; false; command_idle 2>/dev/null; echo "$?"', "bash",
+         str(ROLES / "kali/bashrc")],
+        capture_output=True, text=True, timeout=30)
+
+    assert shell.stdout.strip() == "1"
 
 
 def test_kali_ships_the_audit_records_to_the_router_at_once_and_the_infra_relays_them_as_the_slot_s_kali():

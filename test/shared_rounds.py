@@ -107,8 +107,11 @@ def with_token(listed: list[dict], token: str) -> list[dict]:
     return [alert for alert in listed if token in (alert.get("uri") or "")]
 
 
+LEARNER = "kali"
+
+
 def typed(command: str, allocation: int):
-    shell = f"printf '{command}\\nexit\\n' | bash -i"
+    shell = f"printf '{command}\\nexit\\n' | sudo -i -u {LEARNER} bash -i"
     return run(ATTACKER, ["bash", "-c", shell], timeout=120, allocation=allocation)
 
 
@@ -264,12 +267,12 @@ def terminal_round(stack_is_up):
         token = f"zz{uuid.uuid4().hex[:10]}"
         seen["front"] = (token, with_token(probed(played, token), token))
 
-        typed("nmap --version", played.allocation)
-        typed("echo after", played.allocation)
+        typed("uname -m", played.allocation)
+        typed("ls / | grep -c etc", played.allocation)
         deadline = time.monotonic() + plays.SCORE_WAIT
         while True:
             run_lines = [event["body"].get("command") for event in plays.events(played, {"command.run"})]
-            if {"nmap --version", "echo after"} <= set(run_lines) or time.monotonic() >= deadline:
+            if len(run_lines) >= 3 or time.monotonic() >= deadline:
                 break
             time.sleep(plays.POLL)
         seen["commands"] = run_lines

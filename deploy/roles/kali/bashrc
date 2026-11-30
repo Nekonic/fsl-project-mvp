@@ -71,6 +71,12 @@ precmd() {
 }
 PROMPT_COMMAND=precmd
 
+command_idle() {
+    local status=$?
+    /usr/local/libexec/command-mark idle "$$"
+    return $status
+}
+
 case "$TERM" in
 xterm*|rxvt*|Eterm|aterm|kterm|gnome*|alacritty)
     PS1="\[\e]0;${debian_chroot:+($debian_chroot)}\u@\h: \w\a\]$PS1"
@@ -116,3 +122,6 @@ if ! shopt -oq posix; then
     . /etc/bash_completion
   fi
 fi
+
+PROMPT_COMMAND=(command_idle "${PROMPT_COMMAND[@]}")
+PS0="${PS0-}"'$(/usr/local/libexec/command-mark typed $$)'

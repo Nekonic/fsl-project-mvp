@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from bisect import bisect_left
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -16,13 +17,15 @@ RUNS = "/var/lib/cr-runs"
 OUTPUT_LIMIT = 65536
 COMMANDS_KEY = "commands"
 HEARTBEAT_KEY = "heartbeat"
+MARK_KEY = "mark"
+TYPED, IDLE = "typed", "idle"
+COMM_LENGTH = 15
 HEARTBEAT_EVERY = timedelta(seconds=30)
 STOPPED_AFTER = 3 * HEARTBEAT_EVERY
 SYSCALL, EXECVE = "SYSCALL", "EXECVE"
 ENRICHMENT = re.compile(r"\x1d|#035(?=[A-Z_]+=)")
 AUDIT_RECORD = re.compile(r"type=(\w+) msg=audit\((\d+\.\d+):(\d+)\):\s*(.*)")
 AUDIT_FIELD = re.compile(r'([\w\[\]]+)=("[^"]*"|\S+)')
-SHELLS = frozenset({"bash", "sh", "dash", "zsh", "rbash"})
 
 
 class AttackerUnavailable(RangeUnavailable):
@@ -49,6 +52,8 @@ class Exec:
     parent: str
     session: str
     exe: str
+    comm: str
+    ran: bool
     argv: tuple[str, ...]
 
 
@@ -139,10 +144,11 @@ def shipped(records: Iterable[str]) -> Shipped:
         kind, seconds, serial, rest = found.groups()
         if kind not in (SYSCALL, EXECVE):
             continue
-        stamps[serial] = datetime.fromtimestamp(float(seconds), timezone.utc)
-        (calls if kind == SYSCALL else arguments)[serial] = dict(AUDIT_FIELD.findall(rest))
-    ran = sorted((_exec(stamps[serial], serial, call, arguments.get(serial) or {})
-                  for serial, call in calls.items()), key=lambda one: (one.at, int(one.serial)))
+        event = f"{seconds}:{serial}"
+        stamps[event] = datetime.fromtimestamp(float(seconds), timezone.utc)
+        (calls if kind == SYSCALL else arguments)[event] = dict(AUDIT_FIELD.findall(rest))
+    ran = sorted((_exec(stamps[event], event.split(":", 1)[1], call, arguments.get(event) or {})
+                  for event, call in calls.items()), key=lambda one: (one.at, int(one.serial)))
     return Shipped(commands=tuple(_typed(ran)),
                    heartbeats=tuple(one.at for one in ran if one.key == HEARTBEAT_KEY))
 
@@ -167,26 +173,45 @@ def _exec(at: datetime, serial: str, call: dict[str, str], arguments: dict[str, 
     argv = tuple(_argument(arguments, index) for index in range(count))
     return Exec(at=at, serial=serial, key=_unquoted(call.get("key", "")), pid=call.get("pid", ""),
                 parent=call.get("ppid", ""), session=call.get("ses", ""), exe=_unquoted(call.get("exe", "")),
-                argv=argv)
+                comm=_unquoted(call.get("comm", "")), ran=call.get("success") == "yes", argv=argv)
 
 
 def _typed(ran: list[Exec]) -> list[Command]:
-    shells: set[str] = set()
-    seen: set[str] = set()
+    prompts = _prompt_marks(ran)
+    counted: set[tuple[str, str]] = set()
     typed = []
     for one in ran:
-        if one.key != COMMANDS_KEY:
+        child = (one.session, one.pid)
+        if one.key != COMMANDS_KEY or not one.ran or not one.pid.isdigit() or child in counted:
             continue
-        if _session_shell(one):
-            shells.add(one.pid)
-        elif one.parent in shells or one.parent not in seen:
-            typed.append(Command(at=one.at, session=one.session, text=shlex.join(one.argv) or one.exe))
-        seen.add(one.pid)
+        if _forked_while_typed(prompts.get((one.session, one.parent), []), int(one.pid)):
+            counted.add(child)
+            typed.append(Command(at=one.at, session=one.session, text=shlex.join(_as_started(one)) or one.exe))
     return typed
 
 
-def _session_shell(one: Exec) -> bool:
-    return PurePosixPath(one.exe).name in SHELLS and all(argument.startswith("-") for argument in one.argv[1:])
+def _prompt_marks(ran: list[Exec]) -> dict[tuple[str, str], list[tuple[int, str]]]:
+    marks: dict[tuple[str, str], list[tuple[int, str]]] = {}
+    for one in ran:
+        if one.key == MARK_KEY and len(one.argv) >= 2 and one.argv[-2] in (TYPED, IDLE) and one.pid.isdigit():
+            marks.setdefault((one.session, one.argv[-1]), []).append((int(one.pid), one.argv[-2]))
+    return {shell: sorted(listed) for shell, listed in marks.items()}
+
+
+def _forked_while_typed(marks: list[tuple[int, str]], pid: int) -> bool:
+    before = bisect_left(marks, (pid, ""))
+    return before > 0 and marks[before - 1][1] == TYPED
+
+
+def _as_started(one: Exec) -> tuple[str, ...]:
+    if not one.comm or not one.argv or _named(one.argv[0]) == one.comm:
+        return one.argv
+    script = next((index for index, argument in enumerate(one.argv) if _named(argument) == one.comm), None)
+    return one.argv if script is None else one.argv[script:]
+
+
+def _named(argument: str) -> str:
+    return PurePosixPath(argument).name[:COMM_LENGTH]
 
 
 def _argument(arguments: dict[str, str], index: int) -> str:
