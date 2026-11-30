@@ -416,7 +416,9 @@ the SPA fallback order.
   shell after `sudo -i` (Kali's root shell was zsh): each bash now marks
   its prompt and each typed line for auditd, and only a line typed at a
   prompt is a row, root's included (`docs/DECISIONS.md` 2026-12-01,
-  `cr-kali-bake8`). @LIVE@
+  `cr-kali-bake8`). Live on 2026-12-01: three commands typed in the
+  web terminal of round 787, the third in the root shell after `sudo -i`,
+  are exactly the debrief's three `command.run` rows.
 
 ## Closed on 2026-11-30
 

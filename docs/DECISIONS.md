@@ -12643,3 +12643,10 @@ unrecorded process, so the login shell's own start-up (`/usr/bin/env` five times
   then `printf ... | sudo -i -u kali bash -i` typing `nmap --version` and `uname -m`): exactly ten rows, the old
   parser gave the start-up too. The acceptance's `typed` now types as the learner (`sudo -i -u kali bash -i`) and
   `test_operator_log` wants exactly its three rows.
+- **Bake and live check.** `cr-kali-bake8` baked from this tree (`install.sh` 38 min, snapshot 12.5 min,
+  `docs/OPENSTACK.md` §3.6), the store backed up (`store-20261201T031044+0900.pgdump` in `backup-safe`), then
+  `bin/cloud up --replace --ref dev` exit 0 in 31 min, all four slots on `cr-kali-bake8`, and `arm.sh`. In round 787
+  (a board pvp check, 20 of 20 steps) three commands were typed in the Kali web terminal: `curl ... http://board.com/`,
+  `sudo -i`, and `id -u` in the root shell (it printed `0`); the debrief showed exactly those three `command.run`
+  rows, all of session 9. The board pvp check (round 788, 19 of 19) showed only its one typed `curl`, and the corp
+  pvp check (round 789) passed 21 of 21.
