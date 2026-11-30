@@ -6,11 +6,31 @@ problems in `docs/TROUBLESHOOTING.md`; the current design in
 `docs/ARCHITECTURE.md`, the historical 2026-11-19 design in
 `docs/specs/2026-11-19-side-split-design.md`; detail in `git log`.
 
-Updated: 2026-11-30.
+Updated: 2026-11-30 (evening).
 
 ## What the cloud runs
 
-Since 16:10 UTC+9 on 2026-11-30, `dev` on stack `cr-platform` again
+Since 18:00 UTC+9 on 2026-11-30, `dev` with `fix-live` (the site pane reads
+its range once per allocation, the platform and refill containers under
+`init`, Bingbot, Yeti and a Censys banner grab in the board's traffic;
+`docs/DECISIONS.md` 2026-11-30 "The site pane reads its range once per
+allocation") on `cr-infra-bake5`, `cr-kali-bake6`, `cr-waf-bake8` and
+`cr-target-bake4`: the store backed up (`store-20261130T174013+0900.pgdump`,
+in `backup-safe`), one replace (exit 0, 21 min, every slot built again
+because the `kr` origin gained an address), `arm.sh` run. Checked from the
+development VM: B05 on the freshly built corp slot (round 745), a board pvp
+check 19 of 19 with the site pane timed (round 746), a corp pvp check 21 of
+21 (round 748), three board rounds at once read every 2 s for 7 min
+(`defence_state` 4 of 329 reads over 5 s, max 6.5 s), an IDS mistake for a
+human (round 751) and none for an AI defender (round 756), Bingbot and Yeti
+in the traffic of rounds 747, 749 and 750. From the platform VM,
+`bin/acceptance --only test_corp_authz,test_objectives,test_pvp,test_acceptance`
+14 passed, 0 failed, 2 errors: `test_acceptance`'s catch-all round (759) got
+a WAF version 2 recorded from the terminal 28 s after its start, while its
+own apply was in flight, so the apply answered `stale_version`
+(`docs/STATE.md` "Closed on 2026-11-30 (evening)" and "Open points").
+
+Before that, since 16:10 UTC+9 on 2026-11-30, `dev` on stack `cr-platform` again
 (`docs/OPENSTACK.md` §5.3): the store backed up
 (`store-20261130T153631+0900.pgdump`, in `backup-safe`), `cr-platform2`
 deleted, then `bin/cloud up --replace --ref dev` exit 0 in 30 min 34 s, the

@@ -275,24 +275,18 @@ What ran on the range on 2026-11-23 and 2026-11-24 is under "Where things
 stand". Still not run on a range:
 
 - `bin/cloud down`.
-- of the defender's mistakes: an IDS rule test that alerts on a benign case,
-  and an AI defender meeting the same refusal uncounted (the WAF side ran
-  live on 2026-11-30, `docs/state/now.md`; both IDS cases are held by unit
-  tests in `platform/tests/training/defence/test_mistakes.py`).
-- the jump host's key and the slot VMs' host keys carried across a
-  `bin/cloud up --replace` (`bin/platform-rebuild`, 2026-11-30, unit tests in
-  `platform/tests/test_prebuilt_images.py`): after the next replace a saved
-  `known_hosts` still takes the jump on 2222.
 - of the Player vs AI build, the learner's UDP reach from outside the range,
   which goes with the external opening. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
 - of the 2026-11-22 rulings, the board's attack paths, ordinary users posting
   at random, and five attack origins per attacker (T06). The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
-- of the 2026-11-22 rulings, Internet scanners as noise and the crawlers and
-  feed readers beyond Googlebot and UptimeRobot (Bingbot, Naver Yeti, Daum):
-  they need the customers' program on the infra and an infra bake, and
-  Bingbot's strings have no source yet (`docs/DECISIONS.md` 2026-11-30
-  "Range fixes of the v1.0.0 sweep"). The response replay of the attack's own
-  logged requests ran in round 309.
+- of the 2026-11-22 rulings, the Censys banner grab (built on `cr-infra-bake5`,
+  about once in 2,000 flows, so none of the four board rounds of 2026-11-30
+  evening drew one), Daum's crawler (no Kakao page documenting its User-Agent
+  could be read) and feed readers. Bingbot and Yeti ran live (below). The
+  answer-blind review's open points stay open: the bots come from residential
+  /24s, not their companies' ranges with reverse DNS (`docs/DECISIONS.md`
+  2026-11-30 "The site pane reads its range once per allocation"). The
+  response replay of the attack's own logged requests ran in round 309.
 
 ## Next steps, in order
 
@@ -345,12 +339,12 @@ backlog items. Before them, then:
   The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
 - **A platform read can take over 5 s under three rounds at once.** In
   rounds 309 to 311 a watch check's `defence_state` read now and then hit
-  its 5 s cap; the launcher logs the check and the next one reads the same
-  rows again. The ingest each read runs (`lifecycle.catch_up`) is the
-  suspect; not measured. Since `pvp-demo-fix` that read runs on a thread of
-  its own (`CR_READ_IN_BACKGROUND=1` in `compose.yaml`,
-  `training/round/views_catch_up.py`), so no request waits for it; whether a
-  read under three rounds still runs past 5 s is not measured on that path.
+  its 5 s cap. Measured on 2026-11-30 with the background read on: three
+  board rounds at once (747, 749, 750), each firing the sqlmap case, a search
+  injection and the login bypass, read every 2 s for 7 min from the
+  development VM: `defence_state` 329 reads, median 0.87 s, max 6.5 s, 4 over
+  5 s; `attack_state`, the round read and the alert list never over 2.5 s.
+  Still open: which part of `defence_state` takes the time is not measured.
 - **Acceptance checks that read Elasticsearch directly.**
   `test/test_event_time.py`, `test/test_geoip_durable.py`,
   `test/test_origin_placement.py` and `test/test_waf_geolocation.py` query
@@ -358,16 +352,8 @@ backlog items. Before them, then:
   `localhost:9200` rather than through `/api/`. The seam scan lists them as
   named exceptions (CLAUDE.md); moving them behind an API route or into
   `telemetry/elastic.py` is open.
-- **A fresh corp slot's first registrations (B05): fixed, not live-verified.**
-  The first `POST /register/` on a freshly built corp slot took 9.9 to 16.8 s
-  (access log `request_time`, 2026-11-30), past the case's 15 s curl limit, so
-  `corp-rogue-admin` answered 503, kept no action, and its lost objective went
-  to a free action (`docs/DECISIONS.md` 2026-11-30 "A case sent is a case
-  recorded"). Now a case whose request went out is recorded even when its
-  answer runs out of time, corp's registration cases wait 30 s, and a corp
-  slot is handed out only after a registration inside `corp-wp` came back
-  within 5 s. Not yet seen on a fresh slot in a round; why WordPress is slow
-  at first is still not known.
+- **Why WordPress answers a fresh corp slot's first registrations slowly**
+  (B05) is still not known; the score no longer depends on it (closed below).
 
 ## Decisions left for a person
 
@@ -421,9 +407,8 @@ the SPA fallback order.
 - Kibana's own menus and labels are English: Kibana ships no Korean locale, and
   the pane frames the real tool a SOC uses rather than a copy of it. The
   platform's own text around it is Korean.
-- The site pane takes a few seconds on first open: each request it makes is a
-  command run over ssh on the round's kali, so it leaves under the attacker's
-  origin; the pane says it is opening meanwhile.
+- Each site pane request is a command run over ssh on the round's kali, so it
+  leaves under the attacker's origin and takes 0.4 to 0.7 s (closed below).
 - Round 406's `ground_truth_unavailable` (2026-11-27) is not explained: the
   round is gone from the store and the platform VM has been rebuilt since, so
   its log is gone. The platform has logged why a round did not start, with its
@@ -471,6 +456,44 @@ not defects, each with where it shows:
   rebuild: `bin/platform-rebuild` carries `/data/jump/ssh_host_ed25519_key`
   and `/data/ssh/known_hosts` over; the live check is under "Not
   live-verified".
+
+## Closed on 2026-11-30 (evening, `fix-live`)
+
+Checked live after one replace (exit 0, 21 min with the pool rebuilt on
+`cr-infra-bake5`):
+
+- The site pane's slow first open: the time went to reading the slot's stack
+  from OpenStack on every request, not to ssh (`docs/DECISIONS.md` 2026-11-30
+  "The site pane reads its range once per allocation"). A board pvp check
+  timed it: before, first open 1.5 s and five requests 1.0 to 2.4 s; after,
+  first open 0.9 s and five requests 0.4 to 0.7 s (round 746, 19 of 19 steps).
+- The jump host's key and the slot VMs' host keys across a replace: a
+  `known_hosts` saved before the replace still took the jump on 2222 (same
+  ED25519 fingerprint, the key refused only the unknown user), and the
+  platform's `/data/ssh/known_hosts` went over (44 lines before, 60 after
+  the pool's rebuild added the new slots).
+- A fresh corp slot's case (B05): the first round on a freshly built corp
+  slot (round 745) fired `corp-rogue-admin`: 202 after 3.2 s, the action
+  recorded, the objective lost and attributed to that action's marker.
+- Bingbot and Naver Yeti: in rounds 747, 749 and 750 each fetched
+  `/robots.txt` (404) before its first post, from addresses in
+  `crawler_addresses` (Yeti from the `kr` origin's third address).
+- The defender's IDS mistakes: in a 1:1 board round (751) an IDS rule written
+  in the defence terminal that alerts on every request, tested from the IDS
+  pane, counted one mistake on screen ("남은 기회 2/3", the benign cases named);
+  in a round with an AI defender (756) the same rule test was refused with the
+  benign cases named, no mistake counted, and both debriefs show "IDS 룰
+  테스트 실패" with no mistake row.
+- The platform's exited ssh masters: the containers run under `docker-init`;
+  no ssh zombie after the checks (31 zombies, most of them ssh, after an hour
+  before). Three remain whose parent is `entrypoint.sh` itself (one nginx, two
+  python), which `docker-init` cannot reap; harmless, left as they are.
+- The pvp checks: board 19 of 19 (round 746), corp 21 of 21 (round 748).
+- A WAF apply racing the refill container's reader (found by this check's
+  `test_acceptance`, round 759, `stale_version` on the catch-all round's
+  apply): fixed by a PostgreSQL advisory lock per round and engine
+  (`docs/DECISIONS.md` 2026-11-30 "The site pane reads its range once per
+  allocation", last item).
 
 ## Tried and thrown away
 

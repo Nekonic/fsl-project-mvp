@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from django.conf import settings
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from cr import config, errors
@@ -337,11 +337,28 @@ _engine_locks: dict[tuple[int, str], threading.RLock] = {}
 _engine_locks_guard = threading.Lock()
 
 
+ENGINE_LOCKS = {ENGINE_WAF: 1, ENGINE_IDS: 2}
+
+
+@contextmanager
+def across_processes(round_id: int, engine: str):
+    if connection.vendor != "postgresql":
+        yield
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_lock(%s, %s)", [round_id, ENGINE_LOCKS[engine]])
+    try:
+        yield
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", [round_id, ENGINE_LOCKS[engine]])
+
+
 @contextmanager
 def engine_held(found: Round, engine: str):
     with _engine_locks_guard:
         held = _engine_locks.setdefault((found.pk, engine), threading.RLock())
-    with held:
+    with held, across_processes(found.pk, engine):
         yield
 
 

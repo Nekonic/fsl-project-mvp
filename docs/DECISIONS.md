@@ -12492,3 +12492,11 @@ The user: "19건 말고도 다 고처". Two items of `docs/STATE.md` that needed
   cannot be practised on this range. Open: an origin per vendor range with reverse DNS (a declaration change: an
   origin today is also an attacker origin), UptimeRobot on a fixed interval, a current Chrome build in the agents,
   crawlers that follow links and fetch static files, Bingbot's Accept headers from a source.
+- **An engine is held across processes, not only inside the API server.** The live check after this replace
+  (`bin/acceptance --only ... test_acceptance`, round 759) failed `test_acceptance`'s catch-all round: its WAF apply
+  answered `stale_version` because a version 2 with source `terminal` and the apply's own files (`SecRuleEngine Off`
+  appended) was recorded 1 s before the apply finished. Since the platform fixes earlier on 2026-11-30 the refill
+  container reads idle rounds too (`read_every_round`), and its terminal-reload check saw the apply's reload while the
+  apply, holding only a lock of the API server's process (`engine_held`, a `threading.RLock`), had not yet recorded
+  it. `engine_held` now also takes a PostgreSQL advisory lock per round and engine (`pg_advisory_lock(round, 1)` for
+  the WAF, `2` for the IDS), which every process shares; on SQLite, the unit tests' store, it stays the process lock.
