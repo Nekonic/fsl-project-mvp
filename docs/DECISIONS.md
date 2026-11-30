@@ -12408,3 +12408,30 @@ The user: "19건 말고도 다 고처" (user-orders #42). The range items of the
   the box is recreated, rewritable by a sudo learner); the range keeps the platform VM's clock; the platform holds
   the management key of every slot VM. `docs/STATE.md` "Known gaps" lists them.
 - **Deferred (T06)**, as recommended: the 2026-11-22 board attack paths are features, not defects.
+
+## 2026-11-30 — Seven more checks and the release skill
+
+The user: "앞으로 지금 니가 틀린거 싹다 뭐 어떻게 해결할껀지 해결방안 가져와 왜 자꾸 내 말을 안들어", then
+"아니 뭐 스킬같은거로 안돼?", then "좀 고치라고". The mistakes were ones written rules had not stopped: a version
+readied for `main` with user rulings missing from the order list and known defects neither fixed nor deferred by the
+user; an order marked done on files that are rewritten during every check run; a `chown` under `/opt/cr` that took
+the platform's secrets from uid 10001; `pkill -f` matching its own shell; questions asked many at once, with
+recommendations that had no basis, and commands handed to the user without saying what had been checked. The
+procedure is the `release` skill (`.claude/skills/release/SKILL.md`), and these hold it:
+
+| # | Mechanism | Where | Blocks |
+|---|---|---|---|
+| 7 | a version only through the release steps | `.githooks/pre-push`, `bin/release-check` | a `v*` tag push unless `~/.cache/fsl-work/release-<tag>.md` names the tag, the tagged commit and the steps orders, defects, final-check and docs-review; or while a `docs/STATE.md` backlog item (Next steps, Open points, Not live-verified, Decisions left for a person, Known gaps, Open risks) carries no quoted user deferral; or while check 8 fails |
+| 8 | every user ruling is an order | `bin/orders-check`, `.claude/hooks/orders-stop.sh` | a stop while a `docs/DECISIONS.md` entry since 2026-11-20 that quotes the user has no `user-orders.md` row naming its date (`MM-DD`) and its heading |
+| 9 | no check on rewritten files | `bin/orders-check` | a `끝남` row whose `검사` reads `~/.cache/fsl-work/pvp-check/` |
+| 10 | no chown on the platform VM | `.claude/hooks/before-delegate.sh` | a brief that reaches the platform VM (ssh to it, or `/opt/cr`) without a line forbidding chown under `/opt/cr`; every brief it lets through gets the words of `~/.cache/fsl-work/asked-words.txt` appended |
+| 11 | no process match by command line | `.claude/hooks/before-bash.sh` | a Bash command with `pgrep -f` or `pkill -f` |
+| 12 | questions the user can answer | `.claude/hooks/reply-check.py` | a reply asking more than three things at once; a recommendation in a question with no basis on its line (a `file:line`, a command and its result in backticks, a URL or a quoted source); a command for the user to run without what was checked and what was not |
+| 13 | secrets keep their owner | `bin/facts` | nothing; it prints a warning when a secret file under `/opt/cr` (`openstack-password`, `bots-launcher-key`, `claude-oauth-token`, `store-password`) is not owned by uid 10001, read by `stat` over ssh, never the contents |
+
+A ruling is matched to its row by the date and the heading only, so a row may word the order as the user did. A
+deferral in `docs/STATE.md` is the user's words in quotes next to "the user" or "사용자"; "accepted for v1.0.0" written
+by the session is not one. The first run of check 8 found 19 rulings with no row: 12 had a row under other words and
+now name their heading, 7 were added as 남음 with the quote. The skill moves `main` without a pull request and without
+force-push: a fast-forward, or a `merge -s ours` commit over the old `main` when it is not an ancestor, pushed to `dev`
+and then to `main`. Rejected: a skill alone, since a written procedure was what had been skipped.

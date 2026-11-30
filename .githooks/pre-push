@@ -34,9 +34,22 @@ check_dev_push() {
   return "$code"
 }
 
+check_version_tag() {
+  local tag="$1" pushed="$2"
+  "$root/bin/release-check" "$tag" --rev "$pushed"
+}
+
 while read -r local_ref local_sha remote_ref remote_sha; do
-  [ "$remote_ref" = refs/heads/dev ] || continue
   [ "$local_sha" = "$zero" ] && continue
+  case "$remote_ref" in
+    refs/tags/v*)
+      if ! check_version_tag "${remote_ref#refs/tags/}" "$local_sha"; then
+        echo "pre-push: refused - a version tag goes out only after the release skill wrote its record"
+        refused=1
+      fi
+      continue ;;
+  esac
+  [ "$remote_ref" = refs/heads/dev ] || continue
   if ! check_dev_push "$local_sha"; then
     echo "pre-push: refused - dev stays green; fix the change, then push again"
     refused=1

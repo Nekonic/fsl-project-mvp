@@ -1,0 +1,90 @@
+---
+name: release
+description: The steps from a version candidate on dev to main in this repo. Use when a state on dev is to become a version (vMAJOR.MINOR.PATCH), before gate 2, before pushing a v* tag, and before moving main. Writes the release record ~/.cache/fsl-work/release-<tag>.md that the pre-push hook checks.
+---
+
+# Release
+
+A version goes to `main` only through these steps, in this order. Each step
+ends with one line in the release record; a step with no line did not happen.
+The hooks hold the order (`docs/DECISIONS.md` 2026-11-30): `.githooks/pre-push`
+runs `bin/release-check` on every `v*` tag push and refuses it while the record
+lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
+no quoted user deferral, or a user ruling in `docs/DECISIONS.md` has no row in
+`~/.cache/fsl-work/user-orders.md`.
+
+## The record
+
+`~/.cache/fsl-work/release-<tag>.md`, written as the steps land:
+
+```
+tag: v1.0.0
+commit: <the 40-hex commit the tag will point at>
+
+- [x] orders: bin/orders-check 0 defects, 0 rulings missing; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
+- [x] defects: STATE backlog 0 without a deferral; review round r10 0 countable; fix-all inventory 60 of 60
+- [x] final-check: bin/verify --fast exit 0 (2740 passed); acceptance groups A 62/62 (39 min), B 36/36 (41 min)
+- [x] docs-review: reviewer found 0 documents out of step (docs-review-3.json)
+- [x] gate2: <artifact URL>; approved: "<the user's words>"
+- [x] main: moved by fast-forward (or: merge -s ours, see step 7)
+```
+
+The commit line is the one place a hash is written: the record is a local
+file, not a document, and the hook compares it with the tag. Nothing from this
+record goes into the repo's documents with its hash.
+
+## Steps
+
+1. **Candidate.** `bin/facts`; take the `origin/dev` commit as the candidate
+   and write `tag:` and `commit:`. Anything pushed to `dev` after this starts
+   the record again.
+
+2. **Orders.** Run `bin/orders-check` (all rows, not `--fast`). It must print
+   0 defects and no `빠진 지시` line. Every row still `남음` or `진행` is either
+   done now (its `검사` passes, state `끝남`) or carries the user's own words
+   deferring it, quoted in its row. A deferral the user did not say is not
+   written. A `검사` never reads `~/.cache/fsl-work/pvp-check/` (rewritten on
+   every run; `bin/orders-check` refuses it).
+
+3. **Defects.** Every known defect is fixed or carries a quoted user deferral:
+   `bin/release-check <tag> --rev origin/dev` lists the `docs/STATE.md` backlog
+   items (Next steps, Open points, Not live-verified, Decisions left for a
+   person, Known gaps, Open risks) that have none; the last review round's
+   findings (`~/.cache/fsl-work/gate2-r*-findings.json`) and any inventory the
+   user ordered fixed are read item by item. A fixed item leaves the backlog; a
+   deferred one keeps `사용자 MM-DD: "<quote>"` (or `the user, 2026-MM-DD:
+   "<quote>"`) in its text. Then the live review round of the `orchestrate`
+   skill, answer-blind, every course in full: zero countable findings, or fix
+   and walk again. Asking the user to defer goes on one reply with at most
+   three questions, each recommendation with its basis (`reply-check.py`).
+
+4. **Final check.** Only after step 3 found nothing:
+   `CR_FINAL_CHECK=1 bin/verify --fast`, then the whole acceptance suite as
+   `CR_FINAL_CHECK=1 bin/acceptance --only <group>` runs, each group under an
+   hour by `test/durations.json`, together naming every module of `test/`.
+   A run past an hour is an error to diagnose ("1시간 초과"), not a rerun. A
+   failure goes back to step 3, and the record starts again from step 1 once
+   the fix is on `dev`.
+
+5. **Docs review.** A fresh-context `reviewer` agent lists every document out
+   of step with the code at the candidate (`README.md`, `CLAUDE.md`,
+   `docs/ARCHITECTURE.md`, `docs/STATE.md`, `docs/state/now.md`,
+   `docs/OPENSTACK.md`, the skills). Zero, or fix and review again.
+
+6. **Tag and gate 2.** `git tag -a <tag> <commit> -m <tag>` and
+   `git push origin <tag>`; the pre-push hook runs `bin/release-check`. Then
+   the gate-2 page (an Artifact): what changed as a table or diagram, one row
+   per live path and its run, the final-check numbers, the open rows and their
+   quoted deferrals. Wait for the user's approval and quote it in the record.
+
+7. **Main.** No pull request, no force-push.
+   - `git merge-base --is-ancestor origin/main <commit>`: then
+     `git push origin <commit>:main`, a fast-forward.
+   - Otherwise (main's history is not dev's, as with the first release): on a
+     branch at the tagged commit, `git merge -s ours origin/main -m "<tag> on
+     main"` makes a commit with the tag's tree and both histories; push it to
+     `dev` as a fast-forward, then to `main` as a fast-forward. Check
+     `git diff <tag> origin/main` is empty.
+   Then the user-orders row of the release goes to `끝남` with a `검사` such as
+   `git merge-base --is-ancestor <tag> origin/main`, and the working branches
+   are deleted (their hashes in `~/.cache/fsl-work/backup-safe/`).

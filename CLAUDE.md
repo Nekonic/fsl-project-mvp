@@ -53,7 +53,13 @@ its brief names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the
 last 30 minutes; a stop is blocked while a `끝남` row of
 `~/.cache/fsl-work/user-orders.md` fails its `검사` (`bin/orders-check`); a
 `Replaces:` line in `docs/DECISIONS.md` fails the unit tests while the old form
-is still written.
+is still written. Since 2026-11-30 a version goes to `main` only through the
+`release` skill: a `v*` tag push is refused without its record and while a
+`docs/STATE.md` backlog item or a user ruling lacks its deferral or order row
+(`bin/release-check`); a stop is also blocked by a quoted ruling with no order
+row or a `검사` on `pvp-check` files; briefs reaching `/opt/cr` must forbid
+chown; `pgrep -f`/`pkill -f` are denied; questions are held to three, each
+recommendation with its basis (the table in that entry).
 
 Replies are short — the result and the reason, no restatement, no analogy;
 detail goes in the commit and `docs/DECISIONS.md`. Documents and replies carry

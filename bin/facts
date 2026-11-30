@@ -24,6 +24,10 @@ VM = os.environ.get("CR_FACTS_VM", "ubuntu@192.168.2.247")
 VM_KEY = Path.home() / ".ssh/fsl_claude"
 VM_TREE = "/opt/cr"
 VM_ENV_FILES = ("/opt/cr/openstack.env", "/opt/cr/.env")
+VM_SECRETS = ("/opt/cr/openstack-password", "/opt/cr/bots-launcher-key", "/opt/cr/claude-oauth-token",
+              "/opt/cr/store-password")
+SECRET_OWNER = "10001"
+OWNER_LINE = re.compile(r"^owner (?P<uid>\d+) (?P<path>/\S+)$")
 SETTINGS = ("CR_PVP_TIME_LIMIT_SECONDS", "CR_JUDGE_AFTER_SECONDS", "CR_READ_IN_BACKGROUND")
 SSH_OPTIONS = ("-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5")
@@ -49,17 +53,31 @@ def dev_head() -> str:
 def vm_state() -> dict:
     keys = "|".join(SETTINGS)
     remote = (f"git -C {VM_TREE} log -1 --format='%h %s'; "
-              f"grep -HE '^({keys})=' {' '.join(VM_ENV_FILES)} 2>/dev/null; true")
+              f"grep -HE '^({keys})=' {' '.join(VM_ENV_FILES)} 2>/dev/null; "
+              f"stat -c 'owner %u %n' {' '.join(VM_SECRETS)} 2>/dev/null; true")
     code, said = run(["ssh", *SSH_OPTIONS, "-i", str(VM_KEY), VM, remote])
     if code != 0:
-        return {"commit": f"unknown ({said.splitlines()[-1] if said else 'ssh failed'})", "settings": []}
+        return {"commit": f"unknown ({said.splitlines()[-1] if said else 'ssh failed'})", "settings": [],
+                "owners": ["unknown (ssh failed)"]}
     lines = said.splitlines()
     settings = []
     for line in lines[1:]:
         matched = SETTING_LINE.match(line)
         if matched and matched["key"] in SETTINGS:
             settings.append(f"{matched['key']}={matched['value']} ({matched['file']})")
-    return {"commit": lines[0] if lines else "unknown", "settings": settings}
+    return {"commit": lines[0] if lines else "unknown", "settings": settings, "owners": owner_warnings(lines[1:])}
+
+
+def owner_warnings(lines: list[str]) -> list[str]:
+    owners = {matched["path"]: matched["uid"] for matched in map(OWNER_LINE.match, lines) if matched}
+    warnings = []
+    for path in VM_SECRETS:
+        if path not in owners:
+            warnings.append(f"WARNING: {path} missing")
+        elif owners[path] != SECRET_OWNER:
+            warnings.append(f"WARNING: {path} owned by uid {owners[path]}, not {SECRET_OWNER}: the platform "
+                            f"cannot read it (deploy/openstack/platform.yaml); never chown under {VM_TREE}")
+    return warnings
 
 
 def undeployed(vm_commit: str) -> list[str]:
@@ -153,6 +171,8 @@ def report(now: datetime) -> str:
         lines.append(f"acceptance: {acceptance_state()}")
         lines.append("VM settings:")
         lines += [f"  {setting}" for setting in state["settings"] or ["none of " + ", ".join(SETTINGS) + " set"]]
+        lines.append(f"VM secret owners (uid {SECRET_OWNER}):")
+        lines += [f"  {warning}" for warning in state["owners"] or ["all " + str(len(VM_SECRETS)) + " as expected"]]
         lines.append(f"dev CI: {ci.result()}")
     orders = open_orders()
     lines.append(f"open orders ({ORDERS}): {len(orders)}")

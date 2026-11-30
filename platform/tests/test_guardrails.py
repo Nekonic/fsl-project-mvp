@@ -21,6 +21,7 @@ def load(name, path):
 orders = load("cr_orders_check", ROOT / "bin/orders-check")
 facts = load("cr_facts", ROOT / "bin/facts")
 reply = load("cr_reply_check", ROOT / ".claude/hooks/reply-check.py")
+release = load("cr_release_check", ROOT / "bin/release-check")
 
 ORDERS = """| # | 지시 (사용자 말) | 날짜 | 상태 | 근거 / 남은 것 | 검사 | 안 본 것 |
 |---|---|---|---|---|---|---|
@@ -53,10 +54,107 @@ def test_a_done_row_whose_check_fails_or_is_missing_is_a_defect_and_open_rows_ar
 def test_orders_check_exits_one_on_a_defect(tmp_path):
     written = tmp_path / "user-orders.md"
     written.write_text(ORDERS, encoding="utf-8")
+    no_rulings = tmp_path / "DECISIONS.md"
+    no_rulings.write_text("# Decisions\n", encoding="utf-8")
+    argv = ["--fast", "--orders", str(written), "--decisions", str(no_rulings)]
 
-    assert orders.main(["--fast", "--orders", str(written)]) == 1
+    assert orders.main(argv) == 1
     written.write_text(ORDERS.splitlines()[0] + "\n|---|\n| 1 | a | b | 끝남 | c | fast `true` | d |\n", encoding="utf-8")
-    assert orders.main(["--fast", "--orders", str(written)]) == 0
+    assert orders.main(argv) == 0
+
+
+DECISIONS = """# Decisions
+
+## 2026-11-19 — Too old to count
+
+The user: "옛날 판정".
+
+## 2026-11-27 — A pvp round is not a problem
+
+The user: "pvp는 문제가 아니잖아".
+
+## 2026-11-28 — Kali's web proxy is `web-proxy.py`
+
+A rename with no quote.
+
+## 2026-11-29 — External access: WireGuard only
+
+The 2026-11-25 ruling
+("그냥 와이어가드로 하면 되는거아니야?") stands.
+"""
+
+
+def test_a_ruling_that_quotes_the_user_needs_an_orders_row_naming_its_date_and_subject(tmp_path):
+    rulings = orders.rulings_in(DECISIONS)
+    covered = ORDERS + "| 9 | 포트 | 11-29 | 남음 | DECISIONS 11-29 「External access: WireGuard only」 | | |\n"
+
+    assert [(ruling.date, ruling.quote) for ruling in rulings] == [
+        ("2026-11-27", "pvp는 문제가 아니잖아"), ("2026-11-29", "그냥 와이어가드로 하면 되는거아니야?")]
+    assert [ruling.subject for ruling in orders.uncovered(rulings, covered)] == ["A pvp round is not a problem"]
+    written, decisions = tmp_path / "user-orders.md", tmp_path / "DECISIONS.md"
+    written.write_text(ORDERS.splitlines()[0] + "\n|---|\n| 1 | a | b | 끝남 | c | fast `true` | d |\n", encoding="utf-8")
+    decisions.write_text(DECISIONS, encoding="utf-8")
+    assert orders.main(["--fast", "--orders", str(written), "--decisions", str(decisions)]) == 1
+
+
+def test_a_check_reading_the_pvp_check_files_is_refused():
+    order = orders.Order("1", "demo", "끝남", "test -s ~/.cache/fsl-work/pvp-check/board/checks.json", True, "")
+    outcome = orders.checked(order, 5)
+
+    assert outcome.result == "fail" and outcome.defect and "pvp-check" in outcome.detail
+
+
+STATE = """# State
+
+## Where things stand
+
+- Not backlog: anything here.
+
+## Next steps, in order
+
+1. **External learners** (the user, 2026-11-25: "마지막 작업"): open the ports.
+2. **Gate 2**: a review round.
+
+## Known gaps
+
+What is left:
+
+- Kibana is English. 사용자 11-30: "나중에"
+- The jump key changes on every rebuild.
+
+## Tried and thrown away
+
+- Django.
+"""
+
+
+def test_a_backlog_item_without_a_quoted_user_deferral_is_listed():
+    items = release.backlog_items(STATE)
+
+    assert [item.splitlines()[0][:12] for item in release.undeferred(items)] == ["2. **Gate 2*", "- The jump k"]
+    assert len(items) == 4
+
+
+def test_a_release_record_names_its_tag_its_commit_and_every_step():
+    commit = "a" * 40
+    record = f"tag: v1.2.3\ncommit: {commit}\n" + "".join(f"- [x] {step}: done\n" for step in release.STEPS)
+
+    assert release.record_problems(record, "v1.2.3", commit) == []
+    assert release.record_problems(record, "v1.2.4", commit) == ["the record has no line 'tag: v1.2.4'"]
+    assert release.record_problems(record, "v1.2.3", "b" * 40) == [
+        "the record names another commit than the one the tag points at"]
+    assert release.record_problems(record.replace("- [x] docs-review: done\n", "- [ ] docs-review:\n"), "v1.2.3",
+                                   commit) == ["the record has no '- [x] docs-review: <evidence>' line"]
+
+
+def test_a_version_tag_push_without_its_release_record_is_refused(tmp_path):
+    (tmp_path / "user-orders.md").write_text(ORDERS, encoding="utf-8")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    done = subprocess.run([str(ROOT / ".githooks/pre-push"), "origin", "unused"], cwd=ROOT, text=True,
+                          input=f"refs/tags/v9.9.9 {head} refs/tags/v9.9.9 {'0' * 40}\n", capture_output=True,
+                          timeout=60, env={**os.environ, "CR_WORK_DIR": str(tmp_path)})
+
+    assert done.returncode == 1 and "no release record" in done.stdout
 
 
 def test_facts_lists_the_rows_not_done(tmp_path):
@@ -81,9 +179,32 @@ def test_facts_never_reads_a_setting_it_does_not_name():
 
 def test_a_question_without_its_context_is_sent_back_and_one_with_it_passes():
     assert "빠졌습니다" in reply.verdict("배포할까요?", [])
-    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금. 답이 없으면 10분 뒤 배포합니다. 할까요?", []) == ""
+    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금(`bin/facts`: 슬롯 4개 free). "
+                         "답이 없으면 10분 뒤 배포합니다. 할까요?", []) == ""
     assert reply.verdict("dev에 올렸습니다.", []) == ""
     assert reply.verdict("`ls?` 를 돌렸습니다.", []) == ""
+
+
+def test_more_than_three_questions_at_once_are_sent_back():
+    context = "질문: 무엇을 할지. 영향: x. 추천: y(`bin/facts`: free). 답이 없으면 y로 합니다."
+
+    assert "3개까지" in reply.verdict(context + " A 할까요? B 할까요? C 할까요? D 할까요?", [])
+    assert reply.verdict(context + " A 할까요? B 할까요? C 할까요?", []) == ""
+
+
+def test_a_recommendation_in_a_question_needs_a_basis_on_its_line():
+    asked = "질문: 배포할지. 영향: VM 20분 멈춤. 답이 없으면 기다립니다. 할까요?\n추천: 지금{basis}"
+
+    assert "근거가 없습니다" in reply.verdict(asked.format(basis=""), [])
+    for basis in ("(bin/verify:31)", "(`bin/facts` 결과: slot 1 free)", '("pvp 15분" 사용자 11-28)',
+                  "(https://docs.suricata.io/)"):
+        assert reply.verdict(asked.format(basis=basis), []) == "", basis
+
+
+def test_a_command_for_the_user_to_run_says_what_was_checked_and_what_was_not():
+    assert "확인한 것" in reply.verdict("`bin/cloud up` 을 실행해 주세요.", [])
+    assert reply.verdict("`bin/cloud up` 을 실행해 주세요. 확인한 것: 템플릿 렌더링. 확인하지 않은 것: Heat 쪽 쿼터.",
+                         []) == ""
 
 
 def test_a_word_the_user_asked_about_needs_its_meaning_in_the_same_reply():
@@ -109,6 +230,54 @@ def test_a_delegation_without_fresh_facts_is_denied(tmp_path):
     old = time.time() - 31 * 60
     os.utime(tmp_path / "facts.txt", (old, old))
     assert decision("see facts.txt") == "deny"
+
+
+def test_a_brief_reaching_the_platform_vm_must_forbid_chown_under_opt_cr(tmp_path):
+    (tmp_path / "facts.txt").write_text("facts")
+
+    def decision(prompt):
+        said = hook(".claude/hooks/before-delegate.sh", json.dumps({"tool_input": {"prompt": prompt}}),
+                    CR_WORK_DIR=str(tmp_path)).stdout
+        return json.loads(said)["hookSpecificOutput"].get("permissionDecision", "allow")
+
+    assert decision("facts.txt: run ssh ubuntu@192.168.2.247 'ls /opt/cr'") == "deny"
+    assert decision("facts.txt: edit /opt/cr/.env") == "deny"
+    assert decision("facts.txt: run ssh ubuntu@192.168.2.247 ls\nNever chown anything under /opt/cr.") == "allow"
+    assert decision("facts.txt: slots (http://192.168.2.247:8000) are free") == "allow"
+
+
+def test_an_allowed_brief_carries_the_words_the_user_asked_about(tmp_path):
+    (tmp_path / "facts.txt").write_text("facts")
+    (tmp_path / "asked-words.txt").write_text("대본\n\n그룹\n", encoding="utf-8")
+    said = json.loads(hook(".claude/hooks/before-delegate.sh",
+                           json.dumps({"tool_input": {"prompt": "see facts.txt", "description": "x"}}),
+                           CR_WORK_DIR=str(tmp_path)).stdout)["hookSpecificOutput"]
+
+    assert said["permissionDecision"] == "allow"
+    assert said["updatedInput"]["description"] == "x"
+    assert said["updatedInput"]["prompt"].startswith("see facts.txt\n\n")
+    assert "대본, 그룹" in said["updatedInput"]["prompt"]
+
+
+def test_pgrep_and_pkill_by_command_line_are_denied():
+    def denied(command):
+        said = hook(".claude/hooks/before-bash.sh", json.dumps({"tool_input": {"command": command}})).stdout
+        return bool(said) and json.loads(said)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    assert [denied(command) for command in (
+        "pkill -f bin/acceptance", "pgrep -af verify", "sudo pkill -9 -f x", "ls && pgrep -x sshd", "grep -f list x",
+        "echo pkill",
+    )] == [True, True, True, False, False, False]
+
+
+def test_facts_warns_when_a_secret_on_the_vm_is_not_the_platform_users():
+    expected = [f"owner 10001 {path}" for path in facts.VM_SECRETS]
+
+    assert facts.owner_warnings(expected) == []
+    warnings = facts.owner_warnings([f"owner 1000 {facts.VM_SECRETS[0]}", *expected[1:3]])
+    assert len(warnings) == 2
+    assert warnings[0].startswith(f"WARNING: {facts.VM_SECRETS[0]} owned by uid 1000, not 10001")
+    assert warnings[1] == f"WARNING: {facts.VM_SECRETS[3]} missing"
 
 
 def test_a_push_to_a_branch_other_than_dev_passes_the_hook():

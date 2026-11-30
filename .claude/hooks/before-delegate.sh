@@ -1,6 +1,8 @@
 #!/bin/sh
 
-facts="${CR_WORK_DIR:-$HOME/.cache/fsl-work}/facts.txt"
+work="${CR_WORK_DIR:-$HOME/.cache/fsl-work}"
+facts="$work/facts.txt"
+asked="$work/asked-words.txt"
 oldest_minutes=30
 payload="$(cat)"
 
@@ -9,20 +11,39 @@ deny() {
   exit 0
 }
 
-if command -v jq >/dev/null 2>&1; then
-  brief="$(printf '%s' "$payload" | jq -r '[.tool_input.prompt, .tool_input.script, .tool_input.description] | map(select(. != null) | tostring) | join("\n")' 2>/dev/null)"
-  if [ ! -f "$facts" ]; then
-    deny "No $facts. Run bin/facts first, read what it printed, and name facts.txt in the brief (quote the lines the delegated work depends on)."
-  fi
-  if [ -n "$(find "$facts" -mmin +"$oldest_minutes" 2>/dev/null)" ]; then
-    deny "$facts is older than $oldest_minutes minutes. Run bin/facts again, then write the brief from what it prints, naming facts.txt."
-  fi
-  case "$brief" in
-    *facts.txt*) ;;
-    *) deny "The brief does not name facts.txt. Every fact a brief gives (what dev holds, what the VM runs, slot states, settings) comes from $facts, written by bin/facts in the last $oldest_minutes minutes; name the file and quote the lines used." ;;
-  esac
+checklist="Before this delegation, check the brief against the mistakes the user has caught: (1) Live scope: every live step names the changed file that needs it; acceptance only the modules \`bin/verify --changed --live\` lists; one live round per behaviour the change adds; nothing a unit test already proves; no second round to see a parameter. (1b) While fixing, run only bin/verify --changed; full acceptance runs once, after a review round finds nothing; any step over an hour is an error to stop and diagnose, so the final check runs only --changed --live modules. (2) Every fact in the brief (what a doc says, what a branch holds, what the cloud runs) was read this session from origin, not recalled. (3) No SendMessage to a workflow agent; to change a running workflow, stop it only when no replace or bake is mid-way. (4) The user's own words decide; no CVP or account tier. If the brief breaks one, rewrite it before sending."
+
+if ! command -v jq >/dev/null 2>&1; then
+  exit 0
 fi
 
-cat <<'JSON'
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"Before this delegation, check the brief against the mistakes the user has caught: (1) Live scope: every live step names the changed file that needs it; acceptance only the modules `bin/verify --changed --live` lists; one live round per behaviour the change adds; nothing a unit test already proves; no second round to see a parameter. (1b) While fixing, run only bin/verify --changed; full acceptance runs once, after a review round finds nothing; any step over an hour is an error to stop and diagnose, so the final check runs only --changed --live modules. (2) Every fact in the brief (what a doc says, what a branch holds, what the cloud runs) was read this session from origin, not recalled. (3) No SendMessage to a workflow agent; to change a running workflow, stop it only when no replace or bake is mid-way. (4) The user's own words decide; no CVP or account tier. If the brief breaks one, rewrite it before sending."}}
-JSON
+brief="$(printf '%s' "$payload" | jq -r '[.tool_input.prompt, .tool_input.script, .tool_input.description] | map(select(. != null) | tostring) | join("\n")' 2>/dev/null)"
+if [ ! -f "$facts" ]; then
+  deny "No $facts. Run bin/facts first, read what it printed, and name facts.txt in the brief (quote the lines the delegated work depends on)."
+fi
+if [ -n "$(find "$facts" -mmin +"$oldest_minutes" 2>/dev/null)" ]; then
+  deny "$facts is older than $oldest_minutes minutes. Run bin/facts again, then write the brief from what it prints, naming facts.txt."
+fi
+case "$brief" in
+  *facts.txt*) ;;
+  *) deny "The brief does not name facts.txt. Every fact a brief gives (what dev holds, what the VM runs, slot states, settings) comes from $facts, written by bin/facts in the last $oldest_minutes minutes; name the file and quote the lines used." ;;
+esac
+
+if printf '%s\n' "$brief" | grep -qE '/opt/cr|ssh[^[:cntrl:]]*192\.168\.2\.247|ubuntu@192\.168\.2\.247' \
+  && ! printf '%s\n' "$brief" | grep -iF chown | grep -F /opt/cr | grep -qiE 'never|do not|don.t|no chown|금지|하지 말|말 것'; then
+  deny "The brief reaches the platform VM (ssh to 192.168.2.247 or /opt/cr) without a line forbidding chown under /opt/cr. Add one line, for example: Never chown anything under /opt/cr; its secret files belong to uid 10001 (deploy/openstack/platform.yaml) and the platform cannot read them otherwise."
+fi
+
+words="$(grep -v '^[[:space:]]*$' "$asked" 2>/dev/null | paste -sd, - | sed 's/,/, /g')"
+note=""
+if [ -n "$words" ]; then
+  note="The user asked what these words mean ($asked): $words. In anything the user will read, explain each one where it is used, or write what it means instead."
+fi
+
+prompt="$(printf '%s' "$payload" | jq -r '.tool_input.prompt // empty' 2>/dev/null)"
+if [ -n "$note" ] && [ -n "$prompt" ]; then
+  printf '%s' "$payload" | jq -c --arg note "$note" --arg checklist "$checklist" \
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"allow",updatedInput:(.tool_input | .prompt = (.prompt + "\n\n" + $note)),additionalContext:$checklist}}'
+  exit 0
+fi
+jq -cn --arg context "$checklist${note:+ $note}" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$context}}'

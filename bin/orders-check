@@ -22,6 +22,12 @@ FAST_BUDGET_SECONDS = 10.0
 SLOW_SECONDS = 300.0
 CELL_BREAK = re.compile(r"(?<!\\)\|")
 COMMAND = re.compile(r"^(?P<fast>fast\s+)?`(?P<command>.+)`$")
+DECISIONS = "docs/DECISIONS.md"
+RULINGS_SINCE = "2026-11-20"
+ENTRY = re.compile(r"^## (?P<date>\d{4}-\d{2}-\d{2}) — (?P<subject>.+)$", re.M)
+USER_QUOTE = re.compile(r"(?:[Tt]he user|user's|ruling|사용자)(?:[^\"“\n]|\n(?!\n)){0,160}?[\"“](?P<quote>[^\"”\n]*[가-힣][^\"”\n]*)[\"”]")
+REWRITTEN_DURING_RUNS = re.compile(r"fsl-work/pvp-check")
+REWRITTEN_REFUSAL = "검사 거부: pvp-check 아래 파일은 확인이 돌 때마다 다시 쓰여 끝남의 근거가 못 됨"
 
 
 @dataclass(frozen=True)
@@ -35,6 +41,17 @@ class Order:
 
 
 @dataclass(frozen=True)
+class Ruling:
+    date: str
+    subject: str
+    quote: str
+
+    @property
+    def day(self) -> str:
+        return self.date[5:]
+
+
+@dataclass(frozen=True)
 class Outcome:
     order: Order
     result: str
@@ -43,6 +60,43 @@ class Outcome:
     @property
     def defect(self) -> bool:
         return self.order.state == DONE and self.result in ("fail", "검사 없음")
+
+
+def plain(text: str) -> str:
+    return re.sub(r"\s+", " ", text.replace("`", "").replace("\\|", "|")).strip().casefold()
+
+
+def rulings_in(text: str, since: str = RULINGS_SINCE) -> list[Ruling]:
+    entries = list(ENTRY.finditer(text))
+    found = []
+    for index, entry in enumerate(entries):
+        if entry["date"] < since:
+            continue
+        end = entries[index + 1].start() if index + 1 < len(entries) else len(text)
+        quoted = USER_QUOTE.search(text, entry.end(), end)
+        if quoted:
+            found.append(Ruling(entry["date"], entry["subject"].strip(), quoted["quote"]))
+    return found
+
+
+def uncovered(rulings: list[Ruling], orders_text: str) -> list[Ruling]:
+    rows = [plain(line) for line in orders_text.splitlines() if line.startswith("|")]
+    return [ruling for ruling in rulings
+            if not any(ruling.day in row and plain(ruling.subject) in row for row in rows)]
+
+
+def decisions_text(root: Path = ROOT) -> str:
+    try:
+        done = subprocess.run(["git", "show", f"origin/dev:{DECISIONS}"], cwd=root, capture_output=True,
+                              text=True, timeout=5)
+        if done.returncode == 0:
+            return done.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        return (root / DECISIONS).read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
 def cells_of(line: str) -> list[str]:
@@ -71,6 +125,8 @@ def orders_in(text: str) -> list[Order]:
 def checked(order: Order, seconds: float) -> Outcome:
     if not order.check:
         return Outcome(order, "검사 없음")
+    if REWRITTEN_DURING_RUNS.search(order.check):
+        return Outcome(order, "fail", REWRITTEN_REFUSAL)
     try:
         done = subprocess.run(["bash", "-c", order.check], cwd=ROOT, capture_output=True, text=True,
                               timeout=max(seconds, 0.5))
@@ -108,18 +164,25 @@ def main(argv: list[str]) -> int:
                                      description="run the 검사 of every 끝남 row of user-orders.md")
     parser.add_argument("--fast", action="store_true", help=f"only the checks marked fast, in {FAST_BUDGET_SECONDS:.0f}s")
     parser.add_argument("--orders", type=Path, default=ORDERS)
+    parser.add_argument("--decisions", type=Path, help=f"read this file instead of origin/dev:{DECISIONS}")
     args = parser.parse_args(argv)
     try:
-        orders = orders_in(args.orders.read_text(encoding="utf-8"))
+        orders_text = args.orders.read_text(encoding="utf-8")
     except OSError as error:
         print(f"orders-check: {args.orders} unreadable: {error}")
         return 2
-    outcomes = check_all(orders, args.fast)
+    outcomes = check_all(orders_in(orders_text), args.fast)
     print(table(outcomes))
+    decisions = args.decisions.read_text(encoding="utf-8") if args.decisions else decisions_text()
+    missing = uncovered(rulings_in(decisions), orders_text)
+    for ruling in missing:
+        print(f"빠진 지시: {DECISIONS} {ruling.date} 「{ruling.subject}」 \"{ruling.quote[:60]}\" - "
+              f"날짜 {ruling.day}와 제목을 적은 줄이 {args.orders.name}에 없음")
     defects = [outcome for outcome in outcomes if outcome.defect]
-    if defects:
+    if defects or missing:
         print(f"\n결함 {len(defects)}건: 끝남이라 적었지만 검사가 통과하지 않음 - "
-              + ", ".join(f"#{outcome.order.number}" for outcome in defects))
+              + (", ".join(f"#{outcome.order.number}" for outcome in defects) or "없음")
+              + f"; 목록에 없는 사용자 판정 {len(missing)}건")
         return 1
     print(f"\n끝남 {len(outcomes)}건, 결함 0건")
     return 0
