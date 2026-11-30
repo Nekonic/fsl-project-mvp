@@ -688,6 +688,9 @@ class OpenStack:
             return held.addresses[host]
         address = _on_management(self.describe(), host)
         if not address:
+            self._shape = None
+            address = _on_management(self.describe(), host)
+        if not address:
             raise RangeUnavailable(f"{host} stands on no {fabric.MANAGEMENT} address this platform can reach")
         return address
 

@@ -154,9 +154,9 @@ class Customers:
     def headers(self, plan, flow, marker, form):
         user = plan["users"][flow["user"]]
         headers = {
-            "Host": plan["host"],
+            "Host": user.get("host") or plan["host"],
             "User-Agent": user["agent"],
-            "Accept": ACCEPT,
+            "Accept": user.get("accept") or ACCEPT,
             "Accept-Encoding": user.get("encoding") or "gzip, deflate",
             "Connection": "close",
             MARKER: marker,

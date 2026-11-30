@@ -195,3 +195,9 @@ def test_the_address_a_vm_publishes_on_stays_out_of_git():
 
     assert ignored.returncode == 0
 
+
+
+def test_the_services_that_start_ssh_masters_reap_them():
+    services = composed.services()
+
+    assert services["platform"].get("init") is True and services["refill"].get("init") is True

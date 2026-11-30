@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import yaml
 from django.conf import settings
@@ -36,7 +36,7 @@ LANGUAGES = {KOREAN: "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7", "": "en-US,en;q=0.9"
 SEARCHES = ("search-korean", "search-english", "search-unusual")
 COMMENTS = {"comment": None, "comment-code": "code"}
 ACTIONS = ("home", "newest", "post", *SEARCHES, "login", *COMMENTS)
-BOT_ACTIONS = ("crawl", "monitor")
+BOT_ACTIONS = ("crawl", "monitor", "banner")
 ROBOTS = "robots"
 BOT_NEEDED = ("id", "kind", "origin", "agent", "share", "actions")
 PERSON = "person"
@@ -168,7 +168,9 @@ def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, An
         placed.append({"id": str(bot["id"]), "kind": str(bot["kind"]), "origin": bot["origin"], "bind": spare[-1],
                        "target": targets[bot["origin"]], "agent": bot["agent"], "language": "", "account": None,
                        "share": float(bot["share"]), "actions": dict(bot["actions"]),
-                       "robots": bool(bot.get("robots")), "encoding": str(bot.get("encoding") or "")})
+                       "robots": bool(bot.get("robots")), "encoding": str(bot.get("encoding") or ""),
+                       "accept": str(bot.get("accept") or ""),
+                       "host": (urlsplit(targets[bot["origin"]]).hostname or "") if bot.get("by_address") else ""})
     return placed, taken
 
 
@@ -208,8 +210,8 @@ def comment_of(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: ran
 def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], rng: random.Random) -> list[dict]:
     if action == ROBOTS:
         return [{"step": "robots", "method": "GET", "path": "/robots.txt"}]
-    if action == "monitor":
-        return [{"step": "monitor", "method": "GET", "path": "/"}]
+    if action in ("monitor", "banner"):
+        return [{"step": action, "method": "GET", "path": "/"}]
     if action == "crawl":
         page = rng.choice(["/", *(f"/posts/{post}/" for post in declared["posts"])])
         return [{"step": "crawl", "method": "GET", "path": page}]

@@ -26,7 +26,7 @@ segments:
       - {id: ph, label: 필리핀, country: PH, subnet: 49.144.0.0/24, share: 1.523833, addresses: 2}
       - {id: tr, label: 튀르키예, country: TR, subnet: 78.160.0.0/24, share: 1.52203, addresses: 2}
       - {id: vn, label: 베트남, country: VN, subnet: 14.160.0.0/24, share: 1.491161, addresses: 2}
-      - {id: kr, label: 한국, country: KR, subnet: 175.192.0.0/24, share: 1.473231, addresses: 2}
+      - {id: kr, label: 한국, country: KR, subnet: 175.192.0.0/24, share: 1.473231, addresses: 3}
       - {id: es, label: 스페인, country: ES, subnet: 88.0.0.0/24, share: 1.43599, addresses: 2}
       - {id: au, label: 호주, country: AU, subnet: 1.128.0.0/24, share: 1.249301, addresses: 1}
       - {id: th, label: 태국, country: TH, subnet: 49.228.0.0/24, share: 1.183342, addresses: 1}

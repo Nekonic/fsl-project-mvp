@@ -12,6 +12,14 @@ CALLER = "203.0.113.7"
 INSIDE_CALLER = "10.20.0.7"
 
 
+@pytest.fixture(autouse=True)
+def forget_kept_ranges():
+    yield
+    kept = sys.modules.get("sandbox.substrate")
+    if kept is not None:
+        kept.forget()
+
+
 @pytest.fixture
 def forget_counts():
     from django.core.cache import cache

@@ -13,21 +13,33 @@
 # (942150, 942200, 942410, 942520, 941380 on ARGS:body, measured 2026-11-29).
 # The sort select of the post list sends ?sort=-created_at.
 #
-# Two bots read the board beside its people, each from an address of its own
-# that no person shares (Round.traffic.crawler_addresses), with no cookies, no
-# Referer and no Accept-Language. Googlebot sends the smartphone User-Agent
-# Google documents (developers.google.com/search/docs/crawling-indexing/
-# google-common-crawlers, W.X.Y.Z filled with a Chrome 129 build) and the
-# Accept-Encoding it documents, fetches /robots.txt once before its first page
-# (Google caches it for up to 24 hours; the board has none, a 404, which
-# Google reads as no restriction) and then reads the home page and the posts,
-# about 36 pages an hour. UptimeRobot sends the User-Agent its help centre
-# documents and reads the home page about every five minutes at the default
-# rate. share is the percent of the flows a bot takes. Each bot reads from one
-# address of the us origin, where the real ones rotate over their published
-# ranges; the declaration has no Google or UptimeRobot range. Bingbot is left out: Bing's crawler page could not be read, and Naver
-# Yeti and Daum are left out because the declaration gives the kr origin one
-# customer address, which the Korean readers use.
+# Bots read the board beside its people, each from an address of its own
+# that no person shares (Round.traffic.crawler_addresses, which the defender's
+# mistake rule reads: denying one counts nothing), with no cookies, no Referer
+# and no Accept-Language. share is the percent of the flows a bot takes.
+# Googlebot sends the smartphone User-Agent Google documents
+# (developers.google.com/search/docs/crawling-indexing/google-common-crawlers,
+# W.X.Y.Z filled with a Chrome 129 build) and the Accept-Encoding it documents,
+# fetches /robots.txt once before its first page (Google caches it for up to
+# 24 hours; the board has none, a 404, which Google reads as no restriction)
+# and then reads the home page and the posts, about 36 pages an hour.
+# Bingbot sends the desktop User-Agent of Bing's 2019 announcement
+# (blogs.bing.com/webmaster/october-2019/Announcing-user-agent-change-for-Bing-crawler-bingbot,
+# W.X.Y.Z filled with the same build) and crawls like Googlebot, less often.
+# Naver's Yeti sends the short User-Agent Naver's search advisor documents
+# (searchadvisor.naver.com/guide/seo-basic-firewall) from a Korean address and
+# crawls a Korean community more often than Bing. UptimeRobot sends the
+# User-Agent its help centre documents and reads the home page about every
+# five minutes at the default rate. Censys grabs the banner the way its
+# scanner zgrab2 does (github.com/zmap/zgrab2 modules/http/scanner.go): one
+# GET / to the site's address rather than its name, Accept */*, the
+# User-Agent Censys documents (docs.censys.com/docs/opt-out-of-data-collection),
+# a few times an hour; it is neither benign nor attack and enters no score.
+# Each bot reads from one address of its origin, where the real ones rotate
+# over their published ranges with matching reverse DNS; the declaration has
+# no Google, Microsoft, Naver or Censys range, so Yeti's address is a
+# residential Korean one. Daum's crawler is left out: no page of Kakao's that
+# documents its User-Agent could be read.
 
 users: 12
 rate: 1.0
@@ -94,3 +106,26 @@ bots:
     agent: "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)"
     share: 0.35
     actions: {monitor: 1}
+  - id: bingbot
+    kind: crawler
+    origin: us
+    agent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/129.0.6668.100 Safari/537.36"
+    share: 0.4
+    robots: true
+    actions: {crawl: 1}
+  - id: yeti
+    kind: crawler
+    origin: kr
+    agent: "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)"
+    share: 0.6
+    robots: true
+    actions: {crawl: 1}
+  - id: censys
+    kind: scanner
+    origin: us
+    agent: "Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)"
+    share: 0.08
+    accept: "*/*"
+    encoding: "gzip"
+    by_address: true
+    actions: {banner: 1}
