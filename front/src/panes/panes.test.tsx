@@ -436,13 +436,13 @@ describe("Waf", () => {
       }
       if (applied && url.endsWith("/defence/waf/")) {
         await fresh;
-        return json({ files: [{ path: SETUP, text: "SecRuleEngine On\n" }, { path: HTTP, text: "" }], sha: "c0ffee00c0ffee00aa", version: 3, recorded: true, rule_engine: "On" });
+        return json({ files: [{ path: SETUP, text: "deny 203.0.113.7;\n" }, { path: HTTP, text: "" }], sha: "c0ffee00c0ffee00aa", version: 3, recorded: true, rule_engine: "On" });
       }
       return answered(input, init);
     }));
     render(<Waf round={12} side="defence" placement="main" />);
 
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "SecRuleEngine On\n" } });
+    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.7;\n" } });
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByText(t("rules.apply")));
