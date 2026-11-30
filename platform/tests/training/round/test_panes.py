@@ -139,9 +139,8 @@ def test_recording_probes_writes_redacted_recordings_and_a_manifest_then_release
         "the edge drops every address outside the pool, so the probe allocation admits the origin it wears")
 
 
-def test_staff_download_the_wargame_s_recordings_as_one_tar_to_commit(as_staff, settings, tmp_path):
-    import io
-    import tarfile
+def test_staff_download_the_wargame_s_recordings_to_commit(as_staff, settings, tmp_path):
+    import base64
 
     settings.CR_PROBES_OUT = tmp_path / "wargames"
     refused(as_staff.get("/api/staff/wargames/board/probes/"), 404, "no_recordings")
@@ -152,10 +151,8 @@ def test_staff_download_the_wargame_s_recordings_as_one_tar_to_commit(as_staff, 
 
     answer = as_staff.get("/api/staff/wargames/board/probes/")
 
-    assert answer.status_code == 200 and answer["Content-Type"] == "application/x-tar"
-    with tarfile.open(fileobj=io.BytesIO(answer.content)) as archive:
-        assert sorted(archive.getnames()) == ["board-sqli-search.pcap", "manifest.json"]
-        assert archive.extractfile("board-sqli-search.pcap").read() == b"pcap"
+    files = {one["name"]: base64.b64decode(one["content"]) for one in answer.json()["files"]}
+    assert files == {"board-sqli-search.pcap": b"pcap", "manifest.json": b'{"cases": {}}'}
 
 
 def recording_node(original):

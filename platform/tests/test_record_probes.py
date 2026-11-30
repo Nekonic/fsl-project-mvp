@@ -1,8 +1,7 @@
+import base64
 import importlib.util
-import io
 import itertools
 import json
-import tarfile
 import tempfile
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
@@ -28,13 +27,7 @@ def progress(state, done=(), failed=(), total=3, allocation=7):
 
 
 def bundle(files):
-    held = io.BytesIO()
-    with tarfile.open(fileobj=held, mode="w") as archive:
-        for name, data in files.items():
-            info = tarfile.TarInfo(name)
-            info.size = len(data)
-            archive.addfile(info, io.BytesIO(data))
-    return held.getvalue()
+    return {"files": [{"name": name, "content": base64.b64encode(data).decode()} for name, data in files.items()]}
 
 
 class Platform:

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import io
+import base64
 import json
 import os
 import sys
-import tarfile
 import time
 from pathlib import Path
 
@@ -77,23 +76,19 @@ class Platform:
     def progress(self, allocation: int) -> tuple[int, dict]:
         return self.answered(lambda client: rest.request(client, "staff_probes_progress", allocation_id=allocation))
 
-    def recordings(self, wargame: str) -> tuple[int, bytes]:
-        try:
-            answer = rest.request(self.signed_in(), "staff_probes_download", wargame_id=wargame)
-        except (requests.RequestException, signin.Refused) as gone:
-            self.client = None
-            return 0, str(gone).encode()
-        return int(answer.status_code), answer.content
+    def recordings(self, wargame: str) -> tuple[int, dict]:
+        return self.answered(lambda client: rest.request(client, "staff_probes_download", wargame_id=wargame))
 
 
-def unpacked(bundle: bytes, folder: Path) -> list[str]:
+def unpacked(files: list[dict], folder: Path) -> list[str]:
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.iterdir():
         if old.is_file():
             old.unlink()
-    with tarfile.open(fileobj=io.BytesIO(bundle)) as archive:
-        archive.extractall(folder, filter="data")
-        return sorted(archive.getnames())
+    names = sorted(Path(one["name"]).name for one in files)
+    for one in files:
+        (folder / Path(one["name"]).name).write_bytes(base64.b64decode(one["content"]))
+    return names
 
 
 def said(body: dict) -> str:
@@ -157,11 +152,11 @@ def main(argv: list[str], platform=None, say=print, sleep=time.sleep, clock=time
     if progress.get("state") != DONE:
         return outcome(progress)
     folder = into or ROOT / "wargames" / given.wargame / "probes"
-    status, bundle = platform.recordings(given.wargame)
+    status, body = platform.recordings(given.wargame)
     if status != 200:
-        say(f"record-probes: downloading the recordings was refused ({status}): {bundle[:300].decode('utf-8', 'replace')}")
+        say(f"record-probes: downloading the recordings was refused ({status}): {said(body)}")
         return 2
-    written = unpacked(bundle, folder)
+    written = unpacked(body.get("files") or [], folder)
     say(f"wrote {len(written)} files into wargames/{given.wargame}/probes/; commit them")
     return outcome(progress)
 

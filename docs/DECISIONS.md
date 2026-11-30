@@ -12330,7 +12330,7 @@ The user: "19건 말고도 다 고처". Every known defect is fixed before v1.0.
   took 33 s on the cloud). A judged round keeps its origins' requests in the store (`KeptRequests`), so its free
   actions outlive the log store. The Kibana gate holds a learner's searches to logs from their round's start, so a
   reused slot's space shows no earlier allocation's logs. `GET /api/staff/wargames/<id>/probes/` serves the
-  recordings as a tar and `bin/record-probes` writes them into `wargames/<id>/probes/`. Host keys live in
+  recordings, each file in base64, and `bin/record-probes` writes them into `wargames/<id>/probes/`. Host keys live in
   `/data/ssh/known_hosts`. An attack bot's run stays open until its round ends and only its answer to the end is
   the closing; a bot that writes none after the end is stopped; note times are checked against the timeline's
   UTC+9. The problem rows were read again through the staff API: none spells an English term in Hangul.

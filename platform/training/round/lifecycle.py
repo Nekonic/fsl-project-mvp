@@ -590,7 +590,7 @@ def record_probes(wargame_id: str, user) -> Allocation:
     return probes.record(wargame_id, user)
 
 
-def probe_recordings(wargame_id: str) -> bytes:
+def probe_recordings(wargame_id: str) -> list[dict[str, str]]:
     return probes.recordings(wargame_id)
 
 

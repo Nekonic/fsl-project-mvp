@@ -83,8 +83,8 @@ export const fixtures = [
   reply("delete", "/api/staff/range/fabric/", undefined),
 
   reply("get", "/api/staff/wargames/", [
-    { id: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, objective_model: "loot", case_file: "board.yaml", default_traffic: null, waf_files: WAF_FILES, cards: BOARD_CARDS, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취" }], probe_cases: [{ name: "board-sqli-search", title: "검색 SQL injection" }] , probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } },
-    { id: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, objective_model: "effect", case_file: "corp.yaml", default_traffic: null, waf_files: WAF_FILES, cards: CORP_CARDS, objectives: [], probe_cases: [] , probes: null },
+    { id: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, objective_model: "loot", case_file: "board.yaml", default_traffic: null, waf_files: WAF_FILES, cards: BOARD_CARDS, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취", category: "Credential Access", difficulty: 2 }], probe_cases: [{ name: "board-sqli-search", title: "검색 SQL injection" }], cases: [{ name: "board-sqli-search", title: "검색 SQL injection", malicious: true, tool_case: false, recorded: true, expect: "SQL" }, { name: "board-normal-search", title: "정상 검색", malicious: false, tool_case: false, recorded: true, expect: null }], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } },
+    { id: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, objective_model: "effect", case_file: "corp.yaml", default_traffic: null, waf_files: WAF_FILES, cards: CORP_CARDS, objectives: [], probe_cases: [], cases: [], probes: null },
   ]),
   reply("post", "/api/staff/wargames/{wargame_id}/probes/record/", () => {
     probeReads = 0;

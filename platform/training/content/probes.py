@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import io
+import base64
 import json
 import logging
-import tarfile
 import threading
 import uuid
 from collections.abc import Callable
@@ -62,17 +61,13 @@ def wargame_of(wargame_id: str):
     return declared
 
 
-def recordings(wargame_id: str) -> bytes:
+def recordings(wargame_id: str) -> list[dict[str, str]]:
     declared = wargame_of(wargame_id)
     folder = Path(settings.CR_PROBES_OUT) / declared.id / "probes"
     if not (folder / "manifest.json").is_file():
         raise errors.NotFound(code="no_recordings", path="wargame")
-    bundle = io.BytesIO()
-    with tarfile.open(fileobj=bundle, mode="w") as archive:
-        for path in sorted(folder.iterdir()):
-            if path.is_file():
-                archive.add(str(path), arcname=path.name)
-    return bundle.getvalue()
+    return [{"name": path.name, "content": base64.b64encode(path.read_bytes()).decode()}
+            for path in sorted(folder.iterdir()) if path.is_file()]
 
 
 def record(wargame_id: str, user) -> Allocation:

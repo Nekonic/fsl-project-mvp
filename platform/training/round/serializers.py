@@ -404,3 +404,12 @@ class RecordShown(RecordLine):
     score = serializers.JSONField(allow_null=True)
     debrief = serializers.JSONField()
     bot = serializers.JSONField()
+
+
+class RecordedFile(serializers.Serializer):
+    name = serializers.CharField()
+    content = serializers.CharField()
+
+
+class ProbeRecordings(serializers.Serializer):
+    files = RecordedFile(many=True)

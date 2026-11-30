@@ -2527,10 +2527,9 @@ paths:
       responses:
         '200':
           content:
-            application/x-tar:
+            application/json:
               schema:
-                type: string
-                format: binary
+                $ref: '#/components/schemas/ProbeRecordings'
           description: ''
         default:
           description: refused
@@ -4341,6 +4340,15 @@ components:
       - state
       - total
       - wargame
+    ProbeRecordings:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordedFile'
+      required:
+      - files
     ProblemFields:
       type: object
       properties:
@@ -4519,6 +4527,16 @@ components:
       - started
       - steps
       - wargame
+    RecordedFile:
+      type: object
+      properties:
+        name:
+          type: string
+        content:
+          type: string
+      required:
+      - content
+      - name
     RecordedProbes:
       type: object
       properties:

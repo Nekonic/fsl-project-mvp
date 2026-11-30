@@ -14,7 +14,7 @@ STAFF = Viewer(staff=True)
 SPEC_VISIBILITY = {
     "round.started": "both", "round.ended": "both", "round.judged": "both", "player.joined": "both",
     "action.sent": "attack", "tool.started": "attack", "tool.ended": "attack", "command.run": "attack",
-    "origin.spent": "attack", "origin.switched": "attack", "origins.spent": "attack",
+    "origin.spent": "attack", "origin.switched": "attack", "origins.spent": "attack", "loot.refused": "attack",
     "alert.seen": "defence", "rule.tested": "defence", "rule.applied": "defence",
     "rule.refused": "defence", "defence.mistake": "defence",
     "limit.below_floor": "defence", "limit.shared_key": "defence", "objective.lost": "both",

@@ -28,7 +28,7 @@ export const fixtures = [
   }),
   reply("get", "/api/rounds/", [], { variant: "empty-home" }),
   reply("post", "/api/allocations/", (asked) => ({
-    allocation: 7, wargame: asked.body?.wargame ?? "board", slot: 2, ready: false, expires_at: minutesFromNow(120), closed: null,
+    allocation: 7, wargame: asked.body?.wargame ?? "board", slot: 2, ready: false, objective_fallen: false, expires_at: minutesFromNow(120), closed: null,
   }), { status: 201 }),
   refuse("post", "/api/allocations/", 400, [{ path: "wargame", code: "unknown_wargame" }], { variant: "allocation-refused" }),
   reply("post", "/api/rounds/{round_id}/players/{side}/join/", (asked) => ({ player: 90, side: asked.params.side === "attack" ? "attack" as const : "defence" as const })),

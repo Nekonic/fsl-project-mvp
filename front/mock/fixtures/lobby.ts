@@ -15,7 +15,7 @@ interface AllocationShape {
 }
 
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
-  allocation: Number(id ?? 7), wargame: "board", slot: 2, ready: shape.ready ?? true, expires_at: minutesFromNow(110),
+  allocation: Number(id ?? 7), wargame: "board", slot: 2, ready: shape.ready ?? true, objective_fallen: false, expires_at: minutesFromNow(110),
   closed: shape.closed ?? null, rounds: shape.rounds ?? [waiting, finished],
 });
 
