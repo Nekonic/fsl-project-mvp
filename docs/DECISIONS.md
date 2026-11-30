@@ -12334,6 +12334,77 @@ The user: "19건 말고도 다 고처". Every known defect is fixed before v1.0.
   `/data/ssh/known_hosts`. An attack bot's run stays open until its round ends and only its answer to the end is
   the closing; a bot that writes none after the end is stopped; note times are checked against the timeline's
   UTC+9. The problem rows were read again through the staff API: none spells an English term in Hangul.
-- **Left.** B18 and B30 go with the external opening (#27); the four acceptance checks reading Elasticsearch stay named
+- **Left.** B30 goes with the external opening (#27); B18 is fixed with the range items below; the four acceptance checks reading Elasticsearch stay named
   exceptions (B22); B25 to B28 and B31 are known gaps in `docs/STATE.md`; T06 and D01 wait for the user; D02 is
   left. Round 406's `ground_truth_unavailable` could not be read: its round and log are gone.
+
+## 2026-11-30 — Range fixes of the v1.0.0 sweep: site-made refusals, crawlers, the Kali banner
+
+The user: "19건 말고도 다 고처" (user-orders #42). The range items of the inventory
+(`~/.cache/fsl-work/fix-all-inventory.json`, area `range`):
+
+- **The access log's `refused` is the WAF's alone (B01).** `sites.conf` maps `$status:$upstream_status`: 400 or
+  403 with no upstream answer (a ModSecurity or nginx refusal before the site) or over another upstream status (a
+  response-phase refusal over the site's 200) is `refused`; a 400 or 403 the site answered itself (`403:403`) is
+  not. `telemetry/elastic.py` takes the logged `refused` and falls back to the status only for a line that has none.
+  The rule test already judged so (`X-Upstream-Status`, 2026-11-30 above); the live table, the per-origin refused
+  counts and Kibana's alert search now agree with it. The access line also carries `request_time` and
+  `upstream_time` (`$upstream_response_time`), so a slow request shows whether the site or the WAF took the time.
+  Needs the WAF bake.
+- **A broken chain is named in the file the editor shows (W09).** libmodsecurity reads an unfinished chained
+  `SecRule` at the end of a file into the next included file and names that one (`REQUEST-901-INITIALIZATION.conf`
+  line 1, "Expecting an action"). When the named file is not one of the WAF files the console lists,
+  `sandbox/crs.py` names the listed file that comes before it in the same folder, at its last line, and every
+  scratch path in the message is written back as the live path.
+- **Crawlers and an uptime monitor in the board's traffic (B02).** `wargames/board/traffic.yaml` gains `bots`:
+  Googlebot (the smartphone User-Agent Google documents, about 1% of the flows, `/robots.txt` once before its first
+  page, then `/` and the posts, `Accept-Encoding: gzip, deflate, br`) and UptimeRobot (the User-Agent its help
+  centre documents, `GET /` about every five minutes). Each reads from one address of the `us` origin that no person
+  of the round uses, and sends no Cookie, Referer or Accept-Language (the customers' program on the infra, infra
+  bake). The round keeps those addresses in `Round.traffic["crawler_addresses"]`, which the defender's mistake rule
+  reads so that denying them counts nothing (2026-11-29 ruling). Left out: Bingbot (Bing's crawler page could not be
+  read, so its strings have no source here), Naver Yeti and Daum (the declaration gives `kr` one customer address,
+  which the Korean readers use), Internet scanners (the user's 2026-11-30 brief: nothing an attacker would send),
+  and corp, which has no customers' traffic model at all; building one is a feature, not this fix.
+  Answer-blind review (reviewer, Opus, question "would a practitioner call this normal customer traffic for this
+  site?"): UptimeRobot normal; Googlebot normal in kind, but a robots.txt fetch every 13 requests and about 3% of the
+  traffic were not (Google caches robots.txt for up to 24 hours), and Google documents `br`. Both were changed to
+  the numbers above. Open, as the reviewer noted: one fixed address per bot from a residential `us` range, where the
+  real ones rotate over published ranges with matching reverse DNS; UptimeRobot's method (GET here) and Accept
+  header are not taken from a source.
+- **The Kali banner prints once (B08).** The terminal runs `sudo -i -u kali ... bash -l`: a login shell inside a
+  login shell, so `/etc/profile.d/kali.sh` ran `kali-motd` twice. The Kali bake writes
+  `/etc/kali-motd/disable-all`, which `kali-motd` reads as switched off for every account.
+- **Corp IDS 9000201's message names the look-alike key (W14).** It reads "wp_capabilities[administrator] or an
+  accented look-alike key in registration form" (rev 2); the case still sends `wp_càpabilities` and its `expect`
+  (`[administrator]`) still matches. The sensor baseline is read from the platform's clone, so it goes live with the
+  next replace.
+- **A refused per-player key leaves no jump grant (B18).** `sandbox/jump.py` `open_access` revokes the grant it
+  issued when the box refuses the key.
+- **Checked by hand on slot 3 (T01, T02).** After a reboot of the infra, `nft list table ip edge` lists `pool` and
+  `spent` (empty, no round open). As `analyst` on the infra, a rule with `config: logging disable, type tx, scope
+  tx;`, on one line and continued over two with a backslash, is refused by `suricatasc -c reload-rules` before it
+  loads. On the WAF, with the files' hash listed as passed, `(sleep 1; echo 'access_log off;' >> http.conf) & sudo
+  nginx -s reload` has the write refused (`Permission denied`) while the reload runs; the files and the passed list
+  were put back.
+- **A fresh corp slot's registration (B05): cause not found.** What the logs hold: rounds 707 (09:43 UTC+9) and 726
+  (11:25 UTC+9), each the first round on its slot, had every `POST /register/` in the round's first minute end as
+  499 at the tool's 15 s limit (the platform answers the site pane 503 and logs the benign case as not reaching the
+  target), while GETs and an `admin-ajax.php` POST in the same seconds answered at once; in 726 the third took 14 s
+  and every later one about 3 s. The window, 45 to 60 s from the first registration, fits InnoDB's
+  `innodb_lock_wait_timeout` of 50 s, or CPU contention on the target's one vCPU in a round's first minute
+  (**[unverified]**, both). Not reproduced: on a slot built a minute before (allocation 744 opened and closed for
+  it), on a reset slot with WordPress's cron events moved six days back, from inside the container and through the
+  WAF from a customer address, the first registration answered 302 in 1.9 to 2.9 s; no network call runs in it, its
+  two mails fail at once (no sendmail), and a `sync` after it took 1.3 s. The new `request_time` and `upstream_time`
+  of the access log say, at the next one, whether the WAF or WordPress held the request.
+- **Round 406's `ground_truth_unavailable` (B12): cannot be explained now.** The round is gone from the store (no
+  `Round`, no `RoundRecord`), the platform's log of 2026-11-27 went with the containers the replaces recreated, and
+  Elasticsearch holds nothing before 2026-11-30. The one record left (2026-11-27 above): the start applied both
+  sensors at 06:34:08 and 06:34:13 and answered 503 at 06:34:32, 19 s later, which fits the board's ground-truth read
+  (`scoring/loot.py`, a 15 s `urlopen` inside the board container) timing out (**[unverified]**). Since then a round
+  that does not start logs why, with its slot.
+- **Accepted as known gaps for v1.0.0 (B25, B27, B28)**, as recommended: the command log lives on kali (lost when
+  the box is recreated, rewritable by a sudo learner); the range keeps the platform VM's clock; the platform holds
+  the management key of every slot VM. `docs/STATE.md` "Known gaps" lists them.
+- **Deferred (T06)**, as recommended: the 2026-11-22 board attack paths are features, not defects.

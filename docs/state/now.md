@@ -212,14 +212,15 @@ product until gate 2.
   replace under that name stops (`docs/OPENSTACK.md` §5.3); an admin removes
   it. The platform runs as `cr-platform2` meanwhile.
 - Left from the sweep's testers: the site pane is blank for about 6 s on
-  first open, the Kali MOTD prints twice, the debrief and the result page can
+  first open, the debrief and the result page can
   disagree on pending for a few seconds, a staff problem edit's leave warning
   does not cover the back button, Kibana's own English UI.
 - The launcher does not stop a bot's child process when its round ends (the
   platform marks the run ended; the child runs to `CR_BOT_RUN_SECONDS`).
 - The attack bot meets 2 refusals a run on Sonnet and Opus 5.5 and goes on.
-- Round 406's `ground_truth_unavailable` (2026-11-27) is not explained; a
-  round that does not start now logs why.
+- Round 406's `ground_truth_unavailable` (2026-11-27) cannot be explained:
+  its round, its log and its sensor data are gone (`docs/DECISIONS.md`
+  2026-11-30, range fixes); a round that does not start now logs why.
 - Whether a platform read under three rounds still runs past 5 s now that it
   runs off the request thread (`CR_READ_IN_BACKGROUND=1`) is not measured.
 - The rest is in `docs/STATE.md` "Not live-verified" and "Open points".

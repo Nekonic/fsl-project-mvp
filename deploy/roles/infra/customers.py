@@ -157,7 +157,7 @@ class Customers:
             "Host": plan["host"],
             "User-Agent": user["agent"],
             "Accept": ACCEPT,
-            "Accept-Encoding": "gzip, deflate",
+            "Accept-Encoding": user.get("encoding") or "gzip, deflate",
             "Connection": "close",
             MARKER: marker,
         }

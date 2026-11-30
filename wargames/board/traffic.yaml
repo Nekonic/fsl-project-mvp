@@ -17,12 +17,15 @@
 # that no person shares (Round.traffic.crawler_addresses), with no cookies, no
 # Referer and no Accept-Language. Googlebot sends the smartphone User-Agent
 # Google documents (developers.google.com/search/docs/crawling-indexing/
-# google-common-crawlers, W.X.Y.Z filled with a Chrome 129 build), fetches
-# /robots.txt now and then (the board has none: a 404, which Google reads as
-# no restriction) and reads the home page and the posts. UptimeRobot sends the
-# User-Agent its help centre documents and reads the home page about every
-# five minutes at the default rate. share is the percent of the flows a bot
-# takes. Bingbot is left out: Bing's crawler page could not be read, and Naver
+# google-common-crawlers, W.X.Y.Z filled with a Chrome 129 build) and the
+# Accept-Encoding it documents, fetches /robots.txt once before its first page
+# (Google caches it for up to 24 hours; the board has none, a 404, which
+# Google reads as no restriction) and then reads the home page and the posts,
+# about 36 pages an hour. UptimeRobot sends the User-Agent its help centre
+# documents and reads the home page about every five minutes at the default
+# rate. share is the percent of the flows a bot takes. Each bot reads from one
+# address of the us origin, where the real ones rotate over their published
+# ranges; the declaration has no Google or UptimeRobot range. Bingbot is left out: Bing's crawler page could not be read, and Naver
 # Yeti and Daum are left out because the declaration gives the kr origin one
 # customer address, which the Korean readers use.
 
@@ -81,8 +84,10 @@ bots:
     kind: crawler
     origin: us
     agent: "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.6668.100 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
-    share: 3
-    actions: {robots: 1, crawl: 12}
+    share: 1
+    robots: true
+    encoding: "gzip, deflate, br"
+    actions: {crawl: 1}
   - id: uptimerobot
     kind: monitor
     origin: us

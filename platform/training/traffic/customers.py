@@ -36,7 +36,8 @@ LANGUAGES = {KOREAN: "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7", "": "en-US,en;q=0.9"
 SEARCHES = ("search-korean", "search-english", "search-unusual")
 COMMENTS = {"comment": None, "comment-code": "code"}
 ACTIONS = ("home", "newest", "post", *SEARCHES, "login", *COMMENTS)
-BOT_ACTIONS = ("robots", "crawl", "monitor")
+BOT_ACTIONS = ("crawl", "monitor")
+ROBOTS = "robots"
 BOT_NEEDED = ("id", "kind", "origin", "agent", "share", "actions")
 PERSON = "person"
 NEEDED = ("users", "origins", "accounts", "posts", "agents", "searches", "comments", "profiles", "default_profile")
@@ -166,7 +167,8 @@ def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, An
         taken.add(spare[-1])
         placed.append({"id": str(bot["id"]), "kind": str(bot["kind"]), "origin": bot["origin"], "bind": spare[-1],
                        "target": targets[bot["origin"]], "agent": bot["agent"], "language": "", "account": None,
-                       "share": float(bot["share"]), "actions": dict(bot["actions"])})
+                       "share": float(bot["share"]), "actions": dict(bot["actions"]),
+                       "robots": bool(bot.get("robots")), "encoding": str(bot.get("encoding") or "")})
     return placed, taken
 
 
@@ -204,7 +206,7 @@ def comment_of(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: ran
 
 
 def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], rng: random.Random) -> list[dict]:
-    if action == "robots":
+    if action == ROBOTS:
         return [{"step": "robots", "method": "GET", "path": "/robots.txt"}]
     if action == "monitor":
         return [{"step": "monitor", "method": "GET", "path": "/"}]
@@ -238,6 +240,7 @@ def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str
     people = [index for index, user in enumerate(users) if user.get("kind", PERSON) == PERSON]
     bots = [(index, user) for index, user in enumerate(users) if user.get("kind", PERSON) != PERSON]
     rendered = []
+    fetched_robots: set[int] = set()
     for _ in range(count):
         drawn, index = rng.random() * 100, None
         for at, bot in bots:
@@ -249,6 +252,9 @@ def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str
             persona = users[index]
             allowed = [action for action, weight in persona["actions"].items() if weight > 0]
             action = rng.choices(allowed, [persona["actions"][action] for action in allowed])[0]
+            if persona.get("robots") and index not in fetched_robots:
+                fetched_robots.add(index)
+                action = ROBOTS
         else:
             index = people[rng.randrange(len(people))]
             persona = users[index]

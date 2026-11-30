@@ -227,7 +227,11 @@ def end_account(box: Runner, account: str) -> None:
 def open_access(player_id: int, address: str, box: Runner, account: str, config: JumpConfig,
                 box_name: str = "") -> Access:
     issued = issue(player_id, address, config, box_name)
-    authorize_key(box, issued.grant.public_key, issued.grant.name, account)
+    try:
+        authorize_key(box, issued.grant.public_key, issued.grant.name, account)
+    except Exception:
+        revoke(player_id, config, box_name)
+        raise
     return Access(host=config.host, port=config.port, user=JUMP_USER, private_key=issued.private_key,
                   target_host=issued.grant.address, target_user=account)
 

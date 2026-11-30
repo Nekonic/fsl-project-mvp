@@ -275,11 +275,6 @@ stand". Still not run on a range:
 - a live review round with no score finding and no broken finding, and a
   docs review with no document out of step (three Playwright sweeps of every route, button and form for both seats
   ran on 2026-11-27, the last with no defect);
-- the edge's `pool` and `spent` sets after a reboot of the infra
-  (`docs/OPENSTACK.md` §3.10, last check);
-- by hand: the IDS reload's refusal of `config: logging` and the WAF
-  wrapper's refusal of an `access_log off` written during a reload
-  (`docs/OPENSTACK.md` §3.10);
 - `bin/cloud up --replace` under the stack name `cr-platform` (it ran as
   `cr-platform2`; under `cr-platform` it stops before deleting anything,
   §5.3); `bin/cloud down`;
@@ -400,9 +395,6 @@ Elasticsearch at scoring time stay).
   `localhost:9200` rather than through `/api/`. The seam scan lists them as
   named exceptions (CLAUDE.md); moving them behind an API route or into
   `telemetry/elastic.py` is open.
-- **A refused key leaves a jump grant.** If the box refuses the per-player
-  key, `sandbox.jump.open_access` keeps the platform sshd grant until the
-  round ends. Without the box key it gives no access.
 - **Two `restructure` placements left as they are**: the staff range views
   stay in `training/round` until the pool records which allocation holds a
   slot, and the score view stays there because it gathers both sides'
@@ -415,11 +407,12 @@ Elasticsearch at scoring time stay).
 - **A changed case needs its probe recorded again.** The board and corp
   recordings were made on the 2026-11-23 range; a case whose request changes
   needs a new recording, as `board-path-traversal-static` did.
-- **The access log's `refused` is any 400 or 403.** The live table's nginx
-  rows and the per-origin refused counts still count a 403 the site made
-  (a CSRF failure, say) as the WAF's; `$upstream_status` in the
-  `sites.conf` `refused` map fixes it and needs a WAF bake (`docs/DECISIONS.md`
-  2026-11-30). The rule test and ModSecurity's rows already tell them apart.
+- **A fresh corp slot's first registrations can time out.** In the first
+  minute of the first round on a corp slot, `POST /register/` waited past the
+  15 s tool limit twice (rounds 707 and 726); the cause is not found and a
+  fresh slot outside a round does not show it (`docs/DECISIONS.md`
+  2026-11-30, range fixes). The WAF access log's `request_time` and
+  `upstream_time` say at the next one where the time went.
 - **Review round 7 wording, left (2026-11-30).** The 라운드 만들기 form shows
   its controls in a range whose objective already fell, and only the 409 says
   so. A disabled account signing in reads 관리자 승인을 기다리는 계정입니다.

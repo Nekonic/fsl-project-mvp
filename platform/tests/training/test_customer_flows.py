@@ -62,9 +62,10 @@ def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
     rendered = customers.flows(declared, "community", users, random.Random(3), count=20000)
     by_bot = {bot["id"]: [flow for flow in rendered if users[flow["user"]]["id"] == bot["id"]] for bot in bots}
 
-    assert 0.025 < len(by_bot["googlebot"]) / len(rendered) < 0.035
+    assert 0.008 < len(by_bot["googlebot"]) / len(rendered) < 0.012
     assert 0.002 < len(by_bot["uptimerobot"]) / len(rendered) < 0.005
-    assert {flow["action"] for flow in by_bot["googlebot"]} == {"robots", "crawl"}
+    assert [flow["action"] for flow in by_bot["googlebot"]][:2] == ["robots", "crawl"]
+    assert [flow["action"] for flow in by_bot["googlebot"]].count("robots") == 1
     assert {step["path"] for flow in by_bot["uptimerobot"] for step in flow["steps"]} == {"/"}
     assert {flow["steps"][0]["path"] for flow in by_bot["googlebot"] if flow["action"] == "robots"} == {"/robots.txt"}
     assert all(step["method"] == "GET" for flows in by_bot.values() for flow in flows for step in flow["steps"])
@@ -85,3 +86,4 @@ def test_the_customers_program_sends_a_bot_no_cookie_referer_or_language():
 
     assert {"Cookie", "Referer", "Accept-Language"} <= set(person)
     assert not {"Cookie", "Referer", "Accept-Language"} & set(bot) and bot["User-Agent"] == "Googlebot"
+    assert person["Accept-Encoding"] == "gzip, deflate"

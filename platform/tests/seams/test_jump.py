@@ -112,6 +112,13 @@ def test_a_box_that_refuses_the_key_is_range_unavailable():
                            "cr-session-4", "analyst")
 
 
+def test_a_key_the_box_refuses_leaves_no_jump_grant_behind(config):
+    with pytest.raises(RangeUnavailable):
+        jump.open_access(3, KALI, FakeRunner().answer("authorized_keys", "no such user", 1), "analyst", config)
+
+    assert jump.granted(3, config) is None
+
+
 def test_access_grants_the_jump_and_the_box_account_and_closing_takes_both_back(config):
     box = FakeRunner()
 

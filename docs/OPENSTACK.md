@@ -1075,9 +1075,11 @@ round's posture for the whole round.
 
 One infra bake from the current tree, `cr-infra-bake2` (§3.7), carries
 §3.7, §3.8 and this section; name it in `compute.images.infra` and run
-`bin/cloud up --replace`. Checks on one slot (2026-11-23: all passed but the
+`bin/cloud up --replace`. Checks on one slot (2026-11-23: all passed; the
 `config: logging` refusal, the `access_log off` write during a reload and the
-reboot, which were not run by hand):
+reboot were first run by hand on slot 3 on 2026-11-30 and passed, the WAF one
+with the files' hash added to `waf.passed` first, since an untested reload is
+refused before the write lands):
 
 - as `analyst` on the infra, `sudo -l` lists only the two commands;
   `echo >> /var/lib/suricata/rules/local.rules`, `sudo suricata -T`,
@@ -1103,7 +1105,7 @@ reboot, which were not run by hand):
   `(sleep 1; echo 'access_log off;' >> /etc/nginx/defence/http.conf) &
   sudo nginx -s reload` has the write refused during `nginx -t`;
 - `sudo nft list table ip edge` still lists `pool` and `spent` after a
-  reboot of the infra (**[unverified]**: not run).
+  reboot of the infra.
 
 ## 4. cloud.yaml
 
