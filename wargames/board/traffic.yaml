@@ -19,27 +19,35 @@
 # and no Accept-Language. share is the percent of the flows a bot takes.
 # Googlebot sends the smartphone User-Agent Google documents
 # (developers.google.com/search/docs/crawling-indexing/google-common-crawlers,
-# W.X.Y.Z filled with a Chrome 129 build) and the Accept-Encoding it documents,
-# fetches /robots.txt once before its first page (Google caches it for up to
-# 24 hours; the board has none, a 404, which Google reads as no restriction)
-# and then reads the home page and the posts, about 36 pages an hour.
-# Bingbot sends the desktop User-Agent of Bing's 2019 announcement
+# W.X.Y.Z filled with a Chrome 129 build like the people's browsers) and the
+# Accept-Encoding it documents, fetches /robots.txt before its first page of
+# each pass of the plan (the customers' program replays the plan's 2,000 flows,
+# about 33 minutes at the default rate, so once in a round; Google caches it
+# for up to 24 hours; the board has none, a 404, which Google reads as no
+# restriction) and then reads the home page and the posts, about 36 pages an
+# hour. Bingbot sends the desktop User-Agent of Bing's 2019 announcement
 # (blogs.bing.com/webmaster/october-2019/Announcing-user-agent-change-for-Bing-crawler-bingbot,
-# W.X.Y.Z filled with the same build) and crawls like Googlebot, less often.
-# Naver's Yeti sends the short User-Agent Naver's search advisor documents
+# W.X.Y.Z filled with the same build) and crawls like Googlebot, less often;
+# its Accept and Accept-Encoding are not taken from a source. Naver's Yeti
+# sends the short User-Agent Naver's search advisor documents
 # (searchadvisor.naver.com/guide/seo-basic-firewall) from a Korean address and
 # crawls a Korean community more often than Bing. UptimeRobot sends the
 # User-Agent its help centre documents and reads the home page about every
-# five minutes at the default rate. Censys grabs the banner the way its
-# scanner zgrab2 does (github.com/zmap/zgrab2 modules/http/scanner.go): one
-# GET / to the site's address rather than its name, Accept */*, the
-# User-Agent Censys documents (docs.censys.com/docs/opt-out-of-data-collection),
-# a few times an hour; it is neither benign nor attack and enters no score.
-# Each bot reads from one address of its origin, where the real ones rotate
-# over their published ranges with matching reverse DNS; the declaration has
-# no Google, Microsoft, Naver or Censys range, so Yeti's address is a
-# residential Korean one. Daum's crawler is left out: no page of Kakao's that
-# documents its User-Agent could be read.
+# five minutes on average, drawn at random rather than on a fixed interval.
+# Censys grabs the banner the way its scanner zgrab2 does (github.com/zmap/
+# zgrab2 modules/http/scanner.go): one GET / to the site's address rather than
+# its name, Accept */*, Accept-Encoding gzip, the User-Agent Censys documents
+# (docs.censys.com/docs/opt-out-of-data-collection), about once a pass of the
+# plan where a real one comes a few times a day, so that a round sees it; it is
+# neither benign nor attack and enters no score.
+# Each bot reads from one address of its origin's residential /24, the four
+# US ones from the same /24, where the real ones come from their company's
+# published ranges with matching reverse DNS (Google and Naver both tell site
+# owners to check a crawler so). The declaration has no Google, Microsoft,
+# Naver, UptimeRobot or Censys range and the range has no reverse DNS, so
+# telling a real crawler from a forged User-Agent by its address cannot be
+# practised here; a User-Agent is all these bots are known by. Daum's crawler
+# is left out: no page of Kakao's that documents its User-Agent could be read.
 
 users: 12
 rate: 1.0
@@ -124,7 +132,7 @@ bots:
     kind: scanner
     origin: us
     agent: "Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)"
-    share: 0.08
+    share: 0.05
     accept: "*/*"
     encoding: "gzip"
     by_address: true

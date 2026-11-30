@@ -1907,9 +1907,15 @@ Notes:
   target's `board`, `board-db`, `corp-wp`, `corp-db`, and the infra's Suricata
   sensor `sensor`) runs its command with `sudo docker exec <container>` on its
   VM; every other role runs on its VM with `sudo`. Once every node of a `CREATE_COMPLETE` stack is ready, the
-  platform keeps their `cr-mgmt` addresses and host-key aliases for that stack
-  id in the API server's memory, so a command asks the cloud nothing; creating
-  or deleting the stack drops them.
+  process that read the pool (the refill job) keeps their `cr-mgmt` addresses
+  and host-key aliases for that stack id in memory, so its commands ask the
+  cloud nothing; creating or deleting the stack drops them. The API server reads
+  the pool only now and then, so it keeps one range object per open allocation
+  for 300 s instead (`sandbox/substrate.py`): a site pane or terminal request
+  reads the stack from the cloud once in that time, not once per request
+  (1 to 4 s each before, measured 2026-11-30). The platform and refill
+  containers run with `init: true`, so the ssh masters that exit after
+  `ControlPersist` are reaped.
 
 **The range stack.** Stack N is the Heat stack `cr-slot-<n>`. `platform/sandbox/stack_plan.py`
 turns `wargames/<w>/topology.yaml` and the declaration's origins into a plan,

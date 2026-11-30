@@ -12456,3 +12456,39 @@ objective reads them. Not changed: the customers' program on the infra VM keeps 
 free request still answers 503 when it gets no answer. **[unverified]** whether the warm-up removes the slowness: a
 slot built a minute before answered its first registration in 1.9 to 2.9 s outside a round (entry above), so the
 slowness may come from a round's first minute rather than a cold site; fixes 1 and 3 hold the score either way.
+
+## 2026-11-30 — The site pane reads its range once per allocation; Bingbot, Yeti and a Censys banner grab
+
+The user: "19건 말고도 다 고처". Two items of `docs/STATE.md` that needed code before a deploy:
+
+- **The site pane's slowness was the OpenStack read, not ssh.** Measured on slot 1 from inside the platform
+  container (2026-11-30): a fresh `slot_range(1).runner("attacker")(["true"])` took 1.0 to 4.1 s each (six calls),
+  of which the ssh exec over the already open ControlMaster connection was 0.02 to 0.06 s (`sudo true` 0.06 to
+  0.11 s) and the rest the stack read (`describe()`, Neutron and Nova) that every new range object makes to find
+  the host's management address; each site pane request built one (`range_of(found)`), and the browse pane a
+  second for the customer address. Now `sandbox/substrate.py` keeps one range object per open allocation and slot
+  for 300 s (an allocation's slot stack does not change while it is open; the pool rebuilds it only after it
+  closes), and a kept shape that lacks the host asked for is read once again before the request is refused. The
+  ssh side already shared one connection per host (`ControlMaster auto`, `ControlPersist 60`); what it lacked was a
+  reaper: waitress ran as PID 1 and kept every exited master as a zombie (31 after an hour), so `compose.yaml`
+  runs the platform and refill containers with `init: true`.
+- **Bingbot, Naver's Yeti and a Censys banner grab join the board's bots** (2026-11-22 ruling, B02's leftovers).
+  Bingbot sends the desktop User-Agent of Bing's announcement, Yeti the short one Naver's search advisor documents,
+  each fetching `/robots.txt` before its first page of each pass of the plan; Censys sends one `GET /` with the
+  site's address as `Host`, `Accept: */*` and `Accept-Encoding: gzip`, as zgrab2 does, and the User-Agent Censys
+  documents (sources in the header of `wargames/board/traffic.yaml`). The customers' program on the infra takes a
+  bot's own `Host` and `Accept` (infra bake). Yeti reads from a Korean address no person uses, so the `kr` origin
+  has three addresses instead of its share's two. Every bot's address is in `Round.traffic["crawler_addresses"]`,
+  so denying it counts no mistake; the scanner enters no score (2026-11-22: neither benign nor attack). Daum is
+  left out: no Kakao page documenting its crawler's User-Agent could be read.
+  Answer-blind review (reviewer, Opus, question "would a practitioner call this the normal background traffic of
+  this site?"): the headers match the vendors' documents (zgrab2's `Accept: */*` and `/` checked in its source),
+  but Googlebot, Bingbot and Yeti are "not normal" because they come from residential /24s (Comcast, KT), which is
+  what a forged crawler looks like; Google and Naver tell site owners to check reverse DNS. UptimeRobot and Censys
+  "normal with caveats": UptimeRobot comes at random rather than every 300 s, Censys about three times an hour was
+  too often, and the header claimed robots.txt once while the program replays the plan every 33 minutes. Changed:
+  Censys to about once a pass of the plan (so that a round sees it, where a real one comes a few times a day), and
+  the header to say what the program does and that telling a real crawler from a forged User-Agent by its address
+  cannot be practised on this range. Open: an origin per vendor range with reverse DNS (a declaration change: an
+  origin today is also an attacker origin), UptimeRobot on a fixed interval, a current Chrome build in the agents,
+  crawlers that follow links and fetch static files, Bingbot's Accept headers from a source.
