@@ -20,8 +20,8 @@ def test_every_origin_is_placed_in_its_country_by_the_pipeline_scoring_reads(sta
     sources = [
         {"_source": {"src_ip": str(address)}}
         for origin in origins
-        for address in (next(ipaddress.ip_network(origin["subnet"]).hosts()),
-                        list(ipaddress.ip_network(origin["subnet"]).hosts())[-1])
+        for hosts in [list(ipaddress.ip_network(origin["subnet"]).hosts())]
+        for address in (hosts[0], hosts[-1])
     ]
     placed = requests.post(
         f"{ELASTIC}/_ingest/pipeline/geoip/_simulate",

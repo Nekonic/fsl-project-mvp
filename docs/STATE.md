@@ -279,13 +279,10 @@ stand". Still not run on a range:
   which goes with the external opening. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
 - of the 2026-11-22 rulings, the board's attack paths, ordinary users posting
   at random, and five attack origins per attacker (T06). The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
-- of the 2026-11-22 rulings, the Censys banner grab (built on `cr-infra-bake5`,
-  about once in 2,000 flows, so none of the four board rounds of 2026-11-30
-  evening drew one), Daum's crawler (no Kakao page documenting its User-Agent
-  could be read) and feed readers. Bingbot and Yeti ran live (below). The
-  answer-blind review's open points stay open: the bots come from residential
-  /24s, not their companies' ranges with reverse DNS (`docs/DECISIONS.md`
-  2026-11-30 "The site pane reads its range once per allocation"). The
+- of the 2026-11-22 rulings, Daum's crawler (no Kakao page documenting its
+  User-Agent could be read) and feed readers. Googlebot, Bingbot, Yeti,
+  UptimeRobot and Censys ran live from their operators' published ranges
+  (closed below). The
   response replay of the attack's own logged requests ran in round 309.
 
 ## Next steps, in order
@@ -337,23 +334,6 @@ backlog items. Before them, then:
   in 2 of 2, Opus 5.5 in 2 of 2, none fell back, none took an objective.
   The brief did not lower the stop rate in these four runs.
   The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
-- **A platform read can take over 5 s under three rounds at once.** In
-  rounds 309 to 311 a watch check's `defence_state` read now and then hit
-  its 5 s cap. Measured on 2026-11-30 with the background read on: three
-  board rounds at once (747, 749, 750), each firing the sqlmap case, a search
-  injection and the login bypass, read every 2 s for 7 min from the
-  development VM: `defence_state` 329 reads, median 0.87 s, max 6.5 s, 4 over
-  5 s; `attack_state`, the round read and the alert list never over 2.5 s.
-  Measured in the platform container on 2026-11-30, with no round running:
-  `defence_state`'s service took 193 ms, 186 ms of it parsing every
-  wargame's YAML (`content.read_catalog`, for the case titles), the
-  objectives, alert count and mistakes 5 ms between them; `attack_state`
-  parses nothing. Under the background readers the parse waits for the
-  interpreter lock: with six busy threads beside it, 2.4 s median and 2.7 s
-  max. The catalog now keeps each parsed wargame and looks at its files
-  again at most every 5 s, parsing only when their bytes changed
-  (`training/content/catalog.py`): the same check 0 ms. Not yet
-  measured live under three rounds.
 - **Acceptance checks that read Elasticsearch directly.**
   `test/test_event_time.py`, `test/test_geoip_durable.py`,
   `test/test_origin_placement.py` and `test/test_waf_geolocation.py` query
@@ -364,15 +344,15 @@ backlog items. Before them, then:
 - **Why WordPress answers a fresh corp slot's first registrations slowly**
   (B05) is still not known; the score no longer depends on it (closed below).
 
-- **A search right after a sensors data stream's first index is made.** Just
-  after the second replace of 2026-11-30 evening, `defence_alerts` answered
-  503 `elastic_unavailable` twice in `test_acceptance`: Elasticsearch
-  rejected the search for "missing shards" of
-  `.ds-logs-3-sensors-2026.11.30-000001`, the index a fresh slot's first
-  sensor log made. Since 2026-11-30 `telemetry/elastic.py` searches such an
-  index again after 0.25, 0.5 and 1 s and then reads it as nothing yet,
-  keeping the cursor where it was, so the next read takes the records;
-  any other 503 is still `elastic_unavailable`. Not yet seen live.
+- **The debrief lists a login shell's own start-up as commands.** auditd
+  records every `execve` of the `kali` account, so opening the Kali
+  terminal puts about 16 `command.run` rows in the debrief before the first
+  typed command (`/usr/bin/env` five times, `id -u`, `run-parts ...
+  /etc/profile.d`, `locale`, `kali-motd`, `dircolors`, and a `sed` for each
+  prompt): in round 774 the one command typed in the web terminal (`curl
+  ... http://board.com/`) was 1 of 19 rows. Which `execve`s count as typed
+  (a session's interactive shell's direct children, the prompt's own
+  helpers left out) is not settled.
 
 ## Decisions left for a person
 
@@ -381,7 +361,7 @@ backlog items. Before them, then:
   went with the restructure; `training/lessons/` is the empty place for the
   rewrite from both sides. Problems are authored as database rows through
   the staff API and page; which lessons come first and which rounds follow
-  is not decided.
+  is not decided. Deferred by the user on 2026-11-30: "그냥 레슨 나중에 하자".
 - **Two licences behind the origins and the map.** MaxMind's GeoLite EULA
   asks for old databases to be deleted within 30 days of a new release and
   for the line "This product includes GeoLite Data created by MaxMind". For
@@ -481,6 +461,38 @@ not defects, each with where it shows:
   rebuild: `bin/platform-rebuild` carries `/data/jump/ssh_host_ed25519_key`
   and `/data/ssh/known_hosts` over; the live check is under "Not
   live-verified".
+
+- Kali's command record on `cr-kali-bake7` and `cr-infra-bake6` (replace at
+  00:13 UTC+9 on 2026-12-01, exit 0 in 30 min 10 s, all four slots built
+  again on the new images; store backup `store-20261201T001241+0900.pgdump`
+  in `backup-safe`): a command typed in the web terminal (`curl ...
+  http://board.com/`, round 774) appears as `command.run` in the debrief;
+  `sudo systemctl stop auditd` on kali at 00:50:34 UTC+9 (round 775) shows one
+  `commands.stopped` row from 00:50:28, the last heartbeat, to 00:54:00, when
+  auditd was started again, and a command typed as `kali` after that is in
+  the debrief. A command run as root on kali is not recorded (only the
+  `kali` account's `execve`).
+- Every board bot from its operator's published range, and Censys once a
+  round: in round 775, a full 15-minute pvp round, the traffic table shows
+  Googlebot from 66.249.64.11 (8 requests), Bingbot 157.55.39.11 (5), Yeti
+  110.93.150.75 (6), UptimeRobot 3.12.251.153 (3) and Censys 162.142.125.10
+  (1).
+- A platform read over 5 s under three rounds at once: three board rounds
+  (777 to 779), each firing the sqlmap case, a search injection and the
+  login bypass, read every 2 s for 5 min from the development VM:
+  `defence_state` 311 reads, median 0.17 s, max 1.15 s; `attack_state`,
+  the round read and the alert list max 1.43 s; none over 2.5 s.
+- `defence_alerts` answering 503 just after a replace: no `Service
+  Unavailable` in the platform's log from its start through every round of
+  these checks, the first ones on the freshly built slots.
+- `cr-geoip.timer` on the platform VM: listed, next run Mon 2026-12-07
+  03:22 UTC.
+- Acceptance from the platform VM (`bin/verify --changed --live` names all
+  32 modules for the seven undeployed commits, so four were picked):
+  `test_acceptance` 8 of 8, `test_objectives` 3 of 3, `test_pvp` 2 of 2,
+  `test_origin_placement` 0 of 1 on a test defect (`next()` on the host
+  list of UptimeRobot's /32), 1 of 1 after the fix. A board pvp check 19 of
+  19 (round 774) and a corp pvp check 21 of 21 (round 776).
 
 ## Closed on 2026-11-30 (evening, `fix-live`)
 

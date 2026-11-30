@@ -6,11 +6,28 @@ problems in `docs/TROUBLESHOOTING.md`; the current design in
 `docs/ARCHITECTURE.md`, the historical 2026-11-19 design in
 `docs/specs/2026-11-19-side-split-design.md`; detail in `git log`.
 
-Updated: 2026-11-30 (evening).
+Updated: 2026-12-01 (UTC+9, just after midnight).
 
 ## What the cloud runs
 
-Since 19:35 UTC+9 on 2026-11-30, `dev` with `fix-live` (the site pane reads
+Since 00:43 UTC+9 on 2026-12-01, `dev` with Kali's command record (auditd on
+kali, shipped through the infra router's 514/tcp to Elasticsearch, gaps shown
+in the debrief), every board bot from its operator's published addresses and
+Censys once a round, on `cr-kali-bake7`, `cr-infra-bake6` (baked for it after
+deleting `cr-slot-3` for room on com01), `cr-waf-bake8` and `cr-target-bake4`.
+One replace (exit 0, 30 min 10 s, every slot built again on the new images),
+store backup `store-20261201T001241+0900.pgdump` in `backup-safe`, `arm.sh`
+after. Checked: a command typed in the web terminal and a stopped auditd in
+the debrief (rounds 774, 775), the five bots from their published ranges and
+Censys once in a full round (775), three board rounds at once with every read
+under 1.5 s (777 to 779), no `defence_alerts` 503, `cr-geoip.timer` listed,
+`test_acceptance` 8 of 8, `test_objectives` 3 of 3, `test_pvp` 2 of 2 and
+`test_origin_placement` 1 of 1 after a test fix, a board pvp check 19 of 19
+and a corp pvp check 21 of 21 (`docs/STATE.md` "Closed on 2026-11-30").
+Open: the debrief lists the terminal's login-shell start-up as about 16
+`command.run` rows (`docs/STATE.md` "Open points").
+
+Before that, since 19:35 UTC+9 on 2026-11-30, `dev` with `fix-live` (the site pane reads
 its range once per allocation, the platform and refill containers under
 `init`, Bingbot, Yeti and a Censys banner grab in the board's traffic, a WAF
 or IDS apply held across processes by a PostgreSQL advisory lock;
