@@ -12435,3 +12435,24 @@ by the session is not one. The first run of check 8 found 19 rulings with no row
 now name their heading, 7 were added as 남음 with the quote. The skill moves `main` without a pull request and without
 force-push: a fast-forward, or a `merge -s ours` commit over the old `main` when it is not an ancestor, pushed to `dev`
 and then to `main`. Rejected: a skill alone, since a written procedure was what had been skipped.
+
+## 2026-11-30 — A case sent is a case recorded; a corp slot is warmed before it is handed out
+
+The cause of B05, seen on the corp slot built at 16:10 UTC+9: the WAF access log's `request_time` gave the first
+`POST /register/` of the slot's first round 15.0, 15.0, 16.8, 9.9 and 15.0 s (the 15.0 s ones cut by curl), and the
+later ones under 3 s. The case runner gave every HTTP case a 15 s `--max-time`, and a curl exit other than 0 raised
+`tool_unavailable`, so `corp-rogue-admin` answered 503 and no action was kept. WordPress had already made the
+account, the target's binary log credited the objective, and with no action in its attribution window the loss went
+to the access-log line, a free action: no detection or response mark could be earned for it. Three fixes:
+
+| # | Fix | Where | Test |
+|---|---|---|---|
+| 1 | A case whose request went out is recorded, answered or not. curl's `-w` now writes `sent=%{size_request}` and `seconds=%{time_total}`; a non-zero exit with bytes sent (timeout 28, empty reply 52, receive error 56) returns, the action keeps its marker, `status` null (shown 보냄) and `curl_exit` in its meta. A request that never left (connect refused, `sent=0`) still answers 503. | `training/attack/tools.py`, `training/attack/cases.py`, `training/attack/actions.py` | `tests/seams/test_firing.py`, `tests/training/attack/test_cases.py` |
+| 2 | A corp slot is handed out only after one registration came back within 5 s. The refill's configure step, after the sensor's starting rules, posts `corp-normal-registration` inside `corp-wp` to `127.0.0.1` (Host `corp.com`, curl limit 60 s) as a new account `sitecheck-<8 hex>` each try; a slow, failed or refused answer leaves the slot configuring and the refill tries again every 5 s until its deadline. Declared as `warm_up:` in `wargames/corp/topology.yaml`; board has none. No bake: it runs over the slot's existing SSH and `docker exec`. | `sandbox/warm_up.py`, `sandbox/stack_plan.py`, `sandbox/openstack.py` | `tests/seams/test_warm_up.py` |
+| 3 | A case may carry its own `timeout`; corp's four registration cases wait 30 s, the slowest registration measured (16.8 s) with room. The form-page GET waits as long. Every other case keeps 15 s. | `cases/corp.yaml`, `training/attack/cases.py` | `tests/seams/test_firing.py` |
+
+The `sitecheck-` accounts are subscribers made before any round, so the round-start snapshot holds them and no
+objective reads them. Not changed: the customers' program on the infra VM keeps its own 10 s limit (a bake), and a
+free request still answers 503 when it gets no answer. **[unverified]** whether the warm-up removes the slowness: a
+slot built a minute before answered its first registration in 1.9 to 2.9 s outside a round (entry above), so the
+slowness may come from a round's first minute rather than a cold site; fixes 1 and 3 hold the score either way.

@@ -166,7 +166,7 @@ def _stepped(refill: Refill, clock: Clock, adapter) -> Refill:
     try:
         adapter.configure_slot()
     except RangeUnavailable as exc:
-        return _waiting(refill, clock, f"the baseline rules did not reach slot {refill.slot} in time: {exc}")
+        return _waiting(refill, clock, f"slot {refill.slot} was not set up in time: {exc}")
     return Refill(slot=refill.slot)
 
 

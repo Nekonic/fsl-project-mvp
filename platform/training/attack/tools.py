@@ -9,6 +9,8 @@ from cr.errors import NotFound, Unavailable
 
 MARKER_HEADER = "X-Request-ID"
 STATUS = re.compile(r"http_code=(\d{3})")
+SENT_BYTES = re.compile(r"\bsent=(\d+)")
+TOOK = re.compile(r"\bseconds=(\d+(?:\.\d+)?)")
 FORBIDDEN = re.compile(r"403 \(Forbidden\) - (\d+) times")
 TABLE_ROW = re.compile(r"^\|(.+)\|\s*$")
 CONCLUSION = re.compile(
@@ -114,7 +116,7 @@ def apply_prefetch(case: dict[str, Any], base_url: str, launch, timeout: float,
 
 def curl_argv(prepared: Any, timeout: float) -> list[str]:
     argv = [
-        "curl", "-sS", "-o", "/dev/null", "-w", "http_code=%{http_code}\n",
+        "curl", "-sS", "-o", "/dev/null", "-w", "http_code=%{http_code} sent=%{size_request} seconds=%{time_total}\n",
         "--max-time", str(int(timeout)), "--path-as-is",
         "-X", prepared.method or "GET",
     ]
@@ -158,6 +160,14 @@ def free_argv(tool: str, args: list[str], marker: str | None = None) -> list[str
 def status(output: str) -> int:
     found = STATUS.findall(output if isinstance(output, str) else "")
     return int(found[-1]) if found else 0
+
+def went_out(output: str) -> bool:
+    found = SENT_BYTES.findall(output if isinstance(output, str) else "")
+    return bool(found) and int(found[-1]) > 0
+
+def seconds(output: str) -> float | None:
+    found = TOOK.findall(output if isinstance(output, str) else "")
+    return float(found[-1]) if found else None
 
 def forbidden(output: str) -> int:
     return sum(int(times) for times in FORBIDDEN.findall(output or ""))

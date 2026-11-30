@@ -396,11 +396,12 @@ def fire_case(found: Round, player: Player, name: str) -> Fired:
     launch = box.launch_with(reached.launcher(worn.origin_id), settings.box)
     started = timezone.now()
     ran = firing.fire(with_host(case, host_of(found, None)), launch, settings.box.target_url, marker=marker)
-    status = tools.status(ran.output)
+    status = tools.status(ran.output) or None
+    unanswered = {"curl_exit": ran.exit_code} if ran.exit_code else {}
     action = Action.objects.create(round=found, player=player, kind=ACTION_CASE, case_id=case["name"], malicious=True,
                                    expect=case.get("expect"), marker=marker, correlation=CORRELATION_MARKER,
                                    source_ip=worn.ip, started=started, ended=timezone.now(),
-                                   meta={**firing.case_meta(case), "status": status})
+                                   meta={**firing.case_meta(case), "status": status, **unanswered})
     log.append(found.pk, "action.sent", {"action": action.pk, "kind": ACTION_CASE, "status": status},
                player_side="attack")
     return Fired(action=action.pk, run=None, status=status, marker=marker)
@@ -691,12 +692,12 @@ def fire_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping
                       source_ip=offered["source_ip"], started=started, ended=timezone.now())
     attacker = reached.runner(ATTACKER)
 
-    def launch(argv: list[str], timeout: float = firing.REQUEST_TIMEOUT):
+    def launch(argv: list[str], timeout: float = firing.request_timeout(case)):
         return attacker(argv, timeout=timeout)
 
     host = list(wargame["hosts"])[0]
     hosted = tools.apply_prefetch(with_host(dict(case), host), settings.box.target_url, launch,
-                                  firing.REQUEST_TIMEOUT, marker=marker)
+                                  firing.request_timeout(case), marker=marker)
     prepared = firing.build_request(hosted, settings.box.target_url, marker=marker)
     request = probe_request(prepared, host)
     answer, started, ended = sent_over(attacker, prepared.method, prepared.url,

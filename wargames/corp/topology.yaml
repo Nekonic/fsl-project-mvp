@@ -62,3 +62,17 @@ devices:
 
 watches:
   sensor: waf
+
+# A freshly built corp site took 9.9 to 16.8 s over its first registrations
+# and under 3 s after (2026-11-30); the slot is handed out only once one
+# registration, sent inside corp-wp, came back within 5 s.
+warm_up:
+  role: corp
+  host: corp.com
+  cases: cases/corp.yaml
+  case: corp-normal-registration
+  within: 5
+  timeout: 60
+  fields:
+    "user_login-5": "sitecheck-{attempt}"
+    "user_email-5": "sitecheck-{attempt}@corp.com"

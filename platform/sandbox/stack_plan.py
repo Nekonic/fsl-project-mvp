@@ -66,6 +66,17 @@ class Device:
 
 
 @dataclass(frozen=True)
+class WarmUp:
+    role: str
+    host: str
+    cases: str
+    case: str
+    within: float
+    timeout: float
+    fields: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class Definition:
     wargame: str
     lans: dict[str, tuple[str, ...]]
@@ -74,6 +85,7 @@ class Definition:
     devices: dict[str, Device]
     watches: dict[str, str] = field(default_factory=dict)
     answers: dict[str, str] = field(default_factory=dict)
+    warm_up: WarmUp | None = None
 
     def filling(self, role: str) -> Device:
         found = [device for device in self.devices.values() if role in device.roles]
@@ -108,6 +120,9 @@ class Definition:
         twice = sorted({role for role in roles if roles.count(role) > 1})
         if twice:
             raise ValueError(f"{self.wargame}: roles {twice} are filled by more than one device")
+        if self.warm_up is not None and self.warm_up.role not in roles:
+            raise ValueError(f"{self.wargame}: the warm-up runs on the role {self.warm_up.role!r}, "
+                             f"which no device fills")
 
 
 @dataclass(frozen=True)
@@ -158,6 +173,14 @@ def _device(name: str, entry: dict) -> Device:
     )
 
 
+def _warm_up(entry: dict | None) -> WarmUp | None:
+    if not entry:
+        return None
+    return WarmUp(role=str(entry["role"]), host=str(entry["host"]), cases=str(entry["cases"]), case=str(entry["case"]),
+                  within=float(entry["within"]), timeout=float(entry["timeout"]),
+                  fields={str(key): str(value) for key, value in (entry.get("fields") or {}).items()})
+
+
 def wargames(source: Path) -> tuple[str, ...]:
     return tuple(sorted(path.parent.name for path in Path(source).glob(DEFINITION.format(wargame="*"))))
 
@@ -177,6 +200,7 @@ def read(source: Path, wargame: str) -> Definition:
         watches=dict(document.get("watches") or {}),
         answers={name: str(entry["answers"]) for name, entry in (document.get("nodes") or {}).items()
                  if entry.get("answers")},
+        warm_up=_warm_up(document.get("warm_up")),
     )
     found.check()
     return found

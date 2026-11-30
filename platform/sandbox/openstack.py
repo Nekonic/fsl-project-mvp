@@ -19,7 +19,7 @@ import requests
 
 from cr.config import OpenStackConfig, SensorConfig
 from sandbox import fabric
-from sandbox import pool, stack_plan, suricata, wiring
+from sandbox import pool, stack_plan, suricata, warm_up, wiring
 from sandbox.declaration import Declaration, Host
 from sandbox.runner import Drifted, Node, Ran, RangeUnavailable, Segment, Sensor, Shape, execute, reported, reporting
 
@@ -1178,6 +1178,10 @@ class OpenStack:
             except suricata.RuleApplyError as exc:
                 raise Drifted(f"slot {self.slot}'s {role} did not load the baseline rules: {exc}")
             done.append((self.declared.host(role), (f"loaded {entry.rules}",)))
+        warming = self._definition(self.wargame).warm_up
+        if warming is not None:
+            took = warm_up.warm(self.runner(warming.role), warming, Path(self.build.source))
+            done.append((self.declared.host(warming.role), (f"answered {warming.case} in {took:g} s",)))
         return done
 
     def baseline_rules(self, role: str) -> str:

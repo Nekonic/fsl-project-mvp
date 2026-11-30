@@ -69,3 +69,18 @@ def test_a_benign_case_is_the_platform_s_to_fire_and_unknown_to_the_attacker(as_
 
     assert (answer.status_code, codes(answer)) == (404, ["unknown_case"])
     assert cloud.box.matching("http_code=") == []
+
+
+def test_a_case_sent_whose_answer_ran_out_of_time_is_still_recorded_with_its_marker(as_attacker, attacker, cloud):
+    cloud.box.answer("http_code=", "curl: (28) Operation timed out after 15002 milliseconds with 0 bytes received\n"
+                                   "http_code=000 sent=412 seconds=15.002\n", exit_code=28)
+
+    answer = as_attacker.post(url(attacker.round, "cases/"), {"case": "board-sqli-search"}, format="json")
+
+    assert answer.status_code == 202, answer.content
+    body = answer.json()
+    action = Action.objects.get(pk=body["action"])
+    [fired] = cloud.box.matching("http_code=")
+    assert f"X-Request-ID: {action.marker}" in fired.argv and body["marker"] == action.marker
+    assert (action.case_id, body["status"], action.meta["status"], action.meta["curl_exit"]) == (
+        "board-sqli-search", None, None, 28)

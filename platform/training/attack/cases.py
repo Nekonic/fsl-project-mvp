@@ -20,6 +20,7 @@ from training.attack.tools import (
     is_tool_case,
     tool_argv,
     unavailable,
+    went_out,
 )
 
 REQUEST_TIMEOUT = 15.0
@@ -75,6 +76,10 @@ def case_meta(case: dict[str, Any]) -> dict[str, Any]:
     return {"request": case["request"]}
 
 
+def request_timeout(case: dict[str, Any]) -> float:
+    return float(case.get("timeout") or REQUEST_TIMEOUT)
+
+
 def fire(case: dict[str, Any], launch: Launch, target_url: str, runs: str | None = None,
          marker: str | None = None):
     if marker:
@@ -82,7 +87,7 @@ def fire(case: dict[str, Any], launch: Launch, target_url: str, runs: str | None
     if is_tool_case(case):
         return fire_tool(case, target_url, launch, runs)
     try:
-        case = apply_prefetch(case, target_url, launch, REQUEST_TIMEOUT)
+        case = apply_prefetch(case, target_url, launch, request_timeout(case))
     except PrefetchRefused as refused:
         return refused.answer
     prepared = build_request(case, target_url)
@@ -98,8 +103,8 @@ def _on_attacker(case: dict[str, Any], argv: list[str], launch: Launch):
 
 
 def fire_http(case: dict[str, Any], prepared: requests.PreparedRequest, launch: Launch):
-    result = _on_attacker(case, curl_argv(prepared, REQUEST_TIMEOUT), launch)
-    if result.exit_code != 0:
+    result = _on_attacker(case, curl_argv(prepared, request_timeout(case)), launch)
+    if result.exit_code != 0 and not went_out(result.output):
         raise ToolUnavailable(f"{case['name']}: the request never reached the target "
                               f"from the attacker box (curl exit {result.exit_code}): {result.output.strip()[:200]}")
     return result

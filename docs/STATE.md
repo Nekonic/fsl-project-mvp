@@ -358,16 +358,16 @@ backlog items. Before them, then:
   `localhost:9200` rather than through `/api/`. The seam scan lists them as
   named exceptions (CLAUDE.md); moving them behind an API route or into
   `telemetry/elastic.py` is open.
-- **A fresh corp slot's first registrations can time out.** In the first
-  minute of the first round on a corp slot, `POST /register/` waited past the
-  15 s tool limit twice (rounds 707 and 726); the cause is not found and a
-  fresh slot outside a round does not show it (`docs/DECISIONS.md`
-  2026-11-30, range fixes). On the corp slot built fresh after the move to
-  `cr-platform` (round 743) the first registrations took 10.4 s, 19 s and
-  over 15 s, later ones 1.5 to 2.8 s; the `corp-rogue-admin` case's curl
-  `--max-time` of 15 s ran out while WordPress had already made the account,
-  so the action was not kept and the lost objective went to a free action
-  (`docs/state/now.md`). Why the first registrations are slow is not found.
+- **A fresh corp slot's first registrations (B05): fixed, not live-verified.**
+  The first `POST /register/` on a freshly built corp slot took 9.9 to 16.8 s
+  (access log `request_time`, 2026-11-30), past the case's 15 s curl limit, so
+  `corp-rogue-admin` answered 503, kept no action, and its lost objective went
+  to a free action (`docs/DECISIONS.md` 2026-11-30 "A case sent is a case
+  recorded"). Now a case whose request went out is recorded even when its
+  answer runs out of time, corp's registration cases wait 30 s, and a corp
+  slot is handed out only after a registration inside `corp-wp` came back
+  within 5 s. Not yet seen on a fresh slot in a round; why WordPress is slow
+  at first is still not known.
 
 ## Decisions left for a person
 

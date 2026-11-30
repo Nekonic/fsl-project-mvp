@@ -191,3 +191,58 @@ def test_a_case_whose_prefetch_the_waf_refuses_answers_with_the_refusal_so_the_c
 
     assert len(launched) == 1, "the attack request is not sent after the WAF refused its form page"
     assert status(ran.output) == 403
+
+
+TIMED_OUT = ("curl: (28) Operation timed out after 15002 milliseconds with 0 bytes received\n"
+             "http_code=000 sent=412 seconds=15.002\n")
+
+
+def test_a_case_whose_request_went_out_comes_back_even_when_its_answer_ran_out_of_time():
+    calls = []
+
+    def launch(argv, timeout=None):
+        calls.append(argv)
+        if len(calls) == 1:
+            return SimpleNamespace(exit_code=0, output='name="_wpnonce" value="ab12"')
+        return SimpleNamespace(exit_code=28, output=TIMED_OUT)
+
+    case = {"case_id": "c", "name": "corp-rogue-admin", "correlation": "marker",
+            "request": {"method": "POST", "path": "/register/", "data": {"_wpnonce": "{nonce}"},
+                        "prefetch": {"from": "/register/", "pattern": 'name="_wpnonce" value="([a-f0-9]+)"'}}}
+
+    ran = harness.fire(case, launch, BASE, marker="action-13")
+
+    assert "X-Request-ID: action-13" in calls[1], "the marker went out with the request, so the action ties to it"
+    assert (ran.exit_code, status(ran.output)) == (28, 0)
+
+
+def test_the_case_runner_asks_curl_how_much_of_the_request_went_out():
+    launch, launched = _launcher(exit_code=7, output="curl: (7) Failed to connect\nhttp_code=000 sent=0 seconds=0.001\n")
+    case = {"case_id": "c", "name": "n", "correlation": "marker", "request": {"method": "GET", "path": "/search/"}}
+
+    with pytest.raises(harness.ToolUnavailable):
+        harness.fire(case, launch, "http://10.9.0.5")
+    written = launched[0][launched[0].index("-w") + 1]
+    assert "sent=%{size_request}" in written and "seconds=%{time_total}" in written
+
+
+def test_a_case_s_own_time_limit_reaches_curl_on_the_form_page_and_on_the_request():
+    launch, launched = _launcher(output='name="_wpnonce" value="ab12"\nhttp_code=302 sent=412 seconds=2.1\n')
+    case = {"case_id": "c", "name": "n", "correlation": "marker", "timeout": 30,
+            "request": {"method": "POST", "path": "/register/", "data": {"_wpnonce": "{nonce}"},
+                        "prefetch": {"from": "/register/", "pattern": 'name="_wpnonce" value="([a-f0-9]+)"'}}}
+
+    harness.fire(case, launch, BASE)
+
+    assert [argv[argv.index("--max-time") + 1] for argv in launched] == ["30", "30"]
+    assert harness.request_timeout({"request": {}}) == harness.REQUEST_TIMEOUT
+
+
+def test_corp_s_registration_cases_wait_out_a_registration_the_site_measured():
+    cases = {case["name"]: case for case in load_cases(DEFAULT_CASES.parent / "corp.yaml")}
+    registering = sorted(name for name, case in cases.items()
+                         if case.get("request", {}).get("method") == "POST"
+                         and case["request"]["path"] == "/register/")
+
+    assert "corp-rogue-admin" in registering and "corp-normal-registration" in registering
+    assert {name: harness.request_timeout(cases[name]) for name in registering} == {name: 30.0 for name in registering}

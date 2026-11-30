@@ -26,10 +26,14 @@
     params:
       s: "quarterly report"
 
+# A registration waits on WordPress: 9.9 s and 16.8 s on a freshly built
+# slot, under 3 s once warm (the WAF access log's request_time,
+# 2026-11-30); 30 s waits out the cold ones too.
 - name: corp-normal-registration
   title: "일반 회원가입"
   malicious: false
   correlation: marker
+  timeout: 30
   request:
     method: POST
     path: /register/
@@ -56,6 +60,7 @@
   pattern: CAPEC-233
   expect: "[administrator]"
   correlation: marker
+  timeout: 30
   request:
     method: POST
     path: /register/
@@ -140,6 +145,7 @@
   title: "한글 이름으로 회원가입"
   malicious: false
   correlation: marker
+  timeout: 30
   request:
     method: POST
     path: /register/
@@ -162,6 +168,7 @@
   title: "특수문자 비밀번호로 회원가입"
   malicious: false
   correlation: marker
+  timeout: 30
   request:
     method: POST
     path: /register/
