@@ -10,9 +10,12 @@ Updated: 2026-11-30.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2` with the seventh gate 2 review round's fixes
-(`docs/DECISIONS.md` 2026-11-30: a refusal is one the WAF made, no detection
-mark on a penalty loss), on `cr-target-bake4`, `cr-waf-bake7`,
+`dev` on `cr-platform2` with the eighth gate 2 review round's fixes
+(`docs/DECISIONS.md` 2026-11-30 "One idle range per learner": a learner's
+second open returns the range held, one open in flight, the WAF pane waits for
+its fresh read after 적용), replaced at 09:22 UTC+9 (exit 0, 13 min), on top of
+the seventh round's (a refusal is one the WAF made, no detection mark on a
+penalty loss), on `cr-target-bake4`, `cr-waf-bake7`,
 `cr-kali-bake5` and `cr-infra-bake3` (no bake: the scratch WAF's
 `X-Upstream-Status` line is written by `sandbox/crs.py`). On 2026-11-30
 (UTC+9): a replace at 05:52 (exit 0, 13 min), `bin/record-probes board`
@@ -42,6 +45,19 @@ The pvp time limit is 15 minutes, the code default. `main` holds the old
 product until gate 2.
 
 ## Checked live today
+
+- After the round-8 fixes (2026-11-30, UTC+9): from the platform VM,
+  `bin/acceptance --only test_pvp,test_concurrent_rounds` 5 passed, 0 failed
+  in 4.5 min. A board pvp check with the two fixes (round 708,
+  `~/.cache/fsl-work/pvp-check/r8/`) 20 of 20: a double click on 범위 열기
+  sent one POST and made one range; after 적용 the WAF pane showed the
+  reading line for 3.5 s and then the On notice, with no sample (6 in the
+  first second, 15 in all) showing the new version beside DetectionOnly or
+  `수정함`; a learner's double click made one range, a second open of corp
+  answered 200 with it and an open of board 409 `range_held`. A corp pvp check
+  (round 709) 21 of 21 on the third run: the first stopped at the site-pane
+  registration (503 on a fresh slot, as in r7), the second waited out a corp
+  refill.
 
 - After the round-7 fixes (2026-11-30, UTC+9), on the second replace: a
   Playwright check (round 692, `~/.cache/fsl-work/pvp-check/r7/`) 17 of 17.
