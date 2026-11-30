@@ -344,16 +344,6 @@ backlog items. Before them, then:
 - **Why WordPress answers a fresh corp slot's first registrations slowly**
   (B05) is still not known; the score no longer depends on it (closed below).
 
-- **The debrief lists a login shell's own start-up as commands.** auditd
-  records every `execve` of the `kali` account, so opening the Kali
-  terminal puts about 16 `command.run` rows in the debrief before the first
-  typed command (`/usr/bin/env` five times, `id -u`, `run-parts ...
-  /etc/profile.d`, `locale`, `kali-motd`, `dircolors`, and a `sed` for each
-  prompt): in round 774 the one command typed in the web terminal (`curl
-  ... http://board.com/`) was 1 of 19 rows. Which `execve`s count as typed
-  (a session's interactive shell's direct children, the prompt's own
-  helpers left out) is not settled.
-
 ## Decisions left for a person
 
 - **What the lessons and rounds teach.** The old lessons F1-F6, courses c1
@@ -419,6 +409,15 @@ the SPA fallback order.
   its log is gone. The platform has logged why a round did not start, with its
   slot, since then.
 
+## Closed on 2026-12-01
+
+- The debrief listed a login shell's own start-up as commands (round 774:
+  1 typed `curl` among 19 `command.run` rows) and nothing typed in a root
+  shell after `sudo -i` (Kali's root shell was zsh): each bash now marks
+  its prompt and each typed line for auditd, and only a line typed at a
+  prompt is a row, root's included (`docs/DECISIONS.md` 2026-12-01,
+  `cr-kali-bake8`). @LIVE@
+
 ## Closed on 2026-11-30
 
 Backlog items taken out on 2026-11-30 because they are done on `dev` or are
@@ -470,8 +469,9 @@ not defects, each with where it shows:
   `sudo systemctl stop auditd` on kali at 00:50:34 UTC+9 (round 775) shows one
   `commands.stopped` row from 00:50:28, the last heartbeat, to 00:54:00, when
   auditd was started again, and a command typed as `kali` after that is in
-  the debrief. A command run as root on kali is not recorded (only the
-  `kali` account's `execve`).
+  the debrief. A command run as root from the platform's own `ubuntu`
+  account is not recorded (its login uid is not the learner's); one typed
+  as root after the learner's `sudo -i` is (2026-12-01).
 - Every board bot from its operator's published range, and Censys once a
   round: in round 775, a full 15-minute pvp round, the traffic table shows
   Googlebot from 66.249.64.11 (8 requests), Bingbot 157.55.39.11 (5), Yeti

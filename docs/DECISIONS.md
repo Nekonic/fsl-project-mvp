@@ -12604,3 +12604,42 @@ The user: "야 그리고 복기는 커맨드 로그로 왜 로컬에 그걸 저�
   normal with caveats (their Accept is the browsers'; robots.txt once a pass, about every 38 minutes, where Google
   caches it up to a day; they fetch only `/` and the 16 posts); Censys once a round is more often than a real scan.
   The header of `wargames/board/traffic.yaml` now says each of these.
+
+## 2026-12-01 — Kali's command record keeps only the lines typed at a prompt, root's shell included
+
+The user (2026-11-30): "야 그리고 복기는 커맨드 로그로 왜 로컬에 그걸 저장하고있냐". Round 774's debrief showed 19
+`command.run` rows for one typed `curl`: the parser kept every `execve` whose parent was a login shell or an
+unrecorded process, so the login shell's own start-up (`/usr/bin/env` five times, `id -u`, `run-parts ...
+/etc/profile.d`, `locale`, `kali-motd`, `tput`, `dircolors`) and the `sed` systemd's OSC 3008 prompt script
+(`/etc/profile.d/80-systemd-osc-context.sh`) runs in a subshell for every prompt all counted.
+
+- **The shell says when a line was typed.** Every `kali` and `root` bash runs `/usr/local/libexec/command-mark idle
+  <its pid>` first in `PROMPT_COMMAND` (a function that hands the previous `$?` on) and in `~/.bash_logout`, and
+  `$(/usr/local/libexec/command-mark typed <its pid>)` last in `PS0`, which bash expands "after reading a command and
+  before the command is executed" (bash(1), PS0). systemd's own prompt script marks the start and end of a command
+  the same way, in `PS0` and `PROMPT_COMMAND`. auditd records the program under the key `mark`
+  (`-w /usr/local/libexec/command-mark -p x -k mark`, listed before the `execve` rules so that key wins), and
+  `command-shipper.conf` ships it. The shell's pid is passed as an argument because the `PS0` substitution does not
+  always exec the program directly: in the root shell of `sudo su` it forked once more (measured).
+- **What counts.** `sandbox.attacker.shipped` counts an `execve` only when its parent is a shell that marked, and
+  the last mark of that shell forked before it (pid order, so `sleep 1 &`, whose `execve` came after the next
+  `idle` mark, still counts) is `typed`. Only the first successful `execve` of a pid counts, so a tool that execs
+  itself again is one row; its children have the tool as parent and never count, so `sudo nmap -sV` is one row and
+  sqlmap's own subprocesses none. A pipeline (`ls | grep x`) is a row per program: each is a child of the shell.
+  A command run in a subshell (`( cd /tmp; ls )`) or a command given on the ssh command line is not recorded; a
+  shell without the marks (`zsh` typed at the prompt) shows as one row and what is typed in it is not recorded.
+  When the kernel rewrote a script's argv for its `#!` line, the row starts at the script's path
+  (`/usr/bin/nmap --version`, not `/usr/bin/env sh /usr/bin/nmap --version`), found by the record's `comm`.
+  Records are keyed by `time:serial`, the audit event id, so two boots of a slot whose serials repeat inside the
+  10-minute look-back no longer mix one command's `SYSCALL` with another's `EXECVE` (seen in the `commands-2` index).
+- **sudo.** The rules already match the login uid (`-F auid=<kali>`), and auditd keeps it across `sudo`
+  (measured on `cr-slot-3`'s kali: after `sudo -i` and `sudo su`, `uid=0 auid=1000`). What was missing was the
+  root shell: Kali's root shell was `zsh`, which reads no bashrc. `install.sh` now sets root's shell to bash and
+  installs the same `bashrc` and `bash_logout` for root, `kali` and `/etc/skel`, so `sudo -i` and `sudo su` are rows
+  and the commands typed in the root shell are rows too.
+- **Proved by** `tests/seams/test_box.py` on real audit lines from `cr-slot-3`'s kali
+  (`tests/fixtures/kali-terminal-audit.log`: the web terminal's `sudo -i -u kali ... bash -l` session typing
+  `uname -r`, `ls /tmp | grep -c x`, `sleep 1 &`, `sudo -i`, `id -u`, `exit`, `sudo su`, `whoami`, `exit`, `exit`,
+  then `printf ... | sudo -i -u kali bash -i` typing `nmap --version` and `uname -m`): exactly ten rows, the old
+  parser gave the start-up too. The acceptance's `typed` now types as the learner (`sudo -i -u kali bash -i`) and
+  `test_operator_log` wants exactly its three rows.
