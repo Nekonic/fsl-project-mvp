@@ -32,6 +32,10 @@ export function CardHead({ title, meta, actions }: CardHeadProps) {
   );
 }
 
+export function CardLead({ children }: { children: ComponentChildren }) {
+  return <div class="card-lead">{children}</div>;
+}
+
 export function CardTitle({ children }: { children: ComponentChildren }) {
   return <h1 class="card-title">{children}</h1>;
 }

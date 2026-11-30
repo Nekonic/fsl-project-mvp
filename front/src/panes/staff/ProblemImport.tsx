@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { errorLine, type ShownError, t } from "../../strings";
 import { ErrorList, Notice, FilePick } from "../../ui";
-import { readJsonFile, type DocumentBody } from "./document";
+import { fieldName, readJsonFile, type DocumentBody } from "./document";
 
 export function useProblemImport(onImported: (id: number) => void) {
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export function ImportErrors({ errors }: { errors: ShownError[] }) {
   if (!errors.length) return null;
   return (
     <Notice tone="danger" title={t("staff.import_errors_title", { count: errors.length })}>
-      <ErrorList items={errors.map((error) => ({ path: error.path, text: errorLine(error) }))} />
+      <ErrorList items={errors.map((error) => ({ path: fieldName(error.path), text: errorLine(error) }))} />
     </Notice>
   );
 }

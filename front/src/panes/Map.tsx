@@ -51,16 +51,9 @@ const FLOW_EVERY_MS = 40;
 const ZOOM_IN = 1.25;
 const ZOOM_OUT = 0.8;
 
-const LABEL_SIDES: Record<string, Record<string, string | number>> = {
-  above: { "text-valign": "top", "text-halign": "center", "text-margin-x": 0, "text-margin-y": -6 },
-  below: { "text-valign": "bottom", "text-halign": "center", "text-margin-x": 0, "text-margin-y": 6 },
-  left: { "text-valign": "center", "text-halign": "left", "text-margin-x": -8, "text-margin-y": 0 },
-  right: { "text-valign": "center", "text-halign": "right", "text-margin-x": 8, "text-margin-y": 0 },
-};
-
 type Symbols = Record<string, string>;
 
-interface Palette {
+export interface Palette {
   zones: Record<string, string>;
   symbols: Symbols;
   link: string;
@@ -82,6 +75,20 @@ interface Palette {
   zoneLineOpacity: number;
   zoneCaptionLineOpacity: number;
   litOpacity: number;
+  symbolSize: number;
+  zoneLine: number;
+  zoneCaptionGap: number;
+  zoneCaptionPad: number;
+  labelPad: number;
+  labelGap: number;
+  labelSideGap: number;
+  labelLineHeight: number;
+  chipLineWidth: number;
+  litPad: number;
+  linkWidth: number;
+  litWidth: number;
+  mirrorDash: number[];
+  litDash: number[];
 }
 
 function token(style: CSSStyleDeclaration, name: string): string {
@@ -90,6 +97,10 @@ function token(style: CSSStyleDeclaration, name: string): string {
 
 function amount(style: CSSStyleDeclaration, name: string): number {
   return Number.parseFloat(token(style, name));
+}
+
+function amounts(style: CSSStyleDeclaration, name: string): number[] {
+  return token(style, name).split(/\s+/).filter(Boolean).map(Number.parseFloat);
 }
 
 async function symbolFiles(): Promise<Symbols> {
@@ -132,6 +143,20 @@ function paletteOf(element: Element, files: Symbols): Palette {
     zoneLineOpacity: amount(style, "--map-zone-line-opacity"),
     zoneCaptionLineOpacity: amount(style, "--map-zone-caption-line-opacity"),
     litOpacity: amount(style, "--map-lit-opacity"),
+    symbolSize: amount(style, "--map-symbol-size"),
+    zoneLine: amount(style, "--map-zone-line"),
+    zoneCaptionGap: amount(style, "--map-zone-caption-gap"),
+    zoneCaptionPad: amount(style, "--map-zone-caption-pad"),
+    labelPad: amount(style, "--map-label-pad"),
+    labelGap: amount(style, "--map-label-gap"),
+    labelSideGap: amount(style, "--map-label-side-gap"),
+    labelLineHeight: amount(style, "--map-label-line-height"),
+    chipLineWidth: amount(style, "--map-chip-line-width"),
+    litPad: amount(style, "--map-lit-pad"),
+    linkWidth: amount(style, "--map-link-width"),
+    litWidth: amount(style, "--map-lit-width"),
+    mirrorDash: amounts(style, "--map-mirror-dash"),
+    litDash: amounts(style, "--map-lit-dash"),
   };
 }
 
@@ -192,36 +217,45 @@ export function elementsOf(map: LearnerMap, palette: Palette): ElementDefinition
   return [...zones, ...nodes, ...edges];
 }
 
-function stylesOf(palette: Palette): StylesheetJson {
+function labelSides(palette: Palette): Record<string, Record<string, string | number>> {
+  return {
+    above: { "text-valign": "top", "text-halign": "center", "text-margin-x": 0, "text-margin-y": -palette.labelGap },
+    below: { "text-valign": "bottom", "text-halign": "center", "text-margin-x": 0, "text-margin-y": palette.labelGap },
+    left: { "text-valign": "center", "text-halign": "left", "text-margin-x": -palette.labelSideGap, "text-margin-y": 0 },
+    right: { "text-valign": "center", "text-halign": "right", "text-margin-x": palette.labelSideGap, "text-margin-y": 0 },
+  };
+}
+
+export function stylesOf(palette: Palette): StylesheetJson {
   return [
     { selector: "node", style: { "font-family": palette.sans, "font-size": palette.text, color: palette.ink } },
     { selector: "node.zone", style: {
       shape: "round-rectangle", "corner-radius": palette.zoneRadius, width: "data(width)", height: "data(height)", "background-color": "data(colour)",
-      "background-opacity": palette.zoneFillOpacity, "border-width": 1.5, "border-color": "data(colour)", "border-opacity": palette.zoneLineOpacity, label: "data(label)",
+      "background-opacity": palette.zoneFillOpacity, "border-width": palette.zoneLine, "border-color": "data(colour)", "border-opacity": palette.zoneLineOpacity, label: "data(label)",
       "text-valign": "top", "text-halign": "center", "font-size": palette.zoneText, "font-weight": 600, color: "data(colour)",
-      "text-margin-x": "data(shift)", "text-margin-y": 11, "text-background-color": palette.chip, "text-background-shape": "round-rectangle",
-      "text-background-opacity": 1, "text-background-padding": 5, "text-border-width": 1, "text-border-color": "data(colour)",
+      "text-margin-x": "data(shift)", "text-margin-y": palette.zoneCaptionGap, "text-background-color": palette.chip, "text-background-shape": "round-rectangle",
+      "text-background-opacity": 1, "text-background-padding": palette.zoneCaptionPad, "text-border-width": palette.chipLineWidth, "text-border-color": "data(colour)",
       "text-border-opacity": palette.zoneCaptionLineOpacity, "z-compound-depth": "bottom", "z-index": 0, events: "no" } },
     { selector: "node.device, node.switch", style: {
-      shape: "round-rectangle", width: 52, height: 52, "background-opacity": 0, "border-width": 0,
+      shape: "round-rectangle", width: palette.symbolSize, height: palette.symbolSize, "background-opacity": 0, "border-width": 0,
       "background-image": "data(symbol)", "background-fit": "contain", "background-clip": "none", "z-index": 10,
-      "underlay-color": palette.lit, "underlay-padding": 4, "underlay-opacity": 0, "underlay-shape": "round-rectangle" } },
-    { selector: "node.device", style: { label: "data(label)", "text-wrap": "wrap", "line-height": 1.35, "font-weight": 600,
-      "text-background-color": palette.chip, "text-background-opacity": 1, "text-background-padding": 3,
+      "underlay-color": palette.lit, "underlay-padding": palette.litPad, "underlay-opacity": 0, "underlay-shape": "round-rectangle" } },
+    { selector: "node.device", style: { label: "data(label)", "text-wrap": "wrap", "line-height": palette.labelLineHeight, "font-weight": 600,
+      "text-background-color": palette.chip, "text-background-opacity": 1, "text-background-padding": palette.labelPad,
       "text-background-shape": "round-rectangle" } },
     { selector: "node.device.lit, node.switch.lit", style: { "underlay-opacity": palette.litOpacity } },
-    ...Object.entries(LABEL_SIDES).map(([side, style]) => ({ selector: `node.device[side = "${side}"]`, style })),
-    { selector: "edge", style: { width: 2, "curve-style": "straight", "line-color": palette.link, "font-family": palette.sans,
+    ...Object.entries(labelSides(palette)).map(([side, style]) => ({ selector: `node.device[side = "${side}"]`, style })),
+    { selector: "edge", style: { width: palette.linkWidth, "curve-style": "straight", "line-color": palette.link, "font-family": palette.sans,
       "z-index": 5, "source-endpoint": "data(start)", "target-endpoint": "data(end)", "line-cap": "round" } },
-    { selector: "edge.mirror", style: { "line-style": "dashed", "line-dash-pattern": [6, 5] } },
-    { selector: "edge.lit", style: { "line-color": palette.lit, width: 2.5, "line-style": "dashed", "line-dash-pattern": [7, 5], "z-index": 6 } },
+    { selector: "edge.mirror", style: { "line-style": "dashed", "line-dash-pattern": palette.mirrorDash } },
+    { selector: "edge.lit", style: { "line-color": palette.lit, width: palette.litWidth, "line-style": "dashed", "line-dash-pattern": palette.litDash, "z-index": 6 } },
     { selector: "edge.routed", style: {
       "curve-style": "segments", "edge-distances": "node-position", "segment-weights": "data(weights)",
       "segment-distances": "data(distances)", "segment-radii": palette.routeRadius, "radius-type": "arc-radius" } },
     { selector: "node.address", style: { width: 1, height: 1, "background-opacity": 0, "border-width": 0,
       label: "data(label)", "text-valign": "center", color: palette.address, "font-size": palette.addressText, "font-family": palette.mono,
       "text-background-color": palette.background, "text-background-shape": "round-rectangle", "text-background-opacity": 1,
-      "text-background-padding": 3, "text-border-width": 1, "text-border-color": palette.chipLine, "text-border-opacity": 1, events: "no" } },
+      "text-background-padding": palette.labelPad, "text-border-width": palette.chipLineWidth, "text-border-color": palette.chipLine, "text-border-opacity": 1, events: "no" } },
     { selector: 'node.address[side = "right"]', style: { "text-halign": "right" } },
     { selector: 'node.address[side = "left"]', style: { "text-halign": "left" } },
   ] as unknown as StylesheetJson;
@@ -245,8 +279,9 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
     clearInterval(flowing);
     if (!on) return;
     let offset = 0;
+    const flowCycle = 2 * palette.litDash.reduce((sum, part) => sum + part, 0);
     flowing = setInterval(() => {
-      offset = (offset + 1) % 24;
+      offset = (offset + 1) % flowCycle;
       cy.edges(".lit").style("line-dash-offset", -offset);
     }, FLOW_EVERY_MS);
   };

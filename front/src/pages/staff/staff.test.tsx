@@ -37,6 +37,36 @@ describe("Users", () => {
     expect(page.container.textContent).toContain(t("users.self"));
   });
 
+  it("asks twice before disabling and offers a disabled account back for use with its email shown", async () => {
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        sent.push(url);
+        return json({ username: "learner-one", email: "one@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-01-02T00:00:00Z" });
+      }
+      if (url.startsWith("/api/staff/blocks/")) return json([]);
+      return json([
+        { username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
+        { username: "learner-two", email: "two@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-01-03T00:00:00Z" },
+      ]);
+    }));
+    const page = render(
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined }}>
+        <Users params={{}} />
+      </SessionContext.Provider>,
+    );
+    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-two"));
+    expect(page.container.textContent).toContain("two@example.com");
+    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
+    expect(named(t("users.enable")).length).toBe(1);
+    expect(named(t("users.approve")).length).toBe(0);
+    fireEvent.click(named(t("users.disable"))[0] as HTMLButtonElement);
+    expect(sent).toEqual([]);
+    fireEvent.click(named(t("users.disable_confirm"))[0] as HTMLButtonElement);
+    await vi.waitFor(() => expect(sent).toEqual(["/api/staff/users/learner-one/disable/"]));
+  });
+
   it("keeps a disabled account apart from one waiting for approval", () => {
     const account = { username: "x", email: "x@example.com", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
     expect(standingOf({ ...account, disabled: true })).toBe("disabled");
@@ -57,6 +87,19 @@ describe("Range", () => {
     }));
     const page = render(<Range params={{}} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.servers_reading")));
+  });
+
+  it("sets the probes card's lead in its own padded band under the head", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/range/") return json({ slots: [] });
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.recording_lead")));
+    const lead = [...page.container.querySelectorAll(".card-lead")].find((node) => node.textContent === t("range.recording_lead"));
+    expect(lead?.previousElementSibling?.classList.contains("card-head")).toBe(true);
   });
 
   it("shows the probes a wargame already has when this page started no recording", async () => {

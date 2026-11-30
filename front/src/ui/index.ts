@@ -2,7 +2,7 @@ export { Icon, HeroArt, type IconName } from "./Icon";
 export { Button, Link, type ButtonTone } from "./Button";
 export { ConfirmButton, CONFIRM_ARMED_MS } from "./ConfirmButton";
 export { Badge, Badges, Dot, type BadgeTone, type DotTone } from "./Badge";
-export { Card, CardHead, CardTitle, Section, Group, GroupHead, Stack, Row, Columns } from "./Card";
+export { Card, CardHead, CardLead, CardTitle, Section, Group, GroupHead, Stack, Row, Columns } from "./Card";
 export { Hero, type HeroStat, type HeroFact } from "./Hero";
 export { Tiles, Tile, TargetHead, ListRow, type TileTone } from "./Tiles";
 export { Task } from "./Task";

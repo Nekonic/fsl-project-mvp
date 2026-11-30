@@ -5,6 +5,7 @@ import { t } from "../../strings";
 import { LineList } from "../../ui";
 import { fieldName } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
+import { ImportErrors } from "./ProblemImport";
 import { WargameCatalog } from "./WargameCatalog";
 
 function json(body: unknown): Response {
@@ -50,6 +51,20 @@ describe("problem editor field names", () => {
     expect(fieldName("problem.title")).toBe(t("staff.problem.title"));
     expect(fieldName("round.probe_cases[1]")).toBe(t("staff.field.nth", { field: t("staff.round.probe_cases"), n: 2 }));
     expect(fieldName("round.posture")).toBe(t("staff.problem.start_posture"));
+  });
+});
+
+describe("problem import errors", () => {
+  it("names each refused field in Korean and lists the values the server allows", () => {
+    const page = render(<ImportErrors errors={[
+      { path: "problem.side", code: "not_a_choice", params: { choices: ["attack", "defence"] } },
+      { path: "start_posture.waf_files.http.conf", code: "crs_refused", line: 3, params: { message: "bad" } },
+    ]} />);
+    const text = page.container.textContent ?? "";
+    expect(text).toContain(t("staff.problem.side"));
+    expect(text).not.toContain("problem.side");
+    expect(text).toContain(t("error.choices", { choices: "attack, defence" }));
+    expect(text).toContain(`${t("staff.problem.start_posture")} · ${t("staff.engine.crs")} · http.conf`);
   });
 });
 
@@ -122,6 +137,21 @@ describe("ProblemEditor", () => {
     fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Changed" } });
     await vi.waitFor(() => expect(page.container.textContent).toContain("Changed"));
     navigate("/staff/users");
+    expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
+    expect(location.pathname).toBe("/staff/problems/12");
+  });
+
+  it("asks before the browser back button leaves unsaved edits and stays when the user declines", async () => {
+    editorServer();
+    history.replaceState(null, "", "/staff/problems");
+    navigate("/staff/problems/12");
+    const page = await editor();
+    const asked = vi.fn(() => false);
+    vi.stubGlobal("confirm", asked);
+    fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Changed" } });
+    await vi.waitFor(() => expect(page.container.textContent).toContain("Changed"));
+    history.replaceState(null, "", "/staff/problems");
+    window.dispatchEvent(new PopStateEvent("popstate"));
     expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
     expect(location.pathname).toBe("/staff/problems/12");
   });

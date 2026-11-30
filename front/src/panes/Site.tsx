@@ -129,9 +129,11 @@ export function Site({ round, side }: PaneProps) {
   const [path, setPath] = useState("/");
   const [shownPath, setShownPath] = useState<string | null>(null);
   const [loads, setLoads] = useState(0);
+  const [loadedAt, setLoadedAt] = useState<number | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
 
   const loaded = () => {
+    setLoadedAt(loads);
     const shown = framedPath(frame.current);
     if (shown) setShownPath(shown);
   };
@@ -150,7 +152,8 @@ export function Site({ round, side }: PaneProps) {
       {host && <AddressBar host={host} hosts={hosts} address={address} onHost={(next) => { setChosenHost(next); go("/"); }} onGo={go} onReload={reload} />}
       <SiteSplit>
         {host && me
-          ? <SiteFrame key={`${host}-${loads}`} frameRef={frame} src={`${siteBase(round, host)}${path}`} title={t("pane.site")} onLoad={loaded} />
+          ? <SiteFrame key={`${host}-${loads}`} frameRef={frame} src={`${siteBase(round, host)}${path}`} title={t("pane.site")} onLoad={loaded}
+            waiting={loadedAt === loads ? undefined : t("site.opening")} />
           : <FrameEmpty title={t("pane.site")}>{error ? errorText(error) : t("common.loading")}</FrameEmpty>}
         <RequestList round={round} />
       </SiteSplit>

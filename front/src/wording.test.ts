@@ -20,4 +20,22 @@ describe("console wording", () => {
     expect(t("result.weight_full", { points: 4 })).toBe("4점 (대응 없음)");
     expect(t("result.weight_half", { points: 1 })).toBe("1점 (대응해서 절반)");
   });
+
+  it("labels the VPN confirm presses as presses, with the consequence in the warning beside them", () => {
+    expect(t("access.vpn.reissue_confirm")).not.toMatch(/[()]/);
+    expect(t("access.vpn.revoke_confirm")).not.toMatch(/[()]/);
+    expect(t("access.vpn.replace_warning")).toContain("더 접속할 수 없습니다");
+  });
+
+  it("says a CRS 403 from an origin under deny still spends it, and names deny as what the origin hit", () => {
+    expect(t("origins.rule")).toContain("deny 대상 IP라면 그 요청으로도 잃");
+    for (const key of ["origins.spent_by.deny", "traffic.spent_by.deny"] as const) expect(t(key)).toContain("deny에 걸림");
+    expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny에 걸림");
+  });
+
+  it("tells a learner what probes are missing and who records them when a benign case could not be tested", () => {
+    expect(t("rule_test.untested_benign", { cases: "x" })).toContain("미리 기록해 두는 probes");
+    expect(t("rule_test.untested_benign", { cases: "x" })).toContain("운영자");
+    expect(t("rule_test.untested.not_recorded")).toContain("기록된 probes");
+  });
 });

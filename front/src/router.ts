@@ -13,11 +13,28 @@ function here(): Place {
   return { path: location.pathname, search: new URLSearchParams(location.search), hash: location.hash.slice(1) };
 }
 
+function address(): string {
+  return location.pathname + location.search + location.hash;
+}
+
+let shown = typeof window !== "undefined" ? address() : "";
+let shownPath = typeof window !== "undefined" ? location.pathname : "";
+
 function told(): void {
+  shown = address();
+  shownPath = location.pathname;
   listeners.forEach((listener) => listener());
 }
 
-if (typeof window !== "undefined") window.addEventListener("popstate", told);
+function wentBack(): void {
+  if (location.pathname !== shownPath && !mayLeave()) {
+    history.pushState(null, "", shown);
+    return;
+  }
+  told();
+}
+
+if (typeof window !== "undefined") window.addEventListener("popstate", wentBack);
 
 export function mayLeave(): boolean {
   for (const guard of leaveGuards) {
@@ -50,7 +67,7 @@ export function useLeaveGuard(warning: string | null): () => void {
 }
 
 export function navigate(to: string, replace = false): void {
-  if (to === location.pathname + location.search + location.hash) return;
+  if (to === address()) return;
   if (!mayLeave()) return;
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);

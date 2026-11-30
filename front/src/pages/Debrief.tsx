@@ -3,7 +3,7 @@ import { useResource } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count, ro } from "../format";
 import { to } from "../links";
-import { ScoreReport } from "../panes/Score";
+import { ScoreReport, useReadAgainWhilePending } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringParams } from "../strings";
@@ -221,6 +221,7 @@ export function Debrief({ params }: PageProps) {
   const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } });
   const name = t("round.name", { round });
   const debrief = shown.data;
+  useReadAgainWhilePending(debrief?.pending === true, shown.reload);
   const lead = debrief ? [[tFor("matchup", debrief.matchup), stepsLine(debrief.steps)].filter(Boolean).join(" · ")] : [];
   return (
     <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round) }, { label: t("page.debrief") }]}>

@@ -63,7 +63,24 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["round.time_limit_s", "staff.round.time_limit"],
 ];
 
+const POSTURE_PARTS: Array<[string, StringKey]> = [
+  ["name", "staff.posture.name"],
+  ["suricata_rules", "staff.engine.suricata"],
+  ["waf_files", "staff.engine.crs"],
+];
+
+function posturePart(path: string): string | null {
+  const rest = path.startsWith("start_posture.") ? path.slice("start_posture.".length) : null;
+  if (rest === null) return null;
+  const part = POSTURE_PARTS.find(([name]) => rest === name || rest.startsWith(`${name}.`));
+  if (!part) return null;
+  const file = rest.slice(part[0].length + 1);
+  return [t("staff.problem.start_posture"), t(part[1]), file].filter(Boolean).join(" · ");
+}
+
 export function fieldName(path: string): string {
+  const posture = posturePart(path);
+  if (posture) return posture;
   const found = FIELD_NAMES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`));
   if (!found) return path;
   const [prefix, key] = found;

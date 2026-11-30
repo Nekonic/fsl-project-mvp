@@ -10,7 +10,8 @@ import { Brief } from "./Brief";
 import { shellStateOf } from "./Terminal";
 import { IdsRules } from "./IdsRules";
 import { fallenNames } from "./Loot";
-import { nodeLabel, zoneCaption } from "./Map";
+import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
+import { readdirSync, readFileSync } from "node:fs";
 import { Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleTestTable, Untested } from "./RuleBench";
@@ -293,6 +294,27 @@ describe("Map labels", () => {
     expect(nodeLabel({ id: "router", kind: "router", name: "router" })).toBe(t("topology.name.router"));
     expect(nodeLabel({ id: "board.com", kind: "server", name: "board.com" })).toBe("board.com");
     expect(nodeLabel({ id: "a", kind: "address", text: "10.0.0.1", more: 2 })).toBe(t("topology.address_more", { address: "10.0.0.1", more: 2 }));
+  });
+});
+
+describe("Map sizes", () => {
+  it("takes the map's sizes from the style file and declares every map token it reads", () => {
+    const tokens = readFileSync("src/theme/tokens.css", "utf-8");
+    const read = new Set(readFileSync("src/panes/Map.tsx", "utf-8").match(/--map-[\w-]+/g));
+    for (const file of readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg"))) {
+      const svg = readFileSync(`src/panes/map-symbols/${file}`, "utf-8");
+      expect(svg).not.toMatch(/stroke-width(="|:)\d/);
+      for (const name of svg.match(/--map-[\w-]+/g) ?? []) read.add(name);
+    }
+    expect([...read].filter((name) => !tokens.includes(`${name}:`))).toEqual([]);
+    const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, mirrorDash: [3, 2], litDash: [5, 4], labelGap: 7 } as unknown as Palette;
+    const rules = stylesOf(palette) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
+    const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
+    expect(rule("node.device, node.switch").width).toBe(97);
+    expect(rule("edge").width).toBe(89);
+    expect(rule("edge.lit")).toMatchObject({ width: 83, "line-dash-pattern": [5, 4] });
+    expect(rule("edge.mirror")["line-dash-pattern"]).toEqual([3, 2]);
+    expect(rule('node.device[side = "above"]')["text-margin-y"]).toBe(-7);
   });
 });
 
@@ -745,6 +767,13 @@ describe("Site pane", () => {
 
     expect(frame.getAttribute("src")).toBe("/site/12/board.com/posts/1/");
     expect(frame.getAttribute("sandbox")?.split(" ").sort()).toEqual(["allow-forms", "allow-same-origin"]);
+  });
+
+  it("says the site is opening over the frame until the frame has loaded", () => {
+    const page = render(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("site.opening")} />);
+    expect(screen.getByRole("status").textContent).toBe(t("site.opening"));
+    page.rerender(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("reads the address the frame went to from the frame itself", () => {

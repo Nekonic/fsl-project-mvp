@@ -4,7 +4,7 @@ import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { errorText, t, tFor, type StringKey } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Row, Section, Stack, Table, Text, type BadgeTone, type Column, RowActions, IdentityCell } from "../../ui";
+import { Badge, Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, PageBody, Row, Section, Stack, Table, Text, type BadgeTone, type Column, RowActions, IdentityCell } from "../../ui";
 
 type Account = Schemas["Account"];
 type Block = Schemas["Block"];
@@ -20,13 +20,13 @@ interface StandingSection {
   title: StringKey;
   empty: StringKey;
   tone: BadgeTone;
-  columns: Array<"account" | "email" | "role" | "joined" | "approve" | "disable">;
+  columns: Array<"account" | "email" | "role" | "joined" | "approve" | "enable" | "disable">;
 }
 
 const SECTIONS: StandingSection[] = [
   { standing: "pending", title: "users.pending", empty: "users.pending_none", tone: "warn", columns: ["account", "email", "joined", "approve"] },
   { standing: "active", title: "users.active", empty: "users.active_none", tone: "neutral", columns: ["account", "email", "role", "joined", "disable"] },
-  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "muted", columns: ["account", "role", "joined", "approve"] },
+  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "muted", columns: ["account", "email", "role", "joined", "enable"] },
 ];
 
 function roleBadge(account: Account, muted: boolean) {
@@ -59,14 +59,25 @@ function AccountsCard({ section, accounts, onChanged }: { section: StandingSecti
         </RowActions>
       ),
     },
+    enable: {
+      key: "enable", label: "", kind: "end",
+      cell: (account) => (
+        <RowActions error={approve.errorFor(account.username) && errorText(approve.errorFor(account.username))}>
+          <Button small busy={approve.busyFor(account.username)}
+            onClick={() => void approve.run(account.username, { params: { username: account.username } }).then(settled)}>
+            {t("users.enable")}
+          </Button>
+        </RowActions>
+      ),
+    },
     disable: {
       key: "disable", label: "", kind: "end",
       cell: (account) => account.username === me?.user ? <Text tone="muted">{t("users.self")}</Text> : (
         <RowActions error={disable.errorFor(account.username) && errorText(disable.errorFor(account.username))}>
-          <Button small busy={disable.busyFor(account.username)}
-            onClick={() => void disable.run(account.username, { params: { username: account.username } }).then(settled)}>
+          <ConfirmButton small busy={disable.busyFor(account.username)} confirm={t("users.disable_confirm")}
+            onConfirm={() => void disable.run(account.username, { params: { username: account.username } }).then(settled)}>
             {t("users.disable")}
-          </Button>
+          </ConfirmButton>
         </RowActions>
       ),
     },

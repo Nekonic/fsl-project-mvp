@@ -4,7 +4,10 @@ import { HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { DebriefReport, rowText } from "./Debrief";
+import { Debrief, DebriefReport, rowText } from "./Debrief";
+import { Signup } from "./Signup";
+import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
+import { readFileSync } from "node:fs";
 import { safeNext } from "./Login";
 import { Result } from "./Result";
 import { RoundAttack } from "./RoundAttack";
@@ -366,7 +369,7 @@ describe("debrief judged and origin lines", () => {
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
     expect(spent("player")).toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));
-    expect(spent("deny")).toBe("잃은 IP 5.188.10.10 · 블루팀 deny로 차단");
+    expect(spent("deny")).toBe("잃은 IP 5.188.10.10 · 블루팀 deny에 걸림");
     expect(spent("limit_req")).toBe("잃은 IP 5.188.10.10 · 블루팀 limit_req에 걸림");
   });
 });
@@ -607,5 +610,47 @@ describe("defence console", () => {
     setHash("kibana");
     await vi.waitFor(() => expect(asked.some((url) => url.includes("/defence/kibana/"))).toBe(true));
     history.replaceState(null, "", "/");
+  });
+});
+
+describe("signup field errors", () => {
+  it("drops a field's server error once that field is changed, and keeps the others", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [
+      { path: "username", code: "username_taken" }, { path: "email", code: "invalid" },
+    ] }), { status: 400, headers: { "Content-Type": "application/json" } })));
+    const page = render(<Signup params={{}} />);
+    fireEvent.input(page.container.querySelector("input[name=email]") as HTMLInputElement, { target: { value: "a@example.com" } });
+    fireEvent.input(page.container.querySelector("input[name=username]") as HTMLInputElement, { target: { value: "taken" } });
+    fireEvent.input(page.container.querySelector("input[name=password]") as HTMLInputElement, { target: { value: "long-enough-pass" } });
+    fireEvent.submit(page.container.querySelector("form") as HTMLFormElement);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.username_taken")));
+    fireEvent.input(page.container.querySelector("input[name=username]") as HTMLInputElement, { target: { value: "taken2" } });
+    expect(page.container.textContent).not.toContain(t("error.username_taken"));
+    expect(page.container.textContent).toContain(tFor("error", "invalid"));
+  });
+});
+
+describe("debrief while the final judge is pending", () => {
+  it("reads the debrief again until it is final, like the result page's score", async () => {
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/events/")) return json({ events: [], next: 0 });
+      reads += 1;
+      return json({ round: 40, matchup: "pvp", pending: reads < 2, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
+    }));
+    const page = render(<Debrief params={{ round: "40" }} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("debrief.pending")));
+    await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS);
+    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("debrief.pending")));
+    await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS * 2);
+    expect(reads).toBe(2);
+  });
+});
+
+describe("padded card head", () => {
+  it("pulls a card head inside a padded card out to the card's edges, with room under it", () => {
+    const css = readFileSync("src/theme/components.css", "utf-8");
+    const pad = /\.card-pad \{ padding: (\d+)px; \}/.exec(css)?.[1];
+    expect(css).toContain(`.card-pad > .card-head { margin: -${pad}px -${pad}px 16px; }`);
   });
 });

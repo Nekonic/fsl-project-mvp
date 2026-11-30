@@ -13,15 +13,22 @@ export function Signup(_props: PageProps) {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [sent, setSent] = useState<Record<string, string>>({});
   useLeaveWhenSignedIn(to.home());
 
-  const byField = fieldErrors(signUp.error);
+  const typed: Record<string, string> = { email, username, password };
+  const told = fieldErrors(signUp.error);
+  const byField = Object.fromEntries(Object.entries(told).filter(([field]) => !(field in typed) || typed[field] === sent[field]));
+  const submit = () => {
+    setSent(typed);
+    void signUp.run({ body: { email, username, password } });
+  };
   return (
     <AuthCard page={t("page.signup")} title={t("signup.title")} foot={<Button tone="link" href={to.login()}>{t("signup.to_login")}</Button>}>
       {signUp.data
         ? <Prose>{t("signup.pending")}</Prose>
         : (
-          <Form onSubmit={() => void signUp.run({ body: { email, username, password } })}>
+          <Form onSubmit={submit}>
             <Field label={t("auth.email")} error={byField.email}>
               <Input value={email} onValue={setEmail} name="email" type="email" autoFocus autoComplete="email" autoCapitalize="off"
                 spellcheck={false} required bad={Boolean(byField.email)} />

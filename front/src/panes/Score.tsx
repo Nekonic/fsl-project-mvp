@@ -120,15 +120,17 @@ export function ScoreReport({ score }: { score: ScoreShown }) {
   );
 }
 
-export function Score({ round, side }: PaneProps) {
-  const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
-  const pending = score.data?.pending === true;
-  const reloadScore = score.reload;
+export function useReadAgainWhilePending(pending: boolean, readAgain: () => void): void {
   useEffect(() => {
     if (!pending) return undefined;
-    const timer = setInterval(reloadScore, SCORE_PENDING_READ_EVERY_MS);
+    const timer = setInterval(readAgain, SCORE_PENDING_READ_EVERY_MS);
     return () => clearInterval(timer);
-  }, [pending, reloadScore]);
+  }, [pending, readAgain]);
+}
+
+export function Score({ round, side }: PaneProps) {
+  const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
+  useReadAgainWhilePending(score.data?.pending === true, score.reload);
   if (score.error?.has("round_running")) {
     return (
       <Notice

@@ -60,8 +60,15 @@ function asParams(params: Record<string, unknown> | undefined): StringParams | u
   return Object.fromEntries(Object.entries(params).map(([name, value]) => [name, shownParam(name, value)])) as StringParams;
 }
 
+function choicesOf(error: ShownError): string[] {
+  const choices = error.params?.choices;
+  return Array.isArray(choices) ? choices.map(String) : [];
+}
+
 export function errorLine(error: ShownError): string {
-  const said = tFor("error", error.code, asParams(error.params), "error.unknown");
+  const choices = choicesOf(error);
+  const told = tFor("error", error.code, asParams(error.params), "error.unknown");
+  const said = choices.length ? `${told} ${t("error.choices", { choices: choices.join(", ") })}` : told;
   return error.line ? t("error.at_line", { line: error.line, message: said }) : said;
 }
 
