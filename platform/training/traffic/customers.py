@@ -36,6 +36,9 @@ LANGUAGES = {KOREAN: "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7", "": "en-US,en;q=0.9"
 SEARCHES = ("search-korean", "search-english", "search-unusual")
 COMMENTS = {"comment": None, "comment-code": "code"}
 ACTIONS = ("home", "newest", "post", *SEARCHES, "login", *COMMENTS)
+BOT_ACTIONS = ("robots", "crawl", "monitor")
+BOT_NEEDED = ("id", "kind", "origin", "agent", "share", "actions")
+PERSON = "person"
 NEEDED = ("users", "origins", "accounts", "posts", "agents", "searches", "comments", "profiles", "default_profile")
 
 logger = logging.getLogger(__name__)
@@ -139,10 +142,36 @@ def checked(declared: Any) -> dict[str, Any]:
         raise TrafficRefused(f"default_profile {declared['default_profile']!r} is not a profile")
     if not declared["posts"] or not declared["agents"]:
         raise TrafficRefused("customers need at least one post and one browser")
+    for bot in declared.get("bots") or ():
+        missing = [key for key in BOT_NEEDED if key not in bot]
+        if missing:
+            raise TrafficRefused(f"bot {bot.get('id')!r} is missing {', '.join(missing)}")
+        unknown = sorted(set(bot["actions"]) - set(BOT_ACTIONS))
+        if unknown or not bot["actions"]:
+            raise TrafficRefused(f"bot {bot['id']!r} names no bot action {unknown}")
+        if bot["kind"] == PERSON or not 0 < float(bot["share"]) < 100:
+            raise TrafficRefused(f"bot {bot['id']!r} needs a bot kind and a share between 0 and 100")
     return declared
 
 
-def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]], rng: random.Random) -> list[dict]:
+def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]) -> tuple[list[dict], set[str]]:
+    offered = {origin["id"]: list(origin.get("addresses") or ()) for origin in available}
+    targets = {origin["id"]: origin["target_url"] for origin in available}
+    taken: set[str] = set()
+    placed = []
+    for bot in declared.get("bots") or ():
+        spare = [address for address in offered.get(bot["origin"], ()) if address not in taken]
+        if len(spare) < 2:
+            continue
+        taken.add(spare[-1])
+        placed.append({"id": str(bot["id"]), "kind": str(bot["kind"]), "origin": bot["origin"], "bind": spare[-1],
+                       "target": targets[bot["origin"]], "agent": bot["agent"], "language": "", "account": None,
+                       "share": float(bot["share"]), "actions": dict(bot["actions"])})
+    return placed, taken
+
+
+def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]], rng: random.Random,
+             kept_for_bots: set[str] | frozenset[str] = frozenset()) -> list[dict]:
     offered = {origin["id"]: origin for origin in available}
     weights = {origin: weight for origin, weight in declared["origins"].items() if origin in offered and weight > 0}
     if not weights:
@@ -152,11 +181,11 @@ def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]
     found = []
     for index, home in enumerate(allocated(weights, int(declared["users"]))):
         origin = offered[home]
-        addresses = list(origin.get("addresses") or [""])
+        addresses = [address for address in origin.get("addresses") or () if address not in kept_for_bots] or [""]
         turn = turns.get(home, 0)
         turns[home] = turn + 1
         found.append({
-            "id": f"u{index + 1:02d}", "origin": home, "bind": addresses[turn % len(addresses)],
+            "id": f"u{index + 1:02d}", "kind": PERSON, "origin": home, "bind": addresses[turn % len(addresses)],
             "target": origin["target_url"], "agent": rng.choice(declared["agents"]),
             "language": LANGUAGES.get(home, LANGUAGES[""]),
             "account": accounts.pop(0) if accounts and (home == KOREAN or KOREAN not in weights) else None,
@@ -175,6 +204,13 @@ def comment_of(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: ran
 
 
 def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], rng: random.Random) -> list[dict]:
+    if action == "robots":
+        return [{"step": "robots", "method": "GET", "path": "/robots.txt"}]
+    if action == "monitor":
+        return [{"step": "monitor", "method": "GET", "path": "/"}]
+    if action == "crawl":
+        page = rng.choice(["/", *(f"/posts/{post}/" for post in declared["posts"])])
+        return [{"step": "crawl", "method": "GET", "path": page}]
     if action == "home":
         return [{"step": "home", "method": "GET", "path": "/"}]
     if action == "newest":
@@ -199,12 +235,26 @@ def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], 
 def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str, Any]], rng: random.Random,
           count: int = FLOWS) -> list[dict]:
     weights = declared["profiles"][profile]
+    people = [index for index, user in enumerate(users) if user.get("kind", PERSON) == PERSON]
+    bots = [(index, user) for index, user in enumerate(users) if user.get("kind", PERSON) != PERSON]
     rendered = []
     for _ in range(count):
-        index = rng.randrange(len(users))
-        persona = users[index]
-        allowed = [action for action in weights if weights[action] > 0 and (action != "login" or persona["account"])]
-        action = rng.choices(allowed, [weights[action] for action in allowed])[0]
+        drawn, index = rng.random() * 100, None
+        for at, bot in bots:
+            drawn -= bot["share"]
+            if drawn < 0:
+                index = at
+                break
+        if index is not None:
+            persona = users[index]
+            allowed = [action for action, weight in persona["actions"].items() if weight > 0]
+            action = rng.choices(allowed, [persona["actions"][action] for action in allowed])[0]
+        else:
+            index = people[rng.randrange(len(people))]
+            persona = users[index]
+            allowed = [action for action in weights
+                       if weights[action] > 0 and (action != "login" or persona["account"])]
+            action = rng.choices(allowed, [weights[action] for action in allowed])[0]
         rendered.append({"user": index, "action": action, "steps": steps(declared, action, persona, rng)})
     return rendered
 
@@ -283,10 +333,12 @@ def start(found: Round, passwords: Mapping[str, str]) -> bool:
         return False
     declared = signing_in(declared, passwords)
     profile = profile_of(found, declared)
-    users = personas(declared, attack_origins.customer_origins(found), random.Random(str(found.pk)))
+    available = attack_origins.customer_origins(found)
+    bots, crawler_addresses = bots_placed(declared, available)
+    users = personas(declared, available, random.Random(str(found.pk)), crawler_addresses) + bots
     hosts = list(found.snapshot["wargame"]["hosts"])
     attack.start_customers(found, plan(declared, profile, users, hosts[0], str(found.pk), rate=rate_of(declared)))
-    kept(found, running=True, profile=profile, offset=0, error="")
+    kept(found, running=True, profile=profile, offset=0, error="", crawler_addresses=sorted(crawler_addresses))
     return True
 
 

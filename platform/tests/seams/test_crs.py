@@ -175,8 +175,21 @@ def test_nginx_and_modsecurity_errors_name_the_file_and_line():
 
     assert crs.nginx_errors(said, {"/var/lib/cr-crstest/test-7/modsecurity": WAF.tree,
                                    "/var/lib/cr-crstest/test-7/sites": WAF.sites}) == [
-        {"file": SETUP, "line": 4, "message": said.splitlines()[0].split("] ", 1)[1].rsplit(" in ", 1)[0]},
+        {"file": SETUP, "line": 4, "message": ('"modsecurity_rules_file" directive Rules error. '
+                                                f'File: {SETUP}. Line: 4. Column: 9. Invalid input: SecRuleEngin On')},
         {"file": HTTP, "line": 2, "message": 'unknown directive "denyy"'}]
+
+
+def test_an_unfinished_chain_is_named_at_the_end_of_the_shown_file_before_the_one_libmodsecurity_names():
+    said = ('nginx: [emerg] "modsecurity_rules_file" directive Rules error. '
+            'File: /var/lib/cr-crstest/test-7/modsecurity/crs/rules/REQUEST-901-INITIALIZATION.conf. Line: 1. '
+            'Column: 7. Expecting an action, got: # ---- in /var/lib/cr-crstest/test-7/nginx.conf:21\n')
+    edited = {EXCLUSIONS: 'SecRule ARGS "@rx a" "id:1,phase:2,deny,chain"\nSecRule ARGS "@rx b"\n'}
+
+    [found] = crs.nginx_errors(said, {"/var/lib/cr-crstest/test-7/modsecurity": WAF.tree}, WAF, edited)
+
+    assert (found["file"], found["line"]) == (EXCLUSIONS, 2)
+    assert "/var/lib/cr-crstest" not in found["message"]
 
 
 def test_the_limit_rates_are_read_from_the_waf_files_in_requests_per_minute():

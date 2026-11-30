@@ -67,6 +67,8 @@ ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime
 echo Asia/Seoul > /etc/timezone
 : > /etc/motd
 touch /root/.hushlogin
+install -d -m 0755 /etc/kali-motd
+touch /etc/kali-motd/disable-all
 
 install -m 0644 bashrc /root/.bashrc
 install -m 0644 bashrc /etc/skel/.bashrc

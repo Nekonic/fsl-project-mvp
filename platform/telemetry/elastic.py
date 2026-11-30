@@ -109,7 +109,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
         "at": _parse_time(doc.get("time")) or _parse_time(doc.get("@timestamp")),
         "source_ip": doc.get("client_ip") or doc.get("remote_addr"),
         "status": status,
-        "refused": status in REFUSED_STATUSES,
+        "refused": doc["refused"] is True if isinstance(doc.get("refused"), bool) else status in REFUSED_STATUSES,
         "marker": doc.get("request_id") or None,
         "request": doc.get("request", ""),
         "host": doc.get("vhost") or None,

@@ -267,7 +267,8 @@ def limit_zones_in(text: str) -> LimitZones:
     return LimitZones(rates=rates, shared=frozenset(shared))
 
 
-def nginx_errors(output: str, moved: Mapping[str, str] | None = None) -> list[dict]:
+def nginx_errors(output: str, moved: Mapping[str, str] | None = None,
+                 config: WafConfig = WafConfig(), files: Mapping[str, str] | None = None) -> list[dict]:
     found = []
     for line in output.splitlines():
         matched = NGINX_ERROR.search(line.strip())
@@ -275,9 +276,32 @@ def nginx_errors(output: str, moved: Mapping[str, str] | None = None) -> list[di
             continue
         rules = RULES_ERROR.search(matched["message"])
         file, number = (rules["file"], rules["line"]) if rules else (matched["file"], matched["line"])
-        found.append(problem(_moved_back(file, moved or {}), int(number) if number else None,
-                             matched["message"].strip()))
+        file, number = _moved_back(file, moved or {}), int(number) if number else None
+        message = _paths_moved_back(matched["message"].strip(), moved or {})
+        if rules and file not in config.files and (shown := _shown_before(file, config)):
+            file, number = shown, _last_line(files or {}, shown)
+        found.append(problem(file, number, message))
     return found
+
+
+def _paths_moved_back(text: str, moved: Mapping[str, str]) -> str:
+    for scratch, live in moved.items():
+        text = text.replace(scratch, live)
+    return text
+
+
+def _shown_before(file: str | None, config: WafConfig) -> str | None:
+    if file is None:
+        return None
+    included = PurePosixPath(file)
+    shown = [path for path in config.files if PurePosixPath(path).parent == included.parent
+             and PurePosixPath(path).name < included.name]
+    return max(shown, key=lambda path: PurePosixPath(path).name) if shown else None
+
+
+def _last_line(files: Mapping[str, str], path: str) -> int | None:
+    text = files.get(path)
+    return len(text.rstrip("\n").splitlines()) or None if text is not None else None
 
 
 def _moved_back(file: str | None, moved: Mapping[str, str]) -> str | None:
@@ -317,7 +341,7 @@ def apply(files, gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
     ran = gateway(["sh", "-c", config.reload])
     if not ran.ok:
         _write(gateway, {path: previous[path] for path in changed})
-        found = nginx_errors(ran.output) or [problem(None, None, ran.output.strip()[-500:])]
+        found = nginx_errors(ran.output, config=config, files=merged) or [problem(None, None, ran.output.strip()[-500:])]
         raise refused("nginx refused the WAF files, rolled back: " + ran.output.strip(), found)
     for _ in range(SETTLE_POLLS):
         if _workers(gateway, config) - old:
@@ -425,11 +449,12 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
                       [problem(None, None, f"the WAF could not lay out a scratch instance: {ran.output.strip()[-300:]}")])
 
 
-def _tested(gateway, config: WafConfig, scratch: Scratch) -> list[dict]:
+def _tested(gateway, config: WafConfig, scratch: Scratch, files: Mapping[str, str]) -> list[dict]:
     ran = gateway(["sh", "-c", f"nginx -t -p {scratch.prefix} -c {scratch.conf} 2>&1"])
     if ran.ok:
         return []
-    return nginx_errors(ran.output, _moved(config, scratch)) or [problem(None, None, ran.output.strip()[-500:])]
+    return (nginx_errors(ran.output, _moved(config, scratch), config, files)
+            or [problem(None, None, ran.output.strip()[-500:])])
 
 
 def _removed(gateway, scratch: Scratch) -> None:
@@ -443,7 +468,7 @@ def scratch_check(files, gateway, config: WafConfig, test_id: int) -> list[dict]
     scratch = scratch_for(config, test_id)
     _prepared(files, gateway, config, scratch)
     try:
-        return _tested(gateway, config, scratch)
+        return _tested(gateway, config, scratch, files)
     finally:
         _removed(gateway, scratch)
 
@@ -532,7 +557,7 @@ def scratch_test(files, gateway, config: WafConfig, test_id: int, probes: Sequen
     scratch = scratch_for(config, test_id)
     _prepared(given, gateway, config, scratch)
     try:
-        found = _tested(gateway, config, scratch)
+        found = _tested(gateway, config, scratch, given)
         if found:
             raise refused("nginx refused the scratch configuration: " + "; ".join(one["message"] for one in found),
                           found)

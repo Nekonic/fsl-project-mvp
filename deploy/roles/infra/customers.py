@@ -22,6 +22,7 @@ BODY_KEPT = 1 << 20
 WORKERS_MAX = 64
 LOOK_EVERY = 1.0
 ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+PERSON = "person"
 
 
 class Pace:
@@ -156,15 +157,17 @@ class Customers:
             "Host": plan["host"],
             "User-Agent": user["agent"],
             "Accept": ACCEPT,
-            "Accept-Language": user["language"],
             "Accept-Encoding": "gzip, deflate",
             "Connection": "close",
             MARKER: marker,
         }
+        if user.get("language"):
+            headers["Accept-Language"] = user["language"]
+        browsing = user.get("kind", PERSON) == PERSON
         jar = self.jars.get(flow["user"]) or {}
-        if jar:
+        if jar and browsing:
             headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in jar.items())
-        if flow["user"] in self.pages:
+        if flow["user"] in self.pages and browsing:
             headers["Referer"] = self.pages[flow["user"]]
         if form is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"

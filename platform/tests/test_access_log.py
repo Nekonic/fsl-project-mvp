@@ -18,8 +18,16 @@ def log_format() -> str:
 
 
 def refused_map() -> dict[str, str]:
-    body = re.search(r"map \$status \$refused \{(.*?)\}", VHOSTS.read_text(), re.S)[1]
+    body = re.search(r"map \$status:\$upstream_status \$refused \{(.*?)\}", VHOSTS.read_text(), re.S)[1]
     return dict(re.findall(r"^\s*(\S+) (\S+);", body, re.M))
+
+
+def refused_flag(status: int, upstream: str = "") -> str:
+    given, found = f"{status}:{upstream}", refused_map()
+    if given in found:
+        return found[given]
+    matched = [flag for key, flag in found.items() if key.startswith("~") and re.search(key[1:], given)]
+    return matched[0] if matched else found["default"]
 
 
 def marker_map() -> tuple[str, str, str]:
@@ -35,11 +43,12 @@ def logged_marker(given: str) -> bool:
     return re.search(pattern, given) is not None
 
 
-def logged(status: int, request_id: str = "", client: str = "5.188.10.10") -> dict:
+def logged(status: int, request_id: str = "", client: str = "5.188.10.10", upstream: str = "") -> dict:
     values = {"$time_iso8601": "2026-11-20T10:00:01+09:00", "$remote_addr": client, "$host": "board.com",
               "$request": "GET /posts/?q=1 HTTP/1.1", "$status": str(status),
-              "$refused": refused_map().get(str(status), refused_map()["default"]),
-              "$logged_marker": request_id if logged_marker(request_id) else ""}
+              "$refused": refused_flag(status, upstream),
+              "$logged_marker": request_id if logged_marker(request_id) else "",
+              "$request_time": "0.012", "$upstream_response_time": upstream or "-"}
     line = log_format()
     for name in sorted(values, key=len, reverse=True):
         line = line.replace(name, values[name])
@@ -75,10 +84,22 @@ def test_every_request_is_logged_not_only_the_refused_ones():
 
 
 def test_the_one_refused_map_names_the_statuses_the_platform_counts_as_refused():
-    statuses = sorted(int(code) for code, flag in refused_map().items() if code != "default" and flag == "true")
+    statuses = [status for status in range(100, 600) if refused_flag(status) == "true"]
 
     assert statuses == list(elastic.REFUSED_STATUSES) == list(crs.REFUSED_STATUSES) == [400, 403]
     assert refused_map()["default"] == "false"
+
+
+def test_a_refusal_the_site_itself_answered_is_not_counted_as_the_waf_s():
+    assert all(refused_flag(status, str(status)) == "false" for status in crs.REFUSED_STATUSES)
+    assert refused_flag(403, "200") == "true", "a response-phase CRS block comes after the site answered 200"
+    assert all(refused_flag(status, str(status)) == str(crs.refused_by_waf(status, str(status))).lower()
+               for status in (200, 400, 403, 404))
+
+    site_made = collected(logged(403, "action-9", upstream="403"))
+
+    assert elastic.access_record("es3", site_made)["refused"] is False
+    assert elastic.normalize("es3", site_made) == []
 
 
 def test_an_access_line_reaches_the_platform_as_one_access_event_with_its_marker():
