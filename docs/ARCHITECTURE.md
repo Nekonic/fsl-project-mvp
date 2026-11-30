@@ -39,7 +39,7 @@
 |---|---|---|---|
 | `users/` | `users` | 계정, 로그인·가입·승인, 차단, 플레이어 토큰 | `SignInBlock`, `DisabledAccount` |
 | `sandbox/` | `sandbox`(모델 없음) | 훈련 환경: pool, Heat stack, 에지, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
-| `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근·오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor` |
+| `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근·오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
 | `training/` | `training` | 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API, 레슨 자리 | `Wargame`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet` |
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
@@ -139,8 +139,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
                runner.py  substrate.py(runner 묶음, 훈련 환경 전체·slot·할당별 범위)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
-               management/commands/  refill_slots(refill 서비스)  run_on_role
-  telemetry/   Event, Detection, AlertCursor, AccessCursor
+               management/commands/  refill_slots(refill 서비스: slot 다시 만들기와 라운드 읽기)  run_on_role
+  telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 출발지 요청)
                events.py    종류별 스키마와 보는 쪽, append, after
                elastic.py   경계: 커서 읽기(늦게 색인된 문서를 30초까지 되돌아 읽음, 트래픽은 15초 전까지만), 접근·오류 로그, 정규화, ingest 파이프라인 등록
                alerts.py    AlertCursor로 알림 수집과 읽기
@@ -199,7 +199,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                RuleBench(WAF·IDS 룰 테스트)  Alerts
                Objectives  Origins  Loot  AttackCases  RuleVersions  Score(결과 페이지가 씀)
                registry.ts  패널 id → 컴포넌트 표
-               staff/  문제·posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크)
+               staff/  문제·posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표·케이스 목록)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
                RoundAttack  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
