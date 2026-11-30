@@ -41,6 +41,11 @@ RUN_WITHOUT_SCOPE = (
     "답장이 사용자에게 명령을 실행하라고 하는데 {missing}이(가) 없습니다. 실행을 부탁할 때는 그 명령에 대해 "
     "확인한 것과 확인하지 않은 것을 함께 씁니다."
 )
+CITED = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[\w-]+\.[A-Za-z]{1,5}):\d+")
+UNOPENED = (
+    "답장이 이번 턴에 열어 보지 않은 파일을 근거로 듭니다: {files}. 남이 적어 온 파일:줄을 옮기지 말고, "
+    "그 파일을 Read나 grep으로 직접 확인한 뒤에 쓰거나, 확인하지 않았다고 쓰세요."
+)
 UNEXPLAINED = (
     "답장이 사용자가 뜻을 물었던 말 {words}을(를) 풀이 없이 씁니다(~/.cache/fsl-work/asked-words.txt). "
     "같은 답장 안에서 무엇을 가리키는지 풀어 쓰거나, 그 말 대신 뜻을 쓰세요."
@@ -69,6 +74,37 @@ def last_reply(payload: dict) -> str:
         if text:
             return text
     return ""
+
+
+def turn_tool_inputs(payload: dict) -> str | None:
+    path = Path(payload.get("transcript_path") or "")
+    if not path.is_file():
+        return None
+    with path.open("rb") as transcript:
+        transcript.seek(max(0, path.stat().st_size - TAIL_BYTES))
+        lines = transcript.read().decode("utf-8", errors="replace").splitlines()
+    inputs = []
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("message") or {}
+        content = message.get("content")
+        if entry.get("type") == "user" and (isinstance(content, str) or any(
+                isinstance(block, dict) and block.get("type") == "text" for block in content or [])):
+            break
+        if entry.get("type") == "assistant":
+            inputs += [json.dumps(block.get("input", {}), ensure_ascii=False)
+                       for block in content or [] if isinstance(block, dict) and block.get("type") == "tool_use"]
+    return "\n".join(inputs)
+
+
+def unopened_citations(reply: str, opened: str | None) -> list[str]:
+    if opened is None:
+        return []
+    cited = {match.group(1) for match in CITED.finditer(reply)}
+    return sorted(name for name in cited if Path(name).name not in opened)
 
 
 def asks(prose: str) -> bool:
@@ -116,8 +152,11 @@ def asked_words(path: Path = WORDS) -> list[str]:
         return []
 
 
-def verdict(reply: str, words: list[str]) -> str:
+def verdict(reply: str, words: list[str], opened: str | None = None) -> str:
     prose = CODE.sub("", reply)
+    unopened = unopened_citations(reply, opened)
+    if unopened:
+        return UNOPENED.format(files=", ".join(unopened))
     if asks(prose):
         count = questions(prose)
         if count > MOST_QUESTIONS:
@@ -142,7 +181,7 @@ def main() -> int:
         payload = json.loads(sys.stdin.read() or "{}")
         if payload.get("stop_hook_active"):
             return 0
-        reason = verdict(last_reply(payload), asked_words())
+        reason = verdict(last_reply(payload), asked_words(), turn_tool_inputs(payload))
     except Exception:
         return 0
     if reason:

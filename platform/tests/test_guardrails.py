@@ -307,3 +307,26 @@ def test_ci_runs_the_commit_message_check_over_the_pushed_commits():
     workflow = (ROOT / ".github/workflows/tests.yml").read_text()
 
     assert ".githooks/commit-msg" in workflow and "github.event.before" in workflow
+
+
+def test_a_cited_file_must_have_been_opened_in_the_same_turn():
+    reply_text = "근거는 `platform/sandbox/attacker.py:96` 입니다."
+    assert "열어 보지 않은" in reply.verdict(reply_text, [], opened='{"command": "git status"}')
+    assert reply.verdict(reply_text, [], opened='{"file_path": "/repo/platform/sandbox/attacker.py"}') == ""
+    assert reply.verdict(reply_text, [], opened=None) == ""
+
+
+def test_the_turn_ends_at_the_last_user_text(tmp_path):
+    lines = [
+        {"type": "user", "message": {"role": "user", "content": "이전 질문"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "input": {"file_path": "/old/seen.py"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "새 질문"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "input": {"command": "grep -n x new.py"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "ok"}]}},
+    ]
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("\n".join(json.dumps(line) for line in lines))
+    opened = reply.turn_tool_inputs({"transcript_path": str(transcript)})
+    assert "new.py" in opened and "seen.py" not in opened
