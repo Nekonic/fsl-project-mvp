@@ -55,7 +55,7 @@ def test_kali_has_one_internet_port_on_the_default_origin_and_the_origins_defaul
     origins = env["ORIGINS"].split()
     assert env["INTERNET_ADDRESS"] == "5.188.10.10" and origins[0] == "5.188.10.10/24", (
         "ip addr on Kali lists its default source first")
-    assert len(origins) == len(DECLARED.origins) and "73.0.0.10/24" in origins, (
+    assert len(origins) == len([origin for origin in DECLARED.origins if origin.attacker]) and "73.0.0.10/24" in origins, (
         "Kali holds one address per origin; the rest belong to the customers on the infra box")
 
 
@@ -65,7 +65,8 @@ def test_the_infra_holds_every_customer_address_and_none_is_kali_s_or_on_the_def
     customers = slot_env(plan.node("cr-infra"))["CUSTOMERS"].split()
     default = next(origin for origin in DECLARED.origins if origin.id == DECLARED.default_origin)
 
-    assert len(customers) == sum(origin.addresses - 1 for origin in DECLARED.origins if origin is not default)
+    assert len(customers) == sum(origin.addresses - (1 if origin.attacker else 0)
+                                 for origin in DECLARED.origins if origin is not default)
     assert not kali & set(customers)
     assert not any(ipaddress.ip_address(one) in ipaddress.ip_network(default.subnet) for one in customers)
     assert "73.0.0.11" in customers and "73.0.0.10" not in customers

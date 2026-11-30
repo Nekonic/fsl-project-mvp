@@ -21,7 +21,7 @@ SHAPE = Shape(segments=(RU, HK, MGMT), sensors=())
 def test_customers_send_only_from_the_customers_box_s_addresses_on_an_origin_never_kali_s():
     assert customers.customer_origins(SHAPE, CONFIG) == [
         {"id": "hk", "label": "Hong Kong", "target_url": "http://board.com",
-         "addresses": ["103.152.220.11", "103.152.220.12"]}]
+         "addresses": ["103.152.220.11", "103.152.220.12"], "operator": ""}]
 
 
 def test_a_customer_command_runs_as_the_customers_account():

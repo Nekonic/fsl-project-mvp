@@ -377,7 +377,7 @@ sequenceDiagram
   정한 auid)의 `execve`를 남기고, rsyslog가 곧바로 infra의 log-server(라우터 주소 514/tcp)로 보내 collector를 거쳐
   `commands-<slot>` 인덱스에 쌓인 것을 `telemetry/command_log.py`가 읽습니다. kali에 남은 파일은 읽지 않습니다. 셸이
   띄운 프로세스만 명령으로 보이고(도구가 띄운 자식 프로세스는 빼고), 세션 id는 auditd의 `ses`입니다. 30초마다 도는
-  `command-heartbeat`의 실행 기록이 90초 넘게 끊기면 디브리핑에 `commands.stopped`(기록 중단, 시작과 재개 시각)를
+  `command-heartbeat`의 실행 기록이 90초 넘게 끊기면 복기 화면에 `commands.stopped`(기록 중단, 시작과 재개 시각)를
   남깁니다. 학습자는 sudo로 auditd나 rsyslog를 멈출 수 있으므로 기록은 `command.run` 이벤트에만 쓰고 점수 근거로
   쓰지 않습니다.
 
