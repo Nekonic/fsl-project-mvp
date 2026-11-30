@@ -42,13 +42,15 @@ def test_suricata_modsecurity_and_access_lines_are_decoded_and_the_error_log_is_
             decoded[appname] = tagged
         else:
             moved = [field for each in step["then"] for field in each.get("rename", {}).get("fields", [])]
-            assert moved == [{"from": "message", "to": "error.message"}], appname
+            assert moved in ([{"from": "message", "to": "error.message"}],
+                             [{"from": "message", "to": "audit.record"}]), appname
             kept[appname] = tagged
 
     assert decoded == {"suricata": "suricata", "modsecurity": "modsecurity", "nginx-access": "nginx_access"}, (
         "ingest normalizes a document by event.module"
     )
-    assert kept == {"nginx-error": elastic.ERROR_MODULE}, "nginx writes its error log as text, not JSON"
+    assert kept == {"nginx-error": elastic.ERROR_MODULE, "kali-audit": elastic.AUDIT_MODULE}, (
+        "nginx writes its error log as text, not JSON, and auditd its records as key=value lines")
 
 
 def test_a_syslog_line_from_another_program_is_dropped_so_the_index_holds_only_the_engines_events():
@@ -112,7 +114,8 @@ def test_a_slot_s_logs_go_to_that_slot_s_index_and_a_session_s_own_stack_to_its_
     output = config["output.elasticsearch"]
 
     assert output["index"] == "logs-${CR_SESSION:shared}-sensors"
-    assert output["indices"] == [{"index": "logs-%{[cr_slot]}-sensors",
+    assert output["indices"] == [{"index": "commands-%{[cr_slot]}", "when.equals": {"event.module": "kali_audit"}},
+                                 {"index": "logs-%{[cr_slot]}-sensors",
                                   "when.has_fields": ["cr_slot"]}], (
         "two slots send from the same origin addresses at once; one index for both would "
         "score each session on the other's alerts"

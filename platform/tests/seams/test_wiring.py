@@ -202,7 +202,7 @@ def test_each_interface_s_full_address_stands_beside_its_device_inside_the_devic
 
 def test_an_interface_with_more_addresses_than_the_one_drawn_says_how_many_more():
     labels = {node["id"]: node for node in drawn_map()["nodes"] if node["kind"] == "address"}
-    origins = len(DECLARED.origins)
+    origins = len([origin for origin in DECLARED.origins if origin.attacker])
 
     assert (labels["address:kali:switch:internet"]["text"], labels["address:kali:switch:internet"]["more"]) == (
         "5.188.10.10", origins - 1), "Kali speaks from one address per origin; the map names its default and counts the rest"
