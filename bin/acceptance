@@ -213,6 +213,14 @@ def plan(workers: int, tests: Path = TESTS, durations: dict[str, float] | None =
     return alongside, queued(bonded(sharing), durations)
 
 
+def requested_modules(only: str, tests: Path = TESTS) -> set[str]:
+    names = {Path(name.strip()).name.removesuffix(".py") for name in only.split(",") if name.strip()}
+    unknown = sorted(names - set(modules(tests)))
+    if unknown:
+        raise ValueError(f"--only names no test module under test/: {', '.join(unknown)}")
+    return names
+
+
 def next_to_start(waiting: list[Process], free: int) -> Process | None:
     return next((process for process in waiting if process.slots <= free), None)
 
@@ -362,9 +370,14 @@ def main(argv: list[str] | None = None) -> int:
     if not args.only and not args.plan and os.environ.get("CR_FINAL_CHECK") != "1":
         print(NOT_THE_FINAL_CHECK)
         return 2
-    platform =os.environ.get("CR_PLATFORM_URL", "http://localhost:8000").rstrip("/")
+    try:
+        only = requested_modules(args.only)
+    except ValueError as refused:
+        print(refused)
+        return 2
+    platform = os.environ.get("CR_PLATFORM_URL", "http://localhost:8000").rstrip("/")
     workers = args.workers or workers_the_range_allows(platform)
-    alongside, waiting = plan(workers, only=set(filter(None, args.only.split(","))))
+    alongside, waiting = plan(workers, only=only)
 
     print(f"{workers} {'slot' if workers == 1 else 'slots'} "
           f"(the slots {platform}/api/staff/range/ lists)")

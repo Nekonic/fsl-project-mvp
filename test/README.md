@@ -102,7 +102,9 @@ and prints one summary line with the totals of all of them.
 - `bin/acceptance --plan` prints the split without running it.
 - `--workers N` sets the number of slots to fill; by default it is the number
   of slots `GET /api/staff/range/` lists.
-- `--only test_a,test_b` limits the run to those modules (`bin/verify --changed --live`).
+- `--only test_a,test_b` limits the run to those modules (`bin/verify --changed --live`);
+  `test/test_a.py` names the same module, and a name that is no module under
+  `test/` is refused before anything runs.
 - Any other argument goes to pytest.
 
 The split follows these rules:

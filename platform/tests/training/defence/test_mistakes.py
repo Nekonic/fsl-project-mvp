@@ -1,5 +1,6 @@
 from scoring.models import ObjectiveLoss
 from tests import rounds
+from tests.training.defence.conftest import SEARCH_RULE
 from training.models import Mistake, Round
 from training.round import lifecycle
 from training.round.player_tokens import issue_token
@@ -18,6 +19,10 @@ def waf_test(client, found, text, **headers):
     return client.post(url(found, "waf/test/"), {"files": {HTTP: text}}, format="json", **headers).json()
 
 
+def ids_test(client, found, text, **headers):
+    return client.post(url(found, "ids/rules/test/"), {"text": text}, format="json", **headers).json()
+
+
 def test_a_waf_change_that_refuses_a_benign_case_counts_one_mistake_once(as_defender, board_round, cyber_range):
     cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
 
@@ -28,6 +33,28 @@ def test_a_waf_change_that_refuses_a_benign_case_counts_one_mistake_once(as_defe
     assert first["mistake"] == {"kind": "benign_refused", "counted": True, "left": 2}
     assert again["mistake"] == {"kind": "benign_refused", "counted": False, "left": 2}
     assert Mistake.objects.filter(round=board_round).count() == 1
+
+
+def test_an_ids_change_that_alerts_on_a_benign_case_counts_one_mistake_once(as_defender, board_round):
+    first = ids_test(as_defender, board_round, SEARCH_RULE)
+    again = ids_test(as_defender, board_round, SEARCH_RULE)
+
+    assert first["passed"] is False and first["failed_benign"] == ["board-normal-search-with-apostrophe"]
+    assert first["mistake"] == {"kind": "benign_refused", "counted": True, "left": 2}
+    assert again["mistake"] == {"kind": "benign_refused", "counted": False, "left": 2}
+    [made] = Mistake.objects.filter(round=board_round)
+    assert made.engine == "ids"
+
+
+def test_a_bot_defender_s_ids_change_that_alerts_on_a_benign_case_is_refused_and_never_counted(browser,
+                                                                                              board_round):
+    token = issue_token(rounds.playing(board_round, "defence", bot_name="defender-bot"))
+
+    result = ids_test(browser, board_round, SEARCH_RULE, HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    assert result["passed"] is False and result["failed_benign"] == ["board-normal-search-with-apostrophe"]
+    assert result["mistake"] is None
+    assert not Mistake.objects.filter(round=board_round).exists()
 
 
 def test_a_waf_change_that_denies_a_normal_customer_is_refused_and_counts_one_mistake(as_defender, board_round):

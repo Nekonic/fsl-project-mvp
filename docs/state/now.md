@@ -222,8 +222,6 @@ product until gate 2.
   round that does not start now logs why.
 - Whether a platform read under three rounds still runs past 5 s now that it
   runs off the request thread (`CR_READ_IN_BACKGROUND=1`) is not measured.
-- `bin/acceptance --only` takes module stems (`test_front_door`); a name with
-  `.py` matches nothing and the run reports 0 passed, 0 failed.
 - The rest is in `docs/STATE.md` "Not live-verified" and "Open points".
 
 ## Next, in order

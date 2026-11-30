@@ -289,7 +289,8 @@ stand". Still not run on a range:
   311);
 - of the defender's mistakes: an IDS rule test that alerts on a benign case,
   and an AI defender meeting the same refusal uncounted (the WAF side ran
-  live on 2026-11-30, `docs/state/now.md`);
+  live on 2026-11-30, `docs/state/now.md`; both IDS cases are held by unit
+  tests in `platform/tests/training/defence/test_mistakes.py`);
 - the rulings of 2026-11-22 and 2026-11-23 not built yet (five attack
   origins, more benign kinds, Internet scanners, the board's attack paths).
   The response replay of the attack's own logged requests ran in round 309.
@@ -364,11 +365,14 @@ Elasticsearch at scoring time stay).
   its own (`CR_READ_IN_BACKGROUND=1` in `compose.yaml`,
   `training/round/views_catch_up.py`), so no request waits for it; whether a
   read under three rounds still runs past 5 s is not measured on that path.
-- **The acceptance room wait can run out.** On 2026-11-24 one module of the
-  full run waited past `ROOM_WAIT` (1800 s, `test/plays.py`) for a board
+- **The acceptance room wait ran out once.** On 2026-11-24 one module of the
+  full run waited past `ROOM_WAIT` (then 1800 s, `test/plays.py`) for a board
   slot while 15 processes shared three, and errored at setup; alone it
-  passed. On 2026-11-23 the same split passed. Whether the wait, the split
-  or the slot refill time should change is not measured.
+  passed. `bin/acceptance` now starts a group only when a slot is free, and
+  the final check of 2026-11-30 (two runs from 10:55 UTC+9, 98 passed) had
+  no setup error. `ROOM_WAIT` is now 3600 s, the run's own limit, so a module that waits
+  for a slot fails with the run's "1시간 초과" rather than half an hour
+  before it.
 - **The bot inherited the repo** in the bot rounds of 2026-11-24 (run from
   the repository root, it read `redteam/cases/` and the wargame files). On
   `bot-rounds` the launcher runs it from an empty directory in safe mode

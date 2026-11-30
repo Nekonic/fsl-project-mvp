@@ -56,7 +56,7 @@ def paranoia(level: int, inbound: int | None = None) -> str:
 
 
 BENIGN_EVERY_S = 30
-ROOM_WAIT = 1800
+ROOM_WAIT = 3600
 POLL = 2
 SCORE_WAIT = 150.0
 TOOL_WAIT = 900.0
