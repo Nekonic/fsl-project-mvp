@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import re
 import shlex
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from pathlib import PurePosixPath
 
 from cr.config import BoxConfig
 from cr.errors import NotFound
@@ -11,7 +14,15 @@ from sandbox.runner import RangeUnavailable
 ATTACKER_ROLE = "attacker"
 RUNS = "/var/lib/cr-runs"
 OUTPUT_LIMIT = 65536
-RESOLUTION = timedelta(seconds=1)
+COMMANDS_KEY = "commands"
+HEARTBEAT_KEY = "heartbeat"
+HEARTBEAT_EVERY = timedelta(seconds=30)
+STOPPED_AFTER = 3 * HEARTBEAT_EVERY
+SYSCALL, EXECVE = "SYSCALL", "EXECVE"
+ENRICHMENT = re.compile(r"\x1d|#035(?=[A-Z_]+=)")
+AUDIT_RECORD = re.compile(r"type=(\w+) msg=audit\((\d+\.\d+):(\d+)\):\s*(.*)")
+AUDIT_FIELD = re.compile(r'([\w\[\]]+)=("[^"]*"|\S+)')
+SHELLS = frozenset({"bash", "sh", "dash", "zsh", "rbash"})
 
 
 class AttackerUnavailable(RangeUnavailable):
@@ -25,8 +36,32 @@ class UnknownOrigin(NotFound):
 @dataclass(frozen=True)
 class Command:
     at: datetime
-    marker: str
+    session: str
     text: str
+
+
+@dataclass(frozen=True)
+class Exec:
+    at: datetime
+    serial: str
+    key: str
+    pid: str
+    parent: str
+    session: str
+    exe: str
+    argv: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Stop:
+    since: datetime
+    until: datetime | None
+
+
+@dataclass(frozen=True)
+class Shipped:
+    commands: tuple[Command, ...]
+    heartbeats: tuple[datetime, ...]
 
 
 @dataclass(frozen=True)
@@ -93,31 +128,89 @@ def launch_with(launcher, config: BoxConfig):
     return launch
 
 
-def commands(box, config: BoxConfig) -> list[Command]:
-    ran = box(["cat", config.command_log])
-    if not ran.ok:
-        if "No such file" in ran.output:
-            return []
-        raise AttackerUnavailable(f"could not read {config.command_log}: {ran.output.strip()[:200]}")
-    return [record for line in ran.output.splitlines() if (record := _command(line)) is not None]
+def shipped(records: Iterable[str]) -> Shipped:
+    calls: dict[str, dict[str, str]] = {}
+    arguments: dict[str, dict[str, str]] = {}
+    stamps: dict[str, datetime] = {}
+    for record in records:
+        found = AUDIT_RECORD.search(ENRICHMENT.split(record, 1)[0])
+        if found is None:
+            continue
+        kind, seconds, serial, rest = found.groups()
+        if kind not in (SYSCALL, EXECVE):
+            continue
+        stamps[serial] = datetime.fromtimestamp(float(seconds), timezone.utc)
+        (calls if kind == SYSCALL else arguments)[serial] = dict(AUDIT_FIELD.findall(rest))
+    ran = sorted((_exec(stamps[serial], serial, call, arguments.get(serial) or {})
+                  for serial, call in calls.items()), key=lambda one: (one.at, int(one.serial)))
+    return Shipped(commands=tuple(_typed(ran)),
+                   heartbeats=tuple(one.at for one in ran if one.key == HEARTBEAT_KEY))
 
 
-def within(typed: list[Command], start: datetime, end: datetime | None) -> list[Command]:
-    opened = start.replace(microsecond=0)
-    closed = None if end is None else end.replace(microsecond=0) + RESOLUTION
-    return [command for command in typed if command.at >= opened and (closed is None or command.at < closed)]
+def stops(heartbeats: Iterable[datetime], start: datetime, until: datetime, closed: bool) -> list[Stop]:
+    found, last = [], start
+    for beat in sorted(beat for beat in heartbeats if start <= beat <= until):
+        if beat - last > STOPPED_AFTER:
+            found.append(Stop(since=last, until=beat))
+        last = max(last, beat)
+    if closed and until - last > STOPPED_AFTER:
+        found.append(Stop(since=last, until=None))
+    return found
 
 
-def _command(line: str) -> Command | None:
-    stamp, _, rest = line.partition("\t")
-    marker, tab, text = rest.partition("\t")
-    if not tab or not text:
-        return None
+def within(typed: Iterable[Command], start: datetime, end: datetime | None) -> list[Command]:
+    return [command for command in typed if command.at >= start and (end is None or command.at <= end)]
+
+
+def _exec(at: datetime, serial: str, call: dict[str, str], arguments: dict[str, str]) -> Exec:
+    count = int(arguments.get("argc", "0")) if arguments.get("argc", "0").isdigit() else 0
+    argv = tuple(_argument(arguments, index) for index in range(count))
+    return Exec(at=at, serial=serial, key=_unquoted(call.get("key", "")), pid=call.get("pid", ""),
+                parent=call.get("ppid", ""), session=call.get("ses", ""), exe=_unquoted(call.get("exe", "")),
+                argv=argv)
+
+
+def _typed(ran: list[Exec]) -> list[Command]:
+    shells: set[str] = set()
+    seen: set[str] = set()
+    typed = []
+    for one in ran:
+        if one.key != COMMANDS_KEY:
+            continue
+        if _session_shell(one):
+            shells.add(one.pid)
+        elif one.parent in shells or one.parent not in seen:
+            typed.append(Command(at=one.at, session=one.session, text=shlex.join(one.argv) or one.exe))
+        seen.add(one.pid)
+    return typed
+
+
+def _session_shell(one: Exec) -> bool:
+    return PurePosixPath(one.exe).name in SHELLS and all(argument.startswith("-") for argument in one.argv[1:])
+
+
+def _argument(arguments: dict[str, str], index: int) -> str:
+    whole = arguments.get(f"a{index}")
+    if whole is not None:
+        return _decoded(whole)
+    pieces, part = [], 0
+    while (piece := arguments.get(f"a{index}[{part}]")) is not None:
+        pieces.append(_decoded(piece))
+        part += 1
+    return "".join(pieces)
+
+
+def _decoded(raw: str) -> str:
+    if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+        return raw[1:-1]
     try:
-        at = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        return bytes.fromhex(raw).decode(errors="replace")
     except ValueError:
-        return None
-    return Command(at=at, marker=marker, text=text)
+        return raw
+
+
+def _unquoted(raw: str) -> str:
+    return raw[1:-1] if len(raw) >= 2 and raw[0] == raw[-1] == '"' else raw
 
 
 def _run_dir(run_id: int) -> str:

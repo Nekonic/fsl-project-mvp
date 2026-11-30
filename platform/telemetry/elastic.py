@@ -18,6 +18,7 @@ FETCH_TIMEOUT = 10.0
 
 ACCESS_MODULE = "nginx_access"
 ERROR_MODULE = "nginx_error"
+AUDIT_MODULE = "kali_audit"
 REFUSED_STATUSES = (400, 403)
 SECRULES_ENFORCING = "Enabled"
 PAGE = 1000
@@ -37,13 +38,17 @@ class ShardsNotStarted(ElasticUnavailable):
     pass
 
 
+class IndexMissing(ElasticUnavailable):
+    pass
+
+
 def _posted(url: str, index: str, call: str, body: dict[str, Any]) -> requests.Response:
     try:
         response = requests.post(f"{url.rstrip('/')}/{index}/{call}", json=body, timeout=FETCH_TIMEOUT)
     except requests.RequestException as exc:
         raise ElasticUnavailable(f"could not reach Elasticsearch: {exc}") from exc
     if response.status_code == 404:
-        raise ElasticUnavailable(f"index {index!r} does not exist. Filebeat may not have shipped anything yet.")
+        raise IndexMissing(f"index {index!r} does not exist. Filebeat may not have shipped anything yet.")
     if response.status_code == 503 and any(said in response.text for said in SHARDS_NOT_STARTED):
         raise ShardsNotStarted(f"a shard of {index!r} is not started yet: {response.text[:500]}")
     if not response.ok:
@@ -349,6 +354,23 @@ def error_events(url: str, index: str, cursor: dict | None = None,
     return [{"id": doc_id, "at": _parse_time(doc.get("@timestamp")),
              "line": str((doc.get("error") or {}).get("message") or "")}
             for doc_id, doc in documents if (doc.get("event") or {}).get("module") == ERROR_MODULE], moved
+
+
+def audit_records(url: str, index: str, since: datetime, until: datetime,
+                  size: int = PAGE) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    moved = _iso(since)
+    while True:
+        try:
+            documents, later = settled_after(url, index, moved, until, size, module=AUDIT_MODULE)
+        except IndexMissing:
+            return found
+        found += [{"id": doc_id, "at": _parse_time(doc.get("@timestamp")),
+                   "record": str((doc.get("audit") or {}).get("record") or "")}
+                  for doc_id, doc in documents if (doc.get("event") or {}).get("module") == AUDIT_MODULE]
+        if not documents or later == moved:
+            return found
+        moved = later
 
 
 def pipeline_endpoint(config: ElasticConfig) -> str:

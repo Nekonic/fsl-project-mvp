@@ -76,9 +76,10 @@ sites_named() {
 ip route replace default via "$UPSTREAM" dev "$wan" onlink
 customers_addressed
 sites_named
-sed -e "s/@wan@/$wan/g" -e "s/@mgmt@/$mgmt/g" -e "s/@router@/$ROUTER/g" -e "s/@waf@/$WAF_FRONT/g" "$SHARE/edge.nft" | nft -f -
+sed -e "s/@wan@/$wan/g" -e "s/@mgmt@/$mgmt/g" -e "s/@router@/$ROUTER/g" -e "s/@waf@/$WAF_FRONT/g" -e "s/@kali@/$UPSTREAM/g" \
+  "$SHARE/edge.nft" | nft -f -
 
-sed -e "s/@slot@/$SLOT/g" -e "s/@log_server@/$LOG_SERVER/g" -e "s/@collector@/$COLLECTOR/g" "$SHARE/log-relay.conf" \
+sed -e "s/@slot@/$SLOT/g" -e "s/@log_server@/$LOG_SERVER/g" -e "s/@collector@/$COLLECTOR/g" -e "s/@router@/$ROUTER/g" "$SHARE/log-relay.conf" \
   > /etc/rsyslog.d/60-log-relay.conf
 rsyslogd -N1 -f /etc/rsyslog.conf
 systemctl restart rsyslog.service

@@ -1,4 +1,5 @@
 import importlib.util
+import ipaddress
 import json
 import re
 import shlex
@@ -165,16 +166,54 @@ def test_kali_keeps_the_files_the_platform_reads_and_writes_where_the_container_
     script = text("kali/install.sh")
 
     assert "install -m 0644 web-proxy.py /usr/local/lib/web-proxy.py" in script
-    assert "install -m 0644 operator-log.sh /usr/local/lib/shell-hook.sh" in script
     assert "install -m 0755 set-origin /usr/local/sbin/set-origin" in script
     assert "install -d -m 0711 /var/lib/session" in script
     assert "install -m 0600 /dev/null /var/lib/session/active" in script, (
         "the label file stays readable only by root"
     )
-    assert "/var/log/commands.log" in script
-    assert "'. /usr/local/lib/shell-hook.sh' >> /etc/bash.bashrc" in script
     assert "install -m 0644 bashrc /root/.bashrc" in script
     assert "ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime" in script
+
+
+def test_kali_audits_the_learner_s_execs_and_keeps_no_command_log_of_its_own():
+    script = text("kali/install.sh")
+    rules = filled("kali/command-audit.rules", learner_uid=1000)
+
+    assert "commands_audited_for kali" in script
+    assert {"auditd", "rsyslog"} <= set(assigned("kali/install.sh")["SYSTEM"].split())
+    assert "auditd.service rsyslog.service command-heartbeat.timer" in script
+    assert rules.splitlines() == [
+        "-a always,exit -F arch=b64 -S execve -F auid=1000 -k commands",
+        "-a always,exit -F arch=b32 -S execve -F auid=1000 -k commands",
+        "-w /usr/local/libexec/command-heartbeat -p x -k heartbeat"]
+    assert "/var/log/commands.log" not in script.replace("rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log", "")
+    assert "OnUnitActiveSec=30s" in text("kali/command-heartbeat.timer")
+    assert "ExecStart=/usr/local/libexec/command-heartbeat" in text("kali/command-heartbeat.service")
+
+
+def test_kali_ships_the_audit_records_to_the_router_at_once_and_the_infra_relays_them_as_the_slot_s_kali():
+    shipper = filled("kali/command-shipper.conf", router=router_address())
+    relay = filled("infra/log-relay.conf", slot=7, log_server="10.40.0.10", collector="10.31.0.2",
+                   router=router_address())
+    edge = filled("infra/edge.nft", wan="wan", mgmt="mgmt", router=router_address(), waf="10.30.0.247",
+                  kali="5.188.10.10")
+    entered = edge.split("chain input", 1)[1].split("}", 1)[0]
+    filebeat = yaml.safe_load(FILEBEAT.read_text())
+
+    assert 'programname == "audisp-syslog"' in shipper
+    assert f'Target="{router_address()}" Port="{stack_plan.SHIPPED_PORT}" Protocol="tcp"' in shipper
+    assert f'input(type="imtcp" address="{router_address()}" port="{stack_plan.SHIPPED_PORT}" ruleset="commands")' \
+        in relay
+    assert relay.split('ruleset(name="commands")', 1)[1].count('Template="kali-audit"') == 1
+    assert filebeat_slot("kali-7") == "7"
+    assert (f'iifname "wan" ip saddr 5.188.10.10 ip daddr {router_address()} tcp dport {stack_plan.SHIPPED_PORT} '
+            f'accept') in entered
+    assert entered.index("tcp dport 514 accept") < entered.index('iifname "wan" drop')
+    assert '-d "$ROUTER" -p tcp --dport "$SHIPPED_PORT" -j RETURN' in text("kali/set-origin")
+    assert assigned("kali/set-origin")["ROUTER"] == router_address()
+    assert {"index": "commands-%{[cr_slot]}", "when.equals": {"event.module": "kali_audit"}} \
+        == filebeat["output.elasticsearch"]["indices"][0]
+    assert "log.syslog.appname: kali-audit" in yaml.safe_dump(filebeat)
 
 
 def test_kali_s_web_proxy_listens_where_its_shell_sends_web_requests():
@@ -243,7 +282,8 @@ def test_the_waf_ships_the_audit_access_and_error_logs_under_the_tags_filebeat_r
 
     assert shipped == {"modsecurity": audit, "nginx-access": access, "nginx-error": error}
     assert re.findall(r'programname == "([a-z-]+)"', text("infra/log-relay.conf")) == [
-        "modsecurity", "nginx-access", "nginx-error"], "the infra relays exactly the WAF's three logs"
+        "modsecurity", "nginx-access", "nginx-error", "audisp-syslog"], (
+        "the infra relays exactly the WAF's three logs and Kali's audit records")
     assert all(f"log.syslog.appname: {tag}" in filebeat for tag in shipped)
     assert assigned("waf/install.sh")["AUDIT_LOG"] == audit
     assert assigned("waf/install.sh")["ACCESS_LOG"] == access
@@ -322,9 +362,9 @@ def test_every_line_the_infra_relays_names_a_sender_filebeat_takes_the_slot_from
     relay = filled("infra/log-relay.conf", slot=slot, log_server="10.40.0.10", collector="10.31.0.2")
     senders = re.findall(r"%TIMESTAMP:::date-rfc3339% (\S+) (\S+) ", relay)
 
-    assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata"}
+    assert {tag for _, tag in senders} == {"modsecurity", "nginx-access", "nginx-error", "suricata", "kali-audit"}
     assert all(filebeat_slot(sender) == str(slot) for sender, _ in senders)
-    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="udp"') == 4
+    assert relay.count(f'Target="10.31.0.2" Port="{fabric.COLLECTOR_PORT}" Protocol="udp"') == 5
 
 
 @pytest.mark.parametrize("wargame", sorted(WARGAMES))
@@ -383,8 +423,20 @@ def test_the_infra_holds_the_customer_addresses_on_a_dummy_link_and_reaches_the_
         "a /24 on the dummy link would route the attackers' replies into it")
     assert "printf '%s %s\\n' \"$WAF_FRONT\" \"$site\" >> /etc/hosts" in boot
     assert env["SITES"].split() == list(device("cr-waf").names)
-    assert not set(env["CUSTOMERS"].split()) & {row for origin in DECLARED.origins
+    assert not set(env["CUSTOMERS"].split()) & {row for origin in DECLARED.origins if origin.attacker
                                                   for row in stack_plan.origin_addresses(origin.subnet, 1)}
+
+
+def test_a_crawler_operator_s_origin_is_held_whole_by_the_customers_and_never_by_kali():
+    env = {node.role: node.env for node in planned().nodes}
+    operators = [origin for origin in DECLARED.origins if origin.operator]
+    held = {address for origin in operators for address in stack_plan.origin_addresses(origin.subnet, origin.addresses)}
+
+    assert {origin.operator for origin in operators} == {"Google", "Microsoft", "Naver", "Censys", "UptimeRobot"}
+    assert held <= set(env["infra"]["CUSTOMERS"].split())
+    assert not held & {entry.split("/")[0] for entry in env["kali"]["ORIGINS"].split()}
+    assert not any(ipaddress.ip_address(entry.split("/")[0]) in ipaddress.ip_network(origin.subnet)
+                   for entry in env["kali"]["ORIGINS"].split() for origin in operators)
 
 
 def test_kali_no_longer_carries_the_customers():

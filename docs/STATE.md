@@ -422,10 +422,13 @@ the SPA fallback order.
 - ModSecurity's `Detection.raw` holds the rule message, request, host and
   place, not the whole audit record. Accepted: the score and the consoles read
   only those, and the whole record stays in Elasticsearch for Kibana.
-- The command log is lost when the attacker box is recreated, and a sudo
-  learner can rewrite it; it feeds only `command.run` and the `kali` check.
-  Accepted for v1.0.0: no score reads it, and objectives are judged from the
-  target's own data.
+- The learner's commands are recorded by auditd on kali and shipped at once
+  through the slot's log-server to Elasticsearch (`commands-<slot>`), so a
+  recreated box or an edited file no longer loses them; a sudo learner can
+  still stop auditd or rsyslog, which the debrief shows as `commands.stopped`
+  with the time it went silent and came back (since `cr-kali-bake7` and
+  `cr-infra-bake6`). Accepted for v1.0.0: no score reads the commands, and
+  objectives are judged from the target's own data.
 - Kibana's own menus and labels are English: Kibana ships no Korean locale, and
   the pane frames the real tool a SOC uses rather than a copy of it. The
   platform's own text around it is Korean.

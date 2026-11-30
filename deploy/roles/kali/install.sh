@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 ROUTER=121.134.88.42
 PROXY_PORT=8081
 TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy"
-SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools"
+SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
 
 export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
@@ -51,6 +51,23 @@ cloud_init_on_every_boot() {
   ln -sfn /usr/lib/systemd/system/cloud-init.target /etc/systemd/system/multi-user.target.wants/cloud-init.target
 }
 
+commands_audited_for() {
+  sed "s/@learner_uid@/$(id -u "$1")/" command-audit.rules > /etc/audit/rules.d/60-commands.rules
+  chmod 0640 /etc/audit/rules.d/60-commands.rules
+  install -d -m 0755 /usr/local/libexec
+  install -m 0755 command-heartbeat /usr/local/libexec/command-heartbeat
+  printf 'active = yes\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO LOG_LOCAL6\nformat = string\n' \
+    "$(command -v audisp-syslog)" > /etc/audit/plugins.d/syslog.conf
+  sed "s/@router@/$ROUTER/" command-shipper.conf > /etc/rsyslog.d/60-commands.conf
+  rsyslogd -N1 -f /etc/rsyslog.conf
+  install -m 0644 command-heartbeat.service command-heartbeat.timer /etc/systemd/system/
+  rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log
+  sed -i '\#^\. /usr/local/lib/shell-hook\.sh$#d' /etc/bash.bashrc
+  grep -qF pam_loginuid.so /etc/pam.d/sudo-i \
+    || printf 'session [success=1 default=ignore] pam_succeed_if.so user != %s quiet\nsession required pam_loginuid.so\n' \
+      "$1" >> /etc/pam.d/sudo-i
+}
+
 sealed_for_snapshot() {
   cloud-init clean --logs
   : > /etc/machine-id
@@ -76,7 +93,6 @@ key_only_login_for kali
 bashrc_for kali
 
 install -m 0644 web-proxy.py /usr/local/lib/web-proxy.py
-install -m 0644 operator-log.sh /usr/local/lib/shell-hook.sh
 install -m 0755 set-origin /usr/local/sbin/set-origin
 install -m 0755 slot-boot /usr/local/sbin/slot-boot
 install -m 0755 set-peer /usr/local/sbin/set-peer
@@ -84,8 +100,7 @@ printf 'net.ipv4.ip_forward = 1\n' > /etc/sysctl.d/60-learner-tunnel.conf
 sysctl --system >/dev/null
 install -d -m 0711 /var/lib/session
 install -m 0600 /dev/null /var/lib/session/active
-install -m 0622 /dev/null /var/log/commands.log
-grep -qxF '. /usr/local/lib/shell-hook.sh' /etc/bash.bashrc || echo '. /usr/local/lib/shell-hook.sh' >> /etc/bash.bashrc
+commands_audited_for kali
 printf 'export http_proxy="http://127.0.0.1:%s"\nexport HTTP_PROXY="http://127.0.0.1:%s"\n' "$PROXY_PORT" "$PROXY_PORT" > /etc/profile.d/proxy.sh
 
 sites_named /etc/hosts
@@ -93,7 +108,7 @@ sites_named /etc/cloud/templates/hosts.debian.tmpl
 
 install -m 0644 web-proxy.service slot-boot.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable ssh.service web-proxy.service slot-boot.service
+systemctl enable ssh.service web-proxy.service slot-boot.service auditd.service rsyslog.service command-heartbeat.timer
 systemctl restart web-proxy.service
 systemctl is-active --quiet web-proxy.service
 cloud_init_on_every_boot

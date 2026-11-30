@@ -276,8 +276,7 @@ guest, so root on kali cannot change it:
   capabilities and runs with `no-new-privileges`
   (`deploy/roles/target/wargames.yaml`); the database is on an internal
   Docker network inside the VM.
-- The platform's reads of the boxes run on the VMs over ssh: kali's
-  `/var/log/commands.log` (`sandbox/attacker.py`), and the loot and effect
+- The platform's reads of the boxes run on the VMs over ssh: the loot and effect
   reads through `docker exec` on the target (`scoring/loot.py`,
   `scoring/effect.py`).
 - A closed allocation's slot is refilled: the stack is deleted and created
@@ -331,8 +330,11 @@ same seat.
 
 - Kali's web proxy (`deploy/roles/kali/web-proxy.py`) stamps a marker on each
   site-pane and learner HTTP request.
-- Commands typed in the kali shell are logged in `/var/log/commands.log` and
-  read into the round's events (`sandbox/attacker.py`).
+- The learner account's process starts on kali are recorded by auditd and
+  shipped at once through the slot's log-server to Elasticsearch, where the
+  platform reads them into the round's events (`telemetry/command_log.py`,
+  parsed in `sandbox/attacker.py`); a learner with sudo can stop the
+  recording, and the gap shows in the debrief as `commands.stopped`.
 - A request in the WAF access log from one of the round's attacker origins
   that no marker names is reported as a free action, never scored as a case.
 - Traffic that does not pass the WAF, such as an `nmap` scan of it, never

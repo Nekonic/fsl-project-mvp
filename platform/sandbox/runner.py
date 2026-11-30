@@ -41,6 +41,7 @@ class Segment:
     network: str = ""
     gateway: str = ""
     nodes: tuple[Node, ...] = field(default_factory=tuple)
+    operator: str = ""
 
     @property
     def outside(self) -> bool:

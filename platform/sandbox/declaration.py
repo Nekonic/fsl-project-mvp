@@ -24,6 +24,11 @@ class Origin:
     subnet: str
     addresses: int
     segment: str
+    operator: str = ""
+
+    @property
+    def attacker(self) -> bool:
+        return not self.operator
 
 @dataclass(frozen=True)
 class Host:
@@ -61,7 +66,7 @@ class Declaration:
                     f"{sensing!r} is declared to watch {sensed!r} and nothing "
                     f"fills {', '.join(sorted(missing))}"
                 )
-        outside = {s.id for s in self.segments if s.outside}
+        outside = {s.id for s in self.segments if s.outside and not s.operator}
         if self.default_origin and self.default_origin not in outside:
             raise ValueError(
                 f"default_origin is {self.default_origin!r}, which is not a "
@@ -114,6 +119,7 @@ def _origins(entry) -> tuple[Origin, ...]:
             subnet=origin["subnet"],
             addresses=int(origin["addresses"]),
             segment=entry["id"],
+            operator=str(origin.get("operator") or ""),
         )
         for origin in entry.get("origins") or []
     )
@@ -121,7 +127,7 @@ def _origins(entry) -> tuple[Origin, ...]:
 def _segments(entry, origins: tuple[Origin, ...]) -> tuple[Segment, ...]:
     name = entry.get("name") or entry["id"]
     if origins:
-        return tuple(Segment(id=o.id, name=name, origin=o.label) for o in origins)
+        return tuple(Segment(id=o.id, name=name, origin=o.label, operator=o.operator) for o in origins)
     return (Segment(id=entry["id"], name=name, origin=entry.get("origin") or ""),)
 
 def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, dict, dict]:

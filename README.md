@@ -153,7 +153,7 @@ flowchart TB
     pvm --- mgmt["cr-mgmt 네트워크 10.31.0.0/24<br/>훈련 환경 VM마다 제어 포트 1개"]
     mgmt --- stack
     subgraph stack["할당마다 Heat stack cr-slot-N: VM 4대, 모든 stack이 같은 주소"]
-      kali["VM kali<br/>출발지 주소 100개"] --- inet["internet 121.134.88.40/29"]
+      kali["VM kali<br/>출발지 주소 100개, auditd"] --- inet["internet 121.134.88.40/29"]
       inet --- edge["VM infra: 라우터<br/>wan .42"]
       edge --- dmz["dmz 10.30.0.0/24"]
       dmz --- waf["VM waf .247"]
@@ -177,7 +177,8 @@ flowchart TB
 | 학습자 ssh → 센서 | 같은 2222 → `cr-mgmt`의 infra 22번, `analyst` 계정. 방어 플레이어의 두 번째 점프 권한 |
 | 플랫폼 → 훈련 환경 VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`, 비밀번호 없는 sudo. 대상 컨테이너는 target VM에서 `docker exec` |
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
-| log-server → collector | infra의 제어 포트에서 `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, 모든 요청의 nginx 접근 로그) |
+| Kali → log-server | stack의 `internet`으로 라우터 주소(121.134.88.42)의 syslog 514/tcp. Kali 자기 주소에서 온 것만 받음(출발지 SNAT 제외). 학습자 계정이 실행한 명령의 auditd 기록과 30초마다 남기는 생존 신호 |
+| log-server → collector | infra의 제어 포트에서 `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, 모든 요청의 nginx 접근 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에는 보이지 않음 |
 
 - `bin/cloud up`이 Heat stack `cr-platform`으로 플랫폼 VM을 만들고, 플랫폼이 Heat API로 slot stack
   `cr-slot-<n>`을 만듭니다.

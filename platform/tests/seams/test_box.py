@@ -82,24 +82,72 @@ def test_the_launch_runs_on_the_tool_image_the_config_names():
     assert launcher.runner.sent[0].argv == ["curl", "-s", "http://board.com/"]
 
 
-LOG = ("2026-11-19T10:00:00Z\tboard-sqli\tcurl http://board.com/?q=1\n"
-       "garbage line\n"
-       "2026-11-19T10:00:05Z\t\tsqlmap -u http://board.com/\n")
+AT = 1795000000
 
 
-def test_the_command_log_is_read_into_timed_commands_and_garbage_is_skipped():
-    commands = box.commands(FakeRunner().answer("commands.log", LOG), CONFIG)
-
-    assert [(one.marker, one.text) for one in commands] == [
-        ("board-sqli", "curl http://board.com/?q=1"), ("", "sqlmap -u http://board.com/")]
-    start = datetime(2026, 11, 19, 10, 0, 1, tzinfo=timezone.utc)
-    assert [one.text for one in box.within(commands, start, None)] == ["sqlmap -u http://board.com/"]
+def syscall(serial, pid, ppid, exe, key="commands", ses="3", second=0):
+    return (f'type=SYSCALL msg=audit({AT + second}.123:{serial}): arch=c000003e syscall=59 success=yes exit=0 '
+            f'ppid={ppid} pid={pid} auid=1000 uid=1000 ses={ses} comm="x" exe="{exe}" key="{key}"')
 
 
-def test_a_missing_command_log_is_no_commands_and_an_unreadable_one_is_an_error():
-    assert box.commands(FakeRunner().answer("cat", "cat: No such file or directory", 1), CONFIG) == []
-    with pytest.raises(box.AttackerUnavailable):
-        box.commands(FakeRunner().answer("cat", "Permission denied", 1), CONFIG)
+def execve(serial, *argv, second=0):
+    shown = " ".join(f'a{index}={argument}' for index, argument in enumerate(argv))
+    return f"type=EXECVE msg=audit({AT + second}.123:{serial}): argc={len(argv)} {shown}"
+
+
+def hexed(text):
+    return text.encode().hex().upper()
+
+
+def test_the_shipped_exec_records_become_the_commands_typed_in_a_shell():
+    records = [
+        syscall(1, 100, 90, "/usr/bin/bash"), execve(1, '"-bash"'),
+        syscall(2, 101, 100, "/usr/bin/curl", second=2), execve(2, '"curl"', hexed("http://board.com/?q=a b"),
+                                                                 second=2),
+        syscall(3, 102, 100, "/usr/bin/sudo", second=4), execve(3, '"sudo"', '"nmap"', '"-sV"', second=4),
+        syscall(4, 103, 102, "/usr/bin/nmap", second=4), execve(4, '"nmap"', '"-sV"', second=4),
+        syscall(5, 104, 100, "/usr/bin/sqlmap", second=6), execve(5, '"sqlmap"', '"-u"', '"x"', second=6),
+        syscall(6, 105, 104, "/usr/bin/uname", second=6), execve(6, '"uname"', '"-m"', second=6),
+        "garbage line",
+    ]
+
+    shipped = box.shipped(records)
+
+    assert [(one.session, one.text) for one in shipped.commands] == [
+        ("3", "curl 'http://board.com/?q=a b'"), ("3", "sudo nmap -sV"), ("3", "sqlmap -u x")]
+    assert shipped.commands[0].at == datetime.fromtimestamp(AT + 2.123, timezone.utc)
+    assert shipped.heartbeats == ()
+
+
+def test_a_command_over_ssh_and_one_whose_shell_was_started_before_the_read_are_both_kept():
+    records = [syscall(7, 200, 1, "/usr/bin/bash"), execve(7, '"bash"', '"-c"', '"id"'),
+               syscall(8, 301, 300, "/usr/bin/ls"), execve(8, '"ls"', '"-la"')]
+
+    assert [one.text for one in box.shipped(records).commands] == ["bash -c id", "ls -la"]
+
+
+def test_a_long_argument_split_into_pieces_is_joined_and_an_enriched_tail_is_dropped():
+    record = execve(9, '"echo"') + f" a1_len=6 a1[0]={hexed('abc')} a1[1]={hexed('def')}"
+    record = record.replace("argc=1", "argc=2") + '\x1dARCH=x86_64 SYSCALL=execve AUID="kali"'
+
+    assert [one.text for one in box.shipped([syscall(9, 400, 1, "/usr/bin/echo"), record]).commands] == [
+        "echo abcdef"]
+
+
+def test_heartbeats_are_read_apart_and_a_silence_longer_than_three_beats_is_a_stop():
+    start = datetime.fromtimestamp(AT, timezone.utc)
+    records = [line for second, serial in ((30, 20), (60, 21), (200, 22), (230, 23))
+               for line in (syscall(serial, 500 + serial, 1, "/usr/local/libexec/command-heartbeat",
+                                    key="heartbeat", second=second),
+                            execve(serial, '"/usr/local/libexec/command-heartbeat"', second=second))]
+    beats = box.shipped(records).heartbeats
+    at = lambda second: datetime.fromtimestamp(AT + second + 0.123, timezone.utc)
+
+    assert box.shipped(records).commands == ()
+    assert box.stops(beats, start, at(240), closed=False) == [box.Stop(since=at(60), until=at(200))]
+    assert box.stops(beats, start, at(400), closed=True) == [
+        box.Stop(since=at(60), until=at(200)), box.Stop(since=at(230), until=None)]
+    assert box.stops((), start, start + box.STOPPED_AFTER * 2, closed=True) == [box.Stop(since=start, until=None)]
 
 
 def test_a_run_starts_detached_into_its_own_folder_and_is_read_from_an_offset():
@@ -155,47 +203,11 @@ def test_stopping_a_run_under_dash_kills_the_tool_it_started_not_only_its_wrappe
     assert (tmp_path / "12" / "exit").read_text().strip() == "143"
 
 
-def _hook(tmp_path):
-    hook = tmp_path / "hook.sh"
-    hook.write_text((DEPLOY / "roles/kali/operator-log.sh").read_text()
-                    .replace(BoxConfig.command_log, str(tmp_path / "commands.log"))
-                    .replace("/var/lib/session/active", str(tmp_path / "active")))
-    return hook
-
-
-def test_the_shell_hook_logs_what_is_typed_where_the_box_reads_it_and_not_the_last_shell_s_command(tmp_path):
-    (tmp_path / "active").write_text("case-1\n")
+def test_the_shell_leaves_a_blank_line_before_every_prompt_but_the_first_as_kali_s_shell_does():
     shell = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-c",
-         'history -s "the old shell typed this"; source "$1"; '
-         '__log_command; history -s "nmap --version"; __log_command; __log_command',
-         "bash", str(_hook(tmp_path))],
-        capture_output=True, text=True, timeout=30,
-    )
-
-    assert shell.returncode == 0, shell
-    logged = FakeRunner().answer("cat", (tmp_path / "commands.log").read_text())
-    assert [(c.marker, c.text) for c in box.commands(logged, CONFIG)] == [("case-1", "nmap --version")]
-
-
-def test_the_shell_hook_stamps_a_command_when_it_starts_not_when_its_prompt_returns(tmp_path):
-    shell = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-c",
-         'source "$1"; __log_command; history -s "sleep 3"; date -u +%s; sleep 3; __log_command',
-         "bash", str(_hook(tmp_path))],
-        capture_output=True, text=True, timeout=30,
-    )
-
-    started = datetime.fromtimestamp(int(shell.stdout.split()[0]), tz=timezone.utc)
-    logged = FakeRunner().answer("cat", (tmp_path / "commands.log").read_text())
-    assert [(c.at - started).total_seconds() <= 1 for c in box.commands(logged, CONFIG)] == [True]
-
-
-def test_the_hook_leaves_a_blank_line_before_every_prompt_but_the_first_as_kali_s_shell_does(tmp_path):
-    shell = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-c", 'source "$1"; __log_command; __log_command; __log_command',
-         "bash", str(_hook(tmp_path))],
-        capture_output=True, text=True, timeout=30,
+        ["bash", "--noprofile", "--norc", "-ic", 'source "$1"; precmd; precmd; precmd', "bash",
+         str(DEPLOY / "roles/kali/bashrc")],
+        capture_output=True, text=True, timeout=30, env={**os.environ, "TERM": "xterm-256color"},
     )
 
     assert shell.stdout == "\n\n"

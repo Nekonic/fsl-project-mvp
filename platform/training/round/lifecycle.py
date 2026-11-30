@@ -360,6 +360,7 @@ def judge_late(found: Round) -> bool:
         stepped(found, ALERTS_READ, lambda one: alert_feed.ingest_alerts(one))
         guarded(found, "settling the objectives", settle)
         guarded(found, "keeping the origins' requests", waf_log.keep_requests)
+        guarded(found, "reading commands", lambda one: attack.read_commands(one))
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, judged_at=timezone.now())
     log.append(found.pk, "round.judged", {})

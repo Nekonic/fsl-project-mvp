@@ -29,7 +29,17 @@ def test_a_comment_goes_only_to_a_post_it_fits():
 ORIGINS = [{"id": "us", "target_url": "http://121.134.88.42",
             "addresses": ["73.0.0.11", "73.0.0.12", "73.0.0.13", "73.0.0.14", "73.0.0.15"]},
            {"id": "kr", "target_url": "http://121.134.88.42", "addresses": ["175.192.0.11", "175.192.0.12"]},
-           {"id": "jp", "target_url": "http://board.com", "addresses": ["106.128.0.11", "106.128.0.12"]}]
+           {"id": "jp", "target_url": "http://board.com", "addresses": ["106.128.0.11", "106.128.0.12"]},
+           {"id": "google", "target_url": "http://121.134.88.42", "addresses": ["66.249.64.10", "66.249.64.11"],
+            "operator": "Google"},
+           {"id": "bing", "target_url": "http://121.134.88.42", "addresses": ["157.55.39.10", "157.55.39.11"],
+            "operator": "Microsoft"},
+           {"id": "naver", "target_url": "http://121.134.88.42", "addresses": ["110.93.150.74", "110.93.150.75"],
+            "operator": "Naver"},
+           {"id": "censys", "target_url": "http://board.com", "addresses": ["162.142.125.10"],
+            "operator": "Censys"},
+           {"id": "uptimerobot", "target_url": "http://121.134.88.42", "addresses": ["3.12.251.153"],
+            "operator": "UptimeRobot"}]
 
 
 def board_traffic() -> dict:
@@ -43,9 +53,9 @@ def test_each_bot_reads_from_an_address_no_person_of_the_round_uses():
     people = customers.personas(declared, ORIGINS, random.Random(1), crawler_addresses)
 
     assert {bot["id"]: bot["bind"] for bot in bots} == {
-        "googlebot": "73.0.0.15", "uptimerobot": "73.0.0.14", "bingbot": "73.0.0.13", "yeti": "175.192.0.12",
-        "censys": "73.0.0.12"}
-    assert crawler_addresses == {"73.0.0.15", "73.0.0.14", "73.0.0.13", "175.192.0.12", "73.0.0.12"}
+        "googlebot": "66.249.64.11", "uptimerobot": "3.12.251.153", "bingbot": "157.55.39.11",
+        "yeti": "110.93.150.75", "censys": "162.142.125.10"}
+    assert crawler_addresses == {"66.249.64.11", "3.12.251.153", "157.55.39.11", "110.93.150.75", "162.142.125.10"}
     assert not {person["bind"] for person in people} & crawler_addresses
     assert all(bot["language"] == "" and bot["account"] is None and bot["kind"] != customers.PERSON for bot in bots)
 
@@ -68,17 +78,67 @@ def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
     by_bot = {bot["id"]: [flow for flow in rendered if users[flow["user"]]["id"] == bot["id"]] for bot in bots}
 
     assert 0.008 < len(by_bot["googlebot"]) / len(rendered) < 0.012
-    assert 0.002 < len(by_bot["uptimerobot"]) / len(rendered) < 0.005
+    assert 0.003 < len(by_bot["uptimerobot"]) / len(rendered) < 0.004
     assert 0.002 < len(by_bot["bingbot"]) / len(rendered) < 0.006
     assert 0.004 < len(by_bot["yeti"]) / len(rendered) < 0.008
-    assert 0 < len(by_bot["censys"]) / len(rendered) < 0.002
+    assert len(by_bot["censys"]) == 1
     for crawler in ("googlebot", "bingbot", "yeti"):
         assert [flow["action"] for flow in by_bot[crawler]][:2] == ["robots", "crawl"]
         assert [flow["action"] for flow in by_bot[crawler]].count("robots") == 1
     assert {(step["method"], step["path"]) for flow in by_bot["censys"] for step in flow["steps"]} == {("GET", "/")}
     assert {step["path"] for flow in by_bot["uptimerobot"] for step in flow["steps"]} == {"/"}
     assert {flow["steps"][0]["path"] for flow in by_bot["googlebot"] if flow["action"] == "robots"} == {"/robots.txt"}
-    assert all(step["method"] == "GET" for flows in by_bot.values() for flow in flows for step in flow["steps"])
+    assert all(step["method"] == ("HEAD" if bot == "uptimerobot" else "GET")
+               for bot, flows in by_bot.items() for flow in flows for step in flow["steps"])
+
+
+def test_the_banner_grab_comes_exactly_once_a_round_at_a_random_moment_within_its_time_limit():
+    declared = customers.signing_in(board_traffic(), {"jiwoo": "pass-1", "minseo": "pass-2"})
+    bots, kept = customers.bots_placed(declared, ORIGINS)
+    users = customers.personas(declared, ORIGINS, random.Random(1), kept) + bots
+    scanner = next(index for index, user in enumerate(users) if user["id"] == "censys")
+    limit, rate = 900, customers.rate_of(declared)
+
+    positions = []
+    for seed in range(200):
+        plan = customers.plan(declared, "community", users, "board.com", str(seed), rate=rate, seconds=limit)
+        placed = [at for at, flow in enumerate(plan["flows"]) if flow["user"] == scanner]
+        assert len(placed) == 1 and placed[0] < limit * rate, (seed, placed)
+        positions.append(placed[0])
+
+    assert len(set(positions)) > 150, "the moment is drawn anew each round"
+    assert min(positions) < limit * rate / 4 and max(positions) > limit * rate * 3 / 4
+    unlimited = customers.plan(declared, "community", users, "board.com", "7", rate=rate)
+    assert [flow["user"] for flow in unlimited["flows"]].count(scanner) == 1
+
+
+def test_the_monitor_comes_on_its_fixed_interval_from_a_random_first_moment():
+    declared = customers.signing_in(board_traffic(), {"jiwoo": "pass-1", "minseo": "pass-2"})
+    bots, kept = customers.bots_placed(declared, ORIGINS)
+    users = customers.personas(declared, ORIGINS, random.Random(1), kept) + bots
+    monitor = next(index for index, user in enumerate(users) if user["id"] == "uptimerobot")
+    rate = customers.rate_of(declared)
+
+    firsts = set()
+    for seed in range(20):
+        flows = customers.plan(declared, "community", users, "board.com", str(seed), rate=rate)["flows"]
+        placed = [at for at, flow in enumerate(flows) if flow["user"] == monitor]
+        assert {later - earlier for earlier, later in zip(placed, placed[1:])} == {round(300 * rate)}
+        assert placed[0] < 300 * rate
+        firsts.add(placed[0])
+    assert len(firsts) > 10
+
+
+def test_a_bot_comes_either_by_share_or_per_round():
+    one = {"id": "x", "kind": "scanner", "origin": "us", "agent": "A", "actions": {"banner": 1}}
+    for wrong in ({}, {"share": 1, "per_round": 1}, {"per_round": 0}, {"per_round": 1.5}, {"share": 0},
+                  {"every_s": 0}, {"every_s": 300, "share": 1}):
+        try:
+            customers.checked({**board_traffic(), "bots": [{**one, **wrong}]})
+        except customers.TrafficRefused:
+            continue
+        raise AssertionError(f"{wrong} was taken")
+    assert customers.checked({**board_traffic(), "bots": [{**one, "per_round": 2}]})
 
 
 def test_the_customers_program_sends_a_bot_no_cookie_referer_or_language():

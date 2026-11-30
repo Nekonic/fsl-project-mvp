@@ -146,6 +146,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                elastic.py   경계: 커서 읽기(늦게 색인된 문서를 30초까지 되돌아 읽음, 트래픽은 15초 전까지만), 접근·오류 로그, 정규화, ingest 파이프라인 등록
                alerts.py    AlertCursor로 알림 수집과 읽기
                waf_log.py   WAF 접근 로그(트래픽), 오류 로그의 deny·limit_req 줄
+               command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드, 방어 쪽 알림·트래픽 API   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
     content/   catalog.py(wargames/와 cases/ 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
@@ -372,8 +373,13 @@ sequenceDiagram
 - `POST loot/`: `scoring.losses.submit_loot`. 비밀값을 드러내지 않습니다.
 - `POST origins/next/`: 현재 출발지를 버리고 다음으로.
 - `GET terminal/`: `ws_url`(Kali ttyd)과 `ssh`(점프 권한, 개인키 포함). 라운드가 끝나면 회수합니다.
-- 명령 기록(bash `PROMPT_COMMAND`)은 대화형 셸만 남고 sudo로 고칠 수 있어, `command.run` 이벤트와 `kali` 판정에만
-  쓰고 점수 근거로 쓰지 않습니다.
+- 명령 기록은 kali의 auditd가 학습자 계정(`kali`, auid 또는 웹 터미널의 `sudo -i -u kali`가 `pam_loginuid`로
+  정한 auid)의 `execve`를 남기고, rsyslog가 곧바로 infra의 log-server(라우터 주소 514/tcp)로 보내 collector를 거쳐
+  `commands-<slot>` 인덱스에 쌓인 것을 `telemetry/command_log.py`가 읽습니다. kali에 남은 파일은 읽지 않습니다. 셸이
+  띄운 프로세스만 명령으로 보이고(도구가 띄운 자식 프로세스는 빼고), 세션 id는 auditd의 `ses`입니다. 30초마다 도는
+  `command-heartbeat`의 실행 기록이 90초 넘게 끊기면 디브리핑에 `commands.stopped`(기록 중단, 시작과 재개 시각)를
+  남깁니다. 학습자는 sudo로 auditd나 rsyslog를 멈출 수 있으므로 기록은 `command.run` 이벤트에만 쓰고 점수 근거로
+  쓰지 않습니다.
 
 ### 방어 API와 룰 테스트
 

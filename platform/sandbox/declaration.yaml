@@ -26,7 +26,7 @@ segments:
       - {id: ph, label: 필리핀, country: PH, subnet: 49.144.0.0/24, share: 1.523833, addresses: 2}
       - {id: tr, label: 튀르키예, country: TR, subnet: 78.160.0.0/24, share: 1.52203, addresses: 2}
       - {id: vn, label: 베트남, country: VN, subnet: 14.160.0.0/24, share: 1.491161, addresses: 2}
-      - {id: kr, label: 한국, country: KR, subnet: 175.192.0.0/24, share: 1.473231, addresses: 3}
+      - {id: kr, label: 한국, country: KR, subnet: 175.192.0.0/24, share: 1.473231, addresses: 2}
       - {id: es, label: 스페인, country: ES, subnet: 88.0.0.0/24, share: 1.43599, addresses: 2}
       - {id: au, label: 호주, country: AU, subnet: 1.128.0.0/24, share: 1.249301, addresses: 1}
       - {id: th, label: 태국, country: TH, subnet: 49.228.0.0/24, share: 1.183342, addresses: 1}
@@ -40,6 +40,11 @@ segments:
       - {id: tw, label: 대만, country: TW, subnet: 120.96.0.0/24, share: 0.686247, addresses: 1}
       - {id: ir, label: 이란, country: IR, subnet: 2.176.0.0/24, share: 0.655282, addresses: 1}
       - {id: za, label: 남아프리카공화국, country: ZA, subnet: 41.0.0.0/24, share: 0.642336, addresses: 1}
+      - {id: google, label: 구글, country: US, subnet: 66.249.64.0/27, addresses: 2, operator: Google}
+      - {id: bing, label: 마이크로소프트, country: US, subnet: 157.55.39.0/24, addresses: 2, operator: Microsoft}
+      - {id: naver, label: 네이버, country: KR, subnet: 110.93.150.64/26, addresses: 2, operator: Naver}
+      - {id: censys, label: 센시스, country: US, subnet: 162.142.125.0/24, addresses: 1, operator: Censys}
+      - {id: uptimerobot, label: 업타임로봇, country: US, subnet: 3.12.251.153/32, addresses: 1, operator: UptimeRobot}
   - id: mgmt
     name: Management
 

@@ -180,7 +180,7 @@ debrief say so. An AI defender gets the same refusals and is never counted.
   `pool` and `spent` sets; `sandbox/jump.py` the only one that knows the
   platform sshd's jump grants and the per-player key in a box account's
   `authorized_keys`; `sandbox/attacker.py` the only one that knows the
-  attacker box (origins, `set-origin`, `set-peer`, the command log, the tool
+  attacker box (origins, `set-origin`, `set-peer`, the audit records of its commands, the tool
   image, stopping runs); `sandbox/vpn.py` the only one that knows WireGuard
   (key pairs, the profile text, the UDP relay's port map);
   `sandbox/customers.py` the only one that knows the

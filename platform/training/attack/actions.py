@@ -29,7 +29,7 @@ from sandbox import attacker as box
 from sandbox import customers, edge
 from sandbox.substrate import allocation_range, range_of
 from scoring import losses as referee
-from telemetry import waf_log
+from telemetry import command_log, waf_log
 from telemetry import events as log
 from telemetry.models import AccessCursor
 from training.attack import cases as firing
@@ -605,23 +605,47 @@ def close(found: Round) -> None:
         revoke_terminal(found)
 
 
-def commands(found: Round) -> tuple[CommandRecord, ...]:
+def shipped_until(found: Round) -> datetime | None:
     if found.started is None:
+        return None
+    settled = timezone.now() - command_log.SETTLE
+    return min(settled, found.ended) if found.ended else settled
+
+
+def commands(found: Round) -> tuple[CommandRecord, ...]:
+    until = shipped_until(found)
+    if until is None or until <= found.started:
         return ()
-    typed = box.commands(range_of(found).runner(ATTACKER), configured().box)
+    typed = box.shipped(command_log.records(found.allocation.slot or 0, found.started, until)).commands
     return tuple(CommandRecord(at=command.at, line=command.text)
-                 for command in box.within(typed, found.started, found.ended))
+                 for command in box.within(typed, found.started, until))
 
 
 def read_commands(found: Round) -> int:
+    until = shipped_until(found)
+    if until is None or until <= found.started:
+        return 0
+    shipped = box.shipped(command_log.records(found.allocation.slot or 0, found.started, until))
+    closed = found.ended is not None and timezone.now() - command_log.SETTLE >= found.ended
     held, _ = AccessCursor.objects.get_or_create(allocation=found.allocation)
-    seen = held.cursor.get("commands", {}).get(str(found.pk))
-    fresh = [command for command in commands(found) if seen is None or command.at.isoformat() > seen]
+    kept = held.cursor.get("commands", {}).get(str(found.pk))
+    read = kept if isinstance(kept, dict) else {"at": kept}
+    seen, told = read.get("at"), set(read.get("stopped") or ())
+    fresh = [command for command in box.within(shipped.commands, found.started, until)
+             if seen is None or command.at.isoformat() > seen]
+    stopped = [stop for stop in box.stops(shipped.heartbeats, found.started, until, closed)
+               if stop.since.isoformat() not in told]
     for command in fresh:
-        log.append(found.pk, "command.run", {"command": command.line}, player_side="attack")
-    if fresh:
-        read = {**held.cursor.get("commands", {}), str(found.pk): fresh[-1].at.isoformat()}
-        held.cursor = {**held.cursor, "commands": read}
+        log.append(found.pk, "command.run", {"command": command.text, "ran_at": command.at.isoformat(),
+                                             "session": command.session}, player_side="attack")
+    for stop in stopped:
+        log.append(found.pk, "commands.stopped", {"since": stop.since.isoformat(),
+                                                  "until": stop.until.isoformat() if stop.until else None},
+                   player_side="attack")
+    if fresh or stopped:
+        moved = {"at": fresh[-1].at.isoformat() if fresh else seen,
+                 "stopped": sorted(told | {stop.since.isoformat() for stop in stopped})}
+        held.cursor = {**held.cursor, "commands": {**held.cursor.get("commands", {}), str(found.pk): moved}}
         held.save(update_fields=["cursor"])
     return len(fresh)
 

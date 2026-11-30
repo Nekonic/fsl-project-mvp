@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 import yaml
 from django.conf import settings
@@ -38,7 +38,7 @@ COMMENTS = {"comment": None, "comment-code": "code"}
 ACTIONS = ("home", "newest", "post", *SEARCHES, "login", *COMMENTS)
 BOT_ACTIONS = ("crawl", "monitor", "banner")
 ROBOTS = "robots"
-BOT_NEEDED = ("id", "kind", "origin", "agent", "share", "actions")
+BOT_NEEDED = ("id", "kind", "origin", "agent", "actions")
 PERSON = "person"
 NEEDED = ("users", "origins", "accounts", "posts", "agents", "searches", "comments", "profiles", "default_profile")
 
@@ -88,7 +88,9 @@ def origin_of(origins: Sequence[Mapping[str, Any]]) -> dict[str, str]:
 
 def fire_pass(found: Round) -> int:
     origins = attack_origins.customer_origins(found)
-    sources = [address for origin in origins for address in origin["addresses"]]
+    bots = set(found.traffic.get("crawler_addresses") or ())
+    sources = [address for origin in origins if not origin.get("operator")
+               for address in origin["addresses"] if address not in bots]
     if not sources:
         raise errors.Unavailable(code="range_unavailable")
     home = origin_of(origins)
@@ -150,27 +152,38 @@ def checked(declared: Any) -> dict[str, Any]:
         unknown = sorted(set(bot["actions"]) - set(BOT_ACTIONS))
         if unknown or not bot["actions"]:
             raise TrafficRefused(f"bot {bot['id']!r} names no bot action {unknown}")
-        if bot["kind"] == PERSON or not 0 < float(bot["share"]) < 100:
-            raise TrafficRefused(f"bot {bot['id']!r} needs a bot kind and a share between 0 and 100")
+        if bot["kind"] == PERSON:
+            raise TrafficRefused(f"bot {bot['id']!r} needs a bot kind")
+        if sum(key in bot for key in ("share", "per_round", "every_s")) != 1:
+            raise TrafficRefused(f"bot {bot['id']!r} comes by a share of the flows, a number per round or a fixed "
+                                 f"interval, one of them")
+        if "share" in bot and not 0 < float(bot["share"]) < 100:
+            raise TrafficRefused(f"bot {bot['id']!r} needs a share between 0 and 100")
+        for counted in ("per_round", "every_s"):
+            if counted in bot and not (isinstance(bot[counted], int) and bot[counted] > 0):
+                raise TrafficRefused(f"bot {bot['id']!r} needs a positive whole {counted}")
     return declared
 
 
 def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]) -> tuple[list[dict], set[str]]:
     offered = {origin["id"]: list(origin.get("addresses") or ()) for origin in available}
     targets = {origin["id"]: origin["target_url"] for origin in available}
+    operated = {origin["id"]: bool(origin.get("operator")) for origin in available}
     taken: set[str] = set()
     placed = []
     for bot in declared.get("bots") or ():
         spare = [address for address in offered.get(bot["origin"], ()) if address not in taken]
-        if len(spare) < 2:
+        if len(spare) < (1 if operated.get(bot["origin"]) else 2):
             continue
         taken.add(spare[-1])
         placed.append({"id": str(bot["id"]), "kind": str(bot["kind"]), "origin": bot["origin"], "bind": spare[-1],
                        "target": targets[bot["origin"]], "agent": bot["agent"], "language": "", "account": None,
-                       "share": float(bot["share"]), "actions": dict(bot["actions"]),
+                       "share": float(bot.get("share") or 0), "per_round": int(bot.get("per_round") or 0),
+                       "every_s": int(bot.get("every_s") or 0),
+                       "actions": dict(bot["actions"]),
                        "robots": bool(bot.get("robots")), "encoding": str(bot.get("encoding") or ""),
                        "accept": str(bot.get("accept") or ""),
-                       "host": (urlsplit(targets[bot["origin"]]).hostname or "") if bot.get("by_address") else ""})
+                       "host": str(bot.get("host") or "")})
     return placed, taken
 
 
@@ -210,7 +223,9 @@ def comment_of(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: ran
 def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], rng: random.Random) -> list[dict]:
     if action == ROBOTS:
         return [{"step": "robots", "method": "GET", "path": "/robots.txt"}]
-    if action in ("monitor", "banner"):
+    if action == "monitor":
+        return [{"step": action, "method": "HEAD", "path": "/"}]
+    if action == "banner":
         return [{"step": action, "method": "GET", "path": "/"}]
     if action == "crawl":
         page = rng.choice(["/", *(f"/posts/{post}/" for post in declared["posts"])])
@@ -236,17 +251,34 @@ def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], 
              "form": {"body": said["text"]}}]
 
 
+def scheduled(bots: Sequence[tuple[int, Mapping[str, Any]]], rng: random.Random, count: int,
+              window: int | None, rate: float = RATE) -> dict[int, int]:
+    span = max(1, min(count, window or count))
+    placed: dict[int, int] = {}
+    for index, bot in bots:
+        if bot.get("every_s"):
+            step = max(1, round(int(bot["every_s"]) * rate))
+            for position in range(rng.randrange(step), count, step):
+                placed[position] = index
+    for index, bot in bots:
+        free = [position for position in range(span) if position not in placed]
+        for position in rng.sample(free, min(len(free), int(bot.get("per_round") or 0))):
+            placed[position] = index
+    return placed
+
+
 def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str, Any]], rng: random.Random,
-          count: int = FLOWS) -> list[dict]:
+          count: int = FLOWS, window: int | None = None, rate: float = RATE) -> list[dict]:
     weights = declared["profiles"][profile]
     people = [index for index, user in enumerate(users) if user.get("kind", PERSON) == PERSON]
     bots = [(index, user) for index, user in enumerate(users) if user.get("kind", PERSON) != PERSON]
+    placed = scheduled(bots, rng, count, window, rate)
     rendered = []
     fetched_robots: set[int] = set()
-    for _ in range(count):
-        drawn, index = rng.random() * 100, None
-        for at, bot in bots:
-            drawn -= bot["share"]
+    for position in range(count):
+        drawn, index = rng.random() * 100, placed.get(position)
+        for at, bot in bots if index is None else ():
+            drawn -= float(bot.get("share") or 0)
             if drawn < 0:
                 index = at
                 break
@@ -268,9 +300,10 @@ def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str
 
 
 def plan(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str, Any]], host: str, seed: str,
-         rate: float = RATE, count: int = FLOWS) -> dict:
+         rate: float = RATE, count: int = FLOWS, seconds: int | None = None) -> dict:
+    window = int(seconds * rate) if seconds else None
     return {"host": host, "rate": rate, "profile": profile, "users": list(users),
-            "flows": flows(declared, profile, users, random.Random(f"{seed}:{profile}"), count)}
+            "flows": flows(declared, profile, users, random.Random(f"{seed}:{profile}"), count, window, rate)}
 
 
 def records(chunk: str) -> tuple[list[dict], int]:
@@ -345,7 +378,8 @@ def start(found: Round, passwords: Mapping[str, str]) -> bool:
     bots, crawler_addresses = bots_placed(declared, available)
     users = personas(declared, available, random.Random(str(found.pk)), crawler_addresses) + bots
     hosts = list(found.snapshot["wargame"]["hosts"])
-    attack.start_customers(found, plan(declared, profile, users, hosts[0], str(found.pk), rate=rate_of(declared)))
+    attack.start_customers(found, plan(declared, profile, users, hosts[0], str(found.pk), rate=rate_of(declared),
+                                       seconds=setup(found).get("time_limit_s")))
     kept(found, running=True, profile=profile, offset=0, error="", crawler_addresses=sorted(crawler_addresses))
     return True
 

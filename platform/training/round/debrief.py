@@ -17,7 +17,7 @@ from training.round import bot_runs
 from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
-ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "origin.spent", "origin.switched", "loot.refused")
+ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped", "origin.spent", "origin.switched", "loot.refused")
 DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
@@ -113,6 +113,10 @@ def live_at(found: Round) -> dict[tuple[str, int], datetime]:
 def fired_at(event: dict, end: datetime | None, live: dict[tuple[str, int], datetime] | None = None) -> datetime:
     if event["kind"] == "origin.spent" and event["body"].get("spent_at"):
         return datetime.fromisoformat(event["body"]["spent_at"])
+    if event["kind"] == "command.run" and event["body"].get("ran_at"):
+        return datetime.fromisoformat(event["body"]["ran_at"])
+    if event["kind"] == "commands.stopped":
+        return datetime.fromisoformat(event["body"]["since"])
     at = event["at"]
     if event["kind"] == "rule.applied":
         at = (live or {}).get((event["body"].get("engine"), event["body"].get("version")), at)

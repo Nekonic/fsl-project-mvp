@@ -675,6 +675,8 @@
   "debrief.row.tool.stopped_by.round_end": "도구 중지 · 라운드가 끝나 플랫폼이 멈춤",
   "debrief.row.tool.stopped_by.player": "도구 중지 · 직접 멈춤",
   "debrief.row.command.run": "명령 실행: {command}",
+  "debrief.row.commands.stopped": "명령 기록 중단 · {until}에 재개 · 그사이 실행한 명령은 기록에 없음",
+  "debrief.row.commands.stopped_to_end": "명령 기록 중단 · 라운드가 끝날 때까지 재개되지 않음",
   "debrief.row.origin.spent": "잃은 IP {ip}",
   "debrief.row.origin.given_up": "잃은 IP {ip} · 공격자가 직접 넘김",
   "debrief.row.origin.spent_by.deny": "잃은 IP {ip} · 블루팀 deny에 걸림",

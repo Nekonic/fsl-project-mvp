@@ -12537,3 +12537,65 @@ The user, 2026-11-30: "19건 말고도 다 고처" (fix the rest too, not only t
   being loaded or removed at runtime", logging `database file changed [...], reload database...`. The attribution
   stays in `deploy/elastic/ingest-geoip/README.md`. The running platform VM gets the timer at its next
   `bin/cloud up --replace`.
+
+## 2026-11-30 — Kali's commands recorded by auditd and shipped off the box; crawlers from their operators' ranges; Censys once a round
+
+The user: "야 그리고 복기는 커맨드 로그로 왜 로컬에 그걸 저장하고있냐" and "19건 말고도 다 고처". Three changes:
+
+- **The command record leaves kali as it is written.** Until now a bash `PROMPT_COMMAND` hook appended each typed
+  line to `/var/log/commands.log` (mode 0622, so anyone could empty it) and the platform `cat` it over ssh; a
+  recreated box or an edited file lost it (the B25 gap of 2026-11-30). Now auditd on kali records every `execve` of
+  the learner account (`-F auid=<kali>`, `deploy/roles/kali/command-audit.rules`), its syslog plugin
+  (`audisp-syslog`) hands each record to rsyslog, and rsyslog sends the `SYSCALL` records of the rules' keys, the
+  `EXECVE` records and auditd's own `DAEMON_*` and `CONFIG_CHANGE` records at once over TCP to the slot's
+  log-server on the router's address (121.134.88.42:514, `deploy/roles/kali/command-shipper.conf`), as the WAF
+  ships its logs over the `mgmt` LAN. The infra takes them only from Kali's own address (`edge.nft` input; `set-origin`
+  leaves that port out of the origin SNAT) and relays them to the collector as `kali-<slot> kali-audit`; Filebeat
+  puts them in `commands-<slot>`, outside the `logs-<slot>-*` pattern the defender's Kibana is held to, so the
+  blue team cannot read the red team's commands. The platform reads that index (`telemetry/command_log.py`,
+  `elastic.audit_records`), never the box; `sandbox/attacker.py` groups a record's `SYSCALL` and `EXECVE` lines and
+  keeps an `execve` whose parent is a login shell or not a recorded process, so `sudo nmap` is one command and the
+  processes a tool starts are none; the session id is auditd's `ses`, which replaces the label the old hook
+  carried. The web terminal enters the box as `ubuntu` and runs `sudo -i -u kali`, which kept `ubuntu`'s login uid;
+  `pam_loginuid` in `/etc/pam.d/sudo-i`, for the target `kali` only, gives that shell the `kali` login uid and a new
+  session (measured on the builder: `sudo -i -u` to a listed user gave its uid and a new `ses`; `sudo -i` to root
+  kept the caller's). A timer runs `/usr/local/libexec/command-heartbeat` every 30 s, which auditd records under the
+  key `heartbeat`; when no heartbeat arrives for more than 90 s, the debrief shows `commands.stopped` ("명령 기록
+  중단") from the last heartbeat to the next one, or to the round's end, which the judge's late read settles. The
+  learner keeps passwordless sudo, so stopping auditd or rsyslog stays possible; it now shows, with its time. The
+  commands still enter no score.
+- **Every bot of the board reads from an address its operator publishes.** Googlebot, Bingbot and Yeti came from
+  residential /24s, which the answer-blind review of the morning read as forged crawlers. Each bot now has an origin
+  of its own, declared with `operator:` in `platform/sandbox/declaration.yaml`, inside the operator's published list
+  (all fetched 2026-11-30): Google's common-crawlers.json (`developers.google.com/static/crawling/ipranges/common-crawlers.json`,
+  where `googlebot.json` now redirects; `"ipv4Prefix": "66.249.64.0/27"`, creationTime 2026-11-27), Bing's
+  bingbot.json (`www.bing.com/toolbox/bingbot.json`; `"ipv4Prefix": "157.55.39.0/24"`), Naver's naverbot.json
+  (`searchadvisor.naver.com/doc/naverbot.json`, linked from `searchadvisor.naver.com/guide/seo-basic-firewall` as
+  "IP 범위 목록 (JSON / CIDR 형식)"; `110.93.150.64/26`), Censys's opt-out page
+  (`docs.censys.com/docs/opt-out-of-data-collection`; `162.142.125.0/24`) and UptimeRobot's
+  `uptimerobot.com/inc/files/ips/IPv4.txt` (`3.12.251.153`). Elasticsearch's GeoIP places each in its declared
+  country (US, KR; simulated on the platform 2026-11-30). An operator's origin is no attacker origin: Kali holds no
+  address in it, it is never a default origin, and its addresses all go to the customers' box; the benign cases are
+  not fired from it, nor from any bot's address. Google ("Verify that the domain name is either `googlebot.com`,
+  `google.com`, or `googleusercontent.com`", or "matching the crawler's IP address to the lists") and Naver ("역 DNS
+  조회를 하여 조회된 도메인이 .naver.com으로 끝나는지 확인합니다") both name the address list and reverse DNS; the range
+  has no DNS resolver, so only the list check can be practised. UptimeRobot now sends `HEAD /` (its HTTP monitors'
+  default) every 300 flows from a random first one instead of at random; Censys sends the router's public address
+  as `Host` (before, `by_address` took the host of the round's target URL, which is `board.com` on the range).
+- **Censys comes once a round, at a random moment.** At a share of 0.05 % it came 0 times in four rounds. A bot may
+  now declare `per_round: N`: the plan places it N times at random positions among the flows the round's time limit
+  holds (time limit × rate), drawn anew each round; with no time limit, among the whole plan. A round that ends
+  before that moment does not see it. Proved by `tests/training/test_customer_flows.py`
+  (`test_the_banner_grab_comes_exactly_once_a_round_at_a_random_moment_within_its_time_limit`: 200 rounds, each one
+  visit inside a 900 s limit, more than 150 distinct moments, spread over the whole limit).
+- **Answer-blind review** (reviewer, Opus, two rounds, "would a practitioner call this the normal background
+  traffic of this site?"). First round, on the crawler origins: Googlebot, Bingbot and Yeti normal (addresses inside
+  the published lists), Googlebot and Bingbot with caveats; UptimeRobot and Censys not normal (residential source,
+  UptimeRobot at random intervals). Changed: both got published addresses and UptimeRobot a fixed interval. Second
+  round: all five addresses inside the current lists; Censys not normal as built because its `Host` was the site's
+  name (fixed as above); UptimeRobot normal with caveats (fixed: `HEAD`; left: one probe address where the real one
+  uses many, and its interval counted in flows comes about every 340 s because the rate paces requests and a flow
+  averages about 1.14 of them, with one shorter gap where the 2,000-flow plan restarts); Googlebot, Bingbot and Yeti
+  normal with caveats (their Accept is the browsers'; robots.txt once a pass, about every 38 minutes, where Google
+  caches it up to a day; they fetch only `/` and the 16 posts); Censys once a round is more often than a real scan.
+  The header of `wargames/board/traffic.yaml` now says each of these.

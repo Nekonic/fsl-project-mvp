@@ -1,3 +1,4 @@
+import ipaddress
 import pathlib
 
 import pytest
@@ -29,6 +30,7 @@ def test_each_origin_is_its_own_slash_24_away_from_every_network_the_platform_ne
     from sandbox import cloud_config
 
     nets = [ipaddress.ip_network(o["subnet"]) for o in origins()]
+    attackers = [ipaddress.ip_network(o["subnet"]) for o in origins() if not o.get("operator")]
     example = cloud_config.read(cloud_config.EXAMPLE)
     compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
     slot_lans = [
@@ -43,7 +45,7 @@ def test_each_origin_is_its_own_slash_24_away_from_every_network_the_platform_ne
 
     assert slot_lans
 
-    assert all(net.prefixlen == 24 for net in nets)
+    assert all(net.prefixlen == 24 for net in attackers)
     assert not [
         (str(a), str(b)) for i, a in enumerate(nets) for b in nets[i + 1:] + inside if a.overlaps(b)
     ]
@@ -53,3 +55,22 @@ def test_every_origin_names_its_country_in_korean_for_the_console():
     import re
 
     assert [o["label"] for o in origins() if not re.fullmatch(r"[가-힣]+", o["label"])] == []
+
+
+def test_a_crawler_operator_s_origin_lies_in_its_published_range_and_is_no_attacker_origin():
+    from sandbox import declaration, stack_plan
+
+    published = {"Google": "66.249.64.0/27", "Microsoft": "157.55.39.0/24", "Naver": "110.93.150.64/26",
+                 "Censys": "162.142.125.0/24", "UptimeRobot": "3.12.251.153/32"}
+    declared = declaration.read()
+    operators = {origin.operator: origin for origin in declared.origins if origin.operator}
+
+    assert set(operators) == set(published)
+    for operator, origin in operators.items():
+        held = stack_plan.origin_addresses(origin.subnet, origin.addresses)
+        assert len(held) == origin.addresses >= 1
+        assert all(ipaddress.ip_address(address) in ipaddress.ip_network(published[operator]) for address in held)
+        assert not origin.attacker
+    assert declared.default_origin not in operators.values()
+    with pytest.raises(ValueError, match="google"):
+        declaration.Declaration(segments=declared.segments, default_origin="google").check()

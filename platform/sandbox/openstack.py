@@ -646,12 +646,13 @@ class OpenStack:
         for declared in self.declared.segments:
             origin = next((one for one in self.declared.origins if one.id == declared.id), None)
             if origin is not None:
-                nodes = (Node(name=attacker, address=stack_plan.attacker_address(origin)),) + tuple(
+                held = (Node(name=attacker, address=stack_plan.attacker_address(origin)),) if origin.attacker else ()
+                nodes = held + tuple(
                     Node(name=customers, address=address)
                     for address in (customer_addresses.get(origin.id, ()) if customers else ()))
                 segments.append(Segment(id=declared.id, name=declared.name, origin=declared.origin,
                                         subnet=origin.subnet, network=f"{stack_name(self.slot)}-{internet}",
-                                        gateway=router, nodes=nodes))
+                                        gateway=router, nodes=nodes, operator=origin.operator))
             elif declared.id in carriers:
                 network = bound.get(declared.id)
                 if network is None:

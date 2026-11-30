@@ -16,13 +16,15 @@
 # Bots read the board beside its people, each from an address of its own
 # that no person shares (Round.traffic.crawler_addresses, which the defender's
 # mistake rule reads: denying one counts nothing), with no cookies, no Referer
-# and no Accept-Language. share is the percent of the flows a bot takes.
+# and no Accept-Language. share is the percent of the flows a bot takes;
+# per_round and every_s place a bot's flows instead (below).
 # Googlebot sends the smartphone User-Agent Google documents
 # (developers.google.com/search/docs/crawling-indexing/google-common-crawlers,
 # W.X.Y.Z filled with a Chrome 129 build like the people's browsers) and the
 # Accept-Encoding it documents, fetches /robots.txt before its first page of
 # each pass of the plan (the customers' program replays the plan's 2,000 flows,
-# about 33 minutes at the default rate, so once in a round; Google caches it
+# about 38 minutes at the default rate, since the rate paces requests and a
+# flow averages about 1.14 of them, so once in a round; Google caches it
 # for up to 24 hours; the board has none, a 404, which Google reads as no
 # restriction) and then reads the home page and the posts, about 36 pages an
 # hour. Bingbot sends the desktop User-Agent of Bing's 2019 announcement
@@ -30,24 +32,37 @@
 # W.X.Y.Z filled with the same build) and crawls like Googlebot, less often;
 # its Accept and Accept-Encoding are not taken from a source. Naver's Yeti
 # sends the short User-Agent Naver's search advisor documents
-# (searchadvisor.naver.com/guide/seo-basic-firewall) from a Korean address and
-# crawls a Korean community more often than Bing. UptimeRobot sends the
-# User-Agent its help centre documents and reads the home page about every
-# five minutes on average, drawn at random rather than on a fixed interval.
+# (searchadvisor.naver.com/guide/seo-basic-firewall) and crawls a Korean
+# community more often than Bing. The crawlers' Accept is the browsers' one;
+# only Googlebot's Accept-Encoding is taken from a source. UptimeRobot sends
+# the User-Agent its help centre documents and a HEAD / (its HTTP monitors'
+# default) every 300 flows (every_s: 300, the free plan's five minutes in its
+# help centre, help.uptimerobot.com/en/articles/11360876), from a random first
+# moment; since the rate paces requests, not flows, that comes about every
+# 340 s, with one shorter gap where the 2,000-flow plan starts over, and
+# always from one address where the real one probes from many.
 # Censys grabs the banner the way its scanner zgrab2 does (github.com/zmap/
 # zgrab2 modules/http/scanner.go): one GET / to the site's address rather than
-# its name, Accept */*, Accept-Encoding gzip, the User-Agent Censys documents
-# (docs.censys.com/docs/opt-out-of-data-collection), about once a pass of the
-# plan where a real one comes a few times a day, so that a round sees it; it is
-# neither benign nor attack and enters no score.
-# Each bot reads from one address of its origin's residential /24, the four
-# US ones from the same /24, where the real ones come from their company's
-# published ranges with matching reverse DNS (Google and Naver both tell site
-# owners to check a crawler so). The declaration has no Google, Microsoft,
-# Naver, UptimeRobot or Censys range and the range has no reverse DNS, so
-# telling a real crawler from a forged User-Agent by its address cannot be
-# practised here; a User-Agent is all these bots are known by. Daum's crawler
-# is left out: no page of Kakao's that documents its User-Agent could be read.
+# its name (host: the router's public address as Host), Accept */*,
+# Accept-Encoding gzip, the User-Agent Censys documents
+# (docs.censys.com/docs/opt-out-of-data-collection), once a round at a random
+# moment within its time limit (per_round: the flow is placed at a random
+# position among the flows the round's time limit holds), where a real one
+# comes a few times a day; it is neither benign nor attack and enters no score.
+# Every bot reads from an address inside the list its operator publishes:
+# Google's common-crawlers.json
+# (developers.google.com/static/crawling/ipranges/common-crawlers.json,
+# 66.249.64.0/27), Bing's bingbot.json (www.bing.com/toolbox/bingbot.json,
+# 157.55.39.0/24), Naver's naverbot.json
+# (searchadvisor.naver.com/doc/naverbot.json, 110.93.150.64/26), Censys's
+# opt-out page (162.142.125.0/24) and UptimeRobot's IPv4 list
+# (uptimerobot.com/inc/files/ips/IPv4.txt, 3.12.251.153), declared as origins
+# of their own that no person and no attacker uses (operator: in
+# platform/sandbox/declaration.yaml). A learner can check a bot as Google and
+# Naver tell site owners to, by its address against the published list; the
+# range has no DNS resolver, so the reverse lookup cannot be done here. Daum's
+# crawler is left out: no page of Kakao's that documents its User-Agent could
+# be read.
 
 users: 12
 rate: 1.0
@@ -102,7 +117,7 @@ default_profile: community
 bots:
   - id: googlebot
     kind: crawler
-    origin: us
+    origin: google
     agent: "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.6668.100 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
     share: 1
     robots: true
@@ -110,30 +125,30 @@ bots:
     actions: {crawl: 1}
   - id: uptimerobot
     kind: monitor
-    origin: us
+    origin: uptimerobot
     agent: "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)"
-    share: 0.35
+    every_s: 300
     actions: {monitor: 1}
   - id: bingbot
     kind: crawler
-    origin: us
+    origin: bing
     agent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/129.0.6668.100 Safari/537.36"
     share: 0.4
     robots: true
     actions: {crawl: 1}
   - id: yeti
     kind: crawler
-    origin: kr
+    origin: naver
     agent: "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)"
     share: 0.6
     robots: true
     actions: {crawl: 1}
   - id: censys
     kind: scanner
-    origin: us
+    origin: censys
     agent: "Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)"
-    share: 0.05
+    per_round: 1
     accept: "*/*"
     encoding: "gzip"
-    by_address: true
+    host: "121.134.88.42"
     actions: {banner: 1}

@@ -1,0 +1,6 @@
+[Unit]
+Description=Mark the command record as alive
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/command-heartbeat

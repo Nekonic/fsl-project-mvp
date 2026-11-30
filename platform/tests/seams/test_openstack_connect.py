@@ -52,7 +52,7 @@ class Cloud:
                             "addr": str(list(ipaddress.ip_network(o.subnet).hosts())[host - 1]),
                             openstack.FIXED: "fixed",
                         }
-                        for o in origins.values()
+                        for o in origins.values() if o.attacker
                     ]
                     for origin in list(origins.values())[:1]
                 },
@@ -199,6 +199,10 @@ def test_each_origin_holds_one_kali_address_and_the_rest_stand_on_the_customers_
     assert customers[0] == "73.0.0.11" and len(customers) == next(
         origin.addresses for origin in declared.origins if origin.id == "us") - 1
     assert [node.name for node in ru.nodes] == [declared.roles["attacker"]]
+    google = next(segment for segment in shape.segments if segment.id == "google")
+    assert google.operator == "Google"
+    assert [node.address for node in google.nodes] == ["66.249.64.10", "66.249.64.11"]
+    assert {node.name for node in google.nodes} == {declared.roles["customers"]}
 
 
 def test_a_missing_credential_is_named_by_the_variable_that_carries_it(cloud):

@@ -207,8 +207,9 @@ def read(source: Path, wargame: str) -> Definition:
 
 
 def origin_addresses(cidr: str, count: int) -> list[str]:
-    hosts = ipaddress.ip_network(cidr).hosts()
-    return [str(address) for _, address in zip(range(SKIPPED_HOSTS + count), hosts)][SKIPPED_HOSTS:]
+    network = ipaddress.ip_network(cidr)
+    skipped = SKIPPED_HOSTS if network.num_addresses > SKIPPED_HOSTS + count + 1 else 0
+    return [str(address) for _, address in zip(range(skipped + count), network.hosts())][skipped:]
 
 
 def attacker_address(origin) -> str:
@@ -216,13 +217,18 @@ def attacker_address(origin) -> str:
 
 
 def customer_addresses(origins, chosen: str) -> dict[str, list[str]]:
-    return {origin.id: origin_addresses(origin.subnet, origin.addresses)[1:] for origin in origins
-            if origin.id != chosen and origin.addresses > 1}
+    return {origin.id: origin_addresses(origin.subnet, origin.addresses)[0 if origin.operator else 1:]
+            for origin in origins if origin.id != chosen and origin.addresses > (0 if origin.operator else 1)}
+
+
+def attacker_origins(origins) -> list:
+    return [origin for origin in origins if not origin.operator]
 
 
 def default_origin(origins, chosen: str):
-    by_id = {origin.id: origin for origin in origins}
-    return by_id.get(chosen) or (origins[0] if origins else None)
+    held = attacker_origins(origins)
+    by_id = {origin.id: origin for origin in held}
+    return by_id.get(chosen) or (held[0] if held else None)
 
 
 def internet_side(origins, chosen: str) -> str:
@@ -233,7 +239,7 @@ def internet_side(origins, chosen: str) -> str:
 def addressed(ports, origins, chosen: str) -> tuple[Port, ...]:
     placed = []
     source = internet_side(origins, chosen)
-    ordered = sorted(origins, key=lambda origin: origin.id != chosen)
+    ordered = sorted(attacker_origins(origins), key=lambda origin: origin.id != chosen)
     for port in ports:
         if port.origins:
             extra = tuple(f"{attacker_address(origin)}/{ipaddress.ip_network(origin.subnet).prefixlen}"
@@ -322,7 +328,7 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
          manager: tuple[str, str] = ("", ""), tag: str = "") -> Plan:
-    if not origins:
+    if not attacker_origins(origins):
         raise RangeUnavailable("the declaration names no origin, so Kali would stand on no Internet address")
     first = default_origin(origins, chosen_origin)
     lans = tuple(Lan(name=name, cidrs=tuple(cidrs) + (

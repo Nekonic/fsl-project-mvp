@@ -27,6 +27,7 @@ table ip edge {
     type filter hook input priority filter; policy accept;
     iifname "@wan@" ct state established,related accept
     iifname "@wan@" meta l4proto icmp accept
+    iifname "@wan@" ip saddr @kali@ ip daddr @router@ tcp dport 514 accept
     iifname "@wan@" meta l4proto udp reject
     iifname "@wan@" drop
     iifname "@mgmt@" ct state established,related accept

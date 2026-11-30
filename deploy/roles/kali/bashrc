@@ -32,6 +32,7 @@ if [ -n "$force_color_prompt" ]; then
 fi
 
 PROMPT_ALTERNATIVE=twoline
+NEWLINE_BEFORE_PROMPT=yes
 
 if [ "$color_prompt" = yes ]; then
     VIRTUAL_ENV_DISABLE_PROMPT=1
@@ -58,6 +59,17 @@ else
     PS1='${debian_chroot:+($debian_chroot)}\u@\h:\w\$ '
 fi
 unset color_prompt force_color_prompt
+
+precmd() {
+    if [ "$NEWLINE_BEFORE_PROMPT" = yes ]; then
+        if [ -z "$_NEW_LINE_BEFORE_PROMPT" ]; then
+            _NEW_LINE_BEFORE_PROMPT=1
+        else
+            echo
+        fi
+    fi
+}
+PROMPT_COMMAND=precmd
 
 case "$TERM" in
 xterm*|rxvt*|Eterm|aterm|kterm|gnome*|alacritty)

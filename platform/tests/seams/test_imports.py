@@ -200,7 +200,7 @@ APPS = ("users", "telemetry", "training", "scoring")
 TRAINING_PARTS = ("content", "round", "traffic", "attack", "defence")
 SURFACES = {
     "users": {"users/accounts.py", "users/permissions.py", "users/vpn.py"},
-    "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/waf_log.py"},
+    "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/waf_log.py", "telemetry/command_log.py"},
     "scoring": set(SCORING_SURFACE),
     "training/content": {"training/content/problems.py", "training/content/probes.py", "training/content/bot_catalog.py"},
     "training/round": {"training/round/lifecycle.py", "training/round/allocation.py", "training/round/auth.py"},
@@ -429,7 +429,7 @@ def test_rule_15_sees_the_round_records_point_down_to_the_training_records_and_a
 
 ATTACK_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/edge.py", "sandbox/jump.py", "sandbox/substrate.py",
                   "sandbox/runner.py", "sandbox/attacker.py", "sandbox/customers.py", "sandbox/crs.py",
-                  "telemetry/waf_log.py",
+                  "telemetry/waf_log.py", "telemetry/command_log.py",
                   "telemetry/events.py",
                   "telemetry/models.py", "scoring/losses.py", "training/models.py", "training/round/auth.py",
                   "training/round/views_catch_up.py"}

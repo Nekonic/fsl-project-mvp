@@ -103,6 +103,11 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[]): string {
   if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
     return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");
   }
+  if (row.kind === "commands.stopped") {
+    return typeof row.until === "string" && row.until
+      ? t("debrief.row.commands.stopped", { ...params, until: clockSeconds(row.until) })
+      : t("debrief.row.commands.stopped_to_end", params);
+  }
   if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
   if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });

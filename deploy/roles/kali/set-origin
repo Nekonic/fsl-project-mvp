@@ -1,9 +1,12 @@
 #!/bin/sh
 set -eu
+ROUTER=121.134.88.42
+SHIPPED_PORT=514
 source=${1-}
 dev=$(ip route show default | awk '{print $5; exit}')
 iptables -t nat -N ORIGIN-SNAT 2>/dev/null || iptables -t nat -F ORIGIN-SNAT
 iptables -t nat -C POSTROUTING -o "$dev" -j ORIGIN-SNAT 2>/dev/null \
   || iptables -t nat -A POSTROUTING -o "$dev" -j ORIGIN-SNAT
+iptables -t nat -A ORIGIN-SNAT -d "$ROUTER" -p tcp --dport "$SHIPPED_PORT" -j RETURN
 [ -n "$source" ] && iptables -t nat -A ORIGIN-SNAT -j SNAT --to-source "$source"
 exit 0

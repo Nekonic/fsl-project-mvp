@@ -50,7 +50,7 @@ SEAMS = {
         r"\blogs-\*|\bfilebeat-\*|\bsuricata-\*|\bindex_patterns?\b"),
     BOX: (
         {"platform/sandbox/attacker.py"},
-        r"/usr/local/sbin/set-(?:origin|peer)|/var/lib/session/|ORIGIN-SNAT"),
+        r"/usr/local/sbin/set-(?:origin|peer)|/var/lib/session/|ORIGIN-SNAT|\bEXECVE\b|command-heartbeat"),
     CUSTOMERS: (
         {"platform/sandbox/customers.py"},
         r"cr-customers\.service|/var/lib/cr-users|--reuid=|setpriv\b"),

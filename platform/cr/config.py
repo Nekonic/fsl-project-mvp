@@ -36,11 +36,15 @@ class ElasticConfig:
     url: str = "http://elasticsearch:9200"
     index: str = "logs-*"
     slot_index: str = "logs-{slot}-*"
+    command_index: str = "commands-{slot}"
     pipeline_file: str = str(SOURCE / "deploy/elastic/ingest-pipeline.json")
     pipeline: str = "geoip"
 
     def index_of(self, slot: int) -> str:
         return self.slot_index.format(slot=slot) if self.slot_index else self.index
+
+    def commands_of(self, slot: int) -> str:
+        return self.command_index.format(slot=slot)
 
 
 @dataclass(frozen=True)
@@ -92,7 +96,6 @@ class BoxConfig:
     target_url: str = "http://board.com"
     default_origin: str = ""
     tool_image: str = "cr-kali"
-    command_log: str = "/var/log/commands.log"
 
 
 @dataclass(frozen=True)

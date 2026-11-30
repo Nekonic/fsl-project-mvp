@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 
 from telemetry import events as log
 from telemetry.events import Viewer
@@ -10,25 +11,68 @@ from training.attack import tools
 pytestmark = pytest.mark.django_db
 
 
-def stamp(at):
-    return at.isoformat().replace("+00:00", "Z")
+def shipped_exec(at, serial, pid, ppid, exe, argv, key="commands"):
+    stamp = f"{at.timestamp():.3f}:{serial}"
+    arguments = " ".join(f'a{index}="{argument}"' for index, argument in enumerate(argv))
+    return [f'type=SYSCALL msg=audit({stamp}): syscall=59 ppid={ppid} pid={pid} auid=1000 ses=4 exe="{exe}" '
+            f'key="{key}"', f"type=EXECVE msg=audit({stamp}): argc={len(argv)} {arguments}"]
 
 
-def test_commands_typed_in_the_round_become_command_events_once(attacker, cloud):
-    start = attacker.round.started.replace(microsecond=0)
-    cloud.box.answer("cat /var/log/commands.log", "\n".join([
-        f"{stamp(start - timedelta(minutes=5))}\t\tls before",
-        f"{stamp(start + timedelta(seconds=2))}\t\tcurl http://board.com/",
-        f"{stamp(start + timedelta(seconds=4))}\t\tsqlmap -u x",
-    ]) + "\n")
+def beats(start, seconds):
+    return [line for at in seconds for line in shipped_exec(start + timedelta(seconds=at), 9000 + at, 7000 + at, 1,
+                                                            "/usr/local/libexec/command-heartbeat",
+                                                            ["/usr/local/libexec/command-heartbeat"], key="heartbeat")]
 
-    first, again = service.read_commands(attacker.round), service.read_commands(attacker.round)
 
-    run = [event["body"]["command"] for event in log.after(attacker.round_id, 0, Viewer(staff=True)).events
+@pytest.fixture
+def shipped(attacker, monkeypatch):
+    found = attacker.round
+    found.started = (timezone.now() - timedelta(minutes=10)).replace(microsecond=0)
+    found.save(update_fields=["started"])
+    held = []
+    monkeypatch.setattr(service.command_log, "records", lambda slot, since, until: list(held))
+    return found, held
+
+
+def test_commands_shipped_in_the_round_become_command_events_once_at_the_time_they_ran(shipped):
+    found, held = shipped
+    start = found.started
+    held += [*shipped_exec(start - timedelta(minutes=5), 1, 10, 1, "/usr/bin/ls", ["ls", "before"]),
+             *shipped_exec(start + timedelta(seconds=2), 2, 11, 1, "/usr/bin/curl", ["curl", "http://board.com/"]),
+             *shipped_exec(start + timedelta(seconds=4), 3, 12, 1, "/usr/bin/sqlmap", ["sqlmap", "-u", "x"]),
+             *beats(start, range(0, 600, 30))]
+
+    first, again = service.read_commands(found), service.read_commands(found)
+
+    run = [event["body"] for event in log.after(found.pk, 0, Viewer(staff=True)).events
            if event["kind"] == "command.run"]
     assert (first, again) == (2, 0)
-    assert run == ["curl http://board.com/", "sqlmap -u x"]
-    assert [command.line for command in service.commands(attacker.round)] == run
+    assert [(body["command"], body["session"]) for body in run] == [("curl http://board.com/", "4"),
+                                                                    ("sqlmap -u x", "4")]
+    assert run[0]["ran_at"] == (start + timedelta(seconds=2)).isoformat()
+    assert [command.line for command in service.commands(found)] == [body["command"] for body in run]
+    assert [event for event in log.after(found.pk, 0, Viewer(staff=True)).events
+            if event["kind"] == "commands.stopped"] == []
+
+
+def test_a_silent_record_shows_as_stopped_with_its_time_once_and_an_unended_one_only_after_the_round(shipped):
+    found, held = shipped
+    start = found.started
+    held += beats(start, [*range(0, 120, 30), *range(300, 420, 30)])
+
+    service.read_commands(found)
+    service.read_commands(found)
+    stopped = [event["body"] for event in log.after(found.pk, 0, Viewer(staff=True)).events
+               if event["kind"] == "commands.stopped"]
+    assert stopped == [{"since": (start + timedelta(seconds=90)).isoformat(),
+                        "until": (start + timedelta(seconds=300)).isoformat()}]
+
+    found.ended = timezone.now() - timedelta(minutes=1)
+    found.save(update_fields=["ended"])
+    service.read_commands(found)
+    stopped = [event["body"] for event in log.after(found.pk, 0, Viewer(staff=True)).events
+               if event["kind"] == "commands.stopped"]
+    assert stopped[1:] == [{"since": (start + timedelta(seconds=390)).isoformat(), "until": None}]
 
 
 def test_the_answer_parser_splits_status_headers_and_body():
