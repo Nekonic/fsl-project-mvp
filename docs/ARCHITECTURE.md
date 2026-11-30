@@ -286,7 +286,7 @@ sequenceDiagram
   R->>S: board 비밀번호 새로 설정, baseline 읽기
   R->>A: 출발지 pool 채우기(에지 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
-  loop 라운드에 API 요청이 올 때(CatchingUpView, 한 번에 하나, CR_READ_EVERY_SECONDS 간격, CR_READ_IN_BACKGROUND=1이면 요청과 따로 도는 스레드에서)
+  loop 라운드에 API 요청이 올 때와 refill 서비스가 돌 때(한 번에 하나, CR_READ_EVERY_SECONDS 간격, CR_READ_IN_BACKGROUND=1이면 따로 도는 스레드에서)
     R->>D: 알림 수집, 터미널 reload 기록
     R->>A: 오류 로그로 출발지 소진, 명령 기록 읽기, 박스에서 끝난 도구 실행 닫기
     R->>S: corp 변경 관찰, 목표 정리
@@ -297,14 +297,16 @@ sequenceDiagram
 ```
 
 - 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
-  잃은 적 없는 할당이어야 합니다(`objective_fallen`).
+  잃은 적 없는 할당이어야 합니다(`objective_fallen`). 라운드마다 비밀번호를 새로 정하는 board(`objectives.yaml`의
+  `secret.rotate`)는 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줍니다.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
   케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적습니다. 대상의
   정답 데이터가 아니라 규칙에 따른 처리이므로 점수와 복기에 따로 표시됩니다.
 - 할당은 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분) 동안 하트비트가 없으면 만료됩니다. 운영자와 플레이어가 하트비트를
   보냅니다.
-- 주기적으로 도는 라운드 작업은 없습니다. 라운드나 할당에 대한 API view는 모두 `CatchingUpView`
+- 라운드 읽기는 두 곳에서 부릅니다. `refill` 서비스가 돌 때마다 `training/round/reading.read_every_round`가 진행 중이거나
+  판정 전인 라운드를 모두 읽고 만료된 할당을 닫으므로, 아무도 부르지 않는 라운드도 제한 시간에 끝납니다. 그리고 라운드나 할당에 대한 API view는 모두 `CatchingUpView`
   (`training/round/views_catch_up.py`)를 거치고, 인증과 권한 확인 뒤 `lifecycle.catch_up`으로 라운드를 먼저 읽고
   그다음 만료된 할당을 닫습니다. `CR_READ_IN_BACKGROUND=1`(`compose.yaml`이 켬)이면 이 읽기를 요청 스레드가
   아니라 같은 프로세스의 스레드 하나에서 돌리고 요청은 기다리지 않습니다. 같은 라운드에 이미 도는 스레드가 있으면
@@ -321,7 +323,7 @@ sequenceDiagram
   바로 `judged_at`을 적습니다. 다른 요청이 읽는 중이면
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽습니다. 요청은 할당 만료를 보기 전에
   라운드부터 읽으므로, 제한 시간이 지난 라운드는 할당이 만료됐어도 `time_limit`으로 끝납니다.
-- 만료된 할당은 다음 할당 요청이나 그 할당에 들어온 요청이 닫습니다. 반납된 slot의 stack은 `refill` 서비스
+- 만료된 할당은 다음 할당 요청, 그 할당에 들어온 요청이나 `refill` 서비스가 닫습니다. 반납된 slot의 stack은 `refill` 서비스
   (`manage.py refill_slots`, `sandbox.service.keep_refilling`)가 다시 만듭니다.
 
 ## API

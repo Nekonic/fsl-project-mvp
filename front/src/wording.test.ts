@@ -28,7 +28,7 @@ describe("console wording", () => {
   });
 
   it("says a CRS 403 from an origin under deny still spends it, and names deny as what the origin hit", () => {
-    expect(t("origins.rule")).toContain("deny 대상 IP라면 그 요청으로도 잃");
+    expect(t("origins.rule")).toContain("CRS가 먼저 403으로 막은 요청이어도 잃");
     for (const key of ["origins.spent_by.deny", "traffic.spent_by.deny"] as const) expect(t(key)).toContain("deny에 걸림");
     expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny에 걸림");
   });

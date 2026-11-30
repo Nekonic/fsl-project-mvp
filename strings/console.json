@@ -344,7 +344,7 @@
   "origins.spent_by.deny": "deny에 걸림",
   "origins.spent_by.limit_req": "limit_req에 걸림",
   "origins.spent_by.player": "직접 넘김",
-  "origins.rule": "방어 측 nginx의 deny나 limit_req에 걸린 IP는 잃습니다. CRS가 403으로 막은 요청도 deny를 거치므로 deny 대상 IP라면 그 요청으로도 잃고, 아니라면 CRS의 403만으로는 잃지 않습니다.",
+  "origins.rule": "방어 측 nginx의 deny나 limit_req에 걸린 IP는 잃습니다. deny 목록에 있는 IP는 CRS가 먼저 403으로 막은 요청이어도 잃고, deny 목록에 없는 IP는 CRS의 403만으로는 잃지 않습니다.",
   "origins.next": "다음 IP로",
   "origins.next_confirm": "지금 IP 버리기 확인",
   "waf.limit.below_floor": "limit_req 제한이 정상 사용자의 요청 빈도보다 낮습니다",

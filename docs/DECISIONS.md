@@ -12302,3 +12302,38 @@ The eighth gate 2 review round found two broken findings (`~/.cache/fsl-work/gat
 - **Wording.** A counted mistake says which one it is (`실수 2회째로 기록됐습니다`). The start message says
   "보통 20초에서 1분 남짓", from the last ten rounds' `round.started` event minus `Round.started` (23 to 66 s, median
   38 s). In an ended round the WAF pane states the mode the round ended in and no longer says how to switch it.
+
+## 2026-11-30 — Every known platform, console and bot defect fixed before v1.0.0
+
+The user: "19건 말고도 다 고처". Every known defect is fixed before v1.0.0, not only the 19 wording findings
+(`~/.cache/fsl-work/fix-all-inventory.json`). These went ahead as recommended; the user may still overrule them.
+
+- **A fallen objective and the next round.** `objective_fallen` now holds only for a wargame whose secret does not
+  rotate: board sets new passwords at every round start (`secret.rotate` in `objectives.yaml`), so a board
+  allocation starts another scored round after a loss; corp still refuses one. The allocation answer carries
+  `objective_fallen`, and 라운드 만들기 says so and keeps its button off before the press.
+- **The round clock.** `started` and `ends_at` are set once the posture, the baseline and the origin pool are done,
+  just before the customers start, so a timed round no longer loses its 20 to 66 s start-up from its limit.
+- **The refused request in a rule test.** A WAF rule-test row the WAF refused opens to the request as recorded
+  (method, URI, host, body). This is the rule-test result, not the site pane's request detail (#41, deferred).
+- **Refused loot.** A loot submission that takes no new objective is the event `loot.refused` (reason `format`,
+  `no_match` or `already_lost`, and how many accounts matched), seen by the attack side and in the debrief.
+- **A round nobody calls on.** The `refill` service reads every running or unjudged round on each pass and closes
+  expired allocations, so a round with no request still ends at its limit, runs its benign passes, reads ingest
+  and spends origins. This reverses "no tick" (2026-11-21) for that one service; requests still read as before.
+  A read also puts the round's addresses back into an edge whose `pool` set does not match, as after a slot boot.
+- **Mockup fields.** Dropped from the backlog except the case and objective catalog of the staff editor, which is
+  built: the staff wargame list carries every case (kind, probes, the match string) and each objective's ATT&CK
+  tactic and difficulty, and the problem editor shows them.
+- **Also fixed.** A disabled account signing in reads `account_disabled`, not `account_pending`. The debrief's alert
+  rows say how many of their alerts the WAF refused. `/staff/range/pool/` reads the slots side by side (one cold read
+  took 33 s on the cloud). A judged round keeps its origins' requests in the store (`KeptRequests`), so its free
+  actions outlive the log store. The Kibana gate holds a learner's searches to logs from their round's start, so a
+  reused slot's space shows no earlier allocation's logs. `GET /api/staff/wargames/<id>/probes/` serves the
+  recordings as a tar and `bin/record-probes` writes them into `wargames/<id>/probes/`. Host keys live in
+  `/data/ssh/known_hosts`. An attack bot's run stays open until its round ends and only its answer to the end is
+  the closing; a bot that writes none after the end is stopped; note times are checked against the timeline's
+  UTC+9. The problem rows were read again through the staff API: none spells an English term in Hangul.
+- **Left.** B18 and B30 go with the external opening (#27); the four acceptance checks reading Elasticsearch stay named
+  exceptions (B22); B25 to B28 and B31 are known gaps in `docs/STATE.md`; T06 and D01 wait for the user; D02 is
+  left. Round 406's `ground_truth_unavailable` could not be read: its round and log are gone.
