@@ -115,7 +115,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
-| `bin/platform-rebuild`: replace the VM without losing data (store and range key carried over), driven by `cloud.yaml` | done (2026-10-15, `bin/cloud up --replace --sideload` twice, 28 and 55 min with a 6 GB store) | §5 |
+| `bin/platform-rebuild`: replace the VM without losing data (store, range key, jump host key and slot host keys carried over), driven by `cloud.yaml` | done (2026-10-15, `bin/cloud up --replace --sideload` twice, 28 and 55 min with a 6 GB store) | §5 |
 | `bin/cloud up`, `bin/cloud down` | done (2026-10-11); since 2026-10-20 `up` after `down` restores the newest backup that holds rows (run live 2026-10-20) | §5 |
 | Fabric via `POST /api/staff/range/fabric/` | done on the old tree (`POST /api/range/fabric/`); the side split's route has not run on a cloud | §6 |
 | Range stacks `cr-slot-<n>`, a pool per wargame, replaced at close | live since 2026-11-18 on the old tree (`POST /api/range/slot/`): the first pool fill created the four stacks (§6.1), and two full `bin/verify` runs ran on them. The side split's `POST /api/staff/range/pool/` and the `refill` service's refill have not run on a cloud | §6 |
@@ -496,8 +496,8 @@ the compute node's instance storage must have, at a disk allocation ratio of
 - **(this cloud)** A VM outside the product with its own group takes the
   tenth: on 2026-11-23 `cr-dev`'s group made 10 of 10, so a second platform
   stack failed with `Quota exceeded for resources: ['security_group']` until
-  the first stack's emptied group was deleted. The platform now runs as stack
-  `cr-platform2`, whose own group is again named `cr-platform`. On
+  the first stack's emptied group was deleted. The platform ran as stack
+  `cr-platform2` until 2026-11-30, when it moved back to `cr-platform`. On
   2026-11-24 the user had the group quota raised to 30 (11 in use with the
   hand builders' `cr-bake`).
 
@@ -1018,13 +1018,10 @@ through `POST /api/staff/wargames/<id>/probes/record/` and follow
 `GET /api/staff/probes/<allocation>/` until it is released; a case it could not
 record fails the run and is named. The platform writes the recordings to its
 `CR_PROBES_OUT` (`/data/probes` in `compose.yaml`, on the `platformdata`
-volume); no route serves them, so copy them off the platform VM and commit
-them:
-
-```bash
-ssh ubuntu@<platform> "sudo docker exec cr-platform tar -C /data/probes/board/probes -cf - ." \
-  | tar -C wargames/board/probes -xf -
-```
+volume); once the allocation is released, `bin/record-probes` downloads them
+through `GET /api/staff/wargames/<id>/probes/` into `wargames/<id>/probes/`,
+to be committed. A case whose request changes needs its probe recorded again,
+as `board-path-traversal-static` did.
 
 ### 3.8 Benign traffic moves to the infra (infra and kali rebake)
 
@@ -1401,7 +1398,10 @@ This command replaces the platform VM without losing data. It does these steps:
    --ref <branch>`), which tags the images with that commit and leaves the
    `dev` tag alone.
 2. It keeps the range key (`keys.range`), which it takes once from the running
-   platform.
+   platform, and reads the jump host's key (`/data/jump/ssh_host_ed25519_key`
+   and its `.pub`) and the slot VMs' host keys (`/data/ssh/known_hosts`) from
+   the running container, so a learner's saved `known_hosts` still takes the
+   jump and the platform does not trust the slots' keys anew.
 3. It backs up the store with `bin/backup`. If the old VM holds a store but its
    `cr-platform` container is stopped, it starts the container first. If the old
    VM has neither a running `cr-platform` container nor a store file, it says so,
@@ -1413,7 +1413,9 @@ This command replaces the platform VM without losing data. It does these steps:
    `journalctl -u cr-platform`; nothing is stored on that VM yet, so
    `bin/cloud up --replace` makes it again.
 6. It starts the `cr-platform` container on the new VM if it is stopped, then
-   writes the kept key to `/data/ssh/id_ed25519` through `docker exec`.
+   writes the kept key to `/data/ssh/id_ed25519` and the files read in step 2
+   to the same paths through `docker exec`; the recreate at the end starts the
+   jump's sshd on the kept key.
 7. It restores the store with both services that open it, `platform` and
    `refill`, stopped. On 2026-11-24 only `platform` was stopped: `cr-rebuild` (the refill container's old name)
    kept its WAL connection to the store the restore replaced, its lock on the

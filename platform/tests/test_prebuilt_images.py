@@ -227,6 +227,38 @@ def test_the_rebuild_takes_the_range_key_from_the_running_platform_once(tmp_path
     assert key.stat().st_mode & 0o777 == 0o600
 
 
+def test_the_rebuild_takes_the_jump_host_key_and_the_slot_host_keys_from_the_running_platform():
+    module = rebuild()
+    held = {"/data/jump/ssh_host_ed25519_key": b"-----BEGIN OPENSSH PRIVATE KEY-----\njump\n",
+            "/data/jump/ssh_host_ed25519_key.pub": b"ssh-ed25519 AAAA cr-jump\n"}
+
+    class Old:
+        def ssh(self, command, check=True):
+            assert not check
+            path = command.split()[-1]
+            return subprocess.CompletedProcess([], 0 if path in held else 1, held.get(path, b""))
+
+    assert module.carried_files(Old()) == held, "a file the old platform does not have is left for the new one to make"
+    assert module.carried_files(None) == {}
+
+
+def test_the_new_platform_gets_the_carried_files_before_it_is_recreated_so_its_jump_host_key_stays(tmp_path):
+    module = rebuild()
+    key = tmp_path / "range-key"
+    key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
+    platform = NewPlatform()
+    carried = {"/data/jump/ssh_host_ed25519_key": b"jump key", "/data/ssh/known_hosts": b"10.0.0.5 ssh-ed25519 AAAA\n"}
+
+    module.hand_over(platform, "secret", key, None, carried=carried)
+
+    [jump] = [command for command in platform.ran if "/data/jump/ssh_host_ed25519_key" in command]
+    [hosts] = [command for command in platform.ran if "/data/ssh/known_hosts" in command]
+    assert "-u root cr-platform" in jump and platform.fed[jump] == b"jump key"
+    assert "-u cr cr-platform" in hosts and platform.fed[hosts] == carried["/data/ssh/known_hosts"]
+    recreate = next(index for index, command in enumerate(platform.ran) if "--force-recreate" in command)
+    assert platform.ran.index(jump) < recreate and platform.ran.index(hosts) < recreate
+
+
 def test_the_first_bring_up_makes_the_range_key_and_a_replace_still_refuses_without_one(tmp_path):
     module = rebuild()
     key = tmp_path / "ssh" / "range-key"
@@ -949,8 +981,10 @@ class Replacing:
         monkeypatch.setattr(module, "replace_stack",
                             lambda cloud, existed: self.calls.append("replace_stack") or "203.0.113.8")
         monkeypatch.setattr(module.Host, "wait", lambda host: None)
+        monkeypatch.setattr(module, "carried_files", lambda old: {"/data/ssh/known_hosts": b"kept"} if old else {})
         monkeypatch.setattr(module, "hand_over",
-                            lambda host, password, key, store, sideload=None: self.calls.append(("hand_over", store)))
+                            lambda host, password, key, store, sideload=None, carried=None:
+                            self.calls.append(("hand_over", store)) or setattr(self, "carried", carried))
         monkeypatch.setattr(module, "wait_for_api", lambda address: None)
         self.module = module
 
@@ -971,6 +1005,7 @@ def test_replacing_a_platform_that_holds_a_store_still_backs_it_up_first(monkeyp
     calls = replacing.run()
 
     assert calls == ["start", ("key", True, True), "back_up", "replace_stack", ("hand_over", replacing.kept)]
+    assert replacing.carried == {"/data/ssh/known_hosts": b"kept"}, "the old platform's carried files reach the new one"
 
 
 @pytest.mark.parametrize("status", ["CREATE_COMPLETE", "CREATE_FAILED", None],

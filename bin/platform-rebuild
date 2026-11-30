@@ -32,6 +32,11 @@ PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
 STORE_SERVICES = "platform refill"
+CARRIED_FILES = (
+    ("/data/jump/ssh_host_ed25519_key", "root"),
+    ("/data/jump/ssh_host_ed25519_key.pub", "root"),
+    ("/data/ssh/known_hosts", "cr"),
+)
 VENV_COMMAND = (
     "exec 9>/tmp/cr-venv.lock && flock 9 && "
     f"/usr/local/bin/uv sync --quiet --frozen --project {CHECKOUT} --python /usr/bin/python3"
@@ -417,6 +422,27 @@ def keep_range_key(key: Path, old: Host | None, first: bool = False, run=run) ->
     print(f"kept the platform's range key at {key}")
 
 
+def carried_files(old: Host | None) -> dict[str, bytes]:
+    if old is None:
+        return {}
+    kept = {}
+    for path, _ in CARRIED_FILES:
+        read = old.ssh(f"sudo docker exec cr-platform cat {path}", check=False)
+        if read.returncode == 0 and read.stdout:
+            kept[path] = read.stdout
+    return kept
+
+
+def put_carried_files(new: Host, carried: dict[str, bytes]) -> None:
+    for path, owner in CARRIED_FILES:
+        if path in carried:
+            new.ssh(
+                f"sudo docker exec -i -u {owner} cr-platform sh -c "
+                + shlex.quote(f"umask 077 && mkdir -p {Path(path).parent} && cat > {path}"),
+                carried[path],
+            )
+
+
 def holds_store(old: Host) -> str | None:
     asked = old.ssh(STORE_PROBE, check=False)
     if asked.returncode != 0:
@@ -590,7 +616,7 @@ def start_platform(host: Host) -> None:
 
 
 def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
-              sideload: Sideload | None = None) -> None:
+              sideload: Sideload | None = None, carried: dict[str, bytes] | None = None) -> None:
     compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
     brought_up = new.ssh("cloud-init status --wait >/dev/null; systemctl is-active --quiet cr-platform",
                          check=False)
@@ -612,6 +638,7 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
                       f"&& ssh-keygen -y -f {PLATFORM_KEY} > {PLATFORM_KEY}.pub"),
         range_key.read_bytes(),
     )
+    put_carried_files(new, carried or {})
     if store is not None:
         new.ssh(f"mkdir -p {CHECKOUT}/backups")
         new.copy(store, f"{CHECKOUT}/backups/{store.name}")
@@ -718,12 +745,13 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
         if old and not holding:
             print(f"{old.target} has no cr-platform container and no store, so there is nothing to back up")
         keep_range_key(range_key, old if holding else None, first=status is None or old is not None)
+        carried = carried_files(old if holding else None)
         store = store_to_restore(back_up(old, cloud.backups_keep, holding) if holding else None)
         known_hosts.unlink(missing_ok=True)
         address = replace_stack(cloud, existed=status is not None)
         new = Host("ubuntu", address, known_hosts, identity)
         new.wait()
-        hand_over(new, cloud.signed_in.password, range_key, store, sideload)
+        hand_over(new, cloud.signed_in.password, range_key, store, sideload, carried)
         wait_for_api(address)
     return address
 

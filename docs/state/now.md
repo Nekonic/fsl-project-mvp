@@ -227,13 +227,6 @@ product until gate 2.
 
 - Start takes 25-40 s (posture 7.6 s, baseline 3.1 s measured, on a 2-vCPU
   platform VM); both consoles say so while it runs.
-- The name `cr-platform` is free since 2026-11-30 (an admin marked Heat's
-  old record deleted). `bin/platform-rebuild` under a new name neither backs
-  up nor deletes `cr-platform2`, so the move takes a backup and `openstack
-  stack delete cr-platform2` before `bin/cloud up --replace`
-  (`docs/OPENSTACK.md` §5.3). The platform runs as `cr-platform2` until then.
-- `cloud.yaml` names `cr-kali-bake6`, `cr-waf-bake8` and `cr-infra-bake4`
-  (the range fixes); the range runs them from the next replace's pool refill.
 - Left from the sweep's testers: the site pane is blank for about 6 s on
   first open, the debrief and the result page can
   disagree on pending for a few seconds, a staff problem edit's leave warning

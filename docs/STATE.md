@@ -274,37 +274,37 @@ a live range and passed.
 What ran on the range on 2026-11-23 and 2026-11-24 is under "Where things
 stand". Still not run on a range:
 
-- a live review round with no score finding and no broken finding, and a
-  docs review with no document out of step (three Playwright sweeps of every route, button and form for both seats
-  ran on 2026-11-27, the last with no defect);
-- `bin/cloud down`;
-- of the Player vs AI build: the learner's UDP reach from outside the
-  range (three bot rounds at once on the PostgreSQL store and `def_vs_bot`
-  rounds the attack bot played to the end ran on 2026-11-26, rounds 309 to
-  311);
+- `bin/cloud down`.
 - of the defender's mistakes: an IDS rule test that alerts on a benign case,
   and an AI defender meeting the same refusal uncounted (the WAF side ran
   live on 2026-11-30, `docs/state/now.md`; both IDS cases are held by unit
-  tests in `platform/tests/training/defence/test_mistakes.py`);
-- the rulings of 2026-11-22 and 2026-11-23 not built yet (five attack
-  origins, more benign kinds, Internet scanners, the board's attack paths).
-  The response replay of the attack's own logged requests ran in round 309.
+  tests in `platform/tests/training/defence/test_mistakes.py`).
+- the jump host's key and the slot VMs' host keys carried across a
+  `bin/cloud up --replace` (`bin/platform-rebuild`, 2026-11-30, unit tests in
+  `platform/tests/test_prebuilt_images.py`): after the next replace a saved
+  `known_hosts` still takes the jump on 2222.
+- of the Player vs AI build, the learner's UDP reach from outside the range,
+  which goes with the external opening. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
+- of the 2026-11-22 rulings, the board's attack paths, ordinary users posting
+  at random, and five attack origins per attacker (T06). The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
+- of the 2026-11-22 rulings, Internet scanners as noise and the crawlers and
+  feed readers beyond Googlebot and UptimeRobot (Bingbot, Naver Yeti, Daum):
+  they need the customers' program on the infra and an infra bake, and
+  Bingbot's strings have no source yet (`docs/DECISIONS.md` 2026-11-30
+  "Range fixes of the v1.0.0 sweep"). The response replay of the attack's own
+  logged requests ran in round 309.
 
 ## Next steps, in order
 
-1. **External learners** (the user, 2026-11-25: the last task of the Player
+Gate 2 and the move to `main` are the `release` skill's steps
+(`.claude/skills/release/SKILL.md`, checked by `bin/release-check`), not
+backlog items. Before them, then:
+
+1. **External learners** (the user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고"; on 2026-11-25 the last task of the Player
    vs AI work): remove the 2222 jump and the access page's SSH config, put
    the relay on one UDP port, then the public-IP forwards of TCP 8000 and
    UDP 51820, and `CR_VPN_HOST` (`docs/DECISIONS.md` 2026-11-29 "External
    access: WireGuard only").
-2. **Gate 2**: a live review round with no score finding and no broken
-   finding (wording findings go to the backlog), and a docs review, then present what changed with the evidence; on approval, move
-   the verified, tagged state onto `main`.
-
-Beside these, when they can: **the platform under several rounds**
-(three bot rounds at once on 2026-11-26, rounds 309 to 311: no round
-stopped, a platform read now and then took over 5 s; free actions read from
-Elasticsearch at scoring time stay).
 
 ## Record of the trees, one line each
 
@@ -342,13 +342,7 @@ Elasticsearch at scoring time stay).
   With the engagement brief (`waf5`, rounds 273-276): Sonnet 5.5 stopped
   in 2 of 2, Opus 5.5 in 2 of 2, none fell back, none took an objective.
   The brief did not lower the stop rate in these four runs.
-- **The defence bot ended its run when nothing alerted** (round 245: the
-  step-2 defence bot read an empty alert list and ended its run 35 s in, so
-  the attack that followed met no defender). Resolved on `defence-watch`
-  (`docs/DECISIONS.md` 2026-11-25): the launcher keeps the defence bot's
-  Claude Code session open until the round ends and feeds it new alerts,
-  refusals, new addresses and phase changes every `watch_s` of its step.
-  On the range (rounds 277, 278) both runs lasted the round.
+  The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
 - **A platform read can take over 5 s under three rounds at once.** In
   rounds 309 to 311 a watch check's `defence_state` read now and then hit
   its 5 s cap; the launcher logs the check and the next one reads the same
@@ -357,35 +351,6 @@ Elasticsearch at scoring time stay).
   its own (`CR_READ_IN_BACKGROUND=1` in `compose.yaml`,
   `training/round/views_catch_up.py`), so no request waits for it; whether a
   read under three rounds still runs past 5 s is not measured on that path.
-- **The acceptance room wait ran out once.** On 2026-11-24 one module of the
-  full run waited past `ROOM_WAIT` (then 1800 s, `test/plays.py`) for a board
-  slot while 15 processes shared three, and errored at setup; alone it
-  passed. `bin/acceptance` now starts a group only when a slot is free, and
-  the final check of 2026-11-30 (two runs from 10:55 UTC+9, 98 passed) had
-  no setup error. `ROOM_WAIT` is now 3600 s, the run's own limit, so a module that waits
-  for a slot fails with the run's "1시간 초과" rather than half an hour
-  before it.
-- **The bot inherited the repo** in the bot rounds of 2026-11-24 (run from
-  the repository root, it read `redteam/cases/` and the wargame files). On
-  `bot-rounds` the launcher runs it from an empty directory in safe mode
-  with no setting sources, from an image holding only `bots/` and the
-  schema; live on 2026-11-25 every file read the bots tried (`cat`, `grep`,
-  a `python3` script) was denied.
-- **The platform under several rounds** (2026-11-25, three board rounds and
-  a tunnelled sqlmap): `database is locked` past the 30 s busy timeout
-  (bot notes, the judge, `bot_run_finish`), reads of a round longer than
-  15 minutes until correlation was indexed, the store from 3 MB to 253 MB in
-  four hours. `telemetry/alerts.joined_later` ran one JSON-filtered UPDATE
-  per Suricata join; it now reads a page's flows once. The store is
-  PostgreSQL and `apply_waf` and `apply_ids` reach the WAF or the sensor
-  outside the write transaction; both run on the range since 2026-11-25,
-  and under three bot rounds at once on 2026-11-26.
-- **A past round's free actions live in Elasticsearch.** The score reads them
-  at scoring time, so after a platform rebuild an ended round's live score
-  drops them (round 175 read `detected: true` before the rebuild and `false`
-  after); the round record keeps the score frozen at the end.
-- **The jump host's key changes on every rebuild** (`/data/jump` is not
-  carried over), so a learner's saved `known_hosts` refuses the next one.
 - **Acceptance checks that read Elasticsearch directly.**
   `test/test_event_time.py`, `test/test_geoip_durable.py`,
   `test/test_origin_placement.py` and `test/test_waf_geolocation.py` query
@@ -393,42 +358,16 @@ Elasticsearch at scoring time stay).
   `localhost:9200` rather than through `/api/`. The seam scan lists them as
   named exceptions (CLAUDE.md); moving them behind an API route or into
   `telemetry/elastic.py` is open.
-- **Two `restructure` placements left as they are**: the staff range views
-  stay in `training/round` until the pool records which allocation holds a
-  slot, and the score view stays there because it gathers both sides'
-  actions; `scoring/` has no views.
-- **The comment scan reads code only.** `test_no_comments.py` covers
-  Python, shell and TS/TSX/JS; YAML data and config files may carry
-  comments and are not scanned: `cases/board.yaml`,
-  `wargames/board/traffic.yaml` and `deploy/openstack/cloud.example.yaml`
-  carry them today.
-- **A changed case needs its probe recorded again.** The board and corp
-  recordings were made on the 2026-11-23 range; a case whose request changes
-  needs a new recording, as `board-path-traversal-static` did.
 - **A fresh corp slot's first registrations can time out.** In the first
   minute of the first round on a corp slot, `POST /register/` waited past the
   15 s tool limit twice (rounds 707 and 726); the cause is not found and a
   fresh slot outside a round does not show it (`docs/DECISIONS.md`
-  2026-11-30, range fixes). The WAF access log's `request_time` and
-  `upstream_time` say at the next one where the time went.
-- **Review round 7 wording, left (2026-11-30).** The 라운드 만들기 form shows
-  its controls in a range whose objective already fell, and only the 409 says
-  so. A disabled account signing in reads 관리자 승인을 기다리는 계정입니다.
-  `/staff/users` labels re-enabling a disabled account 승인, and 사용 중지
-  runs on one press. The `/staff/range` probes card's paragraph has no inner
-  padding (and `/access` cards slightly). Problem import errors show JSON
-  paths and not the allowed values the 400 carries. The VPN confirm buttons
-  read `(지금 프로필은 못 씀)` in note style. `/signup` keeps a server field
-  error after the field changes. The rule test result names a refused benign
-  case and its rules but not its request.
-- **Review round 8 wording, left (2026-11-30).** A broken chained `SecRule` at the end of a file is reported at the
-  next included file, which the editor does not list (`REQUEST-901-INITIALIZATION.conf`), with the scratch path in
-  libmodsecurity's text. The debrief's alert rows give no blocked count. The attack bot's intent note can give a time
-  off by the UTC+9 offset; no check holds a bot note's times against the timeline. The round clock starts at the
-  start request, so a timed round loses its start-up (20 to 66 s) from its limit.
-- **No route serves the probe recordings.** `training/content/probes.py` writes them to
-  the platform's `CR_PROBES_OUT`; they are copied off the platform VM by hand
-  before they are committed.
+  2026-11-30, range fixes). On the corp slot built fresh after the move to
+  `cr-platform` (round 743) the first registrations took 10.4 s, 19 s and
+  over 15 s, later ones 1.5 to 2.8 s; the `corp-rogue-admin` case's curl
+  `--max-time` of 15 s ran out while WordPress had already made the account,
+  so the action was not kept and the lost objective went to a free action
+  (`docs/state/now.md`). Why the first registrations are slow is not found.
 
 ## Decisions left for a person
 
@@ -479,9 +418,6 @@ the SPA fallback order.
   learner can rewrite it; it feeds only `command.run` and the `kali` check.
   Accepted for v1.0.0: no score reads it, and objectives are judged from the
   target's own data.
-- OpenStack host keys are trust-on-first-use per generation, kept beside the
-  platform's key in `/data/ssh/known_hosts`: they outlive the container, not a
-  platform VM rebuild.
 - Kibana's own menus and labels are English: Kibana ships no Korean locale, and
   the pane frames the real tool a SOC uses rather than a copy of it. The
   platform's own text around it is Korean.
@@ -492,6 +428,49 @@ the SPA fallback order.
   round is gone from the store and the platform VM has been rebuilt since, so
   its log is gone. The platform has logged why a round did not start, with its
   slot, since then.
+
+## Closed on 2026-11-30
+
+Backlog items taken out on 2026-11-30 because they are done on `dev` or are
+not defects, each with where it shows:
+
+- A live review round with no score or broken finding, and a docs review:
+  steps of the `release` skill (`final-check`, `docs-review` in
+  `~/.cache/fsl-work/release-<tag>.md`), not backlog.
+- `bin/cloud up --replace` under the stack name `cr-platform`: ran on
+  2026-11-30; `openstack stack list` shows `cr-platform` CREATE_COMPLETE at
+  15:39 UTC+9 and no `cr-platform2`.
+- The defence bot ending its run when nothing alerted: resolved on
+  `defence-watch`, both runs lasted the round on the range (rounds 277, 278).
+- The acceptance room wait: `bin/acceptance` starts a group only when a slot
+  is free, `ROOM_WAIT` is 3600 s (`test/plays.py`), and the final check of
+  2026-11-30 (98 passed) had no setup error.
+- The bot inheriting the repo: the launcher runs it from an empty directory
+  in safe mode; every file read the bots tried on 2026-11-25 was denied.
+- The platform under several rounds (`database is locked`, slow reads, store
+  growth): the store is PostgreSQL and the WAF and sensor are reached outside
+  the write transaction; three bot rounds at once ran on 2026-11-26.
+- A past round's free actions living only in Elasticsearch: a judged round
+  keeps its origins' requests in the store (`KeptRequests`,
+  `platform/telemetry/models.py`).
+- Review round 7 and round 8 wording: fixed on `dev` (the commits "Front
+  fixes: staff users re-enable and confirm, card padding, …", "Platform
+  fixes: board rounds go on after a fallen objective, disabled accounts say
+  so, rule-test rows open to the refused request, debrief counts blocked
+  alerts …, round clock from the real start", "Range fixes: … chain errors
+  named in the shown file" and "Bot launcher: … note times are the screen's
+  UTC+9").
+- No route serving the probe recordings: `GET /api/staff/wargames/<id>/probes/`
+  (`platform/training/urls.py`), which `bin/record-probes` downloads from; a
+  changed case recorded again is the procedure in `docs/OPENSTACK.md` §3.7.
+- The two `restructure` placements (staff range views and the score view in
+  `training/round`): the design, written in `docs/ARCHITECTURE.md` "점수".
+- The comment scan reading code only: the rule in `CLAUDE.md` "Gotchas" (YAML
+  data and config files may carry comments).
+- The jump host's key and the OpenStack host keys lost on a platform VM
+  rebuild: `bin/platform-rebuild` carries `/data/jump/ssh_host_ed25519_key`
+  and `/data/ssh/known_hosts` over; the live check is under "Not
+  live-verified".
 
 ## Tried and thrown away
 
