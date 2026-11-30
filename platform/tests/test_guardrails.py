@@ -179,7 +179,7 @@ def test_facts_never_reads_a_setting_it_does_not_name():
 
 def test_a_question_without_its_context_is_sent_back_and_one_with_it_passes():
     assert "빠졌습니다" in reply.verdict("배포할까요?", [])
-    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금(`bin/facts`: 슬롯 4개 free). "
+    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금(`bin/facts`: slot 4개 free). "
                          "답이 없으면 10분 뒤 배포합니다. 할까요?", []) == ""
     assert reply.verdict("dev에 올렸습니다.", []) == ""
     assert reply.verdict("`ls?` 를 돌렸습니다.", []) == ""
