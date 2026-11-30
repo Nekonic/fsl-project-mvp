@@ -187,7 +187,7 @@ budget spent, the token revoked), the launcher asks once for the intent note; wh
 answer, it asks once more for the intent note in Korean before closing its input, and a closing still not Korean is
 sent empty. A clock time in the closing that matches a timeline event's time in UTC and none in UTC+9 is moved nine
 hours to the screen's time (the launcher reads `round_events` before `bot_run_finish`). A bot that writes no closing
-within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, with exit `round_ended`; the debrief applies the same paragraph test
+within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end; the debrief applies the same paragraph test
 to the closing and to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
 round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...). A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
