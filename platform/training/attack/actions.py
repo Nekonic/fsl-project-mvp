@@ -631,10 +631,13 @@ def read_commands(found: Round) -> int:
     kept = held.cursor.get("commands", {}).get(str(found.pk))
     read = kept if isinstance(kept, dict) else {"at": kept}
     seen, told = read.get("at"), set(read.get("stopped") or ())
+    named = set(read.get("unmarked") or ())
     fresh = [command for command in box.within(shipped.commands, found.started, until)
              if seen is None or command.at.isoformat() > seen]
     stopped = [stop for stop in box.stops(shipped.heartbeats, found.started, until, closed)
                if stop.since.isoformat() not in told]
+    unmarked = [shell for shell in box.unmarked_within(shipped, found.started, until)
+                if f"{shell.session}@{shell.since.isoformat()}" not in named]
     for command in fresh:
         log.append(found.pk, "command.run", {"command": command.text, "ran_at": command.at.isoformat(),
                                              "session": command.session}, player_side="attack")
@@ -642,9 +645,13 @@ def read_commands(found: Round) -> int:
         log.append(found.pk, "commands.stopped", {"since": stop.since.isoformat(),
                                                   "until": stop.until.isoformat() if stop.until else None},
                    player_side="attack")
-    if fresh or stopped:
+    for shell in unmarked:
+        log.append(found.pk, "commands.unmarked", {"since": shell.since.isoformat(), "session": shell.session},
+                   player_side="attack")
+    if fresh or stopped or unmarked:
         moved = {"at": fresh[-1].at.isoformat() if fresh else seen,
-                 "stopped": sorted(told | {stop.since.isoformat() for stop in stopped})}
+                 "stopped": sorted(told | {stop.since.isoformat() for stop in stopped}),
+                 "unmarked": sorted(named | {f"{shell.session}@{shell.since.isoformat()}" for shell in unmarked})}
         held.cursor = {**held.cursor, "commands": {**held.cursor.get("commands", {}), str(found.pk): moved}}
         held.save(update_fields=["cursor"])
     return len(fresh)

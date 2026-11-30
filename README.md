@@ -355,6 +355,9 @@ uv run bin/platform-rebuild      # 플랫폼 VM만 교체. 훈련 환경은 맞�
   옮겨 주고, 템플릿·이미지·flavor·`target_tag`가 같은 stack은 그대로 씁니다. 다른 stack은
   `STALE`이 되어 지우고 새로 만듭니다. 새 플랫폼 VM은 이전 VM의 `cr-mgmt` 포트(`cr-platform.mgmt`)를
   그대로 붙이므로 `cr-mgmt` 주소가 바뀌지 않습니다.
+- 교체는 새 플랫폼 stack을 이전 stack 옆에 다른 이름(`cr-platform`과 `cr-platform-b`를 번갈아)으로 만들고,
+  floating IP와 `cr-mgmt` 포트를 새 VM으로 옮겨 DB 복원과 API 응답까지 확인한 뒤에야 이전 stack을 지웁니다.
+  중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고 새 stack을 지웁니다.
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
 - pool 크기는 `cloud.yaml`의 `compute.pool`(워게임별 stack 수)입니다. 바꾼 뒤 `uv run bin/cloud up --replace`를

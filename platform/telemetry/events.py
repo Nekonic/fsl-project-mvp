@@ -51,6 +51,7 @@ KINDS: dict[str, Kind] = {
     "tool.ended": Kind({"run": NUMBER, "exit_code": MAYBE_NUMBER, "stopped_by": MAYBE_TEXT}, ATTACK_SIDE),
     "command.run": Kind({"command": TEXT}, ATTACK_SIDE, optional={"ran_at": TEXT, "session": TEXT}),
     "commands.stopped": Kind({"since": TEXT, "until": MAYBE_TEXT}, ATTACK_SIDE),
+    "commands.unmarked": Kind({"since": TEXT, "session": TEXT}, ATTACK_SIDE),
     "origin.spent": Kind({"ip": TEXT, "by": TEXT, "spent_at": MAYBE_TEXT}, ATTACK_SIDE),
     "origin.switched": Kind({"ip": TEXT}, ATTACK_SIDE),
     "origins.spent": Kind({}, ATTACK_SIDE),

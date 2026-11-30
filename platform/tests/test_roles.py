@@ -186,7 +186,10 @@ def test_kali_audits_the_learner_s_execs_and_keeps_no_command_log_of_its_own():
         "-w /usr/local/libexec/command-mark -p x -k mark",
         "-a always,exit -F arch=b64 -S execve -F auid=1000 -k commands",
         "-a always,exit -F arch=b32 -S execve -F auid=1000 -k commands",
+        "-a always,exit -F arch=b64 -S clone -F a0=0x1200011 -F auid=1000 -k forks",
         "-w /usr/local/libexec/command-heartbeat -p x -k heartbeat"]
+    assert 'key=\\"forks\\"' in text("kali/command-shipper.conf")
+    assert "sed -i '/pam_motd\\.so/d' /etc/pam.d/sshd" in script.splitlines()
     assert "/var/log/commands.log" not in script.replace("rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log", "")
     assert "OnUnitActiveSec=30s" in text("kali/command-heartbeat.timer")
     assert "ExecStart=/usr/local/libexec/command-heartbeat" in text("kali/command-heartbeat.service")
@@ -198,10 +201,14 @@ def test_every_kali_shell_marks_its_prompt_and_the_start_of_each_typed_line_and_
 
     assert "install -m 0755 command-mark /usr/local/libexec/command-mark" in script
     assert text("kali/command-mark") == "#!/bin/sh\nexit 0\n"
-    assert bashrc.rstrip().splitlines()[-2:] == [
-        'PROMPT_COMMAND=(command_idle "${PROMPT_COMMAND[@]}")',
-        "PS0=\"${PS0-}\"'$(/usr/local/libexec/command-mark typed $$)'"]
-    assert text("kali/bash_logout").splitlines()[0] == '/usr/local/libexec/command-mark idle "$$"'
+    assert [line.strip() for line in bashrc.rstrip().splitlines()[-5:]] == [
+        "PROMPT_COMMAND=(command_idle precmd)",
+        "PS0='$(/usr/local/libexec/command-mark typed $$)'",
+        "readonly -f command_idle",
+        "readonly PROMPT_COMMAND PS0",
+        "fi"]
+    assert "basename" not in bashrc
+    assert text("kali/bash_logout") == '/usr/local/libexec/command-mark idle "$$"\n'
     assert {"install -m 0644 bashrc /root/.bashrc", "install -m 0644 bash_logout /root/.bash_logout",
             "install -m 0644 bash_logout /etc/skel/.bash_logout", "usermod -s /bin/bash root"} \
         <= set(script.splitlines())

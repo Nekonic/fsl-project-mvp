@@ -27,6 +27,7 @@ LEGACY = re.compile(rf"db-({STAMP})\.sqlite3")
 UTC9 = timezone(timedelta(hours=9))
 ROWS_SAID = "rows "
 
+FIRST_ACCOUNTS = 1
 TABLES = (
     ("users", "auth_user"),
     ("allocations", "training_allocation"),
@@ -218,6 +219,11 @@ def stamped(directory):
     return sorted((path for path in directory.iterdir() if stamp_of(path)), key=stamp_of) if directory.is_dir() else []
 
 
+def worth_keeping(rows):
+    accounts = rows.get("auth_user") or 0
+    return accounts > FIRST_ACCOUNTS or any(count for table, count in rows.items() if table != "auth_user")
+
+
 def kept_as(name, take):
     BACKUPS.mkdir(parents=True, exist_ok=True)
     partial = BACKUPS / f"{name}.partial"
@@ -227,7 +233,7 @@ def kept_as(name, take):
             out.flush()
             os.fsync(out.fileno())
         rows = rows if rows is not None else check(partial)
-        if not any(rows.values()):
+        if not worth_keeping(rows):
             return None, size, rows
         kept = BACKUPS / name
         os.replace(partial, kept)
@@ -311,7 +317,8 @@ def main():
 
     kept, size, rows = keep(args.sqlite)
     if kept is None:
-        print("no backup kept: the store holds no rows, so no older backup was removed")
+        print("no backup kept: the store holds no round data, only what a new store's migrations make, "
+              "so no older backup was removed")
         printed_rows(rows)
         return
     gone = thin(kept, args.keep)

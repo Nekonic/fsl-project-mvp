@@ -88,6 +88,7 @@ echo Asia/Seoul > /etc/timezone
 touch /root/.hushlogin
 install -d -m 0755 /etc/kali-motd
 touch /etc/kali-motd/disable-all
+sed -i '/pam_motd\.so/d' /etc/pam.d/sshd
 
 install -m 0644 bashrc /root/.bashrc
 install -m 0644 bashrc /etc/skel/.bashrc

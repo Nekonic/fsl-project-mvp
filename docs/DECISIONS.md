@@ -12650,3 +12650,79 @@ unrecorded process, so the login shell's own start-up (`/usr/bin/env` five times
   `sudo -i`, and `id -u` in the root shell (it printed `0`); the debrief showed exactly those three `command.run`
   rows, all of session 9. The board pvp check (round 788, 19 of 19) showed only its one typed `curl`, and the corp
   pvp check (round 789) passed 21 of 21.
+
+## 2026-12-01 — Kali's command record keeps every program the learner's sessions ran, only each shell's start-up left out; the platform replace makes the new VM before it deletes the old
+
+Replaces: `_forked_while_typed|_prompt_marks` in `platform/`
+Replaces: `FloatingIPAssociation` in `deploy/`
+
+The user (2026-11-30): "야 그리고 복기는 커맨드 로그로 왜 로컬에 그걸 저장하고있냐" — an attacker must not be able
+to hide a command from the debrief. Measured on `cr-slot-1`'s kali (`cr-kali-bake8`) before the change, the record
+kept only a program its marked shell forked between a `typed` and the next `idle` mark, so four things ran unseen:
+`zsh -f`, `env -i bash --norc` and `exec sh` showed as one row and nothing typed inside them; `unset PROMPT_COMMAND;
+PS0=` stopped every later row of that shell (the shell stayed in its last state, and the next lines' children were
+judged by marks that no longer came); a command given on the ssh command line (`ssh kali@<kali> 'nmap …'`) had no
+marked shell at all, so no row; and the programs a subshell `( … )` or `bash -c '…'` ran had the subshell or the
+`bash -c` as parent, never the marked shell, so no row.
+
+- **Every program counts, except a shell's own start-up.** auditd also records the learner's `fork`s (`clone` with
+  glibc `fork()`'s flags `0x1200011`, key `forks`; threads use `clone3` and are not recorded), so
+  `sandbox/attacker.py` follows each `execve` up through fork-only subshells to the shell that marked. A successful
+  `execve` in the learner's sessions is a row unless it is one of these: the marking shell's own `bash`/`env`
+  before its first mark, a program of Kali's login scripts (`LOGIN_START`: `id -u`, `locale`, `tr : \n`,
+  `grep -q ^/sbin$`, `kali-motd`, `tput setaf 1`, `dircolors -b`, the `run-parts` listing) forked before that first
+  mark, a program that only repeats its launcher's arguments (`sudo nmap -sV` is one row, and `sudo su`), a program
+  started by a shell script under a system path (`/usr/bin/nmap` is a `sh` wrapper that runs `id -u` and execs
+  `/usr/lib/nmap/nmap`: one row), PAM's `unix_chkpwd`, and the `systemd --user` session pam_systemd starts with the
+  learner's login uid. A later `execve` of the same process is a row when the program before it was a shell running
+  a command string, an interactive shell or the learner's own script (`bash -c 'id; whoami'` gives `whoami`, a
+  script's last `exec curl` gives `curl`). Startup files the learner can edit run before the first mark too, but only
+  a program exactly like Kali's own login programs is left out then.
+- **The prompt marks cannot be switched off.** The bashrc sets `PROMPT_COMMAND=(command_idle precmd)` and
+  `PS0='$(command-mark typed $$)'`, then `readonly -f command_idle` and `readonly PROMPT_COMMAND PS0`, guarded so
+  that sourcing it again does not print errors. `unset PROMPT_COMMAND; PS0=` now answers `cannot unset: readonly
+  variable` and `PS0: readonly variable`. systemd's OSC 3008 prompt hooks are no longer kept (they ran `sed` in a
+  subshell at every prompt), the prompt's `$(basename $VIRTUAL_ENV)` is `${VIRTUAL_ENV##*/}`, `~/.bash_logout` no
+  longer runs `clear_console`, and `/etc/pam.d/sshd` no longer runs `pam_motd` (it ran `run-parts
+  /etc/update-motd.d` under the learner's login uid at every ssh login).
+- **The debrief says when a shell does not mark.** A session that never marked (an ssh command line, a VS Code
+  remote) gets `commands.unmarked` at its first row in the round, and a shell started without the marks (`zsh`,
+  `bash --norc`, `exec sh`: a shell program with no `-c` and no script that never marks after it starts) gets one at
+  its start: "이 시각부터 프롬프트 표시 없이 실행된 셸 · 그 셸이 실행한 프로그램은 입력한 명령인지 가리지 않고 모두
+  기록". Everything such a shell runs is recorded anyway; the row tells the reader that from then on the rows are
+  not only lines typed at a prompt.
+- **Still open.** A learner can become root with `sudo` and change the audit rules or `command-mark`;
+  `commands.stopped` shows only a stopped auditd or rsyslog.
+- **Proved by** `tests/seams/test_box.py` on audit lines from `cr-slot-1`'s kali with this tree's bashrc, the
+  `forks` rule and `pam_motd` removed applied by hand (`tests/fixtures/kali-terminal-audit.log`, replacing the
+  fixture without fork records): the web terminal's session typing `uname -r`, `( cd /tmp; ls | head -1 )`,
+  `bash -c 'id -u; whoami'`, `sleep 1 &`, `sudo -i`, `id -u`, `exit`, `sudo su`, `whoami`, `exit`, `zsh -f`,
+  `hostname`, `exit`, `env -i bash --norc`, `date +%Y`, `exit`, `unset PROMPT_COMMAND; PS0=`, `uname -m`, `exec sh`,
+  `uname -s`, then `printf … | sudo -i -u kali bash -i` typing `nmap --version` and `uname -m`, then a real
+  `ssh kali@127.0.0.1 'nmap --version | head -1; uname -n'`: 24 rows, no start-up, no `unix_chkpwd`, no
+  `systemd --user`, and four `commands.unmarked` (`zsh -f`, `bash --norc`, `sh`, the ssh session).
+
+The platform replace (`bin/platform-rebuild`, review 2026-11-30): it deleted the old stack before the new one was
+made, so a `No valid host` or any later failure left no platform; and `bin/backup` kept a dump when any table had a
+row, while the migration `users/0002_first_account` puts the `admin` row in every new store, so backing up a new,
+empty platform kept that dump as the newest and `--keep 1` removed the one that held the rounds.
+
+- **The new VM is made beside the old one.** The replace stops the old VM's `platform` and `refill` before the
+  backup, makes the new stack under the other of two names (`platform.stack` and the same with `-b`), detaches the
+  old VM's `cr-platform.mgmt` port and moves the reserved floating IP to the new stack's port, hands over, waits for
+  `/api/auth/csrf/`, and only then deletes the old stack and sets the floating IP on the new port again (a stack
+  made before this change associated the address itself, and its delete takes it off any port). A failed `stack
+  create` deletes the new stack and starts the old services again; a failure after the move gives the floating IP
+  and the port back, starts the old services and deletes the new stack. The template no longer associates the
+  reserved floating IP (`OS::Neutron::FloatingIPAssociation` removed), so two platform stacks can stand at once.
+  `up`, `down` and the replace find whichever of the two names stands and refuse when both do. Chosen over a Heat
+  update that replaces the server: Heat deletes the old server within the update, before the hand-over restores
+  the store.
+- **A backup holds round data.** `bin/backup` keeps a dump only when a table other than `auth_user` has a row or
+  `auth_user` has more than the one account the migration makes (`worth_keeping`); `bin/platform-rebuild` reads a
+  SQLite backup the same way. `thin()` runs only after a kept dump, which is then the newest real one, so it never
+  removes the last backup that holds rounds.
+- **Proved by** `tests/test_platform_replace.py` (the order: writers stopped, backup, the new stack, the move, the
+  hand-over, the API, the old stack last; a failed create, hand-over or API wait never deletes the old stack and
+  gives its address back) and `tests/test_backup.py` (a store holding only the first account is not kept and
+  removes no older backup).

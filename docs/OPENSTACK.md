@@ -1441,16 +1441,31 @@ This command replaces the platform VM without losing data. It does these steps:
    VM has neither a running `cr-platform` container nor a store file, it says so,
    skips the backup and makes the range key if it is missing. If ssh to the old VM
    does not answer, it refuses.
-4. It deletes and recreates the stack.
-5. It waits for the new VM's cloud-init and refuses when `cr-platform.service`
+4. Before the backup of step 3 it stops the old VM's `platform` and `refill`, the two
+   services that write the store, so nothing is written after the dump. Then
+   it makes the new stack beside the old one, under the other of two names:
+   `platform.stack` and `platform.stack` with `-b` added (`cr-platform`,
+   `cr-platform-b`). `up`, `down` and the replace each find the one that
+   stands, and refuse when both stand (a replace before did not finish; delete
+   the one whose server does not hold the floating IP). The template neither
+   owns nor associates the reserved floating IP. If `stack create` fails, for
+   example with `No valid host was found`, the command deletes the new stack,
+   starts the old VM's two services again and stops; the old platform serves
+   as before.
+5. It detaches the old VM's `cr-platform.mgmt` port and moves the reserved
+   floating IP to the new stack's port (`openstack floating ip unset --port`,
+   then `set --port`). If a later step fails, the command moves the floating
+   IP back, attaches the port to the old VM again, starts its two services
+   and deletes the new stack.
+6. It waits for the new VM's cloud-init and refuses when `cr-platform.service`
    is not active, naming `cloud-init status --long` and
-   `journalctl -u cr-platform`; nothing is stored on that VM yet, so
+   `journalctl -u cr-platform`; nothing is stored on that VM yet, the old VM gets its address back (step 5), and
    `bin/cloud up --replace` makes it again.
-6. It starts the `cr-platform` container on the new VM if it is stopped, then
+7. It starts the `cr-platform` container on the new VM if it is stopped, then
    writes the kept key to `/data/ssh/id_ed25519` and the files read in step 2
    to the same paths through `docker exec`; the recreate at the end starts the
    jump's sshd on the kept key.
-7. It restores the store with both services that open it, `platform` and
+8. It restores the store with both services that open it, `platform` and
    `refill`, stopped. On 2026-11-24 only `platform` was stopped: `cr-rebuild` (the refill container's old name)
    kept its WAL connection to the store the restore replaced, its lock on the
    file made every write of the new platform answer `database is locked`, and
@@ -1464,13 +1479,16 @@ This command replaces the platform VM without losing data. It does these steps:
    same migrations and copies every table, checking each table's row count, in
    one transaction. The command prints what either restore writes, the row
    count of each table, to hold against the backup's own counts.
-8. It writes the password into `/opt/cr/openstack-password` in place, so the
+9. It writes the password into `/opt/cr/openstack-password` in place, so the
    file keeps mode 0600 and its owner. It drops a `CR_OPENSTACK_PASSWORD` line
    an older hand-over left in `/opt/cr/openstack.env` and writes the
    `CR_SIDELOADED` line there when the run sideloads; that file keeps every
    other line and mode 0600. It recreates the `platform` and `refill`
    containers, which read the password file at start.
-9. It waits for `/api/auth/csrf/`, which answers before anyone signs in.
+10. It waits for `/api/auth/csrf/`, which answers before anyone signs in.
+11. It deletes the old stack, then sets the floating IP on the new stack's port
+    again: a stack made before 2026-12-01 associated the address itself, and
+    its delete takes it off whatever port holds it.
 
 The password file marks a finished hand-over, so it is written after the store
 is in place.
@@ -1576,10 +1594,10 @@ A range stack stands through the replace when
 what the new platform renders for it has the same digest (§6), and the
 refill `bin/cloud up --replace` owes it then only seeds its sensor again. The digest holds the
 platform's `cr-mgmt` address, which every node's user data names as its log
-collector and time source. That address stays: the old VM's
-`cr-platform.mgmt` port is left detached when its server is deleted, and the
-fabric attaches that port to the new VM instead of making another (`_attach`
-in `platform/sandbox/openstack.py`), so the stacks stand through. On the Heat
+collector and time source. That address stays: the replace detaches the old
+VM's `cr-platform.mgmt` port before the hand-over (step 5), and the fabric
+attaches that port to the new VM instead of making another (`_attach` in
+`platform/sandbox/openstack.py`), so the stacks stand through. On the Heat
 range the platform VM's part of `bin/cloud up --replace` took 8 to 9 min in
 each of five runs (2026-11-18, `docs/state/now.md`); on the range host of
 2026-11-17 a replace that kept the range took 10 min 14 s and one that
@@ -1594,8 +1612,12 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   over ssh in 1 MiB chunks. It gives up only after 600 s with no data. The
   platform keeps serving: `pg_dump` reads one snapshot and blocks no writer.
 - It keeps the archive as `backups/store-<UTC+9 time>.pgdump` only when it starts
-  with the custom-format header and the store holds rows. An empty store, as a
-  new VM's, keeps no backup and removes none. Otherwise it removes older stamped
+  with the custom-format header and the store holds round data: a row in any
+  table it counts other than `auth_user`, or more than the one account
+  (`admin`) the migration `users/0002_first_account` puts in every new store.
+  A new VM's store keeps no backup and removes none: until 2026-12-01 that
+  admin row alone counted, so a backup of a new, empty platform was kept and
+  `--keep 1` removed the backup that held the rounds. Otherwise it removes older stamped
   backups (`store-*.pgdump` and the SQLite `db-*.sqlite3`, by the instant
   their stamp names, so an older UTC name such as
   `store-20261127T203345Z.pgdump` sorts beside `store-20261128T053345+0900.pgdump`) beyond

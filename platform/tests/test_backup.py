@@ -329,7 +329,39 @@ def test_a_backup_of_an_empty_store_removes_no_older_backup(backup, monkeypatch,
         "a replacement VM that never took its hand-over holds a new, empty store; backing it up "
         "with --keep 1 removed the only copy of the store it was meant to receive"
     )
-    assert "holds no rows" in said
+    assert "holds no round data" in said
+
+
+def test_a_store_holding_only_the_account_its_first_migration_made_is_not_a_backup(backup, monkeypatch, tmp_path):
+    fresh = tmp_path / "fresh.sqlite3"
+    with closing(sqlite3.connect(fresh)) as db:
+        for table in ("auth_user", *ROWS):
+            db.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, note TEXT)")
+        db.execute("INSERT INTO auth_user (note) VALUES ('admin')")
+        db.commit()
+    answering(monkeypatch, tmp_path, fresh.read_bytes())
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    (backups / "store-20261130T153631+0900.pgdump").write_bytes(b"PGDMP older")
+
+    said = backup()
+
+    assert backup.kept() == ["store-20261130T153631+0900.pgdump"], (
+        "a new VM's store holds the admin its migration makes; kept as the newest backup, it made "
+        "thin() remove the store it was meant to receive"
+    )
+    assert "holds no round data" in said
+
+
+def test_a_store_with_a_second_account_or_any_round_record_is_kept():
+    module = load_backup()
+    tables = {table: 0 for _, table in module.TABLES}
+
+    assert not module.worth_keeping({**tables, "auth_user": 1})
+    assert module.worth_keeping({**tables, "auth_user": 2})
+    assert module.worth_keeping({**tables, "auth_user": 1, "training_round": 1})
+    assert module.worth_keeping({**tables, "training_problem": 3})
+    assert not module.worth_keeping({table: None for table in tables})
 
 
 @pytest.mark.parametrize("answer", [b"", b"Traceback (most recent call last):\n", b"SQLite format 3\x00"],

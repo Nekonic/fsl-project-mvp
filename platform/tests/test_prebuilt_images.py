@@ -1030,8 +1030,14 @@ class Replacing:
             return self.kept
 
         monkeypatch.setattr(module, "back_up", back_up)
-        monkeypatch.setattr(module, "replace_stack",
-                            lambda cloud, existed: self.calls.append("replace_stack") or "203.0.113.8")
+        monkeypatch.setattr(module, "standing_name", lambda stack, run=None: stack)
+        monkeypatch.setattr(module, "reserved_floating_ip", lambda address, run=None: "fip")
+        monkeypatch.setattr(module, "stack_arguments", lambda cloud, run=None, floating=None: [])
+        monkeypatch.setattr(module, "stop_writers", lambda host: None)
+        monkeypatch.setattr(module, "create_beside",
+                            lambda parameters, name, run=None: self.calls.append("replace_stack"))
+        monkeypatch.setattr(module, "take_over", lambda old, new, floating, run=None: None)
+        monkeypatch.setattr(module, "retire", lambda old, moved, run=None: None)
         monkeypatch.setattr(module.Host, "wait", lambda host: None)
         monkeypatch.setattr(module, "carried_files", lambda old: {"/data/ssh/known_hosts": b"kept"} if old else {})
         monkeypatch.setattr(module, "hand_over",

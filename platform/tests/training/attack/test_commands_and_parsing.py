@@ -77,6 +77,24 @@ def test_a_silent_record_shows_as_stopped_with_its_time_once_and_an_unended_one_
     assert stopped[1:] == [{"since": (start + timedelta(seconds=390)).isoformat(), "until": None}]
 
 
+def test_a_session_that_never_marked_its_prompt_is_told_once_from_its_first_command_in_the_round(shipped):
+    found, held = shipped
+    start = found.started
+    held += [*shipped_exec(start - timedelta(minutes=2), 1, 20, 19, "/usr/bin/bash", ["bash", "-c", "id"]),
+             *shipped_exec(start + timedelta(seconds=3), 2, 21, 19, "/usr/bin/bash", ["bash", "-c", "nmap x"]),
+             *shipped_exec(start + timedelta(seconds=3), 3, 21, 19, "/usr/bin/nmap", ["nmap", "x"]),
+             *beats(start, range(0, 600, 30))]
+
+    service.read_commands(found)
+    service.read_commands(found)
+
+    events = log.after(found.pk, 0, Viewer(staff=True)).events
+    assert [event["body"]["command"] for event in events if event["kind"] == "command.run"] == ["bash -c 'nmap x'",
+                                                                                                "nmap x"]
+    assert [event["body"] for event in events if event["kind"] == "commands.unmarked"] == [
+        {"since": start.isoformat(), "session": "4"}]
+
+
 def test_the_answer_parser_splits_status_headers_and_body():
     parsed = tools.answered("HTTP/1.1 302 Found\r\nLocation: /next/\r\nX-Empty:\r\n\r\nline one\r\n\r\nline two"
                             "\ncr.status=302\n")

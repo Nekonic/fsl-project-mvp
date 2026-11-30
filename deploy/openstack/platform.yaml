@@ -5,8 +5,9 @@ description: >
   Docker, clones the repo and brings the whole platform up with docker compose
   from images prebuilt on ghcr.io. Every parameter comes from cloud.yaml and
   the clouds.yaml entry cloud.yaml names (bin/platform-rebuild); the API password and the range ssh key are added
-  over ssh. With floating_ip_id set the stack only associates that floating
-  IP, so deleting the stack disassociates it and leaves it in the project.
+  over ssh. With floating_ip_id set the stack neither owns nor associates that
+  floating IP: bin/platform-rebuild moves it to this stack's port once the VM
+  is made, and moves it back when the hand-over fails.
   chrony keeps its clock and serves it over NTP to the range's management
   network, which has no other time source.
 
@@ -120,14 +121,6 @@ resources:
     depends_on: router_interface
     properties:
       floating_network: {get_param: external_network}
-      port_id: {get_resource: port}
-
-  floating_ip_association:
-    type: OS::Neutron::FloatingIPAssociation
-    condition: reserved
-    depends_on: router_interface
-    properties:
-      floatingip_id: {get_param: floating_ip_id}
       port_id: {get_resource: port}
 
   server:

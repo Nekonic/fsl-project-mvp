@@ -120,7 +120,7 @@ def test_an_empty_store_keeps_no_backup_and_removes_none(store, monkeypatch, tmp
     backed_up(monkeypatch, tmp_path)
 
     assert sorted(path.name for path in older.parent.iterdir()) == [older.name]
-    assert "holds no rows" in capsys.readouterr().out
+    assert "holds no round data" in capsys.readouterr().out
 
 
 def test_a_restore_that_fails_leaves_the_store_as_it_was(store, monkeypatch, tmp_path):

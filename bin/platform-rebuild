@@ -32,6 +32,8 @@ PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
 STORE_SERVICES = "platform refill"
+SECOND_STACK = "-b"
+MANAGEMENT_PORT = "cr-platform.mgmt"
 CARRIED_FILES = (
     ("/data/jump/ssh_host_ed25519_key", "root"),
     ("/data/jump/ssh_host_ed25519_key.pub", "root"),
@@ -329,11 +331,35 @@ def remove_builders(stack: str, run=run) -> list[str]:
     return found
 
 
-def stack_server(stack: str, run=run) -> str | None:
-    done = run(["openstack", "stack", "resource", "show", stack, "server",
+def stack_resource(stack: str, name: str, run=run) -> str | None:
+    done = run(["openstack", "stack", "resource", "show", stack, name,
                 "-f", "value", "-c", "physical_resource_id"], check=False)
     found = done.stdout.decode().strip()
     return found if done.returncode == 0 and found else None
+
+
+def stack_server(stack: str, run=run) -> str | None:
+    return stack_resource(stack, "server", run)
+
+
+def stack_names(stack: str) -> tuple[str, str]:
+    return stack, f"{stack}{SECOND_STACK}"
+
+
+def standing_name(stack: str, run=run) -> str:
+    standing = [name for name in stack_names(stack) if stack_status(name, run) is not None]
+    if len(standing) > 1:
+        raise Refused(
+            f"{Path(sys.argv[0]).name}: both {standing[0]} and {standing[1]} stand, so a replace before this one "
+            f"did not finish; the one whose server holds the floating IP serves. Delete the other with "
+            f"openstack stack delete and run again (docs/OPENSTACK.md §5.3)"
+        )
+    return standing[0] if standing else stack
+
+
+def beside(stack: str, current: str) -> str:
+    first, second = stack_names(stack)
+    return second if current == first else first
 
 
 def holders(stack: str, run=run) -> list[str]:
@@ -484,7 +510,7 @@ def holds_rows(kept: Path, backup) -> bool:
     try:
         if backup.STAMPED.fullmatch(kept.name):
             return backup.is_archive(kept.resolve())
-        return any(backup.check(kept.resolve()).values())
+        return backup.worth_keeping(backup.check(kept.resolve()))
     except (SystemExit, OSError):
         return False
 
@@ -544,22 +570,79 @@ def ensure_keypair(name: str, key_file: Path, run=run) -> None:
         )
 
 
-def stack_arguments(cloud, run=run) -> list[str]:
+def stack_arguments(cloud, run=run, floating: str | None = None) -> list[str]:
+    reserved = reserved_floating_ip(cloud.address, run) if floating is None else floating
     return [
-        argument for name, value in cloud.heat_parameters(reserved_floating_ip(cloud.address, run)).items()
+        argument for name, value in cloud.heat_parameters(reserved).items()
         for argument in ("--parameter", f"{name}={value}")
     ]
 
 
-def replace_stack(cloud, existed: bool) -> str:
-    parameters = stack_arguments(cloud)
-    if existed:
-        delete_stack(cloud.stack)
-    run(["openstack", "stack", "create", "--wait", "-t", str(TEMPLATE), *parameters, cloud.stack])
-    address = address_of(cloud.stack)
-    if not address:
-        raise Refused(f"platform-rebuild: stack {cloud.stack} has no address output")
-    return address
+class Takeover(NamedTuple):
+    old_server: str | None
+    old_port: str | None
+    new_port: str | None
+    floating: str
+    management: str | None
+
+
+def create_beside(parameters: list[str], name: str, run=run) -> None:
+    made = run(["openstack", "stack", "create", "--wait", "-t", str(TEMPLATE), *parameters, name], check=False)
+    if made.returncode == 0:
+        return
+    said = made.stderr.decode(errors="replace").strip()
+    run(["openstack", "stack", "delete", "--yes", "--wait", name], check=False)
+    raise Refused(
+        f"platform-rebuild: stack {name} was not made ({said[-400:] or 'nothing on stderr'}); it was deleted "
+        f"again, and the platform that served is left as it was"
+    )
+
+
+def point_floating_ip(floating: str, port: str, run=run) -> None:
+    run(["openstack", "floating", "ip", "unset", "--port", floating])
+    run(["openstack", "floating", "ip", "set", "--port", port, floating])
+
+
+def take_over(old_stack: str | None, new_stack: str, floating: str, run=run) -> Takeover:
+    old_server = stack_server(old_stack, run) if old_stack else None
+    management = None
+    if old_server:
+        found = run(["openstack", "port", "list", "--server", old_server, "--name", MANAGEMENT_PORT,
+                     "-f", "value", "-c", "ID"]).stdout.decode().split()
+        management = found[0] if found else None
+        if management:
+            run(["openstack", "server", "remove", "port", old_server, management])
+    moved = Takeover(old_server=old_server, old_port=stack_resource(old_stack, "port", run) if old_stack else None,
+                     new_port=stack_resource(new_stack, "port", run), floating=floating, management=management)
+    if floating and moved.new_port:
+        point_floating_ip(floating, moved.new_port, run)
+    return moved
+
+
+def give_back(moved: Takeover, run=run) -> None:
+    if moved.floating and moved.old_port:
+        point_floating_ip(moved.floating, moved.old_port, run)
+    if moved.management and moved.old_server:
+        holder = run(["openstack", "port", "show", moved.management, "-f", "value", "-c", "device_id"],
+                     check=False).stdout.decode().strip()
+        if holder and holder != moved.old_server:
+            run(["openstack", "server", "remove", "port", holder, moved.management])
+        if holder != moved.old_server:
+            run(["openstack", "server", "add", "port", moved.old_server, moved.management])
+
+
+def retire(old_stack: str, moved: Takeover, run=run) -> None:
+    delete_stack(old_stack, run)
+    if moved.floating and moved.new_port:
+        run(["openstack", "floating", "ip", "set", "--port", moved.new_port, moved.floating])
+
+
+def stop_writers(host: Host) -> None:
+    host.ssh(f"sudo docker compose -f {CHECKOUT}/compose.yaml stop {STORE_SERVICES}")
+
+
+def start_writers(host: Host) -> None:
+    host.ssh(f"sudo docker compose -f {CHECKOUT}/compose.yaml start {STORE_SERVICES}", check=False)
 
 
 def side_load(new: Host, sideload: Sideload) -> None:
@@ -733,11 +816,12 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
         refuse_unless_published(base, sideloaded=sideload.tarballs if sideload else ())
         ensure_keypair(cloud.key_name, identity)
         known_hosts = Path(scratch) / "known_hosts"
-        status = stack_status(cloud.stack)
-        refuse_if_busy(cloud.stack, status)
+        current = standing_name(cloud.stack)
+        status = stack_status(current)
+        refuse_if_busy(current, status)
         if status is not None:
-            refuse_if_held(cloud.stack, run)
-        old_address = standing_address(cloud.stack, status)
+            refuse_if_held(current, run)
+        old_address = standing_address(current, status)
         old = Host("ubuntu", old_address, known_hosts, identity) if old_address else None
         holding = holds_store(old) if old else False
         if holding:
@@ -746,13 +830,36 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
             print(f"{old.target} has no cr-platform container and no store, so there is nothing to back up")
         keep_range_key(range_key, old if holding else None, first=status is None or old is not None)
         carried = carried_files(old if holding else None)
-        store = store_to_restore(back_up(old, cloud.backups_keep, holding) if holding else None)
-        known_hosts.unlink(missing_ok=True)
-        address = replace_stack(cloud, existed=status is not None)
-        new = Host("ubuntu", address, known_hosts, identity)
-        new.wait()
-        hand_over(new, cloud.signed_in.password, range_key, store, sideload, carried)
-        wait_for_api(address)
+        quiet = old if holding == POSTGRES else None
+        if quiet:
+            stop_writers(quiet)
+        try:
+            store = store_to_restore(back_up(old, cloud.backups_keep, holding) if holding else None)
+            floating = reserved_floating_ip(cloud.address)
+            parameters = stack_arguments(cloud, floating=floating)
+            made = beside(cloud.stack, current) if status is not None else current
+            create_beside(parameters, made)
+        except BaseException:
+            if quiet:
+                start_writers(quiet)
+            raise
+        moved = take_over(current if status is not None else None, made, floating)
+        try:
+            address = address_of(made)
+            if not address:
+                raise Refused(f"platform-rebuild: stack {made} has no address output")
+            new = Host("ubuntu", address, Path(scratch) / "known_hosts_new", identity)
+            new.wait()
+            hand_over(new, cloud.signed_in.password, range_key, store, sideload, carried)
+            wait_for_api(address)
+        except BaseException:
+            give_back(moved)
+            if quiet:
+                start_writers(quiet)
+            delete_stack(made)
+            raise
+        if status is not None:
+            retire(current, moved)
     return address
 
 

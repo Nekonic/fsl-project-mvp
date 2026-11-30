@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 import shlex
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -18,7 +18,20 @@ OUTPUT_LIMIT = 65536
 COMMANDS_KEY = "commands"
 HEARTBEAT_KEY = "heartbeat"
 MARK_KEY = "mark"
+FORKS_KEY = "forks"
 TYPED, IDLE = "typed", "idle"
+SHELLS = frozenset({"bash", "-bash", "sh", "-sh", "dash", "zsh", "-zsh", "ksh", "mksh", "fish", "tcsh", "csh",
+                    "rbash", "yash", "busybox"})
+SHELL_START = frozenset({"bash", "env"})
+LOGIN_START = frozenset({
+    ("id", "-u"), ("locale",), ("tr", ":", "\\n"), ("grep", "-q", "^/sbin$"), ("/bin/sh", "/usr/bin/kali-motd"),
+    ("tput", "setaf", "1"), ("dircolors", "-b"),
+    ("run-parts", "--list", "--regex", "^[a-zA-Z0-9_][a-zA-Z0-9._-]*\\.sh$", "/etc/profile.d"),
+})
+HELPERS = frozenset({"/usr/sbin/unix_chkpwd"})
+SYSTEM_DIRS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/etc/")
+USER_MANAGER = ("/usr/lib/systemd/systemd", "--user")
+LINEAGE_DEPTH = 64
 COMM_LENGTH = 15
 HEARTBEAT_EVERY = timedelta(seconds=30)
 STOPPED_AFTER = 3 * HEARTBEAT_EVERY
@@ -55,6 +68,7 @@ class Exec:
     comm: str
     ran: bool
     argv: tuple[str, ...]
+    child: str = ""
 
 
 @dataclass(frozen=True)
@@ -64,9 +78,16 @@ class Stop:
 
 
 @dataclass(frozen=True)
+class Unmarked:
+    session: str
+    since: datetime
+
+
+@dataclass(frozen=True)
 class Shipped:
     commands: tuple[Command, ...]
     heartbeats: tuple[datetime, ...]
+    unmarked: tuple[Unmarked, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -149,8 +170,10 @@ def shipped(records: Iterable[str]) -> Shipped:
         (calls if kind == SYSCALL else arguments)[event] = dict(AUDIT_FIELD.findall(rest))
     ran = sorted((_exec(stamps[event], event.split(":", 1)[1], call, arguments.get(event) or {})
                   for event, call in calls.items()), key=lambda one: (one.at, int(one.serial)))
-    return Shipped(commands=tuple(_typed(ran)),
-                   heartbeats=tuple(one.at for one in ran if one.key == HEARTBEAT_KEY))
+    lineage = _Lineage(ran)
+    return Shipped(commands=tuple(lineage.commands()),
+                   heartbeats=tuple(one.at for one in ran if one.key == HEARTBEAT_KEY),
+                   unmarked=tuple(lineage.unmarked()))
 
 
 def stops(heartbeats: Iterable[datetime], start: datetime, until: datetime, closed: bool) -> list[Stop]:
@@ -168,39 +191,163 @@ def within(typed: Iterable[Command], start: datetime, end: datetime | None) -> l
     return [command for command in typed if command.at >= start and (end is None or command.at <= end)]
 
 
+def unmarked_within(shipped: Shipped, start: datetime, end: datetime | None) -> list[Unmarked]:
+    found = []
+    for told in shipped.unmarked:
+        if end is not None and told.since > end:
+            continue
+        if told.since >= start:
+            found.append(told)
+        elif any(command.session == told.session for command in within(shipped.commands, start, end)):
+            found.append(Unmarked(session=told.session, since=start))
+    return found
+
+
 def _exec(at: datetime, serial: str, call: dict[str, str], arguments: dict[str, str]) -> Exec:
     count = int(arguments.get("argc", "0")) if arguments.get("argc", "0").isdigit() else 0
     argv = tuple(_argument(arguments, index) for index in range(count))
     return Exec(at=at, serial=serial, key=_unquoted(call.get("key", "")), pid=call.get("pid", ""),
                 parent=call.get("ppid", ""), session=call.get("ses", ""), exe=_unquoted(call.get("exe", "")),
-                comm=_unquoted(call.get("comm", "")), ran=call.get("success") == "yes", argv=argv)
+                comm=_unquoted(call.get("comm", "")), ran=call.get("success") == "yes", argv=argv,
+                child=call.get("exit", ""))
 
 
-def _typed(ran: list[Exec]) -> list[Command]:
-    prompts = _prompt_marks(ran)
-    counted: set[tuple[str, str]] = set()
-    typed = []
-    for one in ran:
-        child = (one.session, one.pid)
-        if one.key != COMMANDS_KEY or not one.ran or not one.pid.isdigit() or child in counted:
-            continue
-        if _forked_while_typed(prompts.get((one.session, one.parent), []), int(one.pid)):
-            counted.add(child)
-            typed.append(Command(at=one.at, session=one.session, text=shlex.join(_as_started(one)) or one.exe))
-    return typed
+class _Lineage:
+    def __init__(self, ran: list[Exec]):
+        self.ran = ran
+        self.forks: dict[tuple[str, str], list[int]] = {}
+        self.execs: dict[tuple[str, str], list[int]] = {}
+        self.marks: dict[tuple[str, str], list[int]] = {}
+        self.managed: set[str] = set()
+        for order, one in enumerate(ran):
+            if not one.ran:
+                continue
+            if one.key == FORKS_KEY and one.child.isdigit():
+                self.forks.setdefault((one.session, one.child), []).append(order)
+            elif one.key == COMMANDS_KEY and one.pid.isdigit():
+                self.execs.setdefault((one.session, one.pid), []).append(order)
+                if one.exe == USER_MANAGER[0] and USER_MANAGER[1] in one.argv:
+                    self.managed.add(one.session)
+            elif one.key == MARK_KEY and len(one.argv) >= 2 and one.argv[-2] in (TYPED, IDLE) \
+                    and one.argv[-1].isdigit():
+                self.marks.setdefault((one.session, one.argv[-1]), []).append(order)
+
+    def commands(self) -> list[Command]:
+        found = []
+        for (session, pid), orders in self.execs.items():
+            if session in self.managed:
+                continue
+            for index, order in enumerate(orders):
+                one = self.ran[order]
+                if self._counts((session, pid), order, orders[index - 1] if index else None):
+                    found.append((order, Command(at=one.at, session=session,
+                                                 text=shlex.join(_as_started(one)) or one.exe)))
+        return [command for _, command in sorted(found, key=lambda pair: pair[0])]
+
+    def unmarked(self) -> list[Unmarked]:
+        marked_sessions = {session for session, _ in self.marks}
+        found: dict[tuple[str, datetime], Unmarked] = {}
+        for command in self.commands():
+            if command.session not in marked_sessions:
+                found.setdefault((command.session, command.at), Unmarked(command.session, command.at))
+                marked_sessions.add(command.session)
+        for (session, pid), orders in self.execs.items():
+            if session in self.managed:
+                continue
+            for order in orders:
+                one = self.ran[order]
+                later = self.marks.get((session, pid), [])
+                if _interactive_shell(one) and bisect_right(later, order) == len(later) \
+                        and not self._starting_up((session, pid), order, one):
+                    found.setdefault((session, one.at), Unmarked(session, one.at))
+        return sorted(found.values(), key=lambda told: (told.since, told.session))
+
+    def _counts(self, process: tuple[str, str], order: int, before: int | None) -> bool:
+        one = self.ran[order]
+        if one.exe in HELPERS or self._starting_up(process, order, one):
+            return False
+        if before is not None:
+            return _shell_of_its_own(self.ran[before])
+        link = self._parent(process, order)
+        if link is None:
+            return True
+        program = self._program_of(*link)
+        if program is None:
+            return True
+        return not (_runs_a_system_script(program) or _repeats(_as_started(one), _as_started(program)))
+
+    def _starting_up(self, process: tuple[str, str], order: int, one: Exec) -> bool:
+        if process in self.marks:
+            return self._before_first_mark(process, order) and _named(one.exe) in SHELL_START
+        node, at = process, order
+        for _ in range(LINEAGE_DEPTH):
+            link = self._parent(node, at)
+            if link is None:
+                return False
+            node, at = link
+            if node in self.marks:
+                return self._before_first_mark(node, at) and tuple(one.argv) in LOGIN_START
+        return False
+
+    def _before_first_mark(self, shell: tuple[str, str], order: int) -> bool:
+        marks = self.marks[shell]
+        after = bisect_right(marks, order)
+        if after == len(marks):
+            return False
+        since = marks[after - 1] if after else -1
+        return any(since < started <= order for started in self.execs.get(shell, ()))
+
+    def _parent(self, process: tuple[str, str], order: int) -> tuple[tuple[str, str], int] | None:
+        forks = self.forks.get(process)
+        if forks:
+            at = forks[bisect_right(forks, order) - 1] if bisect_right(forks, order) else forks[0]
+            return (process[0], self.ran[at].pid), at
+        execs = self.execs.get(process)
+        if execs:
+            at = execs[0]
+            return (process[0], self.ran[at].parent), at
+        return None
+
+    def _program_of(self, process: tuple[str, str], order: int) -> Exec | None:
+        node, at = process, order
+        for _ in range(LINEAGE_DEPTH):
+            execs = self.execs.get(node, [])
+            before = bisect_right(execs, at)
+            if before:
+                return self.ran[execs[before - 1]]
+            link = self._parent(node, at)
+            if link is None:
+                return None
+            node, at = link
+        return None
 
 
-def _prompt_marks(ran: list[Exec]) -> dict[tuple[str, str], list[tuple[int, str]]]:
-    marks: dict[tuple[str, str], list[tuple[int, str]]] = {}
-    for one in ran:
-        if one.key == MARK_KEY and len(one.argv) >= 2 and one.argv[-2] in (TYPED, IDLE) and one.pid.isdigit():
-            marks.setdefault((one.session, one.argv[-1]), []).append((int(one.pid), one.argv[-2]))
-    return {shell: sorted(listed) for shell, listed in marks.items()}
+def _shell_name(one: Exec) -> bool:
+    return _named(one.exe) in SHELLS or bool(one.argv) and _named(one.argv[0]) in SHELLS
 
 
-def _forked_while_typed(marks: list[tuple[int, str]], pid: int) -> bool:
-    before = bisect_left(marks, (pid, ""))
-    return before > 0 and marks[before - 1][1] == TYPED
+def _operands(one: Exec) -> list[str]:
+    return [argument for argument in one.argv[1:] if not argument.startswith("-")]
+
+
+def _interactive_shell(one: Exec) -> bool:
+    return _shell_name(one) and "-c" not in one.argv[1:] and not _operands(one)
+
+
+def _runs_a_system_script(one: Exec) -> bool:
+    operands = _operands(one)
+    return _shell_name(one) and "-c" not in one.argv[1:] and bool(operands) and operands[0].startswith(SYSTEM_DIRS)
+
+
+def _shell_of_its_own(one: Exec) -> bool:
+    return _shell_name(one) and not _runs_a_system_script(one)
+
+
+def _repeats(started: tuple[str, ...], launcher: tuple[str, ...]) -> bool:
+    if not started or len(launcher) <= len(started):
+        return False
+    tail = launcher[-len(started):]
+    return _named(tail[0]) == _named(started[0]) and tail[1:] == started[1:]
 
 
 def _as_started(one: Exec) -> tuple[str, ...]:

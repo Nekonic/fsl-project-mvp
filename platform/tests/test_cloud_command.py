@@ -255,7 +255,8 @@ class StandingStack:
             type("Cloud", (), {"stack": "cr-platform", "key_file": "~/key", "range_key": "~/range",
                                "backups_keep": 1})(), {}))
         monkeypatch.setattr(rebuild, "run", self.cli)
-        monkeypatch.setattr(rebuild, "stack_status", lambda stack: status)
+        monkeypatch.setattr(rebuild, "stack_status",
+                            lambda stack, run=None: status if stack == "cr-platform" else None)
         monkeypatch.setattr(rebuild, "address_of", lambda stack, run=None: "203.0.113.7")
         monkeypatch.setattr(rebuild, "holds_store", lambda old: holds)
         monkeypatch.setattr(rebuild, "start_platform", lambda old: self.calls.append("start"))
@@ -330,6 +331,7 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     calls = []
     monkeypatch.setattr(rebuild, "load", lambda args: (object(), {}))
     monkeypatch.setattr(rebuild, "working_address", lambda stack: "203.0.113.7")
+    monkeypatch.setattr(rebuild, "standing_name", lambda stack, run=None: stack)
     monkeypatch.setattr(rebuild, "resume", lambda cloud, environment, address, sideload: calls.append("resume"))
     monkeypatch.setattr(rebuild, "rebuild", lambda cloud, environment, sideload: calls.append("rebuild")
                         or "203.0.113.8")

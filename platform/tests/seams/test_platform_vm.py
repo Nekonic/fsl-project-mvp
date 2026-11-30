@@ -146,17 +146,16 @@ def test_the_credentials_file_is_private_and_reaches_the_platform_as_written():
 FLOATING_ADDRESS = {"if": ["reserved", {"get_param": "floating_address"},
                            {"get_attr": ["floating_ip", "floating_ip_address"]}]}
 
-def test_a_reserved_floating_ip_is_associated_never_owned_so_a_stack_delete_keeps_it():
+def test_a_reserved_floating_ip_is_neither_owned_nor_associated_so_two_platform_stacks_can_stand_at_once():
     resources = template()["resources"]
     conditions = template()["conditions"]
 
     assert resources["floating_ip"]["condition"] == "allocated"
-    assert resources["floating_ip_association"]["condition"] == "reserved"
     assert conditions["reserved"] == {"not": conditions["allocated"]}
     assert conditions["allocated"] == {"equals": [{"get_param": "floating_ip_id"}, ""]}
-    [associated] = resources_of("OS::Neutron::FloatingIPAssociation")
-    assert associated == {"floatingip_id": {"get_param": "floating_ip_id"},
-                          "port_id": {"get_resource": "port"}}
+    assert resources_of("OS::Neutron::FloatingIPAssociation") == [], (
+        "a stack that associates the reserved address takes it from the platform that serves while the new "
+        "one is made, and its delete takes it from the new one")
     assert template()["outputs"]["address"]["value"] == FLOATING_ADDRESS
 
 def test_the_platform_vm_serves_ntp_to_the_range_management_network_alone():

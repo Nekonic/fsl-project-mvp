@@ -106,33 +106,109 @@ def mark(serial, pid, shell, state, ses="3", second=0):
             execve(serial, '"/bin/sh"', '"/usr/local/libexec/command-mark"', f'"{state}"', f'"{shell}"', second=second)]
 
 
-def test_a_kali_terminal_session_yields_only_what_was_typed_at_a_prompt_as_kali_and_as_root():
+def forked(serial, parent, child, ses="3", second=0):
+    return (f'type=SYSCALL msg=audit({AT + second}.123:{serial}): arch=c000003e syscall=56 success=yes '
+            f'exit={child} a0=1200011 ppid=1 pid={parent} auid=1000 uid=1000 ses={ses} comm="bash" '
+            f'exe="/usr/bin/bash" key="forks"')
+
+
+def ran(serial, pid, ppid, exe, *argv, ses="3", second=0):
+    return [syscall(serial, pid, ppid, exe, ses=ses, second=second),
+            execve(serial, *(f'"{argument}"' for argument in argv), second=second)]
+
+
+def test_a_kali_terminal_session_yields_every_program_after_each_shell_s_start_up_and_tells_of_unmarked_shells():
     records = (FIXTURES / "kali-terminal-audit.log").read_text().splitlines()
 
     shipped = box.shipped(records)
 
     assert [(one.session, one.text) for one in shipped.commands] == [
-        ("30", "uname -r"), ("30", "ls --color=auto /tmp"), ("30", "grep --color=auto -c x"), ("30", "sleep 1"),
-        ("30", "sudo -i"), ("30", "id -u"), ("30", "sudo su"), ("30", "whoami"),
-        ("32", "/usr/bin/nmap --version"), ("32", "uname -m")]
-    assert shipped.commands[0].at == datetime.fromtimestamp(1796057670.664, timezone.utc)
-    assert len(shipped.heartbeats) == 1
+        ("35", "uname -r"), ("35", "ls --color=auto"), ("35", "head -1"), ("35", "bash -c 'id -u; whoami'"),
+        ("35", "id -u"), ("35", "whoami"), ("35", "sleep 1"), ("35", "sudo -i"), ("35", "id -u"),
+        ("35", "sudo su"), ("35", "whoami"), ("35", "zsh -f"), ("35", "hostname"), ("35", "env -i bash --norc"),
+        ("35", "date +%Y"), ("35", "uname -m"), ("35", "sh"), ("35", "uname -s"),
+        ("37", "/usr/bin/nmap --version"), ("37", "uname -m"),
+        ("39", "bash -c 'nmap --version | head -1; uname -n'"), ("39", "/usr/bin/nmap --version"),
+        ("39", "head -1"), ("39", "uname -n")]
+    told = {one.text: one.at for one in shipped.commands if one.session == "35"}
+    assert [(one.session, one.since) for one in shipped.unmarked] == [
+        ("35", told["zsh -f"]), ("35", datetime.fromtimestamp(1796066166.116, timezone.utc)), ("35", told["sh"]),
+        ("39", shipped.commands[20].at)]
 
 
-def test_a_typed_command_is_one_row_however_many_programs_it_starts_and_a_background_one_counts_by_fork_order():
+def test_a_launcher_s_own_program_and_a_system_script_s_helpers_are_not_rows_of_their_own():
     records = [
-        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
-        syscall(3, 103, 100, "/usr/bin/sudo", second=2), execve(3, '"sudo"', '"nmap"', '"-sV"', second=2),
-        syscall(4, 104, 103, "/usr/bin/nmap", second=2), execve(4, '"nmap"', '"-sV"', second=2),
-        *mark(5, 106, 100, "idle", second=2), *mark(6, 107, 100, "typed", second=4),
-        *mark(7, 109, 100, "idle", second=4),
-        syscall(8, 108, 100, "/usr/bin/curl", second=4), execve(8, '"curl"', hexed("http://board.com/?q=a b"),
-                                                                second=4),
-        syscall(9, 110, 100, "/usr/bin/tput", second=5), execve(9, '"tput"', '"setaf"', '"1"', second=5),
-        "garbage line",
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2), forked(3, 100, 103, second=2),
+        *ran(4, 103, 100, "/usr/bin/sudo", "sudo", "nmap", "-sV", "x", second=2),
+        *ran(5, 104, 103, "/usr/bin/nmap", "/usr/bin/env", "sh", "/usr/bin/nmap", "-sV", "x", second=2),
+        *ran(6, 104, 103, "/usr/bin/dash", "sh", "/usr/bin/nmap", "-sV", "x", second=2),
+        forked(7, 104, 105, second=2), *ran(8, 105, 104, "/usr/bin/id", "id", "-u", second=2),
+        *ran(9, 104, 103, "/usr/lib/nmap/nmap", "/usr/lib/nmap/nmap", "--privileged", "-sV", "x", second=2),
+        *ran(10, 106, 103, "/usr/sbin/unix_chkpwd", "/usr/sbin/unix_chkpwd", "kali", "chkexpiry", second=2),
+        *mark(11, 107, 100, "idle", second=3),
     ]
 
-    assert [one.text for one in box.shipped(records).commands] == ["sudo nmap -sV", "curl 'http://board.com/?q=a b'"]
+    shipped = box.shipped(records)
+
+    assert [one.text for one in shipped.commands] == ["sudo nmap -sV x"]
+    assert shipped.unmarked == ()
+
+
+def test_a_learner_s_own_script_a_command_string_and_a_subshell_show_every_program_they_run():
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2), forked(3, 100, 103, second=2),
+        *ran(4, 103, 100, "/usr/bin/dash", "sh", "/home/kali/scan.sh", second=2),
+        *ran(5, 104, 103, "/usr/bin/nmap", "nmap", "-p", "80", "board.com", second=2),
+        *ran(6, 103, 100, "/usr/bin/curl", "curl", "http://board.com/", second=2),
+        forked(7, 100, 105, second=3), *ran(8, 105, 100, "/usr/bin/bash", "bash", "-c", "id; whoami", second=3),
+        *ran(9, 106, 105, "/usr/bin/id", "id", second=3), *ran(10, 105, 100, "/usr/bin/whoami", "whoami", second=3),
+        forked(11, 100, 107, second=4), forked(12, 107, 108, second=4),
+        *ran(13, 108, 107, "/usr/bin/ls", "ls", "/tmp", second=4),
+        *mark(14, 109, 100, "idle", second=5),
+    ]
+
+    assert [one.text for one in box.shipped(records).commands] == [
+        "sh /home/kali/scan.sh", "nmap -p 80 board.com", "curl http://board.com/", "bash -c 'id; whoami'", "id",
+        "whoami", "ls /tmp"]
+
+
+def test_a_shell_s_start_up_is_dropped_only_for_the_programs_kali_s_own_start_up_runs():
+    records = [
+        *ran(1, 100, 99, "/usr/bin/bash", "-bash", ses="5"),
+        forked(2, 100, 101, ses="5"), *ran(3, 101, 100, "/usr/bin/id", "id", "-u", ses="5"),
+        forked(4, 100, 102, ses="5"), forked(5, 102, 103, ses="5"),
+        *ran(6, 103, 102, "/usr/bin/locale", "locale", ses="5"),
+        forked(7, 100, 104, ses="5"), *ran(8, 104, 100, "/usr/bin/nmap", "nmap", "board.com", ses="5"),
+        *mark(9, 105, 100, "idle", ses="5", second=1),
+        forked(10, 100, 106, ses="5", second=2), *ran(11, 106, 100, "/usr/bin/id", "id", "-u", ses="5", second=2),
+        *mark(12, 107, 100, "idle", ses="5", second=3),
+    ]
+
+    shipped = box.shipped(records)
+
+    assert [one.text for one in shipped.commands] == ["nmap board.com", "id -u"]
+    assert shipped.unmarked == ()
+
+
+def test_a_session_that_never_marks_is_recorded_in_full_and_told_once_and_the_user_manager_s_is_not_the_learner_s():
+    records = [
+        *ran(1, 200, 199, "/usr/bin/bash", "bash", "-c", "nmap -sV board.com", ses="7", second=1),
+        *ran(2, 200, 199, "/usr/bin/nmap", "nmap", "-sV", "board.com", ses="7", second=1),
+        *ran(3, 300, 1, "/usr/lib/systemd/systemd", "/usr/lib/systemd/systemd", "--user", ses="8", second=1),
+        *ran(4, 301, 300, "/usr/bin/dbus-daemon", "/usr/bin/dbus-daemon", "--session", ses="8", second=1),
+        *ran(5, 201, 199, "/usr/bin/bash", "bash", "-c", "uname -a", ses="7", second=4),
+        *ran(6, 201, 199, "/usr/bin/uname", "uname", "-a", ses="7", second=4),
+    ]
+
+    shipped = box.shipped(records)
+
+    assert [(one.session, one.text) for one in shipped.commands] == [
+        ("7", "bash -c 'nmap -sV board.com'"), ("7", "nmap -sV board.com"), ("7", "bash -c 'uname -a'"),
+        ("7", "uname -a")]
+    assert shipped.unmarked == (box.Unmarked(session="7", since=shipped.commands[0].at),)
+    assert box.unmarked_within(shipped, shipped.commands[2].at, None) == [
+        box.Unmarked(session="7", since=shipped.commands[2].at)]
+    assert box.unmarked_within(shipped, shipped.commands[3].at + box.HEARTBEAT_EVERY, None) == []
 
 
 def test_records_of_two_boots_that_share_a_serial_are_not_mixed():
@@ -140,7 +216,7 @@ def test_records_of_two_boots_that_share_a_serial_are_not_mixed():
                syscall(8, 102, 100, "/usr/bin/id"), execve(8, '"id"'),
                syscall(8, 900, 1, "/usr/bin/ls", second=60), execve(8, '"ls"', '"-la"', second=60)]
 
-    assert [one.text for one in box.shipped(records).commands] == ["id"]
+    assert [one.text for one in box.shipped(records).commands] == ["id", "ls -la"]
 
 
 def test_a_long_argument_split_into_pieces_is_joined_and_an_enriched_tail_is_dropped():

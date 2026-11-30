@@ -377,10 +377,19 @@ sequenceDiagram
   정한 auid)의 `execve`를 남기고, rsyslog가 곧바로 infra의 log-server(라우터 주소 514/tcp)로 보내 collector를 거쳐
   `commands-<slot>` 인덱스에 쌓인 것을 `telemetry/command_log.py`가 읽습니다. kali에 남은 파일은 읽지 않습니다. kali와
   root의 bash는 프롬프트를 그릴 때(`PROMPT_COMMAND`)와 입력한 줄을 실행하기 직전(`PS0`)에 `command-mark idle|typed <셸 pid>`를
-  실행하고, auditd는 이를 `mark` 키로 남깁니다. `sandbox/attacker.py`는 그 셸이 `typed` 표시 뒤, 다음 `idle` 표시
-  전에 fork한 직계 자식(pid 순서)의 첫 `execve`만 명령 한 줄로 셉니다. 셸 시작 과정(첫 프롬프트 전)과 프롬프트를
-  그리는 하위 셸의 실행, 도구가 띄운 자식 프로세스는 빠지고, 파이프라인은 프로그램마다 한 줄입니다. `sudo -i`나
-  `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됩니다. 세션 id는 auditd의 `ses`입니다. 30초마다 도는
+  실행합니다. 두 변수와 `command_idle` 함수는 readonly라 학습자가 지우거나 바꿀 수 없습니다. auditd는 이 실행을 `mark`
+  키로, 학습자 프로세스의 fork(`clone`)를 `forks` 키로 남깁니다. `sandbox/attacker.py`는 fork와 `execve` 기록으로
+  프로세스 계보를 잇고, 학습자 세션에서 성공한 `execve`를 프로그램마다 한 줄로 셉니다. 빠지는 것은 다섯 가지입니다.
+  표시를 남기는 셸의 시작 과정(그 셸의 첫 표시 전)에 셸 자신이 실행한 `bash`·`env`와 Kali 로그인 스크립트가 늘 실행하는
+  프로그램(`id -u`, `locale`, `tput setaf 1`, `dircolors -b` 등 `LOGIN_START`), 앞 프로그램이 인자로 받은 명령을 그대로
+  실행한 것(`sudo nmap -sV` 안의 `nmap -sV`), `/usr/`·`/bin/` 같은 시스템 경로의 셸 스크립트가 띄운 프로그램(`nmap`
+  래퍼가 부르는 `id -u`), PAM이 부르는 `unix_chkpwd`, systemd 사용자 관리자(`systemd --user`)의 세션입니다. 그 밖에는
+  하위 셸 `( … )`, `bash -c '…'`, 학습자가 쓴 스크립트, ssh 명령줄로 넘긴 명령, 표시를 남기지 않는 셸(`zsh`,
+  `bash --norc`, `exec sh`)에서 실행한 프로그램까지 모두 기록됩니다. 한 번도 표시를 남기지 않은 세션(ssh 명령줄 실행
+  같은 비대화형 세션)과 표시를 남기지 않는 대화형 셸이 시작된 시각은 복기 화면에 `commands.unmarked`(세션, 시각)로
+  나옵니다. 학습자가 시작 파일(`~/.bashrc`)을 고쳐도 첫 표시 전에 빠지는 것은 `LOGIN_START`와 똑같은 프로그램뿐입니다.
+  남은 구멍은 sudo로 얻는 root 권한입니다. root는 auditd 규칙이나 `command-mark` 자체를 바꿀 수 있습니다.
+  `sudo -i`나 `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됩니다. 세션 id는 auditd의 `ses`입니다. 30초마다 도는
   `command-heartbeat`의 실행 기록이 90초 넘게 끊기면 복기 화면에 `commands.stopped`(기록 중단, 시작과 재개 시각)를
   남깁니다. 학습자는 sudo로 auditd나 rsyslog를 멈출 수 있으므로 기록은 `command.run` 이벤트에만 쓰고 점수 근거로
   쓰지 않습니다.
@@ -570,7 +579,7 @@ sequenceDiagram
 | 종류 | 보는 쪽 |
 |---|---|
 | `round.started`, `round.ended`, `round.judged`, `player.joined` | 양쪽 |
-| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `origin.spent`, `origin.switched`, `origins.spent` | 공격, 스태프 |
+| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent` | 공격, 스태프 |
 | `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake` | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
@@ -668,7 +677,9 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   적용은 프로세스 안의 잠금(`training/defence/rules.py`의 `engine_held`)으로 차례를 지킵니다.
 - 백업은 `bin/backup`(`pg_dump -Fc`, `backups/store-<UTC 시각>.pgdump`), 복원은 `bin/backup --restore`입니다.
   `bin/cloud up --replace`는 이전 VM을 백업하고 새 VM에 복원합니다. 이전 VM이 아직 SQLite면 `db-<UTC 시각>.sqlite3`로
-  받고, 새 VM에서 `manage.py load_sqlite_store`가 PostgreSQL로 옮깁니다.
+  받고, 새 VM에서 `manage.py load_sqlite_store`가 PostgreSQL로 옮깁니다. 새 VM은 이전 VM 옆에 다른 stack 이름으로
+  만들고, API가 응답한 뒤에 이전 stack을 지웁니다(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
+  마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남깁니다.
 - 단위 테스트는 SQLite에서 돕니다(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름).
 - 시각은 저장소와 API에서 UTC ISO 시각입니다. 콘솔은 브라우저 시간대와 상관없이 `front/src/format.ts`(`timeZone: "Asia/Seoul"`)로
   모든 시각을 UTC+9로 보여 주고, Kibana 공간은 `sandbox/kibana.py`가 넣는 `dateFormat:tz`로 같은 시간대를 씁니다.

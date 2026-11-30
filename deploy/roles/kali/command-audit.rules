@@ -1,4 +1,5 @@
 -w /usr/local/libexec/command-mark -p x -k mark
 -a always,exit -F arch=b64 -S execve -F auid=@learner_uid@ -k commands
 -a always,exit -F arch=b32 -S execve -F auid=@learner_uid@ -k commands
+-a always,exit -F arch=b64 -S clone -F a0=0x1200011 -F auid=@learner_uid@ -k forks
 -w /usr/local/libexec/command-heartbeat -p x -k heartbeat
