@@ -375,8 +375,12 @@ sequenceDiagram
 - `GET terminal/`: `ws_url`(Kali ttyd)과 `ssh`(점프 권한, 개인키 포함). 라운드가 끝나면 회수합니다.
 - 명령 기록은 kali의 auditd가 학습자 계정(`kali`, auid 또는 웹 터미널의 `sudo -i -u kali`가 `pam_loginuid`로
   정한 auid)의 `execve`를 남기고, rsyslog가 곧바로 infra의 log-server(라우터 주소 514/tcp)로 보내 collector를 거쳐
-  `commands-<slot>` 인덱스에 쌓인 것을 `telemetry/command_log.py`가 읽습니다. kali에 남은 파일은 읽지 않습니다. 셸이
-  띄운 프로세스만 명령으로 보이고(도구가 띄운 자식 프로세스는 빼고), 세션 id는 auditd의 `ses`입니다. 30초마다 도는
+  `commands-<slot>` 인덱스에 쌓인 것을 `telemetry/command_log.py`가 읽습니다. kali에 남은 파일은 읽지 않습니다. kali와
+  root의 bash는 프롬프트를 그릴 때(`PROMPT_COMMAND`)와 입력한 줄을 실행하기 직전(`PS0`)에 `command-mark idle|typed <셸 pid>`를
+  실행하고, auditd는 이를 `mark` 키로 남깁니다. `sandbox/attacker.py`는 그 셸이 `typed` 표시 뒤, 다음 `idle` 표시
+  전에 fork한 직계 자식(pid 순서)의 첫 `execve`만 명령 한 줄로 셉니다. 셸 시작 과정(첫 프롬프트 전)과 프롬프트를
+  그리는 하위 셸의 실행, 도구가 띄운 자식 프로세스는 빠지고, 파이프라인은 프로그램마다 한 줄입니다. `sudo -i`나
+  `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됩니다. 세션 id는 auditd의 `ses`입니다. 30초마다 도는
   `command-heartbeat`의 실행 기록이 90초 넘게 끊기면 복기 화면에 `commands.stopped`(기록 중단, 시작과 재개 시각)를
   남깁니다. 학습자는 sudo로 auditd나 rsyslog를 멈출 수 있으므로 기록은 `command.run` 이벤트에만 쓰고 점수 근거로
   쓰지 않습니다.

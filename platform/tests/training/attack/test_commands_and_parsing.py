@@ -14,8 +14,8 @@ pytestmark = pytest.mark.django_db
 def shipped_exec(at, serial, pid, ppid, exe, argv, key="commands"):
     stamp = f"{at.timestamp():.3f}:{serial}"
     arguments = " ".join(f'a{index}="{argument}"' for index, argument in enumerate(argv))
-    return [f'type=SYSCALL msg=audit({stamp}): syscall=59 ppid={ppid} pid={pid} auid=1000 ses=4 exe="{exe}" '
-            f'key="{key}"', f"type=EXECVE msg=audit({stamp}): argc={len(argv)} {arguments}"]
+    return [f'type=SYSCALL msg=audit({stamp}): syscall=59 success=yes ppid={ppid} pid={pid} auid=1000 ses=4 '
+            f'exe="{exe}" key="{key}"', f"type=EXECVE msg=audit({stamp}): argc={len(argv)} {arguments}"]
 
 
 def beats(start, seconds):
@@ -37,7 +37,9 @@ def shipped(attacker, monkeypatch):
 def test_commands_shipped_in_the_round_become_command_events_once_at_the_time_they_ran(shipped):
     found, held = shipped
     start = found.started
-    held += [*shipped_exec(start - timedelta(minutes=5), 1, 10, 1, "/usr/bin/ls", ["ls", "before"]),
+    held += [*shipped_exec(start - timedelta(minutes=6), 0, 5, 1, "/usr/bin/dash",
+                           ["/bin/sh", "/usr/local/libexec/command-mark", "typed", "1"], key="mark"),
+             *shipped_exec(start - timedelta(minutes=5), 1, 10, 1, "/usr/bin/ls", ["ls", "before"]),
              *shipped_exec(start + timedelta(seconds=2), 2, 11, 1, "/usr/bin/curl", ["curl", "http://board.com/"]),
              *shipped_exec(start + timedelta(seconds=4), 3, 12, 1, "/usr/bin/sqlmap", ["sqlmap", "-u", "x"]),
              *beats(start, range(0, 600, 30))]
