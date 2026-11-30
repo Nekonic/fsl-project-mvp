@@ -355,6 +355,15 @@ backlog items. Before them, then:
 - **Why WordPress answers a fresh corp slot's first registrations slowly**
   (B05) is still not known; the score no longer depends on it (closed below).
 
+- **A search right after a sensors data stream's first index is made.** Just
+  after the second replace of 2026-11-30 evening, `defence_alerts` answered
+  503 `elastic_unavailable` twice in `test_acceptance`: Elasticsearch
+  rejected the search for "missing shards" of
+  `.ds-logs-3-sensors-2026.11.30-000001`, the index a fresh slot's first
+  sensor log made; ten minutes later the same module passed 8 of 8. Whether
+  the platform should retry such a search, or ask for partial results while
+  an index is new, is open.
+
 ## Decisions left for a person
 
 - **What the lessons and rounds teach.** The old lessons F1-F6, courses c1
@@ -466,7 +475,9 @@ Checked live after one replace (exit 0, 21 min with the pool rebuilt on
   from OpenStack on every request, not to ssh (`docs/DECISIONS.md` 2026-11-30
   "The site pane reads its range once per allocation"). A board pvp check
   timed it: before, first open 1.5 s and five requests 1.0 to 2.4 s; after,
-  first open 0.9 s and five requests 0.4 to 0.7 s (round 746, 19 of 19 steps).
+  first open 0.9 s and five requests 0.4 to 0.7 s (round 746, 19 of 19 steps);
+  with `test_acceptance` running beside it, first open 1.5 s and requests 0.7
+  to 1.4 s (round 767).
 - The jump host's key and the slot VMs' host keys across a replace: a
   `known_hosts` saved before the replace still took the jump on 2222 (same
   ED25519 fingerprint, the key refused only the unknown user), and the
@@ -493,7 +504,9 @@ Checked live after one replace (exit 0, 21 min with the pool rebuilt on
   `test_acceptance`, round 759, `stale_version` on the catch-all round's
   apply): fixed by a PostgreSQL advisory lock per round and engine
   (`docs/DECISIONS.md` 2026-11-30 "The site pane reads its range once per
-  allocation", last item).
+  allocation", last item); after a second replace (exit 0, 13 min) a board
+  pvp check 19 of 19 (round 767) and `test_acceptance` 8 of 8 from the
+  platform VM.
 
 ## Tried and thrown away
 
