@@ -10,7 +10,26 @@ Updated: 2026-11-30.
 
 ## What the cloud runs
 
-`dev` on `cr-platform2` with the eighth gate 2 review round's fixes
+Since 16:10 UTC+9 on 2026-11-30, `dev` on stack `cr-platform` again
+(`docs/OPENSTACK.md` §5.3): the store backed up
+(`store-20261130T153631+0900.pgdump`, in `backup-safe`), `cr-platform2`
+deleted, then `bin/cloud up --replace --ref dev` exit 0 in 30 min 34 s, the
+store restored (29 users, 543 round records, 0 rounds before and after), all
+four slots built again on `cr-kali-bake6`, `cr-waf-bake8`, `cr-infra-bake4`
+and `cr-target-bake4`, `arm.sh` run. A board pvp check (round 742) 19 of 19
+and a corp pvp check (round 743) 20 of 20. Googlebot's address (73.0.0.44)
+shows in round 742's traffic table with its `/robots.txt` 404 and one post
+(B02); UptimeRobot did not read in the round's 2.5 min of traffic. B05 is
+not fixed but its cause is seen: on the freshly built corp slot the first
+registrations took 10.4 s (benign), 19 s (site pane) and over 15 s (the
+`corp-rogue-admin` case), later ones 1.5 to 2.8 s; the case's curl
+`--max-time` of 15 s (`REQUEST_TIMEOUT` in `training/attack/cases.py`) ran
+out (WAF 499 after 15.0 s), the platform answered 503 and kept no action,
+while WordPress had already made the account, so the lost objective was
+attributed to the access-log line, a free action. No benign case changed
+since the last probe recordings, so none were recorded.
+
+Before that, `dev` on `cr-platform2` with the eighth gate 2 review round's fixes
 (`docs/DECISIONS.md` 2026-11-30 "One idle range per learner": a learner's
 second open returns the range held, one open in flight, the WAF pane waits for
 its fresh read after 적용), replaced at 09:22 UTC+9 (exit 0, 13 min), on top of

@@ -100,8 +100,10 @@ was built and checked (`docs/DECISIONS.md`, "The first cloud check of
   `cr-platform2`. The old stack `cr-platform` was abandoned on 2026-11-24
   and its network and router renamed `cr-dev`, which carry the development
   VM `cr-dev`; the abandoned record held the name until an admin marked it
-  deleted in Heat's database on 2026-11-30, so `platform.stack` can be
-  `cr-platform` again (`docs/OPENSTACK.md` §5.3). The old tree's store is kept in a backup off
+  deleted in Heat's database on 2026-11-30. The same day the store was
+  backed up, `cr-platform2` deleted and the platform replaced as stack
+  `cr-platform` again (exit 0, 30 min 34 s, every slot built again on the new
+  bakes; `docs/OPENSTACK.md` §5.3). The old tree's store is kept in a backup off
   the cloud. On 2026-11-24 `bin/cloud up --replace` ran end to end on
   `cr-platform2` twice: exit 0 in 12 min 12 s after a fix to the store
   restore (the refill service, then named `rebuild`, is now stopped with the platform), with the
@@ -275,9 +277,7 @@ stand". Still not run on a range:
 - a live review round with no score finding and no broken finding, and a
   docs review with no document out of step (three Playwright sweeps of every route, button and form for both seats
   ran on 2026-11-27, the last with no defect);
-- `bin/cloud up --replace` under the stack name `cr-platform` (it ran as
-  `cr-platform2`; the name is free since 2026-11-30, and the move needs a
-  backup and the delete of `cr-platform2` first, §5.3); `bin/cloud down`;
+- `bin/cloud down`;
 - of the Player vs AI build: the learner's UDP reach from outside the
   range (three bot rounds at once on the PostgreSQL store and `def_vs_bot`
   rounds the attack bot played to the end ran on 2026-11-26, rounds 309 to
@@ -301,9 +301,7 @@ stand". Still not run on a range:
    finding (wording findings go to the backlog), and a docs review, then present what changed with the evidence; on approval, move
    the verified, tagged state onto `main`.
 
-Beside these, when they can: **the name `cr-platform`** (an admin removes
-the abandoned stack's record from Heat's database, then one replace under
-that name, `docs/OPENSTACK.md` §5.3); **the platform under several rounds**
+Beside these, when they can: **the platform under several rounds**
 (three bot rounds at once on 2026-11-26, rounds 309 to 311: no round
 stopped, a platform read now and then took over 5 s; free actions read from
 Elasticsearch at scoring time stay).

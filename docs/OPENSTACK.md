@@ -1505,6 +1505,26 @@ Moving from `cr-platform2` to `cr-platform` therefore takes a backup and
 `openstack stack delete cr-platform2` (after the port check above) before
 `bin/cloud up --replace`.
 
+That move ran on 2026-11-30 (UTC+9). `bin/backup` with `CR_STORE_EXEC` set
+to the ssh form `bin/platform-rebuild` uses took
+`store-20261130T153631+0900.pgdump` (2,244,339 bytes, `pg_restore --list`
+ok, 29 users, 27 problems, 543 round records) from the running platform and
+left it the only file in `backups/`; a copy went to
+`~/.cache/fsl-work/backup-safe/`. The range key in `keys.range` already
+matched the platform's `/data/ssh/id_ed25519` (same fingerprint), so nothing
+else was carried by hand; the bot token and `CR_BOT_ROUND_USERS`,
+`CR_BOT_RUNS_MAX` went back afterwards as in §5.1.1. On `cr-platform2` the
+only ports were the stack's own server port and the router's; `openstack
+stack delete --yes --wait cr-platform2` finished in 18 s, leaving the
+reserved floating IP unassociated and the `cr-platform.mgmt` port
+(10.31.0.158) detached, and the four slot stacks standing. `uv run bin/cloud
+up --replace --ref dev` under `platform.stack: cr-platform` then found no
+stack, restored that backup as the newest that holds rows, and exited 0 in
+30 min 34 s: 10 min 27 s to `/api/auth/csrf/`, then 20 min while the pool
+built all four slot stacks again, because `compute.images` had moved to
+`cr-kali-bake6`, `cr-waf-bake8` and `cr-infra-bake4`. The new VM took the
+reserved floating IP and the old `cr-platform.mgmt` port.
+
 `bin/cloud up --replace` ran end to end on 2026-11-24 as stack
 `cr-platform2`: the first run stopped at the first sign-in (step 7 above,
 `database is locked`); after the fix the second exited 0 in 12 min 12 s,
