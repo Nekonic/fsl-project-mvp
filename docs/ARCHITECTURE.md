@@ -428,7 +428,7 @@ sequenceDiagram
     `probe-upstream.py`를 upstream으로 씁니다. stub이 응답할 때까지 기다린 뒤, probes의 요청 전부를 순서대로
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log를 읽은 뒤 내립니다. 임시 nginx는
     `X-Upstream-Status` 헤더를 붙이고, 400·403이면서 upstream이 같은 상태로 답하지 않은 요청만 WAF가 막은 것으로 셉니다.
-    사이트가 녹화에서 준 403은 막음이 아닙니다(2026-11-30 결정).
+    probes에 담긴 사이트 자체의 403은 막음이 아닙니다(2026-11-30 결정).
   - WAF에서 도구 케이스는 `untested: tool_case`, probes가 없는 케이스는 `untested: not_recorded`입니다. 놓친 것이 아니라 테스트하지 않은 것입니다.
     도구 케이스의 probes는 pcap뿐이고 `<case>.request.json`이 없어, WAF 테스트가 보낼 요청이 없습니다.
   - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`(알림이 났는지), `refused`(WAF가 막았는지,
