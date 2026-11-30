@@ -12563,7 +12563,12 @@ The user: "야 그리고 복기는 커맨드 로그로 왜 로컬에 그걸 저�
   key `heartbeat`; when no heartbeat arrives for more than 90 s, the debrief shows `commands.stopped` ("명령 기록
   중단") from the last heartbeat to the next one, or to the round's end, which the judge's late read settles. The
   learner keeps passwordless sudo, so stopping auditd or rsyslog stays possible; it now shows, with its time. The
-  commands still enter no score.
+  commands still enter no score. Measured on the `cr-kali-bake7` builder before its snapshot (the
+  shipper pointed at a file instead of the router): `ls -la /tmp`, `curl ... 'http://127.0.0.1:1/x y'` and
+  `sudo id -u` came back through `sandbox.attacker.shipped` as three commands of one `ses` (`id`, started by `sudo`,
+  not as a fourth), and both heartbeats as heartbeats. auditd 4.1.2 names its syslog plugin's lines `audispd`
+  rather than `audisp-syslog` when a facility is given in `args`, so the plugin takes `LOG_INFO` alone and both
+  rsyslog filters take either name.
 - **Every bot of the board reads from an address its operator publishes.** Googlebot, Bingbot and Yeti came from
   residential /24s, which the answer-blind review of the morning read as forged crawlers. Each bot now has an origin
   of its own, declared with `operator:` in `platform/sandbox/declaration.yaml`, inside the operator's published list

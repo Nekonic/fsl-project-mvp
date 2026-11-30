@@ -282,7 +282,7 @@ def test_the_waf_ships_the_audit_access_and_error_logs_under_the_tags_filebeat_r
 
     assert shipped == {"modsecurity": audit, "nginx-access": access, "nginx-error": error}
     assert re.findall(r'programname == "([a-z-]+)"', text("infra/log-relay.conf")) == [
-        "modsecurity", "nginx-access", "nginx-error", "audisp-syslog"], (
+        "modsecurity", "nginx-access", "nginx-error", "audisp-syslog", "audispd"], (
         "the infra relays exactly the WAF's three logs and Kali's audit records")
     assert all(f"log.syslog.appname: {tag}" in filebeat for tag in shipped)
     assert assigned("waf/install.sh")["AUDIT_LOG"] == audit

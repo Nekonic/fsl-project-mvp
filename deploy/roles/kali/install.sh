@@ -56,7 +56,7 @@ commands_audited_for() {
   chmod 0640 /etc/audit/rules.d/60-commands.rules
   install -d -m 0755 /usr/local/libexec
   install -m 0755 command-heartbeat /usr/local/libexec/command-heartbeat
-  printf 'active = yes\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO LOG_LOCAL6\nformat = string\n' \
+  printf 'active = yes\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO\nformat = string\n' \
     "$(command -v audisp-syslog)" > /etc/audit/plugins.d/syslog.conf
   sed "s/@router@/$ROUTER/" command-shipper.conf > /etc/rsyslog.d/60-commands.conf
   rsyslogd -N1 -f /etc/rsyslog.conf
