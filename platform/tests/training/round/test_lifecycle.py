@@ -297,6 +297,29 @@ def test_starting_freezes_the_snapshot_applies_the_posture_takes_the_baseline_an
     refused(as_operator.post(url(found, "start/")), 409, "round_started")
 
 
+def test_a_start_opens_the_slot_s_connections_first_and_answers_running_without_waiting_for_kibana(
+        monkeypatch, cloud, allocation, problem, learner):
+    import threading
+
+    found = driven(allocation, problem, learner)
+    order, kibana_may_finish = [], threading.Event()
+    monkeypatch.setattr(sandbox, "connect_ahead", lambda slot: order.append(("connect", slot)) or [])
+    monkeypatch.setattr(rules, "apply_posture", lambda one: order.append(("posture", one.pk)))
+
+    def slow_kibana(one, again=True):
+        kibana_may_finish.wait(5)
+        order.append(("kibana", one.pk))
+        return True
+
+    monkeypatch.setattr(service.kibana_gate, "prepare_kibana", slow_kibana)
+    started = service.start_round(found)
+
+    assert started.phase == "running"
+    assert order[:2] == [("connect", allocation.slot), ("posture", found.pk)]
+    assert ("kibana", found.pk) not in order
+    kibana_may_finish.set()
+
+
 def test_the_round_clock_starts_once_the_range_is_set_up_not_at_the_start_request(
         monkeypatch, cloud, allocation, problem, learner):
     from scoring import baseline as referee

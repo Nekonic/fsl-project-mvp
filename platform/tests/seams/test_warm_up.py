@@ -1,3 +1,4 @@
+import threading
 import pytest
 
 from sandbox import openstack, stack_plan, suricata, warm_up
@@ -96,3 +97,22 @@ def test_a_corp_slot_is_set_up_only_once_its_site_answered_a_registration_quickl
     posted = [sent for _, sent in cloud.runner.ran if "http_code=" in sent]
     assert len(posted) == 2 and all("docker exec corp-wp " in sent and " sh curl " in sent for sent in posted)
     assert any("1.9" in line for line in done["corp-wp"])
+
+
+def test_a_round_start_opens_one_connection_to_every_vm_of_its_slot_at_once(cloud, monkeypatch):
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(1)
+    slot.ensure_slot()
+    together = threading.Barrier(4, timeout=5)
+
+    def handshake(host, command, stdin, timeout):
+        if command[-1].endswith(" true"):
+            together.wait()
+        return cloud.runner(host, command, stdin, timeout)
+
+    monkeypatch.setattr(openstack, "execute", handshake)
+    cloud.runner.ran.clear()
+
+    slot.connect_ahead()
+
+    reached = [address for address, sent in cloud.runner.ran if sent.endswith(" true")]
+    assert len(reached) == 4 and len(set(reached)) == 4

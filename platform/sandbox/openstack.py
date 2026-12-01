@@ -77,7 +77,7 @@ CONNECT_TIMEOUT = 10
 SERVER_ALIVE_INTERVAL = 15
 SERVER_ALIVE_COUNT_MAX = 3
 SHARED_CONNECTIONS = "/tmp/cr-ssh-%C"
-SHARED_FOR = 60
+SHARED_FOR = 900
 NOVA_MICROVERSION = "2.1"
 SUBJECT_TOKEN = "X-Subject-Token"
 SEGMENT_TAG = fabric.TAG
@@ -706,6 +706,25 @@ class OpenStack:
     def runner(self, role: str, segment_id: str = ""):
         node, container = self._placed(role)
         return self._shell(node, container)
+
+    def connect_ahead(self) -> list[str]:
+        nodes = sorted({entry.node or name for name, entry in self.declared.hosts.items()})
+        reached = []
+        for node in nodes:
+            try:
+                reached.append((node, self._address(node)))
+            except RangeUnavailable:
+                continue
+
+        def opened(pair: tuple[str, str]) -> str:
+            node, address = pair
+            try:
+                return node if self._shell(node, address=address)(["true"], timeout=CONNECT_TIMEOUT + 5).ok else ""
+            except (RangeUnavailable, OSError):
+                return ""
+
+        with ThreadPoolExecutor(max_workers=max(len(reached), 1)) as opening:
+            return [node for node in opening.map(opened, reached) if node]
 
     def node_runner(self, role: str):
         return self._shell(self._placed(role)[0])

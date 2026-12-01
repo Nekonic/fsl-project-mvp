@@ -71,6 +71,11 @@ def slot_ready(number: int | None) -> bool:
     return number is not None and refill.standing(store(), number).state == refill.IDLE
 
 
+def connect_ahead(number: int | None) -> list[str]:
+    one = substrate.slot_range(number) if number else None
+    return one.connect_ahead() if one is not None and hasattr(one, "connect_ahead") else []
+
+
 def free_slot(whole, wargame: str, held: set[int]) -> int | None:
     return next((number for number in numbers(whole)
                  if number not in held and assigned(whole, number) in ("", wargame) and slot_ready(number)), None)

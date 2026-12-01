@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -229,6 +230,7 @@ def start_round(found: Round) -> Round:
         raise sandbox.unavailable()
     if not Round.objects.filter(pk=found.pk, phase=CREATED).update(phase=STARTING):
         raise errors.Conflict(code="round_started")
+    sandbox.connect_ahead(found.allocation.slot)
     try:
         frozen = content.round_snapshot(found.problem, found.allocation.wargame_id)
         begun = timezone.now()
@@ -245,7 +247,6 @@ def start_round(found: Round) -> Round:
         Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED, started=None, ends_at=None)
         found.refresh_from_db()
         raise
-    prepare_kibana(found)
     running_from(found, timezone.now())
     customers.begin(found, passwords)
     if not Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=RUNNING):
@@ -256,6 +257,7 @@ def start_round(found: Round) -> Round:
     guarded(found, "attaching the attacker's tunnel", attach_tunnel)
     log.append(found.pk, "round.started", {"ends_at": found.ends_at.isoformat() if found.ends_at else None})
     bot_runs.queue(found)
+    threading.Thread(target=prepare_kibana, args=(found,), name=f"kibana-{found.pk}", daemon=True).start()
     return found
 
 
