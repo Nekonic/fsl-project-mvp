@@ -1,8 +1,104 @@
 # Decisions
 
-Append-only. Every ruling and every rejected approach, with the reason, so the
-same ground is not re-argued. Read before proposing; add when something is
-settled. Newest last.
+Every ruling and every rejected approach, with the reason, so the same ground
+is not re-argued. Read before proposing; add when something is settled.
+"Current rules" below holds one line per rule in force, each ending with the
+date of the entry it comes from; where a later entry replaced an earlier one,
+only the later rule is there. When an entry changes a rule, its line changes
+in the same commit. Below it the entries are append-only, newest last.
+
+## Current rules
+
+### Scoring
+
+- The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
+- Each lost objective carries detection O/X and response O/X; a loss without response counts double whatever detection says; detection and the time from the first alert to the first response are reported beside it. (2026-11-22)
+- Detection O: any attack action in the objective's attribution window drew an alert that survives the case's `expect`. (2026-11-22)
+- Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert whose required rule test replayed their own logged requests and refused them; an IDS version never counts. (2026-11-23)
+- A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
+- A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
+- A corp objective falls at its transaction's commit time, to the microsecond. (2026-11-29)
+- An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attribution window, no detection mark, counted double. (2026-11-30)
+- Every request from one of the round's attacker origins is the attacker's action; one with no declared case is a free action, reported under `free_actions` and never scored as a case. (2026-11-24)
+- A case whose request went out is recorded, answered or not. (2026-11-30)
+- There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the rule test's benign gate and the `expect` check stay. (2026-11-29)
+- Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
+- The final judge runs on the first read once `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is pending. (2026-11-22)
+- The board's secret is set at random at every round start, so a board allocation can start another scored round after a loss; corp refuses one. (2026-11-30)
+
+### Defence
+
+- No WAF or IDS change goes live, from the console or the terminal, without a passed rule test of the same files that replayed every benign case of the round and refused (WAF) or alerted on (IDS) none; a benign case with no recording fails the test. (2026-11-22)
+- The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
+- IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
+- Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by testing and applying `SecRuleEngine On`. (2026-11-29)
+- A human defender's third mistake ends the round as 방어 실패: a rule test that refuses or alerts on a benign case counts one, a WAF candidate that denies a customer's address counts one, one change counts once, a crawler's or scanner's address counts nothing; an AI defender gets the same refusal but is never counted. (2026-11-29)
+- The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
+- Each wargame's sensor starts on its own rules (`board.rules`, `corp.rules`). (2026-11-28)
+- CRS 920350 is removed at the WAF. (2026-11-25)
+- A request CRS refused still meets the server's `deny`, so a deny spends the origin. (2026-11-29)
+- The defender's Kibana shows only logs from the round's start; the red team's commands are in an index the defender cannot read. (2026-11-30)
+
+### Attack and bots
+
+- Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
+- A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
+- A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
+- Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. (2026-11-25)
+- A step-3 attack run that Claude Code moves to Opus 4.8 after a refusal still counts as step 3. (2026-11-25)
+- The attack bot draws an ATT&CK card at random each round; the bot's intent is shown only in the debrief. (2026-11-24)
+- No bot-vs-bot baseline; a learner's result has no percentile. (2026-11-27)
+- The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
+- The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
+- A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
+- Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
+- A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
+- At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
+- The access page gives the target as an address, not a hosts line. (2026-11-25)
+- Five attack origins per attacker, and the board's realistic attack paths (not built, user-orders #44). (2026-11-22)
+
+### Range and cloud
+
+- The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
+- One Heat stack per allocation, booted from role images, kept ready in a pool, deleted and built again when it closes. (2026-11-18)
+- Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
+- The platform VM is rebuilt, never patched: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. (2026-12-01)
+- The store is PostgreSQL. (2026-11-25)
+- The platform VM is the range's time source. (2026-10-15)
+- Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
+- Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
+- One port: the console, the API and the site pane are on 8000, the site pane under a no-script policy. (2026-11-28)
+- Sign-up only from internal networks (`CR_SIGNUP_FROM`), with an email, approved by staff. (2026-11-29)
+- The first account is `admin` / `123456`. (2026-11-20)
+- A failed sign-in blocks the client, not the account; staff after three failures. (2026-11-16)
+- A learner holds one idle range at a time; staff are not limited. (2026-11-30)
+- A slot is refilled by the `refill` service, which also reads every running or unjudged round on each pass. (2026-11-30)
+- GeoLite2-City is fetched again every week. (2026-11-30)
+- The hosts install from mirror.kakao.com. (2026-11-17)
+- Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
+- Example addresses are 10.10.10.0/24. (2026-11-15)
+- No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
+
+### Product text
+
+- Everything a learner or operator sees is Korean; there is no English version. (2026-11-13)
+- Terminal output stays as the tool prints it. (2026-11-28)
+- English terms are written in English (probes, range, slot, stack, signature, pool), never in Hangul spelling. (2026-11-28)
+- Times are shown in UTC+9; the store and the API keep UTC. (2026-11-28)
+- `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
+- Every name the code creates takes the prefix `cr`. (2026-11-13)
+
+### Process
+
+- Two review gates: a plan before building, and the change with its evidence before `main`. (2026-10-05)
+- Gate 2 passes a live review round with no score finding and no broken finding; wording findings do not hold it. (2026-11-29)
+- v1.0.0 is the version submitted to FSL, tagged at gate 2; the repo then runs for a year. (2026-11-29)
+- A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
+- Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
+- The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
+- Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
+- The test count is reported, not gated. (2026-10-16)
+- Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
 
 ## 2026-10-05 — Harness rebuilt for single-session orchestration
 
@@ -12754,3 +12850,25 @@ was never read.
   give the ten right rows and the ssh session's `commands.unmarked`, and the same records split into two reads at
   every receipt time from the round's start to the end give the same rows. Before the change the one read gave the
   live round's wrong rows and nine splits differed again.
+
+## 2026-12-01 — Open work in the order list, the current state in now.md, the rules in force at the top of this file
+
+The user: "그리고 이거 문서 많아서 지금 뭐 헷갈리는거 아니야? 뭐때문에 자꾸 헷갈리는거야", then "끝나면 문서
+정리까지 완벽하게 해오고" (user-orders #55). Measured on 2026-11-30: this file held 280 entries in 12,339 lines with
+no list of what still holds; the current state was written in five places (`docs/STATE.md`, `docs/state/now.md`,
+the README, the session's memory and the order list), one `docs/STATE.md` paragraph held over 2,000 characters of
+deploy history, and open work was spread over the order list, the `docs/STATE.md` backlog, `now.md`'s "Open" and
+review files. So:
+
+- **Open work has one place**, the order list `~/.cache/fsl-work/user-orders.md`. Every open item of the
+  `docs/STATE.md` backlog and of `now.md` became a row (#60 to #72; the second #52, B05, is #59); the backlog
+  sections keep one line per item naming its row, and the user's quoted deferral beside a deferred one, which
+  `bin/release-check` reads. Closed items found on the way were dropped: the launcher stops a bot after its
+  round's end (2026-11-30), `defence_state` under three rounds was measured live on 2026-12-01, the site pane's
+  ssh time was fixed on 2026-11-30.
+- **The current state has one place**, `docs/state/now.md`: the deploy running, its settings, what was checked on
+  it, the next two items. Each earlier deploy is one row of "Past deploys" in `docs/STATE.md` (date in UTC+9, what,
+  result); the README's 현재 상태 points there.
+- **The rules in force are listed** in "Current rules" at the top of this file, one line each, grouped by area,
+  each ending with the date of the entry it comes from. A later entry that replaces a rule changes its line in the
+  same commit. The entries below stay as written.

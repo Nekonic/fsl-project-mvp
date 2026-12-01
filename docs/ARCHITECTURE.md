@@ -2,7 +2,7 @@
 
 이 문서는 지금 코드의 단위, 계층, 파일 지도, 격리 경계, 라운드 흐름을 다룹니다. 설계 근거는
 2026-11-19 설계 문서([specs/2026-11-19-side-split-design.md](specs/2026-11-19-side-split-design.md), 지금 구조와 다른 부분이 있는 기록)와 `docs/DECISIONS.md`의 2026-11-21 항목(다섯 단위로
-다시 나눔), 점수 정의는 `CLAUDE.md`, 작업 현황은 `docs/STATE.md`에 있습니다. 훈련 환경(OpenStack, Heat stack, 역할
+다시 나눔), 점수 정의는 `CLAUDE.md`에, 클라우드에서 지금 돌아가는 것은 `docs/state/now.md`에, 지난 배포는 `docs/STATE.md`에 있습니다. 훈련 환경(OpenStack, Heat stack, 역할
 이미지) 운영 절차는 `docs/OPENSTACK.md`에 있습니다.
 
 이전 구조(`platform/api/`, `platform/console/`, 시나리오 엔진)의 설명은 git 기록에 있습니다. 새 구조는 이전 코드를
@@ -691,6 +691,5 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 
 ## 아직 없는 것
 
-- API에 없어서 목업과 다른 곳: 지난 라운드의 종료 시각과 결과, 로비의 연 시각, CRS 미리 보기, 케이스·목표 목록(스태프 편집기는 id로
-  입력)이 없습니다.
-- 훈련 환경에서 아직 돌리지 않은 것(인프라 재부팅 뒤의 edge 집합, 밖에서 들어오는 학습자의 UDP 등)은 `docs/STATE.md`의 "Not live-verified"에 있습니다.
+- API에 없어서 목업과 다른 곳: 지난 라운드의 종료 시각과 결과, 로비의 연 시각, CRS 미리 보기가 없습니다.
+- 훈련 환경에서 아직 돌리지 않은 것(밖에서 들어오는 학습자의 UDP 등)을 포함해 남은 일은 지시 목록 `~/.cache/fsl-work/user-orders.md`에 한 번씩 적고, `docs/STATE.md`의 "Not live-verified"는 그 번호만 적습니다.

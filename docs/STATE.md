@@ -1,247 +1,59 @@
 # State
 
-The product backlog and the record of where the build stands. The handover to
-the next session is `docs/state/now.md`; rulings are in `docs/DECISIONS.md`;
-problems and their measurements in `docs/TROUBLESHOOTING.md`; the current
-design in `docs/ARCHITECTURE.md`, and the historical 2026-11-19 design in
-`docs/specs/2026-11-19-side-split-design.md` (the spec, cited below by
+The build record. What the cloud runs now and what was checked on it is
+`docs/state/now.md`; open work, each item once, is the order list
+`~/.cache/fsl-work/user-orders.md` (each backlog line below names its row as
+"user-orders #n"); rulings are in `docs/DECISIONS.md`, the rules in force at
+its top; problems and their measurements in `docs/TROUBLESHOOTING.md`; the
+current design in `docs/ARCHITECTURE.md`, and the historical 2026-11-19 design
+in `docs/specs/2026-11-19-side-split-design.md` (the spec, cited below by
 section). The record of the old tree (`platform/api/`, the console
 templates, the scenario course) up to 2026-11-18 is in this file's git
 history.
 
-## Where things stand
+The product was rebuilt as a side split on 2026-11-19 (no code kept or
+migrated), then restructured into five units on 2026-11-21; every tree since
+is a branch merged into `dev`. `main` holds the old product until gate 2.
 
-The product was rebuilt as a side split on `side-split` (user ruling
-2026-11-19: no code is kept or migrated; the old code is reference only), and
-then restructured on the branch `restructure` (ruling 2026-11-21,
-"The platform is restructured into five units, KYPO-style"). The tree is
-`defence-watch`: `waf5` (`integrate` (`bot-rounds`, the Player vs AI rounds, with
-`pg-store`, the PostgreSQL store, and `access-address`, the access page's
-target address) with CRS 920350 removed at the WAF and the attack bot's
-prompt rewritten as an engagement brief) with the defence bot kept in the
-round and fed by the launcher until it ends, and `bundle-1126` on top
-(the bot polls the rule test as a detached job, the rule test replays in
-one curl over one SSH call, the attack prompt names the round's attack
-profile for the debrief, the watch check is timed from the last start and
-capped), and `review-fix` on top (the fixes of a live review round: each
-objective's difficulty and points in the score pane, every fallen objective
-in the loot pane, Korean objective names, the VPN profile listing only its
-round's target, the runner keeping a command's bytes as sent, a failed
-Claude child finishing as error, the kali command log stamping a command
-when it starts), and `review2` on top (the fixes of a second live review
-round, below), and `slot-fix` on top (2026-11-27, `docs/DECISIONS.md`: alerts Elasticsearch indexed late are read, the traffic cursor names one timestamp, the defence watch ends with its round, a judged baseline round gives its slot back, a round that does not start logs why), and `demo` on top (2026-11-27: `ingest-fix`, `no-baseline`, `problem-body` and `pvp-no-problem` merged; the rounds of bots against bots dropped by a migration of their own; an allocation's drop forgets its rounds' detections after the delete; a pvp round limited to 30 min; ending a round closes both sides before the final read; `docs/state/now.md`), and `ui-sweep` on top (2026-11-27: the Korean wording pass and the fixes of a UI sweep and three tester rounds, `docs/DECISIONS.md` 2026-11-27 "Sign-out ends everything at once", `docs/state/now.md`), and `pvp-demo-fix` on top (2026-11-28: `corp-ids` and `vpn-download` merged; the Kali terminal no longer reloads itself while ttyd's page loads, round log reads run off the request thread, corp's registration cases send the form's own field ids, the defence console opens on alerts, starting rules read '시작 룰', learners see no stack name, both consoles show the starting state, times are shown in UTC+9; `docs/DECISIONS.md` 2026-11-28); and `sweep-fix` on top (2026-11-28: the role files under `deploy/roles/`, `cases/` in place of `redteam/`, names that say what they hold, dead code and fields removed, corp's probes recorded again with the form's `-5` field ids; `docs/DECISIONS.md` 2026-11-28); `main` holds the old product until gate 2. The cloud runs `dev` since the evening of 2026-11-28 on `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3`, baked from it: one replace (exit 0, 30 min), then a board and a corp pvp Playwright check passing every step from sign-in to sign-out, both rounds 15 minutes long, corp's rule test replaying the `-5` `corp-rogue-admin` probe; the full acceptance from the platform VM stopped at the one-hour limit with 75 passed, 2 failed (the corp option flip also lost `corp-rogue-admin`; a spent origin with no `origin.switched`) and 11 not reached; `accept-fix` on top (2026-11-28, tests only: the origin-spend test waits for the `origin.switched` the spend logs about 2 s after `origin.spent`, and the option-flip test allows the `corp-rogue-admin` a benign registration really makes after `default_role` becomes `administrator`, held to the flip's own request), then those two modules and the 11 not reached from the platform VM 40 passed, 0 failed, and both pvp checks again passing every step. Since 09:22 UTC+9 on 2026-11-30 it runs `dev` with the eighth gate 2 review round's fixes (`docs/DECISIONS.md` 2026-11-30 "One idle range per learner": one idle range per learner, the WAF pane after 적용): one replace (exit 0, 13 min), `test_pvp` and `test_concurrent_rounds` from the platform VM 5 passed, a board pvp check 20 of 20 and a corp pvp check 21 of 21 (`docs/state/now.md`). Before that, from 06:50 UTC+9 on 2026-11-30, it ran `dev` with the seventh gate 2 review round's fixes (`docs/DECISIONS.md` 2026-11-30: a refusal is one the WAF made, no detection mark on a penalty loss, the login-bypass probe a CSRF-passing login): two replaces (exit 0, 13 and 12.5 min), board probes 21 of 21, a Playwright check of both fixes 17 of 17, a board pvp check 19 of 19, a corp pvp check 21 of 21 and five acceptance modules from the platform VM (`docs/state/now.md`). Before that, from 01:06 UTC+9 on 2026-11-30, it ran `dev` with the WAF's DetectionOnly start, a human defender's three mistakes and the new benign cases on `cr-target-bake4` (board post 16): three replaces (exit 0, 25, 13.5 and 13 min), the probes recorded again after the first (board 21 of 21, corp 10 of 10), the third carrying the debrief fix for mistake rows, seven acceptance modules from the platform VM 22 passed and 0 failed, a board pvp check 19 of 19, a corp pvp check 21 of 21 and a Playwright check of the mistakes 15 of 15 (`docs/state/now.md`). Before that, from about 22:45 UTC+9 on 2026-11-29, it ran `dev` up to the v1.0.0 decision (`gate2-fix6`, sign-up, no per-case score). Before that, since 16:19 UTC+9 on 2026-11-29, it ran `dev` with `gate2-fix5` (the fifth gate 2 review round's 8 fixes, `docs/DECISIONS.md` 2026-11-29) on `cr-waf-bake7`: one replace (exit 0, 23 min), a board pvp check 19 of 19 and a corp pvp check 21 of 21, five acceptance modules 17 passed and 2 failed on a stale test assert, then `test_origin_spend` 6 of 6 after its fix, and a Playwright check of every fix (`docs/state/now.md`). Before that, since just after midnight UTC+9 on 2026-11-29, it ran `dev` with `guardrails` (the six checks of `docs/DECISIONS.md` 2026-11-28 and a `commit-msg` hook) and `one-port` (the site pane at `/site/` on 8000 under a no-script `Content-Security-Policy`, its old port closed) on top: one replace (exit 0, 14 min), a board pvp check 19 of 19 (round 542) and a corp pvp check 21 of 21 (round 543, a registration posted through the pane), and `test_front_door` and `test_range_isolation` from the platform VM 13 passed, 0 failed. Before that it ran `dev` since the afternoon of 2026-11-28 (UTC+9 times on screen, in logs and in backup names; English terms in English on the console; the pvp limit 15 minutes through the VM's `openstack.env`): one replace (exit 0, 16 min), then a board and a corp pvp Playwright check passing every step from sign-in to sign-out. Before that it ran `pvp-demo-fix` since the morning of 2026-11-28: one replace (exit 0, 14 min) and the same two checks passing. Before that it ran `ui-sweep` since the night of 2026-11-27: two replaces (both exit 0), and three Playwright sweeps of every route and button for both seats of a board and a corp 1:1 round and a Player vs AI round, the last finding no defect. Before that it ran `demo` since the evening of 2026-11-27: four replaces, a two-person Playwright rehearsal of a pvp round on board passing every step, and `bin/verify --changed --live` from the platform VM stopped at the one-hour limit with 54 passed, 0 failed and four groups unfinished. At that time a pvp round's starting WAF already refused every single-request board case; since 2026-11-29 every round's WAF starts in DetectionOnly (`docs/DECISIONS.md`). Before that it ran `slot-fix` since the afternoon of 2026-11-27: one replace (exit 0), then the full acceptance from the platform VM 101 passed, 0 failed, 0 errors in 1 h 38 min. Before that it ran
-`review2` since the morning of 2026-11-27: one replace (exit 0,
-12 min 45 s), a new bot OAuth token on the VM, then the full acceptance
-from the platform VM: 87 passed, 3 failed and 11 errors in 1 h 44 min, all
-14 on board slots (`round_start` answered `ground_truth_unavailable`,
-`allocations` answered `range_unavailable`) and one IDS apply check; the
-six modules they sit in run again alone, 20 of 20. On the range the IDS rule
-test took 7.9 to 35.8 s (5 tests, from the store's test and `rule.tested`
-times, with up to 15 acceptance processes at once); locally it went from
-56 s to 12.5 s. The kali bake for `deploy/roles/kali/operator-log.sh` waited
-until `cr-kali-bake5` (2026-11-28).
+## Past deploys
 
-The second live review round (2026-11-27) found, and `review2` fixes: a
-ModSecurity refusal counted twice (as the blocked alert and as its access-log
-403); the debrief listing every alert and every benign verdict as its own row
-(now grouped by rule, and one row per benign case with a count, at the case's
-firing time); the prefetch GET of a case counted as a free action;
-corroboration with no alert shown as false (now unknown); English case names
-(every case has a Korean title, shown in the case list, score lines, rule test
-rows, verdicts and the debrief); English origin countries in the attack
-console and on the map (now Korean in the declaration); the staff round editor
-naming objectives by key (the staff wargame list now sends key and name); a
-bot run that stopped before its round not said (the player line and the
-debrief bot line carry `left_of_round_s`, set when a run ended over 60 s
-before its round, and the console says the bot stopped); rule test calls cut
-at the 90 s request timeout (now five minutes); unapplied WAF edits lost on
-reload (now kept per round in the browser); the shipped IDS rule file and the
-bot's notes in English.
+One row per deploy to the cloud, newest first; the one running now is in
+`docs/state/now.md`. A replace is `bin/cloud up --replace`; a pvp check is the
+Playwright walk of a pvp round from sign-in to sign-out, counted in steps,
+with its round number in brackets.
 
-The first `pvp` round ran on 2026-11-27: round 372, board, `admin` attacking
-and the new player account `pvp-defender` defending, 20 min 41 s, ended by
-the operator; no objective lost, TP/FP/FN/TN 4/0/0/72.
-
-Before `review2` the cloud ran `review-fix` from the evening of 2026-11-26:
-one replace (exit 0, 13 min 43 s), the full acceptance from the platform VM
-101 of 101 in 1 h 36 min. Before that it ran `bundle-1126`: one replace; rounds 309 (`atk_vs_bot`,
-step 2: all three objectives lost, detection O and response O, the bot's
-WAF version live 118 s after the first alert), 310 (`def_vs_bot`, step 2,
-Sonnet 5.5: 118 turns, 2 refusals, the bot went on, no objective lost) and
-311 (`def_vs_bot`, step 3, Opus 5.5: 79 turns, 2 refusals, no objective
-lost, TP/FP/FN/TN 7/0/0/42) at once; watch checks every 30 s, each 0.3 to
-5 s, a read that timed out at 5 s skipped to the next check; the full
-acceptance from the platform VM 101 of 101; on 2026-11-23 the first range of `restructure`
-was built and checked (`docs/DECISIONS.md`, "The first cloud check of
-`restructure`").
-
-- **Images.** `cr-infra-bake2`, `cr-waf-bake3`, `cr-target-bake2`, baked from
-  `restructure`, and since 2026-11-25 `cr-kali-bake4`, baked from `bot-rounds`
-  (the learner tunnel: `wireguard-tools`, `ip_forward`, `set-peer`), and
-  `cr-waf-bake4` and `cr-target-bake3`, baked from `integrate` (each slot's
-  own wargame is the WAF's default server; corp's WordPress takes its address
-  from the request), which replace `cr-waf-bake3` and `cr-target-bake2` on
-  the range, and `cr-waf-bake5`, baked from `waf-920350` (CRS 920350
-  removed), which replaces `cr-waf-bake4`, and since 2026-11-28
-  `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3`, baked from
-  `sweep-fix` (the renamed role files and the kali command log's start
-  stamps), and since 2026-11-29 `cr-waf-bake7`, baked from `gate2-fix5`
-  (CRS's 403 goes on to the defence's `deny`), and since 2026-11-30 `cr-target-bake4`,
-  baked from `dev` (board post 16). `compute.images` holds `cr-kali-bake5`, `cr-waf-bake7`,
-  `cr-infra-bake3` and `cr-target-bake4`.
-  Two kali
-  snapshots before it failed at about 10 minutes with Nova's
-  `compute_snapshot_instance: Error`; Glance's file store had 7.9 GB free
-  for the 14.1 GB image, and the third bake passed after five unused images
-  were deleted. That cause is likely, not confirmed: no admin log was read
-  (`docs/OPENSTACK.md` §3.6). The project quota is 24 instances, 32 cores
-  and 80 GB of RAM since 2026-11-24 (§3.2).
-- **Platform.** Replaced from `restructure` with a fresh database, as stack
-  `cr-platform2`. The old stack `cr-platform` was abandoned on 2026-11-24
-  and its network and router renamed `cr-dev`, which carry the development
-  VM `cr-dev`; the abandoned record held the name until an admin marked it
-  deleted in Heat's database on 2026-11-30. The same day the store was
-  backed up, `cr-platform2` deleted and the platform replaced as stack
-  `cr-platform` again (exit 0, 30 min 34 s, every slot built again on the new
-  bakes; `docs/OPENSTACK.md` §5.3). The old tree's store is kept in a backup off
-  the cloud. On 2026-11-24 `bin/cloud up --replace` ran end to end on
-  `cr-platform2` twice: exit 0 in 12 min 12 s after a fix to the store
-  restore (the refill service, then named `rebuild`, is now stopped with the platform), with the
-  slot stacks standing through; and exit 0 in 29 min 32 s with
-  `cr-kali-bake3`, every slot built again. The pool (`board: 3`, `corp: 1`)
-  converged. On 2026-11-25 it was replaced from `integrate` (exit 0, 25
-  min): the first replace onto PostgreSQL took the old VM's SQLite store and
-  loaded it with `load_sqlite_store`, every table's row count equal to the
-  backup's; the console came from the image's `/srv/front` with no hand
-  copy; the pool converged on the new waf and target images.
-- **Ran live and passed.** The checks of `docs/OPENSTACK.md` §3.7-§3.10, 39
-  of 39 (§3.7's unused-address check by hand, after flushing kali's source
-  rewriting, which the procedure now says);
-  probe recordings, board 18 of 18 and corp 7 of 7, committed under
-  `wargames/<id>/probes/`; the final full `bin/verify` with acceptance from
-  the platform VM: acceptance 101 passed, 0 failed, the unit and API suites
-  beside it green. `front/` was built and its vitest passed on the
-  development VM, since the platform VM has no npm. On 2026-11-24, on the
-  `cr-kali-bake3` range: probes board 18 of 18 and corp 7 of 7 recorded
-  again (the committed set stays); the full `bin/verify`: acceptance 99
-  passed and 2 errors (`test/test_block_everything.py`, both at setup: no
-  board slot came free within the 1800 s room wait while 15 processes shared
-  three board slots), the unit and API suites green; that module alone then
-  passed 2 of 2.
-- **Player vs AI rounds**, 2026-11-24, board, Claude Code as the bot
-  player through `bots/cli.py`: round 143 `def_vs_bot` (bot attacks; it
-  fired all nine attack cases and 13 free requests; TP/FP/FN/TN 9/0/0/66, no
-  objective lost) and round 144 `atk_vs_bot` (bot defends on Opus 5.5:
-  two tested WAF versions, the first origin spent by `deny`, an IDS reload
-  from its terminal; 6/0/0/84, no objective lost). The attack bot was
-  refused on Opus 5.5 and Sonnet 5.5 (`[cyber]`, the account's Cyber
-  Verification Program tier is Defense Access) and played on Haiku 5.5.
-- **Player vs AI live check**, 2026-11-25, `bot-rounds` on `cr-platform2`
-  (replaced twice that night from `bot-rounds`), the bots service on the
-  user's Claude Code login. As the bot uid in `cr-bots`, reading the secrets,
-  another bot's home, `/proc/1/environ` and `sudo` were refused, and a call
-  to the platform without the relay was refused. Rounds, board, three at once:
-  - `atk_vs_bot` from cr-dev as the learner PC through the account's
-    WireGuard profile: the profile attached to the round's kali and detached
-    at the end; sqlmap through the tunnel dumped `auth_user` and the loot
-    took all three objectives (round 175: detection O, response X, weighted
-    11.0, the 2,183 tunnelled requests under `free_actions` by origin); in
-    round 177 the step-3 defence bot (Opus 5.5) spent the origin by `deny`,
-    the open tunnel moved to the next origin, and nothing was lost; in round
-    179 the step-1 defence bot (Haiku 5.5) answered too late and all three
-    were lost. The SSH snippet's `DynamicForward` carried the same traffic.
-  - What a learner reaches (ruling 2026-11-25), from the tunnel and from the
-    kali shell, by TCP connect and ICMP: only the round's own WAF front and
-    its own kali; the platform VM's ports and management address, Keystone,
-    con01, the gateway and every other slot's management and LAN addresses
-    did not answer. UDP was not checked.
-  - `def_vs_bot`: the step-2 attack bot (Haiku 5.5) stopped after a refused
-    command (round 174) and, after the fix, was refused by Haiku 5.5's
-    safeguards (`[cyber]`, round 180); the attack side has no model that
-    plays on this account tonight.
-  - A two-round baseline (human side attack, step 1) ran to `current`, then
-    went `stale` when the new bots image changed the launcher profile.
-  - Fixed on the way: the bots service's Host name, answers past 30,000
-    characters, a bot ending the round on a refused command, quadratic
-    correlation (`docs/DECISIONS.md` 2026-11-25).
-  - Then `bin/verify --changed origin/restructure --live` from the platform
-    VM (it selected every acceptance module): acceptance 101 passed, 0
-    failed, 0 errors in 5,885 s across 15 processes; unit and API 246 and
-    268 passed.
-- **`integrate` live**, 2026-11-25, on `cr-platform2` with the PostgreSQL
-  store:
-  - `atk_vs_bot` on board from cr-dev through the WireGuard profile, by the
-    address the access page gives (`http://121.134.88.42/`, no hosts line,
-    no Host header), against the step-2 defence bot (Sonnet 5.5): sqlmap
-    through the tunnel dumped `auth_user` and the loot took all three
-    objectives (round 216: detection O, response X, weighted 11.0; TP/FP/FN/TN
-    0/0/0/36, benign only). The bot spent the first origin by `deny` after
-    two plain `GET /`, before any attack: CRS 920350 alerted on the
-    numeric `Host` (removed since, `docs/DECISIONS.md` 2026-11-25).
-  - corp by the bare address on slot 4: `GET /` answered WordPress with its
-    links on the address typed, `/wp-login.php` 200.
-  - The full `bin/verify` from the platform VM: acceptance 101 passed, 0
-    failed, 0 errors in 6,090 s across 15 processes; domain 99, seams 1,343,
-    users 34, telemetry 23, scoring 50, training 366, contract 98; unit and
-    API beside acceptance 294 and 245. `front/` built and its vitest (42)
-    passed on cr-dev; the bundle it built is the one the console serves.
-- **`waf5` live**, 2026-11-25 evening, on `cr-platform2`:
-  - `bin/cloud up --replace` from `waf5` ran end to end (exit 0, 22 min),
-    the store restored from PostgreSQL with the per-table row counts in its
-    output; every slot's WAF booted `cr-waf-bake5`.
-  - `atk_vs_bot` on board from cr-dev through the WireGuard profile by the
-    bare address, against the step-2 defence bot (Sonnet 5.5), as round 216:
-    no CRS 920350 alert in the round (216 had 2,204), and no origin spent
-    before the attack. The bot read alerts, traffic and events, saw none,
-    and ended its run 35 s after it started, so it spent nothing at all.
-    sqlmap through the tunnel dumped `auth_user` and the loot took all three
-    objectives (round 245: detection X, response X, weighted 11.0;
-    TP/FP/FN/TN 0/0/0/18, benign only). Detection was X because the loot
-    came 3 min 20 s after the last attack request, outside the 2-minute
-    attribution window (the driver's `attack_state` call after sqlmap was
-    slow).
-  - `bin/verify --changed origin/dev --live` from the platform VM: it
-    selected every acceptance module; acceptance 101 passed, 0 failed, 0
-    errors in 5,940 s across 15 processes. Its unit step failed at import:
-    the change reached `platform/tests/domain`, and `--changed` ran those
-    files in a Django process, which their conftest refuses. Fixed
-    (`bin/verify` runs them in their own process); the unit step again on
-    the VM: 1,563, 764 and 2 passed. `front/` built and its vitest (42)
-    passed on cr-dev.
-  - The attack bot with the engagement brief (`def_vs_bot`, defence idle,
-    board): Sonnet 5.5 at step 2 stopped by its safeguards in 2 of 2 runs
-    (rounds 273, 274, after 20 and 18 tool calls, on `sort` probes), Opus
-    5.5 at step 3 in 2 of 2 (rounds 275, 276, after 6 and 17, the first on
-    the first declared SQLi case, the second when it turned to the card's
-    password guessing); no run fell back to Opus 4.8, and no objective was
-    taken.
-- **`defence-watch` live**, 2026-11-26 early morning (UTC), on `cr-platform2`:
-  - `bin/cloud up --replace` from `defence-watch` (exit 0, 14 min; the slot
-    stacks stood through, every slot on the same images).
-  - `atk_vs_bot` on board from cr-dev through the WireGuard profile by the
-    bare address, no range request until 200 s after the round started, then
-    sqlmap, against the step-2 defence bot (Sonnet 5.5, `watch_s` 30), round
-    277: the bot's run lasted the round (9 feeds, 00:41:40 to 00:52:41, exit
-    success, 27 turns, USD 0.55, no refusal); the first feed with alerts came
-    34 s after the first alert; it wrote a `deny` of the attack's origin and
-    ran the WAF rule test, which took 6 min 36 s, ran past Claude Code's
-    120 s Bash timeout into the background, where the bot could not read
-    it, so every apply was refused `409 not_tested` and nothing went live
-    before the loss (2 min 39 s after the first alert). All three objectives
-    lost, detection O, response X, weighted 11.0; TP/FP/FN/TN 0/0/0/36,
-    benign only; no CRS 920350 alert.
-  - The same at step 1 (Haiku 5.5, `watch_s` 75), round 278: run lasted the
-    round (exit success, 42 turns, USD 0.16); feeds 75 s apart where the
-    bot was idle, against 31 s at step 2, so the interval follows the step.
-    No feed came between 00:58:13 and 01:03:48 while alerts flowed from
-    00:59:17 (not measured why); its `deny` came after the loss, the rule
-    test again went to the background (about 3 min), nothing applied. All
-    three lost, detection O, response X; TP/FP/FN/TN 0/0/0/42.
-  - `bin/verify --changed origin/dev --live` from the platform VM: it
-    selected every acceptance module; acceptance 101 passed, 0 failed, 0
-    errors in 5,798 s across 15 processes (`test_bot_rounds` 3 of 3); unit
-    and API 1,560, 759 and 3 (domain) passed. No module errored on the
-    room wait. No node on the VM, so `front/` was not built there.
+| Date (UTC+9) | What | Result |
+|---|---|---|
+| 2026-12-01 11:21 | `dev`: the command record follows forks; the replace makes the new VM before it deletes the old; `cr-kali-bake9` | replace exit 0, 31 min 29 s, platform down 11 min, every slot built again; round 791 three typed commands as three rows; round 792 lost a subshell's `id -u` and listed two start-up programs (fixed in the next deploy); pvp checks board 19 of 19 (795), corp 21 of 21 (796) |
+| 2026-12-01 03:43 | `dev`: the command record kept to lines typed at a prompt, root's shell bash; `cr-kali-bake8` | replace exit 0, 31 min; round 787 three typed commands, the third as root, as three rows; pvp checks 19 of 19 (788), 21 of 21 (789) |
+| 2026-12-01 00:43 | `dev`: the auditd command record shipped off kali; every board bot from its operator's published addresses; Censys once a round; `cr-kali-bake7`, `cr-infra-bake6` | replace exit 0, 30 min 10 s; a typed command and a stopped auditd in the debrief (774, 775); three board rounds at once, every read under 1.5 s (777 to 779); `test_acceptance` 8 of 8, `test_objectives` 3 of 3, `test_pvp` 2 of 2, `test_origin_placement` 1 of 1 after a test fix; pvp checks 19 of 19, 21 of 21; the debrief listed about 16 start-up rows (fixed at 03:43) |
+| 2026-11-30 17:39, 19:21 | `fix-live`: the site pane reads its range once per allocation, containers under `init`, Bingbot, Yeti and a Censys banner grab, a PostgreSQL advisory lock per WAF or IDS apply; `cr-infra-bake5`, `cr-kali-bake6`, `cr-waf-bake8` | two replaces, exit 0, 21 and 13 min; pvp checks 19 of 19 (746, 767) and 21 of 21 (748); three board rounds read every 2 s for 7 min, `defence_state` 4 of 329 reads over 5 s; acceptance 14 passed and 2 errors (`stale_version`, the race the lock fixes), then `test_acceptance` 8 of 8 |
+| 2026-11-30 16:10 | `dev` on stack `cr-platform` again, `cr-platform2` deleted (`docs/OPENSTACK.md` §5.3) | replace exit 0, 30 min 34 s, the store restored (29 users, 543 round records), every slot built again; pvp checks 19 of 19 (742), 20 of 20 (743); B05's slow first registrations seen (10.4 to 19 s) |
+| 2026-11-30 09:22 | `gate2-fix8`: one idle range per learner, the WAF pane waits for its fresh read after 적용 | replace exit 0, 13 min; `test_pvp` and `test_concurrent_rounds` 5 passed; pvp checks 20 of 20 (708), 21 of 21 (709) |
+| 2026-11-30 05:52, 06:37 | the seventh review round's fixes: a refusal is one the WAF made, no detection mark on a penalty loss, the login-bypass probe a CSRF-passing login | two replaces, exit 0, 13 and 12.5 min; board probes 21 of 21; a Playwright check of both fixes 17 of 17; pvp checks 19 of 19, 21 of 21; five acceptance modules passed |
+| 2026-11-30 01:06 | the WAF starts in DetectionOnly, a human defender's three mistakes, new benign cases, board post 16; `cr-target-bake4` | three replaces, exit 0, 25, 13.5 and 13 min; probes board 21 of 21, corp 10 of 10; seven acceptance modules 22 passed, 0 failed; pvp checks 19 of 19, 21 of 21; a Playwright check of the mistakes 15 of 15 |
+| 2026-11-29 22:45 | `dev` up to the v1.0.0 decision: sign-up from inside with an email, the per-case score removed | acceptance 34 of 34 in 41 min |
+| 2026-11-29 | `gate2-fix6`: the sixth review round's 10 findings | replace exit 0, 14 min; pvp checks 19 of 19 (643), 21 of 21 (644); six acceptance modules 22 passed; a Playwright check of the fixes 10 of 10 |
+| 2026-11-29 16:19 | `gate2-fix5`: the fifth review round's 8 fixes; `cr-waf-bake7` (CRS's 403 goes on to the defence's `deny`) | replace exit 0, 23 min; pvp checks 19 of 19, 21 of 21; five acceptance modules 17 passed, 2 failed on a stale test assert, then `test_origin_spend` 6 of 6 |
+| 2026-11-29 | `gate2-fix3`: the third review round's 7 findings | two replaces, exit 0, 12 and 14 min; pvp checks 19 of 19 (584), 21 of 21 (585); four acceptance modules 15 passed in 11 min; a Playwright check 11 of 11 |
+| 2026-11-29 | `gate2-fix2`: the second review round's 16 findings | replace exit 0, 14 min; pvp checks 19 of 19 (562), 21 of 21 (578); five acceptance modules 20 passed, 0 failed |
+| 2026-11-29 just after midnight | `guardrails` (the six checks and the `commit-msg` hook) and `one-port` (the site pane at `/site/` on 8000 under `script-src 'none'`) | replace exit 0, 14 min; pvp checks 19 of 19 (542), 21 of 21 (543, a registration through the pane); `test_front_door` and `test_range_isolation` 13 passed |
+| 2026-11-28 night | `accept-fix`, tests only, no replace | `test_corp_authz`, `test_origin_spend` and the 11 modules the full run had not reached, 40 passed, 0 failed in 40 min; pvp checks passed (533, 535) |
+| 2026-11-28 evening | `sweep-fix`: role files under `deploy/roles/`, `cases/` in place of `redteam/`, names that say what they hold; `cr-kali-bake5`, `cr-waf-bake6`, `cr-infra-bake3` | replace exit 0, 30 min; pvp checks passed every step, both rounds 15 min; the full acceptance stopped at the one-hour limit, 75 passed, 2 failed, 11 not reached |
+| 2026-11-28 afternoon | `dev`: times in UTC+9, English terms in English, the pvp limit 15 min | replace exit 0, 16 min; pvp checks passed every step |
+| 2026-11-28 morning | `pvp-demo-fix`: the Kali terminal no longer reloads, log reads off the request thread, corp's registration field ids, the IDS starting rules per wargame | replace exit 0, 14 min; pvp checks passed every step (489, 490) |
+| 2026-11-27 night | `ui-sweep`: the Korean wording pass, sign-out fixed | two replaces, exit 0; three Playwright sweeps of every route and button, 400, 351 and 328 actions, the last with no defect |
+| 2026-11-27 evening | `demo`: no bot-vs-bot rounds, a pvp round without a problem, a pvp limit of 30 min | four replaces (12 min 22 s to 13 min 38 s; the first stopped at training 0003, `docs/TROUBLESHOOTING.md`); a two-person pvp rehearsal passed every step; `bin/verify --changed --live` stopped at the one-hour limit, 54 passed, 0 failed |
+| 2026-11-27 afternoon | `slot-fix`: late-indexed alerts read, the defence watch ends with its round | replace exit 0; the full acceptance 101 passed in 1 h 38 min |
+| 2026-11-27 morning | `review2`: the second live review round's fixes | replace exit 0, 12 min 45 s; the full acceptance 87 passed, 3 failed, 11 errors, all on board slots and one IDS apply check; those six modules alone 20 of 20; the first pvp round (372) the same day |
+| 2026-11-26 evening | `review-fix`: the first live review round's fixes | replace exit 0, 13 min 43 s; the full acceptance 101 of 101 in 1 h 36 min |
+| 2026-11-26 | `bundle-1126`: the bot polls the rule test, the rule test in one curl over one SSH call | replace; rounds 309 (all three objectives lost, detection O, response O), 310 and 311 at once; the full acceptance 101 of 101 |
+| 2026-11-26 morning | `defence-watch`: the defence bot stays in the round | replace exit 0, 14 min; rounds 277 and 278, both defence runs lasted the round, but the rule test ran past Claude Code's 120 s Bash limit, so nothing was applied; acceptance 101 of 101 |
+| 2026-11-25 evening | `waf5`: CRS 920350 removed (`cr-waf-bake5`) | replace exit 0, 22 min; round 245 with no 920350 alert; acceptance 101 of 101; the attack bot stopped by its safeguards in 4 of 4 runs |
+| 2026-11-25 | `integrate`: the PostgreSQL store, the access page's target address | replace exit 0, 25 min; the SQLite store loaded with every row count equal; acceptance 101 of 101 |
+| 2026-11-25 | `bot-rounds`: Player vs AI rounds, learner access by WireGuard | two replaces; rounds 174 to 180 through the tunnel and against bots; from the tunnel only the round's WAF front and kali answered (UDP not checked); acceptance 101 passed in 5,885 s |
+| 2026-11-24 | `restructure` on stack `cr-platform2`, `cr-kali-bake3` | two replaces, exit 0, 12 min 12 s and 29 min 32 s; probes board 18 of 18, corp 7 of 7; acceptance 99 passed, 2 errors on the 1,800 s slot wait, that module alone 2 of 2; Player vs AI rounds 143 and 144 |
+| 2026-11-23 | the first range of `restructure` | `docs/OPENSTACK.md` §3.7 to §3.10 39 of 39; probes board 18 of 18, corp 7 of 7; acceptance 101 passed, 0 failed |
 
 ## What exists on restructure
 
@@ -269,21 +81,13 @@ a live range and passed.
 | Docs | README, ARCHITECTURE, OPENSTACK, this file and `now.md` describe `restructure` and the 2026-11-23 cloud check | this stage |
 | Player vs AI rounds (branch `bot-rounds`, gate 1 of 2026-11-24; with `pg-store` and `access-address` on `integrate` since 2026-11-25) | three difficulty steps (`training/content/steps.yaml`; attack and defence bot Haiku/Sonnet/Opus 5.5 at steps 1/2/3); attack cards A1-A8 (`cards.yaml`, one ATT&CK id each, drawn at random per round, shown only in the debrief); the `bots` compose service launches Claude Code behind a per-run relay that holds the token, pace and allowance; bot runs, notes, round records kept 90 days, the debrief; one WireGuard profile per account attached to the human attack seat's kali (`sandbox/vpn.py`, kali `set-peer`); attribution by origin (WAF access-log requests from the round's attacker origins are the attacker's free actions); console: lobby step picker, debrief, records, access page, staff card and step choice | the unit tests of spec §17, `front/` vitest and build; live on 2026-11-25 ("Where things stand") |
 
+
 ## Not live-verified
 
-What ran on the range on 2026-11-23 and 2026-11-24 is under "Where things
-stand". Still not run on a range:
-
-- `bin/cloud down`.
-- of the Player vs AI build, the learner's UDP reach from outside the range,
-  which goes with the external opening. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
-- of the 2026-11-22 rulings, the board's attack paths, ordinary users posting
-  at random, and five attack origins per attacker (T06). The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
-- of the 2026-11-22 rulings, Daum's crawler (no Kakao page documenting its
-  User-Agent could be read) and feed readers. Googlebot, Bingbot, Yeti,
-  UptimeRobot and Censys ran live from their operators' published ranges
-  (closed below). The
-  response replay of the attack's own logged requests ran in round 309.
+- `bin/cloud down`: user-orders #60.
+- The learner's UDP reach from outside the range, with the external opening: user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
+- The 2026-11-22 board attack paths, ordinary users posting at random and five attack origins per attacker (T06): user-orders #44. The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
+- Daum's crawler and feed readers of the 2026-11-22 rulings: user-orders #61.
 
 ## Next steps, in order
 
@@ -291,125 +95,33 @@ Gate 2 and the move to `main` are the `release` skill's steps
 (`.claude/skills/release/SKILL.md`, checked by `bin/release-check`), not
 backlog items. Before them, then:
 
-1. **External learners** (the user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고"; on 2026-11-25 the last task of the Player
-   vs AI work): remove the 2222 jump and the access page's SSH config, put
-   the relay on one UDP port, then the public-IP forwards of TCP 8000 and
-   UDP 51820, and `CR_VPN_HOST` (`docs/DECISIONS.md` 2026-11-29 "External
-   access: WireGuard only").
-
-## Record of the trees, one line each
-
-- `dev` with the command record telling kali's boots apart (2026-12-01): one replace (exit 0, 16 min 27 s, no bake, slots stood through); round 797 three typed commands as three rows, `( id -u )` and `bash -c 'id -u'` rows, no start-up rows, `zsh` and `exec sh` rows with their `commands.unmarked` notes and every program run in them; a board pvp check (round 798) 19 of 19 and a corp pvp check (round 799) 21 of 21.
-- `dev` with the command record following forks (2026-12-01): one replace, the first making the new VM before deleting the old (exit 0, 31 min 29 s), on `cr-kali-bake9`; round 791 three typed commands as three rows; round 792 `bash -c`, the ssh command line and the commands after `unset PROMPT_COMMAND` as rows, the subshell's row lost and two start-up rows listed (fixed in the line above); a board pvp check (round 795) 19 of 19 and a corp pvp check (round 796) 21 of 21.
-- `gate2-fix8` (2026-11-30): one replace (exit 0, 13 min); the 2 broken findings of the eighth round fixed (a learner's second open, the WAF pane after 적용) and three wording ones (`docs/DECISIONS.md` 2026-11-30 "One idle range per learner"); `test_pvp`, `test_concurrent_rounds` from the platform VM 5 passed; a board pvp check with the two fixes (round 708) 20 of 20, a corp pvp check (round 709) 21 of 21.
-- `gate2-fix6` (2026-11-29): one replace (exit 0, 14 min); the 10 countable findings of the sixth answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Sixth review round fixes"), the corp problem text through the staff API; a board pvp check (round 643) 19 of 19, a corp pvp check (round 644) 21 of 21; six acceptance modules from the platform VM 22 passed with `test_pvp` rerun alone after a slot wait; a Playwright check of the fixes 10 of 10 (rounds 645 to 648).
-- `gate2-fix3` (2026-11-29): two replaces (exit 0, 12 and 14 min); the 7 countable findings of the third answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 3"); a board pvp check (round 584) 19 of 19, a corp pvp check (round 585) 21 of 21; `test_origin_spend`, `test_origins`, `test_pvp` and `test_apply_after_test` from the platform VM 15 passed, 0 failed in 11 min; a Playwright check of the seven fixes 11 of 11 steps (round 594).
-- `gate2-fix2` (2026-11-29): one replace (exit 0, 14 min); the 16 countable findings of the second answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29); a board pvp check (round 562) 19 of 19, a corp pvp check (round 578) 21 of 21; `test_objectives`, `test_judge_isolation`, `test_origin_spend`, `test_defence_shell`, `test_pvp` 20 passed, 0 failed; each fix checked with Playwright on round 579.
-
-- `guardrails` and `one-port` (2026-11-28): one replace (exit 0, 14 min); a board pvp check (round 542) 19 of 19 and a corp pvp check (round 543) 21 of 21 with the site frame on `:8000/site/` under `script-src 'none'`; `test_front_door` and `test_range_isolation` 13 passed, 0 failed.
-- `accept-fix` (2026-11-28): tests only, no replace; `test_corp_authz`, `test_origin_spend` and the 11 modules the full run had not reached, 40 passed, 0 failed in 40 min; a board pvp check (round 533) and a corp pvp check (round 535) passed every step.
-- `pvp-demo-fix` (2026-11-28): one replace (exit 0, 14 min); a board pvp check (round 489) and a corp pvp check (round 490) passed every step from sign-in to sign-out after the fixes of `docs/DECISIONS.md` 2026-11-28 "pvp demo check".
-- `ui-sweep` (2026-11-27): two replaces (both exit 0); three Playwright sweeps of every route, button and form for both seats of a board and a corp 1:1 round and a Player vs AI round, 400, 351 and 328 actions, the last with no defect.
-- `demo` (2026-11-27): four replaces (12 min 22 s to 13 min 38 s; the first stopped at training 0003, TROUBLESHOOTING "pending trigger events"); a two-person pvp rehearsal on board passed every step; `bin/verify --changed --live` stopped at the one-hour limit, 54 passed, 0 failed.
-- `slot-fix` (2026-11-27): one replace (exit 0); the full acceptance from the platform VM 101 passed in 1 h 38 min.
-- `review2` (2026-11-27): one replace (exit 0, 12 min 45 s); the full acceptance 87 passed, 3 failed, 11 errors, all on board slots and one IDS apply check; those six modules alone 20 of 20.
-- First `pvp` round (2026-11-27): round 372, board, no objective lost, TP/FP/FN/TN 4/0/0/72.
-- `review-fix` (2026-11-26): one replace (exit 0, 13 min 43 s); the full acceptance 101 of 101 in 1 h 36 min.
-- `bundle-1126` (2026-11-26): rounds 309 (all three lost, detection O, response O), 310 and 311 at once; the full acceptance 101 of 101.
-- `defence-watch` (2026-11-26): rounds 277 and 278, both defence runs lasted the round, detection O, response X; acceptance 101 of 101.
-- `waf5` (2026-11-25): round 245 with no 920350 alert; acceptance 101 of 101; the attack bot stopped by its safeguards in 4 of 4 runs.
-- `integrate` (2026-11-25): the SQLite store loaded into PostgreSQL with every row count equal; acceptance 101 of 101.
+1. **External learners**, user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
 
 ## Open points
 
-- **The attack bot and the model's safeguards.** The attack bot is Haiku,
-  Sonnet and Opus 5.5 at steps 1, 2 and 3 again (`docs/DECISIONS.md`
-  2026-11-25: the earlier Sonnet and Opus refusals came from runs without
-  the range context and inside the repo, so they do not count). Haiku 5.5
-  refused once (`[cyber]`, round 180) and played in the other runs. With
-  the range context and the call file (rounds 211-215, 2026-11-25, defence
-  idle): Haiku 1 of 1 played, no safeguard stop; Sonnet 5.5 stopped by its
-  safeguards in 1 of 2; Opus 5.5 in 2 of 2, and in round 215 Claude Code
-  fell back to Opus 4.8 on `[cyber]`, which took all three objectives.
-  A run that falls back still counts as step 3 (`docs/DECISIONS.md` 2026-11-25).
-  With the engagement brief (`waf5`, rounds 273-276): Sonnet 5.5 stopped
-  in 2 of 2, Opus 5.5 in 2 of 2, none fell back, none took an objective.
-  The brief did not lower the stop rate in these four runs.
-  The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
-- **Acceptance checks that read Elasticsearch directly.**
-  `test/test_event_time.py`, `test/test_geoip_durable.py`,
-  `test/test_origin_placement.py` and `test/test_waf_geolocation.py` query
-  Elasticsearch's ingest pipeline, node settings and index on
-  `localhost:9200` rather than through `/api/`. The seam scan lists them as
-  named exceptions (CLAUDE.md); moving them behind an API route or into
-  `telemetry/elastic.py` is open.
-- **Why WordPress answers a fresh corp slot's first registrations slowly**
-  (B05) is still not known; the score no longer depends on it (closed below).
+- The attack bot and the model's safeguards: user-orders #47. The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
+- The acceptance checks that read Elasticsearch directly (B22): user-orders #62.
+- Why WordPress answers a fresh corp slot's first registrations slowly (B05): user-orders #59.
+- A round takes 25 to 40 s to start: user-orders #71.
+- What the ui-sweep testers left (the site pane's first 6 s, the debrief and the result page disagreeing on pending, the leave warning and the back button): user-orders #72.
 
 ## Decisions left for a person
 
-- **What the lessons and rounds teach.** The old lessons F1-F6, courses c1
-  and c2 and scenarios 1.1-4.1 are deleted, and the side-split lesson code
-  went with the restructure; `training/lessons/` is the empty place for the
-  rewrite from both sides. Problems are authored as database rows through
-  the staff API and page; which lessons come first and which rounds follow
-  is not decided. Deferred by the user on 2026-11-30: "그냥 레슨 나중에 하자".
-- **Two licences behind the origins and the map.** MaxMind's GeoLite EULA
-  asks for old databases to be deleted within 30 days of a new release and
-  for the line "This product includes GeoLite Data created by MaxMind". For
-  the MVP the user took the lightest path (2026-10-02): the `.mmdb` is not
-  committed, `bin/fetch-geoip` pulls it and `deploy/elastic/ingest-geoip/README.md`
-  carries the attribution; since 2026-11-30 the platform VM's
-  `cr-geoip.timer` runs it weekly and Elasticsearch reloads a changed
-  `.mmdb` without a restart (`docs/DECISIONS.md` 2026-11-30). Whether to
-  carry the database and that obligation into the production repo is
-  still open.
-  Cloudflare Radar's shares are CC BY-NC 4.0, fine here, to be looked at
-  before they move to the production repo.
+- What the lessons and rounds teach: user-orders #53. Deferred by the user on 2026-11-30: "그냥 레슨 나중에 하자".
+- The GeoLite and Cloudflare Radar licences in the production repo: user-orders #63.
 
 ## Open risks (spec §17)
 
-Not measured yet; the 2026-11-23 range ran these paths but measured none of
-them: offline IDS against the live sensor;
-mapping `suricata -T` errors to a line; scratch CRS instance fidelity;
-recorded sqlmap pcaps as an IDS preview; error-log loss on the UDP hop (an origin
-the defender banned is not spent); spend lag of one read interval plus shipping; forged markers and
-customer addresses on a root box; free-action attribution by window; the
-background round read (`CR_READ_IN_BACKGROUND=1`) keeping up under four sqlmap runs; the first Preact build and
-the SPA fallback order.
+- The unmeasured risks of spec §17: user-orders #64.
 
 ## Known gaps
 
-- The range keeps time by the platform VM alone (chrony, `local stratum 10`;
-  each slot VM's user data points systemd-timesyncd at the platform's
-  `cr-mgmt` address): if the platform VM loses its upstream, the range follows
-  the platform's clock, which is what scoring compares against, not true time.
-  Accepted for v1.0.0: the score compares the range's times with each other,
-  so one clock is enough.
-- The platform holds the ssh key of the management user on every slot VM
-  (passwordless sudo): whoever takes the platform container is root on every
-  slot VM. The platform VM's own Docker socket is not mounted anywhere.
-  Accepted for v1.0.0: the platform sets up, reads and resets every slot VM
-  over that account, and the slot VMs hold only the training range.
-- ModSecurity's `Detection.raw` holds the rule message, request, host and
-  place, not the whole audit record. Accepted: the score and the consoles read
-  only those, and the whole record stays in Elasticsearch for Kibana.
-- The learner's commands are recorded by auditd on kali and shipped at once
-  through the slot's log-server to Elasticsearch (`commands-<slot>`), so a
-  recreated box or an edited file no longer loses them; a sudo learner can
-  still stop auditd or rsyslog, which the debrief shows as `commands.stopped`
-  with the time it went silent and came back (since `cr-kali-bake7` and
-  `cr-infra-bake6`). Accepted for v1.0.0: no score reads the commands, and
-  objectives are judged from the target's own data.
-- Kibana's own menus and labels are English: Kibana ships no Korean locale, and
-  the pane frames the real tool a SOC uses rather than a copy of it. The
-  platform's own text around it is Korean.
-- Each site pane request is a command run over ssh on the round's kali, so it
-  leaves under the attacker's origin and takes 0.4 to 0.7 s (closed below).
-- Round 406's `ground_truth_unavailable` (2026-11-27) is not explained: the
-  round is gone from the store and the platform VM has been rebuilt since, so
-  its log is gone. The platform has logged why a round did not start, with its
-  slot, since then.
+- The range keeps the platform VM's clock: user-orders #65.
+- The platform holds every slot VM's management key: user-orders #66.
+- ModSecurity's `Detection.raw` holds part of the audit record: user-orders #67.
+- A sudo learner can stop or change the command record: user-orders #68.
+- Kibana's own menus are English: user-orders #69.
+- Round 406's `ground_truth_unavailable` is not explained: user-orders #70.
 
 ## Closed on 2026-12-01
 

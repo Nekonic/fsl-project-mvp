@@ -151,20 +151,26 @@ lines of plain language, then the evidence.
 
 ## Files this loop keeps true
 
-- `docs/state/now.md` — the live state: the goal in flight, the stage, what is
-  awaiting review, the last feedback. Small; keep it current, drop finished
-  detail into the archive or let `git log` hold it.
-- `docs/STATE.md` — the product record: "Where things stand", "What exists
-  now", the backlog with its open items, and the finished record, one line
-  each.
-- Before every push, as the last commit, reread `now.md` and `STATE.md` whole
-  and make every line true for the commit being pushed: what the platform VM
+- `docs/state/now.md` — the one place for the current state: what the cloud
+  runs, the settings it runs with, what was checked on it, the next two
+  items. Small; when a deploy replaces it, its line moves to the table in
+  `docs/STATE.md`.
+- `~/.cache/fsl-work/user-orders.md` — the one place for open work: every
+  order, backlog item and open point is a row; documents name it as
+  "user-orders #n" and do not repeat it.
+- `docs/STATE.md` — the product record: "Past deploys", one row per deploy,
+  "What exists", the backlog sections as one-line pointers to order rows
+  (with the user's quoted deferral beside a deferred one, which
+  `bin/release-check` reads), and the closed record.
+- Before every push, as the last commit, reread `now.md`, `STATE.md` and the current rules
+  whole and make every line true for the commit being pushed: what the platform VM
   runs, what was verified live and with which `bin/verify` numbers, what was
-  skipped and why, what is open, the next tasks in order, the user's last
-  feedback. Write no push status ("pushed", "not pushed", "origin/dev = ...");
+  skipped and why, the next two items; and every open item is a row of the
+  order list, not a paragraph. Write no push status ("pushed", "not pushed", "origin/dev = ...");
   it goes stale the moment the push lands, and `git log` holds it.
-- `docs/DECISIONS.md` — append-only; every ruling and every rejected approach,
-  with the reason. Read it before proposing; add to it when something is
+- `docs/DECISIONS.md` — "Current rules" at the top, one line per rule in
+  force, changed with the entry that replaces it; below it append-only, every
+  ruling and every rejected approach, with the reason. Read it before proposing; add to it when something is
   settled, so the same ground is not re-argued next time.
 - `reference.md` (beside this file) — the verify modes and the substrate
   seams, pulled out of the hot path.

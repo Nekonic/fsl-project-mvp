@@ -548,20 +548,15 @@ sudo docker compose start platform refill
 
 ## 현재 상태
 
-지금 트리는 Player vs AI 라운드, PostgreSQL 저장소, 라운드가 끝날 때까지 남는 방어 봇 위에 다음을 더한 것입니다.
-두 차례 라이브 리뷰에서 나온 수정, 늦게 색인된 알림 읽기, 문제 없이 여는 `pvp`(15분 제한), 봇끼리만 붙는
-라운드 제거, 화면 전체의 한국어 문구 정리와 로그아웃 수정, 워게임마다 따로 두는 IDS 시작 룰(corp는 `corp.rules`),
-요청과 따로 도는 로그 읽기, 다시 로드되지 않는 Kali 터미널, UTC+9 시각 표시, 영어로 쓰는 용어(probes, range 등)는 영어 그대로. 클라우드의 `cr-platform` stack에서
-돌아갑니다. 룰 테스트용 probes는 `wargames/<id>/probes/`에 커밋되어 있고, 콘솔은 플랫폼 이미지의 `/srv/front`에서
-나갑니다. 훈련 환경에서 돌린 것과 그 결과, 아직 돌리지 않은 것은 [docs/STATE.md](docs/STATE.md)에 있습니다.
+클라우드에서 지금 돌아가는 버전과 그 버전에서 확인한 것은 [docs/state/now.md](docs/state/now.md) 한 곳에만 적습니다. 지난 배포는 [docs/STATE.md](docs/STATE.md)의 "Past deploys" 표에, 지금 유효한 규칙은 [docs/DECISIONS.md](docs/DECISIONS.md) 맨 앞에 있습니다.
 
-시각: 저장소와 API는 UTC ISO 시각을 그대로 주고받습니다. 콘솔은 보는 사람의 브라우저 시간대와 상관없이 모든
+## 시각
+
+저장소와 API는 UTC ISO 시각을 그대로 주고받습니다. 콘솔은 보는 사람의 브라우저 시간대와 상관없이 모든
 시각을 UTC+9로 보여 주고(`front/src/format.ts`), Kibana 공간도 UTC+9로 보여 줍니다(`sandbox/kibana.py`의
 `dateFormat:tz`). 터미널 출력은 도구가 찍는 그대로입니다. 백업 파일 이름(`store-20261128T053345+0900.pgdump`), `bin/cloud`가 줄마다 찍는
 시각, `cr-platform`·`cr-bots` 컨테이너 로그의 시각도 UTC+9입니다(`cr/logtime.py`, `bots/launcher.py`의 `log`). 예전 UTC
-이름의 백업(`...Z.pgdump`)도 그대로 읽습니다. 훈련 환경 VM의 nginx·Suricata 로그는 수집기가 읽는 형식 그대로 둡니다.
-
-다음 순서는 [docs/state/now.md](docs/state/now.md)에 있습니다.
+이름의 백업(`...Z.pgdump`)도 그대로 읽습니다. 훈련 환경 VM의 nginx·Suricata 로그 형식은 바꾸지 않습니다. 수집기가 그 형식을 읽기 때문입니다.
 
 ## 문서
 
@@ -571,5 +566,7 @@ sudo docker compose start platform refill
 - [OPENSTACK.md](docs/OPENSTACK.md): 클라우드 준비, 플랫폼 VM, 훈련 환경 운영(영어)
 - [THREAT-MODEL.md](docs/THREAT-MODEL.md): 위협 모델
 - [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md): 겪은 문제와 해결(영어)
-- [STATE.md](docs/STATE.md): 작업 현황(영어)
+- [now.md](docs/state/now.md): 클라우드에서 지금 돌아가는 것과 확인한 것(영어)
+- [STATE.md](docs/STATE.md): 지난 배포 기록과 끝낸 항목(영어)
+- [DECISIONS.md](docs/DECISIONS.md): 결정 기록, 맨 앞에 지금 유효한 규칙(영어)
 - [2026-11-19 설계 문서](docs/specs/2026-11-19-side-split-design.md): 그날 승인한 공격·방어·심판 분리 설계. 지금 구조는 ARCHITECTURE.md에 있음
