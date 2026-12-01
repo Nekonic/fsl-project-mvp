@@ -26,6 +26,7 @@ ANSWER_WAIT = 300
 WARGAME_COMPOSE = "/opt/wargames/*/compose.yaml"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
+SSHD_PAM = "/etc/pam.d/sshd"
 
 
 def timesyncd(server: str) -> str:
@@ -314,6 +315,7 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
               tag: str = "", answers: str = "") -> str:
     document = {"users": managed_by(*manager)} if all(manager) else {}
     document["hostname"] = node.removeprefix("cr-")
+    document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM]]
     document["write_files"] = [
         {"path": SLOT_ENV, "permissions": "0644", "content": slot_env(env)},
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},

@@ -11,7 +11,7 @@ from cr import errors
 from cr.config import configured
 from sandbox import attacker
 from sandbox import vpn as tunnel
-from sandbox.substrate import slot_range
+from sandbox.substrate import allocation_range, slot_range
 from users.models import VpnProfile
 
 ATTACKER = attacker.ATTACKER_ROLE
@@ -82,9 +82,9 @@ def revoke_for(user_id: int) -> None:
     revoke(account)
 
 
-def put_on_kali(held: VpnProfile) -> None:
+def put_on_kali(held: VpnProfile, reached=None) -> None:
     config = configured().vpn
-    attacker.attach_peer(slot_range(held.attached_slot).runner(ATTACKER), held.server_private_key, held.public_key,
+    attacker.attach_peer((reached or slot_range(held.attached_slot)).runner(ATTACKER), held.server_private_key, held.public_key,
                          held.address, tunnel.kali_interface(config))
 
 
@@ -97,15 +97,15 @@ def take_off_kali(held: VpnProfile) -> None:
         logger.warning("vpn profile %s: kali kept the tunnel: %s", held.pk, failed)
 
 
-def attach(user, round_id: int, slot: int) -> bool:
+def attach(user, round_id: int, allocation) -> bool:
     held = VpnProfile.objects.filter(user=user).first()
     if held is None:
         return False
-    reached = slot_range(slot)
-    held.attached_round, held.attached_slot = round_id, slot
+    reached = allocation_range(allocation)
+    held.attached_round, held.attached_slot = round_id, allocation.slot
     held.attached_address = attacker.kali_address(reached)
     held.save(update_fields=["attached_round", "attached_slot", "attached_address"])
-    put_on_kali(held)
+    put_on_kali(held, reached)
     write_map()
     return True
 

@@ -46,3 +46,20 @@ def test_an_attached_profile_lists_only_its_round_s_wargame_target(cloud, alloca
     service.start_round(pvp(allocation, other, learner))
 
     assert vpn.targets(VpnProfile.objects.get(pk=attacker.pk)) == (("board", "http://121.134.88.42/"),)
+
+
+def test_a_pvp_start_reads_the_slot_through_one_range_for_the_allocation(cloud, allocation, learner, other,
+                                                                         monkeypatch, tmp_path):
+    from sandbox import substrate
+
+    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
+    vpn.issue(other, "192.0.2.10")
+    found = pvp(allocation, other, learner)
+    substrate.forget()
+    reached = []
+    in_slot = cloud.in_slot
+    monkeypatch.setattr(cloud, "in_slot", lambda number: reached.append(number) or in_slot(number))
+
+    service.start_round(found)
+
+    assert reached == [allocation.slot]

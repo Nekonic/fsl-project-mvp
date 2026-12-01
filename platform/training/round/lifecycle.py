@@ -23,7 +23,7 @@ from domain.round_rules import BOT, HUMAN, AllocationState, Matchup, Phase, Roun
 from sandbox import service as sandbox
 from sandbox import topology
 from sandbox.declaration import read as read_declaration
-from sandbox.substrate import slot_range
+from sandbox.substrate import range_of, slot_range
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as referee
@@ -205,7 +205,7 @@ def join(found: Round, side: str, user) -> Player:
 
 
 def reach(found: Round):
-    one = slot_range(found.allocation.slot)
+    one = range_of(found)
     return lambda role: one.runner(role)
 
 
@@ -230,7 +230,7 @@ def start_round(found: Round) -> Round:
         raise sandbox.unavailable()
     if not Round.objects.filter(pk=found.pk, phase=CREATED).update(phase=STARTING):
         raise errors.Conflict(code="round_started")
-    sandbox.connect_ahead(found.allocation.slot)
+    sandbox.connect_ahead(found.allocation)
     try:
         frozen = content.round_snapshot(found.problem, found.allocation.wargame_id)
         begun = timezone.now()
@@ -271,7 +271,7 @@ def running_from(found: Round, begun: datetime) -> None:
 def attach_tunnel(found: Round) -> None:
     seat = Player.objects.filter(round=found, side="attack", client=HUMAN).exclude(user=None).first()
     if seat is not None and found.allocation.slot:
-        tunnels.attach(seat.user, found.pk, found.allocation.slot)
+        tunnels.attach(seat.user, found.pk, found.allocation)
         if not Round.objects.filter(pk=found.pk, phase=RUNNING).exists():
             tunnels.detach(found.pk)
 

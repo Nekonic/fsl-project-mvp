@@ -303,7 +303,7 @@ def test_a_start_opens_the_slot_s_connections_first_and_answers_running_without_
 
     found = driven(allocation, problem, learner)
     order, kibana_may_finish = [], threading.Event()
-    monkeypatch.setattr(sandbox, "connect_ahead", lambda slot: order.append(("connect", slot)) or [])
+    monkeypatch.setattr(sandbox, "connect_ahead", lambda held: order.append(("connect", held.slot)) or [])
     monkeypatch.setattr(rules, "apply_posture", lambda one: order.append(("posture", one.pk)))
 
     def slow_kibana(one, again=True):

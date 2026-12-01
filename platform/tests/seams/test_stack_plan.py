@@ -153,6 +153,13 @@ def test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run(rol
         in script
 
 
+@pytest.mark.parametrize("role", ["kali", "waf", "infra", "target"])
+def test_every_node_drops_the_login_motd_so_the_platform_s_first_ssh_does_not_wait_on_landscape_sysinfo(role):
+    [node] = [one for one in planned().nodes if one.role == role]
+
+    assert yaml.safe_load(node.user_data)["bootcmd"] == [["sed", "-i", r"/pam_motd\.so/d", "/etc/pam.d/sshd"]]
+
+
 def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket():
     [[_, _, script]] = yaml.safe_load(planned().node("cr-infra").user_data)["runcmd"]
 

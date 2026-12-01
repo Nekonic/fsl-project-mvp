@@ -71,8 +71,8 @@ def slot_ready(number: int | None) -> bool:
     return number is not None and refill.standing(store(), number).state == refill.IDLE
 
 
-def connect_ahead(number: int | None) -> list[str]:
-    one = substrate.slot_range(number) if number else None
+def connect_ahead(allocation) -> list[str]:
+    one = substrate.allocation_range(allocation) if allocation.slot else None
     return one.connect_ahead() if one is not None and hasattr(one, "connect_ahead") else []
 
 
