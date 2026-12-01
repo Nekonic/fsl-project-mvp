@@ -472,13 +472,23 @@ def apply_posture(found: Round) -> None:
     if posture.get("suricata_rules"):
         apply_ids(found, posture["suricata_rules"], version_of(found, ENGINE_IDS), source=SETUP)
     else:
+        seed_baseline(found)
         record_live_ids(found, SETUP)
     reached = wired(found)
     given = dict(posture.get("waf_files") or {})
-    starting = crs.read(reached.gateway, reached.waf) | given
+    starting = crs.stock(reached.gateway, reached.waf) | given
     if not crs.names_rule_engine(given, reached.waf):
         starting = crs.detection_only(starting, reached.waf)
     apply_waf(found, starting, version_of(found, ENGINE_WAF), source=SETUP)
+
+
+def seed_baseline(found: Round) -> None:
+    reached = substrate.range_of(found)
+    for sensor in wired(found).sensors:
+        try:
+            suricata.seed(reached.baseline_rules(sensor.config.role), sensor.runner, sensor.config)
+        except suricata.RuleApplyError as refused:
+            raise errors.Unavailable(code="sensor_unavailable") from refused
 
 
 def record_terminal_reload(found: Round) -> bool:

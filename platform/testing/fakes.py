@@ -287,6 +287,7 @@ class Gateway(Recorded):
     probes: list[dict] = field(default_factory=list)
     snapshot: dict[str, str] | None = None
     snapshot_at: float = 1_800_000_000.0
+    stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
 
     def edited(self, path: str, text: str, reloaded: bool) -> None:
         self.files[path] = text
@@ -311,6 +312,8 @@ class Gateway(Recorded):
         if argv[:3] == ["sh", "-c", READ_FILES]:
             return Ran(0, "".join(base64.b64encode(self.files.get(path, "").encode()).decode() + "\n"
                                   for path in argv[4:]))
+        if argv[:3] == ["sh", "-c", crs.READ_STOCK]:
+            return Ran(0, base64.b64encode(self.stock_setup.encode()).decode())
         if argv[:3] == ["sh", "-c", crs.READ_SNAPSHOT]:
             if self.snapshot is None:
                 return Ran(1, "cat: /var/lib/cr-reloaded/waf/at: No such file or directory")

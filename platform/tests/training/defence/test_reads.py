@@ -11,13 +11,14 @@ from telemetry import alerts as alert_feed
 from telemetry import elastic
 from telemetry.models import Detection, Event
 from tests import rounds
-from tests.training.defence.conftest import SEARCH_RULE
+from tests.training.defence.conftest import BASELINE, SEARCH_RULE
 from training.defence import rules as service
 from training.models import Origin, Round
 from training.round.player_tokens import issue_token
 
 BASE = "/api/rounds/{round}/defence/"
 HTTP = "/etc/nginx/defence/http.conf"
+BOARD = "/etc/nginx/defence/board.com.conf"
 SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 ATTACKER = "198.51.100.9"
 CUSTOMER = "203.0.113.50"
@@ -262,17 +263,46 @@ def test_the_round_start_posture_is_applied_to_both_engines(board_round, cyber_r
     assert [(one.version, one.source) for one in service.versions(board_round, "waf")] == [(1, "setup")]
 
 
-def test_a_start_posture_with_no_waf_files_starts_the_live_files_in_detection_only(board_round, cyber_range):
+def test_a_start_posture_with_no_waf_files_starts_the_stock_files_in_detection_only(board_round, cyber_range):
     board_round.snapshot["round"]["posture"] = {"name": "start", "suricata_rules": "", "waf_files": {}}
     board_round.save()
     cyber_range.gateway.files[HTTP] = "deny 192.0.2.1;\n"
+    cyber_range.gateway.files[SETUP] = cyber_range.gateway.stock_setup + "SecRuleEngine On\n"
 
     service.apply_posture(board_round)
 
     [first] = service.versions(board_round, "waf")
-    assert (first.version, first.source, first.files[HTTP]) == (1, "setup", "deny 192.0.2.1;\n")
-    assert first.files[SETUP].endswith("SecRuleEngine DetectionOnly\n")
+    assert (first.version, first.source, first.files[HTTP]) == (1, "setup", "")
+    assert first.files[SETUP] == cyber_range.gateway.stock_setup + "SecRuleEngine DetectionOnly\n"
+    assert cyber_range.gateway.files == first.files
     assert crs.rule_engine(cyber_range.gateway.files) == "DetectionOnly"
+
+
+def test_a_new_round_on_the_same_allocation_starts_from_the_baseline_not_the_last_round_s_rules(
+        board_round, cyber_range):
+    leftover = BASELINE + 'alert http any any -> any any (msg:"left over"; sid:9000101; rev:1;)\n'
+    cyber_range.sensors["sensor"].rules = leftover
+    cyber_range.gateway.files[BOARD] = "location /search/ { deny all; }\n"
+
+    service.apply_posture(board_round)
+
+    assert cyber_range.sensors["sensor"].rules == BASELINE
+    [ids] = service.versions(board_round, "ids")
+    assert (ids.version, ids.source, ids.files) == (1, "setup", {"local.rules": BASELINE})
+    [waf] = service.versions(board_round, "waf")
+    assert cyber_range.gateway.files[BOARD] == waf.files[BOARD] == ""
+
+
+def test_a_posture_naming_some_waf_files_starts_the_rest_from_stock(board_round, cyber_range):
+    board_round.snapshot["round"]["posture"] = {"name": "start", "waf_files": {HTTP: "deny 192.0.2.7;\n"}}
+    board_round.save()
+    cyber_range.gateway.files[BOARD] = "location /search/ { deny all; }\n"
+
+    service.apply_posture(board_round)
+
+    assert cyber_range.gateway.files[HTTP] == "deny 192.0.2.7;\n"
+    assert cyber_range.gateway.files[BOARD] == ""
+    assert cyber_range.sensors["sensor"].rules == BASELINE
 
 
 def refused_request(at, marker, ip):

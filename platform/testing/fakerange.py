@@ -37,6 +37,10 @@ class DefenceRange:
     nodes: dict[str, SensorNode] = field(default_factory=dict)
     gateway: Gateway = field(default_factory=Gateway)
     slots: list[int] = field(default_factory=list)
+    baselines: dict[str, str] = field(default_factory=dict)
+
+    def baseline_rules(self, role: str) -> str:
+        return self.baselines.get(role, SENSOR_BASELINE)
 
     def runner(self, role: str, segment_id: str = ""):
         if role == "waf":
@@ -139,6 +143,9 @@ class FakeSlot(AttackRange):
 
     def node_runner(self, role: str):
         return self.defence.node_runner(role)
+
+    def baseline_rules(self, role: str) -> str:
+        return self.defence.baseline_rules(role)
 
     def address(self, role: str) -> str:
         return self.defence.address(role) or super().address(role)

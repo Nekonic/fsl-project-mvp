@@ -21,9 +21,11 @@ SETTLE_POLLS = 50
 MOST_BYTES = 200000
 READ_FILES = 'for f in "$@"; do base64 -w0 "$f" 2>/dev/null; echo; done'
 WRITE_FILE = 'cat > "$1"'
+READ_STOCK = 'base64 -w0 "$1"'
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  'for f in "$@"; do base64 -w0 "$d$f" || exit 1; echo; done')
 CRS_SETUP = "crs-setup.conf"
+STOCK_COPY = ".example"
 DETECTION_ONLY = "SecRuleEngine DetectionOnly"
 NGINX_MEASUREMENT = re.compile(r"(?:^|[\s;{}])(access_log|log_format|error_log|open_log_file_cache"
                                r"|set_real_ip_from|real_ip_header|real_ip_recursive)\b")
@@ -144,11 +146,27 @@ def names_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig())
                if PurePosixPath(config.tree) in PurePosixPath(path).parents)
 
 
+def setup_file(config: WafConfig) -> str:
+    return next(path for path in config.files if PurePosixPath(path).name == CRS_SETUP)
+
+
 def detection_only(files: Mapping[str, str], config: WafConfig) -> dict[str, str]:
     if rule_engine(files, config) == "DetectionOnly":
         return dict(files)
-    setup = next(path for path in config.files if PurePosixPath(path).name == CRS_SETUP)
+    setup = setup_file(config)
     return {**files, setup: files.get(setup, "").rstrip("\n") + f"\n{DETECTION_ONLY}\n"}
+
+
+def stock(gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
+    setup = setup_file(config)
+    ran = gateway(["sh", "-c", READ_STOCK, "sh", setup + STOCK_COPY])
+    if not ran.ok:
+        raise WafUnreadable(f"could not read the stock {CRS_SETUP}: {ran.output.strip()[-300:]}")
+    try:
+        copied = base64.b64decode(ran.output.strip(), validate=True).decode("utf-8", errors="replace")
+    except binascii.Error as garbled:
+        raise WafUnreadable(f"the stock {CRS_SETUP} came back garbled") from garbled
+    return {path: copied if path == setup else "" for path in config.files}
 
 
 ACCESS_RULE = re.compile(r"^(allow|deny)\s+(\S+)$")

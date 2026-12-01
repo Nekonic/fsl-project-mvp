@@ -53,6 +53,19 @@ def test_a_waf_that_cannot_be_read_is_unavailable():
         crs.read(lambda argv, stdin=None, timeout=60.0: Ran(255, "ssh: connect refused"), WAF)
 
 
+def test_the_stock_files_are_the_shipped_crs_setup_and_every_other_file_empty():
+    gateway = Gateway(stock_setup='SecAction "id:900990,phase:1,pass,nolog"\n')
+
+    assert crs.stock(gateway, WAF) == {SETUP: 'SecAction "id:900990,phase:1,pass,nolog"\n', EXCLUSIONS: "",
+                                       AFTER: "", HTTP: "", BOARD: "", CORP: ""}
+    assert ["sh", "-c", crs.READ_STOCK, "sh", SETUP + ".example"] in [one.argv for one in gateway.sent]
+
+
+def test_a_missing_stock_crs_setup_is_unreadable_not_an_empty_file():
+    with pytest.raises(crs.WafUnreadable):
+        crs.stock(lambda argv, stdin=None, timeout=60.0: Ran(1, "base64: crs-setup.conf.example: No such file"), WAF)
+
+
 def test_applying_writes_only_the_changed_files_and_reloads_nginx():
     gateway = Gateway()
 

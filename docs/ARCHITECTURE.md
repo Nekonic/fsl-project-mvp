@@ -263,7 +263,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   박스 주소, runner, 계정은 호출하는 쪽이 넘깁니다.
 - `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임의
   `topology.yaml`이 센서 장비(`cr-ids`)의 `baseline:`에 적은 룰 파일(board는 `deploy/suricata/rules/board.rules`,
-  corp는 `deploy/suricata/rules/corp.rules`)을 적재합니다. 재생성 기본 룰은 slot의 시작 파일이고, 라운드 시작 때 문제의 posture가 그 위에 적용됩니다.
+  corp는 `deploy/suricata/rules/corp.rules`)을 적재합니다. 재생성 기본 룰은 slot의 시작 파일입니다. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않습니다.
 - 이전 구조의 예외 중 `register_pipeline.py`(→ `telemetry/elastic.py`), `operator_log.py`(→
   `sandbox/attacker.py`), `redteam/tools.py`의 `cr-kali`(→ 박스가 `launch`를 넘김), 레슨 F6의 명령(레슨과 함께
   삭제), `blue.html`의 Kibana localStorage 설정(→ `front/src/panes/Kibana.tsx`)은 없어졌습니다.
@@ -284,7 +284,7 @@ sequenceDiagram
   R-->>O: round, bot_tokens(한 번만)
   O->>R: POST /api/rounds/<r>/start/
   R->>R: 스냅숏 고정(봇 매치업은 문제, pvp는 워게임)
-  R->>D: posture 적용(센서 전부, WAF). 없으면 slot의 지금 룰 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
+  R->>D: posture 적용(센서 전부, WAF). posture가 적지 않은 IDS 룰은 slot 기본 룰, WAF 파일은 이미지 그대로의 파일(`crs.stock`)로 되돌린 뒤 버전 1 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
   R->>S: board 비밀번호 새로 설정, baseline 읽기
   R->>A: 출발지 pool 채우기(에지 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
@@ -400,7 +400,9 @@ sequenceDiagram
 
 ### 방어 API와 룰 테스트
 
-- WAF는 라운드 시작 때 DetectionOnly입니다(`sandbox.crs.detection_only`가 `crs-setup.conf`에
+- WAF는 라운드 시작 때 이미지 그대로의 파일에서 시작합니다. `sandbox.crs.stock`이 `crs-setup.conf`는 WAF의
+  `crs-setup.conf.example`(이미지를 구울 때 복사한 원본)로, 나머지 파일은 빈 파일로 돌려주고, posture가 적은 파일만
+  그 위에 덮습니다. 그리고 DetectionOnly입니다(`sandbox.crs.detection_only`가 `crs-setup.conf`에
   `SecRuleEngine DetectionOnly`를 덧붙임). posture가 `SecRuleEngine`을 적으면 그 모드를 따릅니다. `GET defence/waf/`는
   지금 모드를 `rule_engine`(`On`, `Off`, `DetectionOnly`)으로 돌려주고, 방어자가 `SecRuleEngine On`을 적어 테스트를 통과하면
   막기 시작합니다.
