@@ -141,8 +141,9 @@ none of them; a benign case with no recording fails the test. The test says
 pass or fail, which replayed attack cases it refused (WAF) or alerted on (IDS),
 which benign case failed it, and for each alert whether it survives `expect`.
 
-Every round's WAF starts in `DetectionOnly`: CRS logs and alerts, so detection
-works, but refuses nothing until the defender sets `SecRuleEngine On` in
+Every round's WAF starts in `DetectionOnly`, unless the problem's staff posture
+sets `SecRuleEngine` itself: CRS logs and alerts, so detection works, but
+refuses nothing until the defender sets `SecRuleEngine On` in
 `crs-setup.conf`; nginx `deny` and `limit_req` refuse in either mode. A human
 defender's mistakes are counted (2026-11-29, the user's ruling): a WAF or IDS
 change whose rule test refuses (WAF) or alerts on (IDS) a benign case counts
