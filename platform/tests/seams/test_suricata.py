@@ -150,6 +150,22 @@ def test_suricata_errors_are_read_into_lines_and_messages():
     ]
 
 
+def test_a_refused_rule_names_the_learners_rule_file_and_never_the_scratch_copy():
+    class RefusingSensor(Sensor):
+        def __call__(self, argv, stdin=None, timeout=60.0):
+            joined = " ".join(argv)
+            if "suricata -T" in joined:
+                scratch = re.search(r"-S (\S+)", joined)[1]
+                return Ran(1, f'E: detect: error parsing signature "alert x" from file {scratch} at line 16\n')
+            return super().__call__(argv, stdin, timeout)
+
+    [error] = suricata.checked(AFTER, RefusingSensor(), SENSOR)
+
+    assert error.line == 16
+    assert f"from file {SENSOR.rules} at line 16" in error.message
+    assert suricata.CHECK_SCRATCH not in error.message
+
+
 def test_a_failed_self_test_with_no_error_line_still_reports_why():
     errors = suricata.checked(AFTER, Sensor(check_answer=Ran(1, "Segmentation fault")), SENSOR)
 

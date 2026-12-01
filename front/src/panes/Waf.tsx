@@ -140,7 +140,7 @@ export function Waf({ round }: PaneProps) {
       {read.error && <ErrorNotice error={read.error} />}
       {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
-          {read.data && !read.data.recorded && <Notice tone="warn">{t("waf.not_running")}</Notice>}
+          {read.data && !read.data.recorded && !ended && <Notice tone="warn">{t("waf.not_running")}</Notice>}
           {read.data && <RuleEngineNote mode={read.data.rule_engine} ended={ended} />}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Text tone="muted" small mono>{path}</Text>
@@ -150,12 +150,12 @@ export function Waf({ round }: PaneProps) {
               setDraft(edited);
               keepDraft(round, base, changedOf(edited, live));
             }} />
-          {Object.keys(changed).length > 0 && !bench.applicable && <Text tone="muted" small>{t("rules.apply_needs_test")}</Text>}
-          <Text tone="muted" small>{t("waf.terminal_note")}</Text>
+          {Object.keys(changed).length > 0 && !bench.applicable && !ended && <Text tone="muted" small>{t("rules.apply_needs_test")}</Text>}
+          {!ended && <Text tone="muted" small>{t("waf.terminal_note")}</Text>}
         </PaneSection>
       )}
       <BenchOutcome bench={bench} onReload={read.reload} />
-      <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} untestedText={t("rule_test.not_yet.waf")} engine="waf" />
+      <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} untestedText={t("rule_test.not_yet.waf")} engine="waf" ended={ended} />
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
           : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" empty={t("versions.none")} />}
