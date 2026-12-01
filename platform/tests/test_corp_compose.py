@@ -25,6 +25,13 @@ def test_corp_db_logs_every_committed_row_change():
     assert "--log-bin" in command
 
 
+def test_corp_db_commits_without_waiting_on_the_disk_so_a_registration_s_dozens_of_commits_stay_fast():
+    command = _corp()["corp-db"].get("command") or []
+
+    assert "--sync-binlog=0" in command
+    assert "--innodb-flush-log-at-trx-commit=2" in command
+
+
 def test_corp_keeps_no_persistent_volume_so_each_rebuild_is_clean():
     assert not _corp()["corp-db"].get("volumes"), (
         "corp-db declares a persistent volume; a binlog and seeded state would "

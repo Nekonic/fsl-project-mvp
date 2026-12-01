@@ -51,6 +51,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
 - A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
+- The learner on kali runs as root only `apt update` and `apt install` of package names (sudoers); raw-socket tools carry capabilities instead of sudo. (2026-12-01)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
 - A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
 - At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
@@ -67,6 +68,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The platform VM is the range's time source. (2026-10-15)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
+- corp's database commits without waiting on the disk (`--sync-binlog=0`, `--innodb-flush-log-at-trx-commit=2`). (2026-12-01)
 - One port: the console, the API and the site pane are on 8000, the site pane under a no-script policy. (2026-11-28)
 - Sign-up only from internal networks (`CR_SIGNUP_FROM`), with an email, approved by staff. (2026-11-29)
 - The first account is `admin` / `123456`. (2026-11-20)
@@ -12872,3 +12874,113 @@ review files. So:
 - **The rules in force are listed** in "Current rules" at the top of this file, one line each, grouped by area,
   each ending with the date of the entry it comes from. A later entry that replaces a rule changes its line in the
   same commit. The entries below stay as written.
+
+## 2026-12-01 — The learner on kali runs only apt update and apt install of package names as root
+
+The user, on the learner stopping or changing the command record with sudo (user-orders #68): "아니 로그를 루트로
+못보게 하거나 못만지게 못해? 애초에 수정할 수 있게 만드는거부터 잘못된거잖아", then "아니 권한말 잘 설정해서 계정에
+apt 는 되고 뭐는 안되게 하라고", and on a wrapper command first proposed for it, "왜 새로운 명령어를 만드냐고". So
+no new command and no audit of the audit configuration: the learner's root is taken away and sudoers alone allows apt.
+
+- **What `kali` had.** On `cr-kali-bake9` (read on slot 1, 2026-12-01) three rules each gave `kali` every command as
+  root without a password: the image's `/etc/sudoers.d/90-default-user`, cloud-init's `90-cloud-init-users`
+  (written at every boot, because the slot's user data names the image's default user and Kali's cloud
+  configuration gives that user `NOPASSWD:ALL`), and the `sudo` group (the Unix group `/etc/sudoers` lets run
+  anything as root, `%sudo ALL=(ALL:ALL) ALL`; with the password locked it asked for one `kali` does not have). It
+  was also in `adm` (reads `/var/log`), `lxd` and `netdev`.
+- **What it has now** (`deploy/roles/kali/install.sh`, `cr-kali-bake10`): one sudoers rule,
+  `kali ALL=(root) NOPASSWD: /usr/bin/apt update, /usr/bin/apt ^install( -y)?( [a-z0-9][a-z0-9+.-]*)+$`. The second
+  command is a sudoers regular expression over the arguments (sudoers(5), sudo 1.9.10 and later; Kali's is 1.9.17p2),
+  so only `apt install`, an optional `-y` and Debian package names pass: no `-o`, no `-c`, no path, no `apt-get`, no
+  other apt command. Checked with the rule under sudo 1.9.16 (Debian trixie): `apt install sl`, `apt install -y sl
+  nmap`, `apt update` allowed; `apt update -o APT::Update::Pre-Invoke::=/bin/sh` and `apt install -c /tmp/x sl` (the
+  two root shells GTFOBins lists for sudo apt), `apt install ./x.deb`, `/tmp/x.deb`, `sl/kali-rolling`,
+  `--reinstall`, `apt remove auditd`, `apt-get install sl` and `auditctl -D` refused. `env_reset` stays, so no
+  `APT_CONFIG` or `DEBIAN_*` passes. `kali` leaves the `sudo`, `adm`, `lxd` and `netdev` groups; a file in
+  `/etc/cloud/cloud.cfg.d` gives the default user `sudo: false` and those groups, and the builder's own
+  `90-cloud-init-users` is deleted before the snapshot. dpkg keeps the old configuration file instead of asking
+  (its prompt's `Z` opens a root shell), and `apt-listchanges`, when present, pages nothing.
+- **Raw sockets without sudo.** `tcpdump` and, where installed, `masscan`, `arp-scan`, `hping3`, `netdiscover` and
+  `nping` carry `cap_net_raw,cap_net_admin+eip`; Kali's own nmap already carries them on `/usr/lib/nmap/nmap`. The
+  attack cases (`curl`, `sqlmap`) need neither.
+- **The platform's paths do not change.** The web terminal, `set-origin`, `set-peer`, `slot-boot` and the jump
+  grants run as the management account `ubuntu`, which keeps its own cloud-init sudo rule; the terminal becomes
+  `kali` through `sudo -i -u kali` from it.
+- **Left as it is (residual).** An official Kali package's maintainer scripts run as root when it is installed, and
+  installing a package that conflicts with `auditd` or `rsyslog` removes them after apt asks (the record then shows
+  the stop, `commands.stopped`). Inside a slot kali has no route to a package mirror, so `apt install` there is
+  allowed and then fails to download; it installs on a VM that reaches a mirror.
+- **Not done:** watching `/etc/audit` and `-e 2`, the earlier proposal for this row; without root the learner cannot
+  change the audit configuration.
+
+## 2026-12-01 — A corp registration was slow on its database commits; corp's database no longer waits on the disk
+
+The cause of B05 (user-orders #59). The WAF access log of round 799 (slot 4, 2026-12-01 13:14 to 13:16 UTC+9) gives
+`upstream_time` equal to `request_time` for every `POST /register/`: WordPress itself took 16.6, 18.8, 18.5, 9.3
+and 11.9 s for the five registrations that made an account, while every `GET /register/` of those minutes took 0.3
+to 0.7 s and the three posts that WordPress refused with a form error 0.16 to 0.19 s. What a successful
+registration does that the others do not is write: the target's binary log shows the warm-up's registration
+(04:21:21 to 04:21:24 UTC) as 54 separate commits (one `wp_users` row, 29 `wp_usermeta` rows, `wp_options`
+updates), each autocommitted. corp-db ran MySQL 8.4's defaults, `sync_binlog=1` and
+`innodb_flush_log_at_trx_commit=1`, so each commit waited for the disk twice.
+
+Measured on this cloud's disk (the development VM, MySQL 8.4, 54 autocommitted inserts): 2.5 to 2.8 s idle and 3.9
+to 4.3 s while another process wrote with `O_DSYNC`, with the defaults; 0.20 to 0.23 s idle and 0.20 to 0.33 s
+under the same load with `--sync-binlog=0 --innodb-flush-log-at-trx-commit=2`. On slot 4 the same registration
+took 1.7 to 2.6 s idle, 3.9 to 5.2 s with the disk loaded from inside the VM, and was not slowed by the platform's
+binary-log reads (two back to back, 2.0 to 2.4 s). So a registration's time is mostly its commit waits, which grow
+with the disk's load; **[unverified]** that the load a round puts on the shared storage is what made them 9 to 19 s
+in round 799. A cold site does not explain it: every registration of that round that made an account was slow,
+not only the first, and the third came after two others. The warm-up of 2026-11-30 (a registration inside `corp-wp`
+before the slot is handed out) stays as it is.
+
+- **corp-db commits without waiting on the disk**: `--sync-binlog=0 --innodb-flush-log-at-trx-commit=2` in
+  `wargames/corp/compose.yaml` (`cr-target-bake5`). A commit is written to the operating system at once and flushed
+  about once a second, so a crash of the target VM could lose the last second; a slot is built again after every
+  allocation, so nothing depends on that second. The binary log is still written at every commit, so the platform's
+  `mysqlbinlog` read sees every change as before.
+- Tested by `tests/test_corp_compose.py`. Not measured yet: a registration in a round on the new image (after the
+  deploy).
+
+## 2026-12-01 — Daum's crawler joins the board's bots; the board has no feed for a feed reader
+
+The 2026-11-22 board traffic ruling named Daum's crawler and a feed reader; both were left out on 2026-11-30 (user-
+orders #61).
+
+- **Daum** sends the User-Agent Kakao's web search help documents, `Mozilla/5.0 (compatible; Daum/4.1;
+  +https://cs.daum.net/faq/service/15/category/4118/detail/28966)`
+  (cs.daum.net/faq/service/15/category/4118/detail/28961: "Daum/4.1 문자열로 Daum 크롤러를 구분할 수 있습니다"),
+  honours robots.txt under the token `Daum` (same page), and reads from an address of Kakao's published list,
+  `daumbot.json` (webmaster.daum.net/crawler/daumbot.json, created 2026-08-20; its first prefix,
+  211.249.246.98/31, is the new origin `kakao`, operator Kakao). It fetches `/robots.txt` before its first page of
+  each pass of the plan and crawls a little less than Bingbot (`share: 0.3`). No infra bake: the customers' program
+  already crawls with a bot's own User-Agent, address and robots.txt fetch.
+- **No feed reader**: the board serves no RSS or Atom feed (`posts/urls.py`, `board/urls.py`; no
+  `rel="alternate"` in its templates), so a reader polling one would be traffic no real site of this kind gets.
+- **Answer-blind review** (reviewer, Opus, asked whether a practitioner would call the bot traffic the normal
+  background of this site): Googlebot, Bingbot, Yeti and Daum normal, each User-Agent and address checked against
+  the operator's document and list; UptimeRobot and Censys normal with the caveats already written in
+  `wargames/board/traffic.yaml` (one address, one port); no feed reader is right. No defect.
+
+## 2026-12-01 — A round start opens its slot's connections at once; the debrief and the result page read one judged flag; a docs change runs the tests that read it
+
+- **Round start** (user-orders #71). Rounds 797 to 799: the IDS posture landed 6.6 to 10.9 s after the round was
+  made and the WAF's 3.2 to 10.5 s later, and `round.started` came 18 to 23 s after the WAF's. Measured on the
+  platform VM with no round open (slots 1 and 4): the first command to each slot VM took 1.1 to 4.0 s (the SSH
+  handshake, and on the first the stack read) and the next 0.04 to 0.09 s; the Kibana session view took 1.5 to
+  2.2 s. A start reached kali, infra, WAF and target one after another, each on a new connection because
+  `ControlPersist` was 60 s and the lobby is longer. Now the start opens all four connections in parallel before
+  the posture (`sandbox/openstack.py` `connect_ahead`), keeps them 900 s, and prepares the Kibana view after
+  `round.started` in a thread (it is per slot, and the Kibana pane prepares it again if missing). From those
+  measurements, a start loses the three later handshakes, about 3 to 8 s, and the Kibana view, about 2 s; the
+  posture's rule tests stay. Tested by `tests/seams/test_warm_up.py` and `tests/training/round/test_lifecycle.py`.
+- **Pending** (user-orders #72 b). The result page's score read again at `round.judged` while the debrief waited for
+  its 10 s poll, and the debrief's own score table carried no pending flag, so it showed final marks under the
+  "최종 판정 전" notice. The debrief now reads again on the score's events and its score carries the debrief's flag.
+  Of the rest of #72: the site pane's first open was fixed on 2026-11-30 (1.4 s, round 767), and the browser back
+  button already asks before leaving unsaved problem edits (`front/src/router.ts`, the staff test "asks before the
+  browser back button leaves unsaved edits").
+- **A docs change selects its tests.** `bin/select-tests` skipped every docs file, so `bin/verify --changed` ran
+  nothing for a change to a document alone and a form `Replaces:` bans could pass the pre-push check in one. A docs
+  change now selects `tests/seams/test_replaced_forms.py`, which reads every tracked file, and every unit test that
+  names the document (`tests/test_select_tests.py`).

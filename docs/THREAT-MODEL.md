@@ -230,11 +230,13 @@ origin, so a script that ran there would run as the console. None runs:
 renders it (`sandbox/stack_plan.py`) from `wargames/<wargame>/topology.yaml`:
 kali, waf, infra and target, on five Neutron networks of the stack's own
 (`internet`, `dmz`, `web-outer`, `web-inner`, `mgmt`). The attack seat holds
-a root shell on kali (`kali` with passwordless sudo, through the web
-terminal or ssh through the platform's jump host). The defence seat holds
+the `kali` account on kali, through the web terminal or ssh through the
+platform's jump host; its sudo runs only `apt update` and `apt install` of
+package names (since `cr-kali-bake10`; earlier images gave it passwordless
+sudo, so a root shell). The defence seat holds
 the `analyst` account on the WAF and on the infra VM, not root. No learner
 has a shell on the target. Isolation is Neutron's, enforced outside the
-guest, so root on kali cannot change it:
+guest, so even root on kali could not change it:
 
 - No stack network has a Neutron router or a floating IP; the stack's only
   way between its LANs is the infra VM.
@@ -334,8 +336,10 @@ same seat.
 - The learner account's process starts on kali are recorded by auditd and
   shipped at once through the slot's log-server to Elasticsearch, where the
   platform reads them into the round's events (`telemetry/command_log.py`,
-  parsed in `sandbox/attacker.py`); a learner with sudo can stop the
-  recording, and the gap shows in the debrief as `commands.stopped`.
+  parsed in `sandbox/attacker.py`); the learner cannot stop or change
+  the recording without root, which it has only through `apt install`
+  (a package's maintainer scripts, or one that conflicts with auditd); a
+  stop shows in the debrief as `commands.stopped`.
 - A request in the WAF access log from one of the round's attacker origins
   that no marker names is reported as a free action, never scored as a case.
 - Traffic that does not pass the WAF, such as an `nmap` scan of it, never

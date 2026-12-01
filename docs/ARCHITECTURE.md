@@ -388,7 +388,9 @@ sequenceDiagram
   `bash --norc`, `exec sh`)에서 실행한 프로그램까지 모두 기록됩니다. 한 번도 표시를 남기지 않은 세션(ssh 명령줄 실행
   같은 비대화형 세션)과 표시를 남기지 않는 대화형 셸이 시작된 시각은 복기 화면에 `commands.unmarked`(세션, 시각)로
   나옵니다. 학습자가 시작 파일(`~/.bashrc`)을 고쳐도 첫 표시 전에 빠지는 것은 `LOGIN_START`와 똑같은 프로그램뿐입니다.
-  남은 구멍은 sudo로 얻는 root 권한입니다. root는 auditd 규칙이나 `command-mark` 자체를 바꿀 수 있습니다.
+  학습자 계정은 root가 아니라 auditd 규칙이나 `command-mark`를 바꿀 수 없습니다. sudo로는 `apt update`와 패키지
+  이름만 받는 `apt install`만 됩니다(`cr-kali-bake10`부터). 남은 길은 패키지를 설치할 때 root로 도는 설치
+  스크립트와, auditd와 충돌하는 패키지를 설치해 auditd를 지우는 것이고, 멈춤은 `commands.stopped`로 보입니다.
   `sudo -i`나 `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됩니다. 세션 id는 auditd의 `ses`입니다.
   slot의 kali는 다시 만들어지면 같은 세션 번호와 pid를 또 쓰므로, 프로세스는 부팅·세션·pid로 구분합니다. 부팅은 커널이
   부팅마다 새로 매기는 auditd 이벤트 일련번호가 크게 줄어드는 곳에서 나눕니다. 라운드 중 읽기는 지금까지 받은 기록을 모두

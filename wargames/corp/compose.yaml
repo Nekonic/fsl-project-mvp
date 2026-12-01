@@ -28,7 +28,8 @@ services:
     build: ./db
     image: ghcr.io/nekonic/cr-corp-db:${CR_IMAGE_TAG:-dev}
     networks: [estate]
-    command: ["--binlog-format=ROW", "--log-bin=binlog", "--server-id=1", "--innodb-rollback-segments=1"]
+    command: ["--binlog-format=ROW", "--log-bin=binlog", "--server-id=1", "--innodb-rollback-segments=1",
+              "--sync-binlog=0", "--innodb-flush-log-at-trx-commit=2"]
     environment:
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_DATABASE: "wordpress"

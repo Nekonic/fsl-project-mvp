@@ -86,8 +86,11 @@ a live range and passed.
 
 - `bin/cloud down`: user-orders #60.
 - The learner's UDP reach from outside the range, with the external opening: user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
+- On `dev`, for the deploy to check (`docs/DECISIONS.md` 2026-12-01): a corp registration in a round on `cr-target-bake5`, user-orders #59.
+- Daum's crawler in a board round's access log, user-orders #61.
+- On `cr-kali-bake10`, the learner's `sudo -l` listing only apt, `sudo auditctl -D` refused, `nmap -sS` as `kali`, and the attack cases still running, user-orders #68.
+- A round start's time with the slot's connections opened at once and Kibana after the start, user-orders #71.
 - The 2026-11-22 board attack paths, ordinary users posting at random and five attack origins per attacker (T06): user-orders #44. The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
-- Daum's crawler and feed readers of the 2026-11-22 rulings: user-orders #61.
 
 ## Next steps, in order
 
@@ -100,10 +103,7 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 ## Open points
 
 - The attack bot and the model's safeguards: user-orders #47. The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
-- Why WordPress answers a fresh corp slot's first registrations slowly (B05): user-orders #59.
-- A round takes 25 to 40 s to start: user-orders #71.
 - An operating-system foothold, privilege escalation and persistence as attack paths: user-orders #73. The user, 2026-12-01: "3은 나중에" (after v1.0.0).
-- What the ui-sweep testers left (the site pane's first 6 s, the debrief and the result page disagreeing on pending, the leave warning and the back button): user-orders #72.
 
 ## Decisions left for a person
 
@@ -115,7 +115,6 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 
 ## Known gaps
 
-- A sudo learner can stop or change the command record: user-orders #68.
 - Round 406's `ground_truth_unavailable` is not explained: user-orders #70.
 
 ## Closed on 2026-12-01
@@ -131,6 +130,10 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
   platform's summary, the whole audit record is in Elasticsearch through
   rsyslog; Kibana's English menus (#69): the user, 2026-11-30, "현업에서
   키바나 메뉴가 영어라고 따지는사람이 누가있냐".
+- What the ui-sweep testers left (#72): the debrief and the result page now read
+  the same judged flag at the same time (on `dev`); the site pane's first open
+  was fixed on 2026-11-30 (1.4 s, round 767); the browser back button already
+  asks before leaving unsaved problem edits (`docs/DECISIONS.md` 2026-12-01).
 - The GeoLite and Cloudflare Radar licences (#63): decided by the user on
   2026-12-01, "이거 애초에 상업 목적으로 하는거 아니야 … 서비스할게 아닌
   오픈소스잖아": a non-commercial training project keeps CC BY-NC and the
