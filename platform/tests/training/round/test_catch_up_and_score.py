@@ -368,8 +368,8 @@ def test_a_round_past_its_time_on_an_idle_allocation_ends_on_its_time_limit(as_o
     assert ended.end_reason == "time_limit" and Allocation.objects.get(pk=running.allocation_id).closed is not None
 
 
-def suricata_alert(found, marker, seconds):
-    stamp = (found.started + timedelta(seconds=seconds)).isoformat().replace("+00:00", "Z")
+def suricata_alert(marker, at):
+    stamp = at.isoformat().replace("+00:00", "Z")
     return {"@timestamp": stamp, "timestamp": stamp, "event": {"module": "suricata"}, "event_type": "alert",
             "src_ip": "5.188.10.10", "alert": {"signature_id": 1001, "signature": "SQL injection in search"},
             "http": {"url": "/search/?q=x", "request_headers": [{"name": "X-Request-ID", "value": marker}]}}
@@ -387,7 +387,7 @@ def test_a_fired_case_s_alert_is_kept_against_its_marker_once_the_round_ends(
     from testing.fakes import FakeElastic
 
     marker = fired_case(browser, running, other, "board-sqli-search")
-    es = FakeElastic().add("s1", suricata_alert(running, marker, 1))
+    es = FakeElastic().add("s1", suricata_alert(marker, timezone.now()))
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
     service.end_round(running, "ended_by_operator")
 
@@ -403,10 +403,11 @@ def test_an_alert_that_reaches_elasticsearch_after_the_end_counts_once_the_alert
 
     settings.JUDGE_AFTER_SECONDS = 30
     marker = fired_case(browser, running, other, "board-sqli-search")
+    alerted_before_the_end = timezone.now()
     es = FakeElastic()
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
     service.end_round(running, "ended_by_operator")
-    es.add("s1", suricata_alert(running, marker, 1))
+    es.add("s1", suricata_alert(marker, alerted_before_the_end))
     browser.force_authenticate(learner)
 
     early = browser.get(url(running, "score/")).json()
@@ -501,7 +502,7 @@ def test_a_dump_holding_the_hash_and_an_alert_on_it_lose_nothing_until_the_loot_
     fired = browser.post(url(running, "attack/cases/"), {"case": "board-sqli-orderby-sqlmap"}, format="json").json()
     cloud.in_slot(1).box.answer("tail -c +1 ", f"cr.exit=0\ncr.output=\nadmin | {BOARD_TRUTH['admin']}\n")
     dumped = browser.get(url(running, f"attack/tools/{fired['run']}/")).json()
-    es = FakeElastic().add("s1", suricata_alert(running, fired["marker"], 1))
+    es = FakeElastic().add("s1", suricata_alert(fired["marker"], running.started + timedelta(seconds=1)))
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
     read_due(running)
     browser.get(url(running, "events/"))
