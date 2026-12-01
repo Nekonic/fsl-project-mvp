@@ -65,6 +65,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The platform VM is rebuilt, never patched: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. (2026-12-01)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
+- Every slot VM restarts `systemd-timesyncd` once cloud-init has written its drop-in, so it syncs to the platform at boot. (2026-12-01)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - corp's database commits without waiting on the disk (`--sync-binlog=0`, `--innodb-flush-log-at-trx-commit=2`). (2026-12-01)
@@ -88,6 +89,9 @@ in the same commit. Below it the entries are append-only, newest last.
 - Times are shown in UTC+9; the store and the API keep UTC. (2026-11-28)
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
+- An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
+- Every text states the unresponded-loss weight as the rule does: a loss without a response counts double. (2026-12-01)
+- An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 
 ### Process
 
@@ -12971,3 +12975,41 @@ orders #61).
   over 1.5 s, slowest 2.45 s); a no-cache platform image build passed in 273 s with the front end; sign-ins past the
   burst got a JSON 429, unknown API paths a JSON 404 and SPA paths `index.html`. Numbers in `docs/STATE.md`
   "Open risks".
+
+## 2026-12-01 — Slot VMs sync to the platform clock; a folded end turn still gives the bot's closing; an import lands unpublished
+
+Review round 10 (user-orders #74) found seven defects.
+
+- **Slot clocks** (user-orders #65, the score finding). Corp round 823 marked both losses 탐지 X with no attributed
+  marker: the target's write and the IDS alert were stamped 0.5 s before the platform's start of the case that caused
+  them. On slot 1's infra VM, `systemd-timesyncd` started at 10:17:35 UTC and cloud-init wrote
+  `/etc/systemd/timesyncd.conf.d/60-cr.conf` (`NTP=<platform cr-mgmt>`) at 10:17:56; timesyncd reads its
+  configuration only at start, so it kept `ntp.ubuntu.com`, which the range cannot reach, and never synced
+  (`chronyc clients` on the platform listed only 127.0.0.1). The security group and chrony's `allow` were not the
+  cause: a manual restart synced at once (offset +158.8 ms, then +3.5 ms 46 s later, the platform listed as its
+  server). Every node's first `runcmd` now restarts timesyncd (`sandbox/stack_plan.py`, tested by
+  `tests/seams/test_stack_plan.py`). The target's containers read the host's kernel clock, so they follow it.
+  `CLOCK_SKEW` stays 100 ms: synced slots are within a few ms of the platform. After the deploy all 16 slot VMs read `System clock synchronized: yes` with the platform's
+  `cr-mgmt` address as their server, offsets from +0.09 to -6.5 ms, and `chronyc clients` on the platform listed all
+  16. Corp rounds 829 and 831, each on a freshly built slot, marked `corp-rogue-admin` 탐지 O with the case's
+  marker attributed.
+- **The bot's closing** (board-defender-fails #3). Runs 100 and 101 stored no closing and showed turns and cost as
+  '—' for 600 s: the end announcement, sent while a turn ran, was folded into that turn, so its one result left the
+  launcher's answer count one short and it waited for an answer that never came. The launcher now takes the
+  closing once the child has been idle for 20 s after a result that came after the end was announced; a result from
+  before the end is never the closing, and a child still working is left alone (`bots/launcher.py`
+  `Closing.folded`, tested in `tests/test_bots.py`). Live, round 830 (board, step 1 attacker, defender forfeit at 20:37:08 UTC+9): the end was folded
+  into the running turn, the launcher logged the fold 21 s after the turn's result, and the debrief showed the
+  Korean closing with 114 turns and $0.042 75 s after the forfeit.
+- **The IDS pane's last test** (board-defender-fails #4). It was found through one browser's localStorage. `GET
+  ids/rules/` now carries `tested`, the last rule test of the round whose file is the one on the sensor, and the pane
+  reads it. Live, round 830: rule test 602 of the sensor's file, then a new session read `tested: 602`.
+- **Import** (staff-and-access #1). Importing problem 20's export put a published copy on every learner's home at
+  once. An import now lands 비공개 whatever the export says, and the problems page says so: the export moves a
+  problem between stores, and staff check the copy before learners see it. Live: problem 20's export imported as problem 35 with `published: false`; the copy was deleted and
+  problem 20 stayed published.
+- **Wording.** IDS rule-test failures and the debrief's IDS mistake now say the rule alerted on a benign case
+  (`rule_test.failed_benign.ids`, `debrief.mistake.benign_alerted`, `mistakes.none`, `error.not_tested`); the
+  debrief's free-action row of one origin says until when its actions ran; the result page says a loss without a
+  response counts double, as the published problem texts (16, 17, 19, 20) already did, so no problem row changed.
+

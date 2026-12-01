@@ -8,17 +8,18 @@ are the table "Past deploys" in `docs/STATE.md`; rulings are in
 `docs/TROUBLESHOOTING.md`; the current design in `docs/ARCHITECTURE.md`;
 detail in `git log`.
 
-Updated: 2026-12-01 (UTC+9, about 18:40).
+Updated: 2026-12-01 (UTC+9, about 20:45).
 
 ## What the cloud runs
 
-Since 18:06 UTC+9 on 2026-12-01, `dev` with a round start that reaches its
-slot through one adapter, slot VMs that skip the login motd, and a request
-carrying another origin's action marker kept as the attacker's
-(`docs/DECISIONS.md` 2026-12-01), on `cr-kali-bake9`, `cr-infra-bake6`,
-`cr-waf-bake8` and `cr-target-bake5`. `bin/cloud up --replace --ref dev`
-exit 0 in 26 min after a store backup
-(`~/.cache/fsl-work/backup-safe/store-20261201T172608+0900.pgdump`);
+Since 20:20 UTC+9 on 2026-12-01, `dev` with slot VMs that sync their clocks
+to the platform at boot, a bot launcher that takes the closing when the end
+was folded into a running turn, the IDS pane's last test read from the
+server, imports that land unpublished, and the review round 10 wording
+(`docs/DECISIONS.md` 2026-12-01 "Slot VMs sync to the platform clock"), on
+`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8` and `cr-target-bake5`.
+`bin/cloud up --replace --ref dev` exit 0 in 26 min after a store backup
+(`~/.cache/fsl-work/backup-safe/store-20261201T193718+0900.pgdump`);
 `arm.sh` after. The platform stack is `cr-platform`; the pool is three board
 slots and one corp slot.
 
@@ -45,12 +46,15 @@ Settings it runs with:
 
 ## Checked on it
 
-Three board pvp starts through the API took 14.1, 15.0 and 13.0 s (rounds
-817 to 819; 31.9 s before, round 803). A board pvp check 19 of 19 (round
-821, start 13.2 s); a corp pvp check 21 of 21 (round 822, start 12.2 s) on
-its third run: the first timed out filling the WAF editor, the second found
-the corp slot still being rebuilt. Spec §17 measured in full the same day
-(`docs/STATE.md` "Open risks").
+All 16 slot VMs read `System clock synchronized: yes` against the platform's
+`cr-mgmt` address, offsets under 7 ms, and the platform's chrony lists the 16
+as clients. Corp rounds 829 and 831 marked `corp-rogue-admin` 탐지 O with the
+case's marker. Bot round 830: the end folded into a running turn, and the
+closing, 114 turns and $0.042 were on the debrief 75 s after the forfeit. An
+IDS test (602) was read back by a new session; problem 20's export imported
+unpublished. A board pvp check 19 of 19 (round 828); a corp pvp check 21 of
+21 (round 831) on its third run: the first timed out filling the WAF editor,
+the second met the corp slot being rebuilt.
 
 ## Open
 

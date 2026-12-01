@@ -24,6 +24,7 @@ with its round number in brackets.
 
 | Date (UTC+9) | What | Result |
 |---|---|---|
+| 2026-12-01 19:54 | `dev`: slot VMs restart timesyncd after cloud-init and sync to the platform; the bot's closing survives a folded end turn; `GET ids/rules/` names the last test; an import lands unpublished; IDS, free-action and weight wording | replace exit 0, 26 min, every slot built again; all 16 slot VMs synchronized to the platform (offsets under 7 ms, 16 `chronyc` clients); corp `corp-rogue-admin` 탐지 O with its marker (829, 831); bot closing 75 s after the forfeit with turns and cost (830); pvp checks board 19 of 19 (828), corp 21 of 21 on the third run (831; the first timed out filling the WAF editor, the second met the corp slot being rebuilt) |
 | 2026-12-01 17:40 | `dev`: a round start reaches its slot through one adapter; slot VMs skip the login motd; a copied action marker no longer hides a request | replace exit 0, 26 min; board pvp starts 14.1, 15.0 and 13.0 s by the API (817 to 819); pvp checks board 19 of 19 (821), corp 21 of 21 on the third run (822; the first timed out filling the WAF editor, the second met the corp slot being rebuilt) |
 | 2026-12-01 15:51 | `bin/cloud down`, then `bin/cloud up --ref dev` from nothing; `dev` with corp's database not waiting on the disk (`cr-target-bake5`), Daum's crawler, the slot's connections opened at once at a round start | `down` exit 0, 2 min 39 s, everything but `cr-dev`, the reserved address, the keypairs and the images gone; `up` exit 0, 21 min 46 s, the store restored (601 round records, as before); a corp registration 0.196 s (round 800); Daum from 211.249.246.99 (801); round starts 15.3 to 21.1 s by the API, 18.8 and 18.2 s corp pvp, 31.9 s board pvp; spec §17 measurements (801, 802, 805); pvp checks board 19 of 19 (803), corp 21 of 21 on the second run (806; the first, 804, stopped at a 30 s timeout filling the WAF editor) |
 | 2026-12-01 11:21 | `dev`: the command record follows forks; the replace makes the new VM before it deletes the old; `cr-kali-bake9` | replace exit 0, 31 min 29 s, platform down 11 min, every slot built again; round 791 three typed commands as three rows; round 792 lost a subshell's `id -u` and listed two start-up programs (fixed in the next deploy); pvp checks board 19 of 19 (795), corp 21 of 21 (796) |
@@ -157,7 +158,10 @@ Measured on 2026-12-01 (rounds 801, 802 and 805 on one board slot; 813 to 816 on
   in `CLAUDE.md`, outside the product and the score; the range keeping the
   platform VM's clock (#65) is the right set-up, a slot has no Internet and
   follows the platform's chrony (`deploy/openstack/platform.yaml`,
-  `platform/sandbox/stack_plan.py`); the platform holding every slot VM's
+  `platform/sandbox/stack_plan.py`), but #65 was reopened on 2026-12-01: no
+  slot had ever synced, because timesyncd started before cloud-init wrote its
+  drop-in; fixed the same day, all 16 slot VMs synced (`docs/DECISIONS.md`
+  2026-12-01 "Slot VMs sync to the platform clock"); the platform holding every slot VM's
   management key (#66) is how it sets up, reads and resets a slot, like any
   configuration management; ModSecurity's `Detection.raw` (#67) is the
   platform's summary, the whole audit record is in Elasticsearch through
