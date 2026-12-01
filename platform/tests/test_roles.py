@@ -466,7 +466,7 @@ def test_a_crawler_operator_s_origin_is_held_whole_by_the_customers_and_never_by
     operators = [origin for origin in DECLARED.origins if origin.operator]
     held = {address for origin in operators for address in stack_plan.origin_addresses(origin.subnet, origin.addresses)}
 
-    assert {origin.operator for origin in operators} == {"Google", "Microsoft", "Naver", "Censys", "UptimeRobot"}
+    assert {origin.operator for origin in operators} == {"Google", "Microsoft", "Naver", "Kakao", "Censys", "UptimeRobot"}
     assert held <= set(env["infra"]["CUSTOMERS"].split())
     assert not held & {entry.split("/")[0] for entry in env["kali"]["ORIGINS"].split()}
     assert not any(ipaddress.ip_address(entry.split("/")[0]) in ipaddress.ip_network(origin.subnet)
