@@ -61,6 +61,7 @@ def test_a_crawler_operator_s_origin_lies_in_its_published_range_and_is_no_attac
     from sandbox import declaration, stack_plan
 
     published = {"Google": "66.249.64.0/27", "Microsoft": "157.55.39.0/24", "Naver": "110.93.150.64/26",
+                 "Kakao": "211.249.246.98/31",
                  "Censys": "162.142.125.0/24", "UptimeRobot": "3.12.251.153/32"}
     declared = declaration.read()
     operators = {origin.operator: origin for origin in declared.origins if origin.operator}
