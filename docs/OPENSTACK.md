@@ -715,7 +715,7 @@ with the links resolved.
 
 | Role | Builder's base | `install.sh` installs |
 |---|---|---|
-| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash whose sudo runs only `/usr/bin/apt update` and `/usr/bin/apt install` of package names (a sudoers regular expression; out of the `sudo`, `adm`, `lxd` and `netdev` groups, cloud-init's default user given `sudo: false`; since `cr-kali-bake10`, earlier images gave it passwordless sudo), and `tcpdump` with `cap_net_raw,cap_net_admin`; `board.com` and `corp.com` resolve to 121.134.88.42; sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
+| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42; sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
 | `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, and `/etc/nginx/slot/board.listen` and `corp.listen`, the `listen` of each `server` (images baked before 2026-11-25 lack them, so their default server is always board and a corp slot's bare address reaches no site) |
 | `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging` or one whose sha256 is not in `/var/lib/cr-reloaded/ids.passed`, and loads that copy), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
 | `target` | `compute.base_image` | Docker and Compose; board's and corp's compose files rendered for a VM (`render.py`: fronts published on the stack's addresses, databases on the internal `<w>_backend`), their images pulled from GHCR at `CR_IMAGE_TAG` (required), brought up once and their volumes kept as the pristine data, `wargames.service` |
@@ -940,6 +940,14 @@ then `saving`), 14,090,240,000 bytes, `min_disk` 30 GB, Glance took it with
 no image deleted. The builder was deleted before the replace, which deleted
 the old platform stack and its network `cr-platform` with it.
 
+On 2026-12-01 (UTC+9) `cr-target-bake5` was baked from `fix-batch-3` (corp's
+database commits without waiting on the disk) on a `dba.small` builder from
+`ubuntu-24.04` on the development VM's network `cr-dev` with the group
+`cr-bake`, reached directly from the development VM, with the four-slot pool
+standing: ssh answered 80 s after the create, `install.sh` 18 min (exit 0,
+`CR_IMAGE_TAG` the `target_tag` of `cloud.yaml`), snapshot 9.5 min,
+6,734,217,216 bytes, `min_disk` 30 GB. The builder was deleted after it.
+
 ### 3.7 The side split's rebake (infra and WAF)
 
 The side split changes two role images; kali and target are unchanged. Until
@@ -958,7 +966,7 @@ at each.
 
 `pool` holds a round's attack origins (filled when
 the round starts) or, for a probe allocation, the origin it wears (admitted before
-each case); every other address from `wan` is dropped, so even root
+each case); every other address from `wan` is dropped, so a learner with sudo
 on kali cannot send from an unused origin-subnet address. On a fresh slot the
 set is empty and kali reaches nothing on the target. Each round start empties
 both sets before it fills them
@@ -1997,8 +2005,7 @@ Notes:
   start opens the four at once). Each
   node's user data creates that user with the platform's public key and
   passwordless sudo, after cloud-init's default user; on Kali the default user
-  `kali` stays for the learner's ssh (§3.5), and the image gives it no sudo
-  rule beyond apt (`cr-kali-bake10`). A role a container fills (the
+  `kali` stays for the learner's ssh (§3.5). A role a container fills (the
   target's `board`, `board-db`, `corp-wp`, `corp-db`, and the infra's Suricata
   sensor `sensor`) runs its command with `sudo docker exec <container>` on its
   VM; every other role runs on its VM with `sudo`. Once every node of a `CREATE_COMPLETE` stack is ready, the
@@ -2031,7 +2038,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 
 | VM (`cr-slot-<n>-<node>`) | Image | Learner |
 |---|---|---|
-| `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake5`): Kali with `kali-linux-headless` and the tools | `kali`, whose sudo runs only `apt update` and `apt install` (since `cr-kali-bake10`), by the attack player's web terminal and its jump grant (§3.5) |
+| `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake5`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake7`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
 | `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake3`): Ubuntu, nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
 | `target` | `cr-target-bake1` (**(this cloud)** `cr-target-bake4`): Ubuntu, Docker, board and corp at the baked tag | none |
@@ -2137,9 +2144,8 @@ to `platform/vm-terminal.sh cr-kali attack <round>` or `cr-waf defence
 shell; the script opens only for a player whose round is running and which
 holds a jump grant, and closes the shell within `TERMINAL_RECHECK` seconds
 (15) once that no longer holds. A player's own ssh goes through the jump in
-the platform container (§3.5). The learner on Kali is not root either: its sudo
-runs only `apt update` and `apt install` of package names (since
-`cr-kali-bake10`).
+the platform container (§3.5). The learner on Kali has passwordless sudo, so
+the attack player is root there all the same.
 
 ### 6.1 Slot refill
 

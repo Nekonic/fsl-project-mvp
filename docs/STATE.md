@@ -88,7 +88,6 @@ a live range and passed.
 - The learner's UDP reach from outside the range, with the external opening: user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
 - On `dev`, for the deploy to check (`docs/DECISIONS.md` 2026-12-01): a corp registration in a round on `cr-target-bake5`, user-orders #59.
 - Daum's crawler in a board round's access log, user-orders #61.
-- On `cr-kali-bake10`, the learner's `sudo -l` listing only apt, `sudo auditctl -D` refused, `nmap -sS` as `kali`, and the attack cases still running, user-orders #68.
 - A round start's time with the slot's connections opened at once and Kibana after the start, user-orders #71.
 - The 2026-11-22 board attack paths, ordinary users posting at random and five attack origins per attacker (T06): user-orders #44. The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
 
@@ -130,6 +129,11 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
   platform's summary, the whole audit record is in Elasticsearch through
   rsyslog; Kibana's English menus (#69): the user, 2026-11-30, "현업에서
   키바나 메뉴가 영어라고 따지는사람이 누가있냐".
+- A sudo learner can stop or change the command record (#68): not a defect. The
+  command record is for the debrief only; objectives are judged from the
+  target's data and the loot submitted. The user, 2026-12-01: "애초에 그냥 기록
+  용도고 공격자가 굳이 그걸 할 이유도 없고 이미 서버에서 다 받고 증명은 덤프된거
+  제출인데".
 - What the ui-sweep testers left (#72): the debrief and the result page now read
   the same judged flag at the same time (on `dev`); the site pane's first open
   was fixed on 2026-11-30 (1.4 s, round 767); the browser back button already

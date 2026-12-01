@@ -51,7 +51,6 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
 - A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
-- The learner on kali runs as root only `apt update` and `apt install` of package names (sudoers); raw-socket tools carry capabilities instead of sudo. (2026-12-01)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
 - A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
 - At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
@@ -12874,44 +12873,6 @@ review files. So:
 - **The rules in force are listed** in "Current rules" at the top of this file, one line each, grouped by area,
   each ending with the date of the entry it comes from. A later entry that replaces a rule changes its line in the
   same commit. The entries below stay as written.
-
-## 2026-12-01 — The learner on kali runs only apt update and apt install of package names as root
-
-The user, on the learner stopping or changing the command record with sudo (user-orders #68): "아니 로그를 루트로
-못보게 하거나 못만지게 못해? 애초에 수정할 수 있게 만드는거부터 잘못된거잖아", then "아니 권한말 잘 설정해서 계정에
-apt 는 되고 뭐는 안되게 하라고", and on a wrapper command first proposed for it, "왜 새로운 명령어를 만드냐고". So
-no new command and no audit of the audit configuration: the learner's root is taken away and sudoers alone allows apt.
-
-- **What `kali` had.** On `cr-kali-bake9` (read on slot 1, 2026-12-01) three rules each gave `kali` every command as
-  root without a password: the image's `/etc/sudoers.d/90-default-user`, cloud-init's `90-cloud-init-users`
-  (written at every boot, because the slot's user data names the image's default user and Kali's cloud
-  configuration gives that user `NOPASSWD:ALL`), and the `sudo` group (the Unix group `/etc/sudoers` lets run
-  anything as root, `%sudo ALL=(ALL:ALL) ALL`; with the password locked it asked for one `kali` does not have). It
-  was also in `adm` (reads `/var/log`), `lxd` and `netdev`.
-- **What it has now** (`deploy/roles/kali/install.sh`, `cr-kali-bake10`): one sudoers rule,
-  `kali ALL=(root) NOPASSWD: /usr/bin/apt update, /usr/bin/apt ^install( -y)?( [a-z0-9][a-z0-9+.-]*)+$`. The second
-  command is a sudoers regular expression over the arguments (sudoers(5), sudo 1.9.10 and later; Kali's is 1.9.17p2),
-  so only `apt install`, an optional `-y` and Debian package names pass: no `-o`, no `-c`, no path, no `apt-get`, no
-  other apt command. Checked with the rule under sudo 1.9.16 (Debian trixie): `apt install sl`, `apt install -y sl
-  nmap`, `apt update` allowed; `apt update -o APT::Update::Pre-Invoke::=/bin/sh` and `apt install -c /tmp/x sl` (the
-  two root shells GTFOBins lists for sudo apt), `apt install ./x.deb`, `/tmp/x.deb`, `sl/kali-rolling`,
-  `--reinstall`, `apt remove auditd`, `apt-get install sl` and `auditctl -D` refused. `env_reset` stays, so no
-  `APT_CONFIG` or `DEBIAN_*` passes. `kali` leaves the `sudo`, `adm`, `lxd` and `netdev` groups; a file in
-  `/etc/cloud/cloud.cfg.d` gives the default user `sudo: false` and those groups, and the builder's own
-  `90-cloud-init-users` is deleted before the snapshot. dpkg keeps the old configuration file instead of asking
-  (its prompt's `Z` opens a root shell), and `apt-listchanges`, when present, pages nothing.
-- **Raw sockets without sudo.** `tcpdump` and, where installed, `masscan`, `arp-scan`, `hping3`, `netdiscover` and
-  `nping` carry `cap_net_raw,cap_net_admin+eip`; Kali's own nmap already carries them on `/usr/lib/nmap/nmap`. The
-  attack cases (`curl`, `sqlmap`) need neither.
-- **The platform's paths do not change.** The web terminal, `set-origin`, `set-peer`, `slot-boot` and the jump
-  grants run as the management account `ubuntu`, which keeps its own cloud-init sudo rule; the terminal becomes
-  `kali` through `sudo -i -u kali` from it.
-- **Left as it is (residual).** An official Kali package's maintainer scripts run as root when it is installed, and
-  installing a package that conflicts with `auditd` or `rsyslog` removes them after apt asks (the record then shows
-  the stop, `commands.stopped`). Inside a slot kali has no route to a package mirror, so `apt install` there is
-  allowed and then fails to download; it installs on a VM that reaches a mirror.
-- **Not done:** watching `/etc/audit` and `-e 2`, the earlier proposal for this row; without root the learner cannot
-  change the audit configuration.
 
 ## 2026-12-01 — A corp registration was slow on its database commits; corp's database no longer waits on the disk
 
