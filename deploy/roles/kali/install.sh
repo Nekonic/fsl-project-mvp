@@ -5,12 +5,7 @@ cd "$(dirname "$0")"
 ROUTER=121.134.88.42
 PROXY_PORT=8081
 TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy"
-LEARNER_GROUPS="audio,cdrom,dialout,dip,floppy,plugdev,video"
-LEARNER_SUDOERS=/etc/sudoers.d/90-default-user
-APT_CLI=/usr/bin/apt
-PACKAGE_NAMES='^install( -y)?( [a-z0-9][a-z0-9+.-]*)+$'
-RAW_SOCKET_TOOLS="tcpdump masscan arp-scan hping3 netdiscover nping"
-SYSTEM="ca-certificates curl wget iptables iproute2 sudo libcap2-bin tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
+SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
 
 export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
@@ -31,37 +26,17 @@ sites_named() {
 }
 
 key_only_login_for() {
-  id -u "$1" >/dev/null 2>&1 || useradd -m -U -s /bin/bash -G "$LEARNER_GROUPS" "$1"
-  usermod -s /bin/bash -G "$LEARNER_GROUPS" "$1"
+  id -u "$1" >/dev/null 2>&1 || useradd -m -U -s /bin/bash -G adm,audio,cdrom,dialout,dip,floppy,plugdev,sudo,video "$1"
+  usermod -s /bin/bash "$1"
   passwd -l "$1"
-  installs_only_for "$1"
-  printf 'system_info:\n  default_user:\n    name: %s\n    lock_passwd: true\n    groups: [%s]\n    sudo: false\n    shell: /bin/bash\n' \
-    "$1" "$(echo "$LEARNER_GROUPS" | sed 's/,/, /g')" > /etc/cloud/cloud.cfg.d/99-learner.cfg
+  printf '%s ALL=(ALL) NOPASSWD:ALL\n' "$1" > /etc/sudoers.d/90-default-user
+  chmod 0440 /etc/sudoers.d/90-default-user
+  visudo -cq
   home=$(getent passwd "$1" | cut -d: -f6)
   install -d -m 0700 -o "$1" -g "$(id -gn "$1")" "$home/.ssh"
   [ -f "$home/.ssh/authorized_keys" ] || install -m 0600 -o "$1" -g "$(id -gn "$1")" /dev/null "$home/.ssh/authorized_keys"
   printf 'PubkeyAuthentication yes\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\n' > /etc/ssh/sshd_config.d/10-key-only.conf
   sshd -t
-}
-
-installs_only_for() {
-  printf '%s ALL=(root) NOPASSWD: %s update, %s %s\n' "$1" "$APT_CLI" "$APT_CLI" "$PACKAGE_NAMES" > "$LEARNER_SUDOERS.new"
-  chmod 0440 "$LEARNER_SUDOERS.new"
-  visudo -cf "$LEARNER_SUDOERS.new"
-  mv "$LEARNER_SUDOERS.new" "$LEARNER_SUDOERS"
-  rm -f /etc/sudoers.d/90-cloud-init-users
-  printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n' > /etc/apt/apt.conf.d/60-no-conffile-prompt
-  [ ! -f /etc/apt/listchanges.conf ] || sed -i 's/^frontend=.*/frontend=none/' /etc/apt/listchanges.conf
-  visudo -cq
-}
-
-raw_sockets_without_sudo() {
-  for tool in $RAW_SOCKET_TOOLS; do
-    found=$(command -v "$tool" 2>/dev/null) || continue
-    real=$(readlink -f "$found")
-    head -c 4 "$real" | grep -q 'ELF' || continue
-    setcap cap_net_raw,cap_net_admin+eip "$real"
-  done
 }
 
 bashrc_for() {
@@ -96,7 +71,6 @@ commands_audited_for() {
 }
 
 sealed_for_snapshot() {
-  rm -f /etc/sudoers.d/90-cloud-init-users
   cloud-init clean --logs
   : > /etc/machine-id
 }
@@ -122,7 +96,6 @@ install -m 0644 bash_logout /root/.bash_logout
 install -m 0644 bash_logout /etc/skel/.bash_logout
 usermod -s /bin/bash root
 key_only_login_for kali
-raw_sockets_without_sudo
 bashrc_for kali
 
 install -m 0644 web-proxy.py /usr/local/lib/web-proxy.py

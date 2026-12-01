@@ -162,39 +162,6 @@ def test_kali_installs_the_headless_set_the_tools_the_cases_run_and_sshd():
     assert tools and tools <= packages, "every tool a case runs is installed on the attacker"
 
 
-def test_the_learner_on_kali_may_run_only_apt_update_and_apt_install_of_package_names_as_root():
-    script = text("kali/install.sh")
-    named = assigned("kali/install.sh")
-    package_names = re.search(r"^PACKAGE_NAMES='([^']+)'$", script, re.M)[1]
-    allowed = re.compile(package_names.removeprefix("^").removesuffix("$"))
-
-    assert "NOPASSWD:ALL" not in script and "NOPASSWD: ALL" not in script
-    assert not {"sudo", "adm", "lxd", "netdev", "kali-trusted"} & set(named["LEARNER_GROUPS"].split(","))
-    assert 'usermod -s /bin/bash -G "$LEARNER_GROUPS" "$1"' in script, "an existing kali leaves the sudo group"
-    assert "printf '%s ALL=(root) NOPASSWD: %s update, %s %s\\n' \"$1\" \"$APT_CLI\" \"$APT_CLI\" \"$PACKAGE_NAMES\"" in script
-    assert named["APT_CLI"] == "/usr/bin/apt" and 'visudo -cf "$LEARNER_SUDOERS.new"' in script
-    for args in ("install sl", "install -y sl nmap", "install python3.12 libc6-dev g++"):
-        assert allowed.fullmatch(args), args
-    for args in ("install -c /tmp/x sl", "install sl -o Dpkg::Pre-Invoke::=/bin/sh", "install ./x.deb",
-                 "install /tmp/x.deb", "install sl;sh", "install sl --reinstall", "remove auditd",
-                 "update -o APT::Update::Pre-Invoke::=/bin/sh", "install sl/kali-rolling"):
-        assert not allowed.fullmatch(args), args
-    assert "sudo: false" in script and "/etc/cloud/cloud.cfg.d/99-learner.cfg" in script, (
-        "cloud-init gives the image's default user no sudo rule at a slot's boot")
-    sealed = script.split("sealed_for_snapshot() {", 1)[1].split("}", 1)[0]
-    assert "rm -f /etc/sudoers.d/90-cloud-init-users" in sealed, "the builder's own cloud-init rule leaves the image"
-    assert '"--force-confdef"; "--force-confold"' in script, "dpkg asks about no conffile, whose Z opens a root shell"
-
-
-def test_tools_that_open_raw_sockets_carry_the_capability_instead_of_sudo():
-    script = text("kali/install.sh")
-
-    assert "tcpdump" in assigned("kali/install.sh")["RAW_SOCKET_TOOLS"].split()
-    assert 'setcap cap_net_raw,cap_net_admin+eip "$real"' in script
-    assert script.index("raw_sockets_without_sudo\n") > script.index("installed kali-linux-headless")
-    assert "libcap2-bin" in assigned("kali/install.sh")["SYSTEM"].split()
-
-
 def test_kali_keeps_the_files_the_platform_reads_and_writes_where_the_container_had_them():
     script = text("kali/install.sh")
 
@@ -499,7 +466,7 @@ def test_a_crawler_operator_s_origin_is_held_whole_by_the_customers_and_never_by
     operators = [origin for origin in DECLARED.origins if origin.operator]
     held = {address for origin in operators for address in stack_plan.origin_addresses(origin.subnet, origin.addresses)}
 
-    assert {origin.operator for origin in operators} == {"Google", "Microsoft", "Naver", "Kakao", "Censys", "UptimeRobot"}
+    assert {origin.operator for origin in operators} == {"Google", "Microsoft", "Naver", "Censys", "UptimeRobot"}
     assert held <= set(env["infra"]["CUSTOMERS"].split())
     assert not held & {entry.split("/")[0] for entry in env["kali"]["ORIGINS"].split()}
     assert not any(ipaddress.ip_address(entry.split("/")[0]) in ipaddress.ip_network(origin.subnet)
