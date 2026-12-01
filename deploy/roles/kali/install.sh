@@ -4,14 +4,12 @@ cd "$(dirname "$0")"
 
 ROUTER=121.134.88.42
 PROXY_PORT=8081
-TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy pipx"
+TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy"
 LEARNER_GROUPS="audio,cdrom,dialout,dip,floppy,plugdev,video"
 LEARNER_SUDOERS=/etc/sudoers.d/90-default-user
 APT_CLI=/usr/bin/apt
 PACKAGE_NAMES='^install( -y)?( [a-z0-9][a-z0-9+.-]*)+$'
-RAW_SOCKET_TOOLS="/usr/lib/nmap/nmap tcpdump masscan arp-scan hping3 netdiscover nping"
-MSFDB=/usr/bin/msfdb
-LOW_PORTS=/etc/sysctl.d/60-learner-low-ports.conf
+RAW_SOCKET_TOOLS="tcpdump masscan arp-scan hping3 netdiscover nping"
 SYSTEM="ca-certificates curl wget iptables iproute2 sudo libcap2-bin tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
 
 export DEBIAN_FRONTEND=noninteractive
@@ -47,10 +45,7 @@ key_only_login_for() {
 }
 
 installs_only_for() {
-  metasploit_db=
-  [ ! -x "$MSFDB" ] || metasploit_db=", $MSFDB init, $MSFDB start"
-  printf '%s ALL=(root) NOPASSWD: %s update, %s %s%s\n' "$1" "$APT_CLI" "$APT_CLI" "$PACKAGE_NAMES" "$metasploit_db" \
-    > "$LEARNER_SUDOERS.new"
+  printf '%s ALL=(root) NOPASSWD: %s update, %s %s\n' "$1" "$APT_CLI" "$APT_CLI" "$PACKAGE_NAMES" > "$LEARNER_SUDOERS.new"
   chmod 0440 "$LEARNER_SUDOERS.new"
   visudo -cf "$LEARNER_SUDOERS.new"
   mv "$LEARNER_SUDOERS.new" "$LEARNER_SUDOERS"
@@ -58,12 +53,6 @@ installs_only_for() {
   printf 'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n' > /etc/apt/apt.conf.d/60-no-conffile-prompt
   [ ! -f /etc/apt/listchanges.conf ] || sed -i 's/^frontend=.*/frontend=none/' /etc/apt/listchanges.conf
   visudo -cq
-}
-
-low_ports_and_hosts_for() {
-  printf 'net.ipv4.ip_unprivileged_port_start = 0\n' > "$LOW_PORTS"
-  chgrp "$1" /etc/hosts
-  chmod 0664 /etc/hosts
 }
 
 raw_sockets_without_sudo() {
@@ -134,7 +123,6 @@ install -m 0644 bash_logout /etc/skel/.bash_logout
 usermod -s /bin/bash root
 key_only_login_for kali
 raw_sockets_without_sudo
-low_ports_and_hosts_for kali
 bashrc_for kali
 
 install -m 0644 web-proxy.py /usr/local/lib/web-proxy.py

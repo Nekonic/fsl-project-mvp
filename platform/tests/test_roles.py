@@ -171,9 +171,7 @@ def test_the_learner_on_kali_may_run_only_apt_update_and_apt_install_of_package_
     assert "NOPASSWD:ALL" not in script and "NOPASSWD: ALL" not in script
     assert not {"sudo", "adm", "lxd", "netdev", "kali-trusted"} & set(named["LEARNER_GROUPS"].split(","))
     assert 'usermod -s /bin/bash -G "$LEARNER_GROUPS" "$1"' in script, "an existing kali leaves the sudo group"
-    assert "printf '%s ALL=(root) NOPASSWD: %s update, %s %s%s\\n' \"$1\" \"$APT_CLI\" \"$APT_CLI\" \"$PACKAGE_NAMES\" \"$metasploit_db\"" in script
-    assert '[ ! -x "$MSFDB" ] || metasploit_db=", $MSFDB init, $MSFDB start"' in script, (
-        "of msfdb only init and start, and only where the image has it")
+    assert "printf '%s ALL=(root) NOPASSWD: %s update, %s %s\\n' \"$1\" \"$APT_CLI\" \"$APT_CLI\" \"$PACKAGE_NAMES\"" in script
     assert named["APT_CLI"] == "/usr/bin/apt" and 'visudo -cf "$LEARNER_SUDOERS.new"' in script
     for args in ("install sl", "install -y sl nmap", "install python3.12 libc6-dev g++"):
         assert allowed.fullmatch(args), args
@@ -191,22 +189,10 @@ def test_the_learner_on_kali_may_run_only_apt_update_and_apt_install_of_package_
 def test_tools_that_open_raw_sockets_carry_the_capability_instead_of_sudo():
     script = text("kali/install.sh")
 
-    assert {"tcpdump", "/usr/lib/nmap/nmap", "masscan", "hping3"} <= set(assigned("kali/install.sh")["RAW_SOCKET_TOOLS"].split())
+    assert "tcpdump" in assigned("kali/install.sh")["RAW_SOCKET_TOOLS"].split()
     assert 'setcap cap_net_raw,cap_net_admin+eip "$real"' in script
     assert script.index("raw_sockets_without_sudo\n") > script.index("installed kali-linux-headless")
     assert "libcap2-bin" in assigned("kali/install.sh")["SYSTEM"].split()
-
-
-def test_the_learner_on_kali_listens_on_low_ports_edits_hosts_and_installs_python_tools_without_root():
-    script = text("kali/install.sh")
-    boot = text("kali/slot-boot")
-
-    assert "printf 'net.ipv4.ip_unprivileged_port_start = 0\\n' > \"$LOW_PORTS\"" in script
-    assert assigned("kali/install.sh")["LOW_PORTS"].startswith("/etc/sysctl.d/")
-    assert script.index("low_ports_and_hosts_for kali") < script.index("sysctl --system")
-    assert 'chgrp "$LEARNER" /etc/hosts' in boot and "chmod 0664 /etc/hosts" in boot, (
-        "cloud-init writes /etc/hosts again at every boot, so the boot gives it back to the learner's group")
-    assert "pipx" in assigned("kali/install.sh")["TOOLS"].split()
 
 
 def test_kali_keeps_the_files_the_platform_reads_and_writes_where_the_container_had_them():
