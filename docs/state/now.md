@@ -6,11 +6,28 @@ problems in `docs/TROUBLESHOOTING.md`; the current design in
 `docs/ARCHITECTURE.md`, the historical 2026-11-19 design in
 `docs/specs/2026-11-19-side-split-design.md`; detail in `git log`.
 
-Updated: 2026-12-01 (UTC+9, about 12:15).
+Updated: 2026-12-01 (UTC+9, about 13:20).
 
 ## What the cloud runs
 
-Since 11:21 UTC+9 on 2026-12-01, `dev` with Kali's command record following
+Since 13:02 UTC+9 on 2026-12-01, `dev` with the command record telling
+kali's boots apart and deciding each row only once every record that could
+change it has arrived (`docs/DECISIONS.md` 2026-12-01), on the same images
+(`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8`, `cr-target-bake4`; no
+bake). One replace (exit 0, 16 min 27 s, every slot stack stood through),
+store backups `store-20261201T122434+0900.pgdump` and
+`store-20261201T124734+0900.pgdump` in `backup-safe`, `arm.sh` after.
+Checked in round 797: `curl`, `sudo -i` and `id -u` in the root shell are
+three rows; `( id -u )` gives its `id -u` and `bash -c 'id -u'` both rows;
+no start-up line of a shell that marks its prompt; `zsh` is a row with a
+`commands.unmarked` note at its start, and everything it ran (its own
+`tput setaf 1` and `dircolors -b`, then `uname -m`) is recorded; `exec sh`
+is a row `sh` with its note, then `id -u` and `hostname` typed in `sh` are
+rows; the ssh command line over the jump is its own session with its note.
+A board pvp check 19 of 19 (round 798) and a corp pvp check 21 of 21
+(round 799), each on its first run.
+
+Before that, since 11:21 UTC+9 on 2026-12-01, `dev` with Kali's command record following
 every program a learner's session runs, only each shell's start-up left out
 (`docs/DECISIONS.md` 2026-12-01), on `cr-kali-bake9` (baked for it),
 `cr-infra-bake6`, `cr-waf-bake8` and `cr-target-bake4`. One replace, the
@@ -26,10 +43,9 @@ for it), `uname -m` and `hostname` typed, then `ssh kali@<kali> 'id -u'`
 over the jump: `bash -c 'id -u'` with its `id -u`, `uname -m`, `hostname`
 and the ssh command line (its own session, with a `commands.unmarked` note)
 are rows, but the debrief lost the subshell's `id -u` and gained
-`/usr/bin/kali-motd` and `tput setaf 1` from shell start-ups. The same
-records replayed through `sandbox/attacker.py`'s `shipped` afterwards give
-the right ten rows, so the round's read as it runs, not the parse, goes
-wrong (`docs/STATE.md` open points). A board pvp check 19 of 19 (round
+`/usr/bin/kali-motd` and `tput setaf 1` from shell start-ups: the read
+reached into the previous boot of the slot's kali (fixed since, above). A
+board pvp check 19 of 19 (round
 795) and a corp pvp check 21 of 21 (round 796), each on its second run: the
 first runs (rounds 793, 794) timed out filling the WAF editor while the
 development VM's load average was 6 on 4 cores, and passed with it under 1.
