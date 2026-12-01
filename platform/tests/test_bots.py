@@ -1246,3 +1246,57 @@ def test_a_launcher_line_starts_with_the_time_in_utc9(capsys):
     launcher.log("claimed run 4", now=datetime(2026, 11, 27, 20, 33, 45, tzinfo=timezone.utc))
 
     assert capsys.readouterr().err == "2026-11-28T05:33:45+09:00 bots.launcher: claimed run 4\n"
+
+
+def test_text_written_after_a_permission_denial_is_kept_from_the_learner_and_the_bot_is_told_to_send_again():
+    transcript = launcher.Transcript(hidden=())
+    refused = "python -m bots.cli attack_send --json '{\"q\": \"x' --\"}'"
+
+    transcript.take({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": refused}}]}})
+    transcript.take({"type": "system", "subtype": "permission_denied", "message": "denied in don't ask mode"})
+    transcript.take({"type": "assistant", "message": {"content": [
+        {"type": "text", "text": "공격 요청 전송이 권한 설정으로 거부되어 여기서 멈춥니다."}]}})
+    told_once = (transcript.denial_to_answer(), transcript.denial_to_answer())
+    transcript.take({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": "python -m bots.cli attack_send --json-file call.json"}},
+        {"type": "text", "text": "검색창에 UNION 요청을 다시 보냈습니다."}]}})
+
+    assert [note["kind"] for note in transcript.taken()] == ["call", "denied", "call", "text"]
+    assert told_once == (True, False)
+    assert "--json-file call.json" in launcher.REFUSED_CALL and "Do not write about the refusal" in launcher.REFUSED_CALL
+
+
+BRIEF_COMMAND = re.compile(r"`((?:python|sleep) [^`]*)`")
+
+
+def test_every_command_the_brief_tells_the_bot_to_run_is_one_the_child_is_allowed():
+    brief = (REPO / "bots/prompts/claude_code.md").read_text()
+    allowed = [rule[len("Bash("):-len(" *)")] for rule in launcher.ALLOWED if rule.startswith("Bash(")]
+    commands = BRIEF_COMMAND.findall(brief)
+
+    assert commands and all(any(f"{command} ".startswith(f"{prefix} ") for prefix in allowed) for command in commands)
+    assert "a value you write yourself" in brief and "goes through a file" in brief
+    assert "do not write about the refusal" in brief
+
+
+def test_round_events_carry_the_timeline_s_utc9_time_for_each_event():
+    body = {"events": [
+        {"id": 1, "kind": "rule.applied", "at": "2026-12-01T20:33:18.400000Z",
+         "body": {"engine": "waf", "version": 2, "source": "console", "live_at": "2026-12-01T20:33:17.900000+00:00"}},
+        {"id": 2, "kind": "origin.spent", "at": "2026-12-01T20:40:00Z",
+         "body": {"ip": "5.188.10.10", "by": "deny", "spent_at": "2026-12-01T20:39:41+00:00"}},
+        {"id": 3, "kind": "alert.seen", "at": "2026-12-01T20:32:28Z", "body": {}}], "next": 3}
+
+    shown = calls.with_screen_times("round_events", body)
+
+    assert [event["screen_time"] for event in shown["events"]] == ["05:33:17", "05:39:41", "05:32:28"]
+    assert calls.with_screen_times("attack_state", body) is body
+
+
+def test_the_brief_gives_times_as_the_timeline_s_screen_time_and_the_screen_s_words():
+    brief = " ".join((REPO / "bots/prompts/claude_code.md").read_text().split())
+
+    assert "`screen_time`" in brief and "nine hours" not in brief and "nine hours" not in launcher.ASK_NOTE
+    assert all(word in brief for word in ("출발지 IP", "never 원점", "잃은 IP", "never spend", "룰 테스트", "반영"))
+    assert "no lists" in brief

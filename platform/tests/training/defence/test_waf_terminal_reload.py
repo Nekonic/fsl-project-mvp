@@ -28,7 +28,8 @@ def test_a_reload_done_in_the_terminal_is_recorded_as_the_next_version_on_the_ne
     assert [(one.version, one.source) for one in stored] == [(1, "setup"), (2, "terminal")]
     assert stored[-1].files[HTTP] == "deny 203.0.113.9;\n"
     applied = Event.objects.filter(round_id=board_round.pk, kind="rule.applied").order_by("id").last()
-    assert (applied.body, applied.player_side) == ({"engine": "waf", "version": 2, "source": "terminal"}, "defence")
+    assert (applied.body, applied.player_side) == ({"engine": "waf", "version": 2, "source": "terminal",
+                                                    "live_at": stored[-1].took_effect.isoformat()}, "defence")
     shown = as_defender.get(url(board_round, "waf/")).json()
     assert shown["version"] == 2 and shown["recorded"] is True
 

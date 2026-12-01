@@ -273,3 +273,10 @@ def test_the_debrief_s_score_reads_the_same_judged_flag_as_the_debrief_and_the_r
 
     assert shown["pending"] is (judged_at is None)
     assert shown["score"]["pending"] is shown["pending"]
+
+
+def test_a_bot_s_talk_about_its_permission_settings_is_not_shown_to_the_learner():
+    text = ("공격 요청 전송이 권한 설정으로 거부되어 여기서 멈춥니다. Bash 실행이 \"don't ask\" 모드 때문에 거부되었습니다. "
+            "검색창 UNION 케이스는 한 번 실행했습니다.")
+
+    assert debrief.shown_note("text", text) == "검색창 UNION 케이스는 한 번 실행했습니다."
