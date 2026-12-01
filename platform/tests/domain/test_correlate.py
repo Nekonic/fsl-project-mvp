@@ -65,12 +65,22 @@ def test_window_case_matches_on_ip_and_time():
 
 def test_a_window_case_leaves_a_record_another_request_s_marker_names_to_that_request():
     result = correlate(
-        [case(correlation="window", source_ip="10.0.0.1")],
+        [case(correlation="window", source_ip="10.0.0.1"), case("another-case", source_ip="10.0.0.1")],
         [det("own", src_ip="10.0.0.1", at=3), det("labelled", marker="c1", src_ip="10.0.0.1", at=3),
          det("sqlmap", marker="another-case", src_ip="10.0.0.1", at=4)],
     )
 
     assert result.matches[0].detection_ids == ("own", "labelled")
+    assert result.matches[1].detection_ids == ("sqlmap",)
+
+
+def test_a_window_case_takes_an_alert_whose_marker_names_a_request_sent_from_another_address():
+    result = correlate(
+        [case("forged", correlation="window", source_ip="10.0.0.2"), case("fired", source_ip="10.0.0.1")],
+        [det("copied", marker="fired", src_ip="10.0.0.2", at=3)],
+    )
+
+    assert [match.detection_ids for match in result.matches] == [("copied",), ()]
 
 
 def test_an_origin_request_takes_only_the_alerts_on_its_own_request_target():

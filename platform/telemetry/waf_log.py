@@ -153,13 +153,18 @@ def origin_requests(found: Round) -> tuple[OriginRequest, ...]:
     return logged_origin_requests(found)
 
 
+def sent_by_its_action(row: Mapping[str, Any], known: Mapping[str, str | None]) -> bool:
+    marker = row["marker"]
+    return bool(marker) and marker in known and known[marker] in (None, row["source_ip"])
+
+
 def logged_origin_requests(found: Round) -> tuple[OriginRequest, ...]:
     if found.started is None:
         return ()
     ips = set(Origin.objects.filter(round=found).values_list("ip", flat=True))
     if not ips:
         return ()
-    known = set(Action.objects.filter(round=found).values_list("marker", flat=True))
+    known = dict(Action.objects.filter(round=found).values_list("marker", "source_ip"))
     made = []
     for row in logged_rows(found):
         at = row["at"]
@@ -167,7 +172,7 @@ def logged_origin_requests(found: Round) -> tuple[OriginRequest, ...]:
             break
         if at is None or at < found.started:
             continue
-        if row["source_ip"] not in ips or (row["marker"] and row["marker"] in known):
+        if row["source_ip"] not in ips or sent_by_its_action(row, known):
             continue
         line = request_line(row["request"])
         if line is None:

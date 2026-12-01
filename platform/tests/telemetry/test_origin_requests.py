@@ -46,6 +46,23 @@ def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothi
     assert [one.marker for one in found_requests] == ["log:tunnelled", "log:from-spent"]
 
 
+def test_a_request_carrying_an_action_s_marker_from_another_origin_stays_an_origin_request():
+    found = rounds.opened(rounds.problem(), started=START, ended=START + timedelta(minutes=10))
+    player = rounds.playing(found, "attack", bot_name="attack-bot")
+    Origin.objects.create(round=found, origin_id="o1", ip=SPENT, label="spent", spent_at=START, spent_by="deny")
+    Origin.objects.create(round=found, origin_id="o2", ip=CURRENT, label="current")
+    Action.objects.create(round=found, player=player, kind="request", marker="m1", correlation="marker",
+                          source_ip=SPENT, started=START, ended=START)
+    es = FakeElastic()
+    es.add("sent", logged(5, SPENT, marker="m1"))
+    es.add("forged", logged(30, CURRENT, marker="m1"))
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        found_requests = waf_log.origin_requests(found)
+
+    assert [(one.id, one.ip) for one in found_requests] == [("forged", CURRENT)]
+
+
 def test_a_judged_round_keeps_its_origin_requests_so_a_wiped_log_store_does_not_drop_its_free_actions(settings):
     from training.round import lifecycle
 
