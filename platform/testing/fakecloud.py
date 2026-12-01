@@ -319,7 +319,7 @@ class Runner:
         with self.lock:
             self.ran.append((address, sent))
             output, code = next(((said, code) for matching, said, code in self.answers if matching in sent), ("", 0))
-        return subprocess.CompletedProcess(command, 0, output, f"{EXIT_MARK}{code}\n")
+        return subprocess.CompletedProcess(command, 0, output.encode(), f"{EXIT_MARK}{code}\n")
 
     def sent_to(self, address: str) -> list[str]:
         return [sent for reached, sent in self.ran if reached == address]
