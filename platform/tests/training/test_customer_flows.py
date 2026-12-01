@@ -36,6 +36,8 @@ ORIGINS = [{"id": "us", "target_url": "http://121.134.88.42",
             "operator": "Microsoft"},
            {"id": "naver", "target_url": "http://121.134.88.42", "addresses": ["110.93.150.74", "110.93.150.75"],
             "operator": "Naver"},
+           {"id": "kakao", "target_url": "http://121.134.88.42", "addresses": ["211.249.246.98", "211.249.246.99"],
+            "operator": "Kakao"},
            {"id": "censys", "target_url": "http://board.com", "addresses": ["162.142.125.10"],
             "operator": "Censys"},
            {"id": "uptimerobot", "target_url": "http://121.134.88.42", "addresses": ["3.12.251.153"],
@@ -54,10 +56,24 @@ def test_each_bot_reads_from_an_address_no_person_of_the_round_uses():
 
     assert {bot["id"]: bot["bind"] for bot in bots} == {
         "googlebot": "66.249.64.11", "uptimerobot": "3.12.251.153", "bingbot": "157.55.39.11",
-        "yeti": "110.93.150.75", "censys": "162.142.125.10"}
-    assert crawler_addresses == {"66.249.64.11", "3.12.251.153", "157.55.39.11", "110.93.150.75", "162.142.125.10"}
+        "yeti": "110.93.150.75", "daum": "211.249.246.99", "censys": "162.142.125.10"}
+    assert crawler_addresses == {"66.249.64.11", "3.12.251.153", "157.55.39.11", "110.93.150.75", "211.249.246.99",
+                                 "162.142.125.10"}
     assert not {person["bind"] for person in people} & crawler_addresses
     assert all(bot["language"] == "" and bot["account"] is None and bot["kind"] != customers.PERSON for bot in bots)
+
+
+def test_daum_s_crawler_sends_the_user_agent_kakao_documents_from_an_address_kakao_publishes():
+    import ipaddress
+
+    from sandbox import declaration
+
+    daum = next(bot for bot in board_traffic()["bots"] if bot["id"] == "daum")
+    kakao = next(origin for origin in declaration.read().origins if origin.id == daum["origin"])
+    published = [ipaddress.ip_network(prefix) for prefix in ("211.249.246.98/31", "211.249.246.100/31")]
+
+    assert "compatible; Daum/4.1;" in daum["agent"] and daum["robots"] is True
+    assert kakao.operator == "Kakao" and ipaddress.ip_network(kakao.subnet) in published
 
 
 def test_a_bot_with_no_spare_address_in_its_origin_is_left_out():
@@ -81,8 +97,9 @@ def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
     assert 0.003 < len(by_bot["uptimerobot"]) / len(rendered) < 0.004
     assert 0.002 < len(by_bot["bingbot"]) / len(rendered) < 0.006
     assert 0.004 < len(by_bot["yeti"]) / len(rendered) < 0.008
+    assert 0.0015 < len(by_bot["daum"]) / len(rendered) < 0.0045
     assert len(by_bot["censys"]) == 1
-    for crawler in ("googlebot", "bingbot", "yeti"):
+    for crawler in ("googlebot", "bingbot", "yeti", "daum"):
         assert [flow["action"] for flow in by_bot[crawler]][:2] == ["robots", "crawl"]
         assert [flow["action"] for flow in by_bot[crawler]].count("robots") == 1
     assert {(step["method"], step["path"]) for flow in by_bot["censys"] for step in flow["steps"]} == {("GET", "/")}

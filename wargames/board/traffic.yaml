@@ -33,7 +33,10 @@
 # its Accept and Accept-Encoding are not taken from a source. Naver's Yeti
 # sends the short User-Agent Naver's search advisor documents
 # (searchadvisor.naver.com/guide/seo-basic-firewall) and crawls a Korean
-# community more often than Bing. The crawlers' Accept is the browsers' one;
+# community more often than Bing. Daum's crawler sends the User-Agent Kakao's
+# web search help documents (cs.daum.net/faq/service/15/category/4118/detail/28961,
+# "Daum/4.1 문자열로 Daum 크롤러를 구분할 수 있습니다"), honours robots.txt under the
+# token Daum, and crawls less than Yeti and Bing. The crawlers' Accept is the browsers' one;
 # only Googlebot's Accept-Encoding is taken from a source. UptimeRobot sends
 # the User-Agent its help centre documents and a HEAD / (its HTTP monitors'
 # default) every 300 flows (every_s: 300, the free plan's five minutes in its
@@ -54,15 +57,17 @@
 # (developers.google.com/static/crawling/ipranges/common-crawlers.json,
 # 66.249.64.0/27), Bing's bingbot.json (www.bing.com/toolbox/bingbot.json,
 # 157.55.39.0/24), Naver's naverbot.json
-# (searchadvisor.naver.com/doc/naverbot.json, 110.93.150.64/26), Censys's
+# (searchadvisor.naver.com/doc/naverbot.json, 110.93.150.64/26), Kakao's
+# daumbot.json (webmaster.daum.net/crawler/daumbot.json, 211.249.246.98/31),
+# Censys's
 # opt-out page (162.142.125.0/24) and UptimeRobot's IPv4 list
 # (uptimerobot.com/inc/files/ips/IPv4.txt, 3.12.251.153), declared as origins
 # of their own that no person and no attacker uses (operator: in
 # platform/sandbox/declaration.yaml). A learner can check a bot as Google and
 # Naver tell site owners to, by its address against the published list; the
-# range has no DNS resolver, so the reverse lookup cannot be done here. Daum's
-# crawler is left out: no page of Kakao's that documents its User-Agent could
-# be read.
+# range has no DNS resolver, so the reverse lookup cannot be done here. No
+# feed reader: the board serves no RSS or Atom feed (posts/urls.py), so there
+# is nothing for one to poll.
 
 users: 12
 rate: 1.0
@@ -141,6 +146,13 @@ bots:
     origin: naver
     agent: "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)"
     share: 0.6
+    robots: true
+    actions: {crawl: 1}
+  - id: daum
+    kind: crawler
+    origin: kakao
+    agent: "Mozilla/5.0 (compatible; Daum/4.1; +https://cs.daum.net/faq/service/15/category/4118/detail/28966)"
+    share: 0.3
     robots: true
     actions: {crawl: 1}
   - id: censys

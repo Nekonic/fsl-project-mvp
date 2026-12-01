@@ -43,6 +43,7 @@ segments:
       - {id: google, label: 구글, country: US, subnet: 66.249.64.0/27, addresses: 2, operator: Google}
       - {id: bing, label: 마이크로소프트, country: US, subnet: 157.55.39.0/24, addresses: 2, operator: Microsoft}
       - {id: naver, label: 네이버, country: KR, subnet: 110.93.150.64/26, addresses: 2, operator: Naver}
+      - {id: kakao, label: 카카오, country: KR, subnet: 211.249.246.98/31, addresses: 2, operator: Kakao}
       - {id: censys, label: 센시스, country: US, subnet: 162.142.125.0/24, addresses: 1, operator: Censys}
       - {id: uptimerobot, label: 업타임로봇, country: US, subnet: 3.12.251.153/32, addresses: 1, operator: UptimeRobot}
   - id: mgmt
