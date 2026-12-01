@@ -299,6 +299,7 @@ backlog items. Before them, then:
 
 ## Record of the trees, one line each
 
+- `dev` with the command record following forks (2026-12-01): one replace, the first making the new VM before deleting the old (exit 0, 31 min 29 s), on `cr-kali-bake9`; round 791 three typed commands as three rows; round 792 `bash -c`, the ssh command line and the commands after `unset PROMPT_COMMAND` as rows, the subshell's row lost and two start-up rows listed (open points); a board pvp check (round 795) 19 of 19 and a corp pvp check (round 796) 21 of 21.
 - `gate2-fix8` (2026-11-30): one replace (exit 0, 13 min); the 2 broken findings of the eighth round fixed (a learner's second open, the WAF pane after 적용) and three wording ones (`docs/DECISIONS.md` 2026-11-30 "One idle range per learner"); `test_pvp`, `test_concurrent_rounds` from the platform VM 5 passed; a board pvp check with the two fixes (round 708) 20 of 20, a corp pvp check (round 709) 21 of 21.
 - `gate2-fix6` (2026-11-29): one replace (exit 0, 14 min); the 10 countable findings of the sixth answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Sixth review round fixes"), the corp problem text through the staff API; a board pvp check (round 643) 19 of 19, a corp pvp check (round 644) 21 of 21; six acceptance modules from the platform VM 22 passed with `test_pvp` rerun alone after a slot wait; a Playwright check of the fixes 10 of 10 (rounds 645 to 648).
 - `gate2-fix3` (2026-11-29): two replaces (exit 0, 12 and 14 min); the 7 countable findings of the third answer-blind round fixed (`docs/DECISIONS.md` 2026-11-29 "Gate 2 review round 3"); a board pvp check (round 584) 19 of 19, a corp pvp check (round 585) 21 of 21; `test_origin_spend`, `test_origins`, `test_pvp` and `test_apply_after_test` from the platform VM 15 passed, 0 failed in 11 min; a Playwright check of the seven fixes 11 of 11 steps (round 594).
@@ -343,6 +344,18 @@ backlog items. Before them, then:
   `telemetry/elastic.py` is open.
 - **Why WordPress answers a fresh corp slot's first registrations slowly**
   (B05) is still not known; the score no longer depends on it (closed below).
+
+- **The command record as read during a round is not the record replayed
+  afterwards.** Round 792 (2026-12-01): the debrief lacked the `id -u` of a
+  typed `( id -u )` and listed `/usr/bin/kali-motd` and `tput setaf 1`
+  from the start-ups of the kali and root shells, while the same audit
+  records from `commands-1`, read afterwards and passed through
+  `sandbox/attacker.py`'s `shipped`, give exactly the ten right rows,
+  whichever round-start window is used. So the incremental read
+  (`read_commands` in `training/attack/actions.py`, its cursor and
+  `SETTLE` of 15 s) decides on records that are not all there yet, and a
+  row it once logs or skips is not revisited; not yet confirmed which
+  record came late. Round 791 had no such row.
 
 ## Decisions left for a person
 
@@ -419,6 +432,16 @@ the SPA fallback order.
   `cr-kali-bake8`). Live on 2026-12-01: three commands typed in the
   web terminal of round 787, the third in the root shell after `sudo -i`,
   are exactly the debrief's three `command.run` rows.
+- The record kept only lines typed at a prompt, so a subshell, `bash -c`,
+  an ssh command line and a shell that does not mark were not rows: it now
+  follows forks up to the shell that marked, the prompt variables are
+  readonly, and a session without marks shows as `commands.unmarked`
+  (`docs/DECISIONS.md` 2026-12-01, `cr-kali-bake9`). Live on 2026-12-01:
+  round 791 again three typed commands, three rows; in round 792
+  `bash -c 'id -u'`, the ssh command line over the jump (with its
+  `commands.unmarked`) and the commands after `unset PROMPT_COMMAND; PS0=`
+  (refused, readonly) are rows. The subshell's `id -u` is not (open point
+  below).
 
 ## Closed on 2026-11-30
 

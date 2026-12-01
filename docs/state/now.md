@@ -6,11 +6,35 @@ problems in `docs/TROUBLESHOOTING.md`; the current design in
 `docs/ARCHITECTURE.md`, the historical 2026-11-19 design in
 `docs/specs/2026-11-19-side-split-design.md`; detail in `git log`.
 
-Updated: 2026-12-01 (UTC+9, about 04:00).
+Updated: 2026-12-01 (UTC+9, about 12:15).
 
 ## What the cloud runs
 
-Since 03:43 UTC+9 on 2026-12-01, `dev` with Kali's command record kept to
+Since 11:21 UTC+9 on 2026-12-01, `dev` with Kali's command record following
+every program a learner's session runs, only each shell's start-up left out
+(`docs/DECISIONS.md` 2026-12-01), on `cr-kali-bake9` (baked for it),
+`cr-infra-bake6`, `cr-waf-bake8` and `cr-target-bake4`. One replace, the
+first that makes the new VM before it deletes the old (exit 0, 31 min 29 s,
+the platform down 11 min, every slot built again; `docs/OPENSTACK.md` §5.3),
+store backups `store-20261201T110857+0900.pgdump` and
+`store-20261201T111030+0900.pgdump` in `backup-safe`, `arm.sh` after.
+Checked: round 791, `curl`, `sudo -i` and `id -u` in the root shell are
+exactly the debrief's three `command.run` rows; round 792, `( id -u )`,
+`bash -c 'id -u'`, `unset PROMPT_COMMAND; PS0=` (refused: both are
+readonly, so the shell kept its marks and the debrief has no unmarked note
+for it), `uname -m` and `hostname` typed, then `ssh kali@<kali> 'id -u'`
+over the jump: `bash -c 'id -u'` with its `id -u`, `uname -m`, `hostname`
+and the ssh command line (its own session, with a `commands.unmarked` note)
+are rows, but the debrief lost the subshell's `id -u` and gained
+`/usr/bin/kali-motd` and `tput setaf 1` from shell start-ups. The same
+records replayed through `sandbox/attacker.py`'s `shipped` afterwards give
+the right ten rows, so the round's read as it runs, not the parse, goes
+wrong (`docs/STATE.md` open points). A board pvp check 19 of 19 (round
+795) and a corp pvp check 21 of 21 (round 796), each on its second run: the
+first runs (rounds 793, 794) timed out filling the WAF editor while the
+development VM's load average was 6 on 4 cores, and passed with it under 1.
+
+Before that, since 03:43 UTC+9 on 2026-12-01, `dev` with Kali's command record kept to
 the lines typed at a prompt (each bash marks its prompt and each typed line
 for auditd; root's shell is bash; `docs/DECISIONS.md` 2026-12-01) on
 `cr-kali-bake8` (baked for it after deleting the unused `cr-kali-bake6`),

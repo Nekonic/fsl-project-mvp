@@ -665,7 +665,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-12-01 `cr-kali-bake8`, `cr-waf-bake8`, `cr-infra-bake6`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-12-01 `cr-kali-bake9`, `cr-waf-bake8`, `cr-infra-bake6`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -920,6 +920,25 @@ four-slot pool standing: the builder found a host at the first try,
 (exit 0), snapshot 12.5 min (`queued` about 11 min, then `saving`),
 14,084,538,368 bytes, `min_disk` 30 GB. The unused `cr-kali-bake6` was deleted
 first for Glance room. The builder was deleted before the replace.
+
+On 2026-12-01 (UTC+9) `cr-kali-bake9` was baked from `dev` (the command
+record follows every program a learner's session runs, each shell's start-up
+left out) on an `m1.medium` builder from `cr-kali-base` with the group
+`cr-bake`, with the four-slot pool standing; the builder found a host at the
+first try. The development VM `cr-dev` sits on its own network `cr-dev`
+(10.20.0.0/24, the network the abandon of 2026-11-24 left), not on the
+platform stack's `cr-platform`, which has the same range: a builder on
+`cr-platform` gets no ARP answer from `cr-dev`, so this one, on
+`cr-platform`, was reached through the platform VM as a jump host as `kali`.
+An earlier builder of that morning, `cr-bake-kali9`, stopped answering ssh
+from both hosts with its install state unknown and was deleted unused.
+ssh through the jump host answered at its first try, 8 min after the
+create (the console still showed `cloud-init-local` at 4 min), `install.sh`
+39 min (exit 0, run under `nohup` on the builder with its log copied to the
+development VM each minute), snapshot 12 min 23 s (`queued` about 10 min,
+then `saving`), 14,090,240,000 bytes, `min_disk` 30 GB, Glance took it with
+no image deleted. The builder was deleted before the replace, which deleted
+the old platform stack and its network `cr-platform` with it.
 
 ### 3.7 The side split's rebake (infra and WAF)
 
@@ -1578,6 +1597,24 @@ stack, restored that backup as the newest that holds rows, and exited 0 in
 built all four slot stacks again, because `compute.images` had moved to
 `cr-kali-bake6`, `cr-waf-bake8` and `cr-infra-bake4`. The new VM took the
 reserved floating IP and the old `cr-platform.mgmt` port.
+
+The replace that makes the new VM before it deletes the old ran first on
+2026-12-01 (UTC+9), `uv run bin/cloud up --replace --ref dev` after
+`compute.images.kali` named `cr-kali-bake9`, and did the steps above in their
+order, exit 0 in 31 min 29 s: at 11:10 the old VM's `platform` and `refill`
+stopped and the backup `store-20261201T111030+0900.pgdump` (33 users) taken;
+`stack create cr-platform-b` 39 s; the old VM's `cr-platform.mgmt` port
+detached and the floating IP moved to the new port by 11:11:36; the new VM's
+cloud-init done at 11:20; the store restored at 11:20:31 with both services
+stopped; `/api/auth/csrf/` answering at 11:21:05; only then `stack delete
+cr-platform` (18 s, its network `cr-platform` with it) and the floating IP set
+on the new port again at 11:21:58; then 19 min while the pool built all four
+slot stacks again on the new kali image. The platform answered no one from
+11:10 to 11:21. The new VM kept 10.31.0.158 on `cr-mgmt`; the server keeps the
+name `cr-platform` in stack `cr-platform-b`, so the next replace makes
+`cr-platform` again. `--keep 1` removed from `backups/` the two older dumps,
+one taken by hand minutes before; that one had been copied to
+`~/.cache/fsl-work/backup-safe/` first.
 
 `bin/cloud up --replace` ran end to end on 2026-11-24 as stack
 `cr-platform2`: the first run stopped at the first sign-in (step 7 above,
