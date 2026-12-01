@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t, tFor } from "../strings";
@@ -616,10 +616,11 @@ describe("TrafficByOrigin reading on its own", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const reads = servingTraffic("running");
     render(<Alerts round={71} side="defence" placement="main" />);
+    const aPeriodPasses = () => act(async () => { await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS); });
     await waitFor(() => expect(reads.traffic).toBe(1));
-    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS);
+    await aPeriodPasses();
     await waitFor(() => expect(reads.traffic).toBe(2));
-    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS);
+    await aPeriodPasses();
     await waitFor(() => expect(reads.traffic).toBe(3));
     vi.useRealTimers();
   });
@@ -630,7 +631,7 @@ describe("TrafficByOrigin reading on its own", () => {
     render(<Alerts round={72} side="defence" placement="main" />);
     await waitFor(() => expect(reads.traffic).toBe(1));
     await new Promise((settled) => setTimeout(settled, 20));
-    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3); });
     expect(reads.traffic).toBe(1);
     vi.useRealTimers();
   });
@@ -640,7 +641,7 @@ describe("TrafficByOrigin reading on its own", () => {
     const reads = servingTraffic("running");
     render(<KeptPane shown={false}><Alerts round={73} side="defence" placement="main" /></KeptPane>);
     await waitFor(() => expect(reads.traffic).toBe(1));
-    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3); });
     expect(reads.traffic).toBe(1);
     vi.useRealTimers();
   });
