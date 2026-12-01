@@ -28,7 +28,21 @@ def test_reading_the_rules_before_any_apply_shows_the_live_file_and_its_path_at_
 
     assert answer.status_code == 200
     assert answer.json() == {"text": BASELINE, "path": "/var/lib/suricata/rules/local.rules", "version": 0,
-                             "recorded": False}
+                             "recorded": False, "tested": None}
+
+
+def test_reading_the_rules_names_the_last_test_of_the_file_on_the_sensor_so_a_new_browser_shows_it(
+        as_defender, board_round, cyber_range):
+    cyber_range.sensors["sensor"].rules = SEARCH_RULE
+    first = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
+    as_defender.post(url(board_round, "ids/rules/test/"), {"text": LOGIN_RULE}, format="json")
+    last = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
+
+    assert last["test"] != first["test"]
+    assert as_defender.get(url(board_round, "ids/rules/")).json()["tested"] == last["test"], (
+        "review r10: the IDS pane found test #596 only through one browser's localStorage")
+    cyber_range.sensors["sensor"].rules = BASELINE
+    assert as_defender.get(url(board_round, "ids/rules/")).json()["tested"] is None
 
 
 @pytest.mark.parametrize("method, tail", [("post", "ids/rules/apply/"), ("post", "ids/rules/check/"),

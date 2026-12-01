@@ -210,7 +210,7 @@ export function benignTitles(result: RuleTestResult, names: string[]): string {
 
 function Passing({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   if (result.passed) return <Notice tone="ok">{t(engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids")}</Notice>;
-  if (result.failed_benign.length) return <Notice tone="danger">{t("rule_test.failed_benign", { cases: benignTitles(result, result.failed_benign) })}</Notice>;
+  if (result.failed_benign.length) return <Notice tone="danger">{t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { cases: benignTitles(result, result.failed_benign) })}</Notice>;
   if (result.denied_customers.length) return <Notice tone="danger">{t("rule_test.denied_customers", { addresses: result.denied_customers.join(", ") })}</Notice>;
   if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
   if (result.ok) return <Notice tone="danger">{t("rule_test.no_benign")}</Notice>;
@@ -400,10 +400,11 @@ export interface LatestTestProps {
   head: { tested: number | null; same_as_tested: boolean } | undefined;
   recorded: boolean | undefined;
   bench: RuleBench;
+  stored?: number | null;
 }
 
-export function useLatestTest({ round, engine, content, body, liveBody, head, recorded, bench }: LatestTestProps): void {
-  const remembered = content === null ? null : rememberedTest(round, engine, content);
+export function useLatestTest({ round, engine, content, body, liveBody, head, recorded, bench, stored = null }: LatestTestProps): void {
+  const remembered = content === null ? null : (stored ?? rememberedTest(round, engine, content));
   const headTest = head?.tested ?? null;
   const wanted = remembered ?? headTest;
   const { seed } = bench;

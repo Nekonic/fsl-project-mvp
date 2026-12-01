@@ -3587,9 +3587,13 @@ components:
           type: integer
         recorded:
           type: boolean
+        tested:
+          type: integer
+          nullable: true
       required:
       - path
       - recorded
+      - tested
       - text
       - version
     IdsTestRequest:

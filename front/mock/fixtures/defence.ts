@@ -113,7 +113,7 @@ const alerts = [
 }));
 
 export const fixtures = [
-  reply("get", "/api/rounds/{round_id}/defence/ids/rules/", () => ({ text: idsText, path: "/var/lib/suricata/rules/local.rules", version: idsHead.version, recorded: true })),
+  reply("get", "/api/rounds/{round_id}/defence/ids/rules/", () => ({ text: idsText, path: "/var/lib/suricata/rules/local.rules", version: idsHead.version, recorded: true, tested: null })),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/", [
     { version: 2, applied_at: minutesFromNow(-6), tested: null, same_as_tested: false, sha: "5d1f0a9c3b7e44c2", source: "terminal" },
     { version: 1, applied_at: minutesFromNow(-14), tested: null, same_as_tested: false, sha: "a03c9e1d22f84b10", source: "setup" },

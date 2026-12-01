@@ -37,6 +37,8 @@ CLAUDE = "claude"
 CLAUDE_CODE_VERSION_VARIABLE = "CR_CLAUDE_CODE_VERSION"
 STOP_GRACE_SECONDS = 15.0
 CLOSING_GRACE_SECONDS = 600.0
+FOLDED_QUIET_SECONDS = 20.0
+CLOSING_POLL_SECONDS = 1.0
 TIMELINE_PAGES_MAX = 50
 SEAT_GONE = (401,)
 ALLOWED = ("Bash(python -m bots.cli *)", "Bash(sleep *)", "Edit(/*.json)")
@@ -446,12 +448,17 @@ class Conversation:
 
 
 class Closing:
-    def __init__(self, say: Callable[[str], None], close: Callable[[], None]):
+    def __init__(self, say: Callable[[str], None], close: Callable[[], None],
+                 clock: Callable[[], float] = time.monotonic):
         self.speak = say
         self.close = close
+        self.clock = clock
         self.lock = threading.Lock()
         self.said = 0
         self.answers = 0
+        self.results = 0
+        self.results_before_end = 0
+        self.idle_since: float | None = None
         self.wanted = False
         self.asked = False
         self.done = False
@@ -472,21 +479,39 @@ class Closing:
             if not self.wanted:
                 self.wanted = True
                 self.end_message = self.said if announced else None
+                self.results_before_end = self.results
         self.wanted_event.set()
         self.settle()
+
+    def heard(self) -> None:
+        with self.lock:
+            self.idle_since = None
 
     def answered(self, event: Mapping, spent: bool = False) -> None:
         with self.lock:
             self.answers += 1
+            self.results += 1
+            self.idle_since = self.clock()
             self.last = event
             self.asked = self.asked or spent
+        self.settle()
+
+    def folded(self, quiet_s: float = FOLDED_QUIET_SECONDS) -> None:
+        with self.lock:
+            if self.done or not self.wanted or self.answers >= self.said or self.idle_since is None:
+                return
+            if self.clock() - self.idle_since < quiet_s:
+                return
+            self.answers = self.said
+        log("the child is idle with messages unanswered: they were folded into its last turn")
         self.settle()
 
     def settle(self) -> None:
         with self.lock:
             if self.done or not self.wanted or self.answers < self.said:
                 return
-            heard = self.end_message is not None and self.answers >= self.end_message
+            heard = (self.end_message is not None and self.answers >= self.end_message
+                     and self.results > self.results_before_end)
             text = self.last.get("result")
             text = text if heard and isinstance(text, str) and not self.last.get("is_error") else ""
             ask = None
@@ -497,6 +522,7 @@ class Closing:
                 self.asked = True
                 self.said += 1
                 self.end_message = self.said
+                self.results_before_end = self.results
                 ask = ASK_AGAIN if text else ASK_NOTE
             else:
                 self.done = True
@@ -510,10 +536,15 @@ class Closing:
             self.close()
 
 
-def stopped_after_grace(closing: Closing, stop: threading.Event, halt: Callable[[], None], grace_s: float) -> None:
+def stopped_after_grace(closing: Closing, stop: threading.Event, halt: Callable[[], None], grace_s: float,
+                        poll_s: float = CLOSING_POLL_SECONDS, quiet_s: float = FOLDED_QUIET_SECONDS) -> None:
     closing.wanted_event.wait()
-    if not stop.wait(grace_s):
-        halt()
+    deadline = time.monotonic() + grace_s
+    while not stop.wait(min(poll_s, max(0.0, deadline - time.monotonic()))):
+        if time.monotonic() >= deadline:
+            halt()
+            return
+        closing.folded(quiet_s)
 
 
 def followed(event: Mapping, transcript: Transcript, claimed: Mapping, watch: Watch) -> None:
@@ -601,7 +632,9 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
             if isinstance(event, dict):
                 transcript.take(event)
                 followed(event, transcript, claimed, watch)
-                if event.get("type") == "result":
+                if event.get("type") != "result":
+                    closing.heard()
+                else:
                     closing.answered(event, spent=transcript.spent(int(claimed["max_turns"]),
                                                                    float(claimed["budget_usd"])) is not None)
         conversation.close()

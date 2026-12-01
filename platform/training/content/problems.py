@@ -245,7 +245,13 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
 
 
 def import_document(doc: Mapping, author=None) -> Problem:
-    return save_document(without_kind(doc), author=author)
+    return save_document(unpublished(without_kind(doc)), author=author)
+
+
+def unpublished(doc: Mapping) -> Mapping:
+    if not isinstance(doc, Mapping) or not isinstance(doc.get("problem"), Mapping):
+        return doc
+    return {**doc, "problem": {**doc["problem"], "published": False}}
 
 
 def without_kind(doc: Mapping) -> Mapping:

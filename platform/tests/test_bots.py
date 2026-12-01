@@ -807,6 +807,64 @@ def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_t
     assert "UTC+9" in said[1] and watching.announced and closed == [True]
 
 
+class Ticking:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_an_end_announcement_folded_into_a_running_turn_takes_that_turn_s_closing_once_the_child_is_idle():
+    said, closed, clock = [], [], Ticking()
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True), clock=clock)
+    gate.say("opening")
+    gate.answered(result_of("SQL injection 시도가 막혀서 다른 출발지로 바꾸는 중입니다."))
+    gate.say("keep playing")
+    gate.say("The round has ended")
+    gate.want(announced=True)
+    clock.now = 10.0
+    gate.answered(result_of(KOREAN_CLOSING))
+    clock.now = 20.0
+    gate.folded(quiet_s=20.0)
+    assert not closed, "a queued message may still start a turn of its own"
+    clock.now = 31.0
+    gate.folded(quiet_s=20.0)
+
+    assert closed == [True] and gate.note == KOREAN_CLOSING, (
+        "review r10: runs 100 and 101 answered the end inside a running turn, the launcher waited 600 s for a "
+        "second result and stored no closing")
+
+
+def test_a_child_still_working_after_its_last_result_is_not_taken_as_folded():
+    said, closed, clock = [], [], Ticking()
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True), clock=clock)
+    gate.say("opening")
+    gate.say("The round has ended")
+    gate.want(announced=True)
+    gate.answered(result_of("진행 중입니다."))
+    gate.heard()
+    clock.now = 500.0
+    gate.folded(quiet_s=20.0)
+
+    assert not closed and said == ["opening", "The round has ended"]
+
+
+def test_a_result_from_before_the_end_is_never_the_closing_even_when_the_announcement_went_unanswered():
+    said, closed, clock = [], [], Ticking()
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True), clock=clock)
+    gate.say("opening")
+    gate.answered(result_of(KOREAN_CLOSING))
+    gate.say("The round has ended")
+    gate.want(announced=True)
+    clock.now = 60.0
+    gate.folded(quiet_s=20.0)
+
+    assert said[-1] == launcher.ASK_NOTE and not closed and gate.note == ""
+    gate.answered(result_of(KOREAN_CLOSING))
+    assert closed == [True] and gate.note == KOREAN_CLOSING
+
+
 def test_a_bot_that_writes_no_closing_after_its_run_is_over_is_stopped_once_the_grace_passes():
     gate, said, closed = closing_gate()
     stop, halted = threading.Event(), []

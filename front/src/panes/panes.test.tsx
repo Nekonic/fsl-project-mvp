@@ -14,7 +14,7 @@ import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
-import { benignTitles, rememberTest, RuleTestTable, Untested } from "./RuleBench";
+import { benignTitles, rememberTest, RuleTestSection, RuleTestTable, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -393,7 +393,7 @@ describe("Waf", () => {
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
 
     if (passed) await waitFor(() => expect(screen.getByText(t("rule_test.passed.waf"))).toBeTruthy());
-    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign", { cases: "board-normal-search" }))).toBeTruthy());
+    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign.waf", { cases: "board-normal-search" }))).toBeTruthy());
     expect(apply.disabled).toBe(!passed);
   });
 
@@ -553,16 +553,23 @@ describe("RuleTestTable", () => {
 });
 
 describe("IdsRules", () => {
-  it("shows the last test of the rules on the sensor after a reload", async () => {
+  it("words a failed IDS test as alerting on a benign case, not blocking it", () => {
+    render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 4, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [] } as never} />);
+    const said = document.body.textContent ?? "";
+    expect(said).toContain("알림을 냈습니다");
+    expect(said).not.toMatch(/막았|차단했/);
+  });
+
+  it("shows the last test of the rules on the sensor in a browser that never ran it", async () => {
     const rules = "alert http any any -> any any (msg:\"sqli\"; sid:1000001;)\n";
-    rememberTest(51, "ids", rules, 9);
+    localStorage.clear();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
       if (url.endsWith("/tests/9/")) return reply({ test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-      return reply({ text: rules, version: 1, recorded: true });
+      return reply({ text: rules, version: 1, recorded: true, tested: 9 });
     }));
     render(<IdsRules round={51} side="defence" placement="main" />);
 

@@ -108,6 +108,7 @@ class IdsRules(serializers.Serializer):
     path = serializers.CharField()
     version = serializers.IntegerField()
     recorded = serializers.BooleanField()
+    tested = serializers.IntegerField(allow_null=True)
 
 
 class AppliedVersion(serializers.Serializer):

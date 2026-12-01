@@ -642,7 +642,11 @@ The range has no Internet, so the platform is its only time source.
   upstream time source.
 - Every range VM takes its time from the platform's `cr-mgmt` address through
   a `systemd-timesyncd` drop-in (`/etc/systemd/timesyncd.conf.d/60-cr.conf`,
-  `NTP=<platform mgmt>`) in its user data. A rebuilt platform VM keeps that
+  `NTP=<platform mgmt>`) in its user data. `systemd-timesyncd` has already
+  started when cloud-init writes the drop-in, so the first `runcmd` restarts
+  it; before 2026-12-01 nothing did, and every slot VM stayed on
+  `ntp.ubuntu.com`, which the range cannot reach, unsynchronised and up to
+  0.5 s behind the platform. A rebuilt platform VM keeps that
   address: the fabric attaches the detached `cr-platform.mgmt` port to it
   (§5.3).
 - A platform VM booted before 2026-10-15 lacks chrony. Run what cloud-init runs:

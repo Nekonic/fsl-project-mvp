@@ -74,10 +74,15 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   const objective = row.kind === "objective.lost" ? marks.find((one) => one.key === row.key) : undefined;
   if (objective && row.penalty !== true) params.name = `${text(row, "name")} · ${t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
   if (row.kind === "defence.mistake") {
-    params.mistake = tFor("debrief.mistake", text(row, "mistake"));
+    params.mistake = tFor("debrief.mistake", mistakeOf(row));
     params.left = text(row, "left");
   }
   return params;
+}
+
+function mistakeOf(row: TimelineRow): string {
+  const mistake = text(row, "mistake");
+  return mistake === "benign_refused" && row.engine === "ids" ? "benign_alerted" : mistake;
 }
 
 const HTTP_STATUS = /^\d{3}$/;
@@ -107,6 +112,10 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[]): string {
     return typeof row.until === "string" && row.until
       ? t("debrief.row.commands.stopped", { ...params, until: clockSeconds(row.until) })
       : t("debrief.row.commands.stopped_to_end", params);
+  }
+  if (row.kind === "free_actions" && typeof row.until === "string" && typeof row.at === "string"
+    && clockSeconds(row.until) !== clockSeconds(row.at)) {
+    return t("debrief.row.free_actions_span", { ...params, until: clockSeconds(row.until) });
   }
   if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");

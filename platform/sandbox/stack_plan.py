@@ -320,7 +320,7 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
         {"path": SLOT_ENV, "permissions": "0644", "content": slot_env(env)},
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},
     ]
-    document["runcmd"] = [["sh", "-c", booted(role, tag, answers)]]
+    document["runcmd"] = [["systemctl", "restart", "systemd-timesyncd"], ["sh", "-c", booted(role, tag, answers)]]
     text = "#cloud-config\n" + yaml.safe_dump(document, sort_keys=False, width=1 << 16)
     encoded = len(base64.b64encode(text.encode()))
     if encoded > USER_DATA_LIMIT:

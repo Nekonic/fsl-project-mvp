@@ -367,6 +367,19 @@ describe("debrief defender mistake", () => {
   });
 });
 
+describe("debrief IDS mistake and free action span", () => {
+  it("says an IDS rule test alerted on a benign case and never that it blocked one", () => {
+    const said = rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "benign_refused", engine: "ids", count: 1, left: 2 });
+    expect(said).toContain("알림");
+    expect(said).not.toMatch(/막|차단/);
+  });
+
+  it("says until when the free actions of one origin ran instead of folding them into the first one's time", () => {
+    const said = rowText({ lane: "attack", kind: "free_actions", at: "2026-12-01T09:44:31Z", until: "2026-12-01T09:53:13Z", origin: "5.188.10.10", count: 4, alerts: 3 });
+    expect(said).toContain("18:53:13");
+  });
+});
+
 describe("debrief judged and origin lines", () => {
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });

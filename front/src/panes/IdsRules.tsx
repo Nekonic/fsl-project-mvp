@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchOutcome, RuleTestSection, rememberTest, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
+import { BenchOutcome, RuleTestSection, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 const RULE_EVENTS = ["rule.applied", "rule.refused", "round.ended"];
@@ -28,7 +28,7 @@ export function IdsRules({ round }: PaneProps) {
   const [opened, setOpened] = useState<number | null>(null);
   const live = rules.data?.text ?? "";
   const bench = useRuleBench(live);
-  useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench });
+  useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench, stored: rules.data?.tested ?? null });
 
   const ended = useRoundEnded(round);
   const [reread, setReread] = useState(false);
@@ -45,9 +45,7 @@ export function IdsRules({ round }: PaneProps) {
     }
     await bench.test({
       test: async () => {
-        const said = await api.post("/api/rounds/{round_id}/defence/ids/rules/test/", { params: { round_id: round }, body: { text: live }, timeoutMs: RULE_TEST_TIMEOUT_MS });
-        if (said.ok) rememberTest(round, "ids", live, said.test);
-        return said;
+        return api.post("/api/rounds/{round_id}/defence/ids/rules/test/", { params: { round_id: round }, body: { text: live }, timeoutMs: RULE_TEST_TIMEOUT_MS });
       },
     });
   };

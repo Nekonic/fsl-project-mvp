@@ -151,6 +151,20 @@ def test_export_then_import_carries_the_same_document_into_a_new_problem(saved, 
     assert without_stamps(imported.json()) == exported
 
 
+def test_an_import_of_a_published_problem_lands_unpublished_and_leaves_the_original_alone(source, as_staff):
+    document = factories.round_problem()
+    document["problem"]["published"] = True
+    original = as_staff.post("/api/staff/problems/", document, format="json").json()
+    exported = as_staff.get(f"/api/staff/problems/{original['problem']['id']}/export/").json()
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert exported["problem"]["published"] is True
+    assert imported.status_code == 201 and imported.json()["problem"]["published"] is False, (
+        "review r10: importing problem 20's export put a published copy on every learner's home at once")
+    assert Problem.objects.get(pk=original["problem"]["id"]).published is True
+
+
 def test_an_import_of_a_document_exported_with_the_old_kind_field_loads(saved, as_staff):
     exported = as_staff.get(f"/api/staff/problems/{saved['problem']['id']}/export/").json()
     exported["problem"]["kind"] = "round"

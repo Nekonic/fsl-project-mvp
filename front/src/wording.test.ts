@@ -16,6 +16,10 @@ describe("console wording", () => {
     expect(said).toContain("IDS");
   });
 
+  it("states the unresponded-loss weight as counting double, as the problem text and the rule say", () => {
+    expect(t("result.objective_points_rule")).toContain("두 배");
+  });
+
   it("states the points a lost objective added as points with the reason", () => {
     expect(t("result.weight_full", { points: 4 })).toBe("4점 (대응 없음)");
     expect(t("result.weight_half", { points: 1 })).toBe("1점 (대응해서 절반)");

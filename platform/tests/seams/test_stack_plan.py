@@ -120,6 +120,14 @@ def test_every_node_keeps_time_by_the_platform_and_fits_nova_s_user_data_limit()
         assert len(node.user_data.encode()) * 4 // 3 < stack_plan.USER_DATA_LIMIT
 
 
+def test_every_node_restarts_timesyncd_after_cloud_init_wrote_its_drop_in_so_it_asks_the_platform():
+    for node in planned().nodes:
+        config = yaml.safe_load(node.user_data)
+        assert config["runcmd"][0] == ["systemctl", "restart", "systemd-timesyncd"], (
+            "review r10: timesyncd started 20 s before cloud-init wrote 60-cr.conf, kept ntp.ubuntu.com and never "
+            "synced, so the slot clocks ran 0.5 s behind the platform")
+
+
 def test_every_node_names_itself_by_its_role_so_each_learner_prompt_reads_kali_or_waf_not_the_stack():
     named = {node.name: yaml.safe_load(node.user_data)["hostname"] for node in planned(slot=3).nodes}
 
@@ -144,7 +152,7 @@ def test_every_node_takes_the_platform_s_ssh_as_one_sudo_user_and_keeps_its_imag
 ])
 def test_each_node_marks_itself_ready_or_failed_once_its_role_s_boot_has_run(role, units):
     [node] = [one for one in planned().nodes if one.role == role]
-    [[shell, flag, script]] = yaml.safe_load(node.user_data)["runcmd"]
+    [_, [shell, flag, script]] = yaml.safe_load(node.user_data)["runcmd"]
 
     assert (shell, flag) == ("sh", "-c")
     assert script.startswith(f"install -d -m 0755 {stack_plan.STATE}; if systemctl start {units}")
@@ -161,7 +169,7 @@ def test_every_node_drops_the_login_motd_so_the_platform_s_first_ssh_does_not_wa
 
 
 def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket():
-    [[_, _, script]] = yaml.safe_load(planned().node("cr-infra").user_data)["runcmd"]
+    [_, [_, _, script]] = yaml.safe_load(planned().node("cr-infra").user_data)["runcmd"]
 
     assert ("systemctl start slot-boot.service sensor.service && for _ in $(seq 300); do suricatasc -c uptime "
             ">/dev/null 2>&1 && break; sleep 1; done && suricatasc -c uptime; then") in script, (
@@ -172,8 +180,8 @@ def test_the_target_is_ready_only_when_its_image_holds_the_wargame_images_at_the
     tag = "c" * 40
     plan = stack_plan.plan(stack_plan.read(ROOT, "board"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
                         tag=tag)
-    [[_, _, script]] = yaml.safe_load(plan.node("cr-target").user_data)["runcmd"]
-    [[_, _, kali]] = yaml.safe_load(plan.node("cr-kali").user_data)["runcmd"]
+    [_, [_, _, script]] = yaml.safe_load(plan.node("cr-target").user_data)["runcmd"]
+    [_, [_, _, kali]] = yaml.safe_load(plan.node("cr-kali").user_data)["runcmd"]
 
     images = "grep -h ' image: ' /opt/wargames/*/compose.yaml"
     assert (f"if {images} >/dev/null && ! {images} | grep -v -e ':{tag}$' -e '@sha256:[0-9a-f]*$' && "
