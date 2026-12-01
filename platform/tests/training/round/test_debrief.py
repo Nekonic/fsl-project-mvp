@@ -248,3 +248,18 @@ def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monke
     assert title != "board-sqli-search"
     assert [row["title"] for row in composed["timeline"] if row.get("case")] == [title]
     assert "outcomes" not in composed["score"]
+
+
+@pytest.mark.parametrize("judged_at", [None, AT + timedelta(minutes=11)])
+def test_the_debrief_s_score_reads_the_same_judged_flag_as_the_debrief_and_the_result_page(monkeypatch, judged_at):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
+    found.judged_at = judged_at
+    found.save(update_fields=["judged_at"])
+    monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: [])
+    monkeypatch.setattr(debrief.lifecycle, "actions", lambda round_: ())
+
+    shown = debrief.compose(found)
+
+    assert shown["pending"] is (judged_at is None)
+    assert shown["score"]["pending"] is shown["pending"]

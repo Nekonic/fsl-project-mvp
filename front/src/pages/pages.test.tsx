@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HEARTBEAT_EVERY_MS } from "../api/follow";
+import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
@@ -8,6 +8,8 @@ import { Debrief, DebriefReport, rowText } from "./Debrief";
 import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
+import { score } from "../../mock/fixtures/result";
+import { count } from "../format";
 import { safeNext } from "./Login";
 import { Result } from "./Result";
 import { RoundAttack } from "./RoundAttack";
@@ -644,6 +646,32 @@ describe("debrief while the final judge is pending", () => {
     await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("debrief.pending")));
     await vi.advanceTimersByTimeAsync(SCORE_PENDING_READ_EVERY_MS * 2);
     expect(reads).toBe(2);
+  });
+});
+
+describe("debrief and result page judged together", () => {
+  it("reads the debrief again as soon as the round is judged, the event the result page's score reads again on", async () => {
+    let judged = false;
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) {
+        const events = judged ? [{ id: 1, kind: "round.judged", at: "2026-01-01T00:00:00Z", player_side: "", body: {} }] : [];
+        return json({ events, next: judged ? 1 : 0 });
+      }
+      reads += 1;
+      return json({ round: 41, matchup: "pvp", pending: !judged, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
+    }));
+    const page = render(<Debrief params={{ round: "41" }} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("debrief.pending")));
+    judged = true;
+    await vi.waitFor(() => expect(page.container.textContent).not.toContain(t("debrief.pending")), { timeout: FOLLOW_EVERY_MS * 3 });
+    expect(reads).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows the debrief's score pending when the debrief is, whatever the kept score says", () => {
+    render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    expect(document.body.textContent).toContain(t("result.objective_points_pending", { points: count(score.objectives.weighted) }));
   });
 });
 

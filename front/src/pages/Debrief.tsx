@@ -3,7 +3,7 @@ import { useResource } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count, ro } from "../format";
 import { to } from "../links";
-import { ScoreReport, useReadAgainWhilePending } from "../panes/Score";
+import { SCORE_EVENTS, ScoreReport, useReadAgainWhilePending } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringParams } from "../strings";
@@ -210,7 +210,7 @@ export function DebriefReport({ debrief }: { debrief: DebriefShown }) {
       <Timeline rows={rows} marks={marks} />
       {debrief.score ? (
         <Section title={t("debrief.score")}>
-          <ScoreReport score={debrief.score as ScoreShown} />
+          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} />
         </Section>
       ) : null}
     </Stack>
@@ -223,7 +223,7 @@ export function stepsLine(steps: Record<string, string | null | undefined>): str
 
 export function Debrief({ params }: PageProps) {
   const round = Number(params.round);
-  const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } });
+  const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   const name = t("round.name", { round });
   const debrief = shown.data;
   useReadAgainWhilePending(debrief?.pending === true, shown.reload);

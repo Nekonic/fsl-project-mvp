@@ -24,7 +24,7 @@ interface ObjectiveLine {
   penalty: boolean;
 }
 
-const SCORE_EVENTS = ["round.ended", "round.judged"];
+export const SCORE_EVENTS = ["round.ended", "round.judged"];
 export const SCORE_PENDING_READ_EVERY_MS = 10_000;
 
 const RESPONDED_SHARE = 0.5;

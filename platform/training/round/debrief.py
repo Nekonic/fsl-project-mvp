@@ -234,9 +234,10 @@ def compose(found: Round) -> dict[str, Any]:
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=lambda row: row["at"] or "")
+    pending = lifecycle.pending(found)
     return {
-        "round": found.pk, "matchup": found.matchup, "pending": lifecycle.pending(found),
+        "round": found.pk, "matchup": found.matchup, "pending": pending,
         "steps": {player.side: player.step for player in Player.objects.filter(round=found) if player.step},
         "card": card_of(found), "bots": bot_lines(found), "objectives": objective_marks(score),
-        "timeline": timeline, "score": score,
+        "timeline": timeline, "score": {"pending": pending, **score},
     }
