@@ -378,8 +378,8 @@ def recorded(found: Round, engine: str, head: RuleSet | None, files: Mapping[str
                                   tested=tested,
                                   same_as_tested=tested is not None and tested.sha == sha, sensors=list(sensors),
                                   reloaded=reloaded)
-    log.append(found.pk, "rule.applied", {"engine": engine, "version": made.version, "source": source},
-               player_side=DEFENCE)
+    log.append(found.pk, "rule.applied", {"engine": engine, "version": made.version, "source": source,
+                                          "live_at": made.took_effect.isoformat()}, player_side=DEFENCE)
     return made
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -9,6 +10,12 @@ from bots import rest, shell, signin, tools
 
 ORIGIN_HEADERS = ("X-Origin", "X-Origins-Left")
 LONGEST_TEXT = 20000
+EVENTS_OPERATION = "round_events"
+SCREEN_ZONE = timezone(timedelta(hours=9))
+SCREEN_CLOCK = "%H:%M:%S"
+SCREEN_TIME = "screen_time"
+TIMELINE_TIME_FIELDS = {"origin.spent": "spent_at", "command.run": "ran_at", "commands.stopped": "since",
+                        "commands.unmarked": "since", "rule.applied": "live_at"}
 
 
 @dataclass(frozen=True)
@@ -79,8 +86,37 @@ def answer_body(response: requests.Response):
         return response.text[:LONGEST_TEXT]
 
 
+def parsed_time(text) -> datetime | None:
+    try:
+        found = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return found if found.tzinfo else None
+
+
+def timeline_time(event: dict) -> datetime | None:
+    body = event.get("body") if isinstance(event.get("body"), dict) else {}
+    field_name = TIMELINE_TIME_FIELDS.get(str(event.get("kind")))
+    return (parsed_time(body.get(field_name)) if field_name and body.get(field_name) else None) or parsed_time(
+        event.get("at"))
+
+
+def with_screen_time(event):
+    if not isinstance(event, dict):
+        return event
+    at = timeline_time(event)
+    return {**event, SCREEN_TIME: at.astimezone(SCREEN_ZONE).strftime(SCREEN_CLOCK)} if at else event
+
+
+def with_screen_times(name: str, body):
+    if name != EVENTS_OPERATION or not isinstance(body, dict) or not isinstance(body.get("events"), list):
+        return body
+    return {**body, "events": [with_screen_time(event) for event in body["events"]]}
+
+
 def outcome_of(name: str, response: requests.Response) -> dict:
-    told = {"operation": name, "ok": response.ok, "status": response.status_code, "body": answer_body(response)}
+    told = {"operation": name, "ok": response.ok, "status": response.status_code,
+            "body": with_screen_times(name, answer_body(response))}
     headers = {key: response.headers[key] for key in ORIGIN_HEADERS if key in response.headers}
     if headers:
         told["headers"] = headers

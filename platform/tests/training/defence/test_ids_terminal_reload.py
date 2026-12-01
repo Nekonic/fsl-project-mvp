@@ -26,7 +26,8 @@ def test_a_rule_reload_done_in_the_ids_terminal_is_recorded_as_the_next_ids_vers
     assert [(one.version, one.source) for one in stored] == [(1, "setup"), (2, "terminal")]
     assert stored[-1].files == {"local.rules": BASELINE + SEARCH_RULE}
     applied = Event.objects.filter(round_id=board_round.pk, kind="rule.applied").order_by("id").last()
-    assert applied.body == {"engine": "ids", "version": 2, "source": "terminal"}
+    assert applied.body == {"engine": "ids", "version": 2, "source": "terminal",
+                            "live_at": stored[-1].took_effect.isoformat()}
     shown = as_defender.get(RULES.format(round=board_round.pk)).json()
     assert (shown["text"], shown["version"], shown["recorded"]) == (BASELINE + SEARCH_RULE, 2, True)
 

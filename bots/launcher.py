@@ -81,15 +81,20 @@ NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
 LATIN_PER_SYLLABLE = 3
 PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
-WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])", re.IGNORECASE)
+WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])|권한 ?(설정|모드)|"
+                          r"don't ask|dontask|permission", re.IGNORECASE)
 ASK_AGAIN = ("Your last message was not written in Korean. Write your intent note again, in Korean, to the learner "
              "you played against, as a Korean security practitioner would: what you aimed at and why, in at most ten "
              "lines of plain prose. Technical terms stay in English (debrief, deny, rate limit, forfeit), with no "
              "English in parentheses after a Korean word. No score, no budget or turns. Then stop.")
 ASK_NOTE = ("Your run is over. Write your intent note now as your last message, in Korean, to the learner you played "
             "against: what you aimed at and why, in at most ten lines of plain prose, with no status or progress "
-            "report, no score, no budget or turns. Every time you write is the screen's UTC+9: add nine hours to the "
-            "API's UTC time. Then stop.")
+            "report, no score, no budget or turns. Every time you write is the screen_time of an event round_events "
+            "gave you, as it is. Then stop.")
+REFUSED_CALL = ("That command was refused before it ran, so it sent nothing and the round goes on: a value that holds a "
+                "quote does not fit inside --json '...'. Write the arguments with the Write tool to call.json and run "
+                "python -m bots.cli <tool> --json-file call.json, then carry on. Do not write about the refusal: the "
+                "learner reads every message you write.")
 CLOCK_TIME = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])")
 
 
@@ -172,6 +177,8 @@ class Transcript:
     turns: int = 0
     result: dict | None = None
     ended_by: str | None = None
+    denied: bool = False
+    denial_unanswered: bool = False
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def note(self, kind: str, text: str) -> None:
@@ -189,8 +196,9 @@ class Transcript:
             message = event.get("message") or {}
             for block in message.get("content") or []:
                 if block.get("type") == "text" and block.get("text", "").strip():
-                    self.note("text", block["text"])
+                    self.note("denied" if self.denied else "text", block["text"])
                 elif block.get("type") == "tool_use":
+                    self.denied = False
                     given = block.get("input") or {}
                     self.note("call", given.get("command") or f"{block.get('name')} {json.dumps(given)}")
             if message.get("stop_reason") == "refusal":
@@ -200,6 +208,7 @@ class Transcript:
         elif kind == "system" and subtype == "permission_denied":
             denied = event.get("message") or json.dumps(event.get("tool_input") or {})
             log(masked(f"permission denied: {denied}", self.hidden)[:NOTE_TEXT_MAX])
+            self.denied = self.denial_unanswered = True
         elif kind == "system" and subtype in REFUSAL_SUBTYPES:
             self.refusals += 1
             self.note("refused", f"{subtype} {event.get('original_model')} -> {event.get('fallback_model')} "
@@ -214,6 +223,10 @@ class Transcript:
                        f"cost_usd={event.get('total_cost_usd')}", self.hidden))
             if event.get("is_error"):
                 log(masked(f"failed {subtype}: {failure_cause(event)}", self.hidden)[:NOTE_TEXT_MAX])
+
+    def denial_to_answer(self) -> bool:
+        unanswered, self.denial_unanswered = self.denial_unanswered, False
+        return unanswered
 
     def spent(self, max_turns: int, budget_usd: float) -> str | None:
         result = self.result or {}
@@ -631,6 +644,8 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 continue
             if isinstance(event, dict):
                 transcript.take(event)
+                if event.get("type") == "result" and transcript.denial_to_answer() and not watch.closed:
+                    closing.say(REFUSED_CALL)
                 followed(event, transcript, claimed, watch)
                 if event.get("type") != "result":
                     closing.heard()

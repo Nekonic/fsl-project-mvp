@@ -46,7 +46,9 @@ python -m bots.cli run --side defence --provider mypackage.mymodule:make_provide
 ```
 
 `call` and the one-line form print one JSON answer. A refusal the platform made is printed with its status and
-the exit code is 0; a refusal made before anything was sent (`"local": true`: unknown tool, an argument the
+the exit code is 0. `round_events` adds `screen_time` to each event: the time the debrief's timeline shows for it
+(`spent_at`, `ran_at`, `since` or a `rule.applied`'s `live_at` when the event has one, else `at`), in UTC+9 as
+HH:MM:SS, the only times the brief lets a bot write. A refusal made before anything was sent (`"local": true`: unknown tool, an argument the
 spec does not take, a value of the wrong type or outside its enum) exits 2, an unreachable platform exits 3.
 
 A rule test takes minutes (a WAF test 3 to 6.5 minutes in rounds 277 and 278), past Claude Code's 120 s
@@ -161,7 +163,11 @@ spent (`error_max_turns`, `error_max_budget_usd`).
 Claude Code has Bash and Write as its only tools. Bash is allowed only `python -m bots.cli` and
 `sleep`; Write only `.json` files at the top of its working directory (`Edit(/*.json)`), so arguments holding a quote reach
 the CLI through `--json-file` and never through the shell's quoting (a raw `'` inside a single-quoted `--json`
-leaves the command unparsed, and Claude Code refuses it). It runs with the read-only commands that could reach a
+leaves the command unparsed, and Claude Code refuses it). The brief tells the bot to put every value it writes
+itself (a request, a payload, a shell command, loot) through `call.json`, and `--json '...'` only for values it
+copies. After a permission denial, the text the bot writes before its next tool call is reported as a `denied`
+note, which the debrief never shows, and when that turn ends the launcher tells the bot the call sent nothing and to
+send it again through `call.json`. It runs with the read-only commands that could reach a
 file or the environment denied, in `--safe-mode` with no setting sources,
 from an empty working directory and a configuration directory of its own. One setting is passed on the command
 line: `bashOutputMaxChars` 128000, so an answer such as `defence_waf` (about 42 KB) comes back inline; past
@@ -172,7 +178,7 @@ no cases, `expect` strings, target source or WAF roles are in it. The launcher r
 the secrets; each child runs as one of `bot0`..`bot7`, its own uid with its own home, so one bot cannot read another
 run's key. The Claude Code credential is `/run/secrets/claude_oauth_token`, passed to the child as
 `CLAUDE_CODE_OAUTH_TOKEN`; with no credential or no key the launcher claims nothing. The bot's text, its calls,
-permission denials, relay refusals and each safeguard stop (Claude Code's
+the text it writes right after a permission denial, relay refusals and each safeguard stop (Claude Code's
 "safeguards stopped the response" notice, and a `model_refusal_fallback` with the model it fell back to) are
 reported as notes (`bot_run_report`) with the player token, the run key,
 the credential and any `sk-ant-` string masked, and the closing text, cost, turns and refusal count with
