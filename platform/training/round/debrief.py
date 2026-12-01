@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from datetime import datetime
@@ -91,12 +92,15 @@ def alert_group(detection: DetectionRecord, owners: frozenset[str]) -> tuple:
     return owner, detection.engine, None if owner else detection.rule or detection.signature
 
 
-def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset()) -> list[dict]:
+def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset(),
+               applied: dict[str, Sequence[datetime]] | None = None) -> list[dict]:
+    went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
     for detection in seen:
-        grouped[alert_group(detection, owners)].append(detection)
+        span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
+        grouped[(*alert_group(detection, owners), span)].append(detection)
     rows = []
-    for (_, engine, _), held in grouped.items():
+    for (_, engine, _, _), held in grouped.items():
         first = min(held, key=lambda one: one.timestamp)
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
@@ -110,6 +114,13 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
 
 def live_at(found: Round) -> dict[tuple[str, int], datetime]:
     return {(held.engine, held.version): held.took_effect for held in RuleSet.objects.filter(round=found)}
+
+
+def applied_by_engine(found: Round) -> dict[str, list[datetime]]:
+    applied: dict[str, list[datetime]] = defaultdict(list)
+    for (engine, _), took_effect in live_at(found).items():
+        applied[engine].append(took_effect)
+    return dict(applied)
 
 
 def fired_at(event: dict, end: datetime | None, live: dict[tuple[str, int], datetime] | None = None) -> datetime:
@@ -231,7 +242,7 @@ def compose(found: Round) -> dict[str, Any]:
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
     timeline = (action_rows(found, free_alerts_of(score), scored_alerts(found, acted, seen), requests)
-                + alert_rows(seen, owners)
+                + alert_rows(seen, owners, applied_by_engine(found))
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=lambda row: row["at"] or "")

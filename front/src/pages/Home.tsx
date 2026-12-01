@@ -121,7 +121,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
     setOpenError(undefined);
     try {
       const allocation = await openAllocation(wargame, { signal: abort.signal, onWaiting: () => setWaiting(wargame) });
-      if (!abort.signal.aborted) navigate(to.allocation(allocation.allocation, problem));
+      if (!abort.signal.aborted) navigate(to.allocation(allocation.allocation, { problem }));
     } catch (failed) {
       if (abort.signal.aborted) return;
       setOpenError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
