@@ -16,6 +16,7 @@ from training.models import Round, Player
 from training.round import auth
 
 KEPT_PER_ROUND = 200
+PASSED_WHOLE_UP_TO = 4194304
 PASSED_ON = ("Accept", "Accept-Language", "Content-Type", "User-Agent")
 NOT_RETURNED = frozenset({"connection", "content-length", "keep-alive", "set-cookie", "transfer-encoding",
                           "content-encoding"})
@@ -97,11 +98,13 @@ def browse(found: Round, playing: Sequence[Player], method: str, host: str, path
     if cookie:
         passed["Cookie"] = cookie
     if player is not None:
-        sent = attack.send(found, player, method, path, host=host, headers=passed, body=body, kind="site")
+        sent = attack.send(found, player, method, path, host=host, headers=passed, body=body, kind="site",
+                           body_limit=PASSED_WHOLE_UP_TO)
         left = origins.remaining(found).left
     else:
         sent = attack.send_as_customer(found, browse_source(found), method, path, host=host, headers=passed,
-                                       body=body, marker=found.allocation.browse_marker)
+                                       body=body, marker=found.allocation.browse_marker,
+                                       body_limit=PASSED_WHOLE_UP_TO)
         left = None
     keep_cookies(found.pk, pane, host, sent.headers)
     remember(found, pane, method, host, path, sent.status, len(sent.body))

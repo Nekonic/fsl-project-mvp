@@ -8,7 +8,9 @@ from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.content import probes
 from training.models import Action, Allocation
+from training.attack import actions as attack
 from training.round import lifecycle as service
+from training.round import site as pane
 
 
 @pytest.fixture
@@ -47,6 +49,19 @@ def test_the_site_pane_returns_an_image_and_passes_a_posted_body_byte_for_byte(b
     assert answer.status_code == 200 and answer["Content-Type"] == "image/jpeg"
     assert answer.content == image
     assert box.matching("cr.status=")[-1].stdin == upload
+
+
+@pytest.mark.parametrize("side", ["other", "learner"])
+def test_the_site_pane_passes_a_font_over_the_request_body_limit_whole(browser, cloud, running, side, request):
+    font = b"wOF2" + bytes(range(256)) * ((attack.BODY_LIMIT + 4096) // 256)
+    for slot_box in (cloud.in_slot(1).box, cloud.in_slot(1).customers):
+        slot_box.answer("cr.status=", b"HTTP/1.1 200 OK\r\nContent-Type: font/woff2\r\n\r\n" + font + b"\ncr.status=200\n")
+    browser.force_authenticate(request.getfixturevalue(side))
+
+    answer = browser.get(site(running, "wp-content/themes/twentytwentyfour/assets/fonts/inter/InterVariable.woff2"))
+
+    assert len(font) > attack.BODY_LIMIT and len(font) < pane.PASSED_WHOLE_UP_TO
+    assert answer.status_code == 200 and answer.content == font
 
 
 def test_the_defence_player_browses_with_the_allocation_s_marker_from_a_customer_address(browser, cloud, running, learner):

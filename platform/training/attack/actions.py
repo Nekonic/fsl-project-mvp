@@ -308,7 +308,7 @@ def recorded_body(body: str | bytes | None) -> str | None:
 
 def send(found: Round, player: Player, method: str, path: str, host: str | None = None,
          query: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None,
-         body: str | bytes | None = None, kind: str = "request") -> Sent:
+         body: str | bytes | None = None, kind: str = "request", body_limit: int = BODY_LIMIT) -> Sent:
     writable(found)
     worn = origins.wearing(found)
     reached = range_of(found)
@@ -324,13 +324,14 @@ def send(found: Round, player: Player, method: str, path: str, host: str | None 
     log.append(found.pk, "action.sent", {"action": action.pk, "kind": kind, "status": answer.status},
                player_side="attack")
     return Sent(action=action.pk, marker=marker, status=answer.status, headers=answer.headers,
-                body=answer.body[:BODY_LIMIT], truncated=len(answer.body) > BODY_LIMIT, source_ip=worn.ip,
+                body=answer.body[:body_limit], truncated=len(answer.body) > body_limit, source_ip=worn.ip,
                 started=started, ended=ended)
 
 
 def send_as_customer(found: Round, source_ip: str, method: str, path: str, host: str | None = None,
                      query: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None,
-                     body: str | bytes | None = None, marker: str | None = None) -> Sent:
+                     body: str | bytes | None = None, marker: str | None = None,
+                     body_limit: int = BODY_LIMIT) -> Sent:
     if source_ip in origins.attack_ips(found):
         raise errors.Invalid(code="invalid", path="source_ip")
     reached = range_of(found)
@@ -339,7 +340,7 @@ def send_as_customer(found: Round, source_ip: str, method: str, path: str, host:
     answer, started, ended = sent_over(reached.runner(CUSTOMERS), method, target_url(found, checked_path(path), query),
                                        given, body, interface=source_ip, as_customer=True)
     return Sent(action=None, marker=marker, status=answer.status, headers=answer.headers,
-                body=answer.body[:BODY_LIMIT], truncated=len(answer.body) > BODY_LIMIT, source_ip=source_ip,
+                body=answer.body[:body_limit], truncated=len(answer.body) > body_limit, source_ip=source_ip,
                 started=started, ended=ended)
 
 
