@@ -54,7 +54,7 @@ const started = minutesFromNow(-20);
 const endsAt = minutesFromNow(10);
 
 const runningRound = {
-  round: 41, allocation: 12, wargame: "board", problem: null, matchup: "pvp", phase: "running" as const,
+  round: 41, allocation: 12, wargame: "board", problem: null, matchup: "pvp", phase: "running" as const, ending: false,
   players: [
     { side: "attack" as const, client: "human", username: "learner-two", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
     { side: "defence" as const, client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },

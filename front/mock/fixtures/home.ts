@@ -9,12 +9,12 @@ const human = (side: "attack" | "defence", username: string | null) => ({ side, 
 const bot = (side: "attack" | "defence", name: string) => ({ side, client: "bot", username: null, bot_name: name, step: "", bot_run: null, left_of_round_s: null });
 
 const mine = [
-  { round: 41, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, players: [human("attack", "learner-two"), human("defence", "learner-one")] },
-  { round: 40, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", phase: "ended" as const, players: [bot("attack", "claude-code"), human("defence", "learner-one")] },
+  { round: 41, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, players: [human("attack", "learner-two"), human("defence", "learner-one")] },
+  { round: 40, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", phase: "ended" as const, ending: false, players: [bot("attack", "claude-code"), human("defence", "learner-one")] },
 ];
 
 const joinable = [
-  { round: 42, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created" as const, players: [human("attack", "learner-three"), human("defence", null)] },
+  { round: 42, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created" as const, ending: false, players: [human("attack", "learner-three"), human("defence", null)] },
 ];
 
 export const fixtures = [
