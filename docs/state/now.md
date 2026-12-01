@@ -8,22 +8,25 @@ are the table "Past deploys" in `docs/STATE.md`; rulings are in
 `docs/TROUBLESHOOTING.md`; the current design in `docs/ARCHITECTURE.md`;
 detail in `git log`.
 
-Updated: 2026-12-02 (UTC+9, about 04:55).
+Updated: 2026-12-02 (UTC+9, about 08:35).
 
 ## What the cloud runs
 
-Since 04:44 UTC+9 on 2026-12-02, `dev` with the site pane passing a
-response whole up to 4 MiB (`PASSED_WHOLE_UP_TO` in
-`platform/training/round/site.py`). Before, the pane went through the attack
-send, which cuts every body at the 256 KiB `BODY_LIMIT`, and corp's Inter
-`.woff2` arrived cut. 4 MiB covers the largest static file either target
-image serves: corp's `wp-includes/js/dist/block-editor.js`, 2,542,990 bytes
-(fonts and images at most 805,360); board's largest is 287,630. The requests
-API (`attack_send`) still cuts at 256 KiB. The rest is as the round 12 deploy
-left it (`docs/STATE.md`, 2026-12-02 03:15). Same role images as before
-(`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8`, `cr-target-bake5`).
-`bin/cloud up --replace --ref dev` exit 0 in 17 min after a store backup
-(`~/.cache/fsl-work/backup-safe/store-20261202T042643+0900.pgdump`);
+Since 07:31 UTC+9 on 2026-12-02, `dev` with the review round 13 fixes: a
+round starts from its problem's starting rules (the sensor's slot baseline
+and stock WAF files when the posture names none), not what the last round on
+the range left; the attack bot is told to send every value it writes through
+`call.json`, a refused call is resent and its talk is kept off the debrief,
+and bot events carry the timeline's UTC+9 `screen_time`; the traffic table
+re-reads every 20 s; an ended round's rule panes give no steps; an engine
+refusal shows no counters and names `local.rules`; the result page's next
+round keeps problem, mode and bot level; a debrief alert line splits where a
+version of its engine went live; the objective points note states the rule
+once; the staff import refuses JSON that is not one problem. Same role
+images as before (`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8`,
+`cr-target-bake5`). `bin/cloud up --replace --ref dev` exit 0 in 16 min after
+a store backup
+(`~/.cache/fsl-work/backup-safe/store-20261202T071426+0900.pgdump`);
 `arm.sh` after. The platform stack is `cr-platform`; the pool is three board
 slots and one corp slot.
 
@@ -50,19 +53,41 @@ Settings it runs with:
 
 ## Checked on it
 
-1. Corp round 857, the defence player's site pane in Chromium: the three
-   theme images decode (`naturalWidth` above 0), Inter's
-   `Inter-VariableFont_slnt,wght.woff2` (326,628 bytes) and the two Cardo
-   files the page uses report `loaded`, no OTS error. The only failed load
-   is `interactivity.min.js`, which the pane's `script-src 'none'` refuses by
-   design.
-2. `bin/acceptance --only test_attacker_box`: 2 passed (271 s). It runs on
-   the platform VM, not from the development host: its range calls go
-   through `docker exec cr-platform`. On the VM:
-   `cd /opt/cr && CR_PLATFORM_URL=http://192.168.2.247:8000 .venv/bin/python bin/acceptance --only test_attacker_box`
-   (the default `http://localhost:8000` does not answer there).
+One board allocation (866), rounds 864 to 867, screenshots in
+`~/.cache/fsl-work/pvp-check/fixes-r13/`:
+
+1. Round 864 left sid 9000101 in `local.rules`, a `deny` in
+   `board.com.conf` and `SecRuleEngine On`; round 865 started at IDS
+   version 1 without them, the WAF files stock and `DetectionOnly`, and the
+   live files held neither.
+2. Round 867, a step 2 attack bot (Sonnet): no permission talk in its notes
+   or closing; the launcher still logged 2 refusals (07:57, 08:02).
+3. The traffic table read `/defence/traffic/` at 14, 34 and 54 s.
+4. Round 867's next round link carried `problem=17&matchup=def_vs_bot&step=2`
+   and the form opened with them chosen.
+5. Round 866: free `curl` requests across WAF version 2 gave two lines,
+   23 alerts with 1 blocked before and 17 with 17 blocked after.
+6. The result note reads as one rule.
+7. The bot's times (07:50:42, 07:56:47, 08:05:24) are timeline times in
+   UTC+9; it wrote 출발지 IP.
+8. Ended IDS and WAF panes show only "끝난 라운드라 ...".
+9. A broken IDS rule's test names `/var/lib/suricata/rules/local.rules at
+   line 15`.
+10. A top-level array import shows the new refusal and sends nothing.
+11. The counters read "차단한 정상 케이스" and so on.
+
+Acceptance on the platform VM (`--only test_rule_changes,
+test_apply_after_test, test_defence_shell, test_rule_test_isolation`): 14
+passed in 893 s. `bin/verify --changed` lists every module; the rest wait
+for the final check.
 
 Every allocation opened was closed.
+
+Left from this round: the debrief line before a WAF go-live can still count
+one block from the go-live's own second (alert times are whole seconds; 1
+of 23 in check 5); the next round form leaves the defender seat at 비워 두기;
+the bot's two refused calls are not recorded with their command, so their
+cause is unknown; one bot note wrote "declared case들".
 
 ## Open
 
