@@ -129,8 +129,8 @@ An alert survives `expect` when the case names a substring its signature should
 match and the alert mentions it; an alert whose signature also fires on benign
 traffic does not survive it. A free action (a request, tool run, command or
 site-pane request with no declared case, or a request in the WAF access log
-from one of the round's attacker origins, current or spent, that no action
-marker names) is attributed to objectives by source and time like a case, and
+from one of the round's attacker origins, current or spent, that no marker of
+an action sent from that same origin names) is attributed to objectives by source and time like a case, and
 the result page counts it apart under `free_actions`.
 
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
