@@ -1636,7 +1636,7 @@ VM's `cr-platform.mgmt` port before the hand-over (step 5), and the fabric
 attaches that port to the new VM instead of making another (`_attach` in
 `platform/sandbox/openstack.py`), so the stacks stand through. On the Heat
 range the platform VM's part of `bin/cloud up --replace` took 8 to 9 min in
-each of five runs (2026-11-18, `docs/state/now.md`); on the range host of
+each of five runs (2026-11-18, in `docs/state/now.md`'s git history); on the range host of
 2026-11-17 a replace that kept the range took 10 min 14 s and one that
 replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
 

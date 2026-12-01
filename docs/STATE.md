@@ -194,8 +194,8 @@ not defects, each with where it shows:
   data and config files may carry comments).
 - The jump host's key and the OpenStack host keys lost on a platform VM
   rebuild: `bin/platform-rebuild` carries `/data/jump/ssh_host_ed25519_key`
-  and `/data/ssh/known_hosts` over; the live check is under "Not
-  live-verified".
+  and `/data/ssh/known_hosts` over; checked live in the `fix-live` replace
+  (below).
 
 - Kali's command record on `cr-kali-bake7` and `cr-infra-bake6` (replace at
   00:13 UTC+9 on 2026-12-01, exit 0 in 30 min 10 s, all four slots built
