@@ -29,11 +29,11 @@ class Sent:
 
 @dataclass
 class FakeRunner:
-    answers: list[tuple[str, str, int]] = field(default_factory=list)
+    answers: list[tuple[str, str | bytes, int]] = field(default_factory=list)
     sent: list[Sent] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def answer(self, matching: str, output: str = "", exit_code: int = 0) -> "FakeRunner":
+    def answer(self, matching: str, output: str | bytes = "", exit_code: int = 0) -> "FakeRunner":
         self.answers.insert(0, (matching, output, exit_code))
         return self
 
@@ -43,7 +43,8 @@ class FakeRunner:
             self.sent.append(one)
             output, code = next(((said, code) for matching, said, code in self.answers if matching in one.text),
                                 ("", 0))
-        return Ran(exit_code=code, output=decoded(output.encode()))
+        raw = output if isinstance(output, bytes) else output.encode()
+        return Ran(exit_code=code, output=decoded(raw), stdout=raw)
 
     def texts(self) -> list[str]:
         return [one.text for one in self.sent]

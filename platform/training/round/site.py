@@ -31,7 +31,7 @@ guard = threading.Lock()
 class Fetched:
     status: int
     headers: tuple[tuple[str, str], ...]
-    body: str
+    body: bytes
     origins_left: int | None
 
 
@@ -87,7 +87,7 @@ def remember(found: Round, pane: str, method: str, host: str, path: str, status:
 
 
 def browse(found: Round, playing: Sequence[Player], method: str, host: str, path: str,
-           headers: Mapping[str, str], body: str | None) -> Fetched:
+           headers: Mapping[str, str], body: bytes | None) -> Fetched:
     auth.refuse_write(found)
     host = checked_host(found, host)
     passed = {name: headers[name] for name in PASSED_ON if headers.get(name)}

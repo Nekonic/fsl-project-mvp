@@ -210,6 +210,16 @@ def test_a_host_met_for_the_first_time_takes_the_input_and_returns_only_the_comm
     )
 
 
+def test_bytes_that_are_not_utf8_cross_the_runner_unchanged_both_ways(host):
+    sent = b"\x89PNG\r\n\x1a\n\xff\x00\xfe"
+    ran = attacker(host)(["sh", "-c", "cat; printf '\\377\\330\\377'"], stdin=sent)
+
+    assert (ran.exit_code, ran.stdout) == (0, sent + b"\xff\xd8\xff"), (
+        "the site pane proxies images and fonts, so a body must reach the box and come back "
+        f"byte for byte, not decoded as UTF-8 with replacement: {ran.stdout!r}"
+    )
+
+
 def another_key_answers(host, name="host-b"):
     host["daemon"].kill()
     host["daemon"].wait()

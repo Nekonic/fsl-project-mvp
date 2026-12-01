@@ -737,7 +737,7 @@ class OpenStack:
         return [*ELEVATED, "docker", "exec", *flags, container, *argv]
 
     def _shell(self, node: str, container: str = "", address: str = ""):
-        def run(argv: list[str], stdin: str | None = None, timeout: float = 60.0) -> Ran:
+        def run(argv: list[str], stdin: str | bytes | None = None, timeout: float = 60.0) -> Ran:
             reached = address or self._address(node)
             with tempfile.TemporaryDirectory() as scratch:
                 said = Path(scratch) / "ssh.log"

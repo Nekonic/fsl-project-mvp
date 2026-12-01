@@ -416,6 +416,8 @@ class Passthrough(renderers.BaseRenderer):
     charset = "utf-8"
 
     def render(self, data, accepted_media_type=None, renderer_context=None):
+        if isinstance(data, bytes):
+            return data
         if isinstance(data, str):
             return data.encode("utf-8")
         return json.dumps(data).encode("utf-8")
@@ -429,7 +431,7 @@ class SiteProxy(CatchingUpView):
 
     def answer(self, request, round_id: int, host: str, rest: str = ""):
         path = "/" + rest + (f"?{request.META['QUERY_STRING']}" if request.META.get("QUERY_STRING") else "")
-        body = request.body.decode("utf-8", "replace") if request.body else None
+        body = request.body or None
         fetched = service.browse(request.round, request.players, request.method, host, path, dict(request.headers),
                                  body)
         kind = next((value for name, value in fetched.headers if name.lower() == "content-type"), "text/plain")

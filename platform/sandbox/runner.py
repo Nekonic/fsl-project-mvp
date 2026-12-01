@@ -22,10 +22,15 @@ class Drifted(Unavailable):
 class Ran:
     exit_code: int
     output: str
+    stdout: bytes | None = None
 
     @property
     def ok(self) -> bool:
         return self.exit_code == 0
+
+    @property
+    def content(self) -> bytes:
+        return self.output.encode() if self.stdout is None else self.stdout
 
 @dataclass(frozen=True)
 class Node:
@@ -59,7 +64,7 @@ class Shape:
 
 class Runner(Protocol):
     def __call__(
-        self, argv: list[str], stdin: str | None = None, timeout: float = 60.0
+        self, argv: list[str], stdin: str | bytes | None = None, timeout: float = 60.0
     ) -> Ran:
         ...
 
@@ -92,17 +97,18 @@ def reported(done: subprocess.CompletedProcess) -> Ran | None:
     found = _REPORTED.match(done.stderr or "")
     if found is None:
         return None
-    return Ran(exit_code=int(found[2]), output=(done.stdout or "") + found[1] + found[3])
+    raw = done.stdout or b""
+    return Ran(exit_code=int(found[2]), output=decoded(raw) + found[1] + found[3], stdout=raw)
 
 def decoded(raw: bytes | None) -> str:
     return (raw or b"").decode("utf-8", errors="replace")
 
 def execute(
-    host: str, command: list[str], stdin: str | None, timeout: float
+    host: str, command: list[str], stdin: str | bytes | None, timeout: float
 ) -> subprocess.CompletedProcess:
     try:
         done = subprocess.run(
-            command, input=None if stdin is None else stdin.encode(),
+            command, input=stdin.encode() if isinstance(stdin, str) else stdin,
             capture_output=True, timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
@@ -112,4 +118,4 @@ def execute(
         ) from exc
     except (OSError, subprocess.SubprocessError) as exc:
         raise RangeUnavailable(f"could not reach {host}: {exc}") from exc
-    return subprocess.CompletedProcess(done.args, done.returncode, decoded(done.stdout), decoded(done.stderr))
+    return subprocess.CompletedProcess(done.args, done.returncode, done.stdout or b"", decoded(done.stderr))

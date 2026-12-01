@@ -115,7 +115,7 @@ class Sent:
     marker: str
     status: int
     headers: tuple[tuple[str, str], ...]
-    body: str
+    body: bytes
     truncated: bool
     source_ip: str
     started: datetime
@@ -289,22 +289,26 @@ def checked_headers(given: Mapping[str, str] | None) -> dict[str, str]:
     return kept
 
 
-def sent_over(runner, method: str, url: str, headers: dict[str, str], body: str | None,
+def sent_over(runner, method: str, url: str, headers: dict[str, str], body: str | bytes | None,
               interface: str = "", as_customer: bool = False):
     argv = tools.request_argv(method, url, headers, body is not None, REQUEST_TIMEOUT, interface)
     command = customers.as_customer(argv) if as_customer else argv
     started = timezone.now()
     ran = runner(command, stdin=body, timeout=REQUEST_TIMEOUT + 10)
-    answer = tools.answered(ran.output)
+    answer = tools.answered(ran.content)
     if not answer.status:
         refused = customers.CustomersUnavailable if as_customer else box.AttackerUnavailable
         raise refused(f"the request never reached the target from the box: {ran.output[-200:]}")
     return answer, started, timezone.now()
 
 
+def recorded_body(body: str | bytes | None) -> str | None:
+    return body.decode("utf-8", "replace") if isinstance(body, bytes) else body
+
+
 def send(found: Round, player: Player, method: str, path: str, host: str | None = None,
          query: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None,
-         body: str | None = None, kind: str = "request") -> Sent:
+         body: str | bytes | None = None, kind: str = "request") -> Sent:
     writable(found)
     worn = origins.wearing(found)
     reached = range_of(found)
@@ -316,7 +320,7 @@ def send(found: Round, player: Player, method: str, path: str, host: str | None 
     action = Action.objects.create(round=found, player=player, kind=kind, marker=marker, correlation=CORRELATION_MARKER,
                                    source_ip=worn.ip, started=started, ended=ended,
                                    meta={"method": method, "path": path, "host": chosen, "status": answer.status,
-                                         "query": dict(query or {}), "headers": kept, "body": body})
+                                         "query": dict(query or {}), "headers": kept, "body": recorded_body(body)})
     log.append(found.pk, "action.sent", {"action": action.pk, "kind": kind, "status": answer.status},
                player_side="attack")
     return Sent(action=action.pk, marker=marker, status=answer.status, headers=answer.headers,
@@ -326,7 +330,7 @@ def send(found: Round, player: Player, method: str, path: str, host: str | None 
 
 def send_as_customer(found: Round, source_ip: str, method: str, path: str, host: str | None = None,
                      query: Mapping[str, str] | None = None, headers: Mapping[str, str] | None = None,
-                     body: str | None = None, marker: str | None = None) -> Sent:
+                     body: str | bytes | None = None, marker: str | None = None) -> Sent:
     if source_ip in origins.attack_ips(found):
         raise errors.Invalid(code="invalid", path="source_ip")
     reached = range_of(found)
@@ -738,5 +742,5 @@ def fire_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping
     answer, started, ended = sent_over(attacker, prepared.method, prepared.url,
                                        {**request["headers"], "Host": host, tools.MARKER_HEADER: marker},
                                        request.get("body"))
-    return Probed(case=case["name"], marker=marker, request=request, status=answer.status, body=answer.body,
-                  output="", source_ip=offered["source_ip"], started=started, ended=ended)
+    return Probed(case=case["name"], marker=marker, request=request, status=answer.status,
+                  body=answer.body.decode("utf-8", "replace"), output="", source_ip=offered["source_ip"], started=started, ended=ended)

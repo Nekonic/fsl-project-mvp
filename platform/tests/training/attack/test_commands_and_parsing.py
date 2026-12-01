@@ -149,17 +149,24 @@ def test_round_792_read_split_at_any_record_gives_the_rows_of_one_read_after_the
 
 
 def test_the_answer_parser_splits_status_headers_and_body():
-    parsed = tools.answered("HTTP/1.1 302 Found\r\nLocation: /next/\r\nX-Empty:\r\n\r\nline one\r\n\r\nline two"
-                            "\ncr.status=302\n")
+    parsed = tools.answered(b"HTTP/1.1 302 Found\r\nLocation: /next/\r\nX-Empty:\r\n\r\nline one\r\n\r\nline two"
+                            b"\ncr.status=302\n")
 
     assert parsed.status == 302
     assert parsed.headers == (("Location", "/next/"), ("X-Empty", ""))
-    assert parsed.body == "line one\r\n\r\nline two"
+    assert parsed.body == b"line one\r\n\r\nline two"
+
+
+def test_the_answer_parser_keeps_a_body_that_is_not_utf8_byte_for_byte():
+    image = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\xfe\x80\r\n\r\n\xc3"
+    parsed = tools.answered(b"HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n\r\n" + image + b"\ncr.status=200\n")
+
+    assert parsed.status == 200 and parsed.body == image
 
 
 def test_a_send_that_never_answered_parses_as_no_status():
-    assert tools.answered("curl: (28) Operation timed out\ncr.status=000\n").status == 0
-    assert tools.answered("").status == 0
+    assert tools.answered(b"curl: (28) Operation timed out\ncr.status=000\n").status == 0
+    assert tools.answered(b"").status == 0
 
 
 def test_the_request_argv_reads_the_body_from_stdin_and_never_from_a_file():

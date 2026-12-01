@@ -35,6 +35,20 @@ def test_the_attack_player_s_site_pane_request_is_an_action_like_any_send(browse
     assert any(action.marker in text for text in cloud.in_slot(1).box.texts())
 
 
+def test_the_site_pane_returns_an_image_and_passes_a_posted_body_byte_for_byte(browser, cloud, running, other):
+    image = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\xfe\x80\xc3"
+    upload = b"\x89PNG\r\n\x1a\n\xff\x00"
+    box = cloud.in_slot(1).box
+    box.answer("cr.status=", b"HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n\r\n" + image + b"\ncr.status=200\n")
+    browser.force_authenticate(other)
+
+    answer = browser.generic("POST", site(running, "media/avatar.jpg"), upload, content_type="application/octet-stream")
+
+    assert answer.status_code == 200 and answer["Content-Type"] == "image/jpeg"
+    assert answer.content == image
+    assert box.matching("cr.status=")[-1].stdin == upload
+
+
 def test_the_defence_player_browses_with_the_allocation_s_marker_from_a_customer_address(browser, cloud, running, learner):
     browser.force_authenticate(learner)
 

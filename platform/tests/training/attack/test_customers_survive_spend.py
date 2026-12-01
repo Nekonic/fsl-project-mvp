@@ -52,7 +52,7 @@ def test_customers_keep_sending_after_every_attack_origin_is_spent(spent_round, 
     sent = service.send_as_customer(spent_round, US_CUSTOMERS[0], "GET", "/", headers={"User-Agent": "Mozilla/5.0"})
 
     customer_send = cloud.customers.sent[-1]
-    assert sent.status == 200 and sent.body == "welcome" and sent.action is None
+    assert sent.status == 200 and sent.body == b"welcome" and sent.action is None
     assert customer_send.argv[:3] == ["sudo", "setpriv", "--reuid=cr-users"]
     assert f"--interface {US_CUSTOMERS[0]}" in customer_send.text
     assert f"X-Request-ID: {sent.marker}" in customer_send.text

@@ -199,7 +199,7 @@ HEADER_END = "\r\n\r\n"
 class Answer:
     status: int
     headers: tuple[tuple[str, str], ...]
-    body: str
+    body: bytes
 
 
 def request_argv(method: str, url: str, headers: dict[str, str], has_body: bool, timeout: float,
@@ -218,13 +218,13 @@ def request_argv(method: str, url: str, headers: dict[str, str], has_body: bool,
     return argv
 
 
-def answered(output: str) -> Answer:
-    head, found, code = (output or "").rpartition(f"\n{SENT_STATUS}")
+def answered(output: bytes) -> Answer:
+    head, found, code = (output or b"").rpartition(f"\n{SENT_STATUS}".encode())
     status = int(code.strip()) if found and code.strip().isdigit() else 0
     if not status:
-        return Answer(status=0, headers=(), body="")
-    raw, gap, body = head.partition(HEADER_END)
-    lines = raw.split("\r\n")[1:] if gap else []
+        return Answer(status=0, headers=(), body=b"")
+    raw, gap, body = head.partition(HEADER_END.encode())
+    lines = raw.decode("utf-8", "replace").split("\r\n")[1:] if gap else []
     headers = tuple((name.strip(), value.strip()) for name, colon, value in (line.partition(":") for line in lines)
                     if colon)
     return Answer(status=status, headers=headers, body=body if gap else head)

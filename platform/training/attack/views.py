@@ -60,7 +60,7 @@ class Requests(AttackView):
                    operation_id="attack_send")
     def post(self, request, round_id: int):
         sent = service.send(request.round, request.player, **given(serializers.SendRequest, request.data))
-        return answered(serializers.Sent, request, asdict(sent))
+        return answered(serializers.Sent, request, {**asdict(sent), "body": sent.body.decode("utf-8", "replace")})
 
 
 class Tools(AttackView):
