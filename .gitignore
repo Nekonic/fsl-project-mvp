@@ -21,3 +21,4 @@ deploy/elastic/ingest-geoip/.*.part
 /front/src/api/schema.d.ts
 /front/node_modules/
 /front/dist/
+/front/tsconfig.tsbuildinfo
