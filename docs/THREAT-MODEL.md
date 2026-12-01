@@ -46,7 +46,8 @@ part of an attack.
   CVE on corp lets an unprivileged registration become a WordPress
   administrator (`corp-rogue-admin`).
 - On 2026-09-28 we set an operating-system foothold, operating-system privilege
-  escalation and persistence as a later goal (`docs/STATE.md`, Backlog).
+  escalation and persistence as a later goal (user-orders #73 in the order
+  list `~/.cache/fsl-work/user-orders.md`).
   Moving laterally waits until a target gives it somewhere to go.
 - Each case names its stage in `cases/<wargame>.yaml` (`attack_stage`).
   Nothing in the platform reads that field today, so the table above is kept

@@ -54,9 +54,9 @@ last 30 minutes; a stop is blocked while a `끝남` row of
 `~/.cache/fsl-work/user-orders.md` fails its `검사` (`bin/orders-check`); a
 `Replaces:` line in `docs/DECISIONS.md` fails the unit tests while the old form
 is still written. Since 2026-11-30 a version goes to `main` only through the
-`release` skill: a `v*` tag push is refused without its record and while a
-`docs/STATE.md` backlog item or a user ruling lacks its deferral or order row
-(`bin/release-check`); a stop is also blocked by a quoted ruling with no order
+`release` skill: a `v*` tag push is refused without its record, while a
+`docs/STATE.md` backlog item lacks a quoted user deferral, and while a user
+ruling lacks its order row (`bin/release-check`); a stop is also blocked by a quoted ruling with no order
 row or a `검사` on `pvp-check` files; briefs reaching `/opt/cr` must forbid
 chown; `pgrep -f`/`pkill -f` are denied; questions are held to three, each
 recommendation with its basis (the table in that entry).
@@ -298,4 +298,7 @@ hour stops and prints "1시간 초과: 오류로 보고 원인을 찾을 것".
   by default). OpenStack procedures are in
   `docs/OPENSTACK.md`.
   `README.md` has the ports, `docs/ARCHITECTURE.md` the file map and the isolation seams,
-  `docs/specs/` the historical 2026-11-19 design.
+  `docs/specs/` the historical 2026-11-19 design. Each fact has one place:
+  open work is a row of `~/.cache/fsl-work/user-orders.md` (documents name it
+  "user-orders #n"), the current state `docs/state/now.md`, past deploys the
+  table in `docs/STATE.md`, the rules in force the top of `docs/DECISIONS.md`.

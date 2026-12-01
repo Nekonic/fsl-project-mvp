@@ -119,7 +119,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | `bin/cloud up`, `bin/cloud down` | done (2026-10-11); since 2026-10-20 `up` after `down` restores the newest backup that holds rows (run live 2026-10-20) | §5 |
 | Fabric via `POST /api/staff/range/fabric/` | done on the old tree (`POST /api/range/fabric/`); the side split's route has not run on a cloud | §6 |
 | Range stacks `cr-slot-<n>`, a pool per wargame, replaced at close | live since 2026-11-18 on the old tree (`POST /api/range/slot/`): the first pool fill created the four stacks (§6.1), and two full `bin/verify` runs ran on them. The side split's `POST /api/staff/range/pool/` and the `refill` service's refill have not run on a cloud | §6 |
-| Acceptance on the OpenStack substrate | runs on the Heat range; the latest full run and its open failures are in `docs/state/now.md` | §7 |
+| Acceptance on the OpenStack substrate | runs on the Heat range; each full run and its failures are in "Past deploys" in `docs/STATE.md` | §7 |
 
 Steps below are tagged **[one-click]** where `bin/cloud up` does them for you,
 **[init]** where `bin/cloud init` does them with admin credentials, and
@@ -287,8 +287,8 @@ already in use".
 ### 2.3 Tap-as-a-Service (optional; dropped from the design)
 
 We enabled TaaS on the previous cloud (ML2/OVS) on 2026-09-30 for a sensor owned
-by the organiser. We then dropped that sensor (`docs/STATE.md`, "Tap-as-a-Service
-is dropped from the design"). Nothing uses TaaS, and a new cloud does not need
+by the organiser. We then dropped that sensor; this file's
+git history and `docs/STATE.md`'s hold the record. Nothing uses TaaS, and a new cloud does not need
 it. The steps below are the ones we ran on the previous cloud, and they assume
 the Open vSwitch agent. To enable it on 2026.1, the release of the previous cloud:
 
@@ -1869,7 +1869,7 @@ The side split's staff API has no read-only listing of leftovers; the old
 tree's `GET /api/range/leftovers/` is gone. The base image, the Kali base and
 the baked role images carry no `cr_bundle`, so they stay.
 **(this cloud)** The switch ran on 2026-11-18: the range host `cr-range` is
-deleted and the pool's four stacks stand (`docs/state/now.md`).
+deleted and the pool's four stacks stand.
 
 ### 5.6 Sign-in and the stack's credentials
 
@@ -2261,8 +2261,8 @@ acceptance test is skipped on OpenStack"). Two full runs of the old tree were
 made on the Heat range (2026-11-18); their numbers and causes are in this
 file's and `docs/state/now.md`'s git history. The side split's ported suite
 (`test/`, calling the API through `bots/rest.py`; `test_lesson.py`, `test_ready.py` and
-`test_map.py` dropped, `docs/DECISIONS.md` 2026-11-20) has not run on a
-cloud yet (`docs/STATE.md`).
+`test_map.py` dropped, `docs/DECISIONS.md` 2026-11-20) has run on the cloud
+since 2026-11-23; each run is a row of "Past deploys" in `docs/STATE.md`.
 
 A change to a range VM role (`deploy/roles/<role>/` or a file it links, such as
 `deploy/suricata/` or a wargame's `compose.yaml` and app image) reaches the range only through a new

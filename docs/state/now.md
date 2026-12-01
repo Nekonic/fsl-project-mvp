@@ -30,9 +30,10 @@ Settings it runs with:
   group opens 22, 2222, 8000 and udp 51820-51919; the user forwards 8000,
   2222 and udp 51820-51919. Going down to TCP 8000 and UDP 51820 comes with
   the external opening, user-orders #27.
-- The pvp time limit is 15 minutes, the code default; the VM sets none of
-  `CR_PVP_TIME_LIMIT_SECONDS`, `CR_JUDGE_AFTER_SECONDS` or
-  `CR_READ_IN_BACKGROUND`.
+- The pvp time limit is 15 minutes and the judge waits 30 s, the code
+  defaults: the VM sets neither `CR_PVP_TIME_LIMIT_SECONDS` nor
+  `CR_JUDGE_AFTER_SECONDS`. Round reads run in the background
+  (`CR_READ_IN_BACKGROUND: "1"` in `compose.yaml`).
 - Sign-up needs an email and is accepted only from `CR_SIGNUP_FROM`
   internal ranges (`docs/DECISIONS.md` 2026-11-29 "Sign-up only from inside").
 - The terminals run with `TZ='<+09>-9'`, so `date` shows `+09`.
@@ -58,9 +59,9 @@ its note. A board pvp check 19 of 19 (round 798) and a corp pvp check 21 of
 Everything open is in the order list. The next two, in order:
 
 1. External learners, user-orders #27.
-2. Gate 2, user-orders #28: a live review round with no score finding and
-   no broken finding, a docs review, then the change and its evidence to the
-   user.
+2. Gate 2, the `release` skill's steps, tracked as user-orders #28: a live
+   review round with no score finding and no broken finding, a docs review,
+   then the change and its evidence to the user.
 
 Written for a session that reaches the cloud through the user's VPN
 (Keystone http://10.0.0.10:5000, platform VM http://192.168.2.247:8000) and

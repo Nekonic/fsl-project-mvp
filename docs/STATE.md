@@ -92,8 +92,8 @@ a live range and passed.
 ## Next steps, in order
 
 Gate 2 and the move to `main` are the `release` skill's steps
-(`.claude/skills/release/SKILL.md`, checked by `bin/release-check`), not
-backlog items. Before them, then:
+(`.claude/skills/release/SKILL.md`, checked by `bin/release-check`; the order
+list tracks them as user-orders #28), not backlog items here. Before them, then:
 
 1. **External learners**, user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
 
