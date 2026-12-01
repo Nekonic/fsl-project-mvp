@@ -100,15 +100,14 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 ## Open points
 
 - The attack bot and the model's safeguards: user-orders #47. The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
-- The acceptance checks that read Elasticsearch directly (B22): user-orders #62.
 - Why WordPress answers a fresh corp slot's first registrations slowly (B05): user-orders #59.
 - A round takes 25 to 40 s to start: user-orders #71.
+- An operating-system foothold, privilege escalation and persistence as attack paths: user-orders #73. The user, 2026-12-01: "3은 나중에" (after v1.0.0).
 - What the ui-sweep testers left (the site pane's first 6 s, the debrief and the result page disagreeing on pending, the leave warning and the back button): user-orders #72.
 
 ## Decisions left for a person
 
 - What the lessons and rounds teach: user-orders #53. Deferred by the user on 2026-11-30: "그냥 레슨 나중에 하자".
-- The GeoLite and Cloudflare Radar licences in the production repo: user-orders #63.
 
 ## Open risks (spec §17)
 
@@ -116,15 +115,26 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 
 ## Known gaps
 
-- The range keeps the platform VM's clock: user-orders #65.
-- The platform holds every slot VM's management key: user-orders #66.
-- ModSecurity's `Detection.raw` holds part of the audit record: user-orders #67.
 - A sudo learner can stop or change the command record: user-orders #68.
-- Kibana's own menus are English: user-orders #69.
 - Round 406's `ground_truth_unavailable` is not explained: user-orders #70.
 
 ## Closed on 2026-12-01
 
+- Not defects, closed in the order list on 2026-11-30: the acceptance
+  checks that read Elasticsearch directly (#62) are test exceptions listed
+  in `CLAUDE.md`, outside the product and the score; the range keeping the
+  platform VM's clock (#65) is the right set-up, a slot has no Internet and
+  follows the platform's chrony (`deploy/openstack/platform.yaml`,
+  `platform/sandbox/stack_plan.py`); the platform holding every slot VM's
+  management key (#66) is how it sets up, reads and resets a slot, like any
+  configuration management; ModSecurity's `Detection.raw` (#67) is the
+  platform's summary, the whole audit record is in Elasticsearch through
+  rsyslog; Kibana's English menus (#69): the user, 2026-11-30, "현업에서
+  키바나 메뉴가 영어라고 따지는사람이 누가있냐".
+- The GeoLite and Cloudflare Radar licences (#63): decided by the user on
+  2026-12-01, "이거 애초에 상업 목적으로 하는거 아니야 … 서비스할게 아닌
+  오픈소스잖아": a non-commercial training project keeps CC BY-NC and the
+  GeoLite terms (attribution, weekly update) as it does now.
 - The debrief listed a login shell's own start-up as commands (round 774:
   1 typed `curl` among 19 `command.run` rows) and nothing typed in a root
   shell after `sudo -i` (Kali's root shell was zsh): each bash now marks

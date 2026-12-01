@@ -270,3 +270,23 @@ def test_a_docs_only_change_runs_no_test_and_passes(repo):
 
     assert "docs only — no tests" in done.stdout, done.stdout + done.stderr
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_docs_change_selects_the_test_that_reads_every_tracked_file(repo):
+    root = repo({**SMALL, "platform/tests/seams/test_replaced_forms.py": "def test_forms():\n    assert True\n"})
+
+    chosen = selector.select(root, {"docs/STATE.md": "M"})
+
+    assert not chosen.docs_only
+    assert "platform/tests/seams/test_replaced_forms.py" in chosen.unit
+    assert "unit-file tests/seams/test_replaced_forms.py" in selector.plan_lines(chosen)
+
+
+def test_a_docs_change_selects_a_test_that_names_that_document(repo):
+    root = repo({**SMALL, "platform/tests/test_state_doc.py": (
+        "STATE = 'docs/STATE.md'\n\ndef test_state_named():\n    assert STATE\n")})
+
+    chosen = selector.select(root, {"docs/STATE.md": "M"})
+
+    assert "platform/tests/test_state_doc.py" in chosen.unit
+    assert "platform/tests/test_topology.py" not in chosen.unit

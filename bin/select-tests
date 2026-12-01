@@ -21,6 +21,7 @@ TEST_FILE = "test_*.py"
 
 DOCS_PREFIXES = ("docs/", ".claude/")
 DOCS_SUFFIXES = (".md",)
+EVERY_FILE_READERS = ("platform/tests/seams/test_replaced_forms.py",)
 
 WHOLE_UNIT_SUITE = (
     "platform/pytest.ini",
@@ -399,7 +400,7 @@ class Selection:
 
     @property
     def docs_only(self) -> bool:
-        return bool(self.changed) and len(self.docs) == len(self.changed)
+        return bool(self.changed) and len(self.docs) == len(self.changed) and not self.unit
 
     @property
     def unit_kind(self) -> str:
@@ -425,6 +426,11 @@ def select(root: Path, changed: dict[str, str]) -> Selection:
     for path, status in changed.items():
         if is_docs(path):
             chosen.docs.append(path)
+            readers = [test for test in chosen.unit_suite
+                       if test in EVERY_FILE_READERS or (status != "D" and path in reaches[test])]
+            for test in readers:
+                reason = "reads every tracked file" if test in EVERY_FILE_READERS else explain(reaches[test][path], graph)
+                chosen.unit.setdefault(test, []).append(reason)
             continue
         units = [test for test in chosen.unit_suite if path in reaches[test]]
         accepts = [test for test in chosen.acceptance_suite if path in reaches[test]]
