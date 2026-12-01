@@ -123,6 +123,16 @@ def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_apart()
     assert [(row["kind"], row["mistake"], row["left"]) for row in rows] == [("defence.mistake", "customer_denied", 1)]
 
 
+def test_a_mistake_of_two_kinds_keeps_both_in_its_debrief_row():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    log.append(found.pk, "defence.mistake", {"mistake": "benign_refused", "mistakes": ["benign_refused", "customer_denied"],
+                                             "engine": "waf", "test": 9, "count": 3, "left": 0}, player_side="defence")
+
+    [row] = [row for row in debrief.event_rows(found) if row["lane"] == "defence"]
+
+    assert row["mistakes"] == ["benign_refused", "customer_denied"]
+
+
 def test_a_waf_version_is_placed_when_its_reload_made_it_live_so_the_deny_it_holds_comes_after_it():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     reloaded = AT + timedelta(seconds=9, milliseconds=650)

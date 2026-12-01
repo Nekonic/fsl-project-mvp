@@ -72,3 +72,4 @@ class TrafficOrigin(serializers.Serializer):
 class Traffic(serializers.Serializer):
     by_origin = TrafficOrigin(many=True)
     next = serializers.CharField()
+    settle_seconds = serializers.FloatField()

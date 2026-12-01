@@ -107,7 +107,8 @@ def traffic(found: Round, after: str = "") -> dict:
         if not events or moved == since:
             break
         since = moved
-    return {"by_origin": sorted(by_origin.values(), key=lambda origin: origin["ip"]), "next": encoded({"at": moved})}
+    return {"by_origin": sorted(by_origin.values(), key=lambda origin: origin["ip"]), "next": encoded({"at": moved}),
+            "settle_seconds": elastic.SETTLE_SECONDS}
 
 
 def request_line(request: str) -> tuple[str, str] | None:

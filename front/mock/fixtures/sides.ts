@@ -37,7 +37,7 @@ export const fixtures = [
     ids: { version: 2 },
     waf: { version: 2 },
     alerts_total: 2002,
-    mistakes: { counted: true, allowed: 3, left: 2, made: [{ kind: "benign_refused" as const, engine: "waf" as const, test: 3, at: minutesFromNow(-4), cases: [{ case: "board-normal-comment", title: "일반 댓글 작성" }], addresses: [] }] },
+    mistakes: { counted: true, allowed: 3, left: 2, made: [{ kinds: ["benign_refused" as const], engine: "waf" as const, test: 3, at: minutesFromNow(-4), cases: [{ case: "board-normal-comment", title: "일반 댓글 작성" }], addresses: [] }] },
   })),
   reply("get", "/api/rounds/{round_id}/attack/terminal/", (asked) => ({
     ws_url: `/vm-terminal/attack/${asked.params.round_id}/`,

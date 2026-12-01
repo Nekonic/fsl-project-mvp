@@ -128,10 +128,32 @@ const TRAFFIC_COLUMNS: Column<TrafficOrigin>[] = [
   { key: "spent", label: t("traffic.col.spent"), cell: (row) => (row.spent_by ? <Badge tone="ok">{tFor("traffic.spent_by", row.spent_by)}</Badge> : <Text tone="faint">—</Text>) },
 ];
 
+const SETTLE_MARGIN_MS = 1000;
+
+export function useSettledRead(reload: () => void, settleSeconds: number | undefined): () => void {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const settle = useRef(settleSeconds);
+  settle.current = settleSeconds;
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return useCallback(() => {
+    clearTimeout(timer.current);
+    if (settle.current === undefined) return;
+    timer.current = setTimeout(reload, settle.current * 1000 + SETTLE_MARGIN_MS);
+  }, [reload]);
+}
+
 function TrafficByOrigin({ round }: { round: number }) {
   const traffic = useResource("/api/rounds/{round_id}/defence/traffic/", { params: { round_id: round } }, { refreshOn: { round, kinds: COUNT_EVENTS } });
+  const readOnceSettled = useSettledRead(traffic.reload, traffic.data?.settle_seconds);
+  useEvents(round, COUNT_EVENTS, (_events, backlog) => {
+    if (!backlog) readOnceSettled();
+  });
+  const refresh = () => {
+    traffic.reload();
+    readOnceSettled();
+  };
   return (
-    <PaneSection title={t("traffic.title")} ruled actions={<Button small onClick={traffic.reload}>{t("alerts.refresh")}</Button>}>
+    <PaneSection title={t("traffic.title")} ruled actions={<Button small onClick={refresh}>{t("alerts.refresh")}</Button>}>
       {traffic.loading && !traffic.data ? <Loading>{t("common.loading")}</Loading>
         : traffic.error ? <ErrorNotice error={traffic.error} />
         : <Table columns={TRAFFIC_COLUMNS} rows={[...(traffic.data?.by_origin ?? [])].sort((a, b) => b.requests - a.requests)} rowKey={(row) => row.ip}

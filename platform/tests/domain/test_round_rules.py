@@ -12,6 +12,7 @@ from domain.round_rules import (
     ended,
     may_end,
     may_start_scored,
+    mistake_kinds,
 )
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
@@ -68,3 +69,9 @@ def test_a_both_sides_problem_takes_both_matchups_against_a_bot():
     (False, False, True), (True, False, False), (True, True, True), (False, True, True)])
 def test_a_fallen_objective_refuses_a_scored_round_only_when_its_secret_does_not_rotate(fallen, rotates, allowed):
     assert may_start_scored(AllocationState(objective_fallen=fallen, secret_rotates=rotates)) is allowed
+
+
+def test_a_change_that_refuses_a_benign_case_and_denies_a_customer_keeps_both_kinds():
+    assert mistake_kinds(["board-normal-search"], ["73.0.0.11"]) == ("benign_refused", "customer_denied")
+    assert mistake_kinds([], ["73.0.0.11"]) == ("customer_denied",)
+    assert mistake_kinds([], []) == ()

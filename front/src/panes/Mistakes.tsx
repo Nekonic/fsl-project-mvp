@@ -9,11 +9,15 @@ type MistakeMade = Schemas["MistakeMade"];
 
 const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
-export function mistakeText(one: MistakeMade): string {
+function kindText(one: MistakeMade, kind: MistakeMade["kinds"][number]): string {
   const engine = t(one.engine === "waf" ? "mistakes.engine.waf" : "mistakes.engine.ids");
-  if (one.kind === "customer_denied") return t("mistakes.customer_denied", { engine, addresses: one.addresses.join(", ") });
+  if (kind === "customer_denied") return t("mistakes.customer_denied", { engine, addresses: one.addresses.join(", ") });
   return t(one.engine === "waf" ? "mistakes.benign_refused.waf" : "mistakes.benign_refused.ids",
     { cases: one.cases.map((row) => row.title).join(", ") });
+}
+
+export function mistakeText(one: MistakeMade): string {
+  return one.kinds.map((kind) => kindText(one, kind)).join(t("mistakes.and"));
 }
 
 export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {

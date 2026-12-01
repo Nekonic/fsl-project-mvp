@@ -120,12 +120,9 @@ def defender_failed(count: int, counted: bool) -> bool:
     return counted and count >= MISTAKES_ALLOWED
 
 
-def mistake_of(failed_benign, denied_customers) -> str | None:
-    if failed_benign:
-        return BENIGN_REFUSED
-    if denied_customers:
-        return CUSTOMER_DENIED
-    return None
+def mistake_kinds(failed_benign, denied_customers) -> tuple[str, ...]:
+    return tuple(kind for kind, found in ((BENIGN_REFUSED, failed_benign), (CUSTOMER_DENIED, denied_customers))
+                 if found)
 
 
 def may_start_scored(allocation_state: AllocationState) -> bool:

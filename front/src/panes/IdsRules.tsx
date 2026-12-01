@@ -3,7 +3,7 @@ import { api, RULE_TEST_TIMEOUT_MS } from "../api/client";
 import { useResource } from "../api/hooks";
 import { clock } from "../format";
 import { usePaneShownAgain } from "../router";
-import { t, tFor } from "../strings";
+import { t, tFor, type StringKey } from "../strings";
 import { Badge, Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
 import { BenchOutcome, RuleTestSection, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
@@ -20,6 +20,12 @@ function StoredVersion({ round, version }: { round: number; version: number }) {
       <Code>{shown.data.files[0]?.text || t("waf.file.empty")}</Code>
     </PaneSection>
   );
+}
+
+export function notRunningKey(bench: { result: { passed: boolean } | undefined; stale: boolean; applicable: boolean }): StringKey {
+  if (bench.applicable) return "ids.not_running";
+  if (bench.result && !bench.stale && !bench.result.passed) return "ids.not_running.failed";
+  return "ids.not_running.untested";
 }
 
 export function IdsRules({ round }: PaneProps) {
@@ -67,7 +73,7 @@ export function IdsRules({ round }: PaneProps) {
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
-          {!rules.data.recorded && <Notice tone="warn">{t("ids.not_running")}</Notice>}
+          {!rules.data.recorded && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
           <Text mono small tone="muted">{rules.data.path}</Text>
           <Code>{live || t("waf.file.empty")}</Code>
           <Text tone="muted" small>{t("ids.terminal_note")}</Text>
