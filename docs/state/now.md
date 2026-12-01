@@ -8,18 +8,21 @@ are the table "Past deploys" in `docs/STATE.md`; rulings are in
 `docs/TROUBLESHOOTING.md`; the current design in `docs/ARCHITECTURE.md`;
 detail in `git log`.
 
-Updated: 2026-12-01 (UTC+9, about 20:45).
+Updated: 2026-12-02 (UTC+9, about 04:20).
 
 ## What the cloud runs
 
-Since 20:20 UTC+9 on 2026-12-01, `dev` with slot VMs that sync their clocks
-to the platform at boot, a bot launcher that takes the closing when the end
-was folded into a running turn, the IDS pane's last test read from the
-server, imports that land unpublished, and the review round 10 wording
-(`docs/DECISIONS.md` 2026-12-01 "Slot VMs sync to the platform clock"), on
-`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8` and `cr-target-bake5`.
-`bin/cloud up --replace --ref dev` exit 0 in 26 min after a store backup
-(`~/.cache/fsl-work/backup-safe/store-20261201T193718+0900.pgdump`);
+Since 03:32 UTC+9 on 2026-12-02, `dev` with the review round 12 fixes: the
+site pane carries bodies as bytes end to end, the 출발지 IP별 요청 table reads
+once more after the settle window, one rule test that both refuses a benign
+case and denies a customer names both (and still counts once), the IDS pane
+sends the learner to reload only after a passed test, Suricata errors one per
+line, a round reads as 끝내는 중 from the end request (migration
+`0008_round_ending_since`), and the defence bot is told that request counts
+name no attacker. Same role images as before (`cr-kali-bake9`,
+`cr-infra-bake6`, `cr-waf-bake8`, `cr-target-bake5`).
+`bin/cloud up --replace --ref dev` exit 0 in 17 min after a store backup
+(`~/.cache/fsl-work/backup-safe/store-20261202T030844+0900.pgdump`);
 `arm.sh` after. The platform stack is `cr-platform`; the pool is three board
 slots and one corp slot.
 
@@ -46,15 +49,33 @@ Settings it runs with:
 
 ## Checked on it
 
-All 16 slot VMs read `System clock synchronized: yes` against the platform's
-`cr-mgmt` address, offsets under 7 ms, and the platform's chrony lists the 16
-as clients. Corp rounds 829 and 831 marked `corp-rogue-admin` 탐지 O with the
-case's marker. Bot round 830: the end folded into a running turn, and the
-closing, 114 turns and $0.042 were on the debrief 75 s after the forfeit. An
-IDS test (602) was read back by a new session; problem 20's export imported
-unpublished. A board pvp check 19 of 19 (round 828); a corp pvp check 21 of
-21 (round 831) on its third run: the first timed out filling the WAF editor,
-the second met the corp slot being rebuilt.
+Each round 12 finding, once, on the deployed platform:
+
+1. Site pane, corp round 849: three theme images decode (`naturalWidth`
+   1500/1200/1200, bytes equal to `Content-Length`); round 850: the Cardo
+   `.woff2` files arrive whole with their `wOF2` header. Inter's variable font
+   still arrives cut at 262,144 bytes (the 256 KiB `BODY_LIMIT`), so that one
+   font fails to load.
+2. Board round 847: after 40 attacker requests the table read again 8.0 and
+   23.8 s after the last one (settle 15 s) and showed 5.188.10.10 at 40, the
+   API's count, with no 새로 고침. Customer rows keep growing between reads.
+3. Board round 848: one WAF test (`SecRuleEngine On`, a rule refusing a
+   benign comment, `deny` of a customer) recorded kinds `benign_refused` and
+   `customer_denied`, counted once (left 1/3), and 남은 기회 names both.
+4. Round 848: after IDS test 631 alerted on nine benign cases the pane shows
+   `ids.not_running.failed`; round 847: the same after a refused rule (628).
+5. Round 847: test 628's three Suricata errors are three lines.
+6. Defence bot (step 1, corp round 849, attacker browsing only): no address
+   named, no customer address, no API word, no test claimed; the closing says
+   it changed and tested nothing.
+7. Rounds 847 and 848: a reload 1 and 2.5 s after 끝내기 확인 shows the ending
+   notice and no 끝내기 button; the round ended 7 to 9 s later.
+
+Live acceptance, `bin/acceptance --only` on the modules nearest the change:
+`test_pvp`, `test_bot_rounds` and `test_block_everything` 7 passed;
+`test_attacker_box` did not start from the development host (its scorer runs
+`docker exec cr-platform`, which is on the platform VM). Every allocation
+opened was closed.
 
 ## Open
 
