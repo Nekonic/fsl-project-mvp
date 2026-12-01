@@ -8,19 +8,19 @@ are the table "Past deploys" in `docs/STATE.md`; rulings are in
 `docs/TROUBLESHOOTING.md`; the current design in `docs/ARCHITECTURE.md`;
 detail in `git log`.
 
-Updated: 2026-12-01 (UTC+9, about 17:00).
+Updated: 2026-12-01 (UTC+9, about 18:40).
 
 ## What the cloud runs
 
-Since 16:17 UTC+9 on 2026-12-01, `dev` with corp's database not waiting on
-the disk, Daum's crawler among the board's bots and a round start opening
-its slot's connections at once (`docs/DECISIONS.md` 2026-12-01), on
-`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8` and `cr-target-bake5`.
-It came up from nothing: `bin/cloud down` (exit 0, 2 min 39 s), then
-`bin/cloud up --ref dev` (exit 0, 21 min 46 s), which restored the backup
-`down` took, `store-20261201T155159+0900.pgdump`, also in
-`~/.cache/fsl-work/backup-safe/`; `arm.sh` after. The platform stack is
-`cr-platform`; the pool is three board slots and one corp slot.
+Since 18:06 UTC+9 on 2026-12-01, `dev` with a round start that reaches its
+slot through one adapter, slot VMs that skip the login motd, and a request
+carrying another origin's action marker kept as the attacker's
+(`docs/DECISIONS.md` 2026-12-01), on `cr-kali-bake9`, `cr-infra-bake6`,
+`cr-waf-bake8` and `cr-target-bake5`. `bin/cloud up --replace --ref dev`
+exit 0 in 26 min after a store backup
+(`~/.cache/fsl-work/backup-safe/store-20261201T172608+0900.pgdump`);
+`arm.sh` after. The platform stack is `cr-platform`; the pool is three board
+slots and one corp slot.
 
 Settings it runs with:
 
@@ -45,14 +45,12 @@ Settings it runs with:
 
 ## Checked on it
 
-A corp registration on the fresh corp slot took 0.196 s (round 800, 9 to
-19 s before). Daum's crawler fetched `/robots.txt` from 211.249.246.99
-(round 801). Round starts, from the start request to `round.started`: 16.4,
-19.3, 15.3 and 21.1 s through the API (800 to 802, 805), 18.8 and 18.2 s for corp
-pvp rounds (804, 806) and 31.9 s for a board pvp round (803). Spec §17
-measurements in `docs/STATE.md` "Open risks". A board pvp check 19 of 19
-(round 803); a corp pvp check 21 of 21 on its second run
-(round 806; the first, 804, timed out filling the WAF editor).
+Three board pvp starts through the API took 14.1, 15.0 and 13.0 s (rounds
+817 to 819; 31.9 s before, round 803). A board pvp check 19 of 19 (round
+821, start 13.2 s); a corp pvp check 21 of 21 (round 822, start 12.2 s) on
+its third run: the first timed out filling the WAF editor, the second found
+the corp slot still being rebuilt. Spec §17 measured in full the same day
+(`docs/STATE.md` "Open risks").
 
 ## Open
 

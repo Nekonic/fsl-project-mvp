@@ -24,6 +24,7 @@ with its round number in brackets.
 
 | Date (UTC+9) | What | Result |
 |---|---|---|
+| 2026-12-01 17:40 | `dev`: a round start reaches its slot through one adapter; slot VMs skip the login motd; a copied action marker no longer hides a request | replace exit 0, 26 min; board pvp starts 14.1, 15.0 and 13.0 s by the API (817 to 819); pvp checks board 19 of 19 (821), corp 21 of 21 on the third run (822; the first timed out filling the WAF editor, the second met the corp slot being rebuilt) |
 | 2026-12-01 15:51 | `bin/cloud down`, then `bin/cloud up --ref dev` from nothing; `dev` with corp's database not waiting on the disk (`cr-target-bake5`), Daum's crawler, the slot's connections opened at once at a round start | `down` exit 0, 2 min 39 s, everything but `cr-dev`, the reserved address, the keypairs and the images gone; `up` exit 0, 21 min 46 s, the store restored (601 round records, as before); a corp registration 0.196 s (round 800); Daum from 211.249.246.99 (801); round starts 15.3 to 21.1 s by the API, 18.8 and 18.2 s corp pvp, 31.9 s board pvp; spec §17 measurements (801, 802, 805); pvp checks board 19 of 19 (803), corp 21 of 21 on the second run (806; the first, 804, stopped at a 30 s timeout filling the WAF editor) |
 | 2026-12-01 11:21 | `dev`: the command record follows forks; the replace makes the new VM before it deletes the old; `cr-kali-bake9` | replace exit 0, 31 min 29 s, platform down 11 min, every slot built again; round 791 three typed commands as three rows; round 792 lost a subshell's `id -u` and listed two start-up programs (fixed in the next deploy); pvp checks board 19 of 19 (795), corp 21 of 21 (796) |
 | 2026-12-01 03:43 | `dev`: the command record kept to lines typed at a prompt, root's shell bash; `cr-kali-bake8` | replace exit 0, 31 min; round 787 three typed commands, the third as root, as three rows; pvp checks 19 of 19 (788), 21 of 21 (789) |
@@ -86,7 +87,6 @@ a live range and passed.
 ## Not live-verified
 
 - The learner's UDP reach from outside the range, with the external opening: user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
-- A pvp round start on board still took 31.9 s on 2026-12-01 (round 803; 27 to 41 s before), while API starts took 15.3 to 21.1 s and corp pvp starts 18.8 and 18.2 s: user-orders #71.
 - The 2026-11-22 board attack paths, ordinary users posting at random and five attack origins per attacker (T06): user-orders #44. The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
 
 ## Next steps, in order
@@ -108,7 +108,7 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 
 ## Open risks (spec §17)
 
-Measured on 2026-12-01 on one board slot (rounds 801, 802, 805), user-orders #64:
+Measured on 2026-12-01 (rounds 801, 802 and 805 on one board slot; 813 to 816 on all four slots), user-orders #64:
 
 | §17 risk | Measured | Result |
 |---|---|---|
@@ -118,10 +118,10 @@ Measured on 2026-12-01 on one board slot (rounds 801, 802, 805), user-orders #64
 | 4. A recorded sqlmap pcap as an IDS preview | `board-sqli-orderby-sqlmap` live, then its recorded run in the IDS rule test | the same sids (`9000001` 2,094 live and 2,085 offline, `9000003` 1 and 1, `9000004` 1 and 1) |
 | 5. Log loss on the UDP hop | one sqlmap run (181.6 s, 2,216 requests) | WAF `access.json` 2,216 lines, Elasticsearch 2,216 access documents and 2,216 ModSecurity documents: none lost, with one slot busy |
 | 6. Spend lag | an nginx `deny` of the first origin, then one `curl` from kali's terminal | the API showed the origin spent 9.3 s after the `curl` was sent |
-| 7. Forged markers and customer addresses on a root box | not measured | needs a designed check (compare customer-source requests with the customer program's own record) |
-| 9. Free-action attribution by time window | not measured | needs overlapping tool runs from one origin and a known answer |
-| 10. Background reads under four sqlmap runs | not measured with four | the pool has three board slots; three at once were measured on 2026-12-01 (rounds 777 to 779, every read under 1.5 s) |
-| 11. The front end's first build and the SPA fallback around sign-in rate limiting | not measured | needs a fresh image build and a sign-in burst |
+| 7. Forged markers and customer addresses on a root box | round 813: a root `curl` on kali from the second origin with the `X-Request-ID` of a case fired from the first; a `curl --interface` from a customer address added to kali, then again with kali's origin SNAT bypassed | the forged marker hid that request and its two alerts from `free_actions` (2 of 3 requests, 4 of 6 alerts shown): fixed, a marked request stays the attacker's unless its action was sent from the same address. A customer address cannot be used: kali's SNAT sent it from the current origin, and with the SNAT bypassed the connection timed out and reached no log |
+| 9. Free-action attribution by time window | round 815 (corp): `sqlmap` and `nikto` run at once from one origin | `free_actions` counted 6,734 alerts for that origin and the alert list held 6,734 distinct alerts from it: an alert in the overlap counts once per origin |
+| 10. Background reads under four sqlmap runs | rounds 813, 814, 816 (`board-sqli-orderby-sqlmap` each) and 815 (a corp `sqlmap` tool run) at once, four reads every 2 s per round for 240 s | 235 of each read; medians 0.27 to 0.49 s, the slowest 2.45 s, 9 of 940 over 1.5 s, none over 5 s |
+| 11. The front end's first build and the SPA fallback around sign-in rate limiting | `docker build --no-cache --pull` of `platform/Dockerfile`; eight sign-in posts at once; SPA, API and asset paths that do not exist | the build passed in 273 s with `/srv/front/index.html`; the sign-ins past the burst got 429 with the JSON `too_many`, not the page; `/rounds/123` gave `index.html`, `/api/no-such-thing/` a JSON 404, `/assets/no-such.js` a 404 |
 
 ## Known gaps
 
@@ -129,6 +129,17 @@ Measured on 2026-12-01 on one board slot (rounds 801, 802, 805), user-orders #64
 
 ## Closed on 2026-12-01
 
+- A board pvp round start took 31.9 s (#71, round 803). A start timed step by
+  step on the platform (rounds 807, 808): five fresh slot adapters each read
+  Nova's server list, about 2 s apiece, and a slot VM's first SSH login
+  waited up to 11 s on `landscape-sysinfo`, which `pam_motd` runs when its
+  one-minute cache is old. The start now reaches the slot through the
+  allocation's one adapter, and every node's cloud-init `bootcmd` drops
+  `pam_motd` from sshd's PAM stack. After the deploy, three board pvp starts
+  through the API took 14.1, 15.0 and 13.0 s (rounds 817 to 819).
+- A request stamped with another origin's action marker vanished from
+  `free_actions` with its alerts (#64, §17 item 7, round 813): fixed, see
+  "Open risks".
 - `bin/cloud down` on the OpenStack range (#60): exit 0 in 2 min 39 s with
   no allocation open; it backed up the store and left only `cr-dev`, the
   reserved floating IP, the keypairs, the `cr-bake` group and the images

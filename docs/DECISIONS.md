@@ -12945,3 +12945,29 @@ orders #61).
   nothing for a change to a document alone and a form `Replaces:` bans could pass the pre-push check in one. A docs
   change now selects `tests/seams/test_replaced_forms.py`, which reads every tracked file, and every unit test that
   names the document (`tests/test_select_tests.py`).
+
+## 2026-12-01 — A round start reads the slot once and slot VMs skip the login motd; a copied action marker no longer hides a request
+
+- **Board pvp start** (user-orders #71). Round 803's board pvp start took 31.9 s. Timed step by step inside the
+  platform container (rounds 807 and 808, 26.9 and 23.4 s): `connect_ahead`, the posture's `forget_passed`, the
+  baseline's `reach`, the tunnel's `attach` and `put_on_kali` each made a new slot adapter, and each new adapter read
+  Nova's `servers/detail` and Neutron's networks again, 2.1 to 3.2 s a time, five times; and the first SSH login to a
+  slot VM after a minute idle waited 6 to 11 s between the session opening and the command, on `landscape-sysinfo`,
+  which `pam_motd` runs through `/etc/update-motd.d/50-landscape-sysinfo` when its one-minute cache is old (Ubuntu's
+  wrapper says so, LP: #1893716). The start now reaches the slot through `substrate.allocation_range`, the adapter
+  kept per allocation, and every node's cloud-init `bootcmd` removes `pam_motd` from `/etc/pam.d/sshd`, as the kali
+  bake already did. Three board pvp starts after the deploy: 14.1, 15.0 and 13.0 s (rounds 817 to 819). Tested by
+  `tests/training/round/test_vpn_attach.py` (one adapter per start) and `tests/seams/test_stack_plan.py`.
+- **A copied marker** (user-orders #64, spec §17 item 7). A request in the WAF access log whose `X-Request-ID` named
+  any action of the round was dropped from the origin requests, so a root `curl` on kali carrying an earlier case's
+  marker from the next origin vanished from `free_actions` with its two alerts (round 813: 2 of 3 requests and 4 of 6
+  alerts shown). Such a row is now dropped only when its action was sent from the same address, and a window match
+  takes an alert whose marker names a request of another address (`telemetry/waf_log.py`,
+  `domain/scoring/correlate.py`). The rule in force is unchanged: every request from an attacker origin is the
+  attacker's action. A customer address cannot be borrowed: kali's origin SNAT rewrote it, and with the SNAT
+  bypassed the connection reached nothing.
+- **The rest of §17** measured the same day: overlapping tool runs from one origin count each alert once
+  (6,734 = 6,734, round 815); four sqlmap runs at once on all four slots kept every read under 5 s (940 reads, 9
+  over 1.5 s, slowest 2.45 s); a no-cache platform image build passed in 273 s with the front end; sign-ins past the
+  burst got a JSON 429, unknown API paths a JSON 404 and SPA paths `index.html`. Numbers in `docs/STATE.md`
+  "Open risks".
