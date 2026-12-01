@@ -24,6 +24,7 @@ with its round number in brackets.
 
 | Date (UTC+9) | What | Result |
 |---|---|---|
+| 2026-12-01 15:51 | `bin/cloud down`, then `bin/cloud up --ref dev` from nothing; `dev` with corp's database not waiting on the disk (`cr-target-bake5`), Daum's crawler, the slot's connections opened at once at a round start | `down` exit 0, 2 min 39 s, everything but `cr-dev`, the reserved address, the keypairs and the images gone; `up` exit 0, 21 min 46 s, the store restored (601 round records, as before); a corp registration 0.196 s (round 800); Daum from 211.249.246.99 (801); round starts 15.3 to 21.1 s by the API, 18.8 and 18.2 s corp pvp, 31.9 s board pvp; spec §17 measurements (801, 802, 805); pvp checks board 19 of 19 (803), corp 21 of 21 on the second run (806; the first, 804, stopped at a 30 s timeout filling the WAF editor) |
 | 2026-12-01 11:21 | `dev`: the command record follows forks; the replace makes the new VM before it deletes the old; `cr-kali-bake9` | replace exit 0, 31 min 29 s, platform down 11 min, every slot built again; round 791 three typed commands as three rows; round 792 lost a subshell's `id -u` and listed two start-up programs (fixed in the next deploy); pvp checks board 19 of 19 (795), corp 21 of 21 (796) |
 | 2026-12-01 03:43 | `dev`: the command record kept to lines typed at a prompt, root's shell bash; `cr-kali-bake8` | replace exit 0, 31 min; round 787 three typed commands, the third as root, as three rows; pvp checks 19 of 19 (788), 21 of 21 (789) |
 | 2026-12-01 00:43 | `dev`: the auditd command record shipped off kali; every board bot from its operator's published addresses; Censys once a round; `cr-kali-bake7`, `cr-infra-bake6` | replace exit 0, 30 min 10 s; a typed command and a stopped auditd in the debrief (774, 775); three board rounds at once, every read under 1.5 s (777 to 779); `test_acceptance` 8 of 8, `test_objectives` 3 of 3, `test_pvp` 2 of 2, `test_origin_placement` 1 of 1 after a test fix; pvp checks 19 of 19, 21 of 21; the debrief listed about 16 start-up rows (fixed at 03:43) |
@@ -84,11 +85,8 @@ a live range and passed.
 
 ## Not live-verified
 
-- `bin/cloud down`: user-orders #60.
 - The learner's UDP reach from outside the range, with the external opening: user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
-- On `dev`, for the deploy to check (`docs/DECISIONS.md` 2026-12-01): a corp registration in a round on `cr-target-bake5`, user-orders #59.
-- Daum's crawler in a board round's access log, user-orders #61.
-- A round start's time with the slot's connections opened at once and Kibana after the start, user-orders #71.
+- A pvp round start on board still took 31.9 s on 2026-12-01 (round 803; 27 to 41 s before), while API starts took 15.3 to 21.1 s and corp pvp starts 18.8 and 18.2 s: user-orders #71.
 - The 2026-11-22 board attack paths, ordinary users posting at random and five attack origins per attacker (T06): user-orders #44. The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
 
 ## Next steps, in order
@@ -110,7 +108,20 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 
 ## Open risks (spec §17)
 
-- The unmeasured risks of spec §17: user-orders #64.
+Measured on 2026-12-01 on one board slot (rounds 801, 802, 805), user-orders #64:
+
+| §17 risk | Measured | Result |
+|---|---|---|
+| 1. Offline IDS vs the live sensor | five single-request cases fired live, then the rule test of the live rules on the same cases | the same Suricata sids for 5 of 5 (`9000001` twice, `9000003`, `9000004`, none for the login bypass) |
+| 2. `suricata -T` error lines | a malformed rule at line 15, at line 3, and two at 15 and 16 | each reported at its own line; Suricata's two summary lines carry no line |
+| 3. Scratch CRS vs the live CRS | the same five cases, live alerts against the WAF rule test | the same CRS rule ids for 5 of 5 and neither refused (the problem's posture detects only). Response-phase rules and redacted responses not exercised |
+| 4. A recorded sqlmap pcap as an IDS preview | `board-sqli-orderby-sqlmap` live, then its recorded run in the IDS rule test | the same sids (`9000001` 2,094 live and 2,085 offline, `9000003` 1 and 1, `9000004` 1 and 1) |
+| 5. Log loss on the UDP hop | one sqlmap run (181.6 s, 2,216 requests) | WAF `access.json` 2,216 lines, Elasticsearch 2,216 access documents and 2,216 ModSecurity documents: none lost, with one slot busy |
+| 6. Spend lag | an nginx `deny` of the first origin, then one `curl` from kali's terminal | the API showed the origin spent 9.3 s after the `curl` was sent |
+| 7. Forged markers and customer addresses on a root box | not measured | needs a designed check (compare customer-source requests with the customer program's own record) |
+| 9. Free-action attribution by time window | not measured | needs overlapping tool runs from one origin and a known answer |
+| 10. Background reads under four sqlmap runs | not measured with four | the pool has three board slots; three at once were measured on 2026-12-01 (rounds 777 to 779, every read under 1.5 s) |
+| 11. The front end's first build and the SPA fallback around sign-in rate limiting | not measured | needs a fresh image build and a sign-in burst |
 
 ## Known gaps
 
@@ -118,6 +129,18 @@ list tracks them as user-orders #28), not backlog items here. Before them, then:
 
 ## Closed on 2026-12-01
 
+- `bin/cloud down` on the OpenStack range (#60): exit 0 in 2 min 39 s with
+  no allocation open; it backed up the store and left only `cr-dev`, the
+  reserved floating IP, the keypairs, the `cr-bake` group and the images
+  (`docs/OPENSTACK.md` §5.2). The `up` after it restored that backup: 601
+  round records and 33 users, as before.
+- A corp registration was slow on its database commits (#59): on a freshly
+  built corp slot (`cr-target-bake5`), round 800, the attack's `POST
+  /register/` took 0.196 s by the WAF access log's `request_time` (9 to 19 s
+  before); the objective fell and the score tied it to the fired action's
+  marker.
+- Daum's crawler on the board (#61): round 801's WAF access log holds
+  `GET /robots.txt` from 211.249.246.99, in Kakao's published 211.249.246.98/31.
 - Not defects, closed in the order list on 2026-11-30: the acceptance
   checks that read Elasticsearch directly (#62) are test exceptions listed
   in `CLAUDE.md`, outside the product and the score; the range keeping the

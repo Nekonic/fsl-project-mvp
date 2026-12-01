@@ -116,9 +116,9 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
 | `bin/platform-rebuild`: replace the VM without losing data (store, range key, jump host key and slot host keys carried over), driven by `cloud.yaml` | done (2026-10-15, `bin/cloud up --replace --sideload` twice, 28 and 55 min with a 6 GB store) | §5 |
-| `bin/cloud up`, `bin/cloud down` | done (2026-10-11); since 2026-10-20 `up` after `down` restores the newest backup that holds rows (run live 2026-10-20) | §5 |
-| Fabric via `POST /api/staff/range/fabric/` | done on the old tree (`POST /api/range/fabric/`); the side split's route has not run on a cloud | §6 |
-| Range stacks `cr-slot-<n>`, a pool per wargame, replaced at close | live since 2026-11-18 on the old tree (`POST /api/range/slot/`): the first pool fill created the four stacks (§6.1), and two full `bin/verify` runs ran on them. The side split's `POST /api/staff/range/pool/` and the `refill` service's refill have not run on a cloud | §6 |
+| `bin/cloud up`, `bin/cloud down` | done (2026-10-11); since 2026-10-20 `up` after `down` restores the newest backup that holds rows (run live 2026-10-20, and on the OpenStack range 2026-12-01: `down` 2 min 39 s, `up` 21 min 46 s, §5.2) | §5 |
+| Fabric via `POST /api/staff/range/fabric/` | done; `DELETE` and `POST` of the side split's route ran in the `down` and `up` of 2026-12-01 (§5.2) | §6 |
+| Range stacks `cr-slot-<n>`, a pool per wargame, replaced at close | live since 2026-11-18 on the old tree (`POST /api/range/slot/`): the first pool fill created the four stacks (§6.1), and two full `bin/verify` runs ran on them. The side split's `POST /api/staff/range/pool/` and the `refill` service's refill built all four from nothing in the `up` of 2026-12-01 (§5.2) | §6 |
 | Acceptance on the OpenStack substrate | runs on the Heat range; each full run and its failures are in "Past deploys" in `docs/STATE.md` | §7 |
 
 Steps below are tagged **[one-click]** where `bin/cloud up` does them for you,
@@ -1440,6 +1440,24 @@ the `cr-build` group.
 On 2026-10-20 a `down` beside a stopped container took 40 s and wrote a backup
 of 430,080 bytes that passed `PRAGMA integrity_check`. An `up` after `down`
 restores the newest backup that holds rows (§5.3).
+
+On 2026-12-01 (UTC+9) `down` ran on the OpenStack range of four slot stacks
+with no allocation open. It exited 0 in 2 min 39 s: the backup
+`store-20261201T155159+0900.pgdump` (2,402,860 bytes, 35 tables in
+`pg_restore --list`, 33 users, 3 rounds) 51 s after the start, `--keep 1` removed the older
+dump, `DELETE pool/` and the slot stacks in 54 s, the platform stack in 24 s.
+It left no stack and no server but `cr-dev`; no `cr-slot-*` or `cr-mgmt`
+network, no `cr-platform` router, no `cr-reach`, `cr-mgmt`, `cr-senders`,
+`cr-egress` or range LAN group and no `cr-platform` keypair (the fabric is
+gone with them). It kept `cr-dev` with its network, router, group, volume and
+floating IP 192.168.2.241, the `cr-bake` group, the `fsl-claude` and `dba-key`
+keypairs, every Glance image, and the reserved floating IP 192.168.2.247,
+which stood unassociated. The `up` after it stopped in 11 s because the
+local `cloud.yaml` named a deleted branch in `platform.ref`; `up --ref dev`
+then exited 0 in 21 min 46 s: the stack, the restore of that backup at
+9 min 17 s (601 round records, as before the `down`), the API at 10 min 12 s,
+the fabric and four slots on the images of `compute.images` ready at
+21 min 46 s.
 
 If a stack is not `*_FAILED` but its `address` output cannot be read, `up` and
 `down` refuse and delete nothing.
