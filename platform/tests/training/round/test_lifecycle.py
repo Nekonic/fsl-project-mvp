@@ -440,6 +440,34 @@ def test_the_operator_ends_a_round_once(as_operator, allocation, learner, other)
     assert kinds(found).count("round.ended") == 1
 
 
+def test_a_round_reads_as_ending_from_the_end_request_until_it_has_ended(monkeypatch, as_operator, allocation,
+                                                                         learner, other):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    seen = {}
+
+    def read_while_closing(closing):
+        seen["round"] = as_operator.get(url(found, "")).json()
+        seen["line"] = as_operator.get(f"/api/allocations/{allocation.pk}/").json()["rounds"][0]
+
+    monkeypatch.setattr(service, "close_sides", read_while_closing)
+    as_operator.post(url(found, "end/"))
+    after = as_operator.get(url(found, "")).json()
+
+    assert seen["round"]["phase"] == "running" and seen["round"]["ending"] is True
+    assert seen["line"]["phase"] == "running" and seen["line"]["ending"] is True
+    assert after["phase"] == "ended" and after["ending"] is False
+
+
+def test_an_end_request_left_unfinished_long_ago_no_longer_reads_as_ending(allocation, learner, other):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    Round.objects.filter(pk=found.pk).update(ending_since=timezone.now() - service.END_ABANDONED - timedelta(seconds=1))
+    found.refresh_from_db()
+
+    assert service.is_ending(found) is False
+
+
 def test_rounds_list_what_the_user_holds_and_what_is_joinable(browser, allocation, problem, learner, other, make_user):
     problem.published = True
     problem.save()

@@ -1012,6 +1012,28 @@ def test_a_defence_feed_goes_out_only_when_an_alert_a_refusal_or_a_new_address_i
     assert seen.said[1].count("942100") == watch.LINES_MAX and seen.closed == 0
 
 
+def test_a_defence_feed_says_the_addresses_it_counts_are_every_client_and_the_last_one_asks_for_own_events():
+    seen = RoundSeen()
+    seen.origins = [{"ip": "175.192.0.11", "requests": 9, "refused": 0, "last_at": None}]
+    watching = seen.watch()
+
+    watching.turn_ended()
+    watching.tick()
+    seen.phase = "ended"
+    watching.tick()
+
+    assert watch.TRAFFIC_HEAD in seen.said[0] and "nothing here says whose an address is" in seen.said[0]
+    assert watch.OWN_DOINGS in seen.said[1] and "round_events from the start" in seen.said[1]
+
+
+def test_the_defender_prompt_says_request_counts_name_no_attacker_and_every_message_tells_only_what_was_done():
+    prompt = play.system_prompt("defence", driving_the_cli=True)
+
+    assert "## Whose traffic it is" in prompt and "none of them says whose an address is" in prompt
+    assert "Every message you write is shown to the learner" in prompt
+    assert "a test is run when you read its answer" in prompt
+
+
 def test_a_result_that_lands_while_a_feed_is_written_leaves_the_watch_ready_for_the_next_feed():
     seen = RoundSeen()
     seen.origins = [{"ip": "203.0.113.5", "requests": 4, "refused": 0, "last_at": None}]

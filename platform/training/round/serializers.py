@@ -2,7 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from training.models import MATCHUPS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS, RUN_STATES
-from training.round import bot_runs
+from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
@@ -39,7 +39,12 @@ class RoundLine(serializers.Serializer):
     problem_title = serializers.CharField(source="problem.title", allow_null=True)
     matchup = serializers.CharField()
     phase = serializers.ChoiceField(choices=PHASES)
+    ending = serializers.SerializerMethodField()
     players = PlayerLine(many=True, source="players.all")
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_ending(self, found) -> bool:
+        return lifecycle.is_ending(found)
 
 
 class AllocationShown(serializers.Serializer):
@@ -134,12 +139,17 @@ class RoundShown(serializers.Serializer):
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
     matchup = serializers.CharField()
     phase = serializers.ChoiceField(choices=PHASES)
+    ending = serializers.SerializerMethodField()
     players = PlayerLine(many=True, source="players.all")
     started = serializers.DateTimeField(allow_null=True)
     ends_at = serializers.DateTimeField(allow_null=True)
     ended = serializers.DateTimeField(allow_null=True)
     end_reason = serializers.CharField()
     operated = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_ending(self, found) -> bool:
+        return lifecycle.is_ending(found)
 
     @extend_schema_field(serializers.BooleanField())
     def get_operated(self, found) -> bool:

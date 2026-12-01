@@ -716,9 +716,10 @@ describe("IdsRules after a terminal reload", () => {
 describe("RoundHeader past the time limit", () => {
   it("shows a running round whose limit has passed as ending rather than running", () => {
     const endsAt = "2026-11-21T10:00:00Z";
-    expect(shownPhase({ phase: "running", ends_at: endsAt }, Date.parse(endsAt) - 1)).toBe("running");
-    expect(shownPhase({ phase: "running", ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
-    expect(shownPhase({ phase: "ended", ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
+    expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) - 1)).toBe("running");
+    expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
+    expect(shownPhase({ phase: "ended", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
+    expect(shownPhase({ phase: "running", ending: true, ends_at: null }, 0)).toBe("ending");
   });
 });
 
