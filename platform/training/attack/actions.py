@@ -71,6 +71,7 @@ class ObjectiveLine:
     key: str
     name: str
     state: str
+    penalty: bool = False
 
 
 @dataclass(frozen=True)
@@ -669,7 +670,7 @@ def state(found: Round) -> State:
         end_reason=found.end_reason,
         brief=Brief(title=problem.get("title", ""), summary=problem.get("summary", ""), body=problem.get("body", "")),
         target=Target(public_url=wargame.get("public_url", ""), hosts=tuple(wargame.get("hosts") or ())),
-        objectives=tuple(ObjectiveLine(key=one.key, name=one.name, state=one.state)
+        objectives=tuple(ObjectiveLine(key=one.key, name=one.name, state=one.state, penalty=one.penalty)
                          for one in referee.objectives(found)),
         origins=origins.lines(held), remaining=origins.remaining_of(held),
         takes_loot=bool(wargame) and referee.takes_loot(found))

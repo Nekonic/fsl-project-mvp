@@ -9,6 +9,7 @@ export interface ObjectiveShown {
   name: string;
   state: "kept" | "lost";
   seen?: boolean | null;
+  penalty?: boolean;
 }
 
 export const OBJECTIVES_SETTLING_READ_EVERY_MS = 5_000;
@@ -17,6 +18,25 @@ const LABELS: Record<Side, { lost: StringKey; kept: StringKey; tally: StringKey 
   attack: { lost: "objective.lost", kept: "objective.kept", tally: "objective.tally" },
   defence: { lost: "objective.lost.defence", kept: "objective.kept.defence", tally: "objective.tally.defence" },
 };
+
+export function objectiveLossLabel(objective: Pick<ObjectiveShown, "state" | "penalty">, side: Side): string {
+  if (objective.state === "lost" && objective.penalty) return t("objective.lost_by_penalty");
+  return t(objective.state === "lost" ? LABELS[side].lost : LABELS[side].kept);
+}
+
+function tallyOf(objectives: ObjectiveShown[], side: Side): string | undefined {
+  if (!objectives.length) return undefined;
+  const taken = objectives.filter((objective) => objective.state === "lost" && !objective.penalty).length;
+  const penalties = objectives.filter((objective) => objective.state === "lost" && objective.penalty).length;
+  const tally = t(LABELS[side].tally, { lost: taken, total: objectives.length });
+  return penalties ? `${tally} · ${t("objective.tally.penalty", { count: penalties })}` : tally;
+}
+
+function LossBadge({ objective, side, keptTone }: { objective: ObjectiveShown; side: Side; keptTone?: "muted" }) {
+  return objective.state === "lost"
+    ? <Badge tone="danger">{objectiveLossLabel(objective, side)}</Badge>
+    : <Badge tone={keptTone}>{objectiveLossLabel(objective, side)}</Badge>;
+}
 
 const STATE_PATH = {
   attack: "/api/rounds/{round_id}/attack/state/",
@@ -44,7 +64,7 @@ export function useObjectives(round: number, side: Side) {
     };
   }, [round, reload]);
   const objectives: ObjectiveShown[] = state.data?.objectives ?? [];
-  const settling = objectives.some((objective) => objective.state === "lost" && objective.seen === null);
+  const settling = objectives.some((objective) => objective.state === "lost" && !objective.penalty && objective.seen === null);
   useEffect(() => {
     if (!settling) return undefined;
     const timer = setInterval(reload, OBJECTIVES_SETTLING_READ_EVERY_MS);
@@ -59,11 +79,10 @@ function SeenBadge({ seen }: { seen: boolean | null }) {
 }
 
 function ObjectiveBadges({ objective, side }: { objective: ObjectiveShown; side: Side }) {
-  const labels = LABELS[side];
   return (
     <Badges>
-      {objective.state === "lost" ? <Badge tone="danger">{t(labels.lost)}</Badge> : <Badge>{t(labels.kept)}</Badge>}
-      {objective.state === "lost" && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
+      <LossBadge objective={objective} side={side} />
+      {objective.state === "lost" && !objective.penalty && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
     </Badges>
   );
 }
@@ -78,9 +97,7 @@ function ObjectiveCard({ objective, side }: { objective: ObjectiveShown; side: S
 
 export function Objectives({ round, side, placement }: PaneProps) {
   const { objectives, error, loading } = useObjectives(round, side);
-  const lost = objectives.filter((objective) => objective.state === "lost").length;
-  const labels = LABELS[side];
-  const tally = objectives.length ? t(labels.tally, { lost, total: objectives.length }) : undefined;
+  const tally = tallyOf(objectives, side);
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
 
   if (placement === "aside") {
@@ -89,7 +106,7 @@ export function Objectives({ round, side, placement }: PaneProps) {
         {body ?? objectives.map((objective) => (
           <RowLine key={objective.key}>
             <span>{objective.name}</span>
-            {objective.state === "lost" ? <Badge tone="danger">{t(labels.lost)}</Badge> : <Badge tone="muted">{t(labels.kept)}</Badge>}
+            <LossBadge objective={objective} side={side} keptTone="muted" />
           </RowLine>
         ))}
       </AsideCard>

@@ -48,16 +48,27 @@ def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog]) -> list
     return errors
 
 
-def unknown_fields(given: Mapping, known: tuple[str, ...], at: str) -> list[FieldError]:
-    return [FieldError(f"{at}.{name}", "unknown_field") for name in given if name not in known]
+def unknown_fields(given: Mapping, known: tuple[str, ...], at: str, shown: tuple[str, ...] | None = None) -> list[FieldError]:
+    return [FieldError(f"{at}.{name}", "unknown_field", (("choices", shown or known),))
+            for name in given if name not in known]
+
+
+def allowed(values) -> tuple[tuple[str, object], ...]:
+    return (("choices", tuple(sorted(values))),)
+
+
+def matchups_for(side: object) -> tuple[str, ...]:
+    sides = (side,) if side in tuple(Side) else tuple(Side)
+    offered = set().union(*(ALLOWED_MATCHUPS[Side(one)] for one in sides))
+    return tuple(matchup.value for matchup in Matchup if matchup in offered)
 
 
 def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[FieldError]:
-    errors = unknown_fields(problem, PROBLEM_FIELDS + STORED_STAMPS, "problem")
+    errors = unknown_fields(problem, PROBLEM_FIELDS + STORED_STAMPS, "problem", PROBLEM_FIELDS)
     if problem.get("side") not in tuple(Side):
         errors.append(FieldError("problem.side", "not_a_choice", (("choices", tuple(Side)),)))
     if not _named_in(problem.get("wargame"), catalog):
-        errors.append(FieldError("problem.wargame", "unknown_wargame"))
+        errors.append(FieldError("problem.wargame", "unknown_wargame", allowed(catalog)))
     if not _text(problem.get("title")):
         errors.append(FieldError("problem.title", "required"))
     for name in ("summary", "body"):
@@ -71,21 +82,21 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[Fi
 def _round(setup: Mapping, wargame: WargameCatalog | None, side: object, published: bool) -> list[FieldError]:
     errors = unknown_fields(setup, ROUND_FIELDS, "round")
     matchups = setup.get("matchups")
+    offered = matchups_for(side)
     if not isinstance(matchups, list) or not matchups:
-        errors.append(FieldError("round.matchups", "required"))
+        errors.append(FieldError("round.matchups", "required", (("choices", offered),)))
     else:
-        allowed = ALLOWED_MATCHUPS.get(side, frozenset()) if side in tuple(Side) else frozenset()
         for index, matchup in enumerate(matchups):
             at = f"round.matchups[{index}]"
             if matchup not in tuple(Matchup):
-                errors.append(FieldError(at, "not_a_choice", (("choices", tuple(Matchup)),)))
-            elif side in tuple(Side) and matchup not in allowed:
-                errors.append(FieldError(at, "matchup_not_allowed", (("side", str(side)),)))
+                errors.append(FieldError(at, "not_a_choice", (("choices", offered),)))
+            elif side in tuple(Side) and matchup not in offered:
+                errors.append(FieldError(at, "matchup_not_allowed", (("side", str(side)), ("choices", offered))))
 
-    errors.extend(_listed(setup, "probe_cases", wargame, _probe_case))
-    errors.extend(_listed(setup, "objectives", wargame, _objective))
-    errors.extend(_listed(setup, "bot_steps", wargame, _step))
-    errors.extend(_listed(setup, "cards", wargame, _card))
+    errors.extend(_listed(setup, "probe_cases", wargame, _probe_case, _probe_choices))
+    errors.extend(_listed(setup, "objectives", wargame, _objective, lambda found: found.objectives))
+    errors.extend(_listed(setup, "bot_steps", wargame, _step, lambda found: found.steps))
+    errors.extend(_listed(setup, "cards", wargame, _card, lambda found: found.cards))
     if published:
         errors.extend(_bot_seats(setup))
 
@@ -108,14 +119,14 @@ def _bot_seats(setup: Mapping) -> list[FieldError]:
     return errors
 
 
-def _listed(setup: Mapping, name: str, wargame: WargameCatalog | None, each) -> list[FieldError]:
+def _listed(setup: Mapping, name: str, wargame: WargameCatalog | None, each, offered) -> list[FieldError]:
     values = setup.get(name, [])
     if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
         return [FieldError(f"round.{name}", "not_a_text_list")]
     if wargame is None:
         return []
     return [
-        FieldError(f"round.{name}[{index}]", code)
+        FieldError(f"round.{name}[{index}]", code, allowed(offered(wargame)))
         for index, value in enumerate(values)
         if (code := each(value, wargame))
     ]
@@ -130,6 +141,10 @@ def _probe_case(case_id: str, wargame: WargameCatalog) -> str | None:
     if not case.recorded:
         return "not_recorded"
     return None
+
+
+def _probe_choices(wargame: WargameCatalog) -> tuple[str, ...]:
+    return tuple(name for name, case in wargame.cases.items() if case.malicious and case.recorded)
 
 
 def _objective(key: str, wargame: WargameCatalog) -> str | None:

@@ -238,3 +238,21 @@ def test_a_test_the_sensor_cannot_finish_leaves_no_test_behind(as_defender, boar
     assert answer.json()["errors"][0]["code"] == "sensor_unavailable"
     assert not RuleTest.objects.filter(round=board_round, engine="ids").exists()
     assert not Event.objects.filter(round_id=board_round.pk, kind="rule.tested").exists()
+
+
+@pytest.mark.parametrize("engine,tail", [("ids", "ids/rules/tests/{test}/"), ("waf", "waf/tests/{test}/")])
+def test_a_test_still_replaying_reads_back_as_running(as_defender, board_round, defender, engine, tail):
+    running = RuleTest.objects.create(round=board_round, player=defender, engine=engine, sha="unfinished", files={})
+
+    answer = as_defender.get(url(board_round, tail.format(test=running.pk)))
+
+    assert answer.status_code == 200
+    assert answer.json() == {"test": running.pk, "running": True, "ok": False, "passed": False, "failed_benign": [],
+                             "untested_benign": [], "denied_customers": [], "mistake": None, "errors": [],
+                             "cases": [], "untested": [], "against_applied": []}
+
+
+def test_a_finished_test_is_not_running(as_defender, board_round):
+    made = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
+
+    assert made["running"] is False

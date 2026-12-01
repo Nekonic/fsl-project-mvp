@@ -18,9 +18,12 @@ def given(serializer, data):
 
 
 def test_result(found, made) -> dict:
-    return serializers.RuleTestResult({"test": made.pk, "passed": False, "failed_benign": [], "untested_benign": [],
-                                       "denied_customers": [], "mistake": None,
-                                       **service.titled_result(found, made.result)}).data
+    unfinished = {"test": made.pk, "running": True, "ok": False, "passed": False, "failed_benign": [],
+                  "untested_benign": [], "denied_customers": [], "mistake": None, "errors": [], "cases": [],
+                  "untested": [], "against_applied": []}
+    if not service.finished(made):
+        return serializers.RuleTestResult(unfinished).data
+    return serializers.RuleTestResult({**unfinished, "running": False, **service.titled_result(found, made.result)}).data
 
 
 class DefenceView(CatchingUpView):

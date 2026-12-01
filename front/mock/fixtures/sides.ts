@@ -1,9 +1,9 @@
 import { minutesFromNow, reply } from "../fixture";
 
 const objectives = [
-  { key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost" as const },
-  { key: "board-auth-user-admin", name: "Board admin account", state: "kept" as const },
-  { key: "board-auth-user-full", name: "Board accounts, all", state: "kept" as const },
+  { key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost" as const, penalty: false },
+  { key: "board-auth-user-admin", name: "Board admin account", state: "kept" as const, penalty: false },
+  { key: "board-auth-user-full", name: "Board accounts, all", state: "kept" as const, penalty: false },
 ];
 
 const brief = { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" };

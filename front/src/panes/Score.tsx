@@ -8,6 +8,7 @@ import { t } from "../strings";
 import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
+import { objectiveLossLabel } from "./Objectives";
 import type { PaneProps } from "./types";
 
 type ScoreShown = Schemas["Score"];
@@ -54,8 +55,8 @@ function Faint() {
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
-  if (line.penalty) return <Text tone="danger" strong>{t("objective.lost_by_penalty")}</Text>;
-  return line.lost ? <Text tone="danger" strong>{t("objective.lost")}</Text> : <Text tone="muted">{t("objective.kept")}</Text>;
+  const label = objectiveLossLabel({ state: line.lost ? "lost" : "kept", penalty: line.penalty }, "attack");
+  return line.lost ? <Text tone="danger" strong>{label}</Text> : <Text tone="muted">{label}</Text>;
 }
 
 function Weight({ line }: { line: ObjectiveLine }) {

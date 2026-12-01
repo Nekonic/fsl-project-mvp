@@ -37,6 +37,11 @@ describe("console wording", () => {
     expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny에 걸림");
   });
 
+  it("says the learner who opened the range starts a round that has not started, as the start permission does", () => {
+    expect(t("round.created_detail")).toContain("range를 연 사람");
+    expect(t("round.created_detail")).not.toContain("운영자");
+  });
+
   it("tells a learner what probes are missing and who records them when a benign case could not be tested", () => {
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("미리 기록해 두는 probes");
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("운영자");

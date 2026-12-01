@@ -106,3 +106,31 @@ def test_values_of_the_wrong_type_are_errors_not_crashes():
 
     assert errors(doc) == [("problem.wargame", "unknown_wargame"), ("round.matchups", "required"),
                            ("round.objectives", "not_a_text_list")]
+
+
+def choices(doc):
+    return {e.path: dict(e.params).get("choices") for e in validate_problem(doc, CATALOG)}
+
+
+def test_every_closed_set_error_names_the_values_it_allows():
+    doc = changed(ROUND, lambda d: (d["problem"].update(colour="red"), d["round"].update(
+        speed=1, probe_cases=["board-nope", "board-browse"], objectives=["nope"], bot_steps=["9"], cards=["Z9"])))
+    doc["round"]["matchups"] = ["atk_vs_bot"]
+
+    assert choices(doc) == {
+        "problem.colour": ("wargame", "side", "title", "summary", "body", "published"),
+        "round.speed": ("matchups", "posture", "probe_cases", "objectives", "traffic", "benign_every_s",
+                        "time_limit_s", "bot_steps", "cards"),
+        "round.matchups[0]": ("def_vs_bot",),
+        "round.probe_cases[0]": ("board-sqli",),
+        "round.probe_cases[1]": ("board-sqli",),
+        "round.objectives[0]": ("db-dump",),
+        "round.bot_steps[0]": ("1",),
+        "round.cards[0]": ("A1",),
+    }
+
+
+def test_an_unknown_wargame_and_missing_matchups_name_the_values_they_allow():
+    doc = changed(ROUND, lambda d: (d["problem"].update(wargame="nowhere"), d["round"].update(matchups=[])))
+
+    assert choices(doc) == {"problem.wargame": ("board",), "round.matchups": ("def_vs_bot",)}

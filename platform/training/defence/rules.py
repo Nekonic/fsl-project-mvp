@@ -280,6 +280,10 @@ def rule_test(found: Round, engine: str, test_id: int) -> RuleTest:
     return made
 
 
+def finished(made: RuleTest) -> bool:
+    return "ok" in made.result
+
+
 def passed_test(found: Round, engine: str, sha: str) -> RuleTest | None:
     return next((test for test in RuleTest.objects.filter(round=found, engine=engine, sha=sha).order_by("-id")
                  if test.syntax_ok and test.result.get("passed")), None)

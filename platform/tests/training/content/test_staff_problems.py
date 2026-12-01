@@ -3,7 +3,7 @@ import pytest
 from testing import factories
 from tests import rounds
 from tests.shape import refused
-from training.content import catalog
+from training.content import catalog, problems
 from training.models import Problem
 
 
@@ -87,7 +87,8 @@ def test_validate_reports_errors_by_path_without_saving(source, as_staff):
                           broken(lambda doc: doc["problem"].update(wargame="bank")), format="json").json()
     clean = as_staff.post("/api/staff/problems/validate/", factories.round_problem(), format="json").json()
 
-    assert found == {"ok": False, "errors": [{"path": "problem.wargame", "code": "unknown_wargame"}]}
+    assert found == {"ok": False, "errors": [{"path": "problem.wargame", "code": "unknown_wargame",
+                                              "params": {"choices": ["board", "corp"]}}]}
     assert clean == {"ok": True, "errors": []}
     assert Problem.objects.count() == 0
 
@@ -177,6 +178,34 @@ def test_an_import_of_a_document_exported_with_the_old_kind_field_loads(saved, a
 def test_an_import_is_validated_like_any_save(source, as_staff):
     refused(as_staff.post("/api/staff/problems/import/", broken(lambda doc: doc["problem"].update(side="red")),
                           format="json"), 400, "not_a_choice", "problem.side")
+
+
+def test_an_import_error_on_a_closed_set_names_the_values_it_allows(source, as_staff):
+    def edit(doc):
+        doc["colour"] = "red"
+        doc["start_posture"]["owner"] = "x"
+        doc["round"].update(posture="nowhere", traffic="nowhere")
+
+    answer = as_staff.post("/api/staff/problems/import/", broken(edit), format="json")
+
+    assert answer.status_code == 400
+    allowed = {error["path"]: error.get("params", {}).get("choices") for error in answer.json()["errors"]}
+    assert allowed["colour"] == ["problem", "round", "start_posture"]
+    assert allowed["start_posture.owner"] == ["name", "suricata_rules", "waf_files"]
+    assert allowed["round.traffic"] == sorted(catalog.read(problems.source(), "board").traffic_profiles)
+    assert "placeholder start" in allowed["round.posture"]
+
+
+def test_an_import_with_no_round_and_an_unknown_wargame_names_both(source, as_staff):
+    def edit(doc):
+        doc.pop("round")
+        doc["problem"]["wargame"] = "nowhere"
+
+    answer = as_staff.post("/api/staff/problems/import/", broken(edit), format="json")
+
+    shown = {error["path"]: (error["code"], error.get("params", {}).get("choices")) for error in answer.json()["errors"]}
+    assert shown["round"] == ("required", None)
+    assert shown["problem.wargame"][0] == "unknown_wargame" and "board" in shown["problem.wargame"][1]
 
 
 def test_a_problem_is_deleted_and_then_unknown(saved, as_staff):

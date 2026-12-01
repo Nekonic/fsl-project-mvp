@@ -286,6 +286,7 @@ export function useRuleBench(body: string) {
   const [applied, setApplied] = useState<AppliedNow | undefined>(undefined);
   const [appliedWithTest, setAppliedWithTest] = useState(false);
   const [busy, setBusy] = useState<BenchStep | null>(null);
+  const [running, setRunning] = useState(false);
   const testedHere = useRef(false);
 
   const showProblems = (found: RuleProblem[]) => {
@@ -356,6 +357,8 @@ export function useRuleBench(body: string) {
     applied,
     appliedWithTest,
     busy,
+    running,
+    setRunning,
     check,
     test,
     apply,
@@ -391,6 +394,8 @@ function readTest(round: number, engine: Engine, test: number): Promise<RuleTest
   return api.get("/api/rounds/{round_id}/defence/ids/rules/tests/{test_id}/", { params: { round_id: round, test_id: test } });
 }
 
+export const RUNNING_TEST_READ_EVERY_MS = 5_000;
+
 export interface LatestTestProps {
   round: number;
   engine: Engine;
@@ -407,11 +412,27 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
   const remembered = content === null ? null : (stored ?? rememberedTest(round, engine, content));
   const headTest = head?.tested ?? null;
   const wanted = remembered ?? headTest;
-  const { seed } = bench;
+  const { seed, setRunning } = bench;
   useEffect(() => {
-    if (content === null || wanted === null) return;
+    if (content === null || wanted === null) return undefined;
     const forBody = remembered !== null ? body : (head?.same_as_tested && recorded ? liveBody : null);
-    void readTest(round, engine, wanted).then((said) => seed(said, forBody, remembered !== null)).catch(() => undefined);
+    let stopped = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const read = () => readTest(round, engine, wanted).then((said) => {
+      if (stopped) return;
+      setRunning(said.running);
+      if (said.running) {
+        again = setTimeout(() => void read(), RUNNING_TEST_READ_EVERY_MS);
+        return;
+      }
+      seed(said, forBody, remembered !== null);
+    }).catch(() => setRunning(false));
+    void read();
+    return () => {
+      stopped = true;
+      clearTimeout(again);
+      setRunning(false);
+    };
   }, [round, engine, wanted, remembered !== null, content === null]);
 }
 
@@ -431,8 +452,8 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
   return (
     <>
       <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("common.validate")}</Button>
-      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
-      <Button small tone="dark" busy={bench.busy === "apply"} disabled={disabled || bench.busy !== null || !bench.applicable} onClick={() => void bench.apply(calls)}>{t("rules.apply")}</Button>
+      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
+      <Button small tone="dark" busy={bench.busy === "apply"} disabled={disabled || bench.busy !== null || bench.running || !bench.applicable} onClick={() => void bench.apply(calls)}>{t("rules.apply")}</Button>
     </>
   );
 }
@@ -442,7 +463,7 @@ export function BenchOutcome({ bench, onReload, problemsShownInline }: { bench: 
   const stale = bench.failure?.has("stale_version");
   return (
     <>
-      {bench.busy === "test" && <Notice tone="info">{t("rules.testing")}</Notice>}
+      {(bench.busy === "test" || bench.running) && <Notice tone="info">{t("rules.testing")}</Notice>}
       {bench.busy === "check" && <Notice tone="info">{t("rules.checking")}</Notice>}
       <RuleProblems problems={loose} />
       {bench.failure && (

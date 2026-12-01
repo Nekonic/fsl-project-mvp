@@ -44,9 +44,10 @@ function refusedFiles(files: Record<string, string> | undefined): RuleError[] {
 const benign = ["board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list", "board-normal-sort", "board-normal-comment"];
 
 function idsResult(test: number, errors: RuleError[]): RuleTestResult {
-  if (errors.length) return { test, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
+  if (errors.length) return { test, running: false, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
   return {
     test,
+    running: false,
     ok: true,
     passed: true,
     failed_benign: [],
@@ -67,9 +68,10 @@ function idsResult(test: number, errors: RuleError[]): RuleTestResult {
 }
 
 function wafResult(test: number, errors: RuleError[]): RuleTestResult {
-  if (errors.length) return { test, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
+  if (errors.length) return { test, running: false, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
   return {
     test,
+    running: false,
     ok: true,
     passed: true,
     failed_benign: [],

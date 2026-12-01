@@ -52,15 +52,21 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["problem.summary", "staff.problem.summary"],
   ["problem.body", "staff.problem.body"],
   ["problem.published", "staff.publish"],
-  ["start_posture", "staff.problem.start_posture"],
   ["round.posture", "staff.problem.start_posture"],
   ["round.matchups", "staff.round.matchups"],
   ["round.bot_steps", "staff.round.bot_steps"],
   ["round.cards", "staff.round.cards"],
   ["round.probe_cases", "staff.round.probe_cases"],
   ["round.objectives", "staff.round.objectives"],
+  ["round.traffic", "staff.round.traffic"],
   ["round.benign_every_s", "staff.round.benign_every"],
   ["round.time_limit_s", "staff.round.time_limit"],
+];
+
+const SECTIONS: Array<[string, StringKey]> = [
+  ["problem", "staff.field.problem"],
+  ["round", "staff.round.title"],
+  ["start_posture", "staff.problem.start_posture"],
 ];
 
 const POSTURE_PARTS: Array<[string, StringKey]> = [
@@ -78,11 +84,18 @@ function posturePart(path: string): string | null {
   return [t("staff.problem.start_posture"), t(part[1]), file].filter(Boolean).join(" · ");
 }
 
+function sectionPart(path: string): string {
+  const section = SECTIONS.find(([name]) => path === name || path.startsWith(`${name}.`));
+  if (!section) return path ? `${t("staff.field.document")} · ${path}` : path;
+  const rest = path.slice(section[0].length + 1);
+  return rest ? `${t(section[1])} · ${rest}` : t(section[1]);
+}
+
 export function fieldName(path: string): string {
   const posture = posturePart(path);
   if (posture) return posture;
   const found = FIELD_NAMES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`));
-  if (!found) return path;
+  if (!found) return sectionPart(path);
   const [prefix, key] = found;
   const index = /^\[(\d+)\]/.exec(path.slice(prefix.length));
   return index ? t("staff.field.nth", { field: t(key), n: Number(index[1]) + 1 }) : t(key);

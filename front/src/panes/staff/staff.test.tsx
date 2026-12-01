@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../../router";
-import { t } from "../../strings";
+import { errorLine, t } from "../../strings";
 import { LineList } from "../../ui";
 import { fieldName } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
@@ -51,6 +51,71 @@ describe("problem editor field names", () => {
     expect(fieldName("problem.title")).toBe(t("staff.problem.title"));
     expect(fieldName("round.probe_cases[1]")).toBe(t("staff.field.nth", { field: t("staff.round.probe_cases"), n: 2 }));
     expect(fieldName("round.posture")).toBe(t("staff.problem.start_posture"));
+  });
+});
+
+describe("every path a problem import can refuse", () => {
+  const labelled: Array<[string, string]> = [
+    ["problem", t("staff.field.problem")],
+    ["round", t("staff.round.title")],
+    ["start_posture", t("staff.problem.start_posture")],
+    ["problem.wargame", t("col.wargame")],
+    ["problem.side", t("staff.problem.side")],
+    ["problem.title", t("staff.problem.title")],
+    ["problem.summary", t("staff.problem.summary")],
+    ["problem.body", t("staff.problem.body")],
+    ["problem.published", t("staff.publish")],
+    ["round.matchups", t("staff.round.matchups")],
+    ["round.matchups[0]", t("staff.field.nth", { field: t("staff.round.matchups"), n: 1 })],
+    ["round.posture", t("staff.problem.start_posture")],
+    ["round.probe_cases", t("staff.round.probe_cases")],
+    ["round.probe_cases[2]", t("staff.field.nth", { field: t("staff.round.probe_cases"), n: 3 })],
+    ["round.objectives[0]", t("staff.field.nth", { field: t("staff.round.objectives"), n: 1 })],
+    ["round.traffic", t("staff.round.traffic")],
+    ["round.benign_every_s", t("staff.round.benign_every")],
+    ["round.time_limit_s", t("staff.round.time_limit")],
+    ["round.bot_steps", t("staff.round.bot_steps")],
+    ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
+    ["round.cards", t("staff.round.cards")],
+    ["round.cards[1]", t("staff.field.nth", { field: t("staff.round.cards"), n: 2 })],
+    ["start_posture.name", `${t("staff.problem.start_posture")} · ${t("staff.posture.name")}`],
+    ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} · ${t("staff.engine.suricata")}`],
+    ["start_posture.waf_files", `${t("staff.problem.start_posture")} · ${t("staff.engine.crs")}`],
+    ["colour", `${t("staff.field.document")} · colour`],
+    ["problem.colour", `${t("staff.field.problem")} · colour`],
+    ["round.speed", `${t("staff.round.title")} · speed`],
+    ["start_posture.owner", `${t("staff.problem.start_posture")} · owner`],
+  ];
+
+  it.each(labelled)("names %s in Korean", (path, label) => {
+    expect(fieldName(path)).toBe(label);
+  });
+
+  it("never repeats the field's name in the message of an unknown value", () => {
+    const repeated: Array<[string, string, string]> = [
+      ["problem.wargame", "unknown_wargame", "워게임"],
+      ["round.posture", "unknown_posture", "방어 설정"],
+      ["round.traffic", "unknown_profile", "프로필"],
+      ["round.objectives[0]", "unknown_objective", "목표"],
+      ["round.cards[0]", "unknown_card", "카드"],
+      ["round.probe_cases[0]", "unknown_case", "케이스"],
+      ["round.matchups[0]", "matchup_not_allowed", "대전 방식"],
+    ];
+    for (const [path, code, noun] of repeated) {
+      expect(fieldName(path)).toContain(noun);
+      expect(errorLine({ path, code })).not.toContain(noun);
+    }
+  });
+
+  it("shows a file with no round and an unknown wargame by Korean names with the wargames it may name", () => {
+    const page = render(<ImportErrors errors={[
+      { path: "problem.wargame", code: "unknown_wargame", params: { choices: ["board", "corp"] } },
+      { path: "round", code: "required" },
+    ]} />);
+    const text = page.container.textContent ?? "";
+    expect(text).toContain(`${t("col.wargame")} ${t("error.unknown_wargame")} ${t("error.choices", { choices: "board, corp" })}`);
+    expect(text).toContain(`${t("staff.round.title")} ${t("error.required")}`);
+    expect(text).not.toMatch(/\bround\b|problem\./);
   });
 });
 
@@ -114,6 +179,22 @@ describe("ProblemEditor", () => {
     const labels = [...page.container.querySelectorAll(".field-label, .label")]
       .filter((node) => node.textContent?.trim() === t("staff.problem.start_posture"));
     expect(labels.length).toBe(1);
+  });
+
+  it("says what an empty attack case list replays and names each chosen case by its title", async () => {
+    editorServer();
+    const empty = await editor();
+    expect(empty.container.textContent).toContain(t("staff.round.probe_cases_empty"));
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, round: { ...STORED.round, probe_cases: ["board-sqli-search"] } });
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "board", title: "board", cards: [], objectives: [], probe_cases: [{ name: "board-sqli-search", title: "Search SQLi" }] }]);
+      return json([]);
+    }));
+    const chosen = await editor();
+    await vi.waitFor(() => expect(chosen.container.textContent).toContain("Search SQLi · board-sqli-search"));
+    expect(chosen.container.textContent).not.toContain(t("staff.round.probe_cases_empty"));
   });
 
   it("refuses an unknown case at add time with the server's message", async () => {

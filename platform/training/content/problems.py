@@ -170,7 +170,8 @@ def validate(doc: object) -> list[errors.FieldError]:
     found = list(shown_errors(validate_problem(doc, {
         key: replace(value.for_validation(), steps=bot_catalog.step_ids(), cards=bot_catalog.card_ids_for(key))
         for key, value in declared.items()})))
-    found += [errors.FieldError(path=key, code="unknown_field") for key in doc if key not in DOCUMENT_KEYS]
+    found += [errors.FieldError(path=key, code="unknown_field", params={"choices": list(DOCUMENT_KEYS)})
+              for key in doc if key not in DOCUMENT_KEYS]
     problem_part = doc.get("problem")
     wargame = declared.get(problem_part.get("wargame")) if isinstance(problem_part, Mapping) else None
     found += start_posture_errors(doc.get("start_posture"))
@@ -183,8 +184,8 @@ def start_posture_errors(given: object) -> list[errors.FieldError]:
         return []
     if not isinstance(given, Mapping):
         return [errors.FieldError(path="start_posture", code="not_an_object")]
-    return [errors.FieldError(path=f"start_posture.{key}", code="unknown_field") for key in given
-            if key not in POSTURE_KEYS] + posture_errors(given, "start_posture.")
+    return [errors.FieldError(path=f"start_posture.{key}", code="unknown_field", params={"choices": list(POSTURE_KEYS)})
+            for key in given if key not in POSTURE_KEYS] + posture_errors(given, "start_posture.")
 
 
 def posture_errors(given: Mapping, at: str) -> list[errors.FieldError]:
@@ -205,12 +206,14 @@ def setup_errors(setup: object, start: object, wargame: catalog.Wargame | None) 
     found = []
     named = setup.get("posture")
     inline = start.get("name") if isinstance(start, Mapping) else None
-    if named is not None and named != inline and not Posture.objects.filter(wargame_id=wargame.id,
-                                                                            name=named).exists():
-        found.append(errors.FieldError(path="round.posture", code="unknown_posture"))
+    stored = sorted(Posture.objects.filter(wargame_id=wargame.id).values_list("name", flat=True))
+    if named is not None and named != inline and named not in stored:
+        offered = sorted({*stored, inline}) if isinstance(inline, str) and inline.strip() else stored
+        found.append(errors.FieldError(path="round.posture", code="unknown_posture", params={"choices": offered}))
     traffic = setup.get("traffic")
     if traffic is not None and traffic not in wargame.traffic_profiles:
-        found.append(errors.FieldError(path="round.traffic", code="unknown_profile"))
+        found.append(errors.FieldError(path="round.traffic", code="unknown_profile",
+                                       params={"choices": sorted(wargame.traffic_profiles)}))
     return found
 
 

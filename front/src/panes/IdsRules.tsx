@@ -61,7 +61,7 @@ export function IdsRules({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.ids_rules")} meta={<AppliedMeta head={versions.head} loading={versions.loading} />}
-      actions={<Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null} onClick={() => void test()}>{t("rules.test")}</Button>}>
+      actions={<Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null || bench.running} onClick={() => void test()}>{t("rules.test")}</Button>}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {rules.error && <ErrorNotice error={rules.error} />}
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (

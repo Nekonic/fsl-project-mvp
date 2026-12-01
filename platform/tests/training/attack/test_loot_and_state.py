@@ -2,7 +2,10 @@ import json
 
 import pytest
 
+from django.utils import timezone
+
 from scoring import baseline as referee
+from scoring import losses
 from tests import rounds
 from tests.scoring.targets import TRUTH, board_target
 from tests.training.attack.conftest import codes, url
@@ -57,7 +60,8 @@ def test_the_state_names_the_brief_the_target_the_objectives_and_every_origin(as
     assert state["target"] == {"public_url": "http://board.com", "hosts": ["board.com"]}
     shown = {objective["key"]: objective["state"] for objective in state["objectives"]}
     assert (shown["board-auth-user-admin"], shown["board-auth-user-full"]) == ("lost", "kept")
-    assert all(set(objective) == {"key", "name", "state"} for objective in state["objectives"])
+    assert all(set(objective) == {"key", "name", "state", "penalty"} for objective in state["objectives"])
+    assert not any(objective["penalty"] for objective in state["objectives"])
     assert [origin["id"] for origin in state["origins"]] == ["ru", "br", "us"]
     assert all(origin["spent_at"] is None and origin["spent_by"] == "" for origin in state["origins"])
 
@@ -72,3 +76,12 @@ def test_before_the_start_the_state_answers_and_the_cases_say_the_round_has_not_
 
     assert (state.status_code, state.json()["phase"], state.json()["takes_loot"]) == (200, "created", False)
     assert (cases.status_code, codes(cases)) == (409, ["round_not_started"])
+
+
+def test_the_state_marks_objectives_lost_to_the_defender_s_failure(as_attacker, looted_round):
+    losses.penalise_kept(looted_round, timezone.now())
+
+    state = as_attacker.get(url(looted_round, "state/")).json()
+
+    assert state["objectives"] and all(objective["state"] == "lost" and objective["penalty"]
+                                       for objective in state["objectives"])

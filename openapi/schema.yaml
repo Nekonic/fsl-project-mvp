@@ -4019,9 +4019,12 @@ components:
           type: string
         state:
           $ref: '#/components/schemas/StateEnum'
+        penalty:
+          type: boolean
       required:
       - key
       - name
+      - penalty
       - state
     ObjectiveName:
       type: object
@@ -4870,6 +4873,8 @@ components:
       properties:
         test:
           type: integer
+        running:
+          type: boolean
         ok:
           type: boolean
         passed:
@@ -4915,6 +4920,7 @@ components:
       - mistake
       - ok
       - passed
+      - running
       - test
       - untested
       - untested_benign

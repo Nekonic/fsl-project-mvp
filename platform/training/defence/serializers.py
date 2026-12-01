@@ -185,6 +185,7 @@ class Change(serializers.Serializer):
 
 class RuleTestResult(serializers.Serializer):
     test = serializers.IntegerField()
+    running = serializers.BooleanField()
     ok = serializers.BooleanField()
     passed = serializers.BooleanField()
     failed_benign = serializers.ListField(child=serializers.CharField())

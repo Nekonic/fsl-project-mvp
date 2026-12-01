@@ -12,9 +12,9 @@ import { IdsRules } from "./IdsRules";
 import { fallenNames } from "./Loot";
 import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
-import { Objectives, objectivesChanged } from "./Objectives";
+import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
-import { benignTitles, rememberTest, RuleTestSection, RuleTestTable, Untested } from "./RuleBench";
+import { benignTitles, rememberTest, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -46,6 +46,27 @@ describe("Objectives", () => {
     expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
     expect(screen.getByText(t("objective.unseen"))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
+  });
+
+  it.each(["aside-lead", "aside", "main"] as const)("shows objectives lost to the defender's failure as such, with no detection mark, on the %s placement", async (placement) => {
+    const penalties = [
+      { key: "objective-a", name: "Objective A", state: "lost", seen: false, penalty: true },
+      { key: "objective-b", name: "Objective B", state: "lost", seen: false, penalty: true },
+      { key: "objective-c", name: "Objective C", state: "lost", seen: true, penalty: false },
+    ];
+    vi.stubGlobal("fetch", answering({ objectives: penalties }));
+    render(<Objectives round={46} side="defence" placement={placement} />);
+    await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
+    expect(screen.getAllByText(t("objective.lost_by_penalty")).length).toBe(2);
+    expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
+    expect(screen.queryByText(t("objective.unseen"))).toBeNull();
+    const tally = `${t("objective.tally.defence", { lost: 1, total: 3 })} · ${t("objective.tally.penalty", { count: 2 })}`;
+    expect(screen.getByText(tally)).toBeTruthy();
+  });
+
+  it("labels a penalty loss with the same words the result page uses", () => {
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: score.objectives.lost.map((objective) => ({ ...objective, penalty: true })) } } as never} />);
+    expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }, "attack")).length).toBe(score.objectives.lost.length);
   });
 
   it("says a fallen objective's detection is still being judged until the platform settles it", async () => {
@@ -576,6 +597,35 @@ describe("IdsRules", () => {
     expect(await screen.findByText(t("rule_test.numbered", { test: 9 }))).toBeTruthy();
     expect(screen.getByText(t("rule_test.passed.ids"))).toBeTruthy();
     expect(screen.queryByText(t("rule_test.not_yet.ids"))).toBeNull();
+  });
+
+  it("shows a test still replaying as running and reads it again until it has finished", async () => {
+    const rules = "alert http any any -> any any (msg:\"sqli\"; sid:1000001;)\n";
+    localStorage.clear();
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/tests/12/")) {
+        reads += 1;
+        const running = reads === 1;
+        return reply({ test: 12, running, ok: !running, passed: !running, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors: [], cases: [], untested: [], against_applied: [] });
+      }
+      return reply({ text: rules, version: 1, recorded: true, tested: 12 });
+    }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<IdsRules round={54} side="defence" placement="main" />);
+      expect(await screen.findByText(t("rules.testing"))).toBeTruthy();
+      expect(screen.queryByText(t("rule_test.numbered", { test: 12 }))).toBeNull();
+      await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
+      expect(await screen.findByText(t("rule_test.numbered", { test: 12 }))).toBeTruthy();
+      expect(screen.queryByText(t("rules.testing"))).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reads the sensor's rules again before a test and does not test text the terminal has changed", async () => {

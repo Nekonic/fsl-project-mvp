@@ -41,6 +41,7 @@ class ObjectiveLine(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
     state = serializers.ChoiceField(choices=["kept", "lost"])
+    penalty = serializers.BooleanField()
 
 
 class AttackState(serializers.Serializer):

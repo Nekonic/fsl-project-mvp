@@ -45,6 +45,7 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
   const objectives = setup.objectives ?? [];
   const botSteps = setup.bot_steps ?? [];
   const chosenCards = setup.cards ?? [];
+  const caseNames = Object.fromEntries(probeCases.map((one) => [one.name, one.title]));
   const toggleMatchup = (matchup: SetupBody["matchups"][number], on: boolean) => change({ matchups: toggled(setup.matchups, matchup, on) as SetupBody["matchups"] });
 
   return (
@@ -85,8 +86,9 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
 
       <FormGrid>
         <EditorGroup label={t("staff.round.probe_cases")}>
+          {!cases.length && <Text tone="muted" small>{t("staff.round.probe_cases_empty")}</Text>}
           <LineList
-            lines={cases.map((name, index) => ({ text: name, bad: Boolean(lineNote(errors, `round.probe_cases[${index}]`)), note: lineNote(errors, `round.probe_cases[${index}]`) }))}
+            lines={cases.map((name, index) => ({ text: objectiveLabel(caseNames, name), bad: Boolean(lineNote(errors, `round.probe_cases[${index}]`)), note: lineNote(errors, `round.probe_cases[${index}]`) }))}
             removeLabel={t("staff.remove")} onRemove={(index) => change({ probe_cases: cases.filter((_, which) => which !== index) })}
             addLabel={t("staff.round.case_add")} placeholder={t("staff.round.case_placeholder")}
             choices={{ id: "probe-case-choices", options: probeCases.filter((one) => !cases.includes(one.name)).map((one) => ({ value: one.name, label: one.title })) }}
