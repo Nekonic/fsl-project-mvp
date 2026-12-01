@@ -273,3 +273,24 @@ def test_the_debrief_s_score_reads_the_same_judged_flag_as_the_debrief_and_the_r
 
     assert shown["pending"] is (judged_at is None)
     assert shown["score"]["pending"] is shown["pending"]
+
+
+def test_an_alert_line_never_counts_a_block_from_after_a_waf_version_went_live_before_that_version():
+    went_live = AT + timedelta(seconds=3)
+    seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker="case-1",
+                            engine="waf", rule="942100", signature="SQL Injection", blocked=n >= 3) for n in range(6)]
+
+    rows = debrief.alert_rows(seen, frozenset({"case-1"}), {"waf": [went_live]})
+
+    assert [(row["at"], row["until"], row["count"], row["blocked"]) for row in rows] == [
+        (AT.isoformat(), (AT + timedelta(seconds=2)).isoformat(), 3, 0),
+        (went_live.isoformat(), (AT + timedelta(seconds=5)).isoformat(), 3, 3)]
+
+
+def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
+    seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker="case-1",
+                            engine="waf", rule="942100", signature="SQL Injection", blocked=False) for n in range(4)]
+
+    [row] = debrief.alert_rows(seen, frozenset({"case-1"}), {"ids": [AT + timedelta(seconds=2)]})
+
+    assert row["count"] == 4

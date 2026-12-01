@@ -168,6 +168,52 @@ describe("RoundLobby asked problem", () => {
   });
 });
 
+describe("RoundLobby next round", () => {
+  it("opens with the matchup and bot level the result page asked for, over the problem's own default", async () => {
+    history.replaceState(null, "", "/allocations/65?problem=7&matchup=def_vs_bot&step=3");
+    const pace = { window_s: 60, per_window: 1 };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/bot-steps/")) return json(["2", "3"].map((id) => ({ id, attack: { pace }, defence: { pace } })));
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "attack", title: "Asked problem", summary: "", matchups: ["atk_vs_bot", "def_vs_bot"], bot_steps: ["2", "3"], body: "Asked body" });
+      if (url.startsWith("/api/problems/")) return json([
+        { id: 7, wargame: "board", side: "attack", title: "Asked problem", summary: "", matchups: ["atk_vs_bot", "def_vs_bot"], bot_steps: ["2", "3"] },
+      ]);
+      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    render(<RoundLobby params={{ allocation: "65" }} />);
+    expect(await screen.findByText("Asked body")).toBeTruthy();
+    expect((screen.getByLabelText(tFor("matchup", "def_vs_bot")) as HTMLInputElement).checked).toBe(true);
+    const step = (id: string) => document.querySelector<HTMLInputElement>(`input[name="step-attack"][value="${id}"]`);
+    await vi.waitFor(() => expect(step("3")?.checked).toBe(true));
+    expect(step("2")?.checked).toBe(false);
+    history.replaceState(null, "", "/");
+  });
+});
+
+describe("result next round", () => {
+  it("links the next round on the same range with the round's problem, matchup and bot level", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/rounds/82/") {
+        return json({ round: 82, allocation: 9, wargame: "board", problem: 7, matchup: "def_vs_bot", phase: "ended", players: [
+          { side: "attack", client: "bot", username: null, bot_name: "b", step: "3", bot_run: null, left_of_round_s: null },
+          { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+        ], started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
+      }
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: ["3"], body: "" });
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url.startsWith("/api/rounds/82/events/")) return json({ events: [], next: 0 });
+      return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Result params={{ round: "82" }} />);
+    const next = await screen.findByText(t("result.next_round"));
+    expect(next.closest("a")?.getAttribute("href")).toBe("/allocations/9?problem=7&matchup=def_vs_bot&step=3");
+  });
+});
+
 describe("home seats", () => {
   it("links only the signed-in player's own seats, not the opponent's", () => {
     const line = { round: 9, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [

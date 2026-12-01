@@ -4,6 +4,13 @@ import { errorLine, type ShownError, t } from "../../strings";
 import { ErrorList, Notice, FilePick } from "../../ui";
 import { fieldName, readJsonFile, type DocumentBody } from "./document";
 
+export function importRefusal(read: { parsed: unknown } | null): string | null {
+  if (!read) return "not_a_problem_file";
+  const { parsed } = read;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "not_a_problem_document";
+  return null;
+}
+
 export function useProblemImport(onImported: (id: number) => void) {
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<ShownError[]>([]);
@@ -11,12 +18,13 @@ export function useProblemImport(onImported: (id: number) => void) {
     setBusy(true);
     setErrors([]);
     try {
-      const doc = await readJsonFile(file).catch(() => null);
-      if (!doc || typeof doc !== "object") {
-        setErrors([{ path: "", code: "not_a_problem_file" }]);
+      const read = await readJsonFile(file).then((parsed) => ({ parsed })).catch(() => null);
+      const refusal = importRefusal(read);
+      if (refusal || !read) {
+        setErrors([{ path: "", code: refusal ?? "not_a_problem_file" }]);
         return;
       }
-      const said = await api.post("/api/staff/problems/import/", { body: doc as DocumentBody });
+      const said = await api.post("/api/staff/problems/import/", { body: read.parsed as DocumentBody });
       onImported(said.problem.id);
     } catch (failed) {
       setErrors(failed instanceof ApiError ? failed.errors : [{ path: "", code: "network" }]);

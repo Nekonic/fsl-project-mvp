@@ -5,7 +5,7 @@ import { errorLine, t } from "../../strings";
 import { LineList } from "../../ui";
 import { fieldName } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
-import { ImportErrors } from "./ProblemImport";
+import { importRefusal, ImportErrors } from "./ProblemImport";
 import { WargameCatalog } from "./WargameCatalog";
 
 function json(body: unknown): Response {
@@ -120,6 +120,15 @@ describe("every path a problem import can refuse", () => {
 });
 
 describe("problem import errors", () => {
+  it("tells a JSON file that holds no single problem apart from a file that is not JSON, naming the file to pick", () => {
+    expect(importRefusal(null)).toBe("not_a_problem_file");
+    for (const parsed of [[], [{ problem: {} }], "text", 3, null]) {
+      expect(importRefusal({ parsed })).toBe("not_a_problem_document");
+      expect(errorLine({ path: "", code: importRefusal({ parsed }) ?? "" })).toContain("내보내기로 받은 문제 파일");
+    }
+    expect(importRefusal({ parsed: { problem: {} } })).toBeNull();
+  });
+
   it("names each refused field in Korean and lists the values the server allows", () => {
     const page = render(<ImportErrors errors={[
       { path: "problem.side", code: "not_a_choice", params: { choices: ["attack", "defence"] } },

@@ -34,7 +34,8 @@ export function Result({ params }: PageProps) {
   const span = shown?.started && shown.ended ? `${clock(shown.started)}–${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
   const lead = [title, span, shown?.end_reason ? tFor("end_reason", shown.end_reason) : ""].filter(Boolean).join(" · ");
-  const nextRound = allocation && !allocation.closed ? <Button tone="primary" href={to.allocation(allocation.allocation)}>{t("result.next_round")}</Button> : null;
+  const again = shown ? { problem: shown.problem, matchup: shown.matchup, step: shown.players.find((player) => player.step)?.step } : {};
+  const nextRound = allocation && !allocation.closed ? <Button tone="primary" href={to.allocation(allocation.allocation, again)}>{t("result.next_round")}</Button> : null;
 
   return (
     <AppPage

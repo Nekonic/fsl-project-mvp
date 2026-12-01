@@ -228,6 +228,8 @@ function PlayerPick({ side, botSide, staff, steps, choice, errors, onChoice }: P
 interface CreateRoundProps {
   allocation: Allocation;
   asked: number | null;
+  askedMatchup: Matchup | null;
+  askedStep: string;
   problems: Problem[];
   steps: StepLine[];
   onCreated: () => void;
@@ -260,15 +262,15 @@ function ProblemBody({ problem }: { problem: string }) {
   );
 }
 
-function CreateRound({ allocation, asked, problems, steps, onCreated }: CreateRoundProps) {
+function CreateRound({ allocation, asked, askedMatchup, askedStep, problems, steps, onCreated }: CreateRoundProps) {
   const staff = Boolean(useSession().me?.is_staff);
   const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
-  const picked = chosenMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
+  const picked = chosenMatchup ?? askedMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
   const [players, setPlayers] = useState<Record<Side, PlayerChoice>>({
-    attack: { kind: "open", username: "", bot: "", step: "" },
-    defence: { kind: "open", username: "", bot: "", step: "" },
+    attack: { kind: "open", username: "", bot: "", step: askedStep },
+    defence: { kind: "open", username: "", bot: "", step: askedStep },
   });
   const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
   const [copied, setCopied] = useState("");
@@ -385,7 +387,10 @@ export function RoundLobby({ params }: PageProps) {
   });
   const problems = useResource("/api/problems/", {});
   const steps = useResource("/api/bot-steps/", {});
-  const asked = Number(usePlace().search.get("problem")) || null;
+  const search = usePlace().search;
+  const asked = Number(search.get("problem")) || null;
+  const askedMatchup = MATCHUPS.find((one) => one === search.get("matchup")) ?? null;
+  const askedStep = search.get("step") ?? "";
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const shown = allocation.data;
   const live = shown?.rounds.find((line) => line.phase !== "ended")?.round ?? null;
@@ -433,7 +438,7 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               <Rounds allocation={shown} onChanged={allocation.reload} />
-              <CreateRound allocation={shown} asked={asked} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
+              <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
             </>
           )}
         </Stack>

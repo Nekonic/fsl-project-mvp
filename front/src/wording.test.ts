@@ -17,7 +17,11 @@ describe("console wording", () => {
   });
 
   it("states the unresponded-loss weight as counting double, as the problem text and the rule say", () => {
-    expect(t("result.objective_points_rule")).toContain("두 배");
+    const rule = t("result.objective_points_rule");
+    expect(rule.split("두 배")).toHaveLength(2);
+    expect(rule).not.toContain("난이도를 더한 값");
+    expect(rule.split("난이도만큼")).toHaveLength(2);
+    expect(rule.split("절반")).toHaveLength(2);
   });
 
   it("states the points a lost objective added as points with the reason", () => {

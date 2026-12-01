@@ -1,5 +1,20 @@
 import type { Side } from "./panes/types";
 
+export interface RoundAsk {
+  problem?: number | null;
+  matchup?: string;
+  step?: string;
+}
+
+function askQuery({ problem, matchup, step }: RoundAsk): string {
+  const query = new URLSearchParams();
+  if (problem) query.set("problem", String(problem));
+  if (matchup) query.set("matchup", matchup);
+  if (step) query.set("step", step);
+  const text = query.toString();
+  return text ? `?${text}` : "";
+}
+
 export const to = {
   home: () => "/",
   login: (next?: string) => (next && next !== "/" && !next.startsWith("/login") ? `/login?next=${encodeURIComponent(next)}` : "/login"),
@@ -8,7 +23,7 @@ export const to = {
   records: () => "/records",
   record: (record: number) => `/records/${record}`,
   debrief: (round: number) => `/rounds/${round}/debrief`,
-  allocation: (allocation: number, problem?: number) => `/allocations/${allocation}${problem ? `?problem=${problem}` : ""}`,
+  allocation: (allocation: number, ask: RoundAsk = {}) => `/allocations/${allocation}${askQuery(ask)}`,
   player: (round: number, side: Side) => `/rounds/${round}/${side}`,
   result: (round: number, side?: string) => `/rounds/${round}/result${side ? `?side=${side}` : ""}`,
   staffProblems: () => "/staff/problems",
