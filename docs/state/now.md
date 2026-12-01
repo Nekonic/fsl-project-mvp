@@ -8,21 +8,22 @@ are the table "Past deploys" in `docs/STATE.md`; rulings are in
 `docs/TROUBLESHOOTING.md`; the current design in `docs/ARCHITECTURE.md`;
 detail in `git log`.
 
-Updated: 2026-12-02 (UTC+9, about 04:20).
+Updated: 2026-12-02 (UTC+9, about 04:55).
 
 ## What the cloud runs
 
-Since 03:32 UTC+9 on 2026-12-02, `dev` with the review round 12 fixes: the
-site pane carries bodies as bytes end to end, the 출발지 IP별 요청 table reads
-once more after the settle window, one rule test that both refuses a benign
-case and denies a customer names both (and still counts once), the IDS pane
-sends the learner to reload only after a passed test, Suricata errors one per
-line, a round reads as 끝내는 중 from the end request (migration
-`0008_round_ending_since`), and the defence bot is told that request counts
-name no attacker. Same role images as before (`cr-kali-bake9`,
-`cr-infra-bake6`, `cr-waf-bake8`, `cr-target-bake5`).
+Since 04:44 UTC+9 on 2026-12-02, `dev` with the site pane passing a
+response whole up to 4 MiB (`PASSED_WHOLE_UP_TO` in
+`platform/training/round/site.py`). Before, the pane went through the attack
+send, which cuts every body at the 256 KiB `BODY_LIMIT`, and corp's Inter
+`.woff2` arrived cut. 4 MiB covers the largest static file either target
+image serves: corp's `wp-includes/js/dist/block-editor.js`, 2,542,990 bytes
+(fonts and images at most 805,360); board's largest is 287,630. The requests
+API (`attack_send`) still cuts at 256 KiB. The rest is as the round 12 deploy
+left it (`docs/STATE.md`, 2026-12-02 03:15). Same role images as before
+(`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8`, `cr-target-bake5`).
 `bin/cloud up --replace --ref dev` exit 0 in 17 min after a store backup
-(`~/.cache/fsl-work/backup-safe/store-20261202T030844+0900.pgdump`);
+(`~/.cache/fsl-work/backup-safe/store-20261202T042643+0900.pgdump`);
 `arm.sh` after. The platform stack is `cr-platform`; the pool is three board
 slots and one corp slot.
 
@@ -49,33 +50,19 @@ Settings it runs with:
 
 ## Checked on it
 
-Each round 12 finding, once, on the deployed platform:
+1. Corp round 857, the defence player's site pane in Chromium: the three
+   theme images decode (`naturalWidth` above 0), Inter's
+   `Inter-VariableFont_slnt,wght.woff2` (326,628 bytes) and the two Cardo
+   files the page uses report `loaded`, no OTS error. The only failed load
+   is `interactivity.min.js`, which the pane's `script-src 'none'` refuses by
+   design.
+2. `bin/acceptance --only test_attacker_box`: 2 passed (271 s). It runs on
+   the platform VM, not from the development host: its range calls go
+   through `docker exec cr-platform`. On the VM:
+   `cd /opt/cr && CR_PLATFORM_URL=http://192.168.2.247:8000 .venv/bin/python bin/acceptance --only test_attacker_box`
+   (the default `http://localhost:8000` does not answer there).
 
-1. Site pane, corp round 849: three theme images decode (`naturalWidth`
-   1500/1200/1200, bytes equal to `Content-Length`); round 850: the Cardo
-   `.woff2` files arrive whole with their `wOF2` header. Inter's variable font
-   still arrives cut at 262,144 bytes (the 256 KiB `BODY_LIMIT`), so that one
-   font fails to load.
-2. Board round 847: after 40 attacker requests the table read again 8.0 and
-   23.8 s after the last one (settle 15 s) and showed 5.188.10.10 at 40, the
-   API's count, with no 새로 고침. Customer rows keep growing between reads.
-3. Board round 848: one WAF test (`SecRuleEngine On`, a rule refusing a
-   benign comment, `deny` of a customer) recorded kinds `benign_refused` and
-   `customer_denied`, counted once (left 1/3), and 남은 기회 names both.
-4. Round 848: after IDS test 631 alerted on nine benign cases the pane shows
-   `ids.not_running.failed`; round 847: the same after a refused rule (628).
-5. Round 847: test 628's three Suricata errors are three lines.
-6. Defence bot (step 1, corp round 849, attacker browsing only): no address
-   named, no customer address, no API word, no test claimed; the closing says
-   it changed and tested nothing.
-7. Rounds 847 and 848: a reload 1 and 2.5 s after 끝내기 확인 shows the ending
-   notice and no 끝내기 button; the round ended 7 to 9 s later.
-
-Live acceptance, `bin/acceptance --only` on the modules nearest the change:
-`test_pvp`, `test_bot_rounds` and `test_block_everything` 7 passed;
-`test_attacker_box` did not start from the development host (its scorer runs
-`docker exec cr-platform`, which is on the platform VM). Every allocation
-opened was closed.
+Every allocation opened was closed.
 
 ## Open
 
