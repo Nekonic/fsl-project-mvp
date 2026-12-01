@@ -109,7 +109,10 @@ function Rounds({ allocation, onChanged }: RoundsProps) {
     if (await end.run({ params: { round_id: round } })) onChanged();
   };
   const closed = allocation.closed !== null;
-  const shownPhase = (line: RoundLine) => (line.phase === "created" && start.busy && startingRound === line.round ? "starting" : line.phase);
+  const shownPhase = (line: RoundLine) => {
+    if (line.phase === "created" && start.busy && startingRound === line.round) return "starting";
+    return line.phase === "running" && line.ending ? "ending" : line.phase;
+  };
 
   const columns: Column<RoundLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round }) },
@@ -137,8 +140,8 @@ function Rounds({ allocation, onChanged }: RoundsProps) {
           return (
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
-              <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>
-              {end.busy && <Text small tone="muted">{t("lobby.ending")}</Text>}
+              {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
+              {(end.busy || line.ending) && <Text small tone="muted">{t("lobby.ending")}</Text>}
             </Row>
           );
         }

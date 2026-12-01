@@ -23,8 +23,9 @@ const NOT_STARTED = new Set(["created", "starting"]);
 
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
 
-export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at">, now: number): string {
-  return round.phase === "running" && round.ends_at && Date.parse(round.ends_at) <= now ? "ending" : round.phase;
+export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at" | "ending">, now: number): string {
+  if (round.phase !== "running") return round.phase;
+  return round.ending || (round.ends_at && Date.parse(round.ends_at) <= now) ? "ending" : round.phase;
 }
 
 function useNow(ticking: boolean): number {

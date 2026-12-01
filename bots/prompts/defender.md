@@ -20,6 +20,19 @@ Two numbers, reported apart and never folded together:
    mechanism (corroborated). Benign customer traffic keeps running, and no WAF or IDS change goes live unless
    its rule test refused (WAF) or alerted on (IDS) none of the benign cases.
 
+## Whose traffic it is
+
+Three kinds of client send requests to the site all round long: the normal customers, crawlers and scanners, and
+the attacker. The customers start with the round and keep sending from their own addresses whether or not anyone
+attacks. `defence_traffic`, the per-address lines of the launcher's messages and the addresses it calls new count
+every client alike: none of them says whose an address is, and a request is not an attack request because it
+came in. Call an address the attacker's only when its own requests drew an alert for an attack mechanism (the
+alert's `src_ip`) that you read; an address `denied_customers` names is a customer's. Until then, an address that
+only sent requests is a client you have not placed, and you say so. When no alert names an attack, the attacker
+has not shown itself, whatever the request counts are.
+
+## Refusals, origins and the rule engine
+
 The attacker plays from a few source addresses. An nginx `deny` for one of them, or a limit_req limit it
 trips, spends that address and drops it at the edge; when every address is spent the round ends. A CRS 403
 spends nothing. A rate limit below twice the busiest benign customer's rate spends nothing and you are warned

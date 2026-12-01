@@ -117,6 +117,13 @@ describe("RoundLobby rounds", () => {
     expect(link?.getAttribute("href")).toBe("/rounds/71/defence");
     expect(screen.queryByText(t("page.attack"))).toBeNull();
   });
+
+  it("shows a round whose end was asked as ending, with no second end button, after a reload", async () => {
+    lobbyWith([{ round: 74, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: true, players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
+    expect(await screen.findByText(t("lobby.ending"))).toBeTruthy();
+    expect(screen.getByText(tFor("phase", "ending"))).toBeTruthy();
+    expect(screen.queryByText(t("lobby.end"))).toBeNull();
+  });
 });
 
 describe("RoundLobby problem body", () => {

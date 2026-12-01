@@ -53,6 +53,7 @@ CREATED = Phase.CREATED.value
 STARTING = Phase.STARTING.value
 
 READ_ABANDONED = timedelta(minutes=5)
+END_ABANDONED = timedelta(minutes=5)
 READER_POLL_SECONDS = 0.5
 
 logger = logging.getLogger(__name__)
@@ -318,10 +319,23 @@ def end_round(found: Round, reason: str) -> Round:
         raise ValueError(f"no end reason {reason!r}")
     if found.phase != RUNNING:
         return finish(found, reason)
+    mark_ending(found)
     close_sides(found)
     customers.stop(found)
     final_reads(found)
     return finish(found, reason, sides_closed=True)
+
+
+def mark_ending(found: Round) -> None:
+    at = timezone.now()
+    Round.objects.filter(Q(ending_since=None) | Q(ending_since__lt=at - END_ABANDONED), pk=found.pk,
+                         phase=RUNNING).update(ending_since=at)
+    found.refresh_from_db(fields=["ending_since"])
+
+
+def is_ending(found: Round) -> bool:
+    return (found.phase == RUNNING and found.ending_since is not None
+            and found.ending_since >= timezone.now() - END_ABANDONED)
 
 
 def close_sides(found: Round) -> None:

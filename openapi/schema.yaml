@@ -4679,11 +4679,15 @@ components:
           type: string
         phase:
           $ref: '#/components/schemas/RoundPhaseEnum'
+        ending:
+          type: boolean
+          readOnly: true
         players:
           type: array
           items:
             $ref: '#/components/schemas/PlayerLine'
       required:
+      - ending
       - matchup
       - phase
       - players
@@ -4797,6 +4801,9 @@ components:
           type: string
         phase:
           $ref: '#/components/schemas/RoundPhaseEnum'
+        ending:
+          type: boolean
+          readOnly: true
         players:
           type: array
           items:
@@ -4822,6 +4829,7 @@ components:
       - allocation
       - end_reason
       - ended
+      - ending
       - ends_at
       - matchup
       - operated
