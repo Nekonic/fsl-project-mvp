@@ -1,4 +1,5 @@
-import type { ComponentChildren } from "preact";
+import { createContext, type ComponentChildren } from "preact";
+import { useContext } from "preact/hooks";
 import { cx } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
@@ -78,8 +79,18 @@ export function ConsoleLayout({ rail, aside, children }: ConsoleLayoutProps) {
   );
 }
 
+const PaneShown = createContext(true);
+
+export function usePaneShown(): boolean {
+  return useContext(PaneShown);
+}
+
 export function KeptPane({ shown, children }: { shown: boolean; children: ComponentChildren }) {
-  return <div class={shown ? "pane" : "pane pane-kept"} aria-hidden={shown ? undefined : true} inert={shown ? undefined : true}>{children}</div>;
+  return (
+    <div class={shown ? "pane" : "pane pane-kept"} aria-hidden={shown ? undefined : true} inert={shown ? undefined : true}>
+      <PaneShown.Provider value={shown}>{children}</PaneShown.Provider>
+    </div>
+  );
 }
 
 export interface PaneProps {

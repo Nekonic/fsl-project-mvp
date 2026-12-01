@@ -73,14 +73,14 @@ export function IdsRules({ round }: PaneProps) {
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
-          {!rules.data.recorded && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
+          {!rules.data.recorded && !ended && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
           <Text mono small tone="muted">{rules.data.path}</Text>
           <Code>{live || t("waf.file.empty")}</Code>
-          <Text tone="muted" small>{t("ids.terminal_note")}</Text>
+          {!ended && <Text tone="muted" small>{t("ids.terminal_note")}</Text>}
         </PaneSection>
       )}
       <BenchOutcome bench={bench} onReload={rules.reload} />
-      <RuleTestSection result={bench.result} stale={bench.stale} untestedText={t("rule_test.not_yet.ids")} engine="ids" />
+      <RuleTestSection result={bench.result} stale={bench.stale} untestedText={t("rule_test.not_yet.ids")} engine="ids" ended={ended} />
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
           : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" empty={t("versions.none")} />}

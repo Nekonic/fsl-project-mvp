@@ -4,7 +4,7 @@ import { score } from "../../mock/fixtures/result";
 import { t, tFor } from "../strings";
 import { CONFIRM_ARMED_MS, ConfirmButton, KeptPane } from "../ui";
 import { playerFacts, shownPhase } from "../console/RoundHeader";
-import { Alerts, newestFirst, useSettledRead } from "./Alerts";
+import { Alerts, newestFirst, TRAFFIC_READ_EVERY_MS, useSettledRead } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf } from "./Terminal";
@@ -594,6 +594,118 @@ describe("TrafficByOrigin", () => {
     vi.advanceTimersByTime(60_000);
     expect(reload).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+});
+
+describe("TrafficByOrigin reading on its own", () => {
+  function servingTraffic(phase: string) {
+    const reads = { traffic: 0 };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname.endsWith("/defence/traffic/")) reads.traffic += 1;
+      const body = url.pathname.endsWith("/defence/alerts/") ? { alerts: [], next: 0, more: false, total: 0 }
+        : url.pathname.endsWith("/defence/traffic/") ? { by_origin: [], next: "" }
+        : url.pathname.endsWith("/defence/state/") ? { phase }
+        : { events: [], next: 0 };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    return reads;
+  }
+
+  it("reads the requests per origin again every period while the round runs, so customer traffic with no alert still shows", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const reads = servingTraffic("running");
+    render(<Alerts round={71} side="defence" placement="main" />);
+    await waitFor(() => expect(reads.traffic).toBe(1));
+    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS);
+    await waitFor(() => expect(reads.traffic).toBe(2));
+    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS);
+    await waitFor(() => expect(reads.traffic).toBe(3));
+    vi.useRealTimers();
+  });
+
+  it("stops reading once the round has ended", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const reads = servingTraffic("ended");
+    render(<Alerts round={72} side="defence" placement="main" />);
+    await waitFor(() => expect(reads.traffic).toBe(1));
+    await new Promise((settled) => setTimeout(settled, 20));
+    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3);
+    expect(reads.traffic).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it("does not read while its pane is kept hidden", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const reads = servingTraffic("running");
+    render(<KeptPane shown={false}><Alerts round={73} side="defence" placement="main" /></KeptPane>);
+    await waitFor(() => expect(reads.traffic).toBe(1));
+    await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3);
+    expect(reads.traffic).toBe(1);
+    vi.useRealTimers();
+  });
+});
+
+describe("rule panes of an ended round", () => {
+  const rules = "alert http any any -> any any (msg:\"sqli\"; sid:1000001;)\n";
+
+  function endedAnswering(rulesBody: unknown, test: unknown) {
+    localStorage.clear();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/defence/state/")) return reply({ phase: "ended" });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.includes("/tests/")) return reply(test);
+      return reply(rulesBody);
+    }));
+  }
+
+  it("says only that the round ended, with no step to take, on the IDS pane", async () => {
+    endedAnswering({ text: rules, version: 1, recorded: false, tested: 9 },
+      { test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
+    render(<IdsRules round={81} side="defence" placement="main" />);
+    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
+    expect(await screen.findByText(t("rule_test.passed.ended.ids"))).toBeTruthy();
+    const text = document.body.textContent ?? "";
+    for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested", "ids.terminal_note", "rule_test.passed.ids"] as const) {
+      expect(text).not.toContain(t(key));
+    }
+  });
+
+  it("says only that the round ended, with no step to take, on the WAF pane", async () => {
+    endedAnswering({ files: [{ path: "/etc/waf/crs-setup.conf", text: "deny all;\n" }], sha: "9be1c04f7a3d2e58aa", version: 2, recorded: false, rule_engine: "On" }, {});
+    render(<Waf round={82} side="defence" placement="main" />);
+    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
+    const editor = await screen.findByLabelText("crs-setup.conf");
+    fireEvent.input(editor, { target: { value: "deny 203.0.113.9;\n" } });
+    const text = document.body.textContent ?? "";
+    for (const key of ["waf.not_running", "rules.apply_needs_test", "waf.terminal_note"] as const) {
+      expect(text).not.toContain(t(key));
+    }
+  });
+});
+
+describe("rule test counters", () => {
+  const replayed = [
+    { case: "board-sqli-search", malicious: true, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
+    { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
+  ];
+
+  it("shows no counters when the engine refused the rules", () => {
+    render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 5, ok: false, passed: false, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
+    expect(screen.getByText(t("rule_test.failed_engine"))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(t("rule_test.count.attack_alerted"));
+    expect(document.body.textContent).not.toContain(t("rule_test.count.benign_alerted"));
+  });
+
+  it("names the cases it counts in full, attack cases and benign cases", () => {
+    render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
+    expect(screen.getByText(t("rule_test.count.attack_alerted"))).toBeTruthy();
+    for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격 케이스$/);
+    for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 케이스$/);
+    expect(t("rule_test.corroborated_lead")).not.toContain("불일치인");
   });
 });
 

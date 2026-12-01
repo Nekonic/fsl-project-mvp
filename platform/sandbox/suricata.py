@@ -90,7 +90,8 @@ def checked(text: str, sensor, config: SensorConfig) -> list[RuleError]:
     ran = sensor(["sh", "-c", script], stdin=text)
     if ran.ok:
         return []
-    return parsed_errors(ran.output) or [RuleError(line=None, message=ran.output.strip()[-500:])]
+    output = ran.output.replace(candidate, config.rules)
+    return parsed_errors(output) or [RuleError(line=None, message=output.strip()[-500:])]
 
 
 def rules_in(text: str) -> list[tuple[int, str]]:

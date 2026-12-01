@@ -12,7 +12,7 @@ export { Notice, ErrorNotice, ErrorList, Banner, type NoticeTone } from "./Notic
 export { Text, Prose, Label, Subhead, Code, Progress, Stat, Stats, KeyValue, Empty, Loading, type TextTone } from "./Text";
 export { TopNav, PageShell, PageBody, type Crumb, type NavLink } from "./Shell";
 export {
-  RoundBar, Rail, ConsoleLayout, KeptPane, Pane, PaneHeader, PaneSection, Aside, AsideHead, AsideCard, AsideFold, RowLine, Frame, FrameEmpty,
+  RoundBar, Rail, ConsoleLayout, KeptPane, usePaneShown, Pane, PaneHeader, PaneSection, Aside, AsideHead, AsideCard, AsideFold, RowLine, Frame, FrameEmpty,
   type RailItem, type RoundFact, type SideMark,
 } from "./Console";
 export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from "./Site";

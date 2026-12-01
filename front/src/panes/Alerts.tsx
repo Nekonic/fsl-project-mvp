@@ -3,7 +3,8 @@ import { api, ApiError, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
 import { clock, clockSeconds, count } from "../format";
 import { t, tFor } from "../strings";
-import { Badge, Button, ErrorNotice, Field, Filters, Form, Input, Loading, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
+import { Badge, Button, ErrorNotice, Field, Filters, Form, Input, Loading, Pane, PaneSection, Select, Table, Text, usePaneShown, type Column } from "../ui";
+import { useRoundEnded } from "./RuleBench";
 import type { Engine } from "./RuleVersions";
 import type { PaneProps } from "./types";
 
@@ -142,8 +143,34 @@ export function useSettledRead(reload: () => void, settleSeconds: number | undef
   }, [reload]);
 }
 
+export const TRAFFIC_READ_EVERY_MS = 20_000;
+
+function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  useEffect(() => {
+    const follow = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", follow);
+    return () => document.removeEventListener("visibilitychange", follow);
+  }, []);
+  return visible;
+}
+
+export function useReadEvery(reload: () => void, everyMs: number, reading: boolean): void {
+  const latest = useRef(reload);
+  latest.current = reload;
+  useEffect(() => {
+    if (!reading) return undefined;
+    const timer = setInterval(() => latest.current(), everyMs);
+    return () => clearInterval(timer);
+  }, [reading, everyMs]);
+}
+
 function TrafficByOrigin({ round }: { round: number }) {
   const traffic = useResource("/api/rounds/{round_id}/defence/traffic/", { params: { round_id: round } }, { refreshOn: { round, kinds: COUNT_EVENTS } });
+  const ended = useRoundEnded(round);
+  const shown = usePaneShown();
+  const visible = usePageVisible();
+  useReadEvery(traffic.reload, TRAFFIC_READ_EVERY_MS, !ended && shown && visible);
   const readOnceSettled = useSettledRead(traffic.reload, traffic.data?.settle_seconds);
   useEvents(round, COUNT_EVENTS, (_events, backlog) => {
     if (!backlog) readOnceSettled();

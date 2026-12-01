@@ -202,6 +202,7 @@ export interface RuleTestSectionProps {
   stale: boolean;
   untestedText: string;
   engine: Engine;
+  ended?: boolean;
 }
 
 export function benignTitles(result: RuleTestResult, names: string[]): string {
@@ -210,8 +211,13 @@ export function benignTitles(result: RuleTestResult, names: string[]): string {
   return names.map((name) => titled.get(name) ?? name).join(", ");
 }
 
-function Passing({ result, engine }: { result: RuleTestResult; engine: Engine }) {
-  if (result.passed) return <Notice tone="ok">{t(engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids")}</Notice>;
+function passedKey(engine: Engine, ended: boolean): StringKey {
+  if (ended) return engine === "waf" ? "rule_test.passed.ended.waf" : "rule_test.passed.ended.ids";
+  return engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids";
+}
+
+function Passing({ result, engine, ended }: { result: RuleTestResult; engine: Engine; ended: boolean }) {
+  if (result.passed) return <Notice tone="ok">{t(passedKey(engine, ended))}</Notice>;
   const denied = result.denied_customers ?? [];
   if (result.failed_benign.length || denied.length) {
     return (
@@ -248,7 +254,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   );
 }
 
-export function RuleTestSection({ result, stale, untestedText, engine }: RuleTestSectionProps) {
+export function RuleTestSection({ result, stale, untestedText, engine, ended = false }: RuleTestSectionProps) {
   if (!result) {
     return (
       <PaneSection title={t("rule_test.title")} ruled>
@@ -258,8 +264,8 @@ export function RuleTestSection({ result, stale, untestedText, engine }: RuleTes
   }
   return (
     <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
-      meta={<CaughtCounts result={result} engine={engine} />}>
-      {stale ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} />}
+      meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>
+      {stale ? (ended ? null : <Notice tone="warn">{t("rule_test.stale")}</Notice>) : <Passing result={result} engine={engine} ended={ended} />}
       {!stale && <MistakeCounted result={result} />}
       <AgainstApplied changes={result.against_applied} engine={engine} />
       <RuleTestTable cases={result.cases} />
