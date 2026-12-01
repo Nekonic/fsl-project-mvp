@@ -1,10 +1,14 @@
-from datetime import timedelta
+import json
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
+from pathlib import Path
 
 import pytest
 from django.utils import timezone
 
 from telemetry import events as log
 from telemetry.events import Viewer
+from telemetry.models import AccessCursor, Event
 from training.attack import actions as service
 from training.attack import tools
 
@@ -12,7 +16,7 @@ pytestmark = pytest.mark.django_db
 
 
 def shipped_exec(at, serial, pid, ppid, exe, argv, key="commands"):
-    stamp = f"{at.timestamp():.3f}:{serial}"
+    stamp = f"{at.timestamp():.3f}:{round(at.timestamp() * 1000) * 100000 + serial}"
     arguments = " ".join(f'a{index}="{argument}"' for index, argument in enumerate(argv))
     return [f'type=SYSCALL msg=audit({stamp}): syscall=59 success=yes ppid={ppid} pid={pid} auid=1000 ses=4 '
             f'exe="{exe}" key="{key}"', f"type=EXECVE msg=audit({stamp}): argc={len(argv)} {arguments}"]
@@ -93,6 +97,55 @@ def test_a_session_that_never_marked_its_prompt_is_told_once_from_its_first_comm
                                                                                                 "nmap x"]
     assert [event["body"] for event in events if event["kind"] == "commands.unmarked"] == [
         {"since": start.isoformat(), "session": "4"}]
+
+
+ROUND_792 = Path(__file__).parents[2] / "fixtures" / "round-792-kali-audit.jsonl"
+ROUND_792_ROWS = [
+    ("02:49:53.604000", "9", "curl -s -o /dev/null -w 'board %{http_code}\\n' http://board.com/"),
+    ("02:49:55.224000", "9", "sudo -i"),
+    ("02:49:56.780000", "9", "id -u"),
+    ("02:50:03.152000", "9", "id -u"),
+    ("02:50:04.928000", "9", "bash -c 'id -u'"),
+    ("02:50:04.932000", "9", "id -u"),
+    ("02:50:12.052000", "9", "uname -m"),
+    ("02:50:13.724000", "9", "hostname"),
+    ("02:50:19.704000", "10", "bash -c 'id -u'"),
+    ("02:50:19.716000", "10", "id -u"),
+]
+
+
+def round_792_rows(found):
+    events = log.after(found.pk, 0, Viewer(staff=True)).events
+    return ([(event["body"]["ran_at"][11:26], event["body"]["session"], event["body"]["command"])
+             for event in events if event["kind"] == "command.run"],
+            [event["body"] for event in events if event["kind"] == "commands.unmarked"])
+
+
+def test_round_792_read_split_at_any_record_gives_the_rows_of_one_read_after_the_round(attacker, monkeypatch):
+    found = attacker.round
+    found.started = datetime(2026, 12, 1, 2, 49, 16, 920373, tzinfo=dt_timezone.utc)
+    found.ended = datetime(2026, 12, 1, 2, 50, 31, 783013, tzinfo=dt_timezone.utc)
+    found.save(update_fields=["started", "ended"])
+    shipped = [(datetime.fromisoformat(line["received"].replace("Z", "+00:00")), line["record"])
+               for line in map(json.loads, ROUND_792.read_text().splitlines())]
+    clock = [found.ended]
+    monkeypatch.setattr(service.timezone, "now", lambda: clock[0])
+    monkeypatch.setattr(service.command_log, "records", lambda slot, since, until: [
+        record for received, record in shipped if since - service.command_log.LOOKBACK <= received < until])
+    after_round = found.ended + service.command_log.SETTLE + timedelta(seconds=1)
+
+    def read_at(*moments):
+        Event.objects.filter(round_id=found.pk).delete()
+        AccessCursor.objects.filter(allocation=found.allocation).delete()
+        for moment in moments:
+            clock[0] = moment
+            service.read_commands(found)
+        return round_792_rows(found)
+
+    whole = read_at(after_round)
+    assert whole == (ROUND_792_ROWS, [{"since": "2026-12-01T02:50:19.704000+00:00", "session": "10"}])
+    splits = sorted({received for received, _ in shipped if found.started < received <= after_round})
+    assert [moment for moment in splits if read_at(moment, after_round) != whole] == []
 
 
 def test_the_answer_parser_splits_status_headers_and_body():

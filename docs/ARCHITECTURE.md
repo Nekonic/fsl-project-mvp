@@ -389,7 +389,11 @@ sequenceDiagram
   같은 비대화형 세션)과 표시를 남기지 않는 대화형 셸이 시작된 시각은 복기 화면에 `commands.unmarked`(세션, 시각)로
   나옵니다. 학습자가 시작 파일(`~/.bashrc`)을 고쳐도 첫 표시 전에 빠지는 것은 `LOGIN_START`와 똑같은 프로그램뿐입니다.
   남은 구멍은 sudo로 얻는 root 권한입니다. root는 auditd 규칙이나 `command-mark` 자체를 바꿀 수 있습니다.
-  `sudo -i`나 `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됩니다. 세션 id는 auditd의 `ses`입니다. 30초마다 도는
+  `sudo -i`나 `sudo su` 뒤의 root 셸도 auid가 학습자 그대로라 같은 방식으로 기록됩니다. 세션 id는 auditd의 `ses`입니다.
+  slot의 kali는 다시 만들어지면 같은 세션 번호와 pid를 또 쓰므로, 프로세스는 부팅·세션·pid로 구분합니다. 부팅은 커널이
+  부팅마다 새로 매기는 auditd 이벤트 일련번호가 크게 줄어드는 곳에서 나눕니다. 라운드 중 읽기는 지금까지 받은 기록을 모두
+  가져와 15초 전(`SETTLE`)까지 실행된 프로그램만 정하고, 다음 읽기는 그 시각 뒤부터 이어 갑니다. 그래서 몇 번에 나눠 읽어도
+  라운드가 끝난 뒤 한 번에 읽은 것과 같은 줄이 나옵니다. 30초마다 도는
   `command-heartbeat`의 실행 기록이 90초 넘게 끊기면 복기 화면에 `commands.stopped`(기록 중단, 시작과 재개 시각)를
   남깁니다. 학습자는 sudo로 auditd나 rsyslog를 멈출 수 있으므로 기록은 `command.run` 이벤트에만 쓰고 점수 근거로
   쓰지 않습니다.

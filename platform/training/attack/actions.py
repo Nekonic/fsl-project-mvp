@@ -612,28 +612,31 @@ def shipped_until(found: Round) -> datetime | None:
     return min(settled, found.ended) if found.ended else settled
 
 
+def received(found: Round) -> box.Shipped:
+    return box.shipped(command_log.records(found.allocation.slot or 0, found.started, timezone.now()))
+
+
 def commands(found: Round) -> tuple[CommandRecord, ...]:
     until = shipped_until(found)
     if until is None or until <= found.started:
         return ()
-    typed = box.shipped(command_log.records(found.allocation.slot or 0, found.started, until)).commands
     return tuple(CommandRecord(at=command.at, line=command.text)
-                 for command in box.within(typed, found.started, until))
+                 for command in box.within(received(found).commands, found.started, until))
 
 
 def read_commands(found: Round) -> int:
     until = shipped_until(found)
     if until is None or until <= found.started:
         return 0
-    shipped = box.shipped(command_log.records(found.allocation.slot or 0, found.started, until))
+    shipped = received(found)
     closed = found.ended is not None and timezone.now() - command_log.SETTLE >= found.ended
     held, _ = AccessCursor.objects.get_or_create(allocation=found.allocation)
     kept = held.cursor.get("commands", {}).get(str(found.pk))
     read = kept if isinstance(kept, dict) else {"at": kept}
-    seen, told = read.get("at"), set(read.get("stopped") or ())
-    named = set(read.get("unmarked") or ())
+    seen = datetime.fromisoformat(read["at"]) if read.get("at") else None
+    told, named = set(read.get("stopped") or ()), set(read.get("unmarked") or ())
     fresh = [command for command in box.within(shipped.commands, found.started, until)
-             if seen is None or command.at.isoformat() > seen]
+             if seen is None or command.at > seen]
     stopped = [stop for stop in box.stops(shipped.heartbeats, found.started, until, closed)
                if stop.since.isoformat() not in told]
     unmarked = [shell for shell in box.unmarked_within(shipped, found.started, until)
@@ -648,8 +651,8 @@ def read_commands(found: Round) -> int:
     for shell in unmarked:
         log.append(found.pk, "commands.unmarked", {"since": shell.since.isoformat(), "session": shell.session},
                    player_side="attack")
-    if fresh or stopped or unmarked:
-        moved = {"at": fresh[-1].at.isoformat() if fresh else seen,
+    if seen is None or until > seen or stopped or unmarked:
+        moved = {"at": max(until, seen).isoformat() if seen else until.isoformat(),
                  "stopped": sorted(told | {stop.since.isoformat() for stop in stopped}),
                  "unmarked": sorted(named | {f"{shell.session}@{shell.since.isoformat()}" for shell in unmarked})}
         held.cursor = {**held.cursor, "commands": {**held.cursor.get("commands", {}), str(found.pk): moved}}

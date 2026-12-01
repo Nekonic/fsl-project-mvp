@@ -12726,3 +12726,31 @@ empty platform kept that dump as the newest and `--keep 1` removed the one that 
   hand-over, the API, the old stack last; a failed create, hand-over or API wait never deletes the old stack and
   gives its address back) and `tests/test_backup.py` (a store holding only the first account is not kept and
   removes no older backup).
+
+## 2026-12-01 — The command record tells kali's boots apart and decides a row only once every record that could change it has arrived
+
+Round 792's debrief lacked the `id -u` of a typed `( id -u )` and listed `/usr/bin/kali-motd` and `tput setaf 1`
+from shell start-ups. The round's own audit records (`commands-1`, now `tests/fixtures/round-792-kali-audit.jsonl`)
+show why: the read starts ten minutes before the round (`command_log.LOOKBACK`), and slot 1's kali had been built
+again in that time (auditd started at 02:38 and again at 02:46 UTC), so the window held two boots of a VM with the
+same name, the same session numbers and reused pids. The previous boot's shell pids 1218 and 1279 had marked, so the
+new boot's `kali-motd` (pid 1218) and `tput` (pid 1279) were taken for marked shells, and the old boot's pid 1290
+made the new subshell's `id -u` look like a second program of one process. The parse gave these wrong rows in one
+batch too; and split reads went wrong on their own as well, because the cursor moved to the last row it logged and
+the read fetched only records received before now − 15 s, so a record received a second later than one after it
+was never read.
+
+- **A process is a boot, a session and a pid.** auditd's event serial is the kernel's, restarted at every boot, so
+  `sandbox/attacker.py` sorts the events by time and serial and starts a new boot where the serial falls below half
+  the highest serial of the boot so far (events of one millisecond on two CPUs come a few serials out of order;
+  a boot starts again near 0). Forks, programs, marks, `systemd --user` sessions and the unmarked notes are keyed
+  by boot, session and pid; the rows and notes keep the session number alone.
+- **A row is decided once and never on part of its records.** Each read fetches every record received until now,
+  decides the programs that ran up to now − 15 s (`SETTLE`; at the round's end, the end) from all of them, and moves
+  its cursor to that time, not to the last row it logged. What decides a row (its forks and programs before it, the
+  shell's first prompt mark a fraction of a second after a start-up) is then already read, so reading in any split
+  gives the rows of one read after the round.
+- **Proved by** `tests/training/attack/test_commands_and_parsing.py`: round 792's records read once after the round
+  give the ten right rows and the ssh session's `commands.unmarked`, and the same records split into two reads at
+  every receipt time from the round's start to the end give the same rows. Before the change the one read gave the
+  live round's wrong rows and nine splits differed again.

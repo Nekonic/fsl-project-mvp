@@ -4,7 +4,7 @@ import re
 import shlex
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 
@@ -54,6 +54,7 @@ class Command:
     at: datetime
     session: str
     text: str
+    boot: int = 0
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,11 @@ class Exec:
     ran: bool
     argv: tuple[str, ...]
     child: str = ""
+    boot: int = 0
+
+    @property
+    def scope(self) -> str:
+        return f"{self.boot}/{self.session}"
 
 
 @dataclass(frozen=True)
@@ -81,6 +87,7 @@ class Stop:
 class Unmarked:
     session: str
     since: datetime
+    boot: int = 0
 
 
 @dataclass(frozen=True)
@@ -168,12 +175,23 @@ def shipped(records: Iterable[str]) -> Shipped:
         event = f"{seconds}:{serial}"
         stamps[event] = datetime.fromtimestamp(float(seconds), timezone.utc)
         (calls if kind == SYSCALL else arguments)[event] = dict(AUDIT_FIELD.findall(rest))
-    ran = sorted((_exec(stamps[event], event.split(":", 1)[1], call, arguments.get(event) or {})
-                  for event, call in calls.items()), key=lambda one: (one.at, int(one.serial)))
+    ran = _by_boot(sorted((_exec(stamps[event], event.split(":", 1)[1], call, arguments.get(event) or {})
+                           for event, call in calls.items()), key=lambda one: (one.at, int(one.serial))))
     lineage = _Lineage(ran)
     return Shipped(commands=tuple(lineage.commands()),
                    heartbeats=tuple(one.at for one in ran if one.key == HEARTBEAT_KEY),
                    unmarked=tuple(lineage.unmarked()))
+
+
+def _by_boot(ran: list[Exec]) -> list[Exec]:
+    boot, highest, found = 0, 0, []
+    for one in ran:
+        serial = int(one.serial)
+        if serial < highest // 2:
+            boot, highest = boot + 1, 0
+        highest = max(highest, serial)
+        found.append(replace(one, boot=boot))
+    return found
 
 
 def stops(heartbeats: Iterable[datetime], start: datetime, until: datetime, closed: bool) -> list[Stop]:
@@ -198,8 +216,9 @@ def unmarked_within(shipped: Shipped, start: datetime, end: datetime | None) -> 
             continue
         if told.since >= start:
             found.append(told)
-        elif any(command.session == told.session for command in within(shipped.commands, start, end)):
-            found.append(Unmarked(session=told.session, since=start))
+        elif any((command.boot, command.session) == (told.boot, told.session)
+                 for command in within(shipped.commands, start, end)):
+            found.append(Unmarked(session=told.session, since=start, boot=told.boot))
     return found
 
 
@@ -223,44 +242,45 @@ class _Lineage:
             if not one.ran:
                 continue
             if one.key == FORKS_KEY and one.child.isdigit():
-                self.forks.setdefault((one.session, one.child), []).append(order)
+                self.forks.setdefault((one.scope, one.child), []).append(order)
             elif one.key == COMMANDS_KEY and one.pid.isdigit():
-                self.execs.setdefault((one.session, one.pid), []).append(order)
+                self.execs.setdefault((one.scope, one.pid), []).append(order)
                 if one.exe == USER_MANAGER[0] and USER_MANAGER[1] in one.argv:
-                    self.managed.add(one.session)
+                    self.managed.add(one.scope)
             elif one.key == MARK_KEY and len(one.argv) >= 2 and one.argv[-2] in (TYPED, IDLE) \
                     and one.argv[-1].isdigit():
-                self.marks.setdefault((one.session, one.argv[-1]), []).append(order)
+                self.marks.setdefault((one.scope, one.argv[-1]), []).append(order)
 
     def commands(self) -> list[Command]:
         found = []
-        for (session, pid), orders in self.execs.items():
-            if session in self.managed:
+        for (scope, pid), orders in self.execs.items():
+            if scope in self.managed:
                 continue
             for index, order in enumerate(orders):
                 one = self.ran[order]
-                if self._counts((session, pid), order, orders[index - 1] if index else None):
-                    found.append((order, Command(at=one.at, session=session,
+                if self._counts((scope, pid), order, orders[index - 1] if index else None):
+                    found.append((order, Command(at=one.at, session=one.session, boot=one.boot,
                                                  text=shlex.join(_as_started(one)) or one.exe)))
         return [command for _, command in sorted(found, key=lambda pair: pair[0])]
 
     def unmarked(self) -> list[Unmarked]:
-        marked_sessions = {session for session, _ in self.marks}
+        marked_scopes = {scope for scope, _ in self.marks}
         found: dict[tuple[str, datetime], Unmarked] = {}
         for command in self.commands():
-            if command.session not in marked_sessions:
-                found.setdefault((command.session, command.at), Unmarked(command.session, command.at))
-                marked_sessions.add(command.session)
-        for (session, pid), orders in self.execs.items():
-            if session in self.managed:
+            scope = f"{command.boot}/{command.session}"
+            if scope not in marked_scopes:
+                found.setdefault((scope, command.at), Unmarked(command.session, command.at, command.boot))
+                marked_scopes.add(scope)
+        for (scope, pid), orders in self.execs.items():
+            if scope in self.managed:
                 continue
             for order in orders:
                 one = self.ran[order]
-                later = self.marks.get((session, pid), [])
+                later = self.marks.get((scope, pid), [])
                 if _interactive_shell(one) and bisect_right(later, order) == len(later) \
-                        and not self._starting_up((session, pid), order, one):
-                    found.setdefault((session, one.at), Unmarked(session, one.at))
-        return sorted(found.values(), key=lambda told: (told.since, told.session))
+                        and not self._starting_up((scope, pid), order, one):
+                    found.setdefault((scope, one.at), Unmarked(one.session, one.at, one.boot))
+        return sorted(found.values(), key=lambda told: (told.since, told.boot, told.session))
 
     def _counts(self, process: tuple[str, str], order: int, before: int | None) -> bool:
         one = self.ran[order]
