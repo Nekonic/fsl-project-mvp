@@ -183,12 +183,14 @@ export function RuleProblems({ problems }: { problems: RuleProblem[] }) {
     <Stack gap="sm">
       {codes.map((code) => (
         <Notice key={code} tone="danger" title={tFor("error", code, undefined, "error.unknown")}>
-          {problems.filter((problem) => problem.code === code && (problem.message || problem.line)).map((problem, index) => (
-            <Text key={index} mono small>
-              {problem.path.startsWith("/") ? `${fileName(problem.path)} · ` : ""}
-              {problem.line ? t("error.at_line", { line: problem.line, message: problem.message ?? "" }) : problem.message}
-            </Text>
-          ))}
+          <Stack gap="sm">
+            {problems.filter((problem) => problem.code === code && (problem.message || problem.line)).map((problem, index) => (
+              <Text key={index} mono small>
+                {problem.path.startsWith("/") ? `${fileName(problem.path)} · ` : ""}
+                {problem.line ? t("error.at_line", { line: problem.line, message: problem.message ?? "" }) : problem.message}
+              </Text>
+            ))}
+          </Stack>
         </Notice>
       ))}
     </Stack>
@@ -210,8 +212,15 @@ export function benignTitles(result: RuleTestResult, names: string[]): string {
 
 function Passing({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   if (result.passed) return <Notice tone="ok">{t(engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids")}</Notice>;
-  if (result.failed_benign.length) return <Notice tone="danger">{t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { cases: benignTitles(result, result.failed_benign) })}</Notice>;
-  if (result.denied_customers.length) return <Notice tone="danger">{t("rule_test.denied_customers", { addresses: result.denied_customers.join(", ") })}</Notice>;
+  const denied = result.denied_customers ?? [];
+  if (result.failed_benign.length || denied.length) {
+    return (
+      <>
+        {result.failed_benign.length > 0 && <Notice tone="danger">{t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { cases: benignTitles(result, result.failed_benign) })}</Notice>}
+        {denied.length > 0 && <Notice tone="danger">{t("rule_test.denied_customers", { addresses: denied.join(", ") })}</Notice>}
+      </>
+    );
+  }
   if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
   if (result.ok) return <Notice tone="danger">{t("rule_test.no_benign")}</Notice>;
   return <Notice tone="danger">{t("rule_test.failed_engine")}</Notice>;

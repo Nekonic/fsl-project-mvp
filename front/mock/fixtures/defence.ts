@@ -171,6 +171,7 @@ export const fixtures = [
       { ip: "175.192.0.11", requests: 31, refused: 0, last_at: minutesFromNow(-1), spent_by: "" },
     ],
     next: "",
+    settle_seconds: 15,
   }),
   reply("get", "/api/rounds/{round_id}/defence/probes/", [
     { case: "board-sqli-search", malicious: true, recorded: true, tool_case: false },

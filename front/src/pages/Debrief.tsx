@@ -74,15 +74,15 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   const objective = row.kind === "objective.lost" ? marks.find((one) => one.key === row.key) : undefined;
   if (objective && row.penalty !== true) params.name = `${text(row, "name")} · ${t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
   if (row.kind === "defence.mistake") {
-    params.mistake = tFor("debrief.mistake", mistakeOf(row));
+    params.mistake = mistakesOf(row).map((one) => tFor("debrief.mistake", one)).join(t("mistakes.and"));
     params.left = text(row, "left");
   }
   return params;
 }
 
-function mistakeOf(row: TimelineRow): string {
-  const mistake = text(row, "mistake");
-  return mistake === "benign_refused" && row.engine === "ids" ? "benign_alerted" : mistake;
+function mistakesOf(row: TimelineRow): string[] {
+  const named = Array.isArray(row.mistakes) && row.mistakes.length ? row.mistakes.map(String) : [text(row, "mistake")];
+  return named.map((mistake) => (mistake === "benign_refused" && row.engine === "ids" ? "benign_alerted" : mistake));
 }
 
 const HTTP_STATUS = /^\d{3}$/;

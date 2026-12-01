@@ -4,17 +4,18 @@ import { score } from "../../mock/fixtures/result";
 import { t, tFor } from "../strings";
 import { CONFIRM_ARMED_MS, ConfirmButton, KeptPane } from "../ui";
 import { playerFacts, shownPhase } from "../console/RoundHeader";
-import { Alerts, newestFirst } from "./Alerts";
+import { Alerts, newestFirst, useSettledRead } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf } from "./Terminal";
-import { IdsRules } from "./IdsRules";
+import { IdsRules, notRunningKey } from "./IdsRules";
+import { mistakeText } from "./Mistakes";
 import { fallenNames } from "./Loot";
 import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
-import { benignTitles, rememberTest, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -573,7 +574,63 @@ describe("RuleTestTable", () => {
   });
 });
 
+describe("TrafficByOrigin", () => {
+  it("reads once more after the settle window and not again after that", () => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    let readOnceSettled: () => void = () => undefined;
+    function Probe() {
+      readOnceSettled = useSettledRead(reload, 15);
+      return null;
+    }
+    render(<Probe />);
+    readOnceSettled();
+    vi.advanceTimersByTime(10_000);
+    readOnceSettled();
+    vi.advanceTimersByTime(15_000);
+    expect(reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(60_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});
+
 describe("IdsRules", () => {
+  it("sends the learner to reload only after a passed test and otherwise to fix and pass the test first", () => {
+    expect(notRunningKey({ result: { passed: true }, stale: false, applicable: true })).toBe("ids.not_running");
+    expect(notRunningKey({ result: { passed: false }, stale: false, applicable: false })).toBe("ids.not_running.failed");
+    expect(notRunningKey({ result: { passed: true }, stale: true, applicable: false })).toBe("ids.not_running.untested");
+    expect(notRunningKey({ result: undefined, stale: false, applicable: false })).toBe("ids.not_running.untested");
+    expect(t("ids.not_running.failed")).not.toContain("reload하면");
+  });
+
+  it("puts each Suricata error line of a refused rule on its own line", () => {
+    render(<RuleProblems problems={[
+      { path: "text", code: "suricata_syntax", line: 15, message: "E: detect: error parsing signature" },
+      { path: "text", code: "suricata_syntax", message: "E: suricata: Loading signatures failed." },
+    ]} />);
+    const first = screen.getByText(/E: detect: error parsing signature/);
+    const second = screen.getByText("E: suricata: Loading signatures failed.");
+    expect(first.parentElement).toBe(second.parentElement);
+    expect(first.parentElement?.className).toBe("stack-sm");
+  });
+
+  it("names both the benign case refused and the customer denied by one WAF test", () => {
+    render(<RuleTestSection engine="waf" stale={false} untestedText="" result={{ test: 627, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: ["175.192.0.11"], errors: [], cases: [], untested: [], against_applied: [], mistake: { kinds: ["benign_refused", "customer_denied"], counted: true, left: 0 } } as never} />);
+    const said = document.body.textContent ?? "";
+    expect(said).toContain("board-normal-search");
+    expect(said).toContain("175.192.0.11");
+  });
+
+  it("names both kinds of one counted mistake in the chances left", () => {
+    const said = mistakeText({ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
+      cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }], addresses: ["175.192.0.11"] });
+    expect(said).toContain("작은따옴표가 들어간 일반 검색");
+    expect(said).toContain("175.192.0.11");
+  });
+
   it("words a failed IDS test as alerting on a benign case, not blocking it", () => {
     render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 4, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [] } as never} />);
     const said = document.body.textContent ?? "";
@@ -702,10 +759,10 @@ describe("IdsRules after a terminal reload", () => {
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded });
     }));
     render(<IdsRules round={62} side="defence" placement="main" />);
-    expect(await screen.findByText(t("ids.not_running"))).toBeTruthy();
+    expect(await screen.findByText(t("ids.not_running.untested"))).toBeTruthy();
     recorded = true;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await waitFor(() => expect(screen.queryByText(t("ids.not_running"))).toBeNull());
+    await waitFor(() => expect(screen.queryByText(t("ids.not_running.untested"))).toBeNull());
     const after = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
     expect(reads).toBe(after);

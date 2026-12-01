@@ -367,6 +367,14 @@ describe("debrief defender mistake", () => {
   });
 });
 
+describe("debrief mistake of two kinds", () => {
+  it("names both kinds when one WAF test refused a benign case and denied a customer", () => {
+    const said = rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "benign_refused", mistakes: ["benign_refused", "customer_denied"], engine: "waf", count: 3, left: 0 });
+    expect(said).toContain(t("debrief.mistake.benign_refused"));
+    expect(said).toContain(t("debrief.mistake.customer_denied"));
+  });
+});
+
 describe("debrief IDS mistake and free action span", () => {
   it("says an IDS rule test alerted on a benign case and never that it blocked one", () => {
     const said = rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "benign_refused", engine: "ids", count: 1, left: 2 });

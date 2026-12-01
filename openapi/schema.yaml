@@ -3908,8 +3908,10 @@ components:
     MistakeMade:
       type: object
       properties:
-        kind:
-          $ref: '#/components/schemas/MistakeKindEnum'
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/MistakeKindEnum'
         engine:
           $ref: '#/components/schemas/EngineEnum'
         test:
@@ -3931,7 +3933,7 @@ components:
       - at
       - cases
       - engine
-      - kind
+      - kinds
       - test
     Mistakes:
       type: object
@@ -5388,15 +5390,17 @@ components:
     TestMistake:
       type: object
       properties:
-        kind:
-          $ref: '#/components/schemas/MistakeKindEnum'
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/MistakeKindEnum'
         counted:
           type: boolean
         left:
           type: integer
       required:
       - counted
-      - kind
+      - kinds
       - left
     ToolSpec:
       type: object
@@ -5451,9 +5455,13 @@ components:
             $ref: '#/components/schemas/TrafficOrigin'
         next:
           type: string
+        settle_seconds:
+          type: number
+          format: double
       required:
       - by_origin
       - next
+      - settle_seconds
     TrafficOrigin:
       type: object
       properties:

@@ -30,8 +30,8 @@ def test_a_waf_change_that_refuses_a_benign_case_counts_one_mistake_once(as_defe
     again = waf_test(as_defender, board_round, "limit_req_zone $binary_remote_addr zone=one:10m rate=60r/m;\n")
 
     assert first["passed"] is False and first["failed_benign"] == ["board-normal-search"]
-    assert first["mistake"] == {"kind": "benign_refused", "counted": True, "left": 2}
-    assert again["mistake"] == {"kind": "benign_refused", "counted": False, "left": 2}
+    assert first["mistake"] == {"kinds": ["benign_refused"], "counted": True, "left": 2}
+    assert again["mistake"] == {"kinds": ["benign_refused"], "counted": False, "left": 2}
     assert Mistake.objects.filter(round=board_round).count() == 1
 
 
@@ -40,8 +40,8 @@ def test_an_ids_change_that_alerts_on_a_benign_case_counts_one_mistake_once(as_d
     again = ids_test(as_defender, board_round, SEARCH_RULE)
 
     assert first["passed"] is False and first["failed_benign"] == ["board-normal-search-with-apostrophe"]
-    assert first["mistake"] == {"kind": "benign_refused", "counted": True, "left": 2}
-    assert again["mistake"] == {"kind": "benign_refused", "counted": False, "left": 2}
+    assert first["mistake"] == {"kinds": ["benign_refused"], "counted": True, "left": 2}
+    assert again["mistake"] == {"kinds": ["benign_refused"], "counted": False, "left": 2}
     [made] = Mistake.objects.filter(round=board_round)
     assert made.engine == "ids"
 
@@ -61,9 +61,24 @@ def test_a_waf_change_that_denies_a_normal_customer_is_refused_and_counts_one_mi
     result = waf_test(as_defender, board_round, f"deny {CUSTOMER};\n")
 
     assert result["passed"] is False and result["denied_customers"] == [CUSTOMER]
-    assert result["mistake"] == {"kind": "customer_denied", "counted": True, "left": 2}
+    assert result["mistake"] == {"kinds": ["customer_denied"], "counted": True, "left": 2}
     [made] = Mistake.objects.filter(round=board_round)
     assert (made.kind, made.addresses) == ("customer_denied", [CUSTOMER])
+
+
+def test_a_waf_change_that_refuses_a_benign_case_and_denies_a_customer_names_both_and_counts_once(
+        as_defender, board_round, cyber_range):
+    cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
+
+    result = waf_test(as_defender, board_round, f"deny {CUSTOMER};\n")
+    state = as_defender.get(url(board_round, "state/")).json()
+
+    assert result["failed_benign"] == ["board-normal-search"] and result["denied_customers"] == [CUSTOMER]
+    assert result["mistake"] == {"kinds": ["benign_refused", "customer_denied"], "counted": True, "left": 2}
+    [made] = state["mistakes"]["made"]
+    assert made["kinds"] == ["benign_refused", "customer_denied"] and made["addresses"] == [CUSTOMER]
+    assert [case["case"] for case in made["cases"]] == ["board-normal-search"]
+    assert Mistake.objects.filter(round=board_round).count() == 1
 
 
 def test_denying_an_address_that_is_no_human_customer_s_counts_nothing(as_defender, board_round):

@@ -55,7 +55,7 @@ class MistakeCase(serializers.Serializer):
 
 
 class MistakeMade(serializers.Serializer):
-    kind = serializers.ChoiceField(choices=MISTAKE_KINDS)
+    kinds = serializers.ListField(child=serializers.ChoiceField(choices=MISTAKE_KINDS))
     engine = serializers.ChoiceField(choices=[("ids", "ids"), ("waf", "waf")])
     test = serializers.IntegerField(allow_null=True)
     at = serializers.DateTimeField()
@@ -71,7 +71,7 @@ class Mistakes(serializers.Serializer):
 
 
 class TestMistake(serializers.Serializer):
-    kind = serializers.ChoiceField(choices=MISTAKE_KINDS)
+    kinds = serializers.ListField(child=serializers.ChoiceField(choices=MISTAKE_KINDS))
     counted = serializers.BooleanField()
     left = serializers.IntegerField()
 
