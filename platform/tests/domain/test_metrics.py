@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
 from domain.scoring.correlate import correlate
-from domain.scoring.metrics import free_actions, per_case
-from domain.types import CaseMatch, CaseRecord, CorrelationResult, DetectionRecord
+from domain.scoring.metrics import folded_into_page_loads, free_actions, per_case
+from domain.types import ActionRecord, CaseMatch, CaseRecord, CorrelationResult, DetectionRecord
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -57,3 +57,20 @@ def test_free_actions_are_reported_by_origin():
 
     assert [(r.ip, r.actions, r.alerts, r.refused) for r in rows] == [("10.0.0.5", 2, 2, 1), ("10.0.0.6", 1, 0, 0)]
 
+
+
+def site_request(action_id, path, second, ip="10.0.0.5"):
+    return ActionRecord(action_id=action_id, kind="site", marker=action_id, correlation="marker", source_ip=ip,
+                        started_at=T0 + timedelta(seconds=second), ended_at=T0 + timedelta(seconds=second), path=path)
+
+
+def test_a_site_pane_page_load_counts_once_with_the_images_styles_and_fonts_it_pulled_in():
+    loaded = [site_request("p1", "/", 0), site_request("a1", "/static/site.css", 0.2),
+              site_request("a2", "/static/logo.png?v=3", 0.4), site_request("a3", "/fonts/n.woff2", 0.5),
+              site_request("p2", "/post/7", 30), site_request("a4", "/static/site.css", 30.1),
+              site_request("a5", "/static/late.js", 55)]
+    cases = [action.as_case() for action in loaded]
+
+    rows = free_actions(correlate(cases, []), cases, [], folded_into_page_loads(loaded))
+
+    assert [(row.ip, row.actions) for row in rows] == [("10.0.0.5", 3)]

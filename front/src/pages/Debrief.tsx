@@ -67,6 +67,7 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   if (row.kind === "tool.started" || row.kind === "tool.ended") params.ran = typeof row.case === "string" && row.case ? params.case : t("debrief.row.tool.run_number", { run: text(row, "run") });
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "origin.switched") params.ro = ro(text(row, "ip"));
+  if (row.kind === "round.ended") params.reason = tFor("end_reason", text(row, "reason"));
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
     params.text = text(row, "text");
@@ -132,6 +133,7 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[]) {
   if (row.lane !== lane && row.lane !== "both") return null;
   const said = rowText(row, marks);
   if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : "muted"}>{said}</Text>;
+  if (row.kind === "round.ended") return <Text strong>{said}</Text>;
   if (row.lane === "both") return <Text strong tone="danger">{said}</Text>;
   return <Text>{said}</Text>;
 }

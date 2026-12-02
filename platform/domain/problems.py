@@ -74,6 +74,8 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[Fi
     for name in ("summary", "body"):
         if name in problem and not isinstance(problem[name], str):
             errors.append(FieldError(f"problem.{name}", "not_a_text"))
+        elif problem.get("published") is True and not _text(problem.get(name)):
+            errors.append(FieldError(f"problem.{name}", "required"))
     if "published" in problem and type(problem["published"]) is not bool:
         errors.append(FieldError("problem.published", "not_a_boolean"))
     return errors

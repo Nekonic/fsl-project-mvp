@@ -179,6 +179,12 @@ def validate(doc: object) -> list[errors.FieldError]:
     return found
 
 
+def publishing_errors(doc: object) -> list[errors.FieldError]:
+    if isinstance(doc, Mapping) and isinstance(doc.get("problem"), Mapping):
+        doc = {**doc, "problem": {**doc["problem"], "published": True}}
+    return validate(doc)
+
+
 def start_posture_errors(given: object) -> list[errors.FieldError]:
     if given is None:
         return []
