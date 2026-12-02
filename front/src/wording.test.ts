@@ -119,6 +119,10 @@ describe("console wording slop", () => {
     expect(LEARNER_ONLY.filter((key) => t(key).includes("케이스"))).toEqual([]);
   });
 
+  it("calls what the attacker submits 탈취 데이터, never by the API's word loot", () => {
+    expect(entries.filter(([, text]) => /loot/i.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
   it("keeps none of the phrases the user quoted as slop", () => {
     expect(entries.filter(([, text]) => QUOTED_SLOP.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
   });

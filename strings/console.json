@@ -815,7 +815,7 @@
   "waf.rule_engine.off": "지금 WAF는 SecRuleEngine Off입니다. CRS가 탐지도 차단도 하지 않습니다. 탐지만 하려면 DetectionOnly, 차단까지 하려면 On으로 crs-setup.conf 맨 아래 줄을 바꾸세요.",
   "waf.rule_engine.off.ended": "이 라운드가 끝날 때 WAF는 SecRuleEngine Off였습니다. CRS는 탐지도 차단도 하지 않았습니다.",
   "waf.rule_engine.on": "SecRuleEngine On: CRS가 이상 점수가 임계값을 넘은 요청을 차단합니다.",
-  "result.undetected_no_action": "탐지 X인 {names}: 목표를 잃은 시각(board는 loot를 낸 시각) 전 2분 안에 공격 행동이 없어서, 그보다 앞선 공격의 알림은 이 목표의 탐지로 세지 않았습니다.",
+  "result.undetected_no_action": "탐지 X인 {names}: 목표를 잃은 시각 전 2분 안에 공격 행동이 없어서, 그보다 앞선 공격의 알림은 이 목표의 탐지로 세지 않았습니다. board에서는 탈취 데이터를 제출한 시각이 목표를 잃은 시각입니다.",
   "result.undetected_no_alert": "탐지 X인 {names}: 이 목표에 묶인 공격 행동이 알림을 받지 못했거나, 받은 알림이 그 공격을 가리키지 않았습니다.",
   "result.penalty_rule": "방어자의 실수가 3회가 되어 라운드가 끝났기 때문에, 그때까지 지키던 목표는 공격자가 달성하지 않았어도 규칙에 따라 대응 없이 잃은 것으로 셉니다.",
   "debrief.row.defence.mistake": "실수: {mistake} · 남은 기회 {left}",
