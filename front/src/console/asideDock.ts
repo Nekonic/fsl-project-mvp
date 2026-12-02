@@ -69,6 +69,17 @@ export function clampedPlace(x: number, y: number, width: number, height: number
   };
 }
 
+export const FLOAT_MARGIN = 16;
+
+export function openedPlace(main: { left: number; right: number }, slot: number, width: number): { x: number; bottom: number } {
+  const step = width + FLOAT_MARGIN;
+  const room = Math.max(1, Math.floor((main.right - main.left - FLOAT_MARGIN) / step));
+  return {
+    x: Math.max(0, Math.round(main.right - FLOAT_MARGIN - width - (slot % room) * step)),
+    bottom: FLOAT_MARGIN + Math.floor(slot / room) * 56,
+  };
+}
+
 export const PHONE_WIDTH = "(max-width: 767px)";
 
 export function phoneWide(): boolean {

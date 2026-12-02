@@ -59,13 +59,14 @@ export interface BannerProps {
   detail?: ComponentChildren;
   action?: ComponentChildren;
   more?: ComponentChildren;
+  oneLine?: boolean;
 }
 
-export function Banner({ tone = "plain", title, detail, action, more }: BannerProps) {
+export function Banner({ tone = "plain", title, detail, action, more, oneLine }: BannerProps) {
   return (
     <div class={cx("banner", tone === "danger" && "banner-danger")}>
       <span class="banner-title">{title}</span>
-      {detail && <span class="tone-muted">{detail}</span>}
+      {detail && <span class={cx("tone-muted", oneLine && "banner-detail")}>{detail}</span>}
       {action && <span class="banner-action">{action}</span>}
       {more}
     </div>

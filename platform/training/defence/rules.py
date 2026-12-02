@@ -80,6 +80,10 @@ def state(found: Round) -> dict:
     }
 
 
+def mistakes_made(found: Round) -> list[dict]:
+    return mistakes.summary(found, case_titles(found))["made"]
+
+
 def case_titles(found: Round) -> dict[str, str]:
     wargame = (found.snapshot.get("wargame") or {}).get("id")
     declared = content.read_catalog().get(wargame) if wargame else None
@@ -281,7 +285,10 @@ def test_rules(found: Round, player: Player | None, engine: str, given: Any,
     attacks = attack_requests(found) if engine == ENGINE_WAF else []
     addresses = customer_addresses(found) if engine == ENGINE_WAF else []
     made = ruletest.run(found, player, engine, given, chosen, wired(found), attacks, addresses)
-    made.result = {**made.result, "mistake": mistakes.counted(found, player, made)}
+    found.refresh_from_db(fields=["phase", "ending_since"])
+    after_end = found.phase == Phase.ENDED.value
+    made.result = {**made.result, "after_end": after_end,
+                   "mistake": None if after_end else mistakes.counted(found, player, made)}
     made.save(update_fields=["result"])
     return made
 

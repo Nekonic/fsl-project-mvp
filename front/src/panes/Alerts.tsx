@@ -111,13 +111,25 @@ export function refusedRequest(row: Alert): string | null {
   return refused ? row.signature.slice(row.rule.length + 1) : null;
 }
 
+export const URI_SHOWN = 80;
+
+export function UriCell({ uri }: { uri: string }) {
+  if (uri.length <= URI_SHOWN) return <Text mono small>{uri}</Text>;
+  return (
+    <details class="long-uri">
+      <summary><Text mono small>{`${uri.slice(0, URI_SHOWN)}…`}</Text> <Text tone="muted" small>{t("alerts.uri_full", { length: count(uri.length) })}</Text></summary>
+      <Text mono small>{uri}</Text>
+    </details>
+  );
+}
+
 const ALERT_COLUMNS: Column<Alert>[] = [
   { key: "time", label: t("col.time"), kind: "mono", cell: (row) => clockSeconds(row.time) },
   { key: "engine", label: t("col.engine"), cell: (row) => <Badge tone={row.engine === "ids" ? "info" : "neutral"}>{tFor("engine", row.engine)}</Badge> },
   { key: "rule", label: t("alerts.col.rule"), kind: "mono", cell: (row) => (refusedRequest(row) === null ? row.rule : t("alerts.access_refused", { status: row.rule })) },
   { key: "signature", label: t("alerts.col.signature"), kind: "wrap", cell: (row) => refusedRequest(row) ?? row.signature },
   { key: "src", label: t("col.origin_ip"), kind: "mono", cell: (row) => row.src_ip ?? <Text tone="faint">—</Text> },
-  { key: "uri", label: t("alerts.col.uri"), kind: "break", cell: (row) => <Text mono small>{row.uri}</Text> },
+  { key: "uri", label: t("alerts.col.uri"), kind: "break", cell: (row) => <UriCell uri={row.uri} /> },
   { key: "blocked", label: t("col.blocked"), cell: (row) => (row.blocked ? <Badge tone="danger">{t("alerts.blocked")}</Badge> : <Text tone="faint">—</Text>) },
 ];
 
@@ -137,9 +149,11 @@ export function useSettledRead(reload: () => void, settleSeconds: number | undef
   settle.current = settleSeconds;
   useEffect(() => () => clearTimeout(timer.current), []);
   return useCallback(() => {
-    clearTimeout(timer.current);
-    if (settle.current === undefined) return;
-    timer.current = setTimeout(reload, settle.current * 1000 + SETTLE_MARGIN_MS);
+    if (settle.current === undefined || timer.current !== undefined) return;
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      reload();
+    }, settle.current * 1000 + SETTLE_MARGIN_MS);
   }, [reload]);
 }
 
@@ -185,6 +199,7 @@ function TrafficByOrigin({ round }: { round: number }) {
         : traffic.error ? <ErrorNotice error={traffic.error} />
         : <Table columns={TRAFFIC_COLUMNS} rows={[...(traffic.data?.by_origin ?? [])].sort((a, b) => b.requests - a.requests)} rowKey={(row) => row.ip}
           variant="grid" empty={t("traffic.none")} />}
+      <Text tone="muted" small>{t("traffic.spent_lead")}</Text>
     </PaneSection>
   );
 }

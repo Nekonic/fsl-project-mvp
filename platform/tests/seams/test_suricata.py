@@ -191,32 +191,49 @@ def test_seeding_writes_the_baseline_and_needs_the_sensor_to_confirm():
         suricata.seed(AFTER, Sensor(reload_answer=Ran(0, BUSY)), SENSOR)
 
 
-def test_the_offline_test_replays_every_pcap_in_one_container_of_the_pinned_image_outside_the_live_logs():
-    alert = {"alert": {"signature_id": 9000911, "signature": "after"},
+def test_the_offline_test_replays_every_pcap_in_one_suricata_run_of_the_pinned_image_outside_the_live_logs():
+    alert = {"pcap_filename": "/scratch/pcaps/board-sqli-union.pcap",
+             "alert": {"signature_id": 9000911, "signature": "after"},
              "http": {"request_headers": [{"name": "X-Request-ID", "value": "board-sqli-union"}]}}
-    replayed = "\n".join([f"{suricata.CASE_HEAD}board-normal-search", f"{suricata.CASE_HEAD}board-sqli-union",
-                          eve(alert)])
-    node = FakeRunner().answer("docker run", replayed)
+    node = FakeRunner().answer("docker run", eve(alert))
 
     found = suricata.offline_test(AFTER, node, SENSOR, {
         "board-sqli-union": "/var/lib/cr-probes/board/board-sqli-union.pcap",
         "board-normal-search": "/var/lib/cr-probes/board/board-normal-search.pcap",
     }, "test-7")
 
-    assert found == {"board-sqli-union": [{"rule": "9000911", "signature": "after", "marker": "board-sqli-union"}],
-                     "board-normal-search": []}
+    assert found == {"board-normal-search": [],
+                     "board-sqli-union": [{"rule": "9000911", "signature": "after", "marker": "board-sqli-union"}]}
     [laid_out] = node.matching("candidate.rules")[:1]
-    assert laid_out.stdin == AFTER and "-r \"/pcaps/$1\"" in laid_out.argv[-1]
+    assert laid_out.stdin == AFTER and "-r /scratch/pcaps" in laid_out.argv[-1]
+    assert suricata.EVE_NAMES_PCAP in laid_out.argv[-1]
     [replay] = node.matching("docker run")
+    assert replay.text.count("docker run") == 1, "one suricata start for every pcap: each start costs seconds"
     assert SENSOR.image in replay.text and "--network none" in replay.text
     assert "/var/log/suricata" not in replay.text.replace("-c /etc/suricata/suricata.yaml", ""), (
         "the replay must never write where rsyslog ships the live eve.json from")
-    assert ("-v /var/lib/cr-probes/board:/pcaps:ro -v /var/lib/cr-ruletest/test-7:/scratch" in replay.text
-            and "sh /scratch/replay.sh board-normal-search board-normal-search.pcap "
-                "board-sqli-union board-sqli-union.pcap" in replay.text)
+    assert ("for name in board-normal-search.pcap board-sqli-union.pcap; do "
+            "ln /var/lib/cr-probes/board/$name /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text)
+    assert "-v /var/lib/cr-ruletest/test-7:/scratch" in replay.text
     assert node.sent[-1].argv == ["rm", "-rf", "/var/lib/cr-ruletest/test-7"]
     assert not any(SENSOR.rules in one.text for one in node.sent), "the live rule file is never touched"
     assert not any("reload-rules" in one.text for one in node.sent), "the live sensor is never reloaded"
+
+
+def test_replayed_alerts_go_to_the_case_whose_pcap_suricata_read_them_from():
+    lines = "\n".join([eve({"pcap_filename": "/scratch/pcaps/a.pcap", "alert": {"signature_id": 1, "signature": "s"}}),
+                       eve({"pcap_filename": "/scratch/pcaps/other.pcap", "alert": {"signature_id": 2, "signature": "t"}}),
+                       "not json"])
+
+    assert suricata.replayed_alerts(lines, {"a": "/p/a.pcap", "b": "/p/b.pcap"}) == {
+        "a": [{"rule": "1", "signature": "s", "marker": None}], "b": []}
+
+
+def test_the_infra_settings_put_the_eve_log_first_so_the_replay_can_name_each_pcap():
+    settings_file = yaml.safe_load((ROOT / "deploy/roles/infra/suricata.yaml").read_text())
+
+    assert list(settings_file["outputs"][0]) == ["eve-log"]
+    assert suricata.EVE_NAMES_PCAP.startswith("outputs.0.eve-log.")
 
 
 @pytest.mark.parametrize("scratch", ["/var/log/suricata", "/var/log/suricata/scratch"])

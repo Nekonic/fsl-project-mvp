@@ -245,15 +245,16 @@ class SensorNode(Recorded):
         if unpacked:
             self.staged.add(unpacked[2])
             return OK
-        replayed = re.search(r"sh /scratch/replay\.sh ((?:[A-Za-z0-9_.-]+ ?)+)", one.text)
-        if replayed:
+        replayed = re.search(r"for name in ((?:[A-Za-z0-9_-]+\.pcap ?)+); do", one.text)
+        if replayed and "sh /scratch/replay.sh" in one.text:
             if self.during is not None:
                 self.during()
             sids = set(SID.findall(self.candidate))
             lines = []
-            for case in replayed[1].split()[::2]:
-                lines.append(f"{suricata.CASE_HEAD}{case}")
-                lines += [json.dumps({"event_type": "alert", "alert": {"signature_id": int(sid), "signature": signature}})
+            for name in replayed[1].split():
+                case = name.removesuffix(".pcap")
+                lines += [json.dumps({"event_type": "alert", "pcap_filename": f"/scratch/pcaps/{name}",
+                                      "alert": {"signature_id": int(sid), "signature": signature}})
                           for sid, signature in self.fires.get(case, {}).items() if sid in sids]
             return Ran(0, "\n".join(lines))
         return OK

@@ -165,11 +165,13 @@ class Score(MatchView):
         kept = records.kept_score(request.round) if request.round.phase == service.ENDED and not asked.get(
             "correlation") else None
         if kept is not None:
-            return Response(serializers.Score({"pending": service.pending(request.round), **kept}).data)
+            return Response(serializers.Score({"pending": service.pending(request.round), **kept,
+                                               "mistakes": service.defence_mistakes(request.round)}).data)
         found = service.score_for(request.round, bool(request.user.is_staff),
                                   bool(request.user.is_staff) or (request.operator and not request.players),
                                   asked.get("correlation"))
-        return Response(serializers.Score({"pending": service.pending(request.round), **service.shown_score(request.round, found)}).data)
+        return Response(serializers.Score({"pending": service.pending(request.round), **service.shown_score(request.round, found),
+                                           "mistakes": service.defence_mistakes(request.round)}).data)
 
 
 class Topology(MatchView):

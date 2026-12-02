@@ -5,7 +5,7 @@ import { t } from "../strings";
 import { Banner, Fold } from "../ui";
 
 type Mistakes = Schemas["Mistakes"];
-type MistakeMade = Schemas["MistakeMade"];
+type MistakeMade = Omit<Schemas["MistakeMade"], "test"> & { test?: number | null };
 
 const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
@@ -20,15 +20,27 @@ export function mistakeText(one: MistakeMade): string {
   return one.kinds.map((kind) => kindText(one, kind)).join(t("mistakes.and"));
 }
 
+function shortKind(one: MistakeMade, kind: MistakeMade["kinds"][number]): string {
+  if (kind === "customer_denied") return t("debrief.mistake.customer_denied");
+  return t(one.engine === "waf" ? "debrief.mistake.benign_refused" : "debrief.mistake.benign_alerted");
+}
+
+export function mistakeShort(one: MistakeMade): string {
+  return `${clock(one.at)} ${one.kinds.map((kind) => shortKind(one, kind)).join(t("mistakes.and"))}`;
+}
+
+export function mistakeLines(made: MistakeMade[]): string[] {
+  return made.map((one, at) => `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`);
+}
+
 export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {
   if (!mistakes.counted) return null;
-  const detail = mistakes.made.length
-    ? mistakes.made.map((one, at) => `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`).join(" · ")
-    : t("mistakes.none", { allowed: mistakes.allowed });
+  const last = mistakes.made[mistakes.made.length - 1];
+  const detail = last ? t("mistakes.last", { what: mistakeShort(last) }) : t("mistakes.none", { allowed: mistakes.allowed });
   return (
-    <Banner tone={mistakes.left <= 1 ? "danger" : "plain"}
+    <Banner tone={mistakes.left <= 1 ? "danger" : "plain"} oneLine
       title={t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed })} detail={detail}
-      more={<Fold lines={[t("mistakes.rule.waf"), t("mistakes.rule.ids"), t("mistakes.rule.customer"), t("mistakes.rule.end", { allowed: mistakes.allowed })]} />} />
+      more={<Fold lines={[...mistakeLines(mistakes.made), t("mistakes.rule.waf"), t("mistakes.rule.ids"), t("mistakes.rule.customer"), t("mistakes.rule.end", { allowed: mistakes.allowed })]} />} />
   );
 }
 

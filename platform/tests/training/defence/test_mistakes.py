@@ -46,6 +46,18 @@ def test_an_ids_change_that_alerts_on_a_benign_case_counts_one_mistake_once(as_d
     assert made.engine == "ids"
 
 
+def test_a_test_that_finishes_after_the_round_ended_says_so_and_counts_no_mistake(as_defender, board_round,
+                                                                                    cyber_range):
+    cyber_range.node_runner("sensor").during = lambda: Round.objects.filter(pk=board_round.pk).update(
+        phase=lifecycle.ENDED)
+
+    result = ids_test(as_defender, board_round, SEARCH_RULE)
+
+    assert result["passed"] is False and result["failed_benign"] == ["board-normal-search-with-apostrophe"]
+    assert result["after_end"] is True and result["mistake"] is None
+    assert not Mistake.objects.filter(round=board_round).exists()
+
+
 def test_a_bot_defender_s_ids_change_that_alerts_on_a_benign_case_is_refused_and_never_counted(browser,
                                                                                               board_round):
     token = issue_token(rounds.playing(board_round, "defence", bot_name="defender-bot"))
@@ -100,6 +112,9 @@ def test_the_third_mistake_ends_the_round_and_records_every_kept_objective_lost_
     [scored] = lifecycle.score(ended).lost
     assert (scored.penalty, scored.detected, scored.responded) == (True, False, False)
     assert lifecycle.score(ended).weighted == scored.difficulty
+    shown = as_defender.get(f"/api/rounds/{board_round.pk}/score/").json()
+    assert [(one["kinds"], one["addresses"]) for one in shown["mistakes"]] == [
+        (["customer_denied"], [address]) for address in (CUSTOMER, OTHER_CUSTOMER, THIRD_CUSTOMER)]
 
 
 def test_a_bot_defender_gets_the_refusal_with_its_reason_and_is_never_counted(browser, board_round):

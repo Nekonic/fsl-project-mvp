@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Button, Code, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchOutcome, RuleTestSection, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
+import { BenchOutcome, RuleTestSection, useLatestTest, useResultInView, useRoundEnded, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 const RULE_EVENTS = ["rule.applied", "rule.refused", "round.ended"];
@@ -34,6 +34,7 @@ export function IdsRules({ round }: PaneProps) {
   const [opened, setOpened] = useState<number | null>(null);
   const live = rules.data?.text ?? "";
   const bench = useRuleBench(live);
+  const resultShown = useResultInView(bench.finished);
   useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench, stored: rules.data?.tested ?? null });
 
   const ended = useRoundEnded(round);
@@ -70,6 +71,7 @@ export function IdsRules({ round }: PaneProps) {
       actions={<Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null || bench.running} onClick={() => void test()}>{t("rules.test")}</Button>}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {rules.error && <ErrorNotice error={rules.error} />}
+      <BenchOutcome bench={bench} onReload={rules.reload} ended={ended} />
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
@@ -80,8 +82,9 @@ export function IdsRules({ round }: PaneProps) {
           {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.untested"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
         </PaneSection>
       )}
-      <BenchOutcome bench={bench} onReload={rules.reload} />
-      <RuleTestSection result={bench.result} stale={bench.stale} untestedText={t("rule_test.not_yet.ids")} engine="ids" ended={ended} />
+      <div ref={resultShown} class="result-anchor">
+        <RuleTestSection result={bench.result} stale={bench.stale} untestedText={t("rule_test.not_yet.ids")} engine="ids" ended={ended} />
+      </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
           : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" empty={t("versions.none")} />}

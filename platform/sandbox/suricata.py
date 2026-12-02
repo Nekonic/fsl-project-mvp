@@ -21,9 +21,8 @@ AT_LINE = re.compile(r"\bat line (\d+)\b")
 ERROR_LINE = re.compile(r"(?:^|\s)(?:E:|<Error>|\[ERRCODE:|Error:)|error parsing signature", re.IGNORECASE)
 RUN_ID = re.compile(r"[A-Za-z0-9_-]+")
 OFFLINE_TIMEOUT = 300.0
-MOST_REPLAYS = 4
 PCAP_NAME = re.compile(r"[A-Za-z0-9_-]+\.pcap")
-CASE_HEAD = "==> "
+EVE_NAMES_PCAP = "outputs.0.eve-log.pcap-file=true"
 ALERT_LINE = '"event_type":"alert"'
 LOGGING_OFF = re.compile(r"[(;]\s*config\s*:\s*logging\b", re.IGNORECASE)
 PERMIT = 'umask 077; mkdir -p "$(dirname "$1")"; printf "%s\\n" "$2" >> "$1"'
@@ -179,18 +178,20 @@ def scratch_of(config: SensorConfig, run_id: str) -> str:
 
 
 def replay_script(config: SensorConfig) -> str:
-    replay_one = (f'mkdir -p "/scratch/$0" && exec suricata -c {shlex.quote(config.settings_file)} --runmode single '
-                  f'-k none -r "/pcaps/$1" -S /scratch/candidate.rules -l "/scratch/$0" >/dev/null 2>&1')
-    return (f'most=$(nproc); [ "$most" -gt {MOST_REPLAYS} ] && most={MOST_REPLAYS}; '
-            f'printf "%s\\n" "$@" | xargs -P "$most" -n 2 sh -c {shlex.quote(replay_one)}')
+    return (f'exec suricata -c {shlex.quote(config.settings_file)} --runmode single -k none -r /scratch/pcaps '
+            f'-S /scratch/candidate.rules -l /scratch/out --set {EVE_NAMES_PCAP} >/dev/null 2>&1')
 
 
-def offline_argv(config: SensorConfig, scratch: str, folder: str, pcaps: Mapping[str, str]) -> list[str]:
+def offline_argv(config: SensorConfig, scratch: str) -> list[str]:
     return ["docker", "run", "--rm", "--pull", "never", "--network", "none",
             "-v", f"{config.settings_file}:{config.settings_file}:ro",
-            "-v", f"{folder}:/pcaps:ro", "-v", f"{scratch}:/scratch",
-            config.image, "sh", "/scratch/replay.sh",
-            *[word for case, pcap in sorted(pcaps.items()) for word in (case, PurePosixPath(pcap).name)]]
+            "-v", f"{scratch}:/scratch", config.image, "sh", "/scratch/replay.sh"]
+
+
+def linked_pcaps(scratch: str, folder: str, pcaps: Mapping[str, str]) -> str:
+    names = " ".join(sorted(PurePosixPath(pcap).name for pcap in pcaps.values()))
+    return (f"mkdir -p {scratch}/pcaps {scratch}/out && for name in {names}; do "
+            f"ln {folder}/$name {scratch}/pcaps/$name 2>/dev/null || cp {folder}/$name {scratch}/pcaps/$name || exit 1; done")
 
 
 def pcap_folder(pcaps: Mapping[str, str]) -> str:
@@ -206,14 +207,17 @@ def pcap_folder(pcaps: Mapping[str, str]) -> str:
 
 
 def replayed_alerts(output: str, cases: Mapping[str, str]) -> dict[str, list[dict]]:
-    lines: dict[str, list[str]] = {case: [] for case in cases}
-    case = None
+    case_of = {PurePosixPath(pcap).name: case for case, pcap in cases.items()}
+    found: dict[str, list[dict]] = {case: [] for case in cases}
     for line in output.splitlines():
-        if line.startswith(CASE_HEAD):
-            case = line[len(CASE_HEAD):].strip()
-        elif case in lines:
-            lines[case].append(line)
-    return {case: alerts_in("\n".join(held)) for case, held in sorted(lines.items())}
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        case = case_of.get(PurePosixPath(str(record.get("pcap_filename", ""))).name) if isinstance(record, dict) else None
+        if case is not None:
+            found[case].extend(alerts_in(line))
+    return dict(sorted(found.items()))
 
 
 def offline_test(text: str, node, config: SensorConfig, pcaps: Mapping[str, str], run_id: str) -> dict[str, list[dict]]:
@@ -226,11 +230,10 @@ def offline_test(text: str, node, config: SensorConfig, pcaps: Mapping[str, str]
                  stdin=text)
     if not ready.ok:
         raise RulesUnreadable(f"{config.name} could not take the candidate rules: {ready.output.strip()[:300]}")
-    cases = " ".join(sorted(pcaps))
     try:
-        ran = node(["sh", "-c", f"{shlex.join(offline_argv(config, scratch, folder, pcaps))} >/dev/null 2>&1; "
-                                f"for case in {cases}; do echo \"{CASE_HEAD}$case\"; "
-                                f"grep -F {shlex.quote(ALERT_LINE)} {scratch}/$case/eve.json 2>/dev/null; done; true"],
+        ran = node(["sh", "-c", f"{linked_pcaps(scratch, folder, pcaps)} && "
+                                f"{{ {shlex.join(offline_argv(config, scratch))} >/dev/null 2>&1; "
+                                f"grep -hF {shlex.quote(ALERT_LINE)} {scratch}/out/eve.json 2>/dev/null; true; }}"],
                    timeout=OFFLINE_TIMEOUT)
         if not ran.ok:
             raise RulesUnreadable(f"{config.name} could not replay the pcaps: {ran.output.strip()[:300]}")

@@ -476,6 +476,12 @@ def test_kibana_is_published_on_the_platform_host_s_loopback_only_for_the_operat
     )
 
 
+def test_kibana_is_set_not_to_pop_up_the_insecure_cluster_warning_over_discover():
+    environment = composed.services()["kibana"]["environment"]
+
+    assert environment["SECURITY_SHOWINSECURECLUSTERWARNING"] == "false"
+
+
 AUTH_PASSES = {401, 403}
 
 
