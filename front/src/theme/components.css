@@ -473,3 +473,27 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .editor-tall .editor-text { min-height: 320px; }
 .editor.is-bad { border-color: var(--danger); }
 .split-main { min-width: 0; }
+
+.aside-tools { flex-shrink: 0; display: flex; justify-content: flex-end; padding: 6px 16px 0; }
+.dock-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dock-bar { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.dock-label { flex: 1; min-width: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-btn { flex: none; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-md, 6px); background: var(--panel); color: var(--text); font-size: var(--text-sm); line-height: 1.5; cursor: pointer; }
+.dock-btn:hover { background: var(--subdued); }
+.dock-btn:focus-visible, .aside-tab-btn:focus-visible { outline: 2px solid var(--focus, var(--primary)); outline-offset: 1px; }
+.dock-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dock-body[hidden] { display: none; }
+.dock-card.is-floating { position: fixed; z-index: 60; max-height: 70vh; padding: 8px 12px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); font-size: var(--text-md); line-height: 1.6; }
+.dock-card.is-floating .dock-bar { cursor: grab; touch-action: none; user-select: none; }
+.dock-card.is-floating.is-dragging .dock-bar { cursor: grabbing; }
+.dock-card.is-floating .dock-body { overflow-y: auto; min-height: 0; }
+.aside-tab { width: auto; }
+.aside-tab-btn { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 14px 6px; border: 0; background: var(--subdued); color: var(--heading); font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.aside-tab-btn > span { writing-mode: vertical-rl; }
+.aside-tab-btn:hover { background: var(--panel); }
+@media (max-width: 1023px) {
+  .aside-tab { width: auto; }
+  .aside-tab-btn > span { writing-mode: horizontal-tb; }
+}
+.dock-card:has(> .dock-body:empty) { display: none; }
+.dock-card.is-floating .dock-bar::before { content: "\2807\2807"; color: var(--text-muted); letter-spacing: -2px; }

@@ -13049,3 +13049,17 @@ It leaves the slot stacks alone and does not converge the pool. It does not chec
 role image, a flavor or `deploy/openstack/platform.yaml` reaches only a new VM, so it still needs `--replace`, as
 does the deploy that goes to gate 2 (the `release` skill, step 4). Tested in `platform/tests/test_prebuilt_images.py`
 and `platform/tests/test_cloud_command.py`; not yet run against the live platform, which the user was testing on.
+
+## 2026-12-02 — The side column's cards fold, the column hides, a card floats like a sticky note
+
+The user's ruling: "방어자 입장에서 화면이 너무 답답하다. 목표 이거 좀 접을수있게 하라니까 이거 왜 안해 그리고 좀 스티커 메모처럼 이동가능하게 해놔".
+The right column (목표, 문제 설명, 적용 기록 on the defence side; 출발지 IP, 목표, 탈취 데이터 and the rest on the
+attack side) took width from Kibana, the terminal and the WAF editor. Each card of the column now has a 접기/펼치기
+button that folds it to one line with its name; the column has a 칸 숨기기 button that shrinks it to a narrow tab
+(‹ 오른쪽 칸) so the main pane gets the width; a card's 떼기 button lifts it out of the column as a floating note
+over the main pane, dragged by its title line, kept inside the window, and 붙이기 puts it back. The folded,
+floating and hidden state and the note's position are kept per side in the browser's localStorage
+(`cr.console.aside.attack`, `cr.console.aside.defence`); a blocked storage changes nothing but the memory. At
+phone width (767px and below) there is no 떼기 and no column hiding; folding still works. The code is
+`front/src/console/AsideDock.tsx` and `asideDock.ts`, used by `console/Console.tsx` for both consoles; tested in
+`front/src/console/AsideDock.test.tsx`.

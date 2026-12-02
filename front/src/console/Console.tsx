@@ -3,7 +3,8 @@ import { useState } from "preact/hooks";
 import type { ConsoleSpec, RailEntry } from "../layouts";
 import { setHash, usePlace } from "../router";
 import { t } from "../strings";
-import { Aside, ConsoleLayout, KeptPane, Rail, type Crumb } from "../ui";
+import { ConsoleLayout, KeptPane, Rail, type Crumb } from "../ui";
+import { AsideDock } from "./AsideDock";
 import { AppPage } from "../shell/AppPage";
 import { isPaneId, panes, type PaneId } from "../panes/registry";
 import type { Placement, Side } from "../panes/types";
@@ -45,7 +46,7 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
           ? <Rail items={rail.map((entry) => ({ id: entry.pane, label: t(entry.label), icon: entry.icon }))} value={active} onSelect={setHash} />
           : undefined}
         aside={asideShown.length > 0
-          ? <Aside>{asideShown.map((id) => <PaneSlot key={id} id={id} round={round} side={side} placement={id === asideLead ? "aside-lead" : "aside"} />)}</Aside>
+          ? <AsideDock side={side} ids={asideShown} render={(id) => isPaneId(id) && <PaneSlot id={id} round={round} side={side} placement={id === asideLead ? "aside-lead" : "aside"} />} />
           : undefined}
       >
         {mounted.filter((id) => onRail(id)).map((id) => (
