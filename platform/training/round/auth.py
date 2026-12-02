@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework import authentication, permissions
 
 from cr import errors
-from domain.round_rules import Phase
+from domain.round_rules import Matchup, Phase
 from training.models import Allocation, Round, Player
 from users import permissions as users
 from training.round.player_tokens import hashed, token_usable
@@ -219,3 +219,9 @@ def with_jump_host(request, shown: dict) -> dict:
     if ssh.get("host"):
         return shown
     return {**shown, "ssh": {**ssh, "host": urlsplit(f"//{request.get_host()}").hostname or ""}}
+
+
+def matchups_open_to(user) -> list[str]:
+    if user.is_staff or user.username in settings.BOT_ROUND_USERS:
+        return [matchup.value for matchup in Matchup]
+    return [Matchup.PVP.value]

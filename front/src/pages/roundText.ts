@@ -10,6 +10,11 @@ export function botRoundProblems(problems: Problem[]): Problem[] {
   return problems.filter((problem) => problem.matchups.some((one) => BOT_MATCHUPS.includes(one)));
 }
 
+export function openableProblems(problems: Problem[], matchups: string[] | undefined): Problem[] {
+  const bots = botRoundProblems(problems);
+  return matchups ? bots.filter((problem) => problem.matchups.some((one) => matchups.includes(one))) : bots;
+}
+
 export function problemOrNone(line: { problem_title: string | null }): string {
   return line.problem_title ?? "—";
 }

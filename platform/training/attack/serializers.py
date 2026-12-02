@@ -170,6 +170,7 @@ class Looted(serializers.Serializer):
     lost = serializers.BooleanField()
     objective = LootedObjective(allow_null=True)
     objectives = LootedObjective(many=True, required=False)
+    matched = serializers.IntegerField(required=False)
     remaining = Remaining()
 
 

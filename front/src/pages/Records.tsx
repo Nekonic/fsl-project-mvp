@@ -73,14 +73,14 @@ export function RecordPage({ params }: PageProps) {
     : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: t("page.records"), href: to.records() }, { label: title }]}>
-      <Hero icon="shield" title={title} lead={lead}
+      <Hero icon="score" title={title} lead={lead}
         badge={record?.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : undefined} />
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
         {record?.incomplete && <Notice tone="warn">{t("records.incomplete_notice")}</Notice>}
         {record && debrief && <DebriefReport debrief={{ ...debrief, pending: false }} />}
-        {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
+        {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} matchup={record.matchup} /> : null}
       </PageBody>
     </AppPage>
   );

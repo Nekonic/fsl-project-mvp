@@ -23,4 +23,4 @@ export {
   WithUnit, PublishRow, FilePick,
   type PickItem, type PickGroup, type LineItem,
 } from "./EditorParts";
-export { roundTileLook, phaseTone, type TileLook } from "./looks";
+export { pvpTileLook, roundTileLook, sideTileLook, phaseTone, type TileLook } from "./looks";

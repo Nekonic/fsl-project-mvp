@@ -3,7 +3,10 @@ import { useResource } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count, ro } from "../format";
 import { to } from "../links";
-import { SCORE_EVENTS, ScoreReport, useReadAgainWhilePending } from "../panes/Score";
+import { ATTACK_BOT_MATCHUP, SCORE_EVENTS, ScoreReport, useReadAgainWhilePending } from "../panes/Score";
+import type { Side } from "../panes/types";
+import { usePlace } from "../router";
+import { sideIcon } from "./Result";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringKey, type StringParams } from "../strings";
@@ -138,7 +141,11 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
   return <Text>{said}</Text>;
 }
 
-function Timeline({ rows, marks, pending }: { rows: TimelineRow[]; marks: ObjectiveMark[]; pending: boolean }) {
+export function timelineLead(matchup: string | undefined): StringKey {
+  return matchup === ATTACK_BOT_MATCHUP ? "debrief.timeline_lead.bot" : "debrief.timeline_lead";
+}
+
+function Timeline({ rows, marks, pending, matchup }: { rows: TimelineRow[]; marks: ObjectiveMark[]; pending: boolean; matchup?: string }) {
   const columns: Column<TimelineRow>[] = [
     { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => clockSeconds(row.at) },
     ...LANES.map((lane): Column<TimelineRow> => ({
@@ -148,7 +155,7 @@ function Timeline({ rows, marks, pending }: { rows: TimelineRow[]; marks: Object
   return (
     <Task title={t("debrief.timeline")}>
       <Stack gap="sm">
-        <Text tone="muted" small>{t("debrief.timeline_lead")}</Text>
+        <Text tone="muted" small>{t(timelineLead(matchup))}</Text>
         <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" empty={t("debrief.timeline_none")} />
       </Stack>
     </Task>
@@ -221,7 +228,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
   );
 }
 
-export function DebriefReport({ debrief }: { debrief: DebriefShown }) {
+export function DebriefReport({ debrief, side }: { debrief: DebriefShown; side?: Side }) {
   const bots = debrief.bots as BotLine[];
   const rows = debrief.timeline as TimelineRow[];
   const marks = debrief.objectives as ObjectiveMark[];
@@ -231,10 +238,10 @@ export function DebriefReport({ debrief }: { debrief: DebriefShown }) {
       {debrief.matchup !== "pvp" && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
       <Closing bots={bots} />
-      <Timeline rows={rows} marks={marks} pending={debrief.pending === true} />
+      <Timeline rows={rows} marks={marks} pending={debrief.pending === true} matchup={debrief.matchup} />
       {debrief.score ? (
         <Section title={t("debrief.score")}>
-          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} />
+          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} matchup={debrief.matchup} />
         </Section>
       ) : null}
     </Stack>
@@ -247,20 +254,22 @@ export function stepsLine(steps: Record<string, string | null | undefined>): str
 
 export function Debrief({ params }: PageProps) {
   const round = Number(params.round);
+  const asked = usePlace().search.get("side");
+  const side: Side | undefined = asked === "attack" || asked === "defence" ? asked : undefined;
   const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   const name = t("round.name", { round });
   const debrief = shown.data;
   useReadAgainWhilePending(readsAgain(debrief), shown.reload);
   const lead = debrief ? [[tFor("matchup", debrief.matchup), stepsLine(debrief.steps)].filter(Boolean).join(" · ")] : [];
   return (
-    <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round) }, { label: t("page.debrief") }]}>
-      <Hero icon="shield" title={`${t("page.debrief")} · ${name}`} lead={lead}
-        actions={<Button tone="ghost" href={to.result(round)}>{t("result.crumb")}</Button>} />
+    <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round, side) }, { label: t("page.debrief") }]}>
+      <Hero icon={sideIcon(side)} title={`${t("page.debrief")} · ${name}`} lead={lead}
+        actions={<Button tone="ghost" href={to.result(round, side)}>{t("result.crumb")}</Button>} />
       <PageBody>
         {shown.error?.has("round_running") && <Notice tone="warn">{t("debrief.running")}</Notice>}
         {shown.error && !shown.error.has("round_running") && <ErrorNotice error={shown.error} />}
         {!debrief && !shown.error && <Loading>{t("common.loading")}</Loading>}
-        {debrief && <DebriefReport debrief={debrief} />}
+        {debrief && <DebriefReport debrief={debrief} side={side} />}
       </PageBody>
     </AppPage>
   );

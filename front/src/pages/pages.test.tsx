@@ -4,14 +4,16 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { Debrief, DebriefReport, readsAgain, rowText } from "./Debrief";
+import { Debrief, DebriefReport, readsAgain, rowText, timelineLead } from "./Debrief";
+import { openableProblems } from "./roundText";
+import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
 import { score } from "../../mock/fixtures/result";
 import { count } from "../format";
 import { safeNext } from "./Login";
-import { Result } from "./Result";
+import { Result, sideIcon, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
@@ -77,7 +79,7 @@ describe("RoundLobby", () => {
 });
 
 describe("RoundLobby rounds", () => {
-  const learner = { user: "learner-one", approved: true, is_staff: false };
+  const learner = { user: "learner-one", approved: true, is_staff: false, matchups: ["pvp", "def_vs_bot", "atk_vs_bot"] };
 
   function human(side: string, username: string | null) {
     return { side, client: "human", username, bot_name: "", step: "", bot_run: null };
@@ -690,10 +692,10 @@ describe("debrief loot refusals", () => {
 describe("debrief origin change", () => {
   it("picks 으로 or 로 by how the address's last digit is read", () => {
     const switched = (ip: string) => rowText({ lane: "attack", kind: "origin.switched", at: null, ip });
-    expect(switched("181.8.0.10")).toBe("출발지를 181.8.0.10으로 변경");
-    expect(switched("5.188.10.13")).toBe("출발지를 5.188.10.13으로 변경");
-    expect(switched("5.188.10.12")).toBe("출발지를 5.188.10.12로 변경");
-    expect(switched("5.188.10.11")).toBe("출발지를 5.188.10.11로 변경");
+    expect(switched("181.8.0.10")).toBe("출발지 IP를 181.8.0.10으로 변경");
+    expect(switched("5.188.10.13")).toBe("출발지 IP를 5.188.10.13으로 변경");
+    expect(switched("5.188.10.12")).toBe("출발지 IP를 5.188.10.12로 변경");
+    expect(switched("5.188.10.11")).toBe("출발지 IP를 5.188.10.11로 변경");
   });
 });
 
@@ -748,7 +750,7 @@ describe("attack console's case list", () => {
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, matchups: ["pvp"] }, loading: false, reload: () => undefined }}>
         <RoundAttack params={{ round: "84" }} />
       </SessionContext.Provider>,
     );
@@ -873,7 +875,7 @@ describe("access page profile download", () => {
       if (made) saved.push({ name: this.download, blob: made });
     });
     render(
-      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, matchups: ["pvp"] }, loading: false, reload: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1026,5 +1028,38 @@ describe("padded card head", () => {
     const css = readFileSync("src/theme/components.css", "utf-8");
     const pad = /\.card-pad \{ padding: (\d+)px; \}/.exec(css)?.[1];
     expect(css).toContain(`.card-pad > .card-head { margin: -${pad}px -${pad}px 16px; }`);
+  });
+});
+
+describe("text picked by who reads it", () => {
+  const problem = (id: number, matchups: string[]) => ({ id, wargame: "board", side: "defence", title: `p${id}`, summary: "", matchups, bot_steps: ["1"] });
+
+  it("hides the bot problems from an account the API does not let open bot rounds, and keeps them for one it does", () => {
+    const listed = [problem(1, ["def_vs_bot"]), problem(2, ["atk_vs_bot"])];
+    expect(openableProblems(listed, ["pvp"])).toEqual([]);
+    expect(openableProblems(listed, ["pvp", "def_vs_bot", "atk_vs_bot"]).map((one) => one.id)).toEqual([1, 2]);
+    expect(t("home.bot_rounds_closed")).toContain("1:1 대전만");
+  });
+
+  it("tells a 1:1 debrief's reader about people's requests only, and a bot round's defender about the bot's runs", () => {
+    expect(timelineLead("pvp")).toBe("debrief.timeline_lead");
+    expect(timelineLead("atk_vs_bot")).toBe("debrief.timeline_lead");
+    expect(timelineLead("def_vs_bot")).toBe("debrief.timeline_lead.bot");
+    expect(t("debrief.timeline_lead")).not.toMatch(/봇|케이스/);
+    expect(rowText({ lane: "attack", kind: "case", at: null, case: "x", title: "Search SQLi", origin: "5.188.10.10", alerts: 1 })).not.toContain("케이스");
+  });
+
+  it("shows the result from the seat the reader played, and no side's sentence or icon to a reader who played none", () => {
+    const shown = { players: [{ side: "attack", client: "human", username: "red" }, { side: "defence", client: "human", username: "blue" }] } as never;
+    expect(viewerSide(null, shown, "red")).toBe("attack");
+    expect(viewerSide(null, shown, "blue")).toBe("defence");
+    expect(viewerSide(null, shown, "staff")).toBeUndefined();
+    expect(viewerSide("attack", shown, "blue")).toBe("attack");
+    expect(sideIcon(undefined)).toBe("score");
+  });
+
+  it("says why a loot submission took no new objective: no account of this round matched, or only objectives already taken", () => {
+    expect(noNewObjective({ at: "", lost: false, objectives: [], matched: 0 })).toContain("라운드마다");
+    expect(noNewObjective({ at: "", lost: false, objectives: [], matched: 2 })).toContain("계정 2개");
   });
 });

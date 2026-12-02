@@ -2622,6 +2622,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/VpnProfile'
           description: ''
+        '204':
+          description: No response body
         default:
           description: refused
           content:
@@ -3827,6 +3829,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LootedObjective'
+        matched:
+          type: integer
         remaining:
           $ref: '#/components/schemas/Remaining'
       required:
@@ -3904,9 +3908,14 @@ components:
           type: boolean
         approved:
           type: boolean
+        matchups:
+          type: array
+          items:
+            type: string
       required:
       - approved
       - is_staff
+      - matchups
       - user
     MethodEnum:
       enum:
@@ -6035,7 +6044,6 @@ components:
       - unknown_wargame
       - unsupported_media_type
       - username_taken
-      - vpn_missing
       - vpn_ports_full
       - waf_unavailable
       - wrong_credentials

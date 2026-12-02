@@ -67,7 +67,9 @@ class Logout(APIView):
 class Me(APIView):
     @extend_schema(tags=ACCOUNTS, responses=serializers.Me, operation_id="me")
     def get(self, request):
-        return Response(serializers.Me(request.user).data)
+        shown = {"username": request.user.username, "is_staff": request.user.is_staff,
+                 "is_active": request.user.is_active, "matchups": auth.matchups_open_to(request.user)}
+        return Response(serializers.Me(shown).data)
 
 
 class Users(APIView):
@@ -138,9 +140,11 @@ class VpnProfile(APIView):
         shown = serializers.VpnIssued(issued.profile, context=vpn_context(request, text=issued.text))
         return Response(shown.data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(tags=ACCOUNTS, responses=serializers.VpnProfile, operation_id="vpn_profile_read")
+    @extend_schema(tags=ACCOUNTS, responses={200: serializers.VpnProfile, 204: None}, operation_id="vpn_profile_read")
     def get(self, request):
         held = vpn.profile_of(request.user)
+        if held is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
         return Response(serializers.VpnProfile(held, context=vpn_context(request)).data)
 
     @extend_schema(tags=ACCOUNTS, responses={204: None}, operation_id="vpn_profile_revoke")

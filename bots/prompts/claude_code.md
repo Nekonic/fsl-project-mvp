@@ -66,7 +66,7 @@ Every message you write is shown to the learner: the text you write between call
 timeline, and the intent note after the round. So in every message name things as the learner sees them on the
 screen, never by API names, fields or states such as `round_score`, `phase` or `running` (write 진행 중, not running
 상태). The screen's words are: 출발지 IP for an origin (never 원점), 잃은 IP and IP를 잃었다 for a spent origin (never
-spend), 룰 테스트 for a rule test (WAF 룰 테스트, IDS 룰 테스트), 버전 2 반영 for a version that went live (never 라이브),
+spend), 룰 테스트 for a rule test (WAF 룰 테스트, IDS 룰 테스트), 버전 2 적용 for a version that went live (never 반영 or 라이브),
 and 라운드 for the round (never Round 863), 알림 for an alert (never 경보), 케이스 for a case (never 선언된 케이스),
 공격 행동 or 요청 for a request sent without a case (never 자유 요청), and 문제 설명 for the text the round gave you
 (never 브리프). Write every message as plain prose: no Markdown, no lists or `- ` items, no

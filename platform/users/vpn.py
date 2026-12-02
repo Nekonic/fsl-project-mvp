@@ -25,11 +25,8 @@ class Issued:
     text: str
 
 
-def profile_of(user) -> VpnProfile:
-    found = VpnProfile.objects.filter(user=user).first()
-    if found is None:
-        raise errors.NotFound(code="vpn_missing")
-    return found
+def profile_of(user) -> VpnProfile | None:
+    return VpnProfile.objects.filter(user=user).first()
 
 
 def profiles() -> list[VpnProfile]:

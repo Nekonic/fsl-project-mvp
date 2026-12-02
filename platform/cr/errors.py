@@ -73,7 +73,7 @@ class NotFound(DomainError):
     status = 404
     codes = frozenset({"not_found", "unknown_case", "unknown_tool", "unknown_run", "unknown_origin", "unknown_user",
                        "unknown_block", "unknown_round", "unknown_allocation", "unknown_problem", "unknown_posture",
-                       "unknown_bot_run", "unknown_record", "vpn_missing", "no_recordings"})
+                       "unknown_bot_run", "unknown_record", "no_recordings"})
 
 
 class NotAllowed(DomainError):

@@ -29,6 +29,7 @@ class Me(serializers.Serializer):
     user = serializers.CharField(source="username")
     is_staff = serializers.BooleanField()
     approved = serializers.BooleanField(source="is_active")
+    matchups = serializers.ListField(child=serializers.CharField())
 
 
 class Account(serializers.Serializer):

@@ -190,6 +190,7 @@ class Looted:
     lost: bool
     objective: LostObjective | None
     objectives: tuple[LostObjective, ...] = ()
+    matched: int = 0
 
 
 @dataclass(frozen=True)
@@ -573,7 +574,7 @@ def submit_loot(found: Round, player: Player, value: Any) -> Looted:
     chosen = verdict.objective
     fell = sorted(verdict.fell, key=lambda fallen: fallen.difficulty, reverse=True)
     return Looted(lost=verdict.lost, objective=LostObjective(key=chosen.key, name=chosen.name) if chosen else None,
-                  objectives=tuple(LostObjective(key=one.key, name=one.name) for one in fell))
+                  objectives=tuple(LostObjective(key=one.key, name=one.name) for one in fell), matched=verdict.matched)
 
 
 def terminal(found: Round, player: Player) -> Terminal:
