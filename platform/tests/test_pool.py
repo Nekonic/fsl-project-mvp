@@ -153,6 +153,7 @@ def test_commands_to_a_ready_slot_ask_the_cloud_nothing_until_its_stack_is_creat
     request.runner("attacker")(["true"])
     request.runner("waf")(["true"])
     request.terminal("cr-waf")
+    assert request.host_key_alias(request.address("waf")).startswith("cr-")
     assert len(cloud.calls) == asked, "the node addresses are held per stack, not looked up per command"
     alias = request.terminal("cr-kali")[1]
     request.teardown_slot()

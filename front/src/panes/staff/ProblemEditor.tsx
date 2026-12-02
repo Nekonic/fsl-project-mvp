@@ -26,6 +26,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
+  const [errorsFromSave, setErrorsFromSave] = useState(false);
   const [checked, setChecked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -44,7 +45,9 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     setBaseline(JSON.stringify(loaded));
   }, [stored.data]);
   useEffect(() => {
-    if (saveError) setErrors(saveError.errors.filter((error) => !HELD_APART.includes(error.code)));
+    if (!saveError) return;
+    setErrors(saveError.errors.filter((error) => !HELD_APART.includes(error.code)));
+    setErrorsFromSave(true);
   }, [saveError]);
   useEffect(() => {
     if (problemId !== null || draft !== null || !wargames.length) return;
@@ -71,6 +74,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const runCheck = async () => {
     const said = await validate.run({ body: built(draft) });
     setErrors(asShownErrors(said?.errors ?? []));
+    setErrorsFromSave(false);
     setChecked(Boolean(said) && said?.ok === true);
   };
 
@@ -169,7 +173,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {validate.error && <EditorStrip tone="danger" title={errorText(validate.error)} />}
         {pathed.length > 0 && (
-          <EditorStrip title={t("staff.errors_title", { count: pathed.length })}>
+          <EditorStrip title={t(errorsFromSave ? "r18.staff.save_errors_title" : "staff.errors_title", { count: pathed.length })}>
             <ErrorList items={pathed} />
           </EditorStrip>
         )}

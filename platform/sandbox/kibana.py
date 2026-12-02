@@ -61,7 +61,7 @@ DISCOVER_READS = {
         "api/index_patterns/has_user_index_pattern", "internal/data_views/has_data_views",
         "internal/spaces/_active_space", "internal/telemetry/config",
         "internal/kibana/settings", "internal/security/me", "internal/security/session",
-        "internal/security/user_profile", "internal/security/security_checkup/state",
+        "internal/security/security_checkup/state",
     }),
     "POST": frozenset({
         "api/core/capabilities", "api/ui_counters/_report", "internal/licensing/feature_usage/register",
@@ -70,6 +70,10 @@ DISCOVER_READS = {
 }
 SAVED_QUERIES_COUNTED = ("GET", "internal/saved_query/_count")
 NO_SAVED_QUERIES = b"0"
+USER_PROFILE_READ = ("GET", "internal/security/user_profile")
+NO_USER_PROFILE = json.dumps({"uid": "", "enabled": False, "user": {"username": ""}, "data": {}, "labels": {}}).encode()
+INDEX_RESOLVED = re.compile(r"internal/index-pattern-management/resolve_index/[A-Za-z0-9_*-]+")
+NO_INDEX_RESOLVED = json.dumps({"indices": [], "aliases": [], "data_streams": []}).encode()
 INDEX_PROBE_KEYS = frozenset({"index", "body", "ignore_unavailable", "expand_wildcards"})
 PATTERN_IN_QUERY = frozenset({("GET", "internal/data_views/fields"), ("POST", "internal/data_views/_fields_for_wildcard")})
 SUGGESTIONS = re.compile(r"internal/kibana/suggestions/values/(?P<index>[a-z0-9*-]+)")
@@ -494,6 +498,10 @@ def empty_answer(method, uri, body):
         return None
     if (method, asked["route"]) == SAVED_QUERIES_COUNTED and not body:
         return NO_SAVED_QUERIES
+    if (method, asked["route"]) == USER_PROFILE_READ and not body:
+        return NO_USER_PROFILE
+    if method == "GET" and INDEX_RESOLVED.fullmatch(asked["route"]) and not body:
+        return NO_INDEX_RESOLVED
     search = SEARCH.fullmatch(asked["route"])
     if method != "POST" or not search or search["id"]:
         return None

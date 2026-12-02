@@ -21,6 +21,7 @@ import { setHash } from "../router";
 import { openSeat, RoundLobby } from "./RoundLobby";
 import { Home, mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
+import { Table } from "../ui";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -66,6 +67,18 @@ describe("RoundLobby", () => {
     vi.advanceTimersByTime(HEARTBEAT_EVERY_MS * 3);
     await settle();
     expect(beats.length).toBe(2);
+  });
+
+  it("says beside the return deadline that it moves while the range is open and what happens when it passes", async () => {
+    allocationAnswering(66, null);
+    const page = render(<RoundLobby params={{ allocation: "66" }} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("lobby.expires")));
+    expect(page.container.textContent).toContain(t("r18.lobby.expires_note"));
+    cleanup();
+    allocationAnswering(67, "2026-01-01T00:10:00Z");
+    const closed = render(<RoundLobby params={{ allocation: "67" }} />);
+    await vi.waitFor(() => expect(closed.container.textContent).toContain("67"));
+    expect(closed.container.textContent).not.toContain(t("r18.lobby.expires_note"));
   });
 
   it("never beats for a closed allocation", async () => {
@@ -475,6 +488,23 @@ describe("Home held range", () => {
     const back = await screen.findByText(t("home.held_range.back"));
     expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
     expect(screen.queryByText(t("home.my_players_none"))).toBeNull();
+  });
+});
+
+describe("Home for an account that opens 1:1 rounds only", () => {
+  it("speaks of the rounds the account may open, not of the rounds it was seated in", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/problems/") return json([{ id: 3, wargame: "board", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
+      return json([]);
+    }));
+    render(
+      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, approved: true, opens: ["pvp"] } as never, loading: false, reload: () => undefined }}>
+        <Home params={{}} />
+      </SessionContext.Provider>,
+    );
+    expect(await screen.findByText(t("r18.home.bot_rounds_closed"))).toBeTruthy();
+    expect(screen.queryByText(t("home.bot_rounds_closed"))).toBeNull();
   });
 });
 
@@ -1059,6 +1089,30 @@ describe("padded card head", () => {
     const css = readFileSync("src/theme/components.css", "utf-8");
     const pad = /\.card-pad \{ padding: (\d+)px; \}/.exec(css)?.[1];
     expect(css).toContain(`.card-pad > .card-head { margin: -${pad}px -${pad}px 16px; }`);
+  });
+});
+
+describe("stacked table on a phone", () => {
+  it("drops a cell with nothing in it, label and all, so a timeline row shows only the team that acted", () => {
+    const rows = [{ at: "07:14", red: "attack", blue: null }, { at: "07:16", red: null, blue: "test passed" }];
+    const page = render(<Table rows={rows} rowKey={(row) => row.at} columns={[
+      { key: "at", label: "at", cell: (row) => row.at },
+      { key: "red", label: "red", cell: (row) => row.red },
+      { key: "blue", label: "blue", cell: (row) => row.blue },
+    ]} />);
+    expect([...page.container.querySelectorAll("td.is-blank")].map((cell) => cell.getAttribute("data-label"))).toEqual(["blue", "red"]);
+    const css = readFileSync("src/theme/components.css", "utf-8");
+    expect(css).toContain(".table-stack td.is-blank { display: none; }");
+  });
+});
+
+describe("top navigation on a phone", () => {
+  it("wraps its links onto a row of their own instead of cutting them and scrolling sideways", () => {
+    const css = readFileSync("src/theme/components.css", "utf-8");
+    const phone = css.split("\n").find((line) => line.startsWith("@media (max-width: 767px)") && line.includes(".topnav-links")) ?? "";
+    expect(phone).toMatch(/\.topnav \{[^}]*flex-wrap: wrap/);
+    expect(phone).toMatch(/\.topnav-links \{[^}]*flex-wrap: wrap/);
+    expect(phone).not.toContain("overflow-x: auto");
   });
 });
 

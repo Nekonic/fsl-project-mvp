@@ -107,6 +107,18 @@ describe("aside dock", () => {
     expect(screen.queryByText(t("pane.brief"))).toBeNull();
   });
 
+  it("shows a floating card's title once, in the card, and names the bar only while the card is folded", () => {
+    function Titled({ id }: { id: string }) {
+      useDockTitle(id === "brief" ? t("pane.brief_pvp") : t("pane.objectives"));
+      return <h3>{id === "brief" ? t("pane.brief_pvp") : t("pane.objectives")}</h3>;
+    }
+    localStorage.setItem(dockKey("defence"), JSON.stringify({ hidden: false, cards: { objectives: { floating: true, x: 40, y: 50 } } }));
+    render(<AsideDock side="defence" ids={ids} render={(id) => <Titled id={id} />} />);
+    expect(screen.getAllByText(t("pane.objectives")).length).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: t("aside.collapse", { name: t("pane.objectives") }) }));
+    expect(screen.getAllByText(t("pane.objectives")).filter((one) => one.closest(".dock-bar")).length).toBe(1);
+  });
+
   it("keeps a dragged note inside the window", () => {
     expect(clampedPlace(-50, -10, 320, 40, 1280, 800)).toEqual({ x: 0, y: 0 });
     expect(clampedPlace(5000, 5000, 320, 40, 1280, 800)).toEqual({ x: 960, y: 760 });

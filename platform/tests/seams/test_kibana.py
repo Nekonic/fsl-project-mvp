@@ -37,7 +37,6 @@ DISCOVER_CALLS = [
     ("GET", "internal/spaces/_active_space", b""),
     ("GET", "internal/telemetry/config", b""),
     ("GET", "internal/kibana/settings", b""),
-    ("GET", "internal/security/user_profile?dataPath=avatar%2CuserSettings", b""),
     ("POST", "api/core/capabilities", body({"applications": ["discover", "kibana"]})),
     ("POST", "internal/licensing/feature_usage/register", body([{"featureName": "x", "licenseType": "gold"}])),
     ("POST", "api/content_management/rpc/get", body({"contentTypeId": "index-pattern", "id": "soc-logs-1",

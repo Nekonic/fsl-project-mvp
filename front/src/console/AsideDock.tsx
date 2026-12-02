@@ -126,7 +126,7 @@ function DockCard({ label, place, floating, slot, canFloat, onChange, children }
     <section class={`dock-card${collapsed ? " is-collapsed" : ""}${floating ? " is-floating" : ""}`} aria-label={shownLabel}
       style={floating ? floatStyle(place, slot) : undefined}>
       <div class="dock-bar" onPointerDown={startDrag} title={floating ? t("aside.drag") : undefined}>
-        <b class="dock-label">{(collapsed || floating) && shownLabel}</b>
+        <b class="dock-label">{collapsed && shownLabel}</b>
         <button type="button" class="dock-btn" aria-expanded={!collapsed} aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel })}
           onClick={() => onChange({ ...place, collapsed: !collapsed })}>
           {t(collapsed ? "aside.expand_short" : "aside.collapse_short")}

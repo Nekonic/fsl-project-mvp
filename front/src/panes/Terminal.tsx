@@ -107,14 +107,18 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
   );
 }
 
-export function Terminal({ round, box, actions }: TerminalProps) {
+function TerminalBody({ round, box, title }: { round: number; box: Box; title: string }) {
   const grant = useResource(TERMINAL_PATH[box], { params: { round_id: round } }, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
+  return grant.data
+    ? <ShellFrame src={grant.data.ws_url} title={title} />
+    : <FrameEmpty dark>{grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>;
+}
+
+export function Terminal({ round, box, actions }: TerminalProps) {
   const title = t(TITLE[box]);
   return (
     <Pane dark scroll={false} title={title} actions={actions}>
-      {grant.data
-        ? <ShellFrame src={grant.data.ws_url} title={title} />
-        : <FrameEmpty dark>{grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>}
+      <TerminalBody round={round} box={box} title={title} />
     </Pane>
   );
 }
@@ -123,10 +127,20 @@ export function TerminalKali({ round }: PaneProps) {
   return <Terminal round={round} box="attack" />;
 }
 
+const DEFENCE_BOXES = Object.keys(SWITCH) as DefenceBox[];
+
 export function TerminalDefence({ round }: PaneProps) {
   const [box, setBox] = useState<DefenceBox>("waf");
-  const actions = (Object.keys(SWITCH) as DefenceBox[]).map((one) => (
-    <Button key={one} small tone={one === box ? "dark" : "ghost"} onClick={() => setBox(one)}>{t(SWITCH[one])}</Button>
+  const actions = DEFENCE_BOXES.map((one) => (
+    <Button key={one} small tone={one === box ? "primary" : "dark"} pressed={one === box} onClick={() => setBox(one)}>{t(SWITCH[one])}</Button>
   ));
-  return <Terminal key={box} round={round} box={box} actions={actions} />;
+  return (
+    <Pane dark scroll={false} title={t(TITLE[box])} actions={actions}>
+      {DEFENCE_BOXES.map((one) => (
+        <div key={one} class="term-holder" hidden={one !== box}>
+          <TerminalBody round={round} box={one} title={t(TITLE[one])} />
+        </div>
+      ))}
+    </Pane>
+  );
 }

@@ -36,6 +36,7 @@ async function settle(): Promise<void> {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   document.cookie = "cr_csrf=token";
   history.replaceState(null, "", "/");
 });
@@ -43,6 +44,30 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("an anonymous visitor", () => {
+  it("opens the sign-in and sign-up pages without asking who is signed in, so the browser logs no 401", async () => {
+    const asked = server({ value: false });
+    for (const page of ["/login", "/signup"]) {
+      history.replaceState(null, "", page);
+      const shown = render(<App />);
+      await settle();
+      shown.unmount();
+    }
+    expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
+  });
+
+  it("still leaves the sign-in page for one who signed in on this browser before", async () => {
+    server({ value: true });
+    render(<App />);
+    await settle();
+    cleanup();
+    history.replaceState(null, "", "/login");
+    render(<App />);
+    await settle();
+    expect(location.pathname).toBe("/");
+  });
 });
 
 describe("signing out", () => {

@@ -90,6 +90,21 @@ def test_discover_s_saved_query_count_and_index_probe_are_answered_empty_without
     assert forwarded == []
 
 
+def test_kibana_s_user_profile_and_index_resolve_reads_are_answered_empty_without_reaching_kibana(as_defender,
+                                                                                               forwarded):
+    profile = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/security/user_profile?dataPath=avatar%2CuserSettings",
+                    method="get")
+    resolved = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/index-pattern-management/resolve_index/logs-*"
+                                  "?expand_wildcards=all", method="get")
+    elsewhere = gated(as_defender, "/kibana/s/soc-logs-2/internal/index-pattern-management/resolve_index/logs-*",
+                      method="get")
+
+    assert profile.status_code == 200 and profile.json()["data"] == {}
+    assert resolved.status_code == 200 and resolved.json() == {"indices": [], "aliases": [], "data_streams": []}
+    assert elsewhere.status_code == 403
+    assert forwarded == []
+
+
 def test_an_index_probe_that_also_reads_documents_is_still_refused(as_defender, forwarded):
     reading = json.loads(json.dumps(INDEX_PROBE))
     reading["params"]["body"]["size"] = 10

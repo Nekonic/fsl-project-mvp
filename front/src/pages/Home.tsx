@@ -191,7 +191,7 @@ export function ProblemTiles({ catalogue, closed = false }: { catalogue: Catalog
           {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
         </Notice>
       )}
-      {closed && <Notice tone="info">{t("home.bot_rounds_closed")}</Notice>}
+      {closed && <Notice tone="info">{t("r18.home.bot_rounds_closed")}</Notice>}
       {catalogue.wargames
         .map((group) => (
           <Group key={group.wargame}>
