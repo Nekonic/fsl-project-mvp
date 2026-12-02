@@ -192,6 +192,7 @@ class RuleTestResult(serializers.Serializer):
     untested_benign = serializers.ListField(child=serializers.CharField())
     denied_customers = serializers.ListField(child=serializers.CharField())
     mistake = TestMistake(allow_null=True)
+    after_end = serializers.BooleanField(required=False)
     errors = RuleError(many=True)
     cases = ReplayedCase(many=True)
     untested = UntestedCase(many=True)

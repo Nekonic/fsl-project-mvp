@@ -265,7 +265,8 @@ export function RuleTestSection({ result, stale, untestedText, engine, ended = f
   return (
     <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
       meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>
-      {stale ? (ended ? null : <Notice tone="warn">{t("rule_test.stale")}</Notice>) : <Passing result={result} engine={engine} ended={ended} />}
+      {stale && !ended ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} ended={ended} />}
+      {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
       <AgainstApplied changes={result.against_applied} engine={engine} />
       <RuleTestTable cases={result.cases} />
@@ -302,6 +303,7 @@ export function useRuleBench(body: string) {
   const [appliedWithTest, setAppliedWithTest] = useState(false);
   const [busy, setBusy] = useState<BenchStep | null>(null);
   const [running, setRunning] = useState(false);
+  const [finished, setFinished] = useState(0);
   const testedHere = useRef(false);
 
   const showProblems = (found: RuleProblem[]) => {
@@ -340,6 +342,7 @@ export function useRuleBench(body: string) {
     setResult(said);
     setTestedBody(body);
     setPassedFor(said.ok ? body : null);
+    setFinished((was) => was + 1);
     return said;
   });
 
@@ -373,6 +376,7 @@ export function useRuleBench(body: string) {
     appliedWithTest,
     busy,
     running,
+    finished,
     setRunning,
     check,
     test,
@@ -382,6 +386,19 @@ export function useRuleBench(body: string) {
 }
 
 export type RuleBench = ReturnType<typeof useRuleBench>;
+
+export function useResultInView(finished: number) {
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!finished) return;
+    try {
+      shown.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    } catch {
+      shown.current?.scrollIntoView?.();
+    }
+  }, [finished]);
+  return shown;
+}
 
 function rememberedKey(round: number, engine: Engine): string {
   return `cr.rule_test.${round}.${engine}`;
@@ -473,12 +490,13 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
   );
 }
 
-export function BenchOutcome({ bench, onReload, problemsShownInline }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean }) {
+export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean }) {
   const loose = problemsShownInline ? bench.problems.filter((problem) => !problemsShownInline(problem)) : bench.problems;
   const stale = bench.failure?.has("stale_version");
+  const testing = bench.busy === "test" || bench.running;
   return (
     <>
-      {(bench.busy === "test" || bench.running) && <Notice tone="info">{t("rules.testing")}</Notice>}
+      {testing && <Notice tone="info">{t(ended ? "rules.testing.ended" : "rules.testing")}</Notice>}
       {bench.busy === "check" && <Notice tone="info">{t("rules.checking")}</Notice>}
       <RuleProblems problems={loose} />
       {bench.failure && (

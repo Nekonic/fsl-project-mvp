@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, reloadRuleVersions, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
+import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 type WafFile = Schemas["WafFile"];
@@ -52,6 +52,16 @@ export function keptDraft(round: number, base: number, live: Record<string, stri
   }
 }
 
+const SITE_FILE = /^([a-z0-9-]+(?:\.[a-z0-9-]+)+)\.conf$/;
+
+export function includedWhere(path: string): string | null {
+  const name = fileName(path);
+  if (!path.startsWith("/etc/nginx/")) return null;
+  if (name === "http.conf") return t("waf.file.http_block");
+  const site = SITE_FILE.exec(name);
+  return site ? t("waf.file.server_block", { host: site[1] }) : null;
+}
+
 function StoredVersion({ round, version }: { round: number; version: number }) {
   const shown = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/", { params: { round_id: round, version } });
   const [path, setPath] = useState<string | null>(null);
@@ -80,6 +90,7 @@ export function Waf({ round }: PaneProps) {
   const changed = draft ? changedOf(draft, live) : {};
   const body = JSON.stringify(changed);
   const bench = useRuleBench(body);
+  const resultShown = useResultInView(bench.finished);
   const ended = useRoundEnded(round);
   const rereading = appliedOver !== null && !read.error && (read.data === appliedOver || read.loading);
 
@@ -138,12 +149,14 @@ export function Waf({ round }: PaneProps) {
       actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || !Object.keys(changed).length} />}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {read.error && <ErrorNotice error={read.error} />}
+      <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />
       {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {read.data && !read.data.recorded && !ended && <Notice tone="warn">{t("waf.not_running")}</Notice>}
           {read.data && <RuleEngineNote mode={read.data.rule_engine} ended={ended} />}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Text tone="muted" small mono>{path}</Text>
+          {includedWhere(path) && <Text tone="muted" small>{includedWhere(path)}</Text>}
           <CodeEditor minLines={12} value={draft[path] ?? ""} badLines={badLines} label={fileName(path)}
             onValue={(text) => {
               const edited = { ...draft, [path]: text };
@@ -155,8 +168,9 @@ export function Waf({ round }: PaneProps) {
           {!ended && <Fold lines={[t("waf.terminal_note.check"), t("waf.terminal_note.logging")]} />}
         </PaneSection>
       )}
-      <BenchOutcome bench={bench} onReload={read.reload} />
-      <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} untestedText={t("rule_test.not_yet.waf")} engine="waf" ended={ended} />
+      <div ref={resultShown} class="result-anchor">
+        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} untestedText={t("rule_test.not_yet.waf")} engine="waf" ended={ended} />
+      </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
           : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" empty={t("versions.none")} />}

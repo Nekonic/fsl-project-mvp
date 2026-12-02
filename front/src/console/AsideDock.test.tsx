@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
 import { AsideDock } from "./AsideDock";
-import { clampedPlace, dockKey, readDock } from "./asideDock";
+import { clampedPlace, dockKey, openedPlace, readDock } from "./asideDock";
 
 const ids = ["objectives", "brief"];
 const body = (id: string) => <p>{`body of ${id}`}</p>;
@@ -65,6 +65,18 @@ describe("aside dock", () => {
     fireEvent.click(screen.getByRole("button", { name: t("aside.dock", { name: objectives }) }));
     expect(view.container.querySelector(".dock-floats")).toBeNull();
     expect(view.container.querySelector("aside")?.textContent).toContain("body of objectives");
+  });
+
+  it("opens an undocked card at the bottom right of the main pane, clear of the right column and of other floated cards", () => {
+    expect(openedPlace({ left: 68, right: 1026 }, 0, 320)).toEqual({ x: 690, bottom: 16 });
+    expect(openedPlace({ left: 68, right: 1026 }, 1, 320)).toEqual({ x: 354, bottom: 16 });
+    expect(openedPlace({ left: 68, right: 1026 }, 2, 320)).toEqual({ x: 690, bottom: 72 });
+    const view = shown();
+    fireEvent.click(screen.getByRole("button", { name: t("aside.undock", { name: objectives }) }));
+    const card = view.container.querySelector(".dock-floats .dock-card") as HTMLElement;
+    expect(card.style.bottom).toBe("16px");
+    expect(card.style.top).toBe("");
+    expect(stored().cards.objectives).toEqual({ floating: true });
   });
 
   it("keeps a dragged note inside the window", () => {

@@ -22,6 +22,13 @@ export interface TableProps<Row> {
   selected?: (row: Row) => boolean;
   muted?: (row: Row) => boolean;
   scroll?: boolean;
+  stack?: boolean;
+}
+
+export const STACK_FROM_COLUMNS = 3;
+
+function labelText(label: ComponentChildren): string | undefined {
+  return typeof label === "string" && label ? label : undefined;
 }
 
 const VARIANT = { plain: "table", grid: "table-grid", compact: "table-compact" } as const;
@@ -30,10 +37,10 @@ function cellClass(kind: CellKind | undefined): string | undefined {
   return kind && kind !== "text" ? `cell-${kind}` : undefined;
 }
 
-export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, muted, scroll = true }: TableProps<Row>) {
+export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, muted, scroll = true, stack }: TableProps<Row>) {
   if (!rows.length && empty !== undefined) return <p class="empty">{empty}</p>;
   const table = (
-    <table class={VARIANT[variant]}>
+    <table class={cx(VARIANT[variant], (stack ?? columns.length >= STACK_FROM_COLUMNS) && "table-stack")}>
       <thead>
         <tr>{columns.map((column) => <th key={column.key} class={column.kind === "num" || column.kind === "end" ? "cell-end" : undefined}>{column.label}</th>)}</tr>
       </thead>
@@ -41,7 +48,7 @@ export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, fo
         {rows.map((row, index) => (
           <tr key={rowKey(row, index)} data-link={onRow ? "" : undefined} aria-selected={selected ? selected(row) : undefined}
             class={muted?.(row) ? "is-muted" : undefined} onClick={onRow ? () => onRow(row) : undefined}>
-            {columns.map((column) => <td key={column.key} class={cellClass(column.kind)} title={column.title?.(row)}>{column.cell(row, index)}</td>)}
+            {columns.map((column) => <td key={column.key} class={cellClass(column.kind)} title={column.title?.(row)} data-label={labelText(column.label)}>{column.cell(row, index)}</td>)}
           </tr>
         ))}
       </tbody>

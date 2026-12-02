@@ -4905,6 +4905,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/TestMistake'
           nullable: true
+        after_end:
+          type: boolean
         errors:
           type: array
           items:
@@ -5007,10 +5009,50 @@ components:
           $ref: '#/components/schemas/Objectives'
         free_actions:
           $ref: '#/components/schemas/FreeActions'
+        mistakes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredMistake'
       required:
       - free_actions
       - objectives
       - pending
+    ScoredMistake:
+      type: object
+      properties:
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/MistakeKindEnum'
+        engine:
+          $ref: '#/components/schemas/EngineEnum'
+        at:
+          type: string
+          format: date-time
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoredMistakeCase'
+        addresses:
+          type: array
+          items:
+            type: string
+      required:
+      - addresses
+      - at
+      - cases
+      - engine
+      - kinds
+    ScoredMistakeCase:
+      type: object
+      properties:
+        case:
+          type: string
+        title:
+          type: string
+      required:
+      - case
+      - title
     SendRequestRequest:
       type: object
       properties:

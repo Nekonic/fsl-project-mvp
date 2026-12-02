@@ -580,6 +580,10 @@ def shown_score(found: Round, scored: referee.RoundScore) -> dict:
     return scored.shown()
 
 
+def defence_mistakes(found: Round) -> list[dict]:
+    return defence.mistakes_made(found)
+
+
 def score_for(found: Round, viewer_staff: bool, operator: bool, correlation: str | None) -> referee.RoundScore:
     if correlation and not viewer_staff:
         raise errors.NotAPlayer(code="not_staff", path="correlation")

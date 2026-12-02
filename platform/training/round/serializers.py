@@ -1,7 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from training.models import MATCHUPS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS, RUN_STATES
+from training.models import MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS, RUN_STATES
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
@@ -194,10 +194,24 @@ class FreeActions(serializers.Serializer):
     by_origin = OriginActivity(many=True)
 
 
+class ScoredMistakeCase(serializers.Serializer):
+    case = serializers.CharField()
+    title = serializers.CharField()
+
+
+class ScoredMistake(serializers.Serializer):
+    kinds = serializers.ListField(child=serializers.ChoiceField(choices=MISTAKE_KINDS))
+    engine = serializers.ChoiceField(choices=[("ids", "ids"), ("waf", "waf")])
+    at = serializers.DateTimeField()
+    cases = ScoredMistakeCase(many=True)
+    addresses = serializers.ListField(child=serializers.CharField())
+
+
 class Score(serializers.Serializer):
     pending = serializers.BooleanField()
     objectives = Objectives()
     free_actions = FreeActions()
+    mistakes = ScoredMistake(many=True, required=False)
 
 
 class Topology(serializers.Serializer):

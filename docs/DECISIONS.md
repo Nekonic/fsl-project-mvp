@@ -33,6 +33,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
 - Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by testing and applying `SecRuleEngine On`. (2026-11-29)
+- A rule test that finishes after its round ended counts no mistake; its result says so (`after_end`). (2026-12-03)
 - A human defender's third mistake ends the round as 방어 실패: a rule test that refuses or alerts on a benign case counts one, a WAF candidate that denies a customer's address counts one, one change counts once, a crawler's or scanner's address counts nothing; an AI defender gets the same refusal but is never counted. (2026-11-29)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
 - Each wargame's sensor starts on its own rules (`board.rules`, `corp.rules`). (2026-11-28)
@@ -13137,3 +13138,31 @@ came before it, so the round most likely ended inside the fire request's own cat
   error. Tests: `front/src/pages/pages.test.tsx` ("moves to the range once it exists, though the page was shown
   again while the open was under way", "moves to the range the platform made though the answer to the open never
   arrived").
+
+## 2026-12-03 — The IDS rule test replays every pcap in one Suricata run; a test that ends after the round counts nothing
+
+Review round 16 timed one IDS rule test of round 906 at 216 s against the screen's "1~3분". Read from the
+platform: the test row was made at 18:40:43 UTC and its `rule.tested` event came at 18:42:16 (93 s); the round
+ended at 18:41:19 between them, yet the test still counted a second mistake, because `mistakes.counted` read the
+round as it was when the request started. The request log is not kept (the access logs are empty), so the time
+before the row was made is not known. The infra VM has one vCPU and 2 GB, and the replay started one Suricata per
+case (21 for board, `xargs -P` capped at `nproc`), so it ran them one after another beside the live sensor taking
+sqlmap's traffic. Measured on an idle slot with the same 21 recordings: 18.3 s one per case, 9.5 s one run over a
+folder of all of them, with the same 8,092 alerts.
+
+- The replay now hard-links the test's pcaps into `<scratch>/pcaps`, runs `suricata -r` on that folder once with
+  `--set outputs.0.eve-log.pcap-file=true`, and gives each alert to the case whose pcap `pcap_filename` names. The
+  folder holds pcaps only: an empty marker file in it made Suricata read none. `deploy/roles/infra/suricata.yaml`
+  keeps `eve-log` first in `outputs` (tested). Tests: `platform/tests/seams/test_suricata.py`.
+- After the replay the round is read again; when it has ended the result carries `after_end: true` and no mistake
+  is counted, and the console says so beside the result. Test: `platform/tests/training/defence/test_mistakes.py`
+  ("a test that finishes after the round ended says so and counts no mistake").
+- The score response carries the defence mistakes (`mistakes`), so the result page of a 방어 실패 round lists the
+  three that ended it.
+- Kibana runs with `SECURITY_SHOWINSECURECLUSTERWARNING=false` (`security.showInsecureClusterWarning`, listed in the
+  image's `kibana-docker` settings), so Elastic's "Your data is not secure" popup no longer covers Discover; it takes
+  effect when the Kibana container is next created. The console's 403 and `Forbidden` page error on Discover come
+  from `internal/saved_query/_count`, which the gate refuses on purpose (2026-11-16 entry: its path matches the
+  Elasticsearch seam's `/_count` pattern; Discover works without it). Found with headless Chromium on the platform,
+  answering each refused call in turn: only answering that one removed the page error. Left refused.
+

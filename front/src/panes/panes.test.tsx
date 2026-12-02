@@ -575,7 +575,7 @@ describe("RuleTestTable", () => {
 });
 
 describe("TrafficByOrigin", () => {
-  it("reads once more after the settle window and not again after that", () => {
+  it("reads once the settle window after the first alert has passed, however many alerts keep coming", () => {
     vi.useFakeTimers();
     const reload = vi.fn();
     let readOnceSettled: () => void = () => undefined;
@@ -587,12 +587,15 @@ describe("TrafficByOrigin", () => {
     readOnceSettled();
     vi.advanceTimersByTime(10_000);
     readOnceSettled();
-    vi.advanceTimersByTime(15_000);
+    vi.advanceTimersByTime(5_000);
     expect(reload).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1_000);
     expect(reload).toHaveBeenCalledTimes(1);
+    readOnceSettled();
+    vi.advanceTimersByTime(16_000);
+    expect(reload).toHaveBeenCalledTimes(2);
     vi.advanceTimersByTime(60_000);
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
   });
 });

@@ -8,7 +8,9 @@ import { t } from "../strings";
 import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
+import { mistakeLines } from "./Mistakes";
 import { objectiveLossLabel } from "./Objectives";
+import { MISTAKES_ALLOWED } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 type ScoreShown = Schemas["Score"];
@@ -111,10 +113,24 @@ function FreeActions({ score }: { score: ScoreShown }) {
   );
 }
 
+function DefenceMistakes({ score }: { score: ScoreShown }) {
+  const made = score.mistakes ?? [];
+  if (!made.length) return null;
+  return (
+    <Task title={t("result.mistakes_title")} side={<Text strong>{t("result.mistakes_count", { count: made.length, allowed: MISTAKES_ALLOWED })}</Text>}>
+      <Stack gap="sm">
+        {made.length >= MISTAKES_ALLOWED && <Text tone="danger">{t("result.mistakes_ended", { allowed: MISTAKES_ALLOWED })}</Text>}
+        {mistakeLines(made).map((line) => <Text key={line}>{line}</Text>)}
+      </Stack>
+    </Task>
+  );
+}
+
 export function ScoreReport({ score }: { score: ScoreShown }) {
   return (
     <Stack gap="sm">
       {score.pending && <Notice tone="warn">{t("score.pending")}</Notice>}
+      <DefenceMistakes score={score} />
       <Objectives score={score} />
       <FreeActions score={score} />
     </Stack>
