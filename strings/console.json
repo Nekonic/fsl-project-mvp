@@ -330,6 +330,7 @@
   "lobby.expires": "반납 기한",
   "lobby.close": "range 반납",
   "lobby.close_confirm": "반납 확인 (range가 지워집니다)",
+  "lobby.close_confirm_running": "반납 확인 (진행 중인 라운드가 양쪽 모두 끝나고 range가 지워집니다)",
   "lobby.closing": "반납하는 중…",
   "lobby.closing_badge": "반납 중",
   "lobby.closing_notice": "range를 반납하는 중입니다. 진행 중인 라운드가 있으면 먼저 끝내므로 1분쯤 걸릴 수 있습니다.",

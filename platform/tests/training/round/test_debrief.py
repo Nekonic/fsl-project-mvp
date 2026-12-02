@@ -341,3 +341,29 @@ def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
     [row] = debrief.alert_rows(seen, frozenset({"case-1"}), {"ids": [AT + timedelta(seconds=2)]})
 
     assert row["count"] == 4
+
+
+STORED_IN_UTC = "20:32:28(Korean time 05:32:28)에 SQL 주입을 봤고 deny가 라이브가 되기(20:33:18) 전에 05:34:00 에 다시 왔다."
+SHOWN_IN_UTC9 = "05:32:28에 SQL 주입을 봤고 deny가 반영되기(05:33:18) 전에 05:34:00 에 다시 왔다."
+NOTED_AT = datetime(2026, 11, 29, 20, 35, tzinfo=timezone.utc)
+
+
+def test_a_note_stored_with_utc_clock_times_shows_them_in_utc9_and_leaves_times_already_in_utc9():
+    found = rounds.opened(rounds.problem(), started=NOTED_AT - timedelta(minutes=30), phase="ended",
+                          ended=NOTED_AT + timedelta(minutes=10))
+    run = BotRun.objects.create(player=Player.objects.create(round=found, side="defence", client="bot", step="2"),
+                                model="claude-haiku-5-5", closing=STORED_IN_UTC, finished=NOTED_AT)
+    BotNote.objects.create(run=run, at=NOTED_AT, kind="text", text=STORED_IN_UTC.replace("다시 왔다", "또 왔다"))
+    kept = {"round": 1, "bots": [{"side": "defence", "closing": STORED_IN_UTC, "finished": NOTED_AT.isoformat()}],
+            "timeline": [{"lane": "defence", "kind": "bot_note", "at": NOTED_AT.isoformat(), "note": "text",
+                          "text": STORED_IN_UTC.replace("다시 왔다", "또 왔다")}]}
+
+    assert [row["text"] for row in debrief.note_rows(found)] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
+    assert [line["closing"] for line in debrief.bot_lines(found)] == [SHOWN_IN_UTC9]
+    shown = debrief.cleaned(kept)
+    assert shown["bots"][0]["closing"] == SHOWN_IN_UTC9
+    assert [row["text"] for row in shown["timeline"]] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
+
+
+def test_a_clock_time_far_from_the_note_in_both_zones_is_left_as_written():
+    assert debrief.shown_closing("12:00:00 에 점검을 시작했다.", NOTED_AT) == "12:00:00 에 점검을 시작했다."

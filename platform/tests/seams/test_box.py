@@ -123,17 +123,37 @@ def test_a_kali_terminal_session_yields_every_program_after_each_shell_s_start_u
     shipped = box.shipped(records)
 
     assert [(one.session, one.text) for one in shipped.commands] == [
-        ("35", "uname -r"), ("35", "ls --color=auto"), ("35", "head -1"), ("35", "bash -c 'id -u; whoami'"),
+        ("35", "uname -r"), ("35", "ls --color=auto | head -1"), ("35", "bash -c 'id -u; whoami'"),
         ("35", "id -u"), ("35", "whoami"), ("35", "sleep 1"), ("35", "sudo -i"), ("35", "id -u"),
         ("35", "sudo su"), ("35", "whoami"), ("35", "zsh -f"), ("35", "hostname"), ("35", "env -i bash --norc"),
         ("35", "date +%Y"), ("35", "uname -m"), ("35", "sh"), ("35", "uname -s"),
-        ("37", "/usr/bin/nmap --version"), ("37", "uname -m"),
-        ("39", "bash -c 'nmap --version | head -1; uname -n'"), ("39", "/usr/bin/nmap --version"),
+        ("37", "nmap --version"), ("37", "uname -m"),
+        ("39", "bash -c 'nmap --version | head -1; uname -n'"), ("39", "nmap --version"),
         ("39", "head -1"), ("39", "uname -n")]
     told = {one.text: one.at for one in shipped.commands if one.session == "35"}
     assert [(one.session, one.since) for one in shipped.unmarked] == [
         ("35", told["zsh -f"]), ("35", datetime.fromtimestamp(1796066166.116, timezone.utc)), ("35", told["sh"]),
-        ("39", shipped.commands[20].at)]
+        ("39", shipped.commands[19].at)]
+
+
+def test_a_pipeline_typed_once_is_one_row_in_the_typed_order_and_a_list_keeps_its_semicolon():
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
+        forked(3, 100, 103, second=2), forked(4, 100, 104, second=2),
+        *ran(5, 104, 100, "/usr/bin/tail", "tail", "-4", second=2),
+        *ran(6, 103, 100, "/usr/bin/nmap", "/usr/bin/env", "sh", "/usr/bin/nmap", "-p", "80", "board.com", second=2),
+        *ran(7, 103, 100, "/usr/lib/nmap/nmap", "/usr/lib/nmap/nmap", "--privileged", "-p", "80", "board.com",
+             second=2),
+        *mark(8, 105, 100, "idle", second=3), *mark(9, 106, 100, "typed", second=4),
+        forked(10, 100, 107, second=4), *ran(11, 107, 100, "/usr/bin/id", "id", second=4),
+        forked(12, 100, 108, second=4), *ran(13, 108, 100, "/usr/bin/whoami", "whoami", second=4),
+        *mark(14, 109, 100, "idle", second=5),
+    ]
+
+    shipped = box.shipped(records)
+
+    assert [one.text for one in shipped.commands] == ["nmap -p 80 board.com | tail -4", "id; whoami"]
+    assert shipped.commands[0].at == datetime.fromtimestamp(AT + 2.123, timezone.utc)
 
 
 def test_a_launcher_s_own_program_and_a_system_script_s_helpers_are_not_rows_of_their_own():
@@ -160,8 +180,10 @@ def test_a_learner_s_own_script_a_command_string_and_a_subshell_show_every_progr
         *ran(4, 103, 100, "/usr/bin/dash", "sh", "/home/kali/scan.sh", second=2),
         *ran(5, 104, 103, "/usr/bin/nmap", "nmap", "-p", "80", "board.com", second=2),
         *ran(6, 103, 100, "/usr/bin/curl", "curl", "http://board.com/", second=2),
+        *mark(15, 110, 100, "idle", second=2), *mark(16, 111, 100, "typed", second=2),
         forked(7, 100, 105, second=3), *ran(8, 105, 100, "/usr/bin/bash", "bash", "-c", "id; whoami", second=3),
         *ran(9, 106, 105, "/usr/bin/id", "id", second=3), *ran(10, 105, 100, "/usr/bin/whoami", "whoami", second=3),
+        *mark(17, 112, 100, "idle", second=3), *mark(18, 113, 100, "typed", second=3),
         forked(11, 100, 107, second=4), forked(12, 107, 108, second=4),
         *ran(13, 108, 107, "/usr/bin/ls", "ls", "/tmp", second=4),
         *mark(14, 109, 100, "idle", second=5),
