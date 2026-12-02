@@ -471,9 +471,25 @@ def observe(found: Round) -> None:
 
 ALERTS_READ = "ingesting alerts"
 EDGE_KEPT = "keeping the edge's address sets"
+SPENDING = "spending origins from the WAF error log"
+spend_locks: dict[int, threading.Lock] = {}
+spend_locks_held = threading.Lock()
+
+
+def spend_alone(found: Round, wait: bool = False) -> None:
+    with spend_locks_held:
+        lock = spend_locks.setdefault(found.pk, threading.Lock())
+    if not lock.acquire(blocking=wait):
+        return
+    try:
+        attack.spend_from_log(found)
+    finally:
+        lock.release()
+
+
 READS = (
+    (SPENDING, spend_alone),
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
-    ("spending origins from the WAF error log", lambda found: attack.spend_from_log(found)),
     ("observing effects", observe),
     ("reading commands", lambda found: attack.read_commands(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
@@ -482,7 +498,13 @@ READS = (
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),
 )
-FINAL_READS = tuple(read for read in READS if read[0] not in ("the customers", EDGE_KEPT))
+FINAL_READS = tuple((what, lambda found: spend_alone(found, wait=True)) if what == SPENDING else (what, step)
+                    for what, step in READS if what not in ("the customers", EDGE_KEPT))
+
+
+def spend_now(found: Round) -> None:
+    if found.phase == RUNNING and not is_ending(found):
+        stepped(found, SPENDING, spend_alone)
 
 
 def state_of(found: Round, at: datetime) -> RoundState:

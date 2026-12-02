@@ -118,6 +118,37 @@ describe("RoundLobby rounds", () => {
     expect(screen.queryByText(t("page.attack"))).toBeNull();
   });
 
+  it("keeps a started round shown as starting, with no start button, while the lobby still reads it created", async () => {
+    let reads = 0;
+    let started: (() => void) | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url.endsWith("/start/") && init?.method === "POST") {
+        await new Promise<void>((done) => { started = done; });
+        return json({ round: 75, phase: "running" });
+      }
+      if (url.startsWith("/api/allocations/")) reads += 1;
+      return json({ allocation: 63, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
+        rounds: [{ round: 75, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
+    }));
+    render(
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+        <RoundLobby params={{ allocation: "63" }} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(await screen.findByText(t("lobby.start")));
+    await vi.waitFor(() => expect(started).toBeDefined());
+    const before = reads;
+    started?.();
+    await vi.waitFor(() => expect(reads).toBeGreaterThan(before));
+    await settle();
+    expect(screen.getByText(tFor("phase", "starting"))).toBeTruthy();
+    expect(screen.queryByText(t("lobby.start"))).toBeNull();
+  });
+
   it("shows a round whose end was asked as ending, with no second end button, after a reload", async () => {
     lobbyWith([{ round: 74, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: true, players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
     expect(await screen.findByText(t("lobby.ending"))).toBeTruthy();

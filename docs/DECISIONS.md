@@ -13059,11 +13059,13 @@ The user's ruling: "방어자 입장에서 화면이 너무 답답하다. 목표
 The right column (목표, 문제 설명, 적용 기록 on the defence side; 출발지 IP, 목표, 탈취 데이터 and the rest on the
 attack side) took width from Kibana, the terminal and the WAF editor. Each card of the column now has a 접기/펼치기
 button that folds it to one line with its name; the column has a 칸 숨기기 button that shrinks it to a narrow tab
-(‹ 오른쪽 칸) so the main pane gets the width; a card's 떼기 button lifts it out of the column as a floating note
-over the main pane, dragged by its title line, kept inside the window, and 붙이기 puts it back. The folded,
+(‹ 오른쪽 칸) so the main pane gets the width; a card's 떼기 button lifts it out of the column as a floating note,
+opened over the right column while the column shows and over the main pane only when it is hidden (review 17: a
+note opened over the main pane hid the alert table's URI and 차단 columns), dragged by its title line, kept inside the window, and 붙이기 puts it back. The folded,
 floating and hidden state and the note's position are kept per side in the browser's localStorage
 (`cr.console.aside.attack`, `cr.console.aside.defence`); a blocked storage changes nothing but the memory. At
-phone width (767px and below) there is no 떼기 and no column hiding; folding still works. The code is
+phone width (767px and below) there is no 떼기 and no column hiding; folding still works. A folded or floating card is named by the title the card itself shows (남은 IP, 워게임 설명
+in a 1:1 round, 탈취 데이터 제출), through `console/dockTitle.ts`. The code is
 `front/src/console/AsideDock.tsx` and `asideDock.ts`, used by `console/Console.tsx` for both consoles; tested in
 `front/src/console/AsideDock.test.tsx`.
 
@@ -13191,3 +13193,28 @@ out once; the background read works it out ahead), `tests/seams/test_config.py`,
 `tests/training/defence/test_terminal.py` (the running platform answers the lookup), `tests/test_vm_terminal.py`,
 `front/src/panes/panes.test.tsx` (Kibana notice), `front/src/pages/staff/staff.test.tsx` (pool fill notice).
 
+
+## 2026-12-03 — Review 17 consoles: the lost IP within seconds, correlation by path, a clock, Discover's two refusals answered empty
+
+Review r17 findings C1-C8. Measured on the platform VM with read-only runs in the platform container, not guessed.
+
+| Finding | Where the time or the gap was | Change |
+|---|---|---|
+| C2: lost IP on the attacker's card 38 s after the deny; the defender's 출발지 IP별 요청 table stale | The error log is read without a settle delay, but only as one step of the whole round read, which runs at most every 5 s and took seconds itself (the score settling, below). The defender was never told: `origin.spent` is an attack-side event, and the table read only on alerts and every 20 s, and listed an origin only once its requests had settled (15 s) | The origins are spent apart from the whole read, on every API request of the round, at most once a second per round (`reading.spend_behind`, `lifecycle.spend_now`); one spend runs at a time per round (`lifecycle.spend_alone`, the whole read skips it while the other holds it, the end reads wait for it). The cursor keys of `AccessCursor` are merged under a row lock, so the two readers never overwrite each other's keys. A deny or `limit_req` spend also appends `origin.refused` (defence side), which re-reads the table at once, and a whole read of the table lists a spent origin before its requests settle |
+| C5: result page first open 11.8 s (round 921), WAF tab first open 10 s with 3,000 alerts | Correlating window cases (each free action, 2,272 in round 921) with the alerts of their source in their time window: 2.4 M comparisons, score and debrief 4.7 s for round 921, run again by every round read's settling step, which held the one process's interpreter | `DetectionIndex` also indexes alerts by (source, URI); a case with a path reads only the alerts of its path and those with none. Same matches (a test compares both on random data; on round 921 and 920 the score and debrief were equal before and after); round 921's score and debrief 4.7 s to 1.75 s cold, most of the rest loading 16,558 alerts |
+| C1: 남은 기회 banner a few seconds behind the test result | The banner re-read on `defence.mistake`, seen on the next 3 s event poll | A rule test result that carries a mistake makes the event follower read at once (`followNow`) |
+| C3: a floated card hid the alert table's URI and 차단 columns; folded names differ from titles | The note opened over the main pane | It opens over the right column while the column shows, over the main pane only when it is hidden; a folded or floating card carries the title its card shows |
+| C4: phone page 19,116 px (WAF editor), 53,540 px (200 alert cards) | Editor as tall as its file; every loaded alert drawn | The editor scrolls inside, at most 70 % of the window; at phone width 20 alert cards at a time, 더 보기 for 20 more |
+| C6: no clock; the loot box closed silently | — | The round bar shows 남은 시간 (mm:ss) beside the end time and a warning in the last minute; the loot box says why it takes nothing (not started, time up, round ended with its reason, all IPs lost) |
+| C7: 준비 중 → 대기 → 실행 중 at the start | The start answer arrived before the lobby read the round again, which still said `created` | The lobby keeps the round 준비 중, with no start button, until it reads it out of `created` |
+| C8: Discover's console 403s | `internal/saved_query/_count` and Discover's `index: "*"` probe (`getIndicesViaSearch`, a size-0 terms aggregation on `_index`), both refused by the gate | The gate answers these two, and only when it would refuse them, with an empty result (`0`; an ese answer with no hits and no buckets) without reaching Kibana; other refusals are unchanged. The Elasticsearch seam pattern no longer matches Kibana's `saved_query/_count` route, which is not an Elasticsearch call |
+
+Expected after deploy (not yet measured live): the lost IP on both screens within about 5 s of the deny (log
+shipping, the next event poll, one error-log read); a pending result page and the WAF tab no longer waiting on 2-5 s
+settling steps. The next live review times them again.
+
+Tests: `platform/tests/domain/test_correlate.py`, `platform/tests/training/round/test_read_behind.py`,
+`platform/tests/training/round/test_catch_up_and_score.py`, `platform/tests/training/attack/test_spend.py`,
+`platform/tests/training/defence/test_reads.py`, `platform/tests/training/defence/test_kibana.py`,
+`front/src/api/api.test.ts`, `front/src/console/AsideDock.test.tsx`, `front/src/panes/panes.test.tsx`,
+`front/src/pages/pages.test.tsx`.

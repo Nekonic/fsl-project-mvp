@@ -68,6 +68,9 @@ DISCOVER_READS = {
         "api/content_management/rpc/get", "api/content_management/rpc/search", "api/content_management/rpc/mSearch",
     }),
 }
+SAVED_QUERIES_COUNTED = ("GET", "internal/saved_query/_count")
+NO_SAVED_QUERIES = b"0"
+INDEX_PROBE_KEYS = frozenset({"index", "body", "ignore_unavailable", "expand_wildcards"})
 PATTERN_IN_QUERY = frozenset({("GET", "internal/data_views/fields"), ("POST", "internal/data_views/_fields_for_wildcard")})
 SUGGESTIONS = re.compile(r"internal/kibana/suggestions/values/(?P<index>[a-z0-9*-]+)")
 SEARCH = re.compile(r"internal/search/ese(?:/(?P<id>[A-Za-z0-9_=-]+))?")
@@ -470,6 +473,40 @@ def _search_refusal(method, found, given, body, pattern):
     return _reaches_past_the_index([{key: value for key, value in given.items() if key != "params"},
                                     _without_own_index_terms(
                                         {key: value for key, value in params.items() if key != "index"}, pattern)])
+
+
+def _index_probe(given):
+    params = given.get("params") if isinstance(given, dict) else None
+    if not isinstance(params, dict) or not set(params) <= INDEX_PROBE_KEYS or not isinstance(params.get("index"), str):
+        return False
+    search = params.get("body")
+    if not isinstance(search, dict) or set(search) != {"size", "aggs"} or search["size"] != 0:
+        return False
+    aggs = search["aggs"]
+    indices = aggs.get("indices") if isinstance(aggs, dict) and list(aggs) == ["indices"] else None
+    terms = indices.get("terms") if isinstance(indices, dict) and list(indices) == ["terms"] else None
+    return isinstance(terms, dict) and terms.get("field") == "_index" and set(terms) <= {"field", "size"}
+
+
+def empty_answer(method, uri, body):
+    asked = GATED.fullmatch(uri.partition("?")[0])
+    if not asked:
+        return None
+    if (method, asked["route"]) == SAVED_QUERIES_COUNTED and not body:
+        return NO_SAVED_QUERIES
+    search = SEARCH.fullmatch(asked["route"])
+    if method != "POST" or not search or search["id"]:
+        return None
+    try:
+        given = json.loads(body)
+    except ValueError:
+        return None
+    if not _index_probe(given):
+        return None
+    return json.dumps({"isPartial": False, "isRunning": False, "total": 1, "loaded": 1, "rawResponse": {
+        "took": 0, "timed_out": False, "_shards": {"total": 0, "successful": 0, "skipped": 0, "failed": 0},
+        "hits": {"total": 0, "max_score": None, "hits": []},
+        "aggregations": {"indices": {"buckets": [], "doc_count_error_upper_bound": 0, "sum_other_doc_count": 0}}}}).encode()
 
 
 def space_of(uri):

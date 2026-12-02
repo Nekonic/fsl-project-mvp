@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
-import { AsideDock } from "./AsideDock";
+import { useDockTitle } from "./dockTitle";
+import { AsideDock, floatEdges } from "./AsideDock";
 import { clampedPlace, dockKey, openedPlace, readDock } from "./asideDock";
 
 const ids = ["objectives", "brief"];
@@ -67,7 +68,7 @@ describe("aside dock", () => {
     expect(view.container.querySelector("aside")?.textContent).toContain("body of objectives");
   });
 
-  it("opens an undocked card at the bottom right of the main pane, clear of the right column and of other floated cards", () => {
+  it("lays undocked cards out from the bottom right of the space they open over, clear of one another", () => {
     expect(openedPlace({ left: 68, right: 1026 }, 0, 320)).toEqual({ x: 690, bottom: 16 });
     expect(openedPlace({ left: 68, right: 1026 }, 1, 320)).toEqual({ x: 354, bottom: 16 });
     expect(openedPlace({ left: 68, right: 1026 }, 2, 320)).toEqual({ x: 690, bottom: 72 });
@@ -77,6 +78,33 @@ describe("aside dock", () => {
     expect(card.style.bottom).toBe("16px");
     expect(card.style.top).toBe("");
     expect(stored().cards.objectives).toEqual({ floating: true });
+  });
+
+  it("opens an undocked card over the right column while the column shows, so it covers none of the main pane's table", () => {
+    const column = document.createElement("aside");
+    column.className = "aside";
+    const main = document.createElement("main");
+    main.className = "console-main";
+    document.body.append(column, main);
+    vi.spyOn(column, "getBoundingClientRect").mockReturnValue({ left: 1026, right: 1366 } as DOMRect);
+    vi.spyOn(main, "getBoundingClientRect").mockReturnValue({ left: 68, right: 1026 } as DOMRect);
+    expect(floatEdges(1366)).toEqual({ left: 1026, right: 1366 });
+    expect(openedPlace(floatEdges(1366), 0, 320).x).toBeGreaterThanOrEqual(1026);
+    column.className = "aside aside-tab";
+    expect(floatEdges(1366)).toEqual({ left: 68, right: 1026 });
+    column.remove();
+    main.remove();
+  });
+
+  it("names a folded or floating card with the title the card itself shows", () => {
+    function Titled({ id }: { id: string }) {
+      useDockTitle(id === "brief" ? t("pane.brief_pvp") : t("pane.objectives"));
+      return <p>{`body of ${id}`}</p>;
+    }
+    render(<AsideDock side="defence" ids={ids} render={(id) => <Titled id={id} />} />);
+    fireEvent.click(screen.getByRole("button", { name: t("aside.collapse", { name: t("pane.brief_pvp") }) }));
+    expect(screen.getByText(t("pane.brief_pvp")).closest(".dock-bar")).not.toBeNull();
+    expect(screen.queryByText(t("pane.brief"))).toBeNull();
   });
 
   it("keeps a dragged note inside the window", () => {

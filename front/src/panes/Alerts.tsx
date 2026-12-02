@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
+import { usePhoneWide } from "../console/AsideDock";
 import { clock, clockSeconds, count } from "../format";
 import { t, tFor } from "../strings";
 import { Badge, Button, ErrorNotice, Field, Filters, Form, Input, Loading, Pane, PaneSection, Select, Table, Text, usePaneShown, type Column } from "../ui";
@@ -21,6 +22,8 @@ interface AlertFilter {
 const NO_FILTER: AlertFilter = { engine: "", rule: "", src: "" };
 const ALERT_EVENTS = ["alert.seen"];
 const COUNT_EVENTS = ["alert.seen", "round.ended"];
+const ORIGIN_REFUSED = "origin.refused";
+const TRAFFIC_EVENTS = [...COUNT_EVENTS, ORIGIN_REFUSED];
 
 const ENGINE_OPTIONS = [
   { value: "", label: t("alerts.engine.all") },
@@ -29,6 +32,7 @@ const ENGINE_OPTIONS = [
 ];
 
 const NEWEST = 0;
+export const PHONE_ALERTS_SHOWN = 20;
 
 function queryOf(filter: AlertFilter, before: number) {
   return {
@@ -180,7 +184,7 @@ export function useReadEvery(reload: () => void, everyMs: number, reading: boole
 }
 
 function TrafficByOrigin({ round }: { round: number }) {
-  const traffic = useResource("/api/rounds/{round_id}/defence/traffic/", { params: { round_id: round } }, { refreshOn: { round, kinds: COUNT_EVENTS } });
+  const traffic = useResource("/api/rounds/{round_id}/defence/traffic/", { params: { round_id: round } }, { refreshOn: { round, kinds: TRAFFIC_EVENTS } });
   const ended = useRoundEnded(round);
   const shown = usePaneShown();
   const visible = usePageVisible();
@@ -213,6 +217,14 @@ export function Alerts({ round }: PaneProps) {
   const [draft, setDraft] = useState<AlertFilter>(NO_FILTER);
   const [filter, setFilter] = useState<AlertFilter>(NO_FILTER);
   const feed = useAlertFeed(round, filter);
+  const phone = usePhoneWide();
+  const [phoneShown, setPhoneShown] = useState(PHONE_ALERTS_SHOWN);
+  const held = phone && feed.alerts.length > phoneShown;
+  const rows = phone ? feed.alerts.slice(0, phoneShown) : feed.alerts;
+  const showMore = () => {
+    if (phone) setPhoneShown((was) => was + PHONE_ALERTS_SHOWN);
+    if (!held) feed.loadMore();
+  };
 
   return (
     <Pane title={t("pane.alerts")} meta={<AlertTotal total={feed.total} filtered={filtering(filter)} />}>
@@ -233,8 +245,8 @@ export function Alerts({ round }: PaneProps) {
       <PaneSection>
         {feed.error && <ErrorNotice error={feed.error} />}
         {feed.loading && !feed.alerts.length ? <Loading>{t("common.loading")}</Loading>
-          : <Table columns={ALERT_COLUMNS} rows={feed.alerts} rowKey={(row) => row.id} variant="grid" empty={t("alerts.none")} />}
-        {feed.more && <span><Button small busy={feed.loading} onClick={feed.loadMore}>{t("alerts.more")}</Button></span>}
+          : <Table columns={ALERT_COLUMNS} rows={rows} rowKey={(row) => row.id} variant="grid" empty={t("alerts.none")} />}
+        {(held || feed.more) && <span><Button small busy={feed.loading && !held} onClick={showMore}>{t("alerts.more")}</Button></span>}
       </PaneSection>
       <TrafficByOrigin round={round} />
     </Pane>

@@ -14,7 +14,8 @@ from training.models import Round, Player
 DEFENCE = "defence"
 WAF_ROLE = "waf"
 DISCOVER = "{base}/s/{space}/app/discover"
-FORBIDDEN, BAD_GATEWAY = 403, 502
+OK, FORBIDDEN, BAD_GATEWAY = 200, 403, 502
+JSON = "application/json"
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,9 @@ def kibana_gate(user, method: str, uri: str, headers: Mapping[str, str], body: b
     if spaces is not None and asked is not None and asked not in spaces:
         return GateAnswer(status=FORBIDDEN, refused="kibana.refused.space")
     if kibana.refusal(method, uri, body, spaces):
+        empty = kibana.empty_answer(method, uri, body)
+        if empty is not None:
+            return GateAnswer(status=OK, headers=(("Content-Type", JSON),), body=empty)
         return GateAnswer(status=FORBIDDEN, refused="kibana.refused.call")
     try:
         status, kept, answered = kibana.forward(method, uri, headers, body, configured().kibana,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../api/client";
+import { followNow } from "../api/follow";
 import { useResource } from "../api/hooks";
 import { caseLabel } from "../format";
 import { t, tFor, type StringKey } from "../strings";
@@ -446,6 +447,10 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
   const headTest = head?.tested ?? null;
   const wanted = remembered ?? headTest;
   const { seed, setRunning } = bench;
+  const mistake = bench.result?.mistake;
+  useEffect(() => {
+    if (mistake) followNow(round);
+  }, [mistake, round]);
   useEffect(() => {
     if (content === null || wanted === null) return undefined;
     const forBody = remembered !== null ? body : (head?.same_as_tested && recorded ? liveBody : null);

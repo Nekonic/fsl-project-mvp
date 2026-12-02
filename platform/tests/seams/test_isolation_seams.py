@@ -30,7 +30,7 @@ VPN = "WireGuard"
 SEAMS = {
     ELASTICSEARCH: (
         {"platform/telemetry/elastic.py"},
-        r"/_search\b|\"_search\?|_delete_by_query\b|/_bulk\b|/_ingest/|/_pit\b|/_count\b|/_nodes\b"
+        r"/_search\b|\"_search\?|_delete_by_query\b|/_bulk\b|/_ingest/|/_pit\b|(?<!saved_query)/_count\b|/_nodes\b"
         r"|^\s*(?:import|from) elasticsearch"),
     SURICATA: (
         {"platform/sandbox/suricata.py"},

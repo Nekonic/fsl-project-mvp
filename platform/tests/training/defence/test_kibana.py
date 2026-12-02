@@ -74,6 +74,32 @@ def test_the_gate_refuses_a_call_discover_never_makes(as_defender, forwarded):
     assert forwarded == []
 
 
+INDEX_PROBE = {"params": {"ignore_unavailable": True, "expand_wildcards": "open", "index": "*",
+                          "body": {"size": 0, "aggs": {"indices": {"terms": {"field": "_index", "size": 200}}}}}}
+
+
+def test_discover_s_saved_query_count_and_index_probe_are_answered_empty_without_reaching_kibana(as_defender,
+                                                                                                 forwarded):
+    counted = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/saved_query/_count", method="get")
+    probed = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=INDEX_PROBE)
+
+    assert (counted.status_code, counted.content) == (200, b"0")
+    assert probed.status_code == 200
+    assert probed.json()["rawResponse"]["aggregations"]["indices"]["buckets"] == []
+    assert probed.json()["rawResponse"]["hits"]["hits"] == []
+    assert forwarded == []
+
+
+def test_an_index_probe_that_also_reads_documents_is_still_refused(as_defender, forwarded):
+    reading = json.loads(json.dumps(INDEX_PROBE))
+    reading["params"]["body"]["size"] = 10
+    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body=reading)
+    elsewhere = gated(as_defender, "/kibana/s/soc-logs-2/internal/saved_query/_count", method="get")
+
+    assert answer.status_code == 403 and elsewhere.status_code == 403
+    assert forwarded == []
+
+
 def test_a_search_that_reaches_past_the_round_s_index_is_refused(as_defender, forwarded):
     answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese",
                    body={"params": {"index": "logs-*", "body": {}}})

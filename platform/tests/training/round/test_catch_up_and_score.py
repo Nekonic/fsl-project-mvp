@@ -102,6 +102,23 @@ def test_a_read_spends_every_origin_the_waf_error_log_denies_and_the_round_ends(
     assert not running.origins.filter(spent_at=None).exists()
 
 
+def test_spending_apart_reads_the_error_log_only_while_the_round_runs_and_skips_while_another_spend_holds_it(
+        monkeypatch, running):
+    spent = []
+    monkeypatch.setattr(attack, "spend_from_log", lambda found: spent.append(found.pk))
+
+    service.spend_now(running)
+    held = service.spend_locks[running.pk]
+    held.acquire()
+    service.spend_now(running)
+    held.release()
+    Round.objects.filter(pk=running.pk).update(phase="ended")
+    running.refresh_from_db()
+    service.spend_now(running)
+
+    assert spent == [running.pk]
+
+
 def test_an_alerts_request_while_elasticsearch_is_down_answers_elastic_unavailable_and_the_other_reads_run(
         monkeypatch, as_operator, running):
     from cr import errors

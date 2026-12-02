@@ -53,28 +53,43 @@ def correlate(
     )
 
 
+Timed = tuple[list, list[tuple[int, DetectionRecord]]]
+
+
+def _timed(held: list[tuple[int, DetectionRecord]]) -> Timed:
+    held.sort(key=lambda pair: pair[1].timestamp)
+    return [detection.timestamp for _, detection in held], held
+
+
+def _within(timed: Timed | None, case: CaseRecord) -> list[tuple[int, DetectionRecord]]:
+    if timed is None:
+        return []
+    times, held = timed
+    return held[bisect_left(times, case.started_at - WINDOW_SLACK):bisect_right(times, case.ended_at + WINDOW_SLACK)]
+
+
 @dataclass(frozen=True)
 class DetectionIndex:
     by_marker: dict[str, list[tuple[int, DetectionRecord]]]
-    by_source: dict[str, tuple[list, list[tuple[int, DetectionRecord]]]]
+    by_source: dict[str, Timed]
     sent: dict[str, str | None] | None = None
+    by_source_uri: dict[tuple[str, str], Timed] | None = None
 
     @classmethod
     def of(cls, detections: Sequence[DetectionRecord], cases: Sequence[CaseRecord] | None = None) -> DetectionIndex:
         by_marker: dict[str, list[tuple[int, DetectionRecord]]] = defaultdict(list)
         sourced: dict[str, list[tuple[int, DetectionRecord]]] = defaultdict(list)
+        sourced_uri: dict[tuple[str, str], list[tuple[int, DetectionRecord]]] = defaultdict(list)
         for position, detection in enumerate(detections):
             if detection.marker is not None:
                 by_marker[detection.marker].append((position, detection))
             if detection.src_ip is not None:
                 sourced[detection.src_ip].append((position, detection))
-        by_source = {}
-        for source, held in sourced.items():
-            held.sort(key=lambda pair: pair[1].timestamp)
-            by_source[source] = ([detection.timestamp for _, detection in held], held)
+                sourced_uri[(detection.src_ip, detection.uri or "")].append((position, detection))
         sent = None if cases is None else {case.marker: case.source_ip for case in cases
                                            if case.correlation == CORRELATION_MARKER and case.marker is not None}
-        return cls(by_marker=dict(by_marker), by_source=by_source, sent=sent)
+        return cls(by_marker=dict(by_marker), by_source={source: _timed(held) for source, held in sourced.items()},
+                   sent=sent, by_source_uri={key: _timed(held) for key, held in sourced_uri.items()})
 
     def claimed(self, detection: DetectionRecord) -> bool:
         if self.sent is None:
@@ -87,10 +102,12 @@ class DetectionIndex:
     def candidates(self, case: CaseRecord) -> list[tuple[int, DetectionRecord]]:
         if case.correlation == CORRELATION_MARKER:
             return self.by_marker.get(case.marker, []) if case.marker is not None else []
-        if case.source_ip is None or case.source_ip not in self.by_source:
+        if case.source_ip is None:
             return []
-        times, held = self.by_source[case.source_ip]
-        return held[bisect_left(times, case.started_at - WINDOW_SLACK):bisect_right(times, case.ended_at + WINDOW_SLACK)]
+        if case.path and self.by_source_uri is not None:
+            return (_within(self.by_source_uri.get((case.source_ip, case.path)), case)
+                    + _within(self.by_source_uri.get((case.source_ip, "")), case))
+        return _within(self.by_source.get(case.source_ip), case)
 
     def matching(self, case: CaseRecord) -> list[DetectionRecord]:
         return [detection for _, detection in sorted(

@@ -1,7 +1,9 @@
+import random
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from domain.scoring import correlate as correlating
 from domain.scoring.correlate import correlate
 from domain.types import ActionRecord, CaseRecord, DetectionRecord
 
@@ -145,3 +147,21 @@ def test_warnings_name_missing_markers_and_missing_source_ips():
     assert ("no_marker",) in correlate([case()], [det(src_ip="10.0.0.1")]).warnings
     assert correlate([case()], []).warnings == ()
     assert any(w[0] == "no_source_ip" for w in correlate([case(correlation="window")], []).warnings)
+
+
+def test_a_window_case_with_a_path_matches_as_the_whole_window_does_and_reads_only_its_own_path():
+    rolled = random.Random(17)
+    paths = ["/", "/login", "/search", ""]
+    detections = [DetectionRecord(detection_id=f"d{at}", timestamp=T0 + timedelta(seconds=rolled.uniform(0, 60)),
+                                  src_ip=rolled.choice(["10.0.0.1", "10.0.0.2"]), marker=rolled.choice([None, "m1", "m9"]),
+                                  uri=rolled.choice(paths)) for at in range(600)]
+    cases = [CaseRecord(case_id=f"c{at}", name=f"c{at}", malicious=None, correlation="window", marker=f"m{at}",
+                        source_ip=rolled.choice(["10.0.0.1", "10.0.0.2"]), started_at=T0 + timedelta(seconds=at % 50),
+                        ended_at=T0 + timedelta(seconds=at % 50 + 8), path=rolled.choice(paths) or None)
+             for at in range(40)]
+    index = correlating.DetectionIndex.of(detections, cases)
+    whole = correlating.DetectionIndex(by_marker=index.by_marker, by_source=index.by_source, sent=index.sent)
+    for one in cases:
+        assert [hit.detection_id for hit in index.matching(one)] == [hit.detection_id for hit in whole.matching(one)]
+        if one.path:
+            assert all(pair[1].uri in (one.path, "") for pair in index.candidates(one))

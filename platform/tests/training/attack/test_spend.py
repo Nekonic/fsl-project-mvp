@@ -67,6 +67,22 @@ def test_a_spent_origin_is_dropped_at_the_edge_its_runs_stop_and_the_box_moves_o
     assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR})]
 
 
+def test_the_defence_is_told_which_origin_its_deny_refused_and_the_attacker_is_not(frail):
+    denied(frail)
+
+    told = [(event["kind"], event["body"]) for event in log.after(frail.pk, 0, Viewer(sides=frozenset({"defence"}))).events
+            if event["kind"].startswith("origin")]
+    assert told == [("origin.refused", {"ip": RU, "by": "deny"})]
+    assert "origin.refused" not in [kind for kind, _ in kinds(frail)]
+
+
+def test_an_origin_given_up_is_not_told_to_the_defence(frail, browser):
+    browser.post(url(frail, "origins/next/"))
+
+    assert [event["kind"] for event in log.after(frail.pk, 0, Viewer(sides=frozenset({"defence"}))).events
+            if event["kind"].startswith("origin")] == []
+
+
 def test_an_edge_that_refuses_the_spend_still_leaves_the_box_on_the_next_origin(frail, browser, cloud):
     running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "board.com"]},
                            format="json").json()

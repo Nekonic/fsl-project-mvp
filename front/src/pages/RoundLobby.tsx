@@ -106,14 +106,20 @@ function Rounds({ allocation, closing, onChanged }: RoundsProps) {
   const startRound = async (round: number) => {
     setStartingRound(round);
     if (await start.run({ params: { round_id: round } })) onChanged();
+    else setStartingRound(null);
   };
+  const stillCreated = allocation.rounds.some((line) => line.round === startingRound && line.phase === "created");
+  useEffect(() => {
+    if (startingRound !== null && !start.busy && !stillCreated) setStartingRound(null);
+  }, [startingRound, start.busy, stillCreated]);
+  const startingShown = (line: RoundLine) => line.phase === "created" && startingRound === line.round;
   const endRound = async (round: number) => {
     if (await end.run({ params: { round_id: round } })) onChanged();
   };
   const closed = allocation.closed !== null;
   const shownPhase = (line: RoundLine) => {
     if (closing && line.phase !== "ended") return "ending";
-    if (line.phase === "created" && start.busy && startingRound === line.round) return "starting";
+    if (startingShown(line)) return "starting";
     return line.phase === "running" && line.ending ? "ending" : line.phase;
   };
 
@@ -130,6 +136,7 @@ function Rounds({ allocation, closing, onChanged }: RoundsProps) {
       key: "act", label: "", kind: "end",
       cell: (line) => {
         if (closing && line.phase !== "ended") return <Text small tone="muted">{t("lobby.ending")}</Text>;
+        if (line.phase === "created" && startingShown(line)) return <Text small tone="muted">{t("lobby.starting")}</Text>;
         if (line.phase === "created") {
           return (
             <Row>

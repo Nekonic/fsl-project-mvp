@@ -198,6 +198,19 @@ def test_traffic_counts_every_page_of_the_log_and_names_an_origin_the_defence_sp
         (ATTACKER, 5, "deny"), (CUSTOMER, 1, "")]
 
 
+def test_an_origin_the_defence_spent_is_listed_before_its_requests_settle_and_only_on_a_whole_read(
+        as_defender, board_round, cyber_range, es, at, monkeypatch):
+    monkeypatch.setattr("telemetry.waf_log.read_now", lambda: at + timedelta(seconds=5))
+    Origin.objects.create(round=board_round, origin_id="o1", ip=ATTACKER, label="o1", spent_at=at, spent_by="deny")
+    es.add("p1", access(stamp(at, 1), 403))
+
+    whole = as_defender.get(url(board_round, "traffic/")).json()
+    later = as_defender.get(url(board_round, "traffic/"), {"after": whole["next"]}).json()
+
+    assert [(row["ip"], row["requests"], row["spent_by"]) for row in whole["by_origin"]] == [(ATTACKER, 0, "deny")]
+    assert later["by_origin"] == []
+
+
 def test_the_state_shows_the_brief_target_objectives_versions_and_alert_count(as_defender, board_round, cyber_range,
                                                                              es, at):
     es.add("s1", suricata(stamp(at)))

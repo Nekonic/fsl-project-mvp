@@ -1,4 +1,5 @@
 import threading
+import time
 
 from django.conf import settings
 from django.db import connection
@@ -10,6 +11,9 @@ from training.round import lifecycle, records
 
 _reading: set[tuple[int | None, int | None]] = set()
 _reading_lock = threading.Lock()
+SPEND_EVERY_SECONDS = 1.0
+_spending: set[int] = set()
+_spend_read_at: dict[int, float] = {}
 
 
 def catch_up(request) -> None:
@@ -47,6 +51,8 @@ def read_now(found, held) -> None:
 
 
 def read_behind(round_id: int | None, allocation_id: int | None) -> None:
+    if round_id is not None:
+        spend_behind(round_id)
     key = (round_id, allocation_id)
     with _reading_lock:
         if key in _reading:
@@ -69,4 +75,27 @@ def read_apart(key: tuple[int | None, int | None]) -> None:
     finally:
         with _reading_lock:
             _reading.discard(key)
+        connection.close()
+
+
+def spend_behind(round_id: int) -> None:
+    now = time.monotonic()
+    with _reading_lock:
+        if round_id in _spending or now - _spend_read_at.get(round_id, -SPEND_EVERY_SECONDS) < SPEND_EVERY_SECONDS:
+            return
+        _spending.add(round_id)
+        _spend_read_at[round_id] = now
+    threading.Thread(target=spend_apart, args=(round_id,), daemon=True).start()
+
+
+def spend_apart(round_id: int) -> None:
+    try:
+        found = Round.objects.select_related("allocation").filter(pk=round_id).first()
+        if found is not None:
+            lifecycle.spend_now(found)
+    except Exception:
+        lifecycle.logger.exception("spending the origins of round %s apart failed", round_id)
+    finally:
+        with _reading_lock:
+            _spending.discard(round_id)
         connection.close()
