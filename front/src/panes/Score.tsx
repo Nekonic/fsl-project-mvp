@@ -9,7 +9,7 @@ import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
 import { objectiveLossLabel } from "./Objectives";
-import type { PaneProps } from "./types";
+import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
 type OriginActivity = Schemas["OriginActivity"];
@@ -65,7 +65,7 @@ function Weight({ line }: { line: ObjectiveLine }) {
     : <Text tone="danger">{t("result.weight_full", { points: count(line.difficulty) })}</Text>;
 }
 
-function Objectives({ score }: { score: ScoreShown }) {
+function Objectives({ score, side }: { score: ScoreShown; side?: Side }) {
   const { pending } = score;
   const judged = (line: ObjectiveLine, shown: () => ComponentChild) => {
     if (!line.lost) return <Faint />;
@@ -87,7 +87,7 @@ function Objectives({ score }: { score: ScoreShown }) {
     <Task title={t("result.objectives_title")} side={<Text strong>{t(pending ? "result.objective_points_pending" : "result.objective_points", { points: count(score.objectives.weighted) })}</Text>}>
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
-        <Text tone="muted" small>{t("result.objective_points_rule")}</Text>
+        <Text tone="muted" small>{t("result.objective_points_rule")}{side ? ` ${t(side === "attack" ? "result.objective_points_rule.attack" : "result.objective_points_rule.defence")}` : ""}</Text>
         {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_rule")}</Text>}
       </Stack>
     </Task>
@@ -111,11 +111,11 @@ function FreeActions({ score }: { score: ScoreShown }) {
   );
 }
 
-export function ScoreReport({ score }: { score: ScoreShown }) {
+export function ScoreReport({ score, side }: { score: ScoreShown; side?: Side }) {
   return (
     <Stack gap="sm">
       {score.pending && <Notice tone="warn">{t("score.pending")}</Notice>}
-      <Objectives score={score} />
+      <Objectives score={score} side={side} />
       <FreeActions score={score} />
     </Stack>
   );
@@ -144,5 +144,5 @@ export function Score({ round, side }: PaneProps) {
   }
   if (score.error) return <ErrorNotice error={score.error} />;
   if (!score.data) return <Loading>{t("common.loading")}</Loading>;
-  return <ScoreReport score={score.data} />;
+  return <ScoreReport score={score.data} side={side} />;
 }

@@ -169,7 +169,10 @@ function Bots({ bots }: { bots: BotLine[] }) {
   ];
   return (
     <Task title={t("debrief.bots")}>
-      <Table columns={columns} rows={bots} rowKey={(bot) => bot.side} empty={t("debrief.no_bot")} />
+      <Stack gap="sm">
+        <Table columns={columns} rows={bots} rowKey={(bot) => bot.side} empty={t("debrief.no_bot")} />
+        {bots.length > 0 && <Text tone="muted" small>{t("debrief.bots_lead")}</Text>}
+      </Stack>
     </Task>
   );
 }

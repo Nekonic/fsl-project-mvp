@@ -14,7 +14,8 @@ import {
   Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
-import { botRoundProblems, problemOrNone, roundUnderway } from "./roundText";
+import { rememberRangeAsk } from "./rangeAsk";
+import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameHost, wargameName } from "../wargame";
 
 type Allocation = Schemas["AllocationDetail"];
@@ -400,10 +401,11 @@ export function RoundLobby({ params }: PageProps) {
   const askedMatchup = MATCHUPS.find((one) => one === search.get("matchup")) ?? null;
   const askedStep = search.get("step") ?? "";
   const askedPlayers = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
+  useEffect(() => rememberRangeAsk(allocationId, { problem: asked, matchup: askedMatchup ?? undefined }), [allocationId, asked, askedMatchup]);
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const shown = allocation.data;
   const live = shown?.rounds.find((line) => line.phase !== "ended")?.round ?? null;
-  const closeWarning = t(shown && roundUnderway(shown.rounds) ? "lobby.close_warning_running" : "lobby.close_warning");
+  const closeWarning = closeWarningOf(shown?.rounds ?? []);
 
   const open = shown !== undefined && shown.closed === null;
 

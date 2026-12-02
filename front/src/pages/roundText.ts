@@ -1,4 +1,5 @@
 import type { Schemas } from "../api/client";
+import { t } from "../strings";
 import { wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
@@ -19,4 +20,9 @@ export function roundTitle(line: { problem_title: string | null; wargame: string
 
 export function roundUnderway(rounds: { phase: string }[]): boolean {
   return rounds.some((line) => line.phase === "running" || line.phase === "starting");
+}
+
+export function closeWarningOf(rounds: { phase: string; round: number }[]): string {
+  const underway = rounds.find((line) => line.phase === "running" || line.phase === "starting");
+  return underway ? t("lobby.close_warning_running", { round: underway.round }) : t("lobby.close_warning");
 }

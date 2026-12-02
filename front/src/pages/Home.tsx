@@ -10,6 +10,7 @@ import {
   Badge, Badges, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, roundTileLook, type Column,
 } from "../ui";
+import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, problemOrNone, roundTitle } from "./roundText";
 import { wargameHost, wargameLead, wargameName } from "../wargame";
 
@@ -57,9 +58,9 @@ function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] })
   return (
     <Card list>
       {held.map((range) => (
-        <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation)}
+        <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation, rangeAskOf(range.allocation))}
           main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text tone="muted" small>{t("home.held_range")}</Text></>}
-          side={<Button tone="ghost" small href={to.allocation(range.allocation)}>{t("home.held_range.back")}</Button>} />
+          side={<Button tone="ghost" small href={to.allocation(range.allocation, rangeAskOf(range.allocation))}>{t("home.held_range.back")}</Button>} />
       ))}
       {rounds.map((line) => {
         const sides = mySides(line, username);
@@ -263,7 +264,7 @@ export function Home(_props: PageProps) {
 
   return (
     <AppPage title={t("page.home")}>
-      <Hero title={t("page.home")} stats={problems.data ? stats : []} art />
+      <Hero title={t("page.home")} lead={[t("home.lead.what"), t("home.lead.score")]} stats={problems.data ? stats : []} art />
       <PageBody>
         <Stack gap="lg">
           <Section title={t("home.my_players")}>
