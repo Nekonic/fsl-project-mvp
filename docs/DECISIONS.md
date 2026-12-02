@@ -11731,9 +11731,10 @@ The user: "시간대 kst로 맞춰놔". The store and the API keep UTC ISO times
 every time it shows through `front/src/format.ts` with `timeZone: "Asia/Seoul"`, whatever the
 viewer's browser zone. Kibana's spaces already carry `dateFormat:tz: Asia/Seoul`
 (`sandbox/kibana.py`), and the terminals run nine hours ahead of UTC. Docs write the
-zone as UTC+9.
+zone as UTC+9. The debrief (`training/round/debrief.py`) strips a zone note such as `(KST)` that a bot
+writes after a time, so it names the old form only to remove it.
 
-Replaces: `\bKST\b|KST-9`
+Replaces: `\bKST\b|KST-9` except `platform/training/round/debrief.py`
 
 ## 2026-11-28 — Benign passes stay counted per pass
 

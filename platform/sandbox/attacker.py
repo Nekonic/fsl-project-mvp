@@ -285,7 +285,7 @@ class _Lineage:
             if node in self.marks:
                 marks = self.marks[node]
                 before = bisect_right(marks, at)
-                if not before or self.ran[marks[before - 1]].argv[-2] != TYPED:
+                if not before or before == len(marks) or self.ran[marks[before - 1]].argv[-2] != TYPED:
                     return None
                 return node, marks[before - 1], forked
             if bisect_right(self.execs.get(node, []), at):
