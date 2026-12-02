@@ -43,6 +43,7 @@ function CaseRow({ entry, round, open, refused, onFired }: { entry: CaseEntry; r
           {t("cases.fire")}
         </Button>
       </RowLine>
+      {fire.busy && <Text tiny tone="muted">{t("cases.firing")}</Text>}
       {fire.error && <ErrorNotice error={fire.error} />}
     </>
   );

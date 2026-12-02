@@ -164,6 +164,7 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
           {built && built.created.length > 0 && <Text small tone="muted">{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
         </OpRow>
       )}
+      {busy === "fill" && <OpRow><Text small tone="muted">{t("range.op_busy.fill")}</Text></OpRow>}
       {notCloud && !failed && <OpRow><Text small tone="danger">{errorText(notCloud)}</Text></OpRow>}
       {(failed || done) && (
         <OpRow>

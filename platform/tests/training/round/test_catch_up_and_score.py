@@ -350,6 +350,79 @@ def test_a_forfeit_answers_ended_before_the_end_reads_and_the_judge_waits_for_th
     assert ended.ending_since is None and ended.judged_at is not None
 
 
+class HeldThread:
+    started: list = []
+
+    def __init__(self, target, args, daemon):
+        self.target, self.args = target, args
+
+    def start(self):
+        HeldThread.started.append(self)
+
+
+class KeptConnection:
+    @staticmethod
+    def close():
+        return None
+
+
+def test_a_forfeit_answers_before_the_attacker_is_cut_off_and_the_cut_and_the_end_follow_apart(
+        browser, monkeypatch, running, other, settings):
+    settings.READ_IN_BACKGROUND = True
+    HeldThread.started = []
+    monkeypatch.setattr(service.threading, "Thread", HeldThread)
+    monkeypatch.setattr(service, "connection", KeptConnection)
+    cut = []
+    monkeypatch.setattr(origins, "close_edge", lambda found: cut.append(Round.objects.get(pk=found.pk).phase))
+    browser.force_authenticate(other)
+
+    answer = browser.post(url(running, "attack/forfeit/"))
+    again = browser.post(url(running, "attack/forfeit/"))
+    held = Round.objects.get(pk=running.pk)
+
+    assert answer.status_code == 200 and answer.json() == {"ended": None, "reason": "forfeit_attack"}
+    assert held.phase == "running" and service.is_ending(held) and cut == []
+    refused(again, 409, "round_closed")
+    closing = [one for one in HeldThread.started if one.target is service.close_behind]
+    assert len(closing) == 1
+
+    closing[0].target(*closing[0].args)
+    ended = Round.objects.get(pk=running.pk)
+
+    assert cut == ["running"] and ended.phase == "ended" and ended.end_reason == "forfeit_attack"
+    assert ended.ended >= held.ending_since
+
+
+def test_an_ended_round_s_score_is_worked_out_once_until_a_read_or_the_judge_changes_it(monkeypatch, running):
+    service.end_round(running, "ended_by_operator")
+    ended = Round.objects.get(pk=running.pk)
+    worked = []
+    real = service.score_over
+    monkeypatch.setattr(service, "score_over", lambda *given, **named: worked.append(1) or real(*given, **named))
+
+    first, second = service.score(ended), service.score(Round.objects.get(pk=running.pk))
+    Round.objects.filter(pk=running.pk).update(read_at=timezone.now())
+    service.score(Round.objects.get(pk=running.pk))
+
+    assert first is second and len(worked) == 2
+
+
+def test_the_background_read_works_the_pending_score_and_debrief_out_before_the_result_page_asks(monkeypatch,
+                                                                                                running):
+    from training.round import debrief, records
+
+    service.end_round(running, "ended_by_operator")
+    ended = Round.objects.get(pk=running.pk)
+    records.work_out_ahead(ended)
+    worked = []
+    monkeypatch.setattr(service, "score_over", lambda *given, **named: worked.append(1))
+
+    service.score(Round.objects.get(pk=running.pk))
+    debrief.compose(Round.objects.get(pk=running.pk))
+
+    assert ended.judged_at is None and worked == []
+
+
 def test_a_read_that_outlived_its_claim_leaves_the_next_reader_s_claim_alone(monkeypatch, running):
     from telemetry import alerts as alert_feed
 

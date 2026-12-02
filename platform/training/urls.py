@@ -92,6 +92,7 @@ round_urls = [
 
 gate = [
     path("kibana-gate/", views_kibana.KibanaGate.as_view()),
+    path("terminal-shell/<str:terminal>/<int:round_id>/", rounds.TerminalShell.as_view()),
 ]
 
 site = [

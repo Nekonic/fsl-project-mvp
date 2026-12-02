@@ -645,7 +645,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Ended'
+                $ref: '#/components/schemas/Forfeited'
           description: ''
         default:
           description: refused
@@ -1030,7 +1030,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Ended'
+                $ref: '#/components/schemas/Forfeited'
           description: ''
         default:
           description: refused
@@ -3567,6 +3567,18 @@ components:
       - remaining
       - run
       - status
+    Forfeited:
+      type: object
+      properties:
+        ended:
+          type: string
+          format: date-time
+          nullable: true
+        reason:
+          $ref: '#/components/schemas/EndedReasonEnum'
+      required:
+      - ended
+      - reason
     FreeActions:
       type: object
       properties:

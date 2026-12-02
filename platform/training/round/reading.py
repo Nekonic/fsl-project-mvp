@@ -62,6 +62,8 @@ def read_apart(key: tuple[int | None, int | None]) -> None:
         held = found.allocation if found is not None else (
             Allocation.objects.filter(pk=allocation_id).first() if allocation_id else None)
         read_now(found, held)
+        if found is not None:
+            records.work_out_ahead(found)
     except Exception:
         lifecycle.logger.exception("reading behind round %s, allocation %s failed", round_id, allocation_id)
     finally:

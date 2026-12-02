@@ -22,7 +22,7 @@ case "$round" in
 esac
 [ -z "${TERMINAL_KEEP:-}" ] || [ -n "${TMUX:-}" ] || ! command -v tmux >/dev/null 2>&1 \
   || exec tmux -f "$app/tmux.conf" new-session -A -s "${side}-${round}" "$0" "$host" "$side" "$round"
-found=$(python "$app/manage.py" terminal_shell "$side" "$round" 2>>"$log") \
+found=$(python "$app/terminal_shell.py" "$side" "$round" 2>>"$log") \
   || failed "round $round refused the $side player's terminal on $host"
 set -- $found
 addr="$1"
@@ -40,7 +40,7 @@ shell=$!
 exec 3<&-
 (
   while sleep "$recheck"; do
-    python "$app/manage.py" terminal_shell "$side" "$round" >/dev/null 2>>"$log" && continue
+    python "$app/terminal_shell.py" "$side" "$round" >/dev/null 2>>"$log" && continue
     printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$shown" "round $round no longer gives the $side player a terminal; closing it" >> "$log" 2>/dev/null
     kill "$shell" 2>/dev/null
     exit 3

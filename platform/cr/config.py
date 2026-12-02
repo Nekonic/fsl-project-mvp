@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -283,5 +284,37 @@ def sign_up_from(environ: Mapping[str, str] = os.environ) -> tuple[str, ...]:
     return tuple(given) or SIGN_UP_FROM
 
 
+def stamps(paths) -> tuple:
+    found = []
+    for path in paths:
+        try:
+            held = os.stat(path)
+        except OSError:
+            found.append((str(path), None))
+            continue
+        found.append((str(path), held.st_mtime_ns, held.st_size))
+    return tuple(found)
+
+
+def read_from(root: Path, environ: Mapping[str, str]) -> tuple:
+    return (*sorted(root.glob(TOPOLOGIES)), root / DECLARATION, DECLARATION_BESIDE_THE_CODE,
+            Path(environ.get("CR_OPENSTACK_PASSWORD_FILE") or "/run/secrets/openstack_password"))
+
+
+built: dict[tuple, Config] = {}
+building = threading.Lock()
+
+
 def configured() -> Config:
-    return build(source=Path(settings.CR_SOURCE))
+    root = Path(settings.CR_SOURCE)
+    environ = dict(os.environ)
+    key = (str(root), tuple(sorted(environ.items())), stamps(read_from(root, environ)))
+    with building:
+        held = built.get(key)
+    if held is not None:
+        return held
+    made = build(environ, source=root)
+    with building:
+        built.clear()
+        built[key] = made
+    return made

@@ -89,6 +89,25 @@ describe("Range", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.servers_reading")));
   });
 
+  it("says the pool fill reads every slot from OpenStack and about how long that takes while it runs", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/staff/range/pool/" && init?.method === "POST") return new Promise<Response>(() => undefined);
+      if (url === "/api/staff/range/") return json({ slots: [] });
+      if (url === "/api/staff/wargames/") return json([]);
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Range params={{}} />);
+    const fill = await vi.waitFor(() => {
+      const found = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("range.op.fill"));
+      expect(found).toBeDefined();
+      return found as HTMLButtonElement;
+    });
+    expect(page.container.textContent).not.toContain(t("range.op_busy.fill"));
+    fireEvent.click(fill);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.op_busy.fill")));
+  });
+
   it("sets the probes card's lead in its own padded band under the head", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

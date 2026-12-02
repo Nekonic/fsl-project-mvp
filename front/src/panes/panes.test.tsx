@@ -14,7 +14,7 @@ import { fallenNames } from "./Loot";
 import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
-import { presetKibana } from "./Kibana";
+import { Kibana, KIBANA_FIRST_OPEN_MS, presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
@@ -353,6 +353,22 @@ describe("Kibana preset", () => {
     expect(kept.size).toBeGreaterThan(0);
     expect([...kept.values()].every((value) => value === "true")).toBe(true);
     expect(store.getItem("discover:searchText")).toBeNull();
+  });
+});
+
+describe("Kibana pane", () => {
+  it("says how long the first Kibana open takes while it loads, and drops the line once that time has passed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubGlobal("fetch", answering({ space_url: "/kibana/s/r1/app/discover" }));
+      const pane = render(<Kibana round={1} side="defence" placement="main" />);
+      await waitFor(() => expect(pane.container.querySelector("iframe")).not.toBeNull());
+      expect(pane.container.textContent).toContain(t("kibana.opening"));
+      await act(async () => { vi.advanceTimersByTime(KIBANA_FIRST_OPEN_MS + 1); });
+      expect(pane.container.textContent).not.toContain(t("kibana.opening"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

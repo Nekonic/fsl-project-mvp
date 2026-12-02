@@ -75,3 +75,21 @@ def test_a_crawler_operator_s_origin_lies_in_its_published_range_and_is_no_attac
     assert declared.default_origin not in operators.values()
     with pytest.raises(ValueError, match="google"):
         declaration.Declaration(segments=declared.segments, default_origin="google").check()
+
+
+def test_the_declaration_is_parsed_once_and_again_after_a_topology_changes(tmp_path, monkeypatch):
+    from sandbox import declaration
+
+    source = tmp_path / "source"
+    (source / "wargames" / "board").mkdir(parents=True)
+    topology = source / "wargames" / "board" / "topology.yaml"
+    topology.write_text((ROOT / "wargames" / "board" / "topology.yaml").read_text())
+    parsed = []
+    real = declaration.parsed
+    monkeypatch.setattr(declaration, "parsed", lambda *given: parsed.append(1) or real(*given))
+
+    first, second = declaration.read(DECLARATION, source), declaration.read(DECLARATION, source)
+    topology.write_text(topology.read_text() + "\n")
+    third = declaration.read(DECLARATION, source)
+
+    assert first is second and third is not second and len(parsed) == 2

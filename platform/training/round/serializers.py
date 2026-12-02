@@ -132,6 +132,11 @@ class Ended(serializers.Serializer):
     reason = serializers.ChoiceField(choices=REASONS, source="end_reason")
 
 
+class Forfeited(serializers.Serializer):
+    ended = serializers.DateTimeField(allow_null=True)
+    reason = serializers.ChoiceField(choices=REASONS, source="end_reason")
+
+
 class RoundShown(serializers.Serializer):
     round = serializers.IntegerField(source="pk")
     allocation = serializers.IntegerField(source="allocation_id")

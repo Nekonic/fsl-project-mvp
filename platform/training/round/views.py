@@ -5,6 +5,7 @@ from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from drf_spectacular.utils import extend_schema
 from rest_framework import renderers, status
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from cr import errors
 from sandbox import service as sandbox
@@ -236,13 +237,14 @@ class Forfeit(MatchView):
         return [auth.IsPlayer(self.side)()]
 
     def post(self, request, round_id: int):
-        return Response(serializers.Ended(service.forfeit(request.round, request.player)).data)
+        found = service.forfeit(request.round, request.player)
+        return Response(serializers.Forfeited({"ended": found.ended, "end_reason": found.end_reason or f"forfeit_{self.side}"}).data)
 
 
 class AttackForfeit(Forfeit):
     side = "attack"
 
-    @extend_schema(tags=["attack"], request=None, responses=serializers.Ended, operation_id="attack_forfeit")
+    @extend_schema(tags=["attack"], request=None, responses=serializers.Forfeited, operation_id="attack_forfeit")
     def post(self, request, round_id: int):
         return super().post(request, round_id)
 
@@ -250,7 +252,7 @@ class AttackForfeit(Forfeit):
 class DefenceForfeit(Forfeit):
     side = "defence"
 
-    @extend_schema(tags=["defence"], request=None, responses=serializers.Ended, operation_id="defence_forfeit")
+    @extend_schema(tags=["defence"], request=None, responses=serializers.Forfeited, operation_id="defence_forfeit")
     def post(self, request, round_id: int):
         return super().post(request, round_id)
 
@@ -445,3 +447,17 @@ class SiteProxy(CatchingUpView):
         return answered
 
     get = post = put = patch = delete = options = answer
+
+
+class TerminalShell(APIView):
+    authentication_classes = []
+    permission_classes = []
+    renderer_classes = [Passthrough]
+
+    @extend_schema(exclude=True)
+    def get(self, request, terminal: str, round_id: int):
+        try:
+            shell = service.terminal_shell(round_id, terminal)
+        except errors.DomainError as refused:
+            return Response(refused.code, status=403, content_type="text/plain")
+        return Response(f"{shell.address} {shell.alias} {shell.account}", content_type="text/plain")

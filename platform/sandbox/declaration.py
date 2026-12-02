@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from sandbox.runner import RangeUnavailable, Segment
 
 DECLARATION = Path(__file__).resolve().parent / "declaration.yaml"
 SOURCE = Path(__file__).resolve().parents[2]
+KEPT_DECLARATIONS = 16
 
 @dataclass(frozen=True)
 class Site:
@@ -147,8 +149,38 @@ def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, 
         watches.update(definition.watches)
     return roles, compose, hosts, watches
 
+def stamped(path: Path, source: Path) -> tuple:
+    found = []
+    for one in (Path(path), *sorted(Path(source).glob(stack_plan.DEFINITION.format(wargame="*")))):
+        try:
+            held = one.stat()
+        except OSError:
+            found.append((str(one), None))
+            continue
+        found.append((str(one), held.st_mtime_ns, held.st_size))
+    return tuple(found)
+
+
+read_before: dict[tuple, Declaration] = {}
+reading = threading.Lock()
+
+
 def read(path: Path = DECLARATION, source: Path | None = None) -> Declaration:
     source = Path(source or SOURCE)
+    key = (str(path), str(source), stamped(path, source))
+    with reading:
+        held = read_before.get(key)
+    if held is not None:
+        return held
+    found = parsed(path, source)
+    with reading:
+        if len(read_before) >= KEPT_DECLARATIONS:
+            read_before.clear()
+        read_before[key] = found
+    return found
+
+
+def parsed(path: Path, source: Path) -> Declaration:
     document = yaml.safe_load(Path(path).read_text()) or {}
     entries = document.get("segments") or []
     origins = {entry["id"]: _origins(entry) for entry in entries}
