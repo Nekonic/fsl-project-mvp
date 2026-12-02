@@ -660,6 +660,37 @@ def test_relay_answers_pace_limited_with_the_wait_once_the_step_s_pace_is_used(p
     assert len(platform.seen) == 1
 
 
+def test_relay_holds_a_call_whose_pace_turn_is_a_minute_or_less_away_and_then_sends_it(platform):
+    platform.on("POST", f"/api/rounds/{ROUND}/attack/cases/", body={})
+    play_paced = {**attack_play(), "pace": {"per_window": 4, "window_s": 300, "min_gap_s": 40}}
+    clock, slept = Ticking(), []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock.now += seconds
+
+    relay = Relay(platform.url, TOKEN, "k", play_paced, clock=clock, sleep=sleep)
+    url = relay.start()
+    try:
+        answers = [through(url, "POST", f"/api/rounds/{ROUND}/attack/cases/", key="k", body={"case": "board-sqli-search"})
+                   for _ in range(3)]
+    finally:
+        relay.stop()
+
+    assert [answer.status_code for answer in answers] == [200, 200, 200], (
+        "review r14 #2: round 877's step-1 bot was answered pace_limited eight times and made 3 actions in 7 minutes")
+    assert slept == [40.0, 40.0] and len(platform.seen) == 3
+
+
+def test_the_child_may_sleep_in_the_foreground_since_claude_code_refuses_a_long_sleep_while_it_offers_background():
+    settings = launcher.Settings("http://platform", "key", "credential", 1, 5.0, 60.0, (None,))
+    child = launcher.child_environment(settings, "http://127.0.0.1:1", "run-key", claimed_run("attack"), None)
+
+    assert child[launcher.FOREGROUND_ONLY_VARIABLE] == "1", (
+        "review r14 #2: rounds 877 and 878 had sleep 28 to sleep 45 refused by Claude Code 2.1.331")
+    assert launcher.FOREGROUND_ONLY_VARIABLE in launcher.CHILD_PASSED
+
+
 def claimed_run(side, stance=None):
     return {"run": 4, "round": ROUND, "side": side, "step": "1", "token": TOKEN, "model": "claude-haiku-5-5",
             "budget_usd": 2.0, "max_turns": 200, "pace": STEP_PACE,
@@ -932,7 +963,7 @@ def test_a_permission_denial_goes_to_the_launcher_log_and_not_to_the_learner_s_n
     assert transcript.taken() == [] and "Bash(sleep 60 && ls) was denied" in capsys.readouterr().err
 
 
-def test_a_safeguard_stop_and_a_fallback_to_another_model_are_counted_and_noted_with_both_models():
+def test_a_safeguard_stop_and_a_fallback_to_another_model_count_once_and_are_noted_with_both_models():
     transcript = launcher.Transcript(hidden=())
 
     transcript.take({"type": "system", "subtype": "informational", "level": "notice",
@@ -942,8 +973,79 @@ def test_a_safeguard_stop_and_a_fallback_to_another_model_are_counted_and_noted_
                      "content": "Opus 4.8 is answering instead"})
 
     texts = [note["text"] for note in transcript.taken()]
-    assert transcript.refusals == 2 and "safeguards stopped" in texts[0]
+    assert transcript.refusals == 1 and "safeguards stopped" in texts[0]
     assert texts[1] == "model_refusal_fallback claude-opus-5-5 -> claude-opus-4-8 [cyber]: Opus 4.8 is answering instead"
+
+
+SAFEGUARD_STOP = (
+    {"type": "system", "subtype": "informational", "level": "notice",
+     "content": "Haiku 5.5's safeguards stopped the response above · continuing once with that noted"},
+    {"type": "system", "subtype": "model_refusal_no_fallback", "original_model": "claude-haiku-5-5",
+     "fallback_model": None, "api_refusal_category": "cyber", "content": ""},
+    {"type": "assistant", "message": {"model": "<synthetic>", "stop_reason": "refusal", "content": [
+        {"type": "text", "text": "API Error: Haiku 5.5's safeguards flagged this message."}]}},
+    {"type": "result", "subtype": "success", "is_error": True, "num_turns": 2, "total_cost_usd": 0.05,
+     "result": "API Error: Haiku 5.5's safeguards flagged this message."})
+
+
+def test_a_safeguard_stop_with_no_fallback_counts_once_leaves_the_session_refused_and_its_error_is_not_bot_text():
+    transcript = launcher.Transcript(hidden=())
+    for event in SAFEGUARD_STOP:
+        transcript.take(event)
+
+    notes = transcript.taken()
+    assert transcript.refusals == 1, "review r14 #2: round 877 showed 21 refusals for 7 safeguard stops"
+    assert transcript.poisoned and [note["kind"] for note in notes] == ["refused", "refused", "refused"]
+    transcript.new_session()
+    assert not transcript.poisoned and transcript.cost_usd() == pytest.approx(0.05)
+    left = transcript.left_of({**claimed_run("attack"), "max_turns": 200, "budget_usd": 2.0})
+    assert (left["max_turns"], left["budget_usd"]) == (198, 1.95)
+
+
+FAKE_CLAUDE = """#!/usr/bin/env python3
+import json
+import sys
+
+stop = json.loads(STOP_TEXT)
+fresh = None
+for line in sys.stdin:
+    text = json.loads(line)["message"]["content"]
+    if fresh is None:
+        fresh = "stopped part-way" in text
+    if not fresh:
+        for event in stop:
+            print(json.dumps(event), flush=True)
+        continue
+    answer = CLOSING_TEXT if "The round has ended" in text else "WORKING_TEXT"
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1,
+                      "total_cost_usd": 0.01, "result": answer}), flush=True)
+"""
+
+
+def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_that_writes_the_closing(
+        platform, tmp_path, monkeypatch):
+    fake = tmp_path / "claude"
+    fake.write_text(FAKE_CLAUDE.replace("STOP_TEXT", repr(json.dumps(list(SAFEGUARD_STOP))))
+                    .replace("CLOSING_TEXT", repr(KOREAN_CLOSING)).replace("WORKING_TEXT", "진행 중입니다."))
+    fake.chmod(0o755)
+    monkeypatch.setattr(launcher, "CLAUDE", str(fake))
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": "ended", "end_reason": "time"})
+    platform.on("GET", f"/api/rounds/{ROUND}/events/", body={"events": [], "next": 0})
+    platform.on("POST", "/api/bot-runs/4/notes/", body={})
+    platform.on("POST", "/api/bot-runs/4/finish/", body={})
+    settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 60.0, (None,))
+
+    played = threading.Thread(target=launcher.played, args=(settings, {**claimed_run("attack"), "watch_s": 0.2}, None))
+    played.start()
+    played.join(30)
+
+    assert not played.is_alive()
+    finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
+    notes = [note for seen in platform.seen if seen["path"] == "/api/bot-runs/4/notes/" for note in seen["body"]["notes"]]
+    assert finished and finished[0]["closing"] == KOREAN_CLOSING, (
+        "review r14 #2: run 117 in round 877 was refused on every message after one safeguard stop and left no closing")
+    assert finished[0]["refusals"] == 1 and finished[0]["exit"] == "success"
+    assert not any(note["kind"] == "text" and "API Error" in note["text"] for note in notes)
 
 
 def test_notes_are_masked_of_the_player_token_the_run_key_and_any_anthropic_key():

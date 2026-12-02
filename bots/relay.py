@@ -22,6 +22,7 @@ EVERY_CASE = "*"
 CASE_FIRING = "attack_fire_case"
 PASSED_HEADERS = ("Content-Type", "X-Origin", "X-Origins-Left", "Retry-After")
 UPSTREAM_SECONDS = 900.0
+HOLD_MAX_S = 60.0
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,8 @@ class Allowance:
 class Relay:
     def __init__(self, upstream: str, token: str, run_key: str, play: Mapping,
                  report: Callable[[str], None] = lambda text: None, clock: Callable[[], float] = time.monotonic,
-                 schema: dict | None = None):
+                 schema: dict | None = None, sleep: Callable[[float], None] = time.sleep,
+                 hold_max_s: float = HOLD_MAX_S):
         self.upstream = upstream.rstrip("/")
         self.token = token
         self.run_key = run_key
@@ -80,6 +82,8 @@ class Relay:
         self.allowance = Allowance.of(play["allowance"])
         self.report = report
         self.clock = clock
+        self.sleep = sleep
+        self.hold_max_s = hold_max_s
         self.routes = routes(schema if schema is not None else tools.contract())
         self.recent: list[float] = []
         self.lock = threading.Lock()
@@ -103,11 +107,15 @@ class Relay:
             return None
         with self.lock:
             now = self.clock()
-            wait = pace_wait(now, self.recent, self.pace)
-            if wait is None:
-                self.recent.append(now)
-                return None
-        return self.refused(Refusal(429, PACE_LIMITED, {"retry_after_s": round(wait, 1)}), method, path)
+            wait = pace_wait(now, self.recent, self.pace) or 0.0
+            held = wait <= self.hold_max_s
+            if held:
+                self.recent.append(now + wait)
+        if not held:
+            return self.refused(Refusal(429, PACE_LIMITED, {"retry_after_s": round(wait, 1)}), method, path)
+        if wait > 0:
+            self.sleep(wait)
+        return None
 
     def refused(self, refusal: Refusal, method: str, path: str) -> Refusal:
         self.report(f"{refusal.code} {method} {path} {json.dumps(refusal.params, sort_keys=True)}")
