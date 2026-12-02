@@ -112,6 +112,12 @@ def forked(serial, parent, child, ses="3", second=0):
             f'exe="/usr/bin/bash" key="forks"')
 
 
+def grouped(serial, caller, target, group, ses="3", second=0):
+    return (f'type=SYSCALL msg=audit({AT + second}.123:{serial}): arch=c000003e syscall=109 success=yes exit=0 '
+            f'a0={target:x} a1={group:x} a2=0 a3=0 items=0 ppid=1 pid={caller} auid=1000 uid=1000 ses={ses} '
+            f'comm="bash" exe="/usr/bin/bash" key="groups"')
+
+
 def ran(serial, pid, ppid, exe, *argv, ses="3", second=0):
     return [syscall(serial, pid, ppid, exe, ses=ses, second=second),
             execve(serial, *(f'"{argument}"' for argument in argv), second=second)]
@@ -154,6 +160,43 @@ def test_a_pipeline_typed_once_is_one_row_in_the_typed_order_and_a_list_keeps_it
 
     assert [one.text for one in shipped.commands] == ["nmap -p 80 board.com | tail -4", "id; whoami"]
     assert shipped.commands[0].at == datetime.fromtimestamp(AT + 2.123, timezone.utc)
+
+
+def test_a_pipeline_whose_first_program_starts_before_the_shell_forks_the_next_is_still_one_pipeline():
+    records = [
+        *mark(787, 1939, 1845, "idle"), *mark(788, 1940, 1845, "typed", second=2),
+        forked(789, 1845, 1941, second=2), grouped(790, 1845, 1941, 1941, second=2),
+        *ran(791, 1941, 1845, "/usr/bin/clear", "clear", second=2),
+        forked(792, 1845, 1942, second=2), grouped(793, 1845, 1942, 1942, second=2),
+        forked(794, 1845, 1943, second=2), grouped(795, 1845, 1943, 1942, second=2),
+        *ran(796, 1943, 1845, "/usr/bin/grep", "grep", "--color=auto", "-iE", "href|form|input", second=2),
+        forked(797, 1845, 1944, second=2), grouped(798, 1845, 1944, 1942, second=2),
+        *ran(799, 1942, 1845, "/usr/bin/curl", "curl", "-s", "http://board.com/posts/1/", second=2),
+        *ran(800, 1944, 1845, "/usr/bin/head", "head", "-30", second=2),
+        forked(801, 1845, 1945, second=2), grouped(802, 1845, 1945, 1945, second=2),
+        *ran(803, 1945, 1845, "/usr/bin/id", "id", second=2),
+        *mark(804, 1946, 1845, "idle", second=3),
+    ]
+
+    assert [one.text for one in box.shipped(records).commands] == [
+        "clear; curl -s http://board.com/posts/1/ | grep --color=auto -iE 'href|form|input' | head -30; id"]
+
+
+def test_a_line_typed_while_a_program_holds_the_terminal_is_no_row_unless_the_shell_runs_it():
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2), forked(3, 100, 103, second=2),
+        *ran(4, 103, 100, "/usr/bin/sqlmap", "/usr/bin/python3", "/usr/bin/sqlmap", "-u", "http://board.com/?id=1",
+             second=2),
+        *mark(5, 104, 100, "idle", second=60),
+        *mark(6, 105, 100, "typed", second=60), forked(7, 100, 106, second=60),
+        *ran(8, 106, 100, "/usr/bin/id", "id", second=60),
+        *mark(9, 107, 100, "idle", second=61),
+    ]
+
+    shipped = box.shipped(records)
+
+    assert [one.text for one in shipped.commands] == ["sqlmap -u 'http://board.com/?id=1'", "id"]
+    assert shipped.commands[1].at == datetime.fromtimestamp(AT + 60.123, timezone.utc)
 
 
 def test_a_launcher_s_own_program_and_a_system_script_s_helpers_are_not_rows_of_their_own():

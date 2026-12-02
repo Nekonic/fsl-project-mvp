@@ -384,7 +384,9 @@ sequenceDiagram
   `commands-<slot>` 인덱스에 쌓인 것을 `telemetry/command_log.py`가 읽습니다. kali에 남은 파일은 읽지 않습니다. kali와
   root의 bash는 프롬프트를 그릴 때(`PROMPT_COMMAND`)와 입력한 줄을 실행하기 직전(`PS0`)에 `command-mark idle|typed <셸 pid>`를
   실행합니다. 두 변수와 `command_idle` 함수는 readonly라 학습자가 지우거나 바꿀 수 없습니다. auditd는 이 실행을 `mark`
-  키로, 학습자 프로세스의 fork(`clone`)를 `forks` 키로 남깁니다. `sandbox/attacker.py`는 fork와 `execve` 기록으로
+  키로, 학습자 프로세스의 fork(`clone`)를 `forks` 키로, 셸이 작업마다 프로세스 그룹을 정하는 `setpgid`를 `groups` 키로
+  남깁니다. 한 줄에 입력한 명령을 이어 보일 때 같은 프로세스 그룹(셸의 작업 하나)에 든 프로그램은 ` | `로, 다른 작업은
+  `; `로 잇습니다. `groups` 기록이 없는 옛 기록에서는 뒤 프로그램의 fork가 앞 프로그램의 실행보다 먼저면 파이프로 봅니다. `sandbox/attacker.py`는 fork와 `execve` 기록으로
   프로세스 계보를 잇고, 학습자 세션에서 성공한 `execve`를 프로그램마다 한 줄로 셉니다. 빠지는 것은 다섯 가지입니다.
   표시를 남기는 셸의 시작 과정(그 셸의 첫 표시 전)에 셸 자신이 실행한 `bash`·`env`와 Kali 로그인 스크립트가 늘 실행하는
   프로그램(`id -u`, `locale`, `tput setaf 1`, `dircolors -b` 등 `LOGIN_START`), 앞 프로그램이 인자로 받은 명령을 그대로
