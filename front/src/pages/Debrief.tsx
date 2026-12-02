@@ -6,7 +6,7 @@ import { to } from "../links";
 import { SCORE_EVENTS, ScoreReport, useReadAgainWhilePending } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { hasString, t, tFor, type StringParams } from "../strings";
+import { hasString, t, tFor, type StringKey, type StringParams } from "../strings";
 import {
   Button, Card, CardHead, Code, ErrorNotice, Hero, Loading, Notice, PageBody, Prose, Section, Stack, Table, Task, Text, type Column,
 } from "../ui";
@@ -25,6 +25,7 @@ export interface BotLine {
   turns: number | null;
   refusals: number;
   closing: string;
+  writing?: boolean;
   left_of_round_s?: number | null;
 }
 
@@ -189,6 +190,15 @@ function AttackCard({ card }: { card: CardShown }) {
   );
 }
 
+function closingMissing(bot: BotLine): StringKey {
+  if (bot.writing) return "debrief.closing_writing";
+  return bot.refusals > 0 ? "debrief.closing_refused" : "debrief.closing_none";
+}
+
+export function readsAgain(debrief: DebriefShown | null | undefined): boolean {
+  return debrief?.pending === true || (debrief?.bots as BotLine[] | undefined ?? []).some((bot) => bot.writing === true);
+}
+
 function Closing({ bots }: { bots: BotLine[] }) {
   if (!bots.length) return null;
   return (
@@ -199,7 +209,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
         {bots.map((bot) => (
           <Stack key={bot.side} gap="sm">
             <Text strong small>{`${tFor("side", bot.side)} · ${stepName(bot.step)}`}</Text>
-            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t(bot.refusals > 0 ? "debrief.closing_refused" : "debrief.closing_none")}</Text>}
+            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t(closingMissing(bot))}</Text>}
           </Stack>
         ))}
       </Stack>
@@ -236,7 +246,7 @@ export function Debrief({ params }: PageProps) {
   const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   const name = t("round.name", { round });
   const debrief = shown.data;
-  useReadAgainWhilePending(debrief?.pending === true, shown.reload);
+  useReadAgainWhilePending(readsAgain(debrief), shown.reload);
   const lead = debrief ? [[tFor("matchup", debrief.matchup), stepsLine(debrief.steps)].filter(Boolean).join(" · ")] : [];
   return (
     <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round) }, { label: t("page.debrief") }]}>

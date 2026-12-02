@@ -104,3 +104,29 @@ def test_a_bot_that_forfeits_its_round_ends_with_the_round_s_own_end_reason(star
     service.forfeit(started, bot)
 
     assert [line["exit"] for line in debrief.bot_lines(started)] == ["forfeit_attack"]
+
+
+def test_a_bot_whose_round_ended_is_writing_its_closing_until_the_launcher_reports_it(started, launcher):
+    run = claim(launcher).json()["run"]
+    service.end_round(started, "forfeit_attack")
+
+    [waiting] = debrief.bot_lines(started)
+    launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 64, "cost_usd": 1.07,
+                                                   "closing": "공격자가 포기해 라운드가 끝났습니다."},
+                  format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
+    [written] = debrief.bot_lines(started)
+
+    assert (waiting["writing"], waiting["closing"]) == (True, "")
+    assert (written["writing"], written["closing"]) == (False, "공격자가 포기해 라운드가 끝났습니다.")
+
+
+def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(started, launcher):
+    claim(launcher)
+    service.end_round(started, "forfeit_attack")
+    BotRun.objects.update(finished=started.ended - debrief.bot_runs.CLOSING_WAIT)
+
+    [line] = debrief.bot_lines(started)
+    kept = debrief.cleaned({"bots": [{**line, "writing": True}], "timeline": []})
+
+    assert line["writing"] is False
+    assert kept["bots"][0]["writing"] is False

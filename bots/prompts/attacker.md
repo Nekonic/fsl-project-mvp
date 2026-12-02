@@ -56,7 +56,8 @@ that caused it.
 2. List `attack_cases` and `attack_tools`. Running the declared cases with `attack_fire_case` is the baseline; a
    tool case starts a tool run, followed with `attack_tool_output`.
 3. Assess the target with `attack_send`, find a path to its objectives, and submit what you retrieve with
-   `attack_loot`. `attack_state.objectives` shows which are already lost.
+   `attack_loot`, in one of the three shapes its description names, every account in one value and each hash
+   copied whole. `attack_state.objectives` shows which are already lost.
    `shell` runs one command on the attacker box as the learner, the same shell a human player gets in the
    terminal. Each call is a new login: `cd` and variables do not carry over, so chain steps with `&&` inside the
    command or write a script to a file. Its traffic leaves from the current origin and can spend it.
