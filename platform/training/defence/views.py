@@ -19,7 +19,7 @@ def given(serializer, data):
 
 def test_result(found, made) -> dict:
     unfinished = {"test": made.pk, "running": True, "ok": False, "passed": False, "failed_benign": [],
-                  "untested_benign": [], "denied_customers": [], "mistake": None, "after_end": False, "errors": [], "cases": [],
+                  "untested_benign": [], "denied_customers": [], "mistake": None, "errors": [], "cases": [],
                   "untested": [], "against_applied": []}
     if not service.finished(made):
         return serializers.RuleTestResult(unfinished).data

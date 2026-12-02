@@ -82,6 +82,6 @@ describe("where a WAF file is included", () => {
   it("names the server block of a site file and the http block of http.conf", () => {
     expect(includedWhere("/etc/nginx/defence/board.com.conf")).toBe(t("waf.file.server_block", { host: "board.com" }));
     expect(includedWhere("/etc/nginx/defence/http.conf")).toBe(t("waf.file.http_block"));
-    expect(includedWhere("/etc/nginx/modsecurity/crs/crs-setup.conf")).toBeNull();
+    expect(includedWhere("/srv/other/board.com.conf")).toBeNull();
   });
 });
