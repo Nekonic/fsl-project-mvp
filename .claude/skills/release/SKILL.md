@@ -23,7 +23,7 @@ commit: <the 40-hex commit the tag will point at>
 
 - [x] orders: bin/orders-check 0 defects, 0 rulings missing; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
 - [x] defects: STATE backlog 0 without a deferral; review round r10 0 countable; fix-all inventory 60 of 60
-- [x] final-check: bin/verify --fast exit 0 (2740 passed); acceptance groups A 62/62 (39 min), B 36/36 (41 min)
+- [x] final-check: up --replace of the candidate (52 min); bin/verify --fast exit 0 (2740 passed); acceptance groups A 62/62 (39 min), B 36/36 (41 min)
 - [x] docs-review: reviewer found 0 documents out of step (docs-review-3.json)
 - [x] gate2: <artifact URL>; approved: "<the user's words>"
 - [x] main: moved by fast-forward (or: merge -s ours, see step 7)
@@ -58,7 +58,9 @@ record goes into the repo's documents with its hash.
    and walk again. Asking the user to defer goes on one reply with at most
    three questions, each recommendation with its basis (`reply-check.py`).
 
-4. **Final check.** Only after step 3 found nothing:
+4. **Final check.** Only after step 3 found nothing: deploy the candidate with
+   `uv run bin/cloud up --replace --ref <tag or dev>`, not `--refresh` (DECISIONS
+   2026-12-02), and name that replace in the `final-check` line; then
    `CR_FINAL_CHECK=1 bin/verify --fast`, then the whole acceptance suite as
    `CR_FINAL_CHECK=1 bin/acceptance --only <group>` runs, each group under an
    hour by `test/durations.json`, together naming every module of `test/`.

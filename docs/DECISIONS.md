@@ -63,7 +63,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
 - One Heat stack per allocation, booted from role images, kept ready in a pool, deleted and built again when it closes. (2026-11-18)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
-- The platform VM is rebuilt, never patched: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. (2026-12-01)
+- The platform VM is replaced for the deploy that goes to gate 2 and for any change of a role image, flavor or the stack template: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. (2026-12-01)
+- While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
 - The store is PostgreSQL. (2026-11-25)
 - The platform VM is the range's time source. (2026-10-15)
 - Every slot VM restarts `systemd-timesyncd` once cloud-init has written its drop-in, so it syncs to the platform at boot. (2026-12-01)
@@ -13022,3 +13023,29 @@ offers no prepared attacks; the case list came back with the 2026-11-20 front re
 (`me.is_staff`), so a learner attacks with kali and the site only. The attack case API, `cases/`, the bots and the
 acceptance checks are unchanged: they call the API by operationId. Tested in `front/src/pages/pages.test.tsx`
 ("attack console's case list"): a non-staff attacker's console has no case list, a staff one has it.
+
+## 2026-12-02 — During the review loop the platform VM is refreshed in place; the gate-2 deploy still replaces it
+
+The user's ruling: "일단 최대한 줄여봐 어 다 승인 할게", approving that during the review loop a deploy pulls the
+new images and restarts the platform's containers in place, and only the last deploy before gate 2 rebuilds the VM
+with `bin/cloud up --replace`. A replace makes a whole new VM and carries the store across, which is most of a
+deploy's time; a review round needs only the new code and images.
+
+`uv run bin/cloud up --refresh --ref <ref>` (`bin/platform-rebuild` `refresh`) on the standing platform VM:
+
+1. refuses while the stack is `*_IN_PROGRESS` or both stacks of a replace stand (the guards `up` already has),
+   while an image of the ref's commit is not on GHCR (the replace's check), and on a VM that never took its
+   hand-over;
+2. moves `/opt/cr` to the ref's commit the way a sideload does (`git fetch`, `checkout --detach`, as `ubuntu`,
+   no `sudo`), rewrites only `CR_IMAGE_TAG` in `/opt/cr/.env` in place, and starts the `uv sync` of the checkout;
+3. `docker compose pull`, then recreates `platform`, `refill`, `bots` and `collector` (their code or
+   `filebeat.yml` is bind-mounted from the checkout, so a running container keeps the old copy), then
+   `docker compose up -d` for the rest, which recreates a service only when its image or settings changed;
+4. waits for `/api/auth/csrf/` and prints how long it took.
+
+It removes no volume and runs no `chown`, `chmod` or `install`: the secret files under `/opt/cr` keep uid 10001.
+It leaves the slot stacks alone and does not converge the pool. It does not check for a round that is ending:
+`bin/cloud` has no such guard, and a recreated `refill` picks up an unjudged round on its next pass. A change to a
+role image, a flavor or `deploy/openstack/platform.yaml` reaches only a new VM, so it still needs `--replace`, as
+does the deploy that goes to gate 2 (the `release` skill, step 4). Tested in `platform/tests/test_prebuilt_images.py`
+and `platform/tests/test_cloud_command.py`; not yet run against the live platform, which the user was testing on.

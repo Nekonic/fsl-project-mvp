@@ -72,11 +72,19 @@ def arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--replace", action="store_true",
                         help="up: replace a standing platform VM, keeping its store and range key; "
                              "a slot stack built from the same template and images stands through")
+    parser.add_argument("--refresh", action="store_true",
+                        help="up: move the standing platform VM's checkout to the ref, pull its images and "
+                             "recreate the platform's containers in place, keeping the store, the volumes and "
+                             "every file's owner; the slot stacks are left as they are. For the review loop; a "
+                             "changed role image, flavor or stack template needs --replace")
     parser.add_argument("--reset-password", action="store_true",
                         help="init: give the project user a new random password when no working "
                              "clouds.yaml entry holds its current one")
     rebuild.add_sideload(parser)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.refresh and (args.action != "up" or args.replace or args.sideload):
+        parser.error("--refresh goes only with up, and not with --replace or --sideload")
+    return args
 
 
 UTC9_SECONDS = 9 * 3600
@@ -168,6 +176,17 @@ def converge(call, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
               flush=True)
     _done(call, "POST", "/pool/")
     return _until("every slot built and set up", SLOT_WAIT, sleep, clock, lambda: _refilled(call))
+
+
+def refresh(args: argparse.Namespace) -> str:
+    cloud, environment = rebuild.load(args)
+    rebuild.sign_in(environment)
+    address = rebuild.working_address(rebuild.standing_name(cloud.stack))
+    if address is None:
+        raise Refused(f"cloud: no platform VM stands in {cloud.stack} to refresh; run up")
+    elapsed = rebuild.refresh(cloud, address)
+    print(f"refreshed the platform at http://{address}:8000/ to {cloud.ref} in {elapsed:.0f}s")
+    return address
 
 
 def up(args: argparse.Namespace) -> str:
@@ -538,6 +557,8 @@ def main(argv: list[str]) -> int:
     args = arguments(argv)
     if args.action == "init":
         init(args)
+    elif args.action == "up" and args.refresh:
+        refresh(args)
     elif args.action == "up":
         if args.replace:
             before_a_replace()

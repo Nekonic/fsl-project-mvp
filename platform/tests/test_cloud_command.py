@@ -400,3 +400,41 @@ def test_the_undeployed_commits_come_from_bin_facts(monkeypatch):
 
     assert module.undeployed_commits() == "on dev, not deployed: 0"
     assert asked[-1][-2:] == [str(module.FACTS), "--undeployed"]
+
+
+def test_up_refresh_refreshes_the_standing_vm_in_place_and_builds_nothing(monkeypatch, capsys):
+    module = command()
+    rebuild = module.rebuild
+    calls = []
+    cloud = type("Cloud", (), {"stack": "cr-platform", "ref": "dev"})()
+    monkeypatch.setattr(rebuild, "load", lambda args: (cloud, {}))
+    monkeypatch.setattr(rebuild, "sign_in", lambda environment: None)
+    monkeypatch.setattr(rebuild, "standing_name", lambda stack, run=None: stack)
+    monkeypatch.setattr(rebuild, "working_address", lambda stack: "203.0.113.7")
+    monkeypatch.setattr(rebuild, "refresh", lambda cloud, address: calls.append(("refresh", address)) or 41.6)
+    for name in ("rebuild", "resume"):
+        monkeypatch.setattr(rebuild, name, lambda *args, name=name: calls.append(name))
+    monkeypatch.setattr(module, "converge", lambda call: calls.append("converge"))
+    monkeypatch.setattr(module, "before_a_replace", lambda: calls.append("replace counted"))
+
+    module.main(["up", "--refresh"])
+
+    assert calls == [("refresh", "203.0.113.7")]
+    assert "to dev in 42s" in capsys.readouterr().out
+
+
+def test_up_refresh_refuses_with_no_standing_vm_and_goes_with_neither_replace_nor_sideload(monkeypatch):
+    module = command()
+    rebuild = module.rebuild
+    cloud = type("Cloud", (), {"stack": "cr-platform", "ref": "dev"})()
+    monkeypatch.setattr(rebuild, "load", lambda args: (cloud, {}))
+    monkeypatch.setattr(rebuild, "sign_in", lambda environment: None)
+    monkeypatch.setattr(rebuild, "standing_name", lambda stack, run=None: stack)
+    monkeypatch.setattr(rebuild, "working_address", lambda stack: None)
+
+    with pytest.raises(SystemExit, match="no platform VM stands"):
+        module.main(["up", "--refresh"])
+    for wrong in (["up", "--refresh", "--replace"], ["up", "--refresh", "--sideload", "bots=x.tar"],
+                  ["down", "--refresh"]):
+        with pytest.raises(SystemExit):
+            module.arguments(wrong)

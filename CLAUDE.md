@@ -286,10 +286,15 @@ hour stops and prints "1시간 초과: 오류로 보고 원인을 찾을 것".
   control plane (it registers the Elasticsearch ingest pipeline; no service
   holds the Docker socket; the `bots` service claims bot runs over the REST
   API and launches one Claude Code child per run, `bots/README.md`). Local development runs the unit tests, not
-  the range. The `build:` keys stay because the CI build test checks them. The
-  platform VM is rebuilt, never patched in place: `bin/cloud up --replace`
-  (`bin/platform-rebuild`, then the pool converges; a slot stack rendered from
-  the same template, images and flavors stands through);
+  the range. The `build:` keys stay because the CI build test checks them.
+  While reviewing, a deploy refreshes the platform VM in place:
+  `uv run bin/cloud up --refresh --ref <ref>` moves its checkout to the ref,
+  pulls the ref's images and recreates the platform's containers, keeping the
+  store, the volumes and every file's owner. The deploy that goes to gate 2,
+  and any change of a role image, a flavor or the stack template, rebuilds the
+  VM: `bin/cloud up --replace` (`bin/platform-rebuild`, then the pool
+  converges; a slot stack rendered from the same template, images and flavors
+  stands through) (2026-12-02, the user's ruling);
   the whole cloud side comes up with `uv run bin/cloud init` (admin, once)
   and `uv run bin/cloud up` from `deploy/openstack/cloud.yaml`, the one file
   of cloud-specific values (no secrets; init writes it from

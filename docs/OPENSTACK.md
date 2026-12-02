@@ -1359,8 +1359,21 @@ beside the Python they run under.
 
 ```bash
 uv run bin/cloud up            # --replace to replace a standing platform; --cloud, --ref, --sideload as in §5.3
+uv run bin/cloud up --refresh --ref <ref>   # move a standing platform to <ref> in place (below)
 uv run bin/cloud down
 ```
+
+`up --refresh` is the deploy of the review loop (DECISIONS 2026-12-02). On the
+standing platform VM it moves `/opt/cr` to the ref's commit (as `ubuntu`, the
+way a sideload does), rewrites `CR_IMAGE_TAG` in `/opt/cr/.env`, runs
+`docker compose pull`, recreates `platform`, `refill`, `bots` and `collector`,
+runs `docker compose up -d` for the rest, waits for `/api/auth/csrf/` and
+prints the elapsed time. It keeps the store, the volumes and every file's
+owner, and leaves the slot stacks alone. It refuses while the stack is busy or
+a replace's two stacks stand, while an image of the ref's commit is not on
+GHCR, and on a VM that never took its hand-over. A changed role image, flavor
+or `deploy/openstack/platform.yaml`, and the deploy that goes to gate 2, need
+`--replace`.
 
 Every line `bin/cloud` prints, its own and `bin/platform-rebuild`'s, starts
 with the time in UTC+9 (`HH:MM:SS`), whatever the host's zone, so a run's log shows how long each step took.

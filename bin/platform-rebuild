@@ -32,6 +32,7 @@ PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
 STORE_SERVICES = "platform refill"
+REFRESHED_SERVICES = "platform refill bots collector"
 SECOND_STACK = "-b"
 MANAGEMENT_PORT = "cr-platform.mgmt"
 CARRIED_FILES = (
@@ -173,12 +174,13 @@ def published(name: str, tag: str) -> str | None:
         return f"{REGISTRY}/{repository}: {error}"
 
 
-def refuse_unless_published(tag: str, lookup=published, sideloaded=()) -> None:
+def refuse_unless_published(tag: str, lookup=published, sideloaded=(), puller: str = "the new VM",
+                             untouched: str = "nothing was deleted") -> None:
     missing = [said for said in (lookup(name, tag) for name in IMAGES if name not in sideloaded) if said]
     if missing:
         raise Refused(
-            "platform-rebuild: the new VM pulls the images built for " + tag
-            + " and some cannot be pulled, so nothing was deleted:\n  "
+            f"platform-rebuild: {puller} pulls the images built for {tag}"
+            f" and some cannot be pulled, so {untouched}:\n  "
             + "\n  ".join(missing)
         )
 
@@ -645,12 +647,20 @@ def start_writers(host: Host) -> None:
     host.ssh(f"sudo docker compose -f {CHECKOUT}/compose.yaml start {STORE_SERVICES}", check=False)
 
 
+def checkout_command(source: str, commit: str) -> str:
+    return f"git -C {CHECKOUT} fetch -q {source} && git -C {CHECKOUT} checkout -q --detach {commit}"
+
+
+def sync_venv(host: Host, check: bool = True) -> None:
+    host.ssh(f"sudo systemd-run --collect --no-block --unit=cr-venv-checkout --uid=ubuntu --gid=ubuntu "
+             f"sh -c {shlex.quote(VENV_COMMAND)}", check=check)
+
+
 def side_load(new: Host, sideload: Sideload) -> None:
     new.copy(sideload.bundle, f"/tmp/{sideload.bundle.name}")
-    new.ssh(f"git -C {CHECKOUT} fetch -q /tmp/{sideload.bundle.name} HEAD "
-            f"&& git -C {CHECKOUT} checkout -q --detach {sideload.commit} && rm /tmp/{sideload.bundle.name}")
-    new.ssh(f"sudo systemd-run --collect --no-block --unit=cr-venv-checkout --uid=ubuntu --gid=ubuntu "
-            f"sh -c {shlex.quote(VENV_COMMAND)}")
+    new.ssh(checkout_command(f"/tmp/{sideload.bundle.name} HEAD", sideload.commit)
+            + f" && rm /tmp/{sideload.bundle.name}")
+    sync_venv(new)
     for name, tarball in sideload.tarballs.items():
         image = f"{REGISTRY}/{OWNER}/cr-{name}"
         new.copy(tarball.path, f"/tmp/{tarball.path.name}")
@@ -674,12 +684,15 @@ def password_write() -> str:
     )
 
 
-def settings_rewrite(sideload: Sideload | None) -> str:
-    owned = ("CR_OPENSTACK_PASSWORD",) + (("CR_SIDELOADED",) if sideload else ())
+def lines_rewrite(settings: str, owned: tuple[str, ...]) -> str:
     unowned = " ".join(f"-e '^{name}='" for name in owned)
-    settings = f"{CHECKOUT}/openstack.env"
     kept = f"{settings}.kept"
     return f"umask 077 && {{ grep -v {unowned} {settings} > {kept}; cat {kept} - > {settings} && rm {kept}; }}"
+
+
+def settings_rewrite(sideload: Sideload | None) -> str:
+    owned = ("CR_OPENSTACK_PASSWORD",) + (("CR_SIDELOADED",) if sideload else ())
+    return lines_rewrite(f"{CHECKOUT}/openstack.env", owned)
 
 
 def start_platform(host: Host) -> None:
@@ -799,6 +812,30 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
             keep_range_key(range_key, host if holding else None, first=not holding)
             hand_over(host, cloud.signed_in.password, range_key, None if holding else store_to_restore(None))
     wait_for_api(address)
+
+
+def refresh_command() -> str:
+    compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
+    return (f"cd {CHECKOUT} && {compose} pull --quiet "
+            f"&& {compose} up -d --force-recreate --no-deps {REFRESHED_SERVICES} && {compose} up -d")
+
+
+def refresh(cloud, address: str, clock=time.monotonic) -> float:
+    started = clock()
+    commit = commit_of(cloud.repository, cloud.ref)
+    refuse_unless_published(commit, published, puller="the refresh", untouched="the platform was left as it was")
+    with tempfile.TemporaryDirectory() as scratch:
+        host = Host("ubuntu", address, Path(scratch) / "known_hosts", Path(cloud.key_file).expanduser())
+        host.wait()
+        if not hand_over_done(host):
+            raise Refused(f"cloud: the platform VM at {address} never took its hand-over, so it was not "
+                          f"refreshed; run up without --refresh")
+        host.ssh(checkout_command(f"origin {shlex.quote(cloud.ref)}", commit))
+        host.ssh(lines_rewrite(f"{CHECKOUT}/.env", ("CR_IMAGE_TAG",)), f"CR_IMAGE_TAG={commit}\n".encode())
+        sync_venv(host, check=False)
+        host.ssh(refresh_command())
+    wait_for_api(address)
+    return clock() - started
 
 
 def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) -> str:

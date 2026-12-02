@@ -1097,3 +1097,77 @@ def test_a_standing_stack_whose_address_cannot_be_read_is_never_deleted(monkeypa
     with pytest.raises(module.Refused, match="CREATE_COMPLETE but its address output cannot be read"):
         replacing.run()
     assert replacing.calls == []
+
+
+class StandingPlatform(NewPlatform):
+    def __init__(self, handed_over=True):
+        super().__init__()
+        self.handed_over = handed_over
+
+    def wait(self):
+        self.ran.append("wait")
+
+    def ssh(self, command, stdin=None, check=True):
+        super().ssh(command, stdin, check)
+        handed = "openstack-password" not in command or self.handed_over
+        return subprocess.CompletedProcess([], 0 if handed else 1, b"")
+
+
+def refreshing(monkeypatch, module, host, published=lambda name, tag: None):
+    cloud = Namespace(repository="https://example.invalid/cr.git", ref="dev", key_file="~/.ssh/key")
+    waited = []
+    monkeypatch.setattr(module, "commit_of", lambda repository, ref: HEAD)
+    monkeypatch.setattr(module, "published", published)
+    monkeypatch.setattr(module, "Host", lambda *args: host)
+    monkeypatch.setattr(module, "wait_for_api", waited.append)
+    clock = iter([100.0, 142.0])
+    return lambda: module.refresh(cloud, "203.0.113.7", clock=lambda: next(clock)), waited
+
+
+def test_a_refresh_moves_the_checkout_to_the_ref_pulls_and_recreates_the_platform_keeping_owners_and_volumes(
+        monkeypatch):
+    module = rebuild()
+    host = StandingPlatform()
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    elapsed = refresh()
+
+    ran = host.ran
+    checkout = next(i for i, command in enumerate(ran) if f"checkout -q --detach {HEAD}" in command)
+    assert "fetch -q origin dev" in ran[checkout] and not ran[checkout].startswith("sudo")
+    [tag] = [command for command in ran if "/opt/cr/.env.kept" in command]
+    assert "-e '^CR_IMAGE_TAG='" in tag and not tag.startswith("sudo")
+    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\n".encode()
+    assert ran[-1] == module.refresh_command()
+    assert ran.index(tag) > checkout and "pull --quiet" in ran[-1]
+    assert "up -d --force-recreate --no-deps platform refill bots collector" in ran[-1], (
+        "the platform's code and filebeat.yml are bind-mounted, so those services start again on the new checkout"
+    )
+    assert not [command for command in ran if re.search(r"chown|chmod|install -m|volume rm", command)]
+    assert not re.search(r"\bdown\b|\s-v\b|--volumes|\brm\b", ran[-1])
+    assert waited == ["203.0.113.7"] and elapsed == 42.0
+
+
+def test_a_refresh_refuses_before_touching_the_vm_while_an_image_of_the_ref_is_not_built():
+    module = rebuild()
+    host = StandingPlatform()
+    monkeypatch = pytest.MonkeyPatch()
+    try:
+        refresh, _ = refreshing(monkeypatch, module, host,
+                                published=lambda name, tag: "ghcr.io/nekonic/cr-bots:x is not published (404)")
+        with pytest.raises(module.Refused, match="the platform was left as it was"):
+            refresh()
+    finally:
+        monkeypatch.undo()
+    assert host.ran == []
+
+
+def test_a_refresh_refuses_a_vm_that_never_took_its_hand_over(monkeypatch):
+    module = rebuild()
+    host = StandingPlatform(handed_over=False)
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="never took its hand-over"):
+        refresh()
+    assert not [command for command in host.ran if "checkout" in command or "compose" in command]
+    assert waited == []
