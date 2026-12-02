@@ -2,9 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import PurePosixPath
 
 from domain.scoring.corroborate import corroborated, indiscriminate_signatures
-from domain.types import CaseRecord, CorrelationResult, DetectionRecord
+from domain.types import ActionRecord, CaseRecord, CorrelationResult, DetectionRecord
+
+SITE_PANE = "site"
+PAGE_ASSETS = frozenset({".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp",
+                         ".avif", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".eot"})
+PAGE_LOAD_SPAN = timedelta(seconds=10)
 
 
 @dataclass(frozen=True)
@@ -55,10 +62,27 @@ def per_case(
     )
 
 
+def page_asset(path: str | None) -> bool:
+    return PurePosixPath((path or "").split("?", 1)[0]).suffix.lower() in PAGE_ASSETS
+
+
+def folded_into_page_loads(actions: Sequence[ActionRecord]) -> frozenset[str]:
+    pages: dict[str | None, ActionRecord] = {}
+    folded = set()
+    for action in sorted((one for one in actions if one.kind == SITE_PANE), key=lambda one: one.started_at):
+        page = pages.get(action.source_ip)
+        if not page_asset(action.path):
+            pages[action.source_ip] = action
+        elif page is not None and action.started_at - page.started_at <= PAGE_LOAD_SPAN:
+            folded.add(action.action_id)
+    return frozenset(folded)
+
+
 def free_actions(
     result: CorrelationResult,
     cases: Sequence[CaseRecord],
     detections: Sequence[DetectionRecord],
+    folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
     blocked = {d.detection_id for d in detections if d.blocked}
     actions: dict[str, int] = {}
@@ -67,7 +91,7 @@ def free_actions(
         if match.declared:
             continue
         ip = case.source_ip or ""
-        actions[ip] = actions.get(ip, 0) + 1
+        actions[ip] = actions.get(ip, 0) + (0 if case.case_id in folded else 1)
         alerts.setdefault(ip, set()).update(match.detection_ids)
     return tuple(
         OriginActivity(ip=ip, actions=actions[ip], alerts=len(alerts[ip]), refused=len(alerts[ip] & blocked))

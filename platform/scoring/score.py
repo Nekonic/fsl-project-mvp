@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from domain.scoring.correlate import correlate
-from domain.scoring.metrics import OriginActivity, free_actions
+from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
 from domain.scoring.objectives import attempts, breaches, tally
 from domain.types import ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import LOOT_VERIFIED, declared, objective_model
@@ -93,7 +93,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
         weighted=tally(lost).damage,
-        free_actions=free_actions(result, cases, detections),
+        free_actions=free_actions(result, cases, detections, folded_into_page_loads(actions)),
     )
 
 

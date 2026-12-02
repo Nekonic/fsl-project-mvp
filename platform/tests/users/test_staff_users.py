@@ -49,3 +49,24 @@ def test_a_disabled_account_is_listed_as_disabled_not_as_waiting_until_it_is_app
 
 def test_staff_cannot_disable_their_own_account(as_staff, staff):
     refused(as_staff.post(f"/api/staff/users/{staff.username}/disable/"), 409, "own_account")
+
+
+def test_staff_reject_a_waiting_sign_up_and_it_is_gone_but_an_approved_or_disabled_account_is_not_rejected(
+        as_staff, learner, make_user):
+    make_user("waiting", active=False)
+    make_user("stopped", active=False)
+    as_staff.post("/api/staff/users/stopped/disable/")
+
+    answer = as_staff.delete("/api/staff/users/waiting/")
+
+    assert answer.status_code == 204
+    assert "waiting" not in {account["username"] for account in as_staff.get("/api/staff/users/").json()}
+    refused(as_staff.delete(f"/api/staff/users/{learner.username}/"), 409, "not_pending")
+    refused(as_staff.delete("/api/staff/users/stopped/"), 409, "not_pending")
+    refused(as_staff.delete("/api/staff/users/nobody/"), 404, "unknown_user")
+
+
+def test_a_learner_cannot_reject_a_sign_up(as_learner, make_user):
+    make_user("waiting", active=False)
+
+    refused(as_learner.delete("/api/staff/users/waiting/"), 403, "not_staff")

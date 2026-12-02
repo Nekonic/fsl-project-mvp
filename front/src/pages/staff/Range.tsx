@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, ApiError, waitUntil, type Schemas } from "../../api/client";
 import { useResource, useRowAction } from "../../api/hooks";
 import { clock, count, day } from "../../format";
+import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
@@ -89,7 +90,9 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
       key: "allocation", label: t("range.col.allocation"), kind: "nowrap",
       cell: (slot) => slot.allocation === null
         ? <Text tone="faint">—</Text>
-        : t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation }),
+        : <Button tone="link" small href={to.allocation(slot.allocation)}>
+          {t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation })}
+        </Button>,
     },
     { key: "servers", label: t("range.col.servers"), cell: (slot) => <Servers standing={pool.get(slot.slot)} reading={poolReading} /> },
   ];

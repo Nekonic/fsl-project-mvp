@@ -2436,6 +2436,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/users/{username}/:
+    delete:
+      operationId: staff_user_reject
+      parameters:
+      - in: path
+        name: username
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '204':
+          description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/users/{username}/approve/:
     post:
       operationId: staff_user_approve
@@ -5897,6 +5919,7 @@ components:
       - not_found
       - not_malicious
       - not_operator
+      - not_pending
       - not_recorded
       - not_signed_in
       - not_staff

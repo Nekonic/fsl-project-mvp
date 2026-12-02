@@ -134,3 +134,11 @@ def test_an_unknown_wargame_and_missing_matchups_name_the_values_they_allow():
     doc = changed(ROUND, lambda d: (d["problem"].update(wargame="nowhere"), d["round"].update(matchups=[])))
 
     assert choices(doc) == {"problem.wargame": ("board",), "round.matchups": ("def_vs_bot",)}
+
+
+def test_a_published_problem_needs_the_summary_and_body_a_learner_reads_but_a_draft_does_not():
+    blank = changed(ROUND, lambda d: d["problem"].update(summary=" ", body=""))
+    published = changed(blank, lambda d: d["problem"].update(published=True))
+
+    assert errors(blank) == []
+    assert errors(published) == [("problem.summary", "required"), ("problem.body", "required")]

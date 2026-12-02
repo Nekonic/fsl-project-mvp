@@ -257,3 +257,16 @@ def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_h
 
     board = listed["board"]["probes"]
     assert board["recorded_at"] and 0 < board["recorded"] <= board["total"]
+
+
+def test_the_check_of_an_empty_draft_names_what_publishing_it_still_needs_while_saving_the_draft_succeeds(
+        source, as_staff):
+    draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[], cards=[], objectives=[])
+
+    found = as_staff.post("/api/staff/problems/validate/", draft, format="json").json()
+
+    assert found["ok"] is False
+    assert {(error["path"], error["code"]) for error in found["errors"]} == {
+        ("problem.summary", "required"), ("problem.body", "required"), ("round.bot_steps", "required"),
+        ("round.cards", "cards_missing")}
+    assert as_staff.post("/api/staff/problems/", draft, format="json").status_code == 201

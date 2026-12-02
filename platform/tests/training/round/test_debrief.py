@@ -367,3 +367,41 @@ def test_a_note_stored_with_utc_clock_times_shows_them_in_utc9_and_leaves_times_
 
 def test_a_clock_time_far_from_the_note_in_both_zones_is_left_as_written():
     assert debrief.shown_closing("12:00:00 에 점검을 시작했다.", NOTED_AT) == "12:00:00 에 점검을 시작했다."
+
+
+def test_a_forfeit_ends_the_timeline_with_a_row_in_both_lanes_naming_why_the_round_ended():
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    log.append(found.pk, "origin.switched", {"ip": ORIGIN}, player_side="attack")
+    log.append(found.pk, "round.ended", {"reason": "forfeit_attack"})
+
+    rows = [row for row in debrief.compose(found)["timeline"] if row["kind"] == "round.ended"]
+
+    assert [(row["lane"], row["reason"]) for row in rows] == [("both", "forfeit_attack")]
+
+
+def test_within_one_second_the_case_run_comes_before_the_refusal_it_drew_and_the_round_end_comes_last():
+    second = AT.replace(microsecond=0)
+    rows = [{"kind": "round.ended", "at": (second + timedelta(milliseconds=900)).isoformat()},
+            {"kind": "alerts", "at": second.isoformat()},
+            {"kind": "case", "at": (second + timedelta(milliseconds=300)).isoformat()},
+            {"kind": "objective.lost", "at": (second - timedelta(milliseconds=1)).isoformat()}]
+
+    assert [row["kind"] for row in sorted(rows, key=debrief.in_order)] == [
+        "objective.lost", "case", "alerts", "round.ended"]
+
+
+def test_a_site_pane_page_load_is_one_action_in_the_attack_lane_however_many_assets_it_pulled_in(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    for n, path in enumerate(("/", "/static/site.css", "/static/logo.png", "/static/font.woff2")):
+        Action.objects.create(round=found, player=attacker, kind="site", marker=f"s-{n}", correlation="marker",
+                              source_ip=ORIGIN, started=AT + timedelta(milliseconds=100 * n),
+                              ended=AT + timedelta(milliseconds=100 * n), meta={"method": "GET", "path": path})
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
+    monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: [])
+
+    composed = debrief.compose(found)
+
+    assert [row["count"] for row in composed["timeline"] if row["kind"] == "free_actions"] == [1]
+    assert [origin["actions"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]

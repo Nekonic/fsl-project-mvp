@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t, tFor } from "../strings";
-import { CONFIRM_ARMED_MS, ConfirmButton, KeptPane } from "../ui";
+import { ConfirmButton, KeptPane } from "../ui";
 import { playerFacts, shownPhase } from "../console/RoundHeader";
 import { Alerts, newestFirst, TRAFFIC_READ_EVERY_MS, useSettledRead } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
@@ -160,17 +160,22 @@ describe("benignTitles", () => {
 });
 
 describe("ConfirmButton", () => {
-  it("acts only on a second press within a few seconds, and disarms itself", async () => {
+  it("stays armed however long the reader takes, and disarms on a press elsewhere or Escape", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const done = vi.fn();
-    render(<ConfirmButton confirm="확인" onConfirm={done}>반납</ConfirmButton>);
+    render(<><ConfirmButton confirm="확인" onConfirm={done}>반납</ConfirmButton><p>밖</p></>);
     fireEvent.click(screen.getByRole("button", { name: "반납" }));
-    expect(done).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(CONFIRM_ARMED_MS + 10);
-    fireEvent.click(screen.getByRole("button", { name: "반납" }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "확인" }));
     fireEvent.click(screen.getByRole("button", { name: "확인" }));
     expect(done).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "반납" }));
+    fireEvent.pointerDown(screen.getByText("밖"));
     expect(screen.getByRole("button", { name: "반납" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "반납" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "반납" })).toBeTruthy();
+    expect(done).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 });

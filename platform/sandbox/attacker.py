@@ -260,18 +260,18 @@ class _Lineage:
                 one = self.ran[order]
                 if self._counts((scope, pid), order, orders[index - 1] if index else None):
                     found.append(order)
-        lines: dict[tuple[tuple[str, str], int], list[tuple[int, int]]] = {}
+        lines: dict[tuple[tuple[str, str], int], list[tuple[int, tuple[str, str], int]]] = {}
         rows = []
         for order in found:
             line = self._typed_line(order)
             if line is None:
-                rows.append([(order, order)])
+                rows.append([(order, ("", ""), order)])
             else:
-                lines.setdefault(line[:2], []).append((line[2], order))
+                lines.setdefault(line[:2], []).append((line[2], line[3], order))
         rows.extend(sorted(members) for members in lines.values())
-        return [self._row(members) for members in sorted(rows, key=lambda members: min(o for _, o in members))]
+        return [self._row(members) for members in sorted(rows, key=lambda members: min(m[2] for m in members))]
 
-    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int] | None:
+    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int, tuple[str, str]] | None:
         one = self.ran[order]
         process = (one.scope, one.pid)
         if self.execs[process][0] != order:
@@ -279,15 +279,16 @@ class _Lineage:
         link = self._parent(process, order)
         if link is None:
             return None
-        forked = link[1]
-        node, at = link
+        node, forked = link
+        forked_by = node
+        at = forked
         for _ in range(LINEAGE_DEPTH):
             if node in self.marks:
                 marks = self.marks[node]
                 before = bisect_right(marks, at)
                 if not before or before == len(marks) or self.ran[marks[before - 1]].argv[-2] != TYPED:
                     return None
-                return node, marks[before - 1], forked
+                return node, marks[before - 1], forked, forked_by
             if bisect_right(self.execs.get(node, []), at):
                 return None
             link = self._parent(node, at)
@@ -296,11 +297,12 @@ class _Lineage:
             node, at = link
         return None
 
-    def _row(self, members: list[tuple[int, int]]) -> Command:
-        first = self.ran[min(order for _, order in members)]
-        text = _shown(self.ran[members[0][1]])
-        for (_, earlier), (forked, later) in zip(members, members[1:]):
-            text += (" | " if forked < earlier else "; ") + _shown(self.ran[later])
+    def _row(self, members: list[tuple[int, tuple[str, str], int]]) -> Command:
+        first = self.ran[min(member[2] for member in members)]
+        text = _shown(self.ran[members[0][2]])
+        for (_, earlier_by, earlier), (forked, forked_by, later) in zip(members, members[1:]):
+            piped = forked < earlier and forked_by == earlier_by
+            text += (" | " if piped else "; ") + _shown(self.ran[later])
         return Command(at=first.at, session=first.session, boot=first.boot, text=text)
 
     def unmarked(self) -> list[Unmarked]:
@@ -334,7 +336,28 @@ class _Lineage:
         program = self._program_of(*link)
         if program is None:
             return True
-        return not (_runs_a_system_script(program) or _repeats(_as_started(one), _as_started(program)))
+        if _runs_a_system_script(program) or _repeats(_as_started(one), _as_started(program)):
+            return False
+        return not self._spawned_by_a_program(link)
+
+    def _spawned_by_a_program(self, link: tuple[tuple[str, str], int]) -> bool:
+        node, at = link
+        for _ in range(LINEAGE_DEPTH):
+            if node in self.marks:
+                return False
+            execs = self.execs.get(node, [])
+            before = bisect_right(execs, at)
+            if before:
+                program = self.ran[execs[before - 1]]
+                if not _shell_name(program) or _runs_a_system_script(program):
+                    return True
+                if _interactive_shell(program):
+                    return False
+            parent = self._parent(node, at)
+            if parent is None:
+                return False
+            node, at = parent
+        return False
 
     def _starting_up(self, process: tuple[str, str], order: int, one: Exec) -> bool:
         if process in self.marks:

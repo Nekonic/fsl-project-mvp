@@ -124,6 +124,12 @@ def disable(username: str, by):
     return found
 
 
+def reject(username: str) -> None:
+    found = user(username)
+    if found.is_active or DisabledAccount.objects.filter(user=found).exists():
+        raise errors.Conflict(code="not_pending")
+    found.delete()
+
 
 def standing_blocks():
     return blocks.standing_blocks()

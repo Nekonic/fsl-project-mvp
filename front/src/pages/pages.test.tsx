@@ -547,6 +547,13 @@ describe("debrief of a pvp round", () => {
   });
 });
 
+describe("debrief round end", () => {
+  it("names why the round ended, a forfeit included", () => {
+    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "forfeit_attack" }))
+      .toBe(t("debrief.row.round.ended", { reason: t("end_reason.forfeit_attack") }));
+  });
+});
+
 describe("debrief case title", () => {
   it("names a fired case by its title in the timeline when the row carries one", () => {
     expect(rowText({ lane: "attack", kind: "case", at: null, case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2 }))

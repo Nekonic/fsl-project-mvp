@@ -91,7 +91,7 @@ class Validate(APIView):
     @extend_schema(tags=STAFF, request=serializers.Document, responses=serializers.Validation,
                    operation_id="staff_problem_validate")
     def post(self, request):
-        found = service.validate(request.data)
+        found = service.publishing_errors(request.data)
         return Response(serializers.Validation({"ok": not found, "errors": [error.shown() for error in found]}).data)
 
 

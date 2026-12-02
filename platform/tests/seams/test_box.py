@@ -194,6 +194,22 @@ def test_a_learner_s_own_script_a_command_string_and_a_subshell_show_every_progr
         "whoami", "ls /tmp"]
 
 
+def test_a_background_job_in_a_subshell_is_not_shown_piped_and_what_the_tool_spawns_is_not_typed():
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
+        forked(3, 100, 103, second=2), forked(4, 103, 104, second=2), forked(5, 100, 105, second=2),
+        *ran(6, 105, 100, "/usr/bin/date", "date", second=2),
+        *ran(7, 104, 103, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", "--batch", second=2),
+        forked(8, 104, 106, second=2), *ran(9, 106, 104, "/sbin/ldconfig", "/sbin/ldconfig", "-p", second=2),
+        forked(10, 104, 107, second=2), *ran(11, 107, 104, "/usr/bin/dash", "sh", "-c", "stty size", second=2),
+        forked(12, 107, 108, second=2), *ran(13, 108, 107, "/usr/bin/stty", "stty", "size", second=2),
+        *mark(14, 109, 100, "idle", second=3),
+    ]
+
+    assert [one.text for one in box.shipped(records).commands] == [
+        "sqlmap -u 'http://board.com/?id=1' --batch; date"]
+
+
 def test_a_shell_s_start_up_is_dropped_only_for_the_programs_kali_s_own_start_up_runs():
     records = [
         *ran(1, 100, 99, "/usr/bin/bash", "-bash", ses="5"),

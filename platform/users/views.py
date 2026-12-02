@@ -78,6 +78,15 @@ class Users(APIView):
         return Response(serializers.Account(service.users(), many=True).data)
 
 
+class Account(APIView):
+    permission_classes = [users.IsStaff]
+
+    @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_user_reject")
+    def delete(self, request, username: str):
+        service.reject(username)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class Approve(APIView):
     permission_classes = [users.IsStaff]
 

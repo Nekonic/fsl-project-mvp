@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
+from domain.scoring.metrics import folded_into_page_loads
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
 from sandbox import crs
 from scoring import score as referee
@@ -29,7 +30,9 @@ ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped",
 DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
-TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS
+ROUND_END = "round.ended"
+TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS | {ROUND_END}
+CAUSES = frozenset({"case", "free_actions", "tool.started", "command.run", "origin.switched", "rule.applied"})
 BOTH_SIDES = log.Viewer(sides=log.SIDES)
 SHOWN_NOTES = frozenset({"text"})
 KOREAN = re.compile("[\uac00-\ud7a3]")
@@ -71,9 +74,11 @@ def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[De
 
 
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
-                requests: Sequence[ActionRecord]) -> list[dict]:
+                requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset()) -> list[dict]:
     rows, free = [], defaultdict(list)
     for action in Action.objects.filter(round=found).order_by("started", "id"):
+        if str(action.pk) in folded:
+            continue
         if action.case_id:
             rows.append({"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
                          "origin": action.source_ip, "alerts": alerted.get(action.marker, 0)})
@@ -180,7 +185,7 @@ def event_rows(found: Round) -> list[dict]:
     runs = tool_runs(found, events)
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
-        if event["kind"] in SHARED_KINDS:
+        if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
             lane = BOTH
         if lane is None:
             continue
@@ -188,6 +193,14 @@ def event_rows(found: Round) -> list[dict]:
         named = runs.get(event["body"]["run"], {}) if event["kind"] in TOOL_KINDS else {}
         rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
+
+
+def in_order(row: dict) -> tuple:
+    at = written_at(row.get("at"))
+    if at is None:
+        return (0, None, 0, None)
+    rank = 2 if row.get("kind") == ROUND_END else 0 if row.get("kind") in CAUSES else 1
+    return (1, at.replace(microsecond=0), rank, at)
 
 
 def plain(text: str) -> str:
@@ -324,11 +337,12 @@ def compose(found: Round) -> dict[str, Any]:
     score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
-    timeline = (action_rows(found, free_alerts_of(score), scored_alerts(found, acted, seen), requests)
+    timeline = (action_rows(found, free_alerts_of(score), scored_alerts(found, acted, seen), requests,
+                            folded_into_page_loads(acted))
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found))
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
-    timeline.sort(key=lambda row: row["at"] or "")
+    timeline.sort(key=in_order)
     pending = lifecycle.pending(found)
     return {
         "round": found.pk, "matchup": found.matchup, "pending": pending,
