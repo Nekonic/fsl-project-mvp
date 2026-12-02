@@ -290,6 +290,25 @@ describe("ScoreReport", () => {
     expect(screen.getByText(t("result.undetected_no_alert", { names: "Board admin account" }))).toBeTruthy();
   });
 
+  it("says why response is X for a loss the defender did not answer, and names no penalty loss there", () => {
+    const lost = [
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi attempt - URI" },
+      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, window_actions: 1 },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true },
+    ];
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 8.5 } }} />);
+    expect(screen.getByText(t("result.unresponded", { names: "Board accounts, partial" }))).toBeTruthy();
+    expect(screen.getByText(t("result.detected_by", { name: "Board accounts, partial", signature: "SQLi attempt - URI" }))).toBeTruthy();
+  });
+
+  it("gives no response reason while the score is pending", () => {
+    const lost = [{ key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi attempt - URI" }];
+    render(<ScoreReport score={{ ...score, pending: true, objectives: { lost, kept: [], weighted: 2 } }} />);
+    const said = document.body.textContent ?? "";
+    expect(said).not.toContain(t("result.unresponded", { names: "Board accounts, partial" }));
+    expect(said).not.toContain("SQLi attempt - URI");
+  });
+
   it("gives no reason for an X while pending, for a detected loss, or for a score kept before the count existed", () => {
     const lost = [
       { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false },

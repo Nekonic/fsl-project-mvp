@@ -3878,6 +3878,9 @@ components:
         window_actions:
           type: integer
           nullable: true
+        detected_by:
+          type: string
+          nullable: true
       required:
       - attributed_marker
       - detected

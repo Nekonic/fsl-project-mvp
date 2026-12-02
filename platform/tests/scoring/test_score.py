@@ -42,7 +42,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
     assert scored["objectives"] == {
         "lost": [{"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "difficulty": 4, "detected": True,
                   "responded": True, "response_seconds": 9.0, "attributed_marker": SQLI,
-                  "penalty": False, "window_actions": 1}],
+                  "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection"}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 2.0,
     }
@@ -151,3 +151,16 @@ def test_a_free_action_carrying_a_malicious_flag_is_still_a_free_action(board_ta
     scored = service.score(found, declared + flagged, [])
 
     assert [origin.actions for origin in scored.free_actions] == [1]
+
+
+def test_a_detected_loss_names_the_first_alert_that_counted_for_it(board_target):
+    actions = attack_and_customer()
+    found = lost_admin(board_target, actions)
+    alerts = [rounds.detection("d2", AT - timedelta(seconds=18), marker=SQLI, signature="later sql injection"),
+              rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="first sql injection")]
+
+    [lost] = service.score(found, actions, alerts).lost
+    [unseen] = service.score(found, actions, []).lost
+
+    assert (lost.detected, lost.detected_by) == (True, "first sql injection")
+    assert (unseen.detected, unseen.detected_by) == (False, None)

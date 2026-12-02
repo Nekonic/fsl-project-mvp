@@ -89,24 +89,29 @@ function Objectives({ score, side }: { score: ScoreShown; side?: Side }) {
     <Task title={t("result.objectives_title")} side={<Text strong>{t(pending ? "result.objective_points_pending" : "result.objective_points", { points: count(score.objectives.weighted) })}</Text>}>
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
-        <UndetectedReasons score={score} />
+        <MarkReasons score={score} />
         <Text tone="muted" small>{t("result.objective_points_rule")}{side ? ` ${t(side === "attack" ? "result.objective_points_rule.attack" : "result.objective_points_rule.defence")}` : ""}</Text>
-        {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_rule")}</Text>}
+        {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{`${t("result.penalty_rule")} ${t("result.penalty_unjudged")}`}</Text>}
       </Stack>
     </Task>
   );
 }
 
-function UndetectedReasons({ score }: { score: ScoreShown }) {
+function MarkReasons({ score }: { score: ScoreShown }) {
   if (score.pending) return null;
   const undetected = score.objectives.lost.filter((objective) => !objective.penalty && !objective.detected && typeof objective.window_actions === "number");
   const names = (empty: boolean) => undetected.filter((objective) => (objective.window_actions === 0) === empty).map((objective) => objective.name).join(", ");
   const noAction = names(true);
   const noAlert = names(false);
+  const answered = score.objectives.lost.filter((objective) => !objective.penalty);
+  const unresponded = answered.filter((objective) => !objective.responded).map((objective) => objective.name).join(", ");
+  const detectedBy = answered.filter((objective) => objective.detected && objective.detected_by);
   return (
     <>
+      {detectedBy.map((objective) => <Text key={objective.key} tone="muted" small>{t("result.detected_by", { name: objective.name, signature: objective.detected_by ?? "" })}</Text>)}
       {noAction && <Text tone="muted" small>{t("result.undetected_no_action", { names: noAction })}</Text>}
       {noAlert && <Text tone="muted" small>{t("result.undetected_no_alert", { names: noAlert })}</Text>}
+      {unresponded && <Text tone="muted" small>{t("result.unresponded", { names: unresponded })}</Text>}
     </>
   );
 }

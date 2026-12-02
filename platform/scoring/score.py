@@ -26,6 +26,7 @@ class LostObjective:
     attributed_marker: str | None
     penalty: bool = False
     window_actions: int = 0
+    detected_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,6 +76,12 @@ def up_to_the_end(found: Round, actions: Sequence[ActionRecord], detections: Seq
             [detection for detection in detections if end is None or detection.timestamp <= end])
 
 
+def first_signature(detection_ids: Sequence[str], detections: Sequence[DetectionRecord]) -> str | None:
+    counted = set(detection_ids)
+    first = min((one for one in detections if one.detection_id in counted), key=lambda one: one.timestamp, default=None)
+    return first.signature if first else None
+
+
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
           correlation: str | None = None, responses: Sequence[ResponseRecord] = ()) -> RoundScore:
     actions, detections = up_to_the_end(found, actions, detections)
@@ -88,7 +95,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  detected=breach.detected,
                                  responded=breach.responded, response_seconds=breach.response_seconds,
                                  attributed_marker=breach.attributed_marker, penalty=breach.penalty,
-                                 window_actions=breach.window_actions)
+                                 window_actions=breach.window_actions,
+                                 detected_by=first_signature(breach.detection_ids, detections))
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
