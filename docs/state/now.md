@@ -8,25 +8,26 @@ are the table "Past deploys" in `docs/STATE.md`; rulings are in
 `docs/TROUBLESHOOTING.md`; the current design in `docs/ARCHITECTURE.md`;
 detail in `git log`.
 
-Updated: 2026-12-02 (UTC+9, about 08:35).
+Updated: 2026-12-02 (UTC+9, about 11:40).
 
 ## What the cloud runs
 
-Since 07:31 UTC+9 on 2026-12-02, `dev` with the review round 13 fixes: a
-round starts from its problem's starting rules (the sensor's slot baseline
-and stock WAF files when the posture names none), not what the last round on
-the range left; the attack bot is told to send every value it writes through
-`call.json`, a refused call is resent and its talk is kept off the debrief,
-and bot events carry the timeline's UTC+9 `screen_time`; the traffic table
-re-reads every 20 s; an ended round's rule panes give no steps; an engine
-refusal shows no counters and names `local.rules`; the result page's next
-round keeps problem, mode and bot level; a debrief alert line splits where a
-version of its engine went live; the objective points note states the rule
-once; the staff import refuses JSON that is not one problem. Same role
-images as before (`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8`,
-`cr-target-bake5`). `bin/cloud up --replace --ref dev` exit 0 in 16 min after
-a store backup
-(`~/.cache/fsl-work/backup-safe/store-20261202T071426+0900.pgdump`);
+Since 10:17 UTC+9 on 2026-12-02, `dev` with the review round 14 fixes: an
+ended round's WAF and IDS panes read the round's own last applied version,
+not the slot's live files; each debrief tool line names its tool and its
+case or run; a ModSecurity block logged in the second a blocking WAF version
+went live counts with that version; the bot child runs with background tasks
+off and the relay holds a call whose pace turn is at most 60 s away, a
+session refused for good is restarted (at most 3 times) so the bot still
+leaves a closing, one safeguard stop counts once, and the debrief column
+reads 모델 거절; the next round link carries both players' account names;
+a range where an objective fell offers its return instead of a next round;
+a range being returned says so; the pcap note and the step labels are
+rewritten. Problems 17 and 20 say a mistake is not counted again only for
+the same content (staff API, revisions 8 and 9). Same role images as before
+(`cr-kali-bake9`, `cr-infra-bake6`, `cr-waf-bake8`, `cr-target-bake5`).
+`bin/cloud up --replace --ref dev` exit 0 in 17.5 min after a store backup
+(`~/.cache/fsl-work/backup-safe/store-20261202T095810+0900.pgdump`);
 `arm.sh` after. The platform stack is `cr-platform`; the pool is three board
 slots and one corp slot.
 
@@ -53,41 +54,41 @@ Settings it runs with:
 
 ## Checked on it
 
-One board allocation (866), rounds 864 to 867, screenshots in
-`~/.cache/fsl-work/pvp-check/fixes-r13/`:
+Board allocation 877 (rounds 880 to 883), then corp allocation 878 (round
+884), screenshots in `~/.cache/fsl-work/pvp-check/fixes-r14/`:
 
-1. Round 864 left sid 9000101 in `local.rules`, a `deny` in
-   `board.com.conf` and `SecRuleEngine On`; round 865 started at IDS
-   version 1 without them, the WAF files stock and `DetectionOnly`, and the
-   live files held neither.
-2. Round 867, a step 2 attack bot (Sonnet): no permission talk in its notes
-   or closing; the launcher still logged 2 refusals (07:57, 08:02).
-3. The traffic table read `/defence/traffic/` at 14, 34 and 54 s.
-4. Round 867's next round link carried `problem=17&matchup=def_vs_bot&step=2`
-   and the form opened with them chosen.
-5. Round 866: free `curl` requests across WAF version 2 gave two lines,
-   23 alerts with 1 blocked before and 17 with 17 blocked after.
-6. The result note reads as one rule.
-7. The bot's times (07:50:42, 07:56:47, 08:05:24) are timeline times in
-   UTC+9; it wrote 출발지 IP.
-8. Ended IDS and WAF panes show only "끝난 라운드라 ...".
-9. A broken IDS rule's test names `/var/lib/suricata/rules/local.rules at
-   line 15`.
-10. A top-level array import shows the new refusal and sends nothing.
-11. The counters read "차단한 정상 케이스" and so on.
+1. Rounds 877 and 878 (ended before the deploy) read WAF version 1,
+   `recorded` true, `DetectionOnly`, and IDS version 1.
+2. Round 880, Player vs AI with a step 1 attack bot (Haiku): 2 cases and
+   10 loot submissions about a minute apart, no `pace_limited`, 0 refusals,
+   86 turns, a Korean closing note at 10:52.
+3. Round 881's next round link was
+   `?matchup=pvp&attack=admin&defence=pvp-defender`; the lobby filled both
+   seats and made round 882 with them.
+4. Round 884 (corp, `corp-content-write` fired): the result page shows the
+   range-spent note and a range 반납 button, no next round link; the button
+   closed allocation 878.
+5. Closing allocation 877 with round 883 running: 반납하는 중…, the 반납 중
+   badge, the wait notice, round 883 at 끝내는 중.
+6. Rounds 880 and 882 debriefs: "도구 실행: sqlmap · 정렬 파라미터 SQL
+   인젝션: sqlmap 계정 덤프" and the matching 도구 종료 line.
+7. The IDS rule test of round 880 shows the new pcap note.
+8. Problems 17 and 20 carry the new mistake sentence.
+9. The lobby step choices read "1단계 · 공격 행동 5분에 4회".
 
-Acceptance on the platform VM (`--only test_rule_changes,
-test_apply_after_test, test_defence_shell, test_rule_test_isolation`): 14
-passed in 893 s. `bin/verify --changed` lists every module; the rest wait
+Acceptance on the platform VM (`--only test_bot_rounds,
+test_apply_after_test, test_rule_test_isolation, test_tool_cases`): 13
+passed in 710 s. `bin/verify --changed` lists every module; the rest wait
 for the final check.
 
 Every allocation opened was closed.
 
-Left from this round: the debrief line before a WAF go-live can still count
-one block from the go-live's own second (alert times are whole seconds; 1
-of 23 in check 5); the next round form leaves the defender seat at 비워 두기;
-the bot's two refused calls are not recorded with their command, so their
-cause is unknown; one bot note wrote "declared case들".
+Left from this round: debriefs kept before the deploy (round records are
+frozen when a round ends) still show tool lines without the tool; the block
+in a go-live second is held by unit tests only, no round reproduced it; the
+step 1 bot's 10 loot submissions were refused (`format`, `no_match`) while
+the same three-row sqlmap dump submitted by hand in round 882 took the
+objectives, so its loot form is unexplained.
 
 ## Open
 
