@@ -526,8 +526,8 @@ describe("Waf", () => {
 describe("RuleTestTable", () => {
   it("says what a replayed tool case is and what probes are, as the WAF test does", () => {
     render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(document.body.textContent).toContain("pcap을 IDS가 다시 읽었고");
-    expect(document.body.textContent).toContain("probes는");
+    expect(document.body.textContent).toContain("probes(pcap)를 IDS가 다시 읽어");
+    expect(document.body.textContent).toContain("도구 케이스는");
   });
 
   it("opens a refused row to the request the WAF refused, as it was recorded", () => {
