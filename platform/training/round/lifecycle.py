@@ -19,6 +19,7 @@ from cr import errors
 from cr.config import configured
 from domain import bots as bot_rules
 from domain import round_rules
+from domain.scoring.objectives import MISSED_REASONS
 from domain.round_rules import BOT, HUMAN, AllocationState, Matchup, Phase, RoundState
 from sandbox import service as sandbox
 from sandbox import topology
@@ -358,8 +359,8 @@ def mark_ending(found: Round) -> None:
 
 
 def is_ending(found: Round) -> bool:
-    return (found.phase == RUNNING and found.ending_since is not None
-            and found.ending_since >= timezone.now() - END_ABANDONED)
+    reads_left = found.phase == RUNNING or (found.phase == ENDED and found.judged_at is None)
+    return reads_left and found.ending_since is not None and found.ending_since >= timezone.now() - END_ABANDONED
 
 
 def close_sides(found: Round) -> None:

@@ -38,13 +38,15 @@ def test_the_grant_is_revoked_when_the_round_closes(as_attacker, attacker, cloud
     assert not dropped.stdin or grant.public_key not in dropped.stdin
 
 
-def test_no_terminal_is_granted_after_the_end(as_attacker, attacker):
+def test_after_the_end_the_terminal_read_answers_that_no_terminal_is_granted_without_an_error(as_attacker, attacker):
     attacker.round.phase = "ended"
     attacker.round.save(update_fields=["phase"])
 
     answer = as_attacker.get(url(attacker.round, "terminal/"))
 
-    assert codes(answer) == ["round_closed"]
+    assert answer.status_code == 200
+    assert (answer.json()["ws_url"], answer.json()["ssh"]) == (None, None)
+    assert jump.granted(attacker.pk, service.configured().jump) is None
 
 
 def test_the_kali_shell_opens_as_the_learner_account_on_the_address_the_player_s_grant_names(

@@ -216,7 +216,7 @@ class Approved(permissions.BasePermission):
 
 def with_jump_host(request, shown: dict) -> dict:
     ssh = shown["ssh"]
-    if ssh.get("host"):
+    if ssh is None or ssh.get("host"):
         return shown
     return {**shown, "ssh": {**ssh, "host": urlsplit(f"//{request.get_host()}").hostname or ""}}
 

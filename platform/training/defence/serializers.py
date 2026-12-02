@@ -231,8 +231,8 @@ class AnalystSsh(serializers.Serializer):
 
 
 class DefenceTerminal(serializers.Serializer):
-    ws_url = serializers.CharField()
-    ssh = AnalystSsh()
+    ws_url = serializers.CharField(allow_null=True)
+    ssh = AnalystSsh(allow_null=True)
 
 
 class KibanaSpace(serializers.Serializer):

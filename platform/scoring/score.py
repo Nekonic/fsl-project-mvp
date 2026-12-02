@@ -7,7 +7,7 @@ from typing import Any
 
 from domain.scoring.correlate import correlate
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
-from domain.scoring.objectives import attempts, breaches, tally
+from domain.scoring.objectives import Missed, attempts, breaches, tally
 from domain.types import ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import LOOT_VERIFIED, declared, objective_model
 from scoring.losses import losses
@@ -27,6 +27,9 @@ class LostObjective:
     penalty: bool = False
     window_actions: int = 0
     detected_by: str | None = None
+    detected_by_rule: str | None = None
+    window_origins: tuple[str, ...] = ()
+    missed: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -45,7 +48,8 @@ class RoundScore:
 
     def shown(self) -> dict[str, Any]:
         return {
-            "objectives": {"lost": [vars(one) for one in self.lost], "kept": [vars(one) for one in self.kept],
+            "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
+                                     "missed": list(one.missed)} for one in self.lost], "kept": [vars(one) for one in self.kept],
                            "weighted": self.weighted},
             "free_actions": {"by_origin": [vars(origin) for origin in self.free_actions]},
         }
@@ -76,10 +80,14 @@ def up_to_the_end(found: Round, actions: Sequence[ActionRecord], detections: Seq
             [detection for detection in detections if end is None or detection.timestamp <= end])
 
 
-def first_signature(detection_ids: Sequence[str], detections: Sequence[DetectionRecord]) -> str | None:
+def first_detection(detection_ids: Sequence[str], detections: Sequence[DetectionRecord]) -> DetectionRecord | None:
     counted = set(detection_ids)
-    first = min((one for one in detections if one.detection_id in counted), key=lambda one: one.timestamp, default=None)
-    return first.signature if first else None
+    return min((one for one in detections if one.detection_id in counted), key=lambda one: one.timestamp, default=None)
+
+
+def missed_shown(missed: Missed) -> dict[str, Any]:
+    return {"why": missed.why, "at": missed.at.isoformat() if missed.at else None, "ip": missed.ip,
+            "version": missed.version}
 
 
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
@@ -90,13 +98,17 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
     records = objective_records(found)
     lost = breaches(records, attempts(cases, result, detections), responses)
     fallen = {breach.key for breach in lost}
+    firsts = {breach.key: first_detection(breach.detection_ids, detections) for breach in lost}
     return RoundScore(
         lost=tuple(LostObjective(key=breach.key, name=breach.name, difficulty=breach.difficulty,
                                  detected=breach.detected,
                                  responded=breach.responded, response_seconds=breach.response_seconds,
                                  attributed_marker=breach.attributed_marker, penalty=breach.penalty,
                                  window_actions=breach.window_actions,
-                                 detected_by=first_signature(breach.detection_ids, detections))
+                                 detected_by=firsts[breach.key].signature if firsts[breach.key] else None,
+                                 detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
+                                 window_origins=breach.window_origins,
+                                 missed=tuple(missed_shown(one) for one in breach.missed))
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),

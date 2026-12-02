@@ -448,6 +448,12 @@ paths:
       operationId: records_list
       parameters:
       - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+      - in: query
         name: problem
         schema:
           type: integer
@@ -3005,8 +3011,11 @@ components:
       properties:
         ws_url:
           type: string
+          nullable: true
         ssh:
-          $ref: '#/components/schemas/Ssh'
+          allOf:
+          - $ref: '#/components/schemas/Ssh'
+          nullable: true
         remaining:
           $ref: '#/components/schemas/Remaining'
       required:
@@ -3424,8 +3433,11 @@ components:
       properties:
         ws_url:
           type: string
+          nullable: true
         ssh:
-          $ref: '#/components/schemas/AnalystSsh'
+          allOf:
+          - $ref: '#/components/schemas/AnalystSsh'
+          nullable: true
       required:
       - ssh
       - ws_url
@@ -3885,6 +3897,17 @@ components:
         detected_by:
           type: string
           nullable: true
+        detected_by_rule:
+          type: string
+          nullable: true
+        window_origins:
+          type: array
+          items:
+            type: string
+        missed:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissedResponse'
       required:
       - attributed_marker
       - detected
@@ -3946,6 +3969,42 @@ components:
         * `PATCH` - PATCH
         * `DELETE` - DELETE
         * `OPTIONS` - OPTIONS
+    MissedResponse:
+      type: object
+      properties:
+        why:
+          $ref: '#/components/schemas/MissedResponseEnum'
+        at:
+          type: string
+          format: date-time
+          nullable: true
+        ip:
+          type: string
+          nullable: true
+        version:
+          type: integer
+          nullable: true
+      required:
+      - at
+      - ip
+      - version
+      - why
+    MissedResponseEnum:
+      enum:
+      - no_actions
+      - origin_spent_after_loss
+      - other_origin_spent
+      - version_before_alert
+      - version_did_not_refuse
+      - version_after_loss
+      type: string
+      description: |-
+        * `no_actions` - no_actions
+        * `origin_spent_after_loss` - origin_spent_after_loss
+        * `other_origin_spent` - other_origin_spent
+        * `version_before_alert` - version_before_alert
+        * `version_did_not_refuse` - version_did_not_refuse
+        * `version_after_loss` - version_after_loss
     MistakeCase:
       type: object
       properties:
@@ -4161,6 +4220,15 @@ components:
           type: integer
         refused:
           type: integer
+        cases:
+          type: integer
+          default: 0
+        case_alerts:
+          type: integer
+          default: 0
+        case_refused:
+          type: integer
+          default: 0
       required:
       - actions
       - alerts

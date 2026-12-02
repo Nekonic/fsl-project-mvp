@@ -16,7 +16,7 @@ from training.defence import rules
 from training.models import Allocation, Player, Round
 from training.round import allocation as allocations
 from training.round import lifecycle as service
-from training.round import player_tokens
+from training.round import player_tokens, reading
 
 
 CRS_SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
@@ -459,6 +459,20 @@ def test_a_round_reads_as_ending_from_the_end_request_until_it_has_ended(monkeyp
     assert after["phase"] == "ended" and after["ending"] is False
 
 
+def test_a_forfeited_round_reads_as_ending_until_its_end_reads_are_done(allocation, learner, other):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    service.close_round(found, "forfeit_attack")
+
+    before = Round.objects.get(pk=found.pk)
+    shown_before = (before.phase, service.is_ending(before))
+    service.end_reads(before)
+    after = Round.objects.get(pk=found.pk)
+
+    assert shown_before == ("ended", True)
+    assert (after.phase, service.is_ending(after)) == ("ended", False)
+
+
 def test_an_end_request_left_unfinished_long_ago_no_longer_reads_as_ending(allocation, learner, other):
     found = pvp(allocation, other, learner)
     service.start_round(found)
@@ -548,8 +562,8 @@ def test_a_bot_token_of_an_ended_round_does_not_keep_the_allocation_alive(browse
     refused(browser.post(f"/api/allocations/{allocation.pk}/heartbeat/", HTTP_AUTHORIZATION=token), 409, "round_closed")
 
 
-def test_the_next_allocation_request_closes_an_expired_one_and_prunes_old_closed_ones(as_learner, cloud, make_user,
-                                                                                     settings):
+def test_the_next_allocation_request_closes_an_expired_one_and_leaves_pruning_to_the_reading_loop(
+        as_learner, cloud, make_user, settings):
     expired = allocations.open_allocation(make_user("away"), "board")
     Allocation.objects.filter(pk=expired.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
     old = allocations.open_allocation(make_user("gone"), "corp")
@@ -559,6 +573,8 @@ def test_the_next_allocation_request_closes_an_expired_one_and_prunes_old_closed
     as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
 
     assert Allocation.objects.get(pk=expired.pk).closed is not None
+    assert Allocation.objects.filter(pk=old.pk).exists()
+    reading.read_every_round()
     assert not Allocation.objects.filter(pk=old.pk).exists()
 
 

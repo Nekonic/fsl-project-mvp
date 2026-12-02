@@ -209,3 +209,35 @@ def test_a_loss_says_how_many_attack_actions_its_window_held_so_an_x_can_say_why
 
     assert (long_before.detected, long_before.window_actions) == (False, 0)
     assert (inside.detected, inside.window_actions) == (False, 2)
+
+
+def test_a_loss_without_a_response_names_what_the_defender_did_and_why_none_of_it_counted():
+    from domain.scoring.objectives import Missed
+
+    alerts = [DetectionRecord("d1", at(5), None, "m-attack")]
+    responses = [ResponseRecord(at(2), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
+                                refused=frozenset({"m-attack"}), version=2),
+                 ResponseRecord(at(10), RESPONSE_ORIGIN, "203.0.113.9"),
+                 ResponseRecord(at(12), RESPONSE_VERSION, replayed=frozenset({"m-attack"}), version=3),
+                 ResponseRecord(at(40), RESPONSE_ORIGIN, "198.51.100.7"),
+                 ResponseRecord(at(45), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
+                                refused=frozenset({"m-attack"}), version=4),
+                 ResponseRecord(at(50), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
+                                refused=frozenset({"m-attack"}), version=5)]
+
+    found = scored([sqli("m-attack", 1)], alerts, responses)
+
+    assert found.responded is False
+    assert found.window_origins == ("198.51.100.7",)
+    assert found.missed == (Missed("version_before_alert", at(2), version=2),
+                            Missed("other_origin_spent", at(10), ip="203.0.113.9"),
+                            Missed("version_did_not_refuse", at(12), version=3),
+                            Missed("origin_spent_after_loss", at(40), ip="198.51.100.7"),
+                            Missed("version_after_loss", at(45), version=4))
+
+
+def test_a_loss_with_no_attack_action_before_it_says_so_and_a_responded_loss_names_nothing_missed():
+    from domain.scoring.objectives import Missed
+
+    assert scored([], []).missed == (Missed("no_actions"),)
+    assert scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")]).missed == ()

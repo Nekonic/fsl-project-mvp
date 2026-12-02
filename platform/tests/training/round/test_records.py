@@ -147,3 +147,13 @@ def test_the_records_list_holds_only_the_users_own_rounds_of_published_problems(
     problem.save()
     as_learner.force_authenticate(learner)
     assert [line["round_number"] for line in as_learner.get("/api/records/").json()] == [2, 1]
+
+
+def test_the_home_page_asks_for_only_the_latest_few_records(as_learner, learner):
+    for number in (4, 9, 7):
+        RoundRecord.objects.create(round_number=number, matchup="pvp", defence_user=learner)
+
+    latest = as_learner.get("/api/records/", {"limit": 2})
+
+    assert [line["round_number"] for line in latest.json()] == [9, 7]
+    assert as_learner.get("/api/records/", {"limit": 0}).status_code == 400

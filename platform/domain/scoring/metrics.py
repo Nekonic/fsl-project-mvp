@@ -34,6 +34,9 @@ class OriginActivity:
     actions: int
     alerts: int
     refused: int
+    cases: int = 0
+    case_alerts: int = 0
+    case_refused: int = 0
 
 
 def per_case(
@@ -87,14 +90,22 @@ def free_actions(
     blocked = {d.detection_id for d in detections if d.blocked}
     actions: dict[str, int] = {}
     alerts: dict[str, set[str]] = {}
+    runs: dict[str, int] = {}
+    run_alerts: dict[str, set[str]] = {}
     for case, match in zip(cases, result.matches, strict=True):
-        if match.declared:
-            continue
         ip = case.source_ip or ""
+        if match.declared:
+            if case.malicious is False or not case.source_ip:
+                continue
+            runs[ip] = runs.get(ip, 0) + 1
+            run_alerts.setdefault(ip, set()).update(match.detection_ids)
+            continue
         actions[ip] = actions.get(ip, 0) + (0 if case.case_id in folded else 1)
         alerts.setdefault(ip, set()).update(match.detection_ids)
     return tuple(
-        OriginActivity(ip=ip, actions=actions[ip], alerts=len(alerts[ip]), refused=len(alerts[ip] & blocked))
-        for ip in sorted(actions)
+        OriginActivity(ip=ip, actions=actions.get(ip, 0), alerts=len(alerts.get(ip, set())),
+                       refused=len(alerts.get(ip, set()) & blocked), cases=runs.get(ip, 0),
+                       case_alerts=len(run_alerts.get(ip, set())),
+                       case_refused=len(run_alerts.get(ip, set()) & blocked))
+        for ip in sorted(actions.keys() | runs.keys())
     )
-

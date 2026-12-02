@@ -405,3 +405,35 @@ def test_a_site_pane_page_load_is_one_action_in_the_attack_lane_however_many_ass
 
     assert [row["count"] for row in composed["timeline"] if row["kind"] == "free_actions"] == [1]
     assert [origin["actions"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
+
+
+def test_a_penalty_loss_is_in_the_defence_lane_only_and_a_loss_the_attacker_took_is_in_both():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    log.append(found.pk, "objective.lost", {"key": "taken", "name": "Taken", "attributed_marker": "m1",
+                                            "penalty": False})
+    log.append(found.pk, "objective.lost", {"key": "kept", "name": "Kept", "attributed_marker": None,
+                                            "penalty": True})
+
+    rows = [row for row in debrief.event_rows(found) if row["kind"] == "objective.lost"]
+
+    assert [(row["key"], row["lane"]) for row in rows] == [("taken", "both"), ("kept", "defence")]
+
+
+def test_a_penalty_loss_kept_in_both_lanes_before_is_shown_in_the_defence_lane():
+    kept = {"round": 1, "timeline": [{"lane": "both", "kind": "objective.lost", "at": AT.isoformat(), "key": "kept",
+                                      "name": "Kept", "penalty": True}]}
+
+    assert [row["lane"] for row in debrief.cleaned(kept)["timeline"]] == ["defence"]
+
+
+def test_a_starting_version_whose_sensor_last_reloaded_in_the_previous_round_is_placed_at_this_round_s_start():
+    started = AT
+    found = rounds.opened(rounds.problem(), started=started)
+    previous_reload = started - timedelta(minutes=2)
+    RuleSet.objects.create(round=found, engine="ids", version=1, sha="a" * 64, source="setup",
+                           applied_at=started - timedelta(seconds=5), reloaded=previous_reload.timestamp())
+    log.append(found.pk, "rule.applied", {"engine": "ids", "version": 1, "source": "setup"}, player_side="defence")
+
+    [row] = [row for row in debrief.event_rows(found) if row["kind"] == "rule.applied"]
+
+    assert row["at"] == started.isoformat()

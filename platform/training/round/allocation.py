@@ -14,7 +14,7 @@ from sandbox import substrate
 from sandbox import service as sandbox
 from training.content import problems as content
 from training.models import Allocation, Round
-from training.round import lifecycle, retention
+from training.round import lifecycle
 
 ROUND = "round"
 ENDED = Phase.ENDED.value
@@ -51,7 +51,6 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
     if wargame_id not in {wargame.pk for wargame in content.wargames()}:
         raise errors.Invalid(code="unknown_wargame", path="wargame")
     expire()
-    retention.prune()
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False

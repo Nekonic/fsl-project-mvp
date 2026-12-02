@@ -87,6 +87,7 @@ class ResponseRecord:
     source_ip: str | None = None
     replayed: frozenset[str] = frozenset()
     refused: frozenset[str] = frozenset()
+    version: int | None = None
 
 
 @dataclass(frozen=True)

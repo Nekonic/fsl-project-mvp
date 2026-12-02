@@ -144,5 +144,6 @@ SPECTACULAR_SETTINGS = {
                             "PlayerSideEnum": "training.models.PLAYER_SIDES", "RoundPhaseEnum": "training.models.PHASES",
                             "BotRunStatusEnum": "training.models.RUN_STATES",
                             "MistakeKindEnum": "training.models.MISTAKE_KINDS",
-                            "EndedReasonEnum": "training.models.REASONS"},
+                            "EndedReasonEnum": "training.models.REASONS",
+                            "MissedResponseEnum": "training.round.serializers.MISSED_REASONS"},
 }

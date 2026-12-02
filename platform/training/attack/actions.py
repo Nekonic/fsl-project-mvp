@@ -206,8 +206,8 @@ class Ssh:
 
 @dataclass(frozen=True)
 class Terminal:
-    ws_url: str
-    ssh: Ssh
+    ws_url: str | None
+    ssh: Ssh | None
 
 
 def new_marker() -> str:
@@ -578,6 +578,8 @@ def submit_loot(found: Round, player: Player, value: Any) -> Looted:
 
 
 def terminal(found: Round, player: Player) -> Terminal:
+    if found.phase == Phase.ENDED.value:
+        return Terminal(ws_url=None, ssh=None)
     phase_allows_writes(found)
     if not origins.rows(found):
         origins.fill_pool(found)

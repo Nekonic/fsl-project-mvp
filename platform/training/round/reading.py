@@ -7,7 +7,7 @@ from django.db.models import Q
 
 from training.models import Allocation, Round
 from training.round import allocation as allocations
-from training.round import lifecycle, records
+from training.round import lifecycle, records, retention
 
 _reading: set[tuple[int | None, int | None]] = set()
 _reading_lock = threading.Lock()
@@ -34,6 +34,7 @@ def read_every_round() -> None:
         else:
             read_now(found, found.allocation)
     allocations.expire()
+    retention.prune()
 
 
 def read_now(found, held) -> None:

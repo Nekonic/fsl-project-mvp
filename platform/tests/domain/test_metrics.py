@@ -74,3 +74,14 @@ def test_a_site_pane_page_load_counts_once_with_the_images_styles_and_fonts_it_p
     rows = free_actions(correlate(cases, []), cases, [], folded_into_page_loads(loaded))
 
     assert [(row.ip, row.actions) for row in rows] == [("10.0.0.5", 3)]
+
+
+def test_the_attacker_s_case_runs_are_counted_by_origin_beside_its_free_actions_and_customers_are_left_out():
+    cases = [case("sqli", True, source_ip="10.0.0.7"), case("xss", True, source_ip="10.0.0.7"),
+             case("browse", False, source_ip="10.0.0.9"), case("a1", None, "window", "10.0.0.5")]
+    alerts = [det("d1", marker="sqli", blocked=True), det("d2", marker="xss"), det("d3", marker="browse")]
+
+    rows = free_actions(correlate(cases, alerts), cases, alerts)
+
+    assert [(r.ip, r.actions, r.alerts, r.cases, r.case_alerts, r.case_refused) for r in rows] == [
+        ("10.0.0.5", 1, 0, 0, 0, 0), ("10.0.0.7", 0, 0, 2, 2, 1)]

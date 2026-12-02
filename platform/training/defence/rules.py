@@ -143,7 +143,8 @@ def titled_result(found: Round, result: Mapping[str, Any]) -> dict:
     titles = {case.name: case.title or case.name for case in declared}
     titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
     titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
-    actions = result.get("actions") or []
+    case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
+    actions = [one for one in result.get("actions") or [] if one["marker"] not in case_runs]
     return {**result, **titled, "attacker_requests": {"replayed": len(actions),
                                                      "refused": sum(1 for one in actions if one["refused"])}}
 
@@ -234,7 +235,8 @@ def applied(found: Round) -> list[ResponseRecord]:
         actions = rule_set.tested.result.get("actions") or []
         made.append(ResponseRecord(at=rule_set.took_effect, kind=RESPONSE_VERSION,
                                    replayed=frozenset(one["marker"] for one in actions),
-                                   refused=frozenset(one["marker"] for one in actions if one["refused"])))
+                                   refused=frozenset(one["marker"] for one in actions if one["refused"]),
+                                   version=rule_set.version))
     return made
 
 

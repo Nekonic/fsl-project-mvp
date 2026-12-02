@@ -5,6 +5,7 @@ from training.models import MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
+MISSED_REASONS = [(why, why) for why in lifecycle.MISSED_REASONS]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
 
 
@@ -165,6 +166,13 @@ class ScoreQuery(serializers.Serializer):
     correlation = serializers.ChoiceField(choices=CORRELATIONS, required=False)
 
 
+class MissedResponse(serializers.Serializer):
+    why = serializers.ChoiceField(choices=MISSED_REASONS)
+    at = serializers.DateTimeField(allow_null=True)
+    ip = serializers.CharField(allow_null=True)
+    version = serializers.IntegerField(allow_null=True)
+
+
 class LostObjective(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
@@ -176,6 +184,9 @@ class LostObjective(serializers.Serializer):
     penalty = serializers.BooleanField()
     window_actions = serializers.IntegerField(allow_null=True, default=None)
     detected_by = serializers.CharField(allow_null=True, default=None)
+    detected_by_rule = serializers.CharField(allow_null=True, default=None)
+    window_origins = serializers.ListField(child=serializers.CharField(), default=list)
+    missed = MissedResponse(many=True, default=list)
 
 
 class KeptObjective(serializers.Serializer):
@@ -195,6 +206,9 @@ class OriginActivity(serializers.Serializer):
     actions = serializers.IntegerField()
     alerts = serializers.IntegerField()
     refused = serializers.IntegerField()
+    cases = serializers.IntegerField(default=0)
+    case_alerts = serializers.IntegerField(default=0)
+    case_refused = serializers.IntegerField(default=0)
 
 
 class FreeActions(serializers.Serializer):
@@ -414,6 +428,7 @@ class Debrief(serializers.Serializer):
 
 class RecordsQuery(serializers.Serializer):
     problem = serializers.IntegerField(required=False)
+    limit = serializers.IntegerField(required=False, min_value=1, max_value=200)
 
 
 class RecordLine(serializers.Serializer):

@@ -287,7 +287,7 @@ class Records(MatchView):
                    responses=serializers.RecordLine(many=True), operation_id="records_list")
     def get(self, request):
         asked = given(serializers.RecordsQuery, request.query_params)
-        return Response(serializers.RecordLine(records.mine(request.user, asked.get("problem")), many=True).data)
+        return Response(serializers.RecordLine(records.mine(request.user, asked.get("problem"), asked.get("limit")), many=True).data)
 
 
 class Record(MatchView):

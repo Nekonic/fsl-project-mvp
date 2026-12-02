@@ -35,7 +35,7 @@ def terminal(found: Round, player: Player, which: str = WAF) -> dict:
     if found.phase in (Phase.CREATED.value, Phase.STARTING.value):
         raise errors.Conflict(code="round_not_started")
     if found.phase == Phase.ENDED.value:
-        raise errors.Conflict(code="round_closed")
+        return {"ws_url": None, "ssh": None}
     cfg = configured()
     box = box_of(found, which, cfg)
     access = jump.open_access(player.pk, box.address, box.runner, ANALYST_ACCOUNT, cfg.jump, which)

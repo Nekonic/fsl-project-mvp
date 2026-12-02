@@ -61,14 +61,16 @@ def test_a_round_whose_defender_never_opened_the_terminal_leaves_the_waf_alone(b
     assert not [one for one in cyber_range.gateway.sent if "pkill" in one.text]
 
 
-def test_no_terminal_is_granted_after_the_end(as_defender, board_round, defender):
+@pytest.mark.parametrize("which", ["waf", "ids"])
+def test_after_the_end_the_terminal_read_answers_that_no_terminal_is_granted_without_an_error(
+        as_defender, board_round, defender, which):
     board_round.phase = "ended"
     board_round.save(update_fields=["phase"])
 
-    answer = as_defender.get(BASE.format(round=board_round.pk))
+    answer = as_defender.get(f"/api/rounds/{board_round.pk}/defence/{which}/terminal/")
 
-    assert answer.status_code == 409
-    assert answer.json()["errors"][0]["code"] == "round_closed"
+    assert answer.status_code == 200
+    assert (answer.json()["ws_url"], answer.json()["ssh"]) == (None, None)
 
 
 def test_the_waf_shell_opens_as_analyst_not_root_on_the_address_the_player_s_grant_names(

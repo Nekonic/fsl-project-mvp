@@ -186,10 +186,12 @@ def event_rows(found: Round) -> list[dict]:
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
-            lane = BOTH
+            lane = DEFENCE if event["body"].get("penalty") else BOTH
         if lane is None:
             continue
         at = fired_at(event, end, live)
+        if event["kind"] == "rule.applied" and found.started and at < found.started:
+            at = found.started
         named = runs.get(event["body"]["run"], {}) if event["kind"] in TOOL_KINDS else {}
         rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
@@ -299,7 +301,9 @@ def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
     closings = {shown for closing in written if (shown := shown_closing(*closing))}
     timeline = []
     for row in rows:
-        if row.get("kind") != "bot_note":
+        if row.get("lane") == BOTH and row.get("penalty") is True:
+            timeline.append({**row, "lane": DEFENCE})
+        elif row.get("kind") != "bot_note":
             timeline.append(row)
         elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""), written_at(row.get("at")))) \
                 is not None and text not in closings:

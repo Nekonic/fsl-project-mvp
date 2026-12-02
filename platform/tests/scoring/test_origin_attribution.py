@@ -33,7 +33,10 @@ def test_an_origin_request_is_a_free_action():
 
     scored = service.score(found, actions, alerts).shown()
 
-    assert scored["free_actions"] == {"by_origin": [{"ip": ORIGIN, "actions": 2, "alerts": 1, "refused": 0}]}
+    assert scored["free_actions"] == {"by_origin": [
+        {"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0, "cases": 1, "case_alerts": 0,
+         "case_refused": 0},
+        {"ip": ORIGIN, "actions": 2, "alerts": 1, "refused": 0, "cases": 0, "case_alerts": 0, "case_refused": 0}]}
 
 
 def test_a_loss_through_origin_requests_can_earn_response_by_spend(board_target):

@@ -87,15 +87,16 @@ def prune(now: datetime | None = None) -> int:
 
 
 LISTED_WITHOUT = ("score", "debrief", "bot")
+LISTED_AT_MOST = 200
 
 
-def mine(user, problem_id: int | None = None) -> list[RoundRecord]:
+def mine(user, problem_id: int | None = None, limit: int | None = None) -> list[RoundRecord]:
     found = RoundRecord.objects.select_related("problem").defer(*LISTED_WITHOUT)
     found = found.filter(Q(attack_user=user) | Q(defence_user=user))
     found = found.filter(Q(problem=None) | Q(problem__published=True))
     if problem_id is not None:
         found = found.filter(problem_id=problem_id)
-    return list(found[:200])
+    return list(found[:min(limit or LISTED_AT_MOST, LISTED_AT_MOST)])
 
 
 def record(record_id: int, user) -> RoundRecord:

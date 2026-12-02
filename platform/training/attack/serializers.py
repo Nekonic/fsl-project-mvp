@@ -190,6 +190,6 @@ class Ssh(serializers.Serializer):
 
 
 class AttackTerminal(serializers.Serializer):
-    ws_url = serializers.CharField()
-    ssh = Ssh()
+    ws_url = serializers.CharField(allow_null=True)
+    ssh = Ssh(allow_null=True)
     remaining = Remaining()

@@ -42,11 +42,13 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
     assert scored["objectives"] == {
         "lost": [{"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "difficulty": 4, "detected": True,
                   "responded": True, "response_seconds": 9.0, "attributed_marker": SQLI,
-                  "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection"}],
+                  "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
+                  "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": []}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 2.0,
     }
-    assert scored["free_actions"] == {"by_origin": []}
+    assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
+                                                     "cases": 1, "case_alerts": 1, "case_refused": 0}]}
     assert set(scored) == {"objectives", "free_actions"}
 
 
@@ -59,6 +61,19 @@ def test_an_objective_lost_with_no_response_counts_double_even_when_detected(boa
 
     assert (unanswered.lost[0].detected, unanswered.lost[0].responded) == (True, False)
     assert unanswered.weighted == 4.0
+
+
+def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_attack(board_target):
+    actions = attack_and_customer()
+    found = lost_admin(board_target, actions)
+    alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
+    let_through = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
+                                  version=2)]
+
+    [lost] = service.score(found, actions, alerts, responses=let_through).shown()["objectives"]["lost"]
+
+    assert lost["missed"] == [{"why": "version_did_not_refuse", "at": (AT - timedelta(seconds=10)).isoformat(),
+                               "ip": None, "version": 2}]
 
 
 def test_an_objective_lost_unseen_and_unanswered_counts_double(board_target):
@@ -94,7 +109,8 @@ def test_free_actions_are_reported_by_origin(board_target):
     scored = service.score(found, declared + free, alerts)
 
     assert [vars(origin) for origin in scored.free_actions] == [
-        {"ip": rounds.ATTACKER_IP, "actions": 25, "alerts": 25, "refused": 13}]
+        {"ip": rounds.ATTACKER_IP, "actions": 25, "alerts": 25, "refused": 13, "cases": 1, "case_alerts": 0,
+         "case_refused": 0}]
 
 
 def test_a_signature_that_fires_on_customers_too_does_not_corroborate_the_attack(board_target):
