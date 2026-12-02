@@ -120,7 +120,7 @@ function Rounds({ allocation, closing, onChanged }: RoundsProps) {
   const shownPhase = (line: RoundLine) => {
     if (closing && line.phase !== "ended") return "ending";
     if (startingShown(line)) return "starting";
-    return line.phase === "running" && line.ending ? "ending" : line.phase;
+    return (line.phase === "running" || line.phase === "ended") && line.ending ? "ending" : line.phase;
   };
 
   const columns: Column<RoundLine>[] = [

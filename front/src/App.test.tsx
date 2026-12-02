@@ -87,7 +87,7 @@ describe("signing out", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     await settle();
     expect(asked.slice(settled)).toEqual([]);
-    expect(asked.filter((one) => one.url.startsWith("/api/") && !["/api/me/", "/api/auth/logout/", "/api/auth/csrf/"].includes(one.url.split("?")[0]!)).length).toBeLessThanOrEqual(5);
+    expect(asked.filter((one) => one.url.startsWith("/api/") && !["/api/me/", "/api/auth/logout/", "/api/auth/csrf/"].includes(one.url.split("?")[0]!)).length).toBeLessThanOrEqual(6);
   });
 
   it("keeps the pane of a console page in the address it sends a signed-out viewer back to", async () => {

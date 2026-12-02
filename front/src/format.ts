@@ -43,3 +43,12 @@ export function ro(word: string): string {
   }
   return DIGITS_TAKING_EURO.has(last) ? "으로" : "로";
 }
+
+const DIGITS_TAKING_EUL = new Set(["0", "1", "3", "6", "7", "8"]);
+
+export function eul(word: string): string {
+  const last = word.trim().slice(-1);
+  const code = last.charCodeAt(0);
+  if (code >= HANGUL_FIRST && code <= HANGUL_LAST) return (code - HANGUL_FIRST) % 28 === 0 ? "를" : "을";
+  return DIGITS_TAKING_EUL.has(last) ? "을" : "를";
+}

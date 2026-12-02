@@ -121,7 +121,8 @@ function SshSnippet({ round }: { round: number }) {
       <Stack>
         {grant.error && <ErrorNotice error={grant.error} />}
         {!grant.data && !grant.error && <Loading>{t("common.loading")}</Loading>}
-        {grant.data && <>
+        {grant.data && !grant.data.ssh && <Text tone="muted">{t("access.ssh.closed")}</Text>}
+        {grant.data?.ssh && <>
           <Text>{t("access.ssh.key", { file: KEY_FILE })}</Text>
           <Code wrap>{grant.data.ssh.private_key}</Code>
           <Text>{t("access.ssh.config")}</Text>

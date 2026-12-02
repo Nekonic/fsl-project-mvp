@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
+import { clock } from "../format";
 import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { inLastMinute, playerFacts, shownPhase, timeLeft } from "../console/RoundHeader";
@@ -17,7 +18,7 @@ import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives"
 import { Kibana, KIBANA_FIRST_OPEN_MS, presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { freeActionLeads, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
+import { detectedByLines, freeActionLeads, missedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { Waf } from "./Waf";
@@ -100,6 +101,16 @@ describe("TerminalDefence", () => {
     const shown = [...document.querySelectorAll<HTMLIFrameElement>("iframe.term-frame")].filter((frame) => !frame.closest("[hidden]"));
     expect(shown.map((frame) => frame.getAttribute("src"))).toEqual(["about:blank#ids"]);
     expect(asked.filter((url) => url.includes("/terminal/")).length).toBe(2);
+  });
+
+  it("says the shell is closed when an ended round answers with no ws_url, and opens no frame", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { ws_url: null, ssh: null };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<TerminalDefence round={7} side="defence" placement="main" />);
+    await waitFor(() => expect(screen.getAllByText(t("terminal.closed")).length).toBe(2));
+    expect(document.querySelectorAll("iframe.term-frame").length).toBe(0);
   });
 });
 
@@ -363,7 +374,53 @@ describe("ScoreReport", () => {
     ];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 8.5 } }} />);
     expect(screen.getByText(t("result.unresponded", { names: "Board accounts, partial" }))).toBeTruthy();
-    expect(screen.getByText(t("result.detected_by", { name: "Board accounts, partial", signature: "SQLi attempt - URI" }))).toBeTruthy();
+    expect(screen.getByText(t("result.detected_by.no_rule", { names: "Board accounts, partial", signature: "SQLi attempt - URI" }))).toBeTruthy();
+  });
+
+  it("says one specific reason per unanswered loss from the deny or WAF version that did not count", () => {
+    const at = "2026-01-01T03:04:00Z";
+    const lost = [
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 2,
+        window_origins: ["5.188.10.10"], missed: [{ why: "other_origin_spent" as const, at, ip: "181.8.0.10", version: null }, { why: "version_did_not_refuse" as const, at, ip: null, version: 3 }] },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, window_actions: 0,
+        window_origins: [], missed: [{ why: "no_actions" as const, at: null, ip: null, version: null }] },
+      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: false, response_seconds: null, attributed_marker: "m-2", penalty: false, window_actions: 1,
+        window_origins: ["5.188.10.10"], missed: [] },
+    ];
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 22 } }} />);
+    const other = t("missed.other_origin_spent", { at: clock(at), ip: "181.8.0.10", origins: "5.188.10.10" });
+    const version = t("missed.version_did_not_refuse", { at: clock(at), version: 3, eul: "을" });
+    expect(screen.getByText(t("result.unresponded_one", { name: "Board accounts, partial", why: `${other} · ${version}` }))).toBeTruthy();
+    expect(screen.getByText(t("result.unresponded_one", { name: "Board admin account", why: t("missed.no_actions") }))).toBeTruthy();
+    expect(screen.getByText(t("result.unresponded_one", { name: "Board accounts, all", why: t("missed.none") }))).toBeTruthy();
+    expect(document.body.textContent).not.toContain("대응 X인 Board accounts, partial: 공격자가 목표를 달성하기 전에 이 공격의");
+    expect(document.body.textContent).not.toMatch(/\{(at|ip|version|origins)\}/);
+  });
+
+  it("puts the right object particle after a WAF version number", () => {
+    const said = (version: number) => missedText({ why: "version_after_loss", at: "2026-01-01T03:04:00Z", ip: null, version }, { window_origins: [] });
+    expect(said(2)).toContain("WAF 버전 2를 적용했지만");
+    expect(said(3)).toContain("WAF 버전 3을 적용했지만");
+    expect(said(10)).toContain("WAF 버전 10을 적용했지만");
+  });
+
+  it("names every missed reason the score can send in Korean", () => {
+    for (const why of ["no_actions", "origin_spent_after_loss", "other_origin_spent", "version_before_alert", "version_did_not_refuse", "version_after_loss"] as const) {
+      expect(missedText({ why, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2 }, { window_origins: ["5.188.10.10"] })).toMatch(/[가-힣]/);
+      expect(missedText({ why, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2 }, { window_origins: ["5.188.10.10"] })).not.toContain(why);
+    }
+  });
+
+  it("says the detection sentence once for every objective the same alert detected, with its rule id", () => {
+    const lost = [
+      { key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
+      { key: "b", name: "B", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
+      { key: "c", name: "C", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, window_actions: 1, detected_by: "XSS", detected_by_rule: "941100" },
+    ];
+    expect(detectedByLines(lost)).toEqual([
+      t("result.detected_by", { names: "A, B", rule: "942100", signature: "SQLi" }),
+      t("result.detected_by", { names: "C", rule: "941100", signature: "XSS" }),
+    ]);
   });
 
   it("gives no response reason while the score is pending", () => {
@@ -389,6 +446,22 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={score} />);
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();
     expect(screen.getByText(t("result.free_lead"))).toBeTruthy();
+  });
+
+  it("shows the attacker's case runs per origin, so a round with only case runs is no empty table", () => {
+    const by_origin = [{ ip: "5.188.10.10", actions: 0, alerts: 0, refused: 0, cases: 4, case_alerts: 3, case_refused: 2 }];
+    render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} matchup="def_vs_bot" />);
+    expect(screen.queryByText(t("result.no_free_actions"))).toBeNull();
+    expect(screen.getByRole("columnheader", { name: t("result.case_runs") })).toBeTruthy();
+    expect(cellsOf("5.188.10.10").slice(4)).toEqual(["4", "3", "2"]);
+    expect(screen.getByText(t("result.free_lead.cases"))).toBeTruthy();
+    expect(freeActionLeads("def_vs_bot", true)).toEqual(["result.free_lead.bot", "result.free_lead.cases", "result.free_lead.alerts"]);
+  });
+
+  it("leaves the case run columns out when no origin ran a case", () => {
+    render(<ScoreReport score={score} />);
+    expect(screen.queryByRole("columnheader", { name: t("result.case_runs") })).toBeNull();
+    expect(screen.queryByText(t("result.free_lead.cases"))).toBeNull();
   });
 
   it("counts the free actions per origin", () => {
@@ -1096,6 +1169,7 @@ describe("RoundHeader past the time limit", () => {
     expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
     expect(shownPhase({ phase: "ended", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
     expect(shownPhase({ phase: "running", ending: true, ends_at: null }, 0)).toBe("ending");
+    expect(shownPhase({ phase: "ended", ending: true, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
   });
 });
 

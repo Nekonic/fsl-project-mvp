@@ -38,8 +38,9 @@ export function inLastMinute(endsAt: string | null | undefined, now: number): bo
 }
 
 export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at" | "ending">, now: number): string {
+  if (round.ending && (round.phase === "running" || round.phase === "ended")) return "ending";
   if (round.phase !== "running") return round.phase;
-  return round.ending || (round.ends_at && Date.parse(round.ends_at) <= now) ? "ending" : round.phase;
+  return round.ends_at && Date.parse(round.ends_at) <= now ? "ending" : round.phase;
 }
 
 function useNow(ticking: boolean): number {

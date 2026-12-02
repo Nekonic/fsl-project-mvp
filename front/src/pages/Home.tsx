@@ -221,27 +221,26 @@ function problemLabel(problem: Problem): string {
   return problem.matchups.map((matchup) => tFor("matchup", matchup)).join(" · ");
 }
 
-interface PastLine {
-  key: string;
-  name: string;
-  wargame: string;
-  problem: string;
-  href: string;
-}
+type RecordLine = Schemas["RecordLine"];
 
-function Past({ lines }: { lines: PastLine[] }) {
-  const columns: Column<PastLine>[] = [
-    { key: "name", label: t("col.round"), kind: "strong", cell: (line) => line.name },
-    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (line) => line.wargame },
-    { key: "problem", label: t("col.problem"), kind: "wrap", cell: (line) => line.problem },
+export const HOME_PAST_RECORDS = 10;
+
+function Past({ records }: { records: RecordLine[] }) {
+  const columns: Column<RecordLine>[] = [
+    { key: "name", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round_number }) },
+    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (line) => (line.wargame ? wargameName(line.wargame) : "—") },
+    { key: "problem", label: t("col.problem"), kind: "wrap", cell: problemOrNone },
     {
       key: "result", label: t("col.result"), kind: "end",
-      cell: (line) => <Button tone="link" small href={line.href}>{t("round.see_result")}</Button>,
+      cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button>,
     },
   ];
   return (
     <Card pad="sm">
-      <Table columns={columns} rows={lines} rowKey={(line) => line.key} empty={t("home.past_none")} />
+      <Stack gap="sm">
+        <Table columns={columns} rows={records} rowKey={(line) => line.record} empty={t("home.past_none")} />
+        {records.length > 0 && <Button tone="link" small href={to.records()}>{t("home.past_all")}</Button>}
+      </Stack>
     </Card>
   );
 }
@@ -252,6 +251,7 @@ export function Home(_props: PageProps) {
   const mineRounds = useResource("/api/rounds/", { query: { mine: true } });
   const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
+  const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
 
   const matchups = useSession().me?.opens;
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data, matchups), [wargames.data, problems.data, matchups]);
@@ -260,10 +260,6 @@ export function Home(_props: PageProps) {
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended");
   const mineIds = new Set(roundsMine.map((line) => line.round));
   const joinableShown = (joinable.data ?? []).filter((line) => !mineIds.has(line.round) && openSides(line).length > 0);
-  const past: PastLine[] = roundsMine.filter((line) => line.phase === "ended").map((line) => ({
-    key: `r${line.round}`, name: t("round.name", { round: line.round }), wargame: wargameName(line.wargame), problem: problemOrNone(line), href: to.result(line.round),
-  }));
-
   const stats = [
     { value: roundTileCount(catalogue), label: t("home.rounds_title") },
     { value: catalogue.wargames.length, label: t("home.stat.wargames") },
@@ -291,7 +287,8 @@ export function Home(_props: PageProps) {
             <ProblemTiles catalogue={catalogue} closed={closed} />
           </Section>
           <Section title={t("home.past")}>
-            <Past lines={past} />
+            <ErrorNotice error={records.error} />
+            {records.data ? <Past records={records.data} /> : records.loading && <Loading>{t("common.loading")}</Loading>}
           </Section>
         </Stack>
       </PageBody>

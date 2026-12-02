@@ -19,7 +19,7 @@ import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { setHash } from "../router";
 import { openSeat, RoundLobby } from "./RoundLobby";
-import { Home, mySides, ProblemTiles, roundTileCount } from "./Home";
+import { Home, HOME_PAST_RECORDS, mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 import { Table } from "../ui";
 
@@ -734,12 +734,18 @@ describe("debrief alert lines", () => {
 
   it("says how many other rules a case's alert line folds in", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
-    expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · Anomaly Score 외 룰 3개`);
+    expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · 룰 949110 Anomaly Score 외 룰 3개`);
   });
 
   it("says how many of a line's alerts the WAF refused", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "942100", signature: "SQL Injection", count: 1982, blocked: 1900, rules: 1 };
-    expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · SQL Injection · 그중 1,900건 차단`);
+    expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · 룰 942100 SQL Injection · 그중 1,900건 차단`);
+  });
+
+  it("names the rule id of an alert line, and leaves it out when the alert carries none", () => {
+    const row = { lane: "defence", kind: "alerts", at: null, engine: "ids", rule: "2100498", signature: "GPL ATTACK_RESPONSE id check returned root", count: 2, rules: 1 };
+    expect(rowText(row)).toBe(`${tFor("engine", "ids")} 알림 2건 · 룰 2100498 GPL ATTACK_RESPONSE id check returned root`);
+    expect(rowText({ ...row, rule: "" })).toBe(`${tFor("engine", "ids")} 알림 2건 · GPL ATTACK_RESPONSE id check returned root`);
   });
 });
 
@@ -894,6 +900,32 @@ describe("result of a round still ending", () => {
   });
 });
 
+describe("result of a round ended but still reading its end", () => {
+  it("keeps saying it is ending and asks for no score while phase is ended and ending is set", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url === "/api/rounds/95/") {
+        return json({ round: 95, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: true, players: [],
+          started: null, ends_at: null, ended: null, end_reason: "time_up", operated: false });
+      }
+      return json(score);
+    }));
+    render(<Result params={{ round: "95" }} />);
+    expect(await screen.findByText(t("result.ending"))).toBeTruthy();
+    for (let turn = 0; turn < 4; turn += 1) await settle();
+    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    for (let turn = 0; turn < 4; turn += 1) await settle();
+    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    for (let turn = 0; turn < 4; turn += 1) await settle();
+    expect(asked.filter((url) => url.includes("/score/"))).toEqual([]);
+    expect(asked.filter((url) => url === "/api/rounds/95/").length).toBeGreaterThan(1);
+    expect(screen.queryByText(t("result.debrief"))).toBeNull();
+  });
+});
+
 describe("result of a round the viewer only played", () => {
   it("does not ask for an allocation the viewer does not operate", async () => {
     const asked: string[] = [];
@@ -969,6 +1001,49 @@ describe("access page profile download", () => {
     fireEvent.click(screen.getByText(t("access.vpn.revoke")));
     for (let turn = 0; turn < 2; turn += 1) await settle();
     expect(sent.filter((method) => method !== "GET")).toEqual([]);
+  });
+});
+
+describe("access page after the round ended", () => {
+  it("says the SSH access is closed when the terminal read answers ssh null", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/rounds/?mine=true") {
+        return json([{ round: 70, allocation: 9, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false,
+          players: [{ side: "attack", client: "human", username: "kim", bot_name: null, step: null, bot_run: null, left_of_round_s: null }] }]);
+      }
+      if (url === "/api/rounds/70/attack/terminal/") return json({ ws_url: null, ssh: null, remaining: { total: 0 } });
+      if (url === "/api/vpn/profile/") return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
+      return json([]);
+    }));
+    render(
+      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, opens: ["pvp"] }, loading: false, reload: () => undefined }}>
+        <Access params={{}} />
+      </SessionContext.Provider>,
+    );
+    expect(await screen.findByText(t("access.ssh.closed"))).toBeTruthy();
+    expect(screen.queryByText(t("access.ssh.config"))).toBeNull();
+  });
+});
+
+describe("Home past rounds", () => {
+  it("lists the kept records, at most a few, each linking to its record page", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (url.startsWith("/api/records/")) {
+        return json([{ record: 41, round_number: 812, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+          started: null, ended: "2026-01-01T00:00:00Z", end_reason: "time_up", incomplete: false }]);
+      }
+      return json([]);
+    }));
+    render(<Home params={{}} />);
+    const open = await screen.findByText(t("records.open"));
+    expect(open.closest("a")?.getAttribute("href")).toBe("/records/41");
+    expect(screen.getByText(t("round.name", { round: 812 }))).toBeTruthy();
+    expect(asked).toContain(`/api/records/?limit=${HOME_PAST_RECORDS}`);
+    expect(screen.getByText(t("home.past_all")).closest("a")?.getAttribute("href")).toBe("/records");
   });
 });
 

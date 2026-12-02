@@ -61,7 +61,7 @@ export function Result({ params }: PageProps) {
   const place = usePlace();
   const { round: shown, problem, allocation, error, ending } = useResultRound(round);
   const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
-  const ended = shown?.phase === "ended";
+  const ended = shown?.phase === "ended" && !ending;
   const span = shown?.started && shown.ended ? `${clock(shown.started)}–${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
   const lead = [title, span, shown?.end_reason ? tFor("end_reason", shown.end_reason) : ""].filter(Boolean).join(" · ");

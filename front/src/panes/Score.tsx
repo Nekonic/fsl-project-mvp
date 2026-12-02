@@ -2,9 +2,9 @@ import type { ComponentChild } from "preact";
 import { useEffect } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
-import { count } from "../format";
+import { clock, count, eul } from "../format";
 import { to } from "../links";
-import { t, type StringKey } from "../strings";
+import { t, tFor, type StringKey } from "../strings";
 import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
@@ -15,6 +15,8 @@ import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
 type OriginActivity = Schemas["OriginActivity"];
+type LostShown = Schemas["LostObjective"];
+type MissedShown = Schemas["MissedResponse"];
 
 interface ObjectiveLine {
   key: string;
@@ -97,6 +99,33 @@ function Objectives({ score, side }: { score: ScoreShown; side?: Side }) {
   );
 }
 
+export function missedText(missed: MissedShown, objective: Pick<LostShown, "window_origins">): string {
+  return tFor("missed", missed.why, {
+    at: clock(missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
+  });
+}
+
+export function unrespondedWhy(objective: Pick<LostShown, "missed" | "window_origins">): string | null {
+  if (!objective.missed) return null;
+  if (!objective.missed.length) return t("missed.none");
+  return objective.missed.map((missed) => missedText(missed, objective)).join(" · ");
+}
+
+export function detectedByLines(lost: LostShown[]): string[] {
+  const groups = new Map<string, { names: string[]; signature: string; rule: string | null }>();
+  for (const objective of lost) {
+    if (!objective.detected || !objective.detected_by) continue;
+    const rule = objective.detected_by_rule ?? null;
+    const key = `${rule ?? ""}\n${objective.detected_by}`;
+    const group = groups.get(key) ?? { names: [], signature: objective.detected_by, rule };
+    group.names.push(objective.name);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => t(group.rule ? "result.detected_by" : "result.detected_by.no_rule", {
+    names: group.names.join(", "), signature: group.signature, rule: group.rule,
+  }));
+}
+
 function MarkReasons({ score }: { score: ScoreShown }) {
   if (score.pending) return null;
   const undetected = score.objectives.lost.filter((objective) => !objective.penalty && !objective.detected && typeof objective.window_actions === "number");
@@ -104,37 +133,53 @@ function MarkReasons({ score }: { score: ScoreShown }) {
   const noAction = names(true);
   const noAlert = names(false);
   const answered = score.objectives.lost.filter((objective) => !objective.penalty);
-  const unresponded = answered.filter((objective) => !objective.responded).map((objective) => objective.name).join(", ");
-  const detectedBy = answered.filter((objective) => objective.detected && objective.detected_by);
+  const unanswered = answered.filter((objective) => !objective.responded);
+  const unexplained = unanswered.filter((objective) => unrespondedWhy(objective) === null).map((objective) => objective.name).join(", ");
+  const explained = unanswered.flatMap((objective) => {
+    const why = unrespondedWhy(objective);
+    return why === null ? [] : [{ key: objective.key, text: t("result.unresponded_one", { name: objective.name, why }) }];
+  });
   return (
     <>
-      {detectedBy.map((objective) => <Text key={objective.key} tone="muted" small>{t("result.detected_by", { name: objective.name, signature: objective.detected_by ?? "" })}</Text>)}
+      {detectedByLines(answered).map((line) => <Text key={line} tone="muted" small>{line}</Text>)}
       {noAction && <Text tone="muted" small>{t("result.undetected_no_action", { names: noAction })}</Text>}
       {noAlert && <Text tone="muted" small>{t("result.undetected_no_alert", { names: noAlert })}</Text>}
-      {unresponded && <Text tone="muted" small>{t("result.unresponded", { names: unresponded })}</Text>}
+      {explained.map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
+      {unexplained && <Text tone="muted" small>{t("result.unresponded", { names: unexplained })}</Text>}
     </>
   );
 }
 
 export const ATTACK_BOT_MATCHUP = "def_vs_bot";
 
-export function freeActionLeads(matchup?: string): StringKey[] {
+export function freeActionLeads(matchup?: string, withCaseRuns = false): StringKey[] {
   const counted: StringKey = matchup === ATTACK_BOT_MATCHUP ? "result.free_lead.bot" : "result.free_lead";
-  return [counted, "result.free_lead.alerts"];
+  return [counted, ...(withCaseRuns ? ["result.free_lead.cases" as const] : []), "result.free_lead.alerts"];
+}
+
+export function hasCaseRuns(origins: OriginActivity[]): boolean {
+  return origins.some((origin) => origin.cases > 0);
 }
 
 function FreeActions({ score, matchup }: { score: ScoreShown; matchup?: string }) {
+  const origins = score.free_actions.by_origin;
+  const withCaseRuns = hasCaseRuns(origins);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions) },
     { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts) },
     { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused) },
+    ...(withCaseRuns ? [
+      { key: "cases", label: t("result.case_runs"), kind: "num", cell: (origin) => count(origin.cases) },
+      { key: "case_alerts", label: t("result.case_alerts"), kind: "num", cell: (origin) => count(origin.case_alerts) },
+      { key: "case_refused", label: t("result.case_refused"), kind: "num", cell: (origin) => count(origin.case_refused) },
+    ] satisfies Column<OriginActivity>[] : []),
   ];
   return (
     <Task title={t("result.free_title")}>
       <Stack gap="sm">
-        {freeActionLeads(matchup).map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
-        <Table columns={columns} rows={score.free_actions.by_origin} rowKey={(origin) => origin.ip} empty={t("result.no_free_actions")} />
+        {freeActionLeads(matchup, withCaseRuns).map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
+        <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} empty={t("result.no_free_actions")} />
       </Stack>
     </Task>
   );

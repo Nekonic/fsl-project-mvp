@@ -91,6 +91,17 @@ const LEARNER_ONLY = ["home.pvp_lead", "lobby.pvp_lead", "home.lead.what", "home
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
 const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.not_malicious";
+const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
+const POLITE = /(니다|세요)\.?$/;
+const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
+const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row."];
+const SHORT_ITEM_KEYS = ["result.undetected_no_action", "result.undetected_no_alert", "result.unresponded", "result.unresponded_one",
+  "result.detected_by", "result.detected_by.no_rule"];
+const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
+const PROSE_LABELS = ["error.choices", "error.at_line"];
+function sentencesOf(text: string): string[] {
+  return text.replace(/\{[^}]*\}/g, "X").trim().split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
+}
 const OBJECTIVE_DROPPED = /목표를 (얻|잃)|목표가 넘어|넘어간 목표|얻은 목표/;
 
 describe("console wording per side and per row", () => {
@@ -174,6 +185,31 @@ describe("one name for each thing", () => {
 
 describe("console wording slop", () => {
   const entries = Object.entries(table as Record<string, string>);
+
+  it("never makes a rule version the subject that blocks: 버전 N가 or 버전 N이 with 막다 or 차단하다", () => {
+    const versionBlocks = /버전 ?(\d+|\{\w+\})(가|이)\s[^.]*(막|차단)/;
+    expect(entries.filter(([, text]) => versionBlocks.test(text)).map(([key]) => key)).toEqual([]);
+    expect(versionBlocks.test("목표를 잃기 전에 적용한 버전 2가 이 공격을 막지 못했다")).toBe(true);
+  });
+
+  it("ends no sentence in the plain -다 style, on a line of any kind", () => {
+    const plain = entries.filter(([, text]) => sentencesOf(text).some((sentence) => PLAIN_DA.test(sentence)));
+    expect(plain.map(([key]) => key)).toEqual([]);
+    expect(PLAIN_DA.test("목표를 잃기 전에 적용한 버전 2가 이 공격을 막지 못했다")).toBe(true);
+    expect(PLAIN_DA.test("룰 테스트에서 이 공격을 막지 못했습니다.")).toBe(false);
+  });
+
+  it("writes the short reason lines and timeline rows as 개조식, never in 합니다체", () => {
+    const short = entries.filter(([key]) => SHORT_ITEM_PREFIXES.some((prefix) => key.startsWith(prefix)) || SHORT_ITEM_KEYS.includes(key));
+    expect(short.length).toBeGreaterThan(20);
+    expect(short.filter(([, text]) => sentencesOf(text).some((sentence) => POLITE.test(sentence))).map(([key]) => key)).toEqual([]);
+  });
+
+  it("writes the leads, notices and error explanations in 합니다체", () => {
+    const prose = entries.filter(([key]) => PROSE_FAMILY.test(key) && !PROSE_LABELS.includes(key));
+    expect(prose.length).toBeGreaterThan(50);
+    expect(prose.filter(([, text]) => sentencesOf(text).some((sentence) => !POLITE_OR_ASKING.test(sentence))).map(([key]) => key)).toEqual([]);
+  });
 
   it("joins no two Hangul words with a middle dot", () => {
     expect(entries.filter(([, text]) => HANGUL_JOINED_BY_DOT.test(text)).map(([key]) => key)).toEqual([]);

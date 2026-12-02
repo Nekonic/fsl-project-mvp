@@ -126,6 +126,7 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean): 
   if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
   if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });
+  if (row.kind === "alerts" && (typeof row.rule !== "string" || !row.rule)) return t("debrief.row.alerts.no_rule", params);
   if (row.kind === "alerts" && typeof row.rules === "number" && row.rules > 1) {
     return t("debrief.row.alerts_rules", { ...params, others: count(row.rules - 1) });
   }

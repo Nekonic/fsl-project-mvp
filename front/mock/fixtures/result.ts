@@ -12,8 +12,8 @@ export const score = {
   },
   free_actions: {
     by_origin: [
-      { ip: "5.188.10.10", actions: 998, alerts: 1996, refused: 998 },
-      { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0 },
+      { ip: "5.188.10.10", actions: 998, alerts: 1996, refused: 998, cases: 0, case_alerts: 0, case_refused: 0 },
+      { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0 },
     ],
   },
 };

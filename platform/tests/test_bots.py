@@ -365,7 +365,8 @@ def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about
         assert f"never {dropped}" in prompt or f", {dropped}" in prompt or f"or {dropped}" in prompt, dropped
     assert "SQL 삽입 요청" not in prompt
     assert "do not use both words in one sentence" in prompt
-    assert "ends every sentence in -다" in prompt and "never 제, 저 or 저희" in prompt
+    assert "ends every sentence in -습니다 or -니다" in prompt and "never end a sentence in the plain -다" in prompt
+    assert "never 나" in prompt and "never 제, 저 or 저희" not in prompt
     assert "Never write that you checked, saw or confirmed the score" in prompt
 
 
