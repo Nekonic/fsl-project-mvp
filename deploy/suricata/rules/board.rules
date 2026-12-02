@@ -1,7 +1,7 @@
-# board 워게임(Django 게시판)의 시작 Suricata 룰. sid 대역 9000000-9999999.
+# 라운드를 시작하면 플랫폼이 이 파일을 board 워게임 IDS 에 넣는다. 타깃은 Django 게시판이고 sid 는 9000000-9999999 범위를 쓴다.
 
-# 쿼리 문자열과 폼 본문의 공백은 \s 대신 [\s+] 로 잡는다.
-# + 로 인코딩한 공백은 앱에는 공백이지만 \s 에 안 걸린다.
+# 쿼리 문자열과 폼 본문에서는 공백이 + 로 올 수 있는데 \s 는 + 에 매치되지 않는다.
+# 그래서 공백 자리에는 \s 대신 [\s+] 를 쓴다.
 
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"SQLi attempt - URI"; flow:established,to_server; http.uri; pcre:"/(\x27[\s+]*(or|and)[\s+]*[\x27\d]|union[\s+]+select|--[\s+]|\x27[\s+]*--|\x27[\s+]*\x29)/i"; classtype:web-application-attack; sid:9000001; rev:2;)
 
@@ -9,6 +9,6 @@ alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"SQLi attempt - request body"
 
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"XSS attempt - script tag or event handler"; flow:established,to_server; http.uri; pcre:"/(<script|%3cscript|javascript:|onerror[\s+]*%?3?d?[\s+]*=)/i"; classtype:web-application-attack; sid:9000003; rev:2;)
 
-# http.uri 는 정규화 버퍼라 %2F 가 풀리고 ../ 가 지워진다.
-# 경로 트래버설은 정규화 전 버퍼 http.uri.raw 에서 잡는다.
+# libhtp 는 http.uri 를 정규화하면서 %2F 를 / 로 디코딩하고 ../ 를 앞 경로 조각과 함께 지운다.
+# 그래서 경로 트래버설은 원본 URI 가 그대로 남는 http.uri.raw 에서 본다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"path traversal attempt"; flow:established,to_server; http.uri.raw; pcre:"/(\.\.(%2f|%5c|[\/\\])|%2e%2e)/i"; classtype:web-application-attack; sid:9000004; rev:3;)
