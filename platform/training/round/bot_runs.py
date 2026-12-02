@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
@@ -21,6 +21,7 @@ ROUND_END_EXITS = (ROUND_ENDED, *END_REASONS)
 FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", "timed_out"})
 NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
+CLOSING_WAIT = timedelta(seconds=660)
 SIDE_PROMPTS = {"attack": "attacker", "defence": "defender"}
 
 
@@ -67,6 +68,15 @@ def left_of_round(run: BotRun, found: Round) -> int | None:
         return None
     left = (end - run.finished).total_seconds()
     return int(left) if left > EARLY_END_GRACE_S else None
+
+
+def closing_due(finished: datetime | None, now: datetime) -> bool:
+    return finished is not None and now - finished < CLOSING_WAIT
+
+
+def writing(run: BotRun, now: datetime) -> bool:
+    return (run.status == FINISHED and run.exit in ROUND_END_EXITS and run.cost_usd is None and run.turns is None
+            and not run.closing and closing_due(run.finished, now))
 
 
 def runs_over(found: Round) -> bool:

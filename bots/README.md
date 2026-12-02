@@ -128,7 +128,9 @@ write answers `409 origins_spent` and the round ends.
 The attack bot's baseline is firing the declared cases with `attack_fire_case`. The score is the objectives the
 attacker took, each marked for detection and response. Free actions (`attack_send`, tool runs, shell traffic)
 are attributed by source address and time and appear under `free_actions` in the score. Objectives are lost
-only when the target's own data says so.
+only when the target's own data says so. `attack_loot`'s description names the three shapes the target accepts (`{"<username>": "<hash>"}`,
+`[["<username>", "<hash>"]]`, `[{"username", "hash"}]`, each hash copied whole); a single `{username, hash}`
+object or dump text matches nothing (round 880: eight such submissions refused).
 
 ## The launcher
 
@@ -207,7 +209,9 @@ hours to the screen's time (the launcher reads `round_events` before `bot_run_fi
 within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end; the debrief applies the same paragraph test
 to the closing and to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
-round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...). A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
+round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...); until the launcher reports that run's finish (at most 660 s,
+`CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and
+record pages read again every 10 s until the closing lands (round 901 opened with no closing for 90 s). A run that outlasts `CR_BOT_RUN_SECONDS` (two hours) is stopped as `timed_out`: SIGTERM, which
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
 restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` (2) runs at once.
 

@@ -7,6 +7,8 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
+from django.utils import timezone
+
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
@@ -229,9 +231,17 @@ def note_rows(found: Round) -> list[dict]:
             if row["text"] and row["text"] != row["closing"]]
 
 
+def still_writing(line: Mapping[str, Any], closing: str, now: datetime) -> bool:
+    finished = line.get("finished")
+    return (bool(line.get("writing")) and not closing
+            and bot_runs.closing_due(datetime.fromisoformat(finished) if finished else None, now))
+
+
 def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
     written = [str(bot.get("closing") or "") for bot in composed.get("bots") or []]
-    bots = [{**bot, "closing": shown_closing(closing)} for bot, closing in zip(composed.get("bots") or [], written)]
+    now = timezone.now()
+    bots = [{**bot, "closing": shown_closing(closing), "writing": still_writing(bot, closing, now)}
+            for bot, closing in zip(composed.get("bots") or [], written)]
     closings = {shown_closing(closing) for closing in written if shown_closing(closing)}
     timeline = []
     for row in composed.get("timeline") or []:
@@ -243,11 +253,12 @@ def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
 
 
 def bot_lines(found: Round) -> list[dict]:
-    lines = []
+    lines, now = [], timezone.now()
     for run in bot_runs.runs_of(found):
         lines.append({"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
                       "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
-                      "closing": shown_closing(run.closing), "finished": when(run.finished),
+                      "closing": shown_closing(run.closing), "writing": bot_runs.writing(run, now),
+                      "finished": when(run.finished),
                       "left_of_round_s": bot_runs.left_of_round(run, found)})
     return lines
 

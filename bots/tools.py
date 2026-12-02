@@ -47,8 +47,13 @@ DESCRIPTIONS = {
     "attack_tool_output": "Read a tool run's output from byte offset `after`; pass the previous answer's "
                           "`offset` to read only new output. `done` and `exit_code` tell when it finished.",
     "attack_stop_tool": "Stop a running tool run.",
-    "attack_loot": "Submit a value you took from the target. The target decides whether it matches the secret; "
-                   "the answer says whether an objective was lost and never reveals the secret.",
+    "attack_loot": "Submit the accounts you took from the target as `value`, every account in one value, in one of "
+                   "three shapes: `{\"admin\": \"<hash>\"}`, `[[\"admin\", \"<hash>\"]]` or "
+                   "`[{\"username\": \"admin\", \"hash\": \"<hash>\"}]`, where admin stands for each username and "
+                   "<hash> for its password hash copied whole, exactly as the target stores it. Plain text, a dump "
+                   "table or a single {username, hash} object is not one of them. Write the value to call.json. "
+                   "The target decides whether it matches the secret; the answer says whether an objective was lost "
+                   "and never reveals the secret.",
     "attack_next_origin": "Give up the current origin now (it is marked spent) and move to the next unspent one. "
                           "Use it when the defence has started refusing it.",
     "attack_terminal": "Get a short-lived shell on the attacker box: a web terminal URL and an SSH jump grant. "

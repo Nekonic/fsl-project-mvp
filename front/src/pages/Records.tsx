@@ -2,12 +2,12 @@ import type { Schemas } from "../api/client";
 import { useResource } from "../api/hooks";
 import { clock, day } from "../format";
 import { to } from "../links";
-import { ScoreReport } from "../panes/Score";
+import { ScoreReport, useReadAgainWhilePending } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import { Badge, Button, ErrorNotice, Hero, Loading, Notice, PageBody, Section, Stack, Table, type Column } from "../ui";
-import { DebriefReport, stepsLine } from "./Debrief";
+import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
 import { problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
@@ -66,6 +66,7 @@ export function RecordPage({ params }: PageProps) {
   const shown = useResource("/api/records/{record_id}/", { params: { record_id: id } });
   const record = shown.data;
   const debrief = debriefOf(record?.debrief);
+  useReadAgainWhilePending(readsAgain(debrief ? { ...debrief, pending: false } : null), shown.reload);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const lead = record
     ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record), record.end_reason ? tFor("end_reason", record.end_reason) : ""].filter(Boolean).join(" · ")]

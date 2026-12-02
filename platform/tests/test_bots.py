@@ -16,6 +16,7 @@ from bots import calls, cli, launcher, play, rest, shell, tools, watch
 from bots.pace import Pace, counted, pace_wait
 from bots.relay import Relay
 from bots.provider import ProviderNotFound, ToolCall, Turn, load
+from scoring import loot
 
 REPO = Path(__file__).resolve().parents[2]
 TOKEN = "player-token-placeholder"
@@ -137,6 +138,18 @@ def test_every_described_operation_exists_and_every_side_operation_is_described_
     assert set(tools.DESCRIPTIONS) <= set(entries)
     assert offered == set(tools.DESCRIPTIONS)
     assert tools.HUMAN_ONLY <= set(entries)
+
+
+def test_the_loot_tool_names_every_shape_the_target_accepts_and_each_one_takes_the_objective():
+    stored = "pbkdf2_sha256$260000$BmQ55qdN1UqWhJTExf5Mg2$pc/tycl0QWawqfqYShrxd8vN111inKaNiC04fv5f6Ok="
+    described = next(spec for spec in tools.specs("attack") if spec["name"] == "attack_loot")["description"]
+    shapes = [json.loads(span.replace("<hash>", stored)) for span in re.findall(r"`([^`]+)`", described)
+              if span.startswith(("{", "["))]
+    guessed = ["admin | " + stored, {"username": "admin", "password": stored}]
+
+    assert len(shapes) == 3
+    assert [loot.matched(shape, {"admin": stored}) for shape in shapes] == [{"admin"}] * 3
+    assert [loot.matched(guess, {"admin": stored}) for guess in guessed] == [set(), set()]
 
 
 def test_the_staff_only_correlation_switch_is_withheld_from_the_score_tool():

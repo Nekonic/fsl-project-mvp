@@ -4,7 +4,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { Debrief, DebriefReport, rowText } from "./Debrief";
+import { Debrief, DebriefReport, readsAgain, rowText } from "./Debrief";
 import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
@@ -623,6 +623,19 @@ describe("debrief bot refusals", () => {
     expect(document.body.textContent).toContain("모델 거절");
     expect(document.body.textContent).toContain(t("debrief.closing_refused"));
     expect(document.body.textContent).not.toContain(t("debrief.closing_none"));
+  });
+});
+
+describe("debrief while a bot writes its closing", () => {
+  it("says the bot is still writing rather than that it left nothing", () => {
+    const line = { side: "defence", step: "1", model: "m", status: "finished", exit: "defender_failed", cost_usd: null, turns: null, refusals: 0,
+      closing: "", writing: true, left_of_round_s: null };
+    const shown = { pending: false, matchup: "bot_defence", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
+    render(<DebriefReport debrief={shown} />);
+    expect(document.body.textContent).toContain(t("debrief.closing_writing"));
+    expect(document.body.textContent).not.toContain(t("debrief.closing_none"));
+    expect(readsAgain(shown)).toBe(true);
+    expect(readsAgain({ ...shown, bots: [{ ...line, writing: false, closing: "끝났습니다." }] })).toBe(false);
   });
 });
 

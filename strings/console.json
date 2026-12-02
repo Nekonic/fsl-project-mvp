@@ -690,6 +690,7 @@
   "debrief.closing": "봇이 남긴 의도",
   "debrief.closing_lead": "라운드가 끝난 뒤 봇이 스스로 적은 설명입니다. 판정이 아닙니다.",
   "debrief.closing_none": "봇이 남긴 설명이 없습니다.",
+  "debrief.closing_writing": "봇이 아직 설명을 쓰고 있습니다. 다 쓰면 이 화면에 나타납니다.",
   "debrief.closing_refused": "모델이 응답을 거절해 봇이 설명을 남기지 못했습니다.",
   "debrief.timeline": "타임라인",
   "debrief.timeline_lead": "공격과 방어에서 한 일을 일어난 순서대로 보여 줍니다. 케이스 실행 한 번은 요청 수와 관계없이 한 줄이고, 정상 케이스의 같은 판정은 실행 횟수와 함께 한 줄로 묶습니다.",
