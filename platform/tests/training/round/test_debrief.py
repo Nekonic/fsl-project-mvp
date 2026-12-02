@@ -8,7 +8,7 @@ from telemetry.waf_log import OriginRequest
 from telemetry.models import Detection
 from tests import rounds
 from training.attack.actions import origin_record
-from training.models import Action, BotNote, BotRun, Player, RuleSet
+from training.models import Action, BotNote, BotRun, Player, RuleSet, ToolRun
 from training.round import debrief
 
 pytestmark = pytest.mark.django_db
@@ -111,6 +111,24 @@ def test_an_origin_spend_is_placed_at_the_refusal_that_spent_it_not_when_the_log
     rows = [row for row in debrief.event_rows(found) if row["kind"] == "origin.spent"]
 
     assert [(row["ip"], row["at"]) for row in rows] == [(ORIGIN, refused.isoformat())]
+
+
+def test_each_tool_line_names_its_tool_and_the_case_it_ran_for():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    runs = []
+    for case in ("board-sqli-orderby-sqlmap", None):
+        action = Action.objects.create(round=found, player=attacker, kind="case" if case else "tool", case_id=case,
+                                       marker=f"m-{len(runs)}", correlation="marker", source_ip=ORIGIN, started=AT,
+                                       ended=AT)
+        runs.append(ToolRun.objects.create(action=action, tool="sqlmap", started=AT))
+    for run in runs:
+        log.append(found.pk, "tool.ended", {"run": run.pk, "exit_code": 0, "stopped_by": None}, player_side="attack")
+
+    rows = [row for row in debrief.event_rows(found) if row["kind"] == "tool.ended"]
+
+    assert [(row["run"], row["tool"], row.get("case")) for row in rows] == [
+        (runs[0].pk, "sqlmap", "board-sqli-orderby-sqlmap"), (runs[1].pk, "sqlmap", None)]
 
 
 def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_apart():
@@ -292,6 +310,28 @@ def test_an_alert_line_never_counts_a_block_from_after_a_waf_version_went_live_b
     assert [(row["at"], row["until"], row["count"], row["blocked"]) for row in rows] == [
         (AT.isoformat(), (AT + timedelta(seconds=2)).isoformat(), 3, 0),
         (went_live.isoformat(), (AT + timedelta(seconds=5)).isoformat(), 3, 3)]
+
+
+def test_a_block_logged_in_the_second_blocking_went_live_is_counted_with_the_version_that_refused_it():
+    detection_only, blocking = AT - timedelta(minutes=1), AT + timedelta(seconds=2, milliseconds=400)
+    seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker="case-1",
+                            engine="waf", rule="942100", signature="SQL Injection", blocked=n >= 2) for n in range(4)]
+
+    rows = debrief.alert_rows(seen, frozenset({"case-1"}), {"waf": [detection_only, blocking]},
+                              {detection_only: False, blocking: True})
+
+    assert [(row["at"], row["count"], row["blocked"]) for row in rows] == [
+        (AT.isoformat(), 2, 0), (blocking.isoformat(), 2, 2)]
+
+
+def test_a_deny_refusal_logged_before_a_version_went_live_stays_before_it():
+    went_live = AT + timedelta(milliseconds=400)
+    seen = [DetectionRecord(detection_id="a0", timestamp=AT, src_ip=ORIGIN, marker=None, engine="waf", rule="403",
+                            signature="403 GET /admin/ HTTP/1.1", blocked=True)]
+
+    [row] = debrief.alert_rows(seen, frozenset(), {"waf": [went_live]}, {went_live: True})
+
+    assert row["at"] == AT.isoformat()
 
 
 def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():

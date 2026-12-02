@@ -3,21 +3,24 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Sequence
-from datetime import datetime
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 from typing import Any
 
+from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
+from sandbox import crs
 from scoring import score as referee
 from telemetry import alerts as alert_feed
 from telemetry import events as log
 from training.content import bot_catalog
-from training.models import Action, Player, Round, RuleSet
+from training.models import Action, Player, Round, RuleSet, ToolRun
 from training.round import bot_runs
 from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
+TOOL_KINDS = ("tool.started", "tool.ended")
 ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped", "commands.unmarked",
                 "origin.spent", "origin.switched", "loot.refused")
 DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
@@ -30,6 +33,7 @@ KOREAN = re.compile("[\uac00-\ud7a3]")
 LATIN = re.compile("[A-Za-z]")
 NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
 LATIN_PER_SYLLABLE = 3
+LOG_SECOND = timedelta(seconds=1)
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
 HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
@@ -92,19 +96,30 @@ def alert_group(detection: DetectionRecord, owners: frozenset[str]) -> tuple:
     return owner, detection.engine, None if owner else detection.rule or detection.signature
 
 
+def span_of(detection: DetectionRecord, times: Sequence[datetime], refusing: Mapping[datetime, bool]) -> int:
+    span = bisect_right(times, detection.timestamp)
+    if not detection.blocked or detection.engine != ENGINE_WAF or access_refusal(detection) or span == len(times):
+        return span
+    refused_before = span > 0 and refusing.get(times[span - 1], False)
+    within_its_second = times[span] < detection.timestamp + LOG_SECOND
+    return span + 1 if within_its_second and not refused_before and refusing.get(times[span], False) else span
+
+
 def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset(),
-               applied: dict[str, Sequence[datetime]] | None = None) -> list[dict]:
+               applied: dict[str, Sequence[datetime]] | None = None,
+               refusing: Mapping[datetime, bool] | None = None) -> list[dict]:
     went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
     for detection in seen:
-        span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
+        span = span_of(detection, went_live.get(detection.engine, []), refusing or {})
         grouped[(*alert_group(detection, owners), span)].append(detection)
     rows = []
-    for (_, engine, _, _), held in grouped.items():
+    for (_, engine, _, span), held in grouped.items():
         first = min(held, key=lambda one: one.timestamp)
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
-        rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(first.timestamp), "engine": engine,
+        at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
+        rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine,
                      "rule": rule, "signature": signature, "count": len(held),
                      "blocked": sum(1 for one in held if one.blocked),
                      "rules": len({one.rule or one.signature for one in held}),
@@ -114,6 +129,12 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
 
 def live_at(found: Round) -> dict[tuple[str, int], datetime]:
     return {(held.engine, held.version): held.took_effect for held in RuleSet.objects.filter(round=found)}
+
+
+def waf_refusing(found: Round) -> dict[datetime, bool]:
+    waf = configured().waf
+    return {held.took_effect: crs.rule_engine(held.files, waf) == crs.ENGINE_MODES["on"]
+            for held in RuleSet.objects.filter(round=found, engine=ENGINE_WAF)}
 
 
 def applied_by_engine(found: Round) -> dict[str, list[datetime]]:
@@ -136,18 +157,27 @@ def fired_at(event: dict, end: datetime | None, live: dict[tuple[str, int], date
     return min(at, end) if end else at
 
 
+def tool_runs(found: Round, events: Sequence[dict]) -> dict[int, dict]:
+    asked = {event["body"]["run"] for event in events if event["kind"] in TOOL_KINDS}
+    return {run.pk: {"tool": run.tool, **({"case": run.action.case_id} if run.action.case_id else {})}
+            for run in ToolRun.objects.filter(pk__in=asked, action__round=found).select_related("action")}
+
+
 def event_rows(found: Round) -> list[dict]:
     end = found.ended or found.ends_at
     rows = []
     live = live_at(found)
-    for event in events_of(found):
+    events = events_of(found)
+    runs = tool_runs(found, events)
+    for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS:
             lane = BOTH
         if lane is None:
             continue
         at = fired_at(event, end, live)
-        rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **event["body"]})
+        named = runs.get(event["body"]["run"], {}) if event["kind"] in TOOL_KINDS else {}
+        rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
 
 
@@ -242,7 +272,7 @@ def compose(found: Round) -> dict[str, Any]:
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
     timeline = (action_rows(found, free_alerts_of(score), scored_alerts(found, acted, seen), requests)
-                + alert_rows(seen, owners, applied_by_engine(found))
+                + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found))
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=lambda row: row["at"] or "")

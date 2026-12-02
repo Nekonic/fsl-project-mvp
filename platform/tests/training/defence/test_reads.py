@@ -305,6 +305,24 @@ def test_a_posture_naming_some_waf_files_starts_the_rest_from_stock(board_round,
     assert cyber_range.sensors["sensor"].rules == BASELINE
 
 
+def test_an_ended_round_shows_its_own_applied_versions_not_the_slot_s_live_files(as_defender, board_round,
+                                                                                 cyber_range):
+    service.apply_posture(board_round)
+    board_round.phase, board_round.ended = "ended", board_round.started + timedelta(minutes=5)
+    board_round.save()
+    [ids] = service.versions(board_round, "ids")
+    [waf] = service.versions(board_round, "waf")
+    cyber_range.sensors["sensor"].rules = BASELINE + SEARCH_RULE
+    cyber_range.gateway.files[SETUP] = cyber_range.gateway.stock_setup + "SecRuleEngine On\n"
+
+    rules = as_defender.get(url(board_round, "ids/rules/")).json()
+    files = as_defender.get(url(board_round, "waf/")).json()
+
+    assert (rules["text"], rules["version"], rules["recorded"]) == (ids.files["local.rules"], 1, True)
+    assert {one["path"]: one["text"] for one in files["files"]} == waf.files
+    assert (files["version"], files["recorded"], files["rule_engine"]) == (1, True, "DetectionOnly")
+
+
 def refused_request(at, marker, ip):
     found = modsecurity(at, marker=marker or "", ip=ip)
     found["transaction"]["response"] = {"http_code": 403}

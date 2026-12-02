@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from cr import config, errors
 from cr.config import configured
-from domain.round_rules import MISTAKES_ALLOWED
+from domain.round_rules import MISTAKES_ALLOWED, Phase
 from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
@@ -147,11 +147,16 @@ def probes(found: Round) -> list[dict]:
             for one in recordings(found)]
 
 
-def first_sensor(found: Round, cfg: config.Config | None = None):
+def first_sensor_config(cfg: config.Config | None = None):
     cfg = cfg or configured()
     if not cfg.sensors:
         raise errors.Unavailable(code="sensor_unavailable")
-    sensor = cfg.sensors[0]
+    return cfg.sensors[0]
+
+
+def first_sensor(found: Round, cfg: config.Config | None = None):
+    cfg = cfg or configured()
+    sensor = first_sensor_config(cfg)
     return substrate.range_of(found, cfg).runner(sensor.role), sensor
 
 
@@ -173,7 +178,15 @@ def waf_reload_at(gateway, waf) -> float | None:
     return snapshot.at if snapshot else None
 
 
+def ended_with(found: Round, engine: str) -> RuleSet | None:
+    return head_of(found, engine) if found.phase == Phase.ENDED else None
+
+
 def ids_rules(found: Round) -> dict:
+    kept = ended_with(found, ENGINE_IDS)
+    if kept is not None:
+        return {"text": kept.files.get(IDS_FILE, ""), "path": first_sensor_config().rules, "version": kept.version,
+                "recorded": True, "tested": kept.tested_id}
     runner, sensor = first_sensor(found)
     live = suricata.current(runner, sensor)
     head = head_of(found, ENGINE_IDS)
@@ -189,6 +202,10 @@ def gateway_of(found: Round, cfg: config.Config | None = None):
 
 
 def waf_files(found: Round) -> dict:
+    kept = ended_with(found, ENGINE_WAF)
+    if kept is not None:
+        return {"files": [{"path": path, "text": text} for path, text in kept.files.items()], "sha": kept.sha,
+                "version": kept.version, "recorded": True, "rule_engine": crs.rule_engine(kept.files, configured().waf)}
     gateway, waf = gateway_of(found)
     live = crs.read(gateway, waf)
     head = head_of(found, ENGINE_WAF)
