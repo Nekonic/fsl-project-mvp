@@ -228,7 +228,7 @@ function Passing({ result, engine, ended }: { result: RuleTestResult; engine: En
     );
   }
   if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
-  if (result.ok) return <Notice tone="danger">{t("rule_test.no_benign")}</Notice>;
+  if (result.ok) return <Notice tone="danger">{t(engine === "waf" ? "rule_test.no_benign.waf" : "rule_test.no_benign.ids")}</Notice>;
   return <Notice tone="danger">{t("rule_test.failed_engine")}</Notice>;
 }
 

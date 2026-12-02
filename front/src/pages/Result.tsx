@@ -65,7 +65,7 @@ export function Result({ params }: PageProps) {
     if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home());
   };
   const nextRound = !open || !shown ? null : spent
-    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t(roundUnderway(open.rounds) ? "lobby.close_confirm_running" : "lobby.close_confirm")} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} warning={t(roundUnderway(open.rounds) ? "lobby.close_warning_running" : "lobby.close_warning")} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
     : <Button tone="primary" href={to.allocation(open.allocation, askAgain(shown))}>{t("result.next_round")}</Button>;
 
   return (

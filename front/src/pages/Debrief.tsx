@@ -205,7 +205,6 @@ function Closing({ bots }: { bots: BotLine[] }) {
     <Card pad="md">
       <CardHead title={t("debrief.closing")} />
       <Stack gap="sm">
-        <Text tone="muted" small>{t("debrief.closing_lead")}</Text>
         {bots.map((bot) => (
           <Stack key={bot.side} gap="sm">
             <Text strong small>{`${tFor("side", bot.side)} · ${stepName(bot.step)}`}</Text>
