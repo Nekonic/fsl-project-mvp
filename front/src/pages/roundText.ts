@@ -16,3 +16,7 @@ export function problemOrNone(line: { problem_title: string | null }): string {
 export function roundTitle(line: { problem_title: string | null; wargame: string }): string {
   return line.problem_title ?? wargameName(line.wargame);
 }
+
+export function roundUnderway(rounds: { phase: string }[]): boolean {
+  return rounds.some((line) => line.phase === "running" || line.phase === "starting");
+}

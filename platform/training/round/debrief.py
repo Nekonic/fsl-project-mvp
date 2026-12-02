@@ -4,7 +4,7 @@ import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from cr.config import configured
@@ -43,6 +43,12 @@ SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
 WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])|권한 ?(설정|모드)|"
                           r"don't ask|dontask|permission", re.IGNORECASE)
 ENGLISH_GLOSS = re.compile(r"(?<=[가-힣])\s?\([a-z][a-z \-]*\)")
+SCREEN_ZONE = timezone(timedelta(hours=9))
+CLOCK = re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?![\d:])")
+CLOCK_NEAR = timedelta(hours=3)
+DAY = timedelta(days=1)
+ZONE_GLOSS = re.compile(r"\s?\((?:Korean time|KST|UTC\+?9?|UTC\+09:00)\s*[\d:]*\)|(?<=\d)\s?UTC\b", re.IGNORECASE)
+WENT_LIVE = re.compile(r"라이브(?:가|로)?\s?(?=되|된|됨)")
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit"}
 
@@ -197,7 +203,38 @@ def written_in_korean(text: str) -> bool:
 def in_practitioners_words(text: str) -> str:
     for spelled, term in HANGUL_SPELLINGS.items():
         text = text.replace(spelled, term)
-    return ENGLISH_GLOSS.sub("", text)
+    return ENGLISH_GLOSS.sub("", WENT_LIVE.sub("반영", text))
+
+
+def apart(clock: timedelta, other: timedelta) -> timedelta:
+    gap = (clock - other) % DAY
+    return min(gap, DAY - gap)
+
+
+def on_screen_clock(text: str, at: datetime | None) -> str:
+    if at is None:
+        return text
+    written_at = at.astimezone(timezone.utc)
+    utc = timedelta(hours=written_at.hour, minutes=written_at.minute, seconds=written_at.second)
+    shown = (utc + timedelta(hours=9)) % DAY
+
+    def moved(found: re.Match) -> str:
+        clock = timedelta(hours=int(found[1]), minutes=int(found[2]), seconds=int(found[3]))
+        if apart(clock, shown) <= CLOCK_NEAR or apart(clock, utc) > CLOCK_NEAR:
+            return found[0]
+        seconds = int(((clock + timedelta(hours=9)) % DAY).total_seconds())
+        return f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+    return CLOCK.sub(moved, ZONE_GLOSS.sub("", text))
+
+
+def written_at(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
 
 
 def without_working_talk(paragraph: str) -> str:
@@ -211,33 +248,37 @@ def korean_paragraphs(text: str) -> str:
     return "\n\n".join(paragraph for paragraph in kept if paragraph)
 
 
-def shown_closing(text: str) -> str:
-    return in_practitioners_words(korean_paragraphs(plain(text)))
+def shown_closing(text: str, at: datetime | None = None) -> str:
+    return on_screen_clock(in_practitioners_words(korean_paragraphs(plain(text))), at)
 
 
-def shown_note(kind: str, text: str) -> str | None:
+def shown_note(kind: str, text: str, at: datetime | None = None) -> str | None:
     if kind not in SHOWN_NOTES:
         return None
-    return shown_closing(text) or None
+    return shown_closing(text, at) or None
 
 
 def note_rows(found: Round) -> list[dict]:
     rows = [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
-             "text": shown_note(note.kind, note.text), "closing": shown_closing(note.run.closing)}
+             "text": shown_note(note.kind, note.text, note.at), "closing": shown_closing(note.run.closing, note.at)}
             for note in bot_runs.notes_of(found)]
     return [{key: value for key, value in row.items() if key != "closing"} for row in rows
             if row["text"] and row["text"] != row["closing"]]
 
 
 def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
-    written = [str(bot.get("closing") or "") for bot in composed.get("bots") or []]
-    bots = [{**bot, "closing": shown_closing(closing)} for bot, closing in zip(composed.get("bots") or [], written)]
-    closings = {shown_closing(closing) for closing in written if shown_closing(closing)}
+    rows = composed.get("timeline") or []
+    last = written_at(max((str(row.get("at") or "") for row in rows), default=""))
+    written = [(str(bot.get("closing") or ""), written_at(bot.get("finished")) or last)
+               for bot in composed.get("bots") or []]
+    bots = [{**bot, "closing": shown_closing(*closing)} for bot, closing in zip(composed.get("bots") or [], written)]
+    closings = {shown for closing in written if (shown := shown_closing(*closing))}
     timeline = []
-    for row in composed.get("timeline") or []:
+    for row in rows:
         if row.get("kind") != "bot_note":
             timeline.append(row)
-        elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""))) is not None and text not in closings:
+        elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""), written_at(row.get("at")))) \
+                is not None and text not in closings:
             timeline.append({**row, "text": text})
     return {**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})}
 
@@ -247,7 +288,7 @@ def bot_lines(found: Round) -> list[dict]:
     for run in bot_runs.runs_of(found):
         lines.append({"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
                       "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
-                      "closing": shown_closing(run.closing), "finished": when(run.finished),
+                      "closing": shown_closing(run.closing, run.finished or found.ended), "finished": when(run.finished),
                       "left_of_round_s": bot_runs.left_of_round(run, found)})
     return lines
 

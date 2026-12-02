@@ -259,9 +259,49 @@ class _Lineage:
             for index, order in enumerate(orders):
                 one = self.ran[order]
                 if self._counts((scope, pid), order, orders[index - 1] if index else None):
-                    found.append((order, Command(at=one.at, session=one.session, boot=one.boot,
-                                                 text=shlex.join(_as_started(one)) or one.exe)))
-        return [command for _, command in sorted(found, key=lambda pair: pair[0])]
+                    found.append(order)
+        lines: dict[tuple[tuple[str, str], int], list[tuple[int, int]]] = {}
+        rows = []
+        for order in found:
+            line = self._typed_line(order)
+            if line is None:
+                rows.append([(order, order)])
+            else:
+                lines.setdefault(line[:2], []).append((line[2], order))
+        rows.extend(sorted(members) for members in lines.values())
+        return [self._row(members) for members in sorted(rows, key=lambda members: min(o for _, o in members))]
+
+    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int] | None:
+        one = self.ran[order]
+        process = (one.scope, one.pid)
+        if self.execs[process][0] != order:
+            return None
+        link = self._parent(process, order)
+        if link is None:
+            return None
+        forked = link[1]
+        node, at = link
+        for _ in range(LINEAGE_DEPTH):
+            if node in self.marks:
+                marks = self.marks[node]
+                before = bisect_right(marks, at)
+                if not before or self.ran[marks[before - 1]].argv[-2] != TYPED:
+                    return None
+                return node, marks[before - 1], forked
+            if bisect_right(self.execs.get(node, []), at):
+                return None
+            link = self._parent(node, at)
+            if link is None:
+                return None
+            node, at = link
+        return None
+
+    def _row(self, members: list[tuple[int, int]]) -> Command:
+        first = self.ran[min(order for _, order in members)]
+        text = _shown(self.ran[members[0][1]])
+        for (_, earlier), (forked, later) in zip(members, members[1:]):
+            text += (" | " if forked < earlier else "; ") + _shown(self.ran[later])
+        return Command(at=first.at, session=first.session, boot=first.boot, text=text)
 
     def unmarked(self) -> list[Unmarked]:
         marked_scopes = {scope for scope, _ in self.marks}
@@ -370,11 +410,19 @@ def _repeats(started: tuple[str, ...], launcher: tuple[str, ...]) -> bool:
     return _named(tail[0]) == _named(started[0]) and tail[1:] == started[1:]
 
 
+def _shown(one: Exec) -> str:
+    return shlex.join(_as_started(one)) or one.exe
+
+
 def _as_started(one: Exec) -> tuple[str, ...]:
     if not one.comm or not one.argv or _named(one.argv[0]) == one.comm:
         return one.argv
     script = next((index for index, argument in enumerate(one.argv) if _named(argument) == one.comm), None)
-    return one.argv if script is None else one.argv[script:]
+    if script is None:
+        return one.argv
+    path = one.argv[script]
+    shown = PurePosixPath(path).name if path.startswith(SYSTEM_DIRS) else path
+    return (shown, *one.argv[script + 1:])
 
 
 def _named(argument: str) -> str:

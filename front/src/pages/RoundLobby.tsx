@@ -14,7 +14,7 @@ import {
   Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
-import { botRoundProblems, problemOrNone } from "./roundText";
+import { botRoundProblems, problemOrNone, roundUnderway } from "./roundText";
 import { wargameHost, wargameName } from "../wargame";
 
 type Allocation = Schemas["AllocationDetail"];
@@ -403,6 +403,7 @@ export function RoundLobby({ params }: PageProps) {
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const shown = allocation.data;
   const live = shown?.rounds.find((line) => line.phase !== "ended")?.round ?? null;
+  const closeConfirm = t(shown && roundUnderway(shown.rounds) ? "lobby.close_confirm_running" : "lobby.close_confirm");
 
   const open = shown !== undefined && shown.closed === null;
 
@@ -440,7 +441,7 @@ export function RoundLobby({ params }: PageProps) {
         lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · ")] : []}
         facts={facts}
         actions={shown && shown.closed === null
-          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+          ? <ConfirmButton busy={close.busy} confirm={closeConfirm} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
           : undefined} />
       <PageBody>
         <Stack>
