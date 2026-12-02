@@ -30,21 +30,21 @@ def test_signing_in_opens_a_session_that_me_reports(browser, learner):
     answer = sign_in(browser, "learner")
 
     assert answer.status_code == 200 and answer.json() == {"user": "learner"}
-    assert browser.get("/api/me/").json() == {"user": "learner", "is_staff": False, "approved": True, "matchups": ["pvp"]}
+    assert browser.get("/api/me/").json() == {"user": "learner", "is_staff": False, "approved": True, "opens": ["pvp"]}
 
 
 def test_me_names_the_bot_matchups_only_to_an_account_allowed_to_open_bot_rounds(browser, learner, settings):
     settings.BOT_ROUND_USERS = frozenset({"learner"})
     sign_in(browser, "learner")
 
-    assert browser.get("/api/me/").json()["matchups"] == ["pvp", "def_vs_bot", "atk_vs_bot"]
+    assert browser.get("/api/me/").json()["opens"] == ["pvp", "def_vs_bot", "atk_vs_bot"]
 
 
 def test_me_tells_staff_apart(browser, staff):
     sign_in(browser, "operator")
 
     assert browser.get("/api/me/").json()["is_staff"] is True
-    assert browser.get("/api/me/").json()["matchups"] == ["pvp", "def_vs_bot", "atk_vs_bot"]
+    assert browser.get("/api/me/").json()["opens"] == ["pvp", "def_vs_bot", "atk_vs_bot"]
 
 
 @pytest.mark.parametrize("username, password", [("learner", "wrong-password-0"), ("nobody", PASSWORD)])

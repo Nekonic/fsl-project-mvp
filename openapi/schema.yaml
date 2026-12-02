@@ -3921,14 +3921,14 @@ components:
           type: boolean
         approved:
           type: boolean
-        matchups:
+        opens:
           type: array
           items:
             type: string
       required:
       - approved
       - is_staff
-      - matchups
+      - opens
       - user
     MethodEnum:
       enum:

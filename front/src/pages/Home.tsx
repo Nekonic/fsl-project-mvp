@@ -253,7 +253,7 @@ export function Home(_props: PageProps) {
   const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
 
-  const matchups = useSession().me?.matchups;
+  const matchups = useSession().me?.opens;
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data, matchups), [wargames.data, problems.data, matchups]);
   const closed = openableProblems(problems.data ?? [], matchups).length < botRoundProblems(problems.data ?? []).length;
   const roundsMine = mineRounds.data ?? [];

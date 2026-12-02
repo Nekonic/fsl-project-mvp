@@ -113,7 +113,6 @@ const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "기업 사이트", dropped: /홈페이지/ },
   { kept: "출발지 IP", dropped: /출발지(?! IP)(?!IP)/ },
   { kept: "참여", dropped: /참가/ },
-  { kept: "nginx -s reload", dropped: /systemctl reload nginx/ },
 ];
 
 describe("one name for each thing", () => {

@@ -68,7 +68,7 @@ class Me(APIView):
     @extend_schema(tags=ACCOUNTS, responses=serializers.Me, operation_id="me")
     def get(self, request):
         shown = {"username": request.user.username, "is_staff": request.user.is_staff,
-                 "is_active": request.user.is_active, "matchups": auth.matchups_open_to(request.user)}
+                 "is_active": request.user.is_active, "opens": auth.matchups_open_to(request.user)}
         return Response(serializers.Me(shown).data)
 
 

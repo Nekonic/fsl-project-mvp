@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe("Users", () => {
-  const me = { user: "operator", approved: true, is_staff: true, matchups: ["pvp", "def_vs_bot", "atk_vs_bot"] };
+  const me = { user: "operator", approved: true, is_staff: true, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
 
   it("offers no disable button on the signed-in account's own row", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

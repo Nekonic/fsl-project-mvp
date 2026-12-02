@@ -79,7 +79,7 @@ describe("RoundLobby", () => {
 });
 
 describe("RoundLobby rounds", () => {
-  const learner = { user: "learner-one", approved: true, is_staff: false, matchups: ["pvp", "def_vs_bot", "atk_vs_bot"] };
+  const learner = { user: "learner-one", approved: true, is_staff: false, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
 
   function human(side: string, username: string | null) {
     return { side, client: "human", username, bot_name: "", step: "", bot_run: null };
@@ -781,7 +781,7 @@ describe("attack console's case list", () => {
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, matchups: ["pvp"] }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, opens: ["pvp"] }, loading: false, reload: () => undefined }}>
         <RoundAttack params={{ round: "84" }} />
       </SessionContext.Provider>,
     );
@@ -906,7 +906,7 @@ describe("access page profile download", () => {
       if (made) saved.push({ name: this.download, blob: made });
     });
     render(
-      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, matchups: ["pvp"] }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, opens: ["pvp"] }, loading: false, reload: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );

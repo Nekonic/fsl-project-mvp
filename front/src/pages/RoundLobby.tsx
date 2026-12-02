@@ -282,7 +282,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const me = useSession().me;
   const staff = Boolean(me?.is_staff);
   const onWargame = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
-  const fitting = openableProblems(onWargame, me?.matchups);
+  const fitting = openableProblems(onWargame, me?.opens);
   const botRoundsClosed = fitting.length < onWargame.length;
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
