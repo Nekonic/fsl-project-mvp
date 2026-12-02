@@ -191,7 +191,8 @@ def offline_argv(config: SensorConfig, scratch: str) -> list[str]:
 def linked_pcaps(scratch: str, folder: str, pcaps: Mapping[str, str]) -> str:
     names = " ".join(sorted(PurePosixPath(pcap).name for pcap in pcaps.values()))
     return (f"mkdir -p {scratch}/pcaps {scratch}/out && for name in {names}; do "
-            f"ln {folder}/$name {scratch}/pcaps/$name 2>/dev/null || cp {folder}/$name {scratch}/pcaps/$name || exit 1; done")
+            f"{{ ln {folder}/$name {scratch}/pcaps/$name 2>/dev/null || cp {folder}/$name {scratch}/pcaps/$name; }} "
+            f"&& touch {scratch}/pcaps/$name || exit 1; done")
 
 
 def pcap_folder(pcaps: Mapping[str, str]) -> str:

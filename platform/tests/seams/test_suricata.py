@@ -213,7 +213,9 @@ def test_the_offline_test_replays_every_pcap_in_one_suricata_run_of_the_pinned_i
     assert "/var/log/suricata" not in replay.text.replace("-c /etc/suricata/suricata.yaml", ""), (
         "the replay must never write where rsyslog ships the live eve.json from")
     assert ("for name in board-normal-search.pcap board-sqli-union.pcap; do "
-            "ln /var/lib/cr-probes/board/$name /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text)
+            "{ ln /var/lib/cr-probes/board/$name /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text)
+    assert "touch /var/lib/cr-ruletest/test-7/pcaps/$name" in replay.text, (
+        "suricata -r over a folder reads no pcap whose mtime is 0, the mtime the staged bundle carries")
     assert "-v /var/lib/cr-ruletest/test-7:/scratch" in replay.text
     assert node.sent[-1].argv == ["rm", "-rf", "/var/lib/cr-ruletest/test-7"]
     assert not any(SENSOR.rules in one.text for one in node.sent), "the live rule file is never touched"
