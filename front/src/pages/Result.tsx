@@ -1,5 +1,5 @@
 import { useEffect } from "preact/hooks";
-import { useAction, useResource } from "../api/hooks";
+import { useAction, useResource, useSession } from "../api/hooks";
 import { NOT_STARTED_READ_EVERY_MS, shownPhase } from "../console/RoundHeader";
 import { clock } from "../format";
 import { to, type RoundAsk } from "../links";
@@ -16,11 +16,18 @@ import { closeWarningOf } from "./roundText";
 
 const ROUND_EVENTS = ["round.ended"];
 
-function sideFrom(value: string | null): Side {
-  return value === "attack" ? "attack" : "defence";
+type RoundDetail = Schemas["RoundShown"];
+
+export function viewerSide(asked: string | null, shown: RoundDetail | undefined, username: string | undefined): Side | undefined {
+  if (asked === "attack" || asked === "defence") return asked;
+  const seated = shown?.players.find((player) => player.client === "human" && username && player.username === username);
+  return seated?.side === "attack" || seated?.side === "defence" ? seated.side : undefined;
 }
 
-type RoundDetail = Schemas["RoundShown"];
+export function sideIcon(side: Side | undefined): "swords" | "shield" | "score" {
+  if (side === "attack") return "swords";
+  return side === "defence" ? "shield" : "score";
+}
 
 export function askAgain(shown: RoundDetail): RoundAsk {
   const seated = (side: Side) => shown.players.find((player) => player.side === side && player.client === "human")?.username ?? undefined;
@@ -52,8 +59,8 @@ function useResultRound(round: number) {
 export function Result({ params }: PageProps) {
   const round = Number(params.round);
   const place = usePlace();
-  const side = sideFrom(place.search.get("side"));
   const { round: shown, problem, allocation, error, ending } = useResultRound(round);
+  const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
   const ended = shown?.phase === "ended";
   const span = shown?.started && shown.ended ? `${clock(shown.started)}–${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
@@ -75,12 +82,12 @@ export function Result({ params }: PageProps) {
     >
       {ended && (
         <Hero
-          icon={side === "attack" ? "swords" : "shield"}
+          icon={sideIcon(side)}
           title={t("round.name", { round })}
           lead={[...(lead ? [lead] : []), ...(spent ? [t(close.busy ? "lobby.closing_notice" : "result.range_spent")] : [])]}
           actions={<>
             {nextRound}
-            <Button tone="ghost" href={to.debrief(round)}>{t("result.debrief")}</Button>
+            <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>
             <Button tone="ghost" href={to.home()}>{t("common.to_home")}</Button>
           </>}
         />
@@ -88,7 +95,7 @@ export function Result({ params }: PageProps) {
       <PageBody>
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
-        {shown && (ending ? <Notice tone="warn">{t("result.ending")}</Notice> : <Score round={round} side={side} placement="main" />)}
+        {shown && (ending ? <Notice tone="warn">{t("result.ending")}</Notice> : <Score round={round} side={side} matchup={shown.matchup} placement="main" />)}
       </PageBody>
     </AppPage>
   );

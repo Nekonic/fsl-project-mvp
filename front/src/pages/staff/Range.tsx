@@ -111,18 +111,30 @@ interface Operation {
   send: () => Promise<unknown>;
 }
 
+export function doneText(done: Operation["id"], built: Fabric | undefined, refilling: number): string {
+  if (done === "fill") return refilling ? t("range.op_done.fill", { count: refilling }) : t("range.op_done.fill_none");
+  return tFor("range.op_done", done === "fabric_build" && built?.clean ? "fabric_present" : done);
+}
+
 function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | undefined; onRange: (slots: SlotLine[]) => void; onPool: () => void }) {
   const [busy, setBusy] = useState<Operation["id"] | undefined>(undefined);
   const [failed, setFailed] = useState<ApiError | undefined>(undefined);
   const [done, setDone] = useState<Operation["id"] | undefined>(undefined);
   const standing = useResource("/api/staff/range/fabric/", {});
   const [built, setFabric] = useState<Fabric | undefined>(undefined);
+  const [refilling, setRefilling] = useState(0);
   const fabric = standing.data;
   const groups: Array<{ title: "range.pool" | "range.fabric"; operations: Operation[] }> = [
     {
       title: "range.pool",
       operations: [
-        { id: "fill", tone: "primary", send: async () => onRange((await api.post("/api/staff/range/pool/")).slots) },
+        {
+          id: "fill", tone: "primary", send: async () => {
+            const { slots } = await api.post("/api/staff/range/pool/");
+            setRefilling(slots.filter((slot) => slot.refill.state === "running").length);
+            onRange(slots);
+          },
+        },
         { id: "empty", tone: "danger", confirm: true, send: () => api.delete("/api/staff/range/pool/") },
         { id: "leftovers", tone: "ghost", confirm: true, send: () => api.delete("/api/staff/range/leftovers/") },
       ],
@@ -171,7 +183,7 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
       {notCloud && !failed && <OpRow><Text small tone="danger">{errorText(notCloud)}</Text></OpRow>}
       {(failed || done) && (
         <OpRow>
-          {failed ? <Text small tone="danger">{errorText(failed)}</Text> : done && <Text small tone="ok">{tFor("range.op_done", done === "fabric_build" && built?.clean ? "fabric_present" : done)}</Text>}
+          {failed ? <Text small tone="danger">{errorText(failed)}</Text> : done && <Text small tone="ok">{doneText(done, built, refilling)}</Text>}
         </OpRow>
       )}
     </Card>

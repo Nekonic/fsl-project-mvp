@@ -17,7 +17,7 @@ import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives"
 import { Kibana, KIBANA_FIRST_OPEN_MS, presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
+import { freeActionLeads, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { Waf } from "./Waf";
@@ -341,7 +341,17 @@ describe("free actions labels", () => {
     expect(t("result.actions")).toBe("행동");
     expect(screen.getByRole("columnheader", { name: t("result.refused_alerts") })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: t("col.blocked") })).toBeNull();
-    expect(t("result.free_lead")).toContain("도구 실행");
+    expect(t("result.free_lead.bot")).toContain("도구를 실행하면");
+  });
+
+  it("tells a 1:1 round's players only about the requests people send, and a bot round's defender about the bot's runs", () => {
+    expect(freeActionLeads("pvp")).toEqual(["result.free_lead", "result.free_lead.alerts"]);
+    expect(freeActionLeads("atk_vs_bot")).toEqual(["result.free_lead", "result.free_lead.alerts"]);
+    expect(freeActionLeads("def_vs_bot")).toEqual(["result.free_lead.bot", "result.free_lead.alerts"]);
+    for (const key of freeActionLeads("pvp")) {
+      expect(t(key)).not.toContain("봇");
+      expect(t(key)).not.toContain("케이스");
+    }
   });
 });
 
@@ -814,7 +824,7 @@ describe("rule test counters", () => {
   it("names the cases it counts in full, attack cases and benign cases", () => {
     render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
     expect(screen.getByText(t("rule_test.count.attack_alerted"))).toBeTruthy();
-    for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격 케이스$/);
+    for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격$/);
     for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 케이스$/);
     expect(t("rule_test.corroborated_lead")).not.toContain("불일치인");
   });

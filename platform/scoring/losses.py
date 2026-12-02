@@ -39,6 +39,7 @@ class Fallen:
 @dataclass(frozen=True)
 class LootVerdict:
     fell: tuple[Fallen, ...]
+    matched: int = 0
 
     @property
     def lost(self) -> bool:
@@ -101,7 +102,8 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     fired, _ = loot.tiers_fired(tiers(found), matched, truth)
     earliest, latest = at - ATTRIBUTION_WINDOW, at + CLOCK_SKEW
     credited = attribute(at, [attempt_of(action) for action in actions], earliest, latest)
-    verdict = LootVerdict(fell=lose(found, fired, at, earliest, latest, credited.marker if credited else None))
+    verdict = LootVerdict(fell=lose(found, fired, at, earliest, latest, credited.marker if credited else None),
+                          matched=len(matched))
     if not verdict.lost:
         log.append(found.pk, "loot.refused", {"reason": "already_lost" if matched else "no_match",
                                               "matched": len(matched)}, player_side="attack")

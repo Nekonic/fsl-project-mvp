@@ -14,7 +14,7 @@ tiers:
     difficulty: 4
     effect: option_flip
   - key: corp-content-overwrite
-    name: 콘텐츠 무단 작성·변조
+    name: 글 무단 작성과 변조
     category: Impact
     difficulty: 3
     effect: content_write

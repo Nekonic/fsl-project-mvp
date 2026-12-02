@@ -87,7 +87,7 @@ replaces the one before. The bot needs `ssh` on its path and a route to the jump
 the answer is local, with the code `ssh_unavailable`.
 
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
-`sudo systemctl reload nginx`. The reload loads only files a passing `defence_waf_test` of the round named,
+`sudo nginx -s reload`. The reload loads only files a passing `defence_waf_test` of the round named,
 and is recorded as the next WAF version on the next API request, like a human's reload in the terminal.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule

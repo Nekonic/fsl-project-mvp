@@ -14,6 +14,7 @@ export interface LootSubmission {
   at: string;
   lost: boolean;
   objectives: string[];
+  matched?: number;
 }
 
 const submitted = new Map<number, LootSubmission[]>();
@@ -100,11 +101,15 @@ export function fallenNames(said: { objective: { name: string } | null; objectiv
   return said.objective ? [said.objective.name] : [];
 }
 
+export function noNewObjective(submission: LootSubmission): string {
+  return submission.matched ? t("loot.already_lost", { matched: submission.matched }) : t("loot.no_match");
+}
+
 export function SubmissionRow({ submission }: { submission: LootSubmission }) {
   return (
     <ListRow
       id={<Text mono tone="muted">{clock(submission.at)}</Text>}
-      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Text tone="muted">{t("loot.no_match")}</Text>}
+      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Text tone="muted">{noNewObjective(submission)}</Text>}
       side={submission.lost ? <Badge tone="danger">{t("objective.lost")}</Badge> : undefined}
     />
   );
@@ -145,7 +150,7 @@ function LootForm({ round }: { round: number }) {
     if (value === undefined) return;
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
-    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said) });
+    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched });
     if (said.lost) {
       state.reload();
       objectivesChanged(round);

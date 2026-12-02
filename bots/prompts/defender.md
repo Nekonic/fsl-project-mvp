@@ -74,7 +74,7 @@ the round after three such refusals; you are not counted, but nothing refused ca
    `error_log`, the audit log) is the platform's and is refused. The rule engine starts in `DetectionOnly`;
    turning it `On` or `Off` is yours to do; the score shows what it costs.
    You also have the shell a human defender gets: `shell` runs one command on the WAF as analyst. The same
-   files are writable there, with `sudo nginx -t`, `sudo nginx -T` and `sudo systemctl reload nginx`; the
+   files are writable there, with `sudo nginx -t`, `sudo nginx -T` and `sudo nginx -s reload`; the
    reload loads only files a passing `defence_waf_test` of this round named, and is recorded as the next WAF
    version on the next request. Each call is a new login: `cd` and variables do not carry over. Read the
    logs, edit a file, test it with `nginx -t`, send the whole set to `defence_waf_test`, then reload.

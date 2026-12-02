@@ -41,8 +41,8 @@ export function Login(_props: PageProps) {
           <Input value={password} onValue={setPassword} name="password" type="password" autoComplete="current-password" required
             bad={Boolean(byField.password)} />
         </Field>
-        <FormErrorLines lines={formErrors(signIn.error, CREDENTIAL_FIELDS)} />
-        <Button tone="primary" type="submit" block busy={signIn.busy}>{t("auth.submit")}</Button>
+        <FormErrorLines lines={signIn.error?.has("too_many") ? [t("auth.too_fast")] : formErrors(signIn.error, CREDENTIAL_FIELDS)} />
+        <Button tone="primary" type="submit" block busy={signIn.busy}>{t(signIn.busy ? "auth.signing_in" : "auth.submit")}</Button>
       </Form>
     </AuthCard>
   );

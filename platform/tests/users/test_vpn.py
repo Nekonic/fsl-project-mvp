@@ -34,6 +34,12 @@ def test_an_issue_returns_the_private_key_once_stores_only_public_keys_and_a_rei
     assert VpnProfile.objects.count() == 1
 
 
+def test_an_account_with_no_profile_reads_no_content_rather_than_an_error(as_learner):
+    answer = as_learner.get("/api/vpn/profile/")
+
+    assert answer.status_code == 204 and not answer.content
+
+
 def test_a_profile_attached_to_no_round_lists_no_target_and_no_hosts_line(as_learner):
     as_learner.post("/api/vpn/profile/")
     read = as_learner.get("/api/vpn/profile/").json()

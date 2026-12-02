@@ -51,8 +51,8 @@ export function CaughtBadge({ row }: { row: ReplayedCase }) {
   return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on, row.malicious))}</Badge>;
 }
 
-function ChangeBadge({ on, waf }: { on: boolean; waf: boolean }) {
-  return <Badge tone="neutral">{t(caughtKey(waf, on))}</Badge>;
+function ChangeBadge({ on, waf, malicious }: { on: boolean; waf: boolean; malicious: boolean }) {
+  return <Badge tone="neutral">{t(caughtKey(waf, on, malicious))}</Badge>;
 }
 
 function CaseKind({ row }: { row: ReplayedCase }) {
@@ -119,7 +119,7 @@ function RefusedRequest({ row }: { row: ReplayedCase }) {
 }
 
 const CASE_COLUMNS: Column<ReplayedCase>[] = [
-  { key: "case", label: t("col.case"), kind: "key", cell: (row) => caseLabel(row) },
+  { key: "case", label: t("rule_test.col.item"), kind: "key", cell: (row) => caseLabel(row) },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (row) => <CaseKind row={row} /> },
   {
     key: "result", label: t("col.result"),
@@ -147,16 +147,17 @@ export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
   );
 }
 
-function AgainstApplied({ changes, engine }: { changes: RuleTestResult["against_applied"]; engine: Engine }) {
+function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {
   if (!changes.length) return null;
   const waf = engine === "waf";
+  const benign = new Set(cases.filter((row) => !row.malicious).map((row) => row.case));
   return (
     <Stack gap="sm">
       {changes.map((change) => (
         <Notice key={change.case}>
           <Text tone="muted">{t("rule_test.against_applied")}</Text>{" "}
           <Text tone="heading">{caseLabel(change)}</Text>{" "}
-          <ChangeBadge on={change.was} waf={waf} /> <Text tone="faint">→</Text> <ChangeBadge on={change.now} waf={waf} />
+          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} /> <Text tone="faint">→</Text> <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} />
         </Notice>
       ))}
     </Stack>
@@ -285,7 +286,7 @@ export function RuleTestSection({ result, stale, untestedText, engine, ended = f
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
       <AttackerRequests result={result} engine={engine} />
-      <AgainstApplied changes={result.against_applied} engine={engine} />
+      <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={result.cases} />
       <Untested untested={result.untested} />
     </PaneSection>

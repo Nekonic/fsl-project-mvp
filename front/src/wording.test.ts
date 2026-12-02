@@ -57,13 +57,13 @@ describe("console wording", () => {
 
   it("tells a learner what probes are missing and who records them when a benign case could not be tested", () => {
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("미리 기록해 두는 probes");
-    expect(t("rule_test.untested_benign", { cases: "x" })).toContain("운영자");
+    expect(t("rule_test.untested_benign", { cases: "x" })).toContain("관리자");
     expect(t("rule_test.untested.not_recorded")).toContain("기록된 probes");
   });
 
   it("says in one sentence that a tool case's result is the IDS reading the recorded probes again, not this round's traffic", () => {
     const note = t("rule_test.recorded_run_lead");
-    expect(note).toContain("도구 케이스");
+    expect(note).toContain("도구 공격");
     expect(note).toContain("probes");
     expect(note).toContain("IDS");
     expect(note).toContain("이번 라운드");
@@ -100,6 +100,40 @@ describe("console wording per side and per row", () => {
     expect(t("rules.testing")).toContain("정상 고객");
     expect(t("rules.testing")).toContain("정상 케이스");
     for (const key of ["mistakes.rule.waf", "mistakes.rule.ids", "mistakes.rule.customer"] as const) expect(t(key)).toContain("남은 기회가");
+  });
+});
+
+const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
+  { kept: "판정 대기", dropped: /채점 대기/ },
+  { kept: "적용", dropped: /반영/ },
+  { kept: "출발지 IP를 모두 잃", dropped: /(?<!출발지 )IP를 모두 잃|모두 차단됐을 때/ },
+  { kept: "관리자", dropped: /운영자|스태프/ },
+  { kept: "라운드", dropped: /이번 판/ },
+  { kept: "대상 사이트", dropped: /타깃|공격 대상 사이트|훈련 대상/ },
+  { kept: "기업 사이트", dropped: /홈페이지/ },
+  { kept: "출발지 IP", dropped: /출발지(?! IP)(?!IP)/ },
+  { kept: "참여", dropped: /참가/ },
+  { kept: "nginx -s reload", dropped: /systemctl reload nginx/ },
+];
+
+describe("one name for each thing", () => {
+  const entries = Object.entries(table as Record<string, string>);
+
+  it.each(ONE_NAME_EACH)("calls it $kept and never by the other name", ({ dropped }) => {
+    expect(entries.filter(([, text]) => dropped.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("keeps the name it chose in the console", () => {
+    const all = entries.map(([, text]) => text).join("\n");
+    for (const { kept } of ONE_NAME_EACH) expect(all).toContain(kept);
+  });
+
+  it("states the score rule the home page leads with as the rule: a loss with no response counts double, and what a response is", () => {
+    const rule = t("home.lead.score");
+    expect(rule).toContain("대응하지 못하고 잃은 목표는 두 배");
+    expect(rule).not.toContain("막지 못했으면");
+    expect(rule).toContain("deny나 limit_req");
+    expect(rule).toContain("룰 테스트에서 그 공격을 차단한 WAF 버전");
   });
 });
 

@@ -15,7 +15,7 @@ import {
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { rememberRangeAsk } from "./rangeAsk";
-import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
+import { botRoundProblems, closeWarningOf, openableProblems, problemOrNone } from "./roundText";
 import { wargameHost, wargameName } from "../wargame";
 
 type Allocation = Schemas["AllocationDetail"];
@@ -279,8 +279,11 @@ function seatAsked(username: string, step: string): PlayerChoice {
 }
 
 function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers, problems, steps, onCreated }: CreateRoundProps) {
-  const staff = Boolean(useSession().me?.is_staff);
-  const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
+  const me = useSession().me;
+  const staff = Boolean(me?.is_staff);
+  const onWargame = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
+  const fitting = openableProblems(onWargame, me?.matchups);
+  const botRoundsClosed = fitting.length < onWargame.length;
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
   const picked = chosenMatchup ?? askedMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
@@ -364,6 +367,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
             <Choices name="matchup" value={matchup} onValue={(next) => pickMatchup(next as Matchup)}
               options={allowed.map((one) => ({ value: one, label: tFor("matchup", one) }))} />
             {errors.matchup && <Text tone="danger" small>{errors.matchup}</Text>}
+            {botRoundsClosed && <Text tone="muted" small>{t("home.bot_rounds_closed")}</Text>}
           </Stack>
           {pvp
             ? <Text tone="muted" small>{t("lobby.pvp_lead", { wargame: wargameName(allocation.wargame) })}</Text>

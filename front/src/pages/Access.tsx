@@ -59,7 +59,7 @@ function Profile() {
   const shown = useResource("/api/vpn/profile/", {});
   const issue = useAction("post", "/api/vpn/profile/");
   const revoke = useAction("delete", "/api/vpn/profile/");
-  const missing = shown.error?.status === 404;
+  const missing = !shown.loading && !shown.error && !shown.data;
   const issued = issue.data;
   const held = issued ?? shown.data;
 
@@ -97,7 +97,7 @@ function Profile() {
               {t("access.vpn.download")}
             </Button>
           </Row>
-          <Code>{issued.profile}</Code>
+          <Code wrap>{issued.profile}</Code>
         </>}
         {held && <KeyValue items={[
           [t("access.vpn.address"), <Text mono>{held.address}</Text>],
@@ -123,9 +123,9 @@ function SshSnippet({ round }: { round: number }) {
         {!grant.data && !grant.error && <Loading>{t("common.loading")}</Loading>}
         {grant.data && <>
           <Text>{t("access.ssh.key", { file: KEY_FILE })}</Text>
-          <Code>{grant.data.ssh.private_key}</Code>
+          <Code wrap>{grant.data.ssh.private_key}</Code>
           <Text>{t("access.ssh.config")}</Text>
-          <Code>{sshConfig(grant.data.ssh)}</Code>
+          <Code wrap>{sshConfig(grant.data.ssh)}</Code>
           <Text tone="muted">{t("access.ssh.use", { alias: BOX_ALIAS, port: SOCKS_PORT })}</Text>
         </>}
       </Stack>
