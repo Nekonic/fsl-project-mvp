@@ -43,7 +43,7 @@ const STATE_PATH = {
   defence: "/api/rounds/{round_id}/defence/state/",
 } as const;
 
-const CHANGING_EVENTS = ["objective.lost", "round.started", "round.ended"];
+const CHANGING_EVENTS = ["objective.lost", "round.started", "round.ended", "round.judged"];
 
 const objectiveReaders = new Set<(round: number) => void>();
 
@@ -74,7 +74,7 @@ export function useObjectives(round: number, side: Side) {
 }
 
 function SeenBadge({ seen }: { seen: boolean | null }) {
-  if (seen === null) return <Badge tone="muted">{t("objective.settling")}</Badge>;
+  if (seen === null) return <Badge tone="muted">{t("mark.pending")}</Badge>;
   return seen ? <Badge tone="info">{t("objective.seen")}</Badge> : <Badge tone="muted">{t("objective.unseen")}</Badge>;
 }
 

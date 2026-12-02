@@ -70,10 +70,10 @@ describe("Objectives", () => {
     expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }, "attack")).length).toBe(score.objectives.lost.length);
   });
 
-  it("says a fallen objective's detection is still being judged until the platform settles it", async () => {
+  it("reads 판정 대기 for a fallen objective's detection until the final judge", async () => {
     vi.stubGlobal("fetch", answering({ objectives: [{ key: "a", name: "Objective A", state: "lost", seen: null }] }));
     render(<Objectives round={45} side="defence" placement="aside-lead" />);
-    await waitFor(() => expect(screen.getByText(t("objective.settling"))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(t("mark.pending"))).toBeTruthy());
     expect(screen.queryByText(t("objective.unseen"))).toBeNull();
   });
 
@@ -752,6 +752,27 @@ describe("rule test counters", () => {
     for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격 케이스$/);
     for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 케이스$/);
     expect(t("rule_test.corroborated_lead")).not.toContain("불일치인");
+  });
+});
+
+describe("WAF test of the attacker's own requests", () => {
+  it("says how many of the attacker's requests the WAF test sent again and how many it refused", () => {
+    render(<RuleTestSection engine="waf" stale={false} untestedText="" result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} />);
+    expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
+    expect(screen.getByText("720/738")).toBeTruthy();
+    expect(screen.getByText(t("rule_test.attacker_requests", { replayed: 738, refused: 720 }))).toBeTruthy();
+    expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+  });
+
+  it("says no request of the attacker was sent again when the attacker has sent none", () => {
+    render(<RuleTestSection engine="waf" stale={false} untestedText="" result={{ test: 728, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
+    expect(screen.getByText(t("rule_test.attacker_requests.none"))).toBeTruthy();
+    expect(screen.queryByText(t("rule_test.count.attacker_refused"))).toBeNull();
+  });
+
+  it("shows nothing about the attacker's requests on an IDS test", () => {
+    render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 729, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
+    expect(screen.queryByText(t("rule_test.attacker_requests.none"))).toBeNull();
   });
 });
 

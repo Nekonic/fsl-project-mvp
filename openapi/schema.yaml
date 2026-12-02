@@ -3011,6 +3011,16 @@ components:
       - remaining
       - ssh
       - ws_url
+    AttackerRequests:
+      type: object
+      properties:
+        replayed:
+          type: integer
+        refused:
+          type: integer
+      required:
+      - refused
+      - replayed
     Block:
       type: object
       properties:
@@ -4960,6 +4970,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Change'
+        attacker_requests:
+          $ref: '#/components/schemas/AttackerRequests'
       required:
       - against_applied
       - cases

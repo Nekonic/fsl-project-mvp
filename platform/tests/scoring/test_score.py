@@ -121,7 +121,7 @@ def test_a_forced_window_correlation_matches_by_source_and_time(board_target):
     assert (by_marker.lost[0].detected, by_window.lost[0].detected) == (False, True)
 
 
-def test_settling_stores_whether_the_defence_saw_each_loss(board_target):
+def test_settling_stores_whether_the_defence_saw_each_loss_and_shows_it_once_judged(board_target):
     actions = attack_and_customer()
     found = lost_admin(board_target, actions)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="sql injection")]
@@ -129,8 +129,12 @@ def test_settling_stores_whether_the_defence_saw_each_loss(board_target):
 
     changed = service.settle(found, actions, alerts)
 
+    unjudged = {one.key: one for one in losses.objectives(found)}
+    found.judged_at = AT + timedelta(minutes=5)
+    found.save(update_fields=["judged_at"])
     after = {one.key: one for one in losses.objectives(found)}
     assert before["board-auth-user-admin"].seen is None
+    assert unjudged["board-auth-user-admin"].seen is None, "the card reads 판정 대기 until the final judge"
     assert changed == 1
     assert after["board-auth-user-admin"] == losses.ObjectiveState(key="board-auth-user-admin",
                                                                    name="게시판 관리자 계정 탈취", state="lost",

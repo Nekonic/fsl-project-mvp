@@ -143,7 +143,9 @@ def titled_result(found: Round, result: Mapping[str, Any]) -> dict:
     titles = {case.name: case.title or case.name for case in declared}
     titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
     titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
-    return {**result, **titled}
+    actions = result.get("actions") or []
+    return {**result, **titled, "attacker_requests": {"replayed": len(actions),
+                                                     "refused": sum(1 for one in actions if one["refused"])}}
 
 
 def probes(found: Round) -> list[dict]:

@@ -243,14 +243,28 @@ function MistakeCounted({ result }: { result: RuleTestResult }) {
 
 export const MISTAKES_ALLOWED = 3;
 
+function AttackerRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
+  const sent = result.attacker_requests;
+  if (engine !== "waf" || !result.ok || !sent) return null;
+  if (sent.replayed === 0) return <Text tone="muted">{t("rule_test.attacker_requests.none")}</Text>;
+  return (
+    <>
+      <Text>{t("rule_test.attacker_requests", { replayed: sent.replayed, refused: sent.refused })}</Text>
+      <Text tone="muted">{t("rule_test.attacker_requests.deny")}</Text>
+    </>
+  );
+}
+
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const waf = engine === "waf";
   const attacks = result.cases.filter((row) => row.malicious);
   const benign = result.cases.filter((row) => !row.malicious);
+  const sent = result.attacker_requests;
   return (
     <Stats>
       <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${attacks.filter(caught).length}/${attacks.length}`} />
       <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
+      {waf && sent && sent.replayed > 0 && <Stat label={t("rule_test.count.attacker_refused")} value={`${sent.refused}/${sent.replayed}`} />}
     </Stats>
   );
 }
@@ -269,6 +283,7 @@ export function RuleTestSection({ result, stale, untestedText, engine, ended = f
       {stale && !ended ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} ended={ended} />}
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
+      <AttackerRequests result={result} engine={engine} />
       <AgainstApplied changes={result.against_applied} engine={engine} />
       <RuleTestTable cases={result.cases} />
       <Untested untested={result.untested} />

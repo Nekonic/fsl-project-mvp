@@ -183,6 +183,11 @@ class Change(serializers.Serializer):
     now = serializers.BooleanField()
 
 
+class AttackerRequests(serializers.Serializer):
+    replayed = serializers.IntegerField()
+    refused = serializers.IntegerField()
+
+
 class RuleTestResult(serializers.Serializer):
     test = serializers.IntegerField()
     running = serializers.BooleanField()
@@ -197,6 +202,7 @@ class RuleTestResult(serializers.Serializer):
     cases = ReplayedCase(many=True)
     untested = UntestedCase(many=True)
     against_applied = Change(many=True)
+    attacker_requests = AttackerRequests(required=False)
 
 
 class WafApplied(serializers.Serializer):

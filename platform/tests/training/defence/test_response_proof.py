@@ -88,3 +88,14 @@ def test_a_403_the_site_itself_answered_in_the_recording_is_no_refusal_by_the_wa
 
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-login", "refused": False}]
     assert next(row for row in shown["cases"] if row["case"] == "board-sqli-login-bypass")["refused"] is False
+
+
+def test_the_waf_test_result_says_how_many_of_the_attackers_own_requests_it_replayed_and_refused(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    sent(board_round, defender, "m-free", "request", meta=FREE)
+    cyber_range.gateway.refused_paths = ("/search/?q=%27+or+2%3D2--",)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    assert shown["attacker_requests"] == {"replayed": 2, "refused": 1}
