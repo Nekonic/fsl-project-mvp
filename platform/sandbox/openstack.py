@@ -621,6 +621,9 @@ class OpenStack:
         return self.describe().segments
 
     def host_key_alias(self, address: str) -> str:
+        held = _held.get(self._key)
+        if held is not None and held.generations.get(address):
+            return held.generations[address]
         self.describe()
         return self._generations.get(address, "")
 

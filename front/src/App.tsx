@@ -1,33 +1,67 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { api, onSignedOut, type Schemas } from "./api/client";
+import { api, ApiError, onSignedOut, type Schemas } from "./api/client";
 import { SessionContext, type Session } from "./api/hooks";
 import { to } from "./links";
 import { resolve } from "./routes";
 import { navigate, usePlace } from "./router";
 
-function useMe(): Session {
+export const SIGNED_IN_KEY = "cr_signed_in";
+
+function signedInBefore(): boolean {
+  try {
+    return localStorage.getItem(SIGNED_IN_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function rememberSignedIn(signedIn: boolean): void {
+  try {
+    if (signedIn) localStorage.setItem(SIGNED_IN_KEY, "1");
+    else localStorage.removeItem(SIGNED_IN_KEY);
+  } catch {
+    return;
+  }
+}
+
+function useMe(publicPage: boolean): Session {
   const [me, setMe] = useState<Schemas["Me"] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [asked, setAsked] = useState(0);
+  const ask = !publicPage || asked > 0 || signedInBefore();
   useEffect(() => {
+    if (!ask) {
+      setMe(undefined);
+      setLoading(false);
+      return undefined;
+    }
     let current = true;
     setLoading(true);
     api.get("/api/me/")
-      .then((said) => current && setMe(said))
-      .catch(() => current && setMe(undefined))
+      .then((said) => {
+        rememberSignedIn(true);
+        if (current) setMe(said);
+      })
+      .catch((failed: unknown) => {
+        if (failed instanceof ApiError && failed.status >= 400 && failed.status < 500) rememberSignedIn(false);
+        if (current) setMe(undefined);
+      })
       .finally(() => current && setLoading(false));
     return () => {
       current = false;
     };
-  }, [asked]);
-  useEffect(() => onSignedOut(() => setMe(undefined)), []);
+  }, [asked, ask]);
+  useEffect(() => onSignedOut(() => {
+    rememberSignedIn(false);
+    setMe(undefined);
+  }), []);
   return useMemo(() => ({ me, loading, reload: () => setAsked((was) => was + 1) }), [me, loading]);
 }
 
 export function App() {
   const place = usePlace();
-  const session = useMe();
   const found = resolve(place.path);
+  const session = useMe(found?.route.access === "public");
 
   const access = found?.route.access ?? "member";
   const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));

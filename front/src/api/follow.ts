@@ -4,6 +4,8 @@ export type RoundEvent = Schemas["Event"];
 export type EventListener = (events: RoundEvent[], backlog: boolean) => void;
 
 export const FOLLOW_EVERY_MS = 3_000;
+export const FOLLOW_AFTER_END_EVERY_MS = 10_000;
+const ROUND_CLOSING = ["round.ended", "round.judged"];
 export const FOLLOW_BACKOFF_LIMIT_MS = 30_000;
 export const FOLLOW_PAGES_PER_READ = 25;
 export const HEARTBEAT_EVERY_MS = 60_000;
@@ -19,6 +21,7 @@ class Follower {
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
   private ended = false;
+  private judged = false;
   private running = false;
   private polling = false;
   private askedAgain = false;
@@ -38,7 +41,7 @@ class Follower {
   }
 
   private start(): void {
-    if (this.running || this.ended) return;
+    if (this.running || this.judged) return;
     this.running = true;
     this.next(0);
   }
@@ -50,6 +53,7 @@ class Follower {
       if (asked.kinds === null) return undefined;
       asked.kinds.forEach((kind) => kinds.add(kind));
     }
+    ROUND_CLOSING.forEach((kind) => kinds.add(kind));
     return [...kinds].sort().join(",");
   }
 
@@ -65,13 +69,13 @@ class Follower {
   }
 
   private next(delay: number): void {
-    if (!this.running || this.ended) return;
+    if (!this.running || this.judged) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.pollTimer = setTimeout(() => void this.poll(), delay);
   }
 
   now(): void {
-    if (!this.running || this.ended) return;
+    if (!this.running || this.judged) return;
     if (this.polling) {
       this.askedAgain = true;
       return;
@@ -117,9 +121,10 @@ class Follower {
       if (fresh.length && this.running) {
         this.seen = [...this.seen, ...fresh];
         if (fresh.some((event) => event.kind === "round.ended")) this.ended = true;
+        if (fresh.some((event) => event.kind === "round.judged")) this.judged = true;
         [...this.listeners.keys()].forEach((listener) => listener(fresh, backlog));
       }
-      this.nextAfterPoll(FOLLOW_EVERY_MS);
+      this.nextAfterPoll(this.ended ? FOLLOW_AFTER_END_EVERY_MS : FOLLOW_EVERY_MS);
     } catch (error) {
       if (error instanceof ApiError && error.errors.some((one) => STOPPING.has(one.code))) {
         this.polling = false;

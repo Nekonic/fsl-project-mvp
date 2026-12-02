@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, call, REQUEST_TIMEOUT_MS, RULE_TEST_TIMEOUT_MS, waitUntil } from "./client";
-import { follow, FOLLOW_EVERY_MS, followNow, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
+import { follow, FOLLOW_AFTER_END_EVERY_MS, FOLLOW_EVERY_MS, followNow, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
 
 interface Answered {
   url: string;
@@ -79,7 +79,7 @@ describe("follow", () => {
     await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS + 10);
     const reads = asked.filter((one) => one.url.includes("/events/")).map((one) => new URL(one.url, "http://localhost").searchParams);
     expect(reads.map((query) => query.get("tail"))).toEqual(["true", null]);
-    expect(reads[1]!.get("kinds")).toBe("round.ended,rule.applied");
+    expect(reads[1]!.get("kinds")).toBe("round.ended,round.judged,rule.applied");
     stops.forEach((stop) => stop());
   });
 
@@ -97,8 +97,40 @@ describe("follow", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const stops = [follow(905, () => undefined, false, ["alert.seen"]), follow(905, () => undefined, true, ["rule.applied"])];
     await vi.advanceTimersByTimeAsync(0);
-    expect(asked.filter((one) => one.url.includes("/events/")).map((one) => one.url)).toEqual(["/api/rounds/905/events/?kinds=rule.applied"]);
+    expect(asked.filter((one) => one.url.includes("/events/")).map((one) => one.url)).toEqual(["/api/rounds/905/events/?kinds=round.ended%2Cround.judged%2Crule.applied"]);
     stops.forEach((stop) => stop());
+  });
+});
+
+describe("follow after the round ends", () => {
+  it("keeps reading, more slowly, until the round is judged, so the losses written after the end reach the panes", async () => {
+    const written = [
+      { id: 1, kind: "round.ended", at: "2026-01-01T00:00:00Z", player_side: "", body: { reason: "defender_failed" } },
+      { id: 2, kind: "objective.lost", at: "2026-01-01T00:01:00Z", player_side: "", body: { key: "a", name: "A", penalty: true } },
+      { id: 3, kind: "round.judged", at: "2026-01-01T00:05:00Z", player_side: "", body: {} },
+    ];
+    let upTo = 1;
+    const asked = answering((url) => {
+      const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);
+      const events = written.filter((one) => one.id > after && one.id <= upTo);
+      return json(200, { events, next: events.length ? events[events.length - 1]!.id : after });
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const kinds: string[] = [];
+    const stop = follow(908, (events) => kinds.push(...events.map((one) => one.kind)), true);
+    await vi.advanceTimersByTimeAsync(0);
+    upTo = 2;
+    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS);
+    expect(kinds).toEqual(["round.ended"]);
+    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS);
+    expect(kinds).toEqual(["round.ended", "objective.lost"]);
+    upTo = 3;
+    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS);
+    const readsWhenJudged = asked.length;
+    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS * 3);
+    expect(kinds).toEqual(["round.ended", "objective.lost", "round.judged"]);
+    expect(asked.length).toBe(readsWhenJudged);
+    stop();
   });
 });
 

@@ -35,9 +35,18 @@ function originName(remaining: Remaining): string {
   return remaining.origin ? [remaining.origin.ip, regionName(remaining.origin.label)].filter(Boolean).join(" · ") : t("common.none");
 }
 
-function spentLine(origin: OriginLine): string {
+function spentParts(origin: OriginLine): string[] {
   const by = origin.spent_by ? tFor("origins.spent_by", origin.spent_by) : "";
-  return [origin.ip, clock(origin.spent_at), by].filter(Boolean).join(" · ");
+  return [origin.ip, clock(origin.spent_at), by].filter(Boolean);
+}
+
+function SpentLine({ origin }: { origin: OriginLine }) {
+  const parts = spentParts(origin);
+  return (
+    <Text mono>
+      {parts.map((part, index) => <span key={index} class="spent-part">{index ? ` · ${part}` : part}</span>)}
+    </Text>
+  );
 }
 
 function SpentList({ state }: { state: AttackState }) {
@@ -45,7 +54,7 @@ function SpentList({ state }: { state: AttackState }) {
   if (!spent.length) return <Text tone="muted">{t("common.none")}</Text>;
   return (
     <Stack gap="sm">
-      {spent.map((origin) => <Text key={origin.ip} mono>{spentLine(origin)}</Text>)}
+      {spent.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
     </Stack>
   );
 }

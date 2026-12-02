@@ -855,5 +855,8 @@
   "alerts.uri_full": "전체 {length}자 보기",
   "traffic.spent_lead": "차단 결과 칸은 공격자가 그 IP를 잃었을 때만 채워집니다. nginx deny나 limit_req에 걸려야 잃고, CRS가 403으로 막은 요청만으로는 잃지 않아서 —로 남습니다.",
   "waf.file.server_block": "이 파일은 nginx 설정에서 {host} server 블록 안, location보다 앞에 include됩니다. 여기에 쓴 deny나 limit_req는 {host} 주소로 오는 요청 전체에 걸립니다. 비어 있으면 아무것도 더하지 않은 상태입니다.",
-  "waf.file.http_block": "이 파일은 nginx 설정의 http 블록에 include됩니다. limit_req_zone처럼 http 블록에 두는 지시어를 여기에 씁니다."
+  "waf.file.http_block": "이 파일은 nginx 설정의 http 블록에 include됩니다. limit_req_zone처럼 http 블록에 두는 지시어를 여기에 씁니다.",
+  "r18.staff.save_errors_title": "저장하지 못했습니다 · 오류 {count}",
+  "r18.lobby.expires_note": "이 range 페이지나 라운드 콘솔이 열려 있는 동안에는 반납 기한이 계속 뒤로 밀립니다. 모두 닫은 채 기한이 지나면 진행 중인 라운드가 끝나고 range가 자동으로 반납됩니다.",
+  "r18.home.bot_rounds_closed": "이 계정이 새로 열 수 있는 라운드는 1:1 대전뿐입니다. 봇과 겨루는 라운드는 관리자가 지정한 계정만 열 수 있습니다. 다른 계정이 연 봇 라운드에 이 계정이 들어간 적이 있으면 지난 라운드에는 보입니다."
 }

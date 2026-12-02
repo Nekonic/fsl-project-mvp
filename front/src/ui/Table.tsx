@@ -33,8 +33,14 @@ function labelText(label: ComponentChildren): string | undefined {
 
 const VARIANT = { plain: "table", grid: "table-grid", compact: "table-compact" } as const;
 
-function cellClass(kind: CellKind | undefined): string | undefined {
-  return kind && kind !== "text" ? `cell-${kind}` : undefined;
+function cellClass(kind: CellKind | undefined, shown: ComponentChildren): string | undefined {
+  const blank = shown === null || shown === undefined || shown === false || shown === "";
+  return cx(kind && kind !== "text" && `cell-${kind}`, blank && "is-blank") || undefined;
+}
+
+function Cell<Row>({ column, row, index }: { column: Column<Row>; row: Row; index: number }) {
+  const shown = column.cell(row, index);
+  return <td class={cellClass(column.kind, shown)} title={column.title?.(row)} data-label={labelText(column.label)}>{shown}</td>;
 }
 
 export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, muted, scroll = true, stack }: TableProps<Row>) {
@@ -48,7 +54,7 @@ export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, fo
         {rows.map((row, index) => (
           <tr key={rowKey(row, index)} data-link={onRow ? "" : undefined} aria-selected={selected ? selected(row) : undefined}
             class={muted?.(row) ? "is-muted" : undefined} onClick={onRow ? () => onRow(row) : undefined}>
-            {columns.map((column) => <td key={column.key} class={cellClass(column.kind)} title={column.title?.(row)} data-label={labelText(column.label)}>{column.cell(row, index)}</td>)}
+            {columns.map((column) => <Cell key={column.key} column={column} row={row} index={index} />)}
           </tr>
         ))}
       </tbody>

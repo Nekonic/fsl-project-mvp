@@ -7,7 +7,7 @@ import { inLastMinute, playerFacts, shownPhase, timeLeft } from "../console/Roun
 import { Alerts, newestFirst, PHONE_ALERTS_SHOWN, TRAFFIC_READ_EVERY_MS, useSettledRead } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
-import { shellStateOf } from "./Terminal";
+import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
@@ -21,6 +21,7 @@ import { freeActionLeads, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { Waf } from "./Waf";
+import { Origins } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
 
@@ -36,6 +37,70 @@ function answering(body: unknown) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("Origins", () => {
+  it("keeps each part of a lost IP's line whole, so a narrow card breaks between the parts and never inside one", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes("/events/") ? { events: [], next: 0 } : {
+        round: 8, phase: "running", objectives: [], takes_loot: false,
+        origins: [{ id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: "2026-01-01T00:00:00Z", spent_by: "deny" }],
+        remaining: { left: 1, total: 2, current: null },
+      };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Origins round={8} side="attack" placement="aside-lead" />);
+    const by = await screen.findByText((text, element) => element?.classList.contains("spent-part") === true && text.includes(tFor("origins.spent_by", "deny")));
+    const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
+    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/), ` · ${tFor("origins.spent_by", "deny")}`]);
+  });
+});
+
+describe("IdsRules buttons", () => {
+  it("gives every button on the tab a name, with versions and a test result shown", async () => {
+    const versions = [1, 2, 3].map((version) => ({ version, applied_at: "2026-11-21T10:00:00Z", tested: version, same_as_tested: true, sha: `9be1c04f7a3d2e58a${version}`, source: "terminal" }));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply(versions);
+      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
+      if (url.includes("/tests/")) return reply({ test: 3, running: false, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors: [], cases: [], untested: [], against_applied: [] });
+      return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", path: "/var/lib/suricata/rules/local.rules", version: 3, recorded: true, tested: 3 });
+    }));
+    render(<IdsRules round={57} side="defence" placement="main" />);
+    await screen.findByText(t("rule_test.numbered", { test: 3 }));
+    await waitFor(() => expect(document.querySelectorAll("td button").length).toBe(3));
+    const nameless = [...document.querySelectorAll("button, summary")].filter((one) => !(one.textContent ?? "").trim() && !one.getAttribute("aria-label"));
+    expect(nameless.map((one) => one.outerHTML)).toEqual([]);
+  });
+});
+
+describe("TerminalDefence", () => {
+  it("marks the box shown as pressed and keeps both shells open, so switching back and forth connects nothing again", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      const body = url.includes("/events/") ? { events: [], next: 0 } : { ws_url: url.includes("/ids/") ? "about:blank#ids" : "about:blank#waf" };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<TerminalDefence round={7} side="defence" placement="main" />);
+    const waf = screen.getByRole("button", { name: t("terminal.switch.waf") });
+    const ids = screen.getByRole("button", { name: t("terminal.switch.ids") });
+    expect(waf.getAttribute("aria-pressed")).toBe("true");
+    expect(ids.getAttribute("aria-pressed")).toBe("false");
+    await waitFor(() => expect(document.querySelectorAll("iframe.term-frame").length).toBe(2));
+    fireEvent.click(ids);
+    fireEvent.click(waf);
+    fireEvent.click(ids);
+    expect(ids.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(t("terminal.ids.title"))).toBeTruthy();
+    const shown = [...document.querySelectorAll<HTMLIFrameElement>("iframe.term-frame")].filter((frame) => !frame.closest("[hidden]"));
+    expect(shown.map((frame) => frame.getAttribute("src"))).toEqual(["about:blank#ids"]);
+    expect(asked.filter((url) => url.includes("/terminal/")).length).toBe(2);
+  });
 });
 
 describe("Objectives", () => {
