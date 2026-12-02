@@ -38,6 +38,27 @@ def test_the_config_is_built_from_the_topologies_and_the_environment():
     assert Path(built.range.declaration).is_file()
 
 
+def test_the_config_is_read_once_and_again_only_when_a_topology_or_the_environment_changes(tmp_path, settings,
+                                                                                          monkeypatch):
+    source = tmp_path / "source"
+    (source / "wargames" / "board").mkdir(parents=True)
+    topology = source / "wargames" / "board" / "topology.yaml"
+    topology.write_text((ROOT / "wargames" / "board" / "topology.yaml").read_text())
+    settings.CR_SOURCE = str(source)
+    built = []
+    real = config.build
+    monkeypatch.setattr(config, "build", lambda *given, **named: built.append(1) or real(*given, **named))
+
+    first, second = config.configured(), config.configured()
+    topology.write_text(topology.read_text() + "\n")
+    third = config.configured()
+    monkeypatch.setenv("ELASTIC_URL", "http://es.changed:9200")
+    fourth = config.configured()
+
+    assert first is second and third is not second and len(built) == 3
+    assert fourth.elastic.url == "http://es.changed:9200"
+
+
 def test_an_empty_slot_index_falls_back_to_the_shared_index():
     assert config.ElasticConfig(slot_index="").index_of(2) == "logs-*"
 

@@ -49,7 +49,7 @@ def test_no_terminal_is_granted_after_the_end(as_attacker, attacker):
 
 def test_the_kali_shell_opens_as_the_learner_account_on_the_address_the_player_s_grant_names(
         as_attacker, attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "slot_range", lambda number: cloud)
+    monkeypatch.setattr(match, "range_of", lambda found: cloud)
     as_attacker.get(url(attacker.round, "terminal/"))
 
     shell = match.terminal_shell(attacker.round_id, "attack")
@@ -58,14 +58,14 @@ def test_the_kali_shell_opens_as_the_learner_account_on_the_address_the_player_s
 
 
 def test_no_kali_shell_opens_for_a_player_that_was_never_granted_one(attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "slot_range", lambda number: cloud)
+    monkeypatch.setattr(match, "range_of", lambda found: cloud)
 
     with pytest.raises(errors.NotAPlayer):
         match.terminal_shell(attacker.round_id, "attack")
 
 
 def test_no_kali_shell_opens_once_the_round_ended(as_attacker, attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "slot_range", lambda number: cloud)
+    monkeypatch.setattr(match, "range_of", lambda found: cloud)
     as_attacker.get(url(attacker.round, "terminal/"))
     attacker.round.phase = "ended"
     attacker.round.save(update_fields=["phase"])
@@ -76,7 +76,7 @@ def test_no_kali_shell_opens_once_the_round_ended(as_attacker, attacker, cloud, 
 
 
 def test_an_attack_player_opens_no_shell_on_the_defence_side(as_attacker, attacker, cloud, monkeypatch):
-    monkeypatch.setattr(match, "slot_range", lambda number: cloud)
+    monkeypatch.setattr(match, "range_of", lambda found: cloud)
     as_attacker.get(url(attacker.round, "terminal/"))
 
     with pytest.raises(errors.NotAPlayer):

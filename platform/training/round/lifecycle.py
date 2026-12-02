@@ -11,7 +11,7 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -446,7 +446,23 @@ def pending(found: Round) -> bool:
 
 def forfeit(found: Round, player: Player) -> Round:
     auth.refuse_write(found)
-    return close_round(found, f"forfeit_{player.side}")
+    reason = f"forfeit_{player.side}"
+    if not settings.READ_IN_BACKGROUND:
+        return close_round(found, reason)
+    if is_ending(found):
+        raise errors.Conflict(code="round_closed")
+    mark_ending(found)
+    threading.Thread(target=close_behind, args=(found.pk, reason), daemon=True).start()
+    return found
+
+
+def close_behind(round_id: int, reason: str) -> None:
+    try:
+        close_round(Round.objects.select_related("allocation").get(pk=round_id), reason)
+    except Exception:
+        logger.exception("round %s: closing it after the forfeit failed", round_id)
+    finally:
+        connection.close()
 
 
 def observe(found: Round) -> None:
@@ -572,7 +588,35 @@ def logged_actions(found: Round):
 
 
 def score(found: Round, correlation: str | None = None) -> referee.RoundScore:
-    return score_over(found, actions(found), alert_feed.detections(found), correlation)
+    if correlation:
+        return score_over(found, actions(found), alert_feed.detections(found), correlation)
+    return kept_while_settled(found, "score", lambda: score_over(found, actions(found), alert_feed.detections(found)))
+
+
+settled: dict[tuple, Any] = {}
+settling = threading.Lock()
+SETTLED_KEPT = 32
+
+
+def settled_key(found: Round, what: str) -> tuple | None:
+    if found.phase != ENDED or found.ending_since is not None or found.reading_since is not None:
+        return None
+    return found.pk, what, found.ended, found.read_at, found.judged_at
+
+
+def kept_while_settled(found: Round, what: str, make):
+    key = settled_key(found, what)
+    if key is None:
+        return make()
+    with settling:
+        if key in settled:
+            return settled[key]
+    made = make()
+    with settling:
+        if len(settled) >= SETTLED_KEPT:
+            settled.pop(next(iter(settled)))
+        settled[key] = made
+    return made
 
 
 def score_over(found: Round, acted, seen, correlation: str | None = None) -> referee.RoundScore:
@@ -626,7 +670,7 @@ def terminal_shell(round_id: int, terminal: str) -> Shell:
     if player is None:
         raise errors.NotAPlayer()
     address, account = shell_of(player)
-    reached = slot_range(found.allocation.slot)
+    reached = range_of(found)
     alias = reached.host_key_alias(address) if hasattr(reached, "host_key_alias") else ""
     return Shell(address=address, alias=alias or address, account=account)
 

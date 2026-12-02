@@ -32,7 +32,7 @@ def remote_command(seen):
 def test_the_attack_player_gets_a_login_shell_as_the_kali_learner_account_on_the_address_its_grant_names(tmp_path):
     ran, asked, seen = opened(tmp_path, "cr-kali", "attack", "3")
 
-    assert asked.read_text().split("\n")[1:4] == ["terminal_shell", "attack", "3"]
+    assert asked.read_text().split("\n")[1:3] == ["attack", "3"]
     argv = seen.read_text().split("\n")
     assert "ubuntu@10.31.0.180" in argv and "HostKeyAlias=cr-srv-1" in argv
     assert "UserKnownHostsFile=/data/ssh/known_hosts" in argv
@@ -42,7 +42,7 @@ def test_the_attack_player_gets_a_login_shell_as_the_kali_learner_account_on_the
 def test_the_defence_player_gets_the_waf_as_analyst_and_never_as_root(tmp_path):
     ran, asked, seen = opened(tmp_path, "cr-waf", "defence", "3", lookup=WAF_SHELL)
 
-    assert asked.read_text().split("\n")[1:4] == ["terminal_shell", "defence", "3"]
+    assert asked.read_text().split("\n")[1:3] == ["defence", "3"]
     assert "ubuntu@10.31.0.181" in seen.read_text().split("\n")
     shell = remote_command(seen)
     assert shell.startswith("sudo -i -u analyst ") and shell.endswith(" bash -l")
@@ -52,15 +52,15 @@ def test_the_defence_player_gets_the_waf_as_analyst_and_never_as_root(tmp_path):
 def test_the_defence_player_s_ids_terminal_looks_up_the_sensor_grant_and_opens_as_analyst(tmp_path):
     ran, asked, seen = opened(tmp_path, "cr-infra", "ids", "3", lookup="10.31.0.182 cr-srv-3 analyst")
 
-    assert asked.read_text().split("\n")[1:4] == ["terminal_shell", "ids", "3"]
+    assert asked.read_text().split("\n")[1:3] == ["ids", "3"]
     assert "ubuntu@10.31.0.182" in seen.read_text().split("\n")
     assert remote_command(seen).startswith("sudo -i -u analyst ")
 
 
-def test_the_lookup_is_the_platform_s_manage_py_beside_the_script(tmp_path):
+def test_the_lookup_asks_the_running_platform_through_the_script_beside_it_not_a_fresh_django(tmp_path):
     ran, asked, seen = opened(tmp_path, "cr-kali", "attack", "3")
 
-    assert asked.read_text().split("\n")[0] == str(SCRIPT.parent / "manage.py")
+    assert asked.read_text().split("\n")[0] == str(SCRIPT.parent / "terminal_shell.py")
 
 
 def test_a_refused_lookup_ends_the_shell_without_ssh_and_tells_the_learner_one_plain_line(tmp_path):

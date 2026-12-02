@@ -330,15 +330,19 @@ def objective_marks(score: dict) -> list[dict]:
             for one in score["objectives"]["lost"]]
 
 
-def compose(found: Round) -> dict[str, Any]:
+def scored_reads(found: Round) -> tuple:
     seen = alert_feed.detections(found)
     acted = tuple(lifecycle.actions(found))
-    requests = [one for one in acted if one.kind == ACTION_ORIGIN_REQUEST]
     score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
+    return seen, acted, score, scored_alerts(found, acted, seen)
+
+
+def compose(found: Round) -> dict[str, Any]:
+    seen, acted, score, alerted = lifecycle.kept_while_settled(found, "debrief", lambda: scored_reads(found))
+    requests = [one for one in acted if one.kind == ACTION_ORIGIN_REQUEST]
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
-    timeline = (action_rows(found, free_alerts_of(score), scored_alerts(found, acted, seen), requests,
-                            folded_into_page_loads(acted))
+    timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted))
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found))
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]

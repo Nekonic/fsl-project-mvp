@@ -64,6 +64,14 @@ def keep_when_due(found: Round) -> RoundRecord | None:
     return keep(found) if due(found) else None
 
 
+def work_out_ahead(found: Round) -> None:
+    if lifecycle.settled_key(found, "score") is None or found.judged_at is not None:
+        return
+    frozen(found, "the score worked out ahead", lifecycle.score)
+    frozen(found, "the debrief worked out ahead",
+           lambda one: lifecycle.kept_while_settled(one, "debrief", lambda: debrief.scored_reads(one)))
+
+
 def restate_bots(found: Round) -> None:
     for kept in RoundRecord.objects.filter(round_number=found.pk):
         kept.bot = bot_summary(found)

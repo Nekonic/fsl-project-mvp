@@ -24,7 +24,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the rule test's benign gate and the `expect` check stay. (2026-11-29)
 - Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
 - The final judge runs on the first read once `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is pending. (2026-11-22)
-- A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. (2026-12-02)
+- A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. (2026-12-03)
 - The board's secret is set at random at every round start, so a board allocation can start another scored round after a loss; corp refuses one. (2026-11-30)
 
 ### Defence
@@ -13165,4 +13165,29 @@ folder of all of them, with the same 8,092 alerts.
   from `internal/saved_query/_count`, which the gate refuses on purpose (2026-11-16 entry: its path matches the
   Elasticsearch seam's `/_count` pattern; Discover works without it). Found with headless Chromium on the platform,
   answering each refused call in turn: only answering that one removed the page error. Left refused.
+
+## 2026-12-03 — Waits over 3 s: what each one was and what changed
+
+Review r16 finding C12 timed nine waits. Each was measured on the platform VM (round 909's logs, and read-only runs in
+the platform container), not guessed.
+
+| Wait (review) | Where the time went | Change |
+|---|---|---|
+| Forfeit POST 1.5-2.4 s | Still in the request: cutting the attacker off 1.1-1.4 s (`nft -f` on the edge, the tool-run query), setting `ended` 0.6-0.7 s while other threads of the one waitress process held the interpreter | With `CR_READ_IN_BACKGROUND=1` the forfeit marks the round ending and answers; `lifecycle.close_behind` cuts the attacker off and ends the round on a thread of the same process. The answer is `Forfeited` (`ended` null until then); a second forfeit while ending is refused `round_closed`. Order and end time are as before: the cut still comes before `ended` |
+| Result 7 s, debrief 12.6 s (round 909, 13,053 alerts, 1,899 actions) | Each read of a pending round worked the score out again: alone in a process the score took 1.1 s and the debrief 3.8 s (correlating 3,798 actions with the alerts twice, 1.46 M comparisons), several times that under load; the page re-reads every 10 s while pending | `lifecycle.kept_while_settled` keeps the score and the debrief's scored reads per round while it has ended and no read is running, keyed on `ended`, `read_at` and `judged_at`, so a read or the judge works it out again. The background read works both out as soon as the end reads finish (`records.work_out_ahead`). Scoring itself is unchanged |
+| Kibana tab 25 s | Every Kibana API call during Discover's start passes the `kibana-gate` view, which built the whole config three times (`configured()`, 70 ms each: every `topology.yaml` parsed again) | `configured()` and `declaration.read()` keep what they built until a file they read (its mtime or size) or the environment changes. The tab shows how long the first open takes |
+| Site pane first open 21 s | Every page and image request is an action sent through kali; each built the config several times and read the case file again | Same config cache; `load_cases` keeps the parsed case file per file stamp. The notice names 20 s instead of "몇 초" |
+| Kali terminal first connect 9 s | `vm-terminal.sh` started a fresh Django (`manage.py terminal_shell`, 1.6 s) that read the slot from OpenStack again (3.4 s) before ssh | The script asks the running platform (`platform/terminal_shell.py` → `GET 127.0.0.1:8001/terminal-shell/<side>/<round>/`, which nginx answers 404 from outside), which keeps the slot it already read. The recheck every 15 s uses it too |
+| Staff case Run 6.3 s | The case's own request from kali (real work) plus the config and case file read again | Config and case file caches; the row says the request is going out from kali and takes 5-10 s |
+| Staff pool fill 10 s, no feedback | Reading every slot's stack from OpenStack (already in parallel) | The card says what it is reading and that it takes about 10 s |
+
+Expected after deploy (not yet measured live): forfeit answer under 0.2 s and the result page showing the end about
+1.5-2 s after the click; result and debrief of an ended round under 1 s once the background read has worked them out;
+Kibana gate calls about 0.2 s cheaper each; the Kali terminal about 1-2 s on first connect. The next live review times
+them again.
+
+Tests: `tests/training/round/test_catch_up_and_score.py` (forfeit answers before the cut; the settled score is worked
+out once; the background read works it out ahead), `tests/seams/test_config.py`, `tests/seams/test_declaration.py`,
+`tests/training/defence/test_terminal.py` (the running platform answers the lookup), `tests/test_vm_terminal.py`,
+`front/src/panes/panes.test.tsx` (Kibana notice), `front/src/pages/staff/staff.test.tsx` (pool fill notice).
 

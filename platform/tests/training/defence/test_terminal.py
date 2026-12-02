@@ -89,6 +89,21 @@ def test_the_terminal_lookup_prints_the_one_line_the_terminal_script_splits(as_d
     assert printed.getvalue().split() == [WAF_MANAGEMENT, WAF_MANAGEMENT, "analyst"]
 
 
+def test_the_running_platform_answers_the_terminal_script_s_lookup_with_the_same_line(as_defender, board_round,
+                                                                                      defender, client):
+    as_defender.get(BASE.format(round=board_round.pk))
+
+    answer = client.get(f"/terminal-shell/defence/{board_round.pk}/")
+
+    assert answer.status_code == 200 and answer.content.decode().split() == [WAF_MANAGEMENT, WAF_MANAGEMENT, "analyst"]
+
+
+def test_the_running_platform_refuses_the_lookup_of_a_player_without_a_grant(board_round, defender, client):
+    answer = client.get(f"/terminal-shell/defence/{board_round.pk}/")
+
+    assert answer.status_code == 403 and answer.content.decode() == "not_a_player"
+
+
 def test_the_terminal_lookup_refuses_a_player_without_a_grant(board_round, defender):
     with pytest.raises(CommandError, match="not_a_player"):
         call_command("terminal_shell", "defence", str(board_round.pk))
