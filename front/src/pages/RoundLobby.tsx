@@ -89,10 +89,11 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
 
 interface RoundsProps {
   allocation: Allocation;
+  closing: boolean;
   onChanged: () => void;
 }
 
-function Rounds({ allocation, onChanged }: RoundsProps) {
+function Rounds({ allocation, closing, onChanged }: RoundsProps) {
   const username = useSession().me?.user;
   const join = useAction("post", "/api/rounds/{round_id}/players/{side}/join/");
   const start = useAction("post", "/api/rounds/{round_id}/start/");
@@ -110,6 +111,7 @@ function Rounds({ allocation, onChanged }: RoundsProps) {
   };
   const closed = allocation.closed !== null;
   const shownPhase = (line: RoundLine) => {
+    if (closing && line.phase !== "ended") return "ending";
     if (line.phase === "created" && start.busy && startingRound === line.round) return "starting";
     return line.phase === "running" && line.ending ? "ending" : line.phase;
   };
@@ -126,6 +128,7 @@ function Rounds({ allocation, onChanged }: RoundsProps) {
     {
       key: "act", label: "", kind: "end",
       cell: (line) => {
+        if (closing && line.phase !== "ended") return <Text small tone="muted">{t("lobby.ending")}</Text>;
         if (line.phase === "created") {
           return (
             <Row>
@@ -230,6 +233,7 @@ interface CreateRoundProps {
   asked: number | null;
   askedMatchup: Matchup | null;
   askedStep: string;
+  askedPlayers: Record<Side, string>;
   problems: Problem[];
   steps: StepLine[];
   onCreated: () => void;
@@ -262,15 +266,19 @@ function ProblemBody({ problem }: { problem: string }) {
   );
 }
 
-function CreateRound({ allocation, asked, askedMatchup, askedStep, problems, steps, onCreated }: CreateRoundProps) {
+function seatAsked(username: string, step: string): PlayerChoice {
+  return { kind: username ? "user" : "open", username, bot: "", step };
+}
+
+function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers, problems, steps, onCreated }: CreateRoundProps) {
   const staff = Boolean(useSession().me?.is_staff);
   const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
   const picked = chosenMatchup ?? askedMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
   const [players, setPlayers] = useState<Record<Side, PlayerChoice>>({
-    attack: { kind: "open", username: "", bot: "", step: askedStep },
-    defence: { kind: "open", username: "", bot: "", step: askedStep },
+    attack: seatAsked(askedPlayers.attack, askedStep),
+    defence: seatAsked(askedPlayers.defence, askedStep),
   });
   const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
   const [copied, setCopied] = useState("");
@@ -391,6 +399,7 @@ export function RoundLobby({ params }: PageProps) {
   const asked = Number(search.get("problem")) || null;
   const askedMatchup = MATCHUPS.find((one) => one === search.get("matchup")) ?? null;
   const askedStep = search.get("step") ?? "";
+  const askedPlayers = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const shown = allocation.data;
   const live = shown?.rounds.find((line) => line.phase !== "ended")?.round ?? null;
@@ -412,8 +421,10 @@ export function RoundLobby({ params }: PageProps) {
   };
 
   const name = t("allocation.name", { allocation: allocationId });
+  const closing = close.busy && shown?.closed === null;
   const state = !shown ? null : shown.closed !== null
     ? <Badge tone="muted">{t("lobby.closed")}</Badge>
+    : closing ? <Badge tone="warn">{t("lobby.closing_badge")}</Badge>
     : shown.ready ? <Badge tone="ok">{t("lobby.ready")}</Badge> : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
   const host = shown ? wargameHost(shown.wargame) : "";
   const facts = shown
@@ -429,16 +440,17 @@ export function RoundLobby({ params }: PageProps) {
         lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · ")] : []}
         facts={facts}
         actions={shown && shown.closed === null
-          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} onConfirm={() => void giveBack()}>{t("lobby.close")}</ConfirmButton>
+          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
           : undefined} />
       <PageBody>
         <Stack>
           <ErrorNotice error={allocation.error ?? close.error} />
+          {closing && <Notice tone="info">{t("lobby.closing_notice")}</Notice>}
           {!shown && allocation.loading && <Loading>{t("common.loading")}</Loading>}
           {shown && (
             <>
-              <Rounds allocation={shown} onChanged={allocation.reload} />
-              <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
+              <Rounds allocation={shown} closing={closing} onChanged={allocation.reload} />
+              <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
             </>
           )}
         </Stack>

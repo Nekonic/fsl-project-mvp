@@ -51,4 +51,11 @@ describe("console wording", () => {
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("운영자");
     expect(t("rule_test.untested.not_recorded")).toContain("기록된 probes");
   });
+
+  it("says in one sentence that a tool case's result is the IDS reading the recorded probes again, not this round's traffic", () => {
+    const note = t("rule_test.recorded_run_lead");
+    expect(note).toContain("도구 케이스는");
+    expect(note).toContain("probes(pcap)를 IDS가 다시 읽어 낸 결과입니다");
+    expect(note).toContain("이번 라운드에 들어온 공격 트래픽은 아닙니다");
+  });
 });
