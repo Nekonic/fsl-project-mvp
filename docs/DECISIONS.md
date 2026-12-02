@@ -48,7 +48,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
 - Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. (2026-11-25)
 - A step-3 attack run that Claude Code moves to Opus 4.8 after a refusal still counts as step 3. (2026-11-25)
-- The attack bot draws an ATT&CK card at random each round; the bot's intent is shown only in the debrief. (2026-11-24)
+- The attack bot draws an ATT&CK card at random each round; it opens with the card's technique and moves to another only when that one leads nowhere, saying why; the debrief says so. The bot's intent is shown only in the debrief. (2026-12-03)
 - No bot-vs-bot baseline; a learner's result has no percentile. (2026-11-27)
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
@@ -13191,3 +13191,26 @@ out once; the background read works it out ahead), `tests/seams/test_config.py`,
 `tests/training/defence/test_terminal.py` (the running platform answers the lookup), `tests/test_vm_terminal.py`,
 `front/src/panes/panes.test.tsx` (Kibana notice), `front/src/pages/staff/staff.test.tsx` (pool fill notice).
 
+## 2026-12-03 — Review r17 B1-B4: the command record's pipelines, the attack card, the bots' Korean
+
+- **A pipeline is read from the shell's process groups.** Round 914 showed
+  `curl … | grep -iE 'href|form…' | head -30` as `…; head -30`: the row joined programs with ` | ` when the next
+  fork came before the earlier program's `execve`, and here `grep` started before bash forked `head`. The quoted `|`
+  had nothing to do with it. Bash with job control puts every program of one pipeline in one process group
+  (`setpgid` in the parent and the child), so kali's auditd now records `setpgid` under the key `groups` and
+  `sandbox/attacker.py` joins programs of one group with ` | ` and different groups with `; `. Records without
+  `groups` (images before this one) keep the old reading. Takes effect on the next kali bake.
+- **A line typed while another program holds the terminal** was not found in rounds 914, 919 and 921: every
+  `command.run` there has a `typed` mark and a fork by the shell before it. A row comes only from an `execve`, so a
+  line a program read and never ran cannot become one; `test_box.py` holds that.
+- **`ls ~` shown as `ls --color=auto /home/kali`**: left. The record holds the program's arguments after alias and
+  tilde expansion; the typed text is not recorded.
+- **The attack card is the technique the bot opens with.** Round 913 drew T1110 and ran sqlmap, with nothing on the
+  screen to say why. The bot's stance now tells it to open with the card's technique, come back to it, move off it
+  only when it leads nowhere on the target, and say why in that message; the debrief's card text says the same.
+  Rejected: holding the bot to the card alone, since a card such as T1110 has no way to the board's objectives and
+  the bot would spend the round on nothing.
+- **Bot text**: the brief and the closing asks forbid 케이스 and case ids, reader instructions such as 확인해 보시면
+  됩니다, sentences ending on a noun or -음/-함, hedges, made-up stress and unasked caveats (the slop table the
+  user's blog notes keep), and name 탈취 데이터 for what `attack_loot` takes; the result's 탐지 X reason says 탈취
+  데이터 instead of loot.

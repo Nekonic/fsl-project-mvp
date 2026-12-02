@@ -48,6 +48,13 @@ describe("console wording", () => {
     expect(t("round.created_detail")).not.toContain("운영자");
   });
 
+  it("says what the attack bot's card is for: the technique it tries first, and that it may move on and says why", () => {
+    const lead = t("debrief.card_lead");
+    expect(lead).toContain("먼저");
+    expect(lead).toContain("다른 기법");
+    expect(lead).toContain("까닭");
+  });
+
   it("tells a learner what probes are missing and who records them when a benign case could not be tested", () => {
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("미리 기록해 두는 probes");
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("운영자");
@@ -117,6 +124,10 @@ describe("console wording slop", () => {
 
   it("keeps the word case off the lines only a learner reads, since a learner's console shows no cases", () => {
     expect(LEARNER_ONLY.filter((key) => t(key).includes("케이스"))).toEqual([]);
+  });
+
+  it("calls what the attacker submits 탈취 데이터, never by the API's word loot", () => {
+    expect(entries.filter(([, text]) => /loot/i.test(text)).map(([key]) => key)).toEqual([]);
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

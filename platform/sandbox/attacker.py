@@ -19,6 +19,7 @@ COMMANDS_KEY = "commands"
 HEARTBEAT_KEY = "heartbeat"
 MARK_KEY = "mark"
 FORKS_KEY = "forks"
+GROUPS_KEY = "groups"
 TYPED, IDLE = "typed", "idle"
 SHELLS = frozenset({"bash", "-bash", "sh", "-sh", "dash", "zsh", "-zsh", "ksh", "mksh", "fish", "tcsh", "csh",
                     "rbash", "yash", "busybox"})
@@ -71,6 +72,7 @@ class Exec:
     argv: tuple[str, ...]
     child: str = ""
     boot: int = 0
+    called_with: tuple[str, ...] = ()
 
     @property
     def scope(self) -> str:
@@ -228,7 +230,7 @@ def _exec(at: datetime, serial: str, call: dict[str, str], arguments: dict[str, 
     return Exec(at=at, serial=serial, key=_unquoted(call.get("key", "")), pid=call.get("pid", ""),
                 parent=call.get("ppid", ""), session=call.get("ses", ""), exe=_unquoted(call.get("exe", "")),
                 comm=_unquoted(call.get("comm", "")), ran=call.get("success") == "yes", argv=argv,
-                child=call.get("exit", ""))
+                child=call.get("exit", ""), called_with=(call.get("a0", ""), call.get("a1", "")))
 
 
 class _Lineage:
@@ -238,7 +240,10 @@ class _Lineage:
         self.execs: dict[tuple[str, str], list[int]] = {}
         self.marks: dict[tuple[str, str], list[int]] = {}
         self.managed: set[str] = set()
+        self.groups: dict[tuple[str, str], list[tuple[int, str]]] = {}
         for order, one in enumerate(ran):
+            if one.key == GROUPS_KEY:
+                self._grouped(order, one)
             if not one.ran:
                 continue
             if one.key == FORKS_KEY and one.child.isdigit():
@@ -297,11 +302,26 @@ class _Lineage:
             node, at = link
         return None
 
+    def _grouped(self, order: int, one: Exec) -> None:
+        target, group = (_hex_number(value) for value in one.called_with)
+        if target is None or group is None or not one.pid.isdigit():
+            return
+        target = target or int(one.pid)
+        self.groups.setdefault((one.scope, str(target)), []).append((order, str(group or target)))
+
+    def _job(self, forked: int) -> str | None:
+        one = self.ran[forked]
+        return next((group for order, group in self.groups.get((one.scope, one.child), ()) if order > forked), None)
+
     def _row(self, members: list[tuple[int, tuple[str, str], int]]) -> Command:
         first = self.ran[min(member[2] for member in members)]
         text = _shown(self.ran[members[0][2]])
-        for (_, earlier_by, earlier), (forked, forked_by, later) in zip(members, members[1:]):
-            piped = forked < earlier and forked_by == earlier_by
+        for (earlier_fork, earlier_by, earlier), (forked, forked_by, later) in zip(members, members[1:]):
+            jobs = (self._job(earlier_fork), self._job(forked))
+            if None in jobs:
+                piped = forked < earlier and forked_by == earlier_by
+            else:
+                piped = jobs[0] == jobs[1]
             text += (" | " if piped else "; ") + _shown(self.ran[later])
         return Command(at=first.at, session=first.session, boot=first.boot, text=text)
 
@@ -461,6 +481,13 @@ def _argument(arguments: dict[str, str], index: int) -> str:
         pieces.append(_decoded(piece))
         part += 1
     return "".join(pieces)
+
+
+def _hex_number(raw: str) -> int | None:
+    try:
+        return int(raw, 16)
+    except ValueError:
+        return None
 
 
 def _decoded(raw: str) -> str:

@@ -187,8 +187,10 @@ def test_kali_audits_the_learner_s_execs_and_keeps_no_command_log_of_its_own():
         "-a always,exit -F arch=b64 -S execve -F auid=1000 -k commands",
         "-a always,exit -F arch=b32 -S execve -F auid=1000 -k commands",
         "-a always,exit -F arch=b64 -S clone -F a0=0x1200011 -F auid=1000 -k forks",
+        "-a always,exit -F arch=b64 -S setpgid -F auid=1000 -k groups",
         "-w /usr/local/libexec/command-heartbeat -p x -k heartbeat"]
     assert 'key=\\"forks\\"' in text("kali/command-shipper.conf")
+    assert 'key=\\"groups\\"' in text("kali/command-shipper.conf")
     assert "sed -i '/pam_motd\\.so/d' /etc/pam.d/sshd" in script.splitlines()
     assert "/var/log/commands.log" not in script.replace("rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log", "")
     assert "OnUnitActiveSec=30s" in text("kali/command-heartbeat.timer")
