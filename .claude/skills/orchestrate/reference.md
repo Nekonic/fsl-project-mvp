@@ -21,8 +21,9 @@ The live modes run where the `cr-platform` container was brought up from the
 same checkout (the platform VM's `/opt/cr`), refuse while a session is open,
 restart the platform, and prune only the sessions the run made.
 
-`BASE` is the merge-base with `dev` by default, plus uncommitted and untracked
-files; `A..B` takes only the commits between. `bin/select-tests [BASE]` prints
+`BASE` is the merge-base with `origin/dev` by default (with local `dev` only
+when there is no `origin/dev`), so commits made on `dev` itself and not pushed
+are still the change, plus uncommitted and untracked files; `A..B` takes only the commits between. `bin/select-tests [BASE]` prints
 the selection without running it. A test file is selected when it imports a
 changed module (directly or through others, with `platform/` or `test/` as the
 working directory), requests a URL whose view module reaches it, or names or

@@ -72,7 +72,7 @@ def git(root: Path, *argv: str) -> bytes:
 
 
 def default_base(root: Path) -> str:
-    for ref in ("dev", "origin/dev"):
+    for ref in ("origin/dev", "dev"):
         try:
             return git(root, "merge-base", "HEAD", ref).decode().strip()
         except subprocess.CalledProcessError:
@@ -525,7 +525,7 @@ def plan_lines(chosen: Selection) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="pick the tests a change reaches")
-    parser.add_argument("base", nargs="?", help="commit to diff against, or A..B; default: merge-base with dev")
+    parser.add_argument("base", nargs="?", help="commit to diff against, or A..B; default: merge-base with origin/dev")
     parser.add_argument("--plan", help="write the selection to this file for bin/verify")
     args = parser.parse_args(argv)
     base = args.base or default_base(ROOT)

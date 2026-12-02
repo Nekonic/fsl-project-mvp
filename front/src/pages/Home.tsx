@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { ApiError, openAllocation, type Schemas } from "../api/client";
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { api, ApiError, openAllocation, type Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
@@ -103,35 +103,81 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
   );
 }
 
-let rangeOpening: string | null = null;
+interface RangeOpening {
+  key: string;
+  wargame: string;
+  waiting: boolean;
+  stop: AbortController;
+}
+
+let rangeOpening: RangeOpening | null = null;
+const rangeOpeningSeen = new Set<() => void>();
+
+function currentOpening(): RangeOpening | null {
+  return rangeOpening;
+}
+
+function setRangeOpening(next: RangeOpening | null): void {
+  rangeOpening = next;
+  rangeOpeningSeen.forEach((seen) => seen());
+}
+
+function useRangeOpening(): RangeOpening | null {
+  const [, seen] = useState(0);
+  useEffect(() => {
+    const changed = () => seen((was) => was + 1);
+    rangeOpeningSeen.add(changed);
+    return () => {
+      rangeOpeningSeen.delete(changed);
+      if (location.pathname !== to.home()) rangeOpening?.stop.abort();
+    };
+  }, []);
+  return rangeOpening;
+}
+
+function answerLost(failed: unknown): boolean {
+  return !(failed instanceof ApiError) || failed.status === 0 || failed.status >= 500;
+}
+
+async function rangeMadeFor(wargame: string): Promise<number | null> {
+  try {
+    const held = await api.get("/api/allocations/", {});
+    return held.find((range) => range.wargame === wargame && range.closed === null)?.allocation ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
-  const [opening, setOpening] = useState<string | null>(rangeOpening);
-  const [waiting, setWaiting] = useState<string | null>(null);
+  const under = useRangeOpening();
+  const opening = under?.key ?? null;
+  const waiting = under?.waiting ? under.wargame : null;
   const [openError, setOpenError] = useState<ApiError | undefined>(undefined);
-  const stop = useRef<AbortController | null>(null);
-  useEffect(() => () => stop.current?.abort(), []);
   const openRange = async (wargame: string, problem?: number) => {
     if (rangeOpening !== null) return;
-    const abort = new AbortController();
-    const key = problem ? String(problem) : wargame;
-    rangeOpening = key;
-    stop.current = abort;
-    setOpening(key);
+    const stop = new AbortController();
+    const mine: RangeOpening = { key: problem ? String(problem) : wargame, wargame, waiting: false, stop };
+    setRangeOpening(mine);
     setOpenError(undefined);
     try {
-      const allocation = await openAllocation(wargame, { signal: abort.signal, onWaiting: () => setWaiting(wargame) });
-      if (!abort.signal.aborted) navigate(to.allocation(allocation.allocation, { problem }));
+      const allocation = await openAllocation(wargame, {
+        signal: stop.signal,
+        onWaiting: () => {
+          const now = currentOpening();
+          if (now?.stop === stop && !now.waiting) setRangeOpening({ ...now, waiting: true });
+        },
+      });
+      navigate(to.allocation(allocation.allocation, { problem }));
     } catch (failed) {
-      if (abort.signal.aborted) return;
+      if (stop.signal.aborted) return;
+      const made = answerLost(failed) ? await rangeMadeFor(wargame) : null;
+      if (made !== null) {
+        navigate(to.allocation(made, { problem }));
+        return;
+      }
       setOpenError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {
-      if (rangeOpening === key) rangeOpening = null;
-      if (stop.current === abort) {
-        stop.current = null;
-        setOpening(null);
-        setWaiting(null);
-      }
+      if (currentOpening()?.stop === stop) setRangeOpening(null);
     }
   };
 
@@ -140,7 +186,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
       <ErrorNotice error={openError} />
       {waiting && (
         <Notice tone="info" title={t("home.waiting_range")}
-          action={<Button small onClick={() => stop.current?.abort()}>{t("home.waiting_range.stop")}</Button>}>
+          action={<Button small onClick={() => under?.stop.abort()}>{t("home.waiting_range.stop")}</Button>}>
           {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
         </Notice>
       )}

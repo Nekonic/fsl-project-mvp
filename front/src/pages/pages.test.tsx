@@ -341,6 +341,8 @@ describe("Home range wait", () => {
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
     expect(screen.getByText(t("home.waiting_range"))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
+    await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range"))).toBeNull());
   });
 });
 
@@ -385,6 +387,46 @@ describe("Home range open", () => {
     await settle();
 
     expect(posts).toEqual(["/api/allocations/"]);
+  });
+});
+
+describe("Home range open across a page shown again", () => {
+  it("moves to the range once it exists, though the page was shown again while the open was under way", async () => {
+    history.replaceState(null, "", "/");
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      await answered;
+      return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+        { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    const catalogue = { wargames: [{ wargame: "board", rounds: [] }] };
+    const first = render(<ProblemTiles catalogue={catalogue} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    first.unmount();
+    render(<ProblemTiles catalogue={catalogue} />);
+
+    answer();
+
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/888"));
+    await vi.waitFor(() => expect(screen.getByText(t("home.open_range")).closest("button")?.disabled).toBe(false));
+  });
+});
+
+describe("Home range open with a lost answer", () => {
+  it("moves to the range the platform made though the answer to the open never arrived", async () => {
+    history.replaceState(null, "", "/");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
+      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      return json([]);
+    }));
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [] }] }} />);
+
+    fireEvent.click(screen.getByText(t("home.open_range")));
+
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/889"));
   });
 });
 

@@ -104,6 +104,22 @@ def test_a_front_change_selects_the_tests_naming_that_file(repo):
     assert chosen.acceptance_kind == "none", "the front end is not range-facing"
 
 
+def test_a_front_change_committed_on_dev_itself_is_seen_against_origin_dev(repo):
+    root = repo(SMALL)
+    git(root, "branch", "-M", "dev")
+    git(root, "update-ref", "refs/remotes/origin/dev", "HEAD")
+    write(root, {"front/src/panes/Score.tsx": "export function Score() { return 2 }\n"})
+    git(root, "commit", "-qam", "front on dev")
+
+    base = selector.default_base(root)
+    chosen = selector.select(root, selector.changed_files(root, base))
+
+    assert base == git(root, "rev-parse", "origin/dev").decode().strip(), (
+        "committed on the local dev branch, merge-base with dev is HEAD itself and hides the change"
+    )
+    assert selector.plan_lines(chosen)[-1] == "front yes"
+
+
 def test_a_committed_front_change_since_the_default_base_tells_bin_verify_to_run_the_front_tests(repo):
     root = repo(SMALL)
     git(root, "branch", "dev")

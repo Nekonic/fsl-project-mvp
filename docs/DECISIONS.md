@@ -13105,3 +13105,34 @@ forfeit request before `finish()` set `ended`.
 - Tests: `platform/tests/training/round/test_catch_up_and_score.py` ("a forfeit answers ended before the end reads
   and the judge waits for them"), `front/src/pages/pages.test.tsx` ("forfeit", "result of a round still ending").
   Migration `0009` clears `ending_since` on rounds already ended.
+
+## 2026-12-02 — `--changed` diffs against `origin/dev`; '레인지 열기' moves to the range whenever the range exists
+
+Two gaps the 2026-12-02 work hit. A third, the two tests of `test_catch_up_and_score.py` ("a fired case's alert is
+kept", "an alert that reaches Elasticsearch after the end") that failed together in 7 of 40 CI runs on `dev` from
+2026-11-29 to 2026-12-01 and passed on a rerun of the same commit, did not fail again in 18 runs (10 local with
+`PYTHONHASHSEED` 1 to 10, 8 CI runs of the training layer with every swallowed read step printed); its cause is
+not found and nothing was changed for it. What the failures fit: the alert was not stored, or the round's `ended`
+came before it, so the round most likely ended inside the fire request's own catch-up; unverified.
+
+- **`bin/verify --changed` skipped the front tests of a change committed on `dev` itself.** With no base given,
+  `bin/select-tests` diffed against the merge-base of `HEAD` with the local `dev` branch first. The forfeit change
+  was committed on the local `dev` branch before its run, so that merge-base was `HEAD` itself: the plan listed no
+  change, wrote `front no`, the run said "no file under front/, strings/ or openapi/ changed", and its green, clean
+  tree went into `verified-trees.txt`, so the pre-push check skipped it too. The default base is now the merge-base
+  with `origin/dev` (local `dev` only when there is no `origin/dev`): every commit not yet on `origin/dev`, plus the
+  uncommitted and untracked files, is the change. Test: `platform/tests/test_select_tests.py` ("a front change
+  committed on dev itself is seen against origin/dev").
+- **One press of '레인지 열기' made allocation 888 but stayed on the home page.** The platform VM was refreshed since,
+  so its request log is gone and the allocation row was pruned; which of two paths it took is not known. Both left
+  the page where it was although the range existed. (1) `ProblemTiles` aborted its open when it unmounted and moved
+  to the range only if that abort had not fired, so a home page drawn again while `POST /api/allocations/` was under
+  way (the app draws nothing while it reads `/api/me/` again) finished the open on an aborted signal, and the page
+  drawn again kept its button busy. (2) An answer lost on the way (a proxy 502 or a dropped connection) showed an
+  error though the platform had made the range. The open in progress is now held outside the component with its
+  waiting state and its stop: once the allocation exists the page moves to it, whatever was unmounted meanwhile, and
+  only the stop button or leaving the home page ends a wait for a free range; when the answer is lost (no answer or
+  a 5xx), the page reads the learner's held ranges and moves to the open one of that wargame before it shows an
+  error. Tests: `front/src/pages/pages.test.tsx` ("moves to the range once it exists, though the page was shown
+  again while the open was under way", "moves to the range the platform made though the answer to the open never
+  arrived").
