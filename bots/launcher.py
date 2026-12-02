@@ -90,11 +90,13 @@ WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-�
 ASK_AGAIN = ("Your last message was not written in Korean. Write your intent note again, in Korean, to the learner "
              "you played against, as a Korean security practitioner would: what you aimed at and why, in at most ten "
              "lines of plain prose. Technical terms stay in English (debrief, deny, rate limit, forfeit), with no "
-             "English in parentheses after a Korean word. No score, no budget or turns. Then stop.")
+             "English in parentheses after a Korean word. Write 알림 (never 경보) and say what your requests did "
+             "(never 케이스 or a case id). No score, no budget or turns, no caveat nobody asked for. Then stop.")
 ASK_NOTE = ("Your run is over. Write your intent note now as your last message, in Korean, to the learner you played "
             "against: what you aimed at and why, in at most ten lines of plain prose, with no status or progress "
-            "report, no score, no budget or turns. Every time you write is the screen_time of an event round_events "
-            "gave you, as it is. Then stop.")
+            "report, no score, no budget or turns, and no caveat nobody asked for. Write 알림 (never 경보) and say what "
+            "your requests did (never 케이스 or a case id). Every time you write is the screen_time of an event "
+            "round_events gave you, as it is. Then stop.")
 RESUMED = ("An earlier session of yours in this round stopped part-way, so this one carries on from it: read "
            "round_events from the start, whose events of your own player are what you already did, and go on from there.")
 RESUMED_ENDED = ("The round has ended, and an earlier session of yours in this round stopped part-way before it. Read "

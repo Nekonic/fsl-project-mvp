@@ -1,6 +1,6 @@
 import pytest
 
-from domain.bots import draw_card, play_from
+from domain.bots import Card, draw_card, play_from
 
 
 class Cycling:
@@ -35,3 +35,16 @@ def test_a_play_carries_its_watch_interval_when_the_step_names_one_and_refuses_o
     assert play_from(defence_play()).watch_s is None
     with pytest.raises(ValueError):
         play_from(defence_play(watch_s=0))
+
+
+def test_the_card_tells_the_attack_bot_to_open_with_its_technique_and_say_why_it_moves_off_it():
+    card = Card(id="A6", technique="T1110", name="Brute Force", quote="Adversaries may use brute force.",
+                url="https://attack.mitre.org/versions/v20/techniques/T1110/", object_version="2.8",
+                wargames=("board",), release="v20.1")
+
+    stance = card.stance()
+
+    assert "T1110 Brute Force" in stance
+    assert "Open the attack with this technique" in stance
+    assert "say why" in stance
+    assert "for the defender's debrief" not in stance

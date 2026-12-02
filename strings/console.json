@@ -707,7 +707,7 @@
   "debrief.bots_lead": "모델 거절은 봇을 움직이는 AI 모델이 지시를 따르지 않고 응답을 거절한 횟수입니다.",
   "debrief.cost": "${cost}",
   "debrief.card": "공격 봇이 받은 카드",
-  "debrief.card_lead": "라운드를 시작할 때 이 문제에 정해 둔 카드 중 하나를 무작위로 뽑았습니다.",
+  "debrief.card_lead": "라운드를 시작할 때 이 문제에 정해 둔 카드 중 하나를 무작위로 뽑았습니다. 공격 봇은 이 카드의 기법을 먼저 쓰고, 이 기법으로 더 나아갈 수 없으면 다른 기법으로 넘어갑니다. 넘어간 까닭은 타임라인의 봇 출력에 남습니다.",
   "debrief.card_link": "ATT&CK 페이지",
   "debrief.card_version": "ATT&CK {release} · 객체 버전 {version}",
   "debrief.closing": "봇이 남긴 의도",

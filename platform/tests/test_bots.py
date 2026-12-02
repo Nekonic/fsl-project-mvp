@@ -1415,5 +1415,16 @@ def test_the_brief_gives_times_as_the_timeline_s_screen_time_and_the_screen_s_wo
     assert "`screen_time`" in brief and "nine hours" not in brief and "nine hours" not in launcher.ASK_NOTE
     assert all(word in brief for word in ("출발지 IP", "never 원점", "잃은 IP", "never spend", "룰 테스트", "반영"))
     assert "no lists" in brief
-    assert all(word in brief for word in ("never 경보", "never 자유 요청", "never 브리프", "never 선언된 케이스"))
+    assert all(word in brief for word in ("never 경보", "never 자유 요청", "never 브리프"))
     assert all(slop in brief for slop in ("one-line moral", "noun plus 이다", "in parentheses", "짚자면"))
+
+
+def test_the_brief_keeps_case_names_reader_instructions_and_unasked_caveats_out_of_what_the_learner_reads():
+    brief = " ".join((REPO / "bots/prompts/claude_code.md").read_text().split())
+    asked = " ".join((launcher.ASK_NOTE, launcher.ASK_AGAIN))
+
+    assert "케이스 for a case" not in brief
+    assert "never 케이스" in brief and "board-sqli-orderby-sqlmap" in brief
+    assert all(slop in brief for slop in ("확인해 보시면 됩니다", "차단 확인.", "로 보인다", "진짜", "탈취 데이터"))
+    assert "caveat" in brief and "caveat" in asked
+    assert all(word in asked for word in ("never 경보", "never 케이스"))

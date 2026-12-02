@@ -28,7 +28,7 @@ Staff create a round with an externally driven bot player (`POST /api/allocation
 `{bot: {name}}` for the side) and receive the player token once. A seat made with `{bot: {step}}` returns no token: the
 platform queues a bot run at round start and the launcher claims it (`bot_run_claim`, tag `bots`), which issues the
 token. A learner's lobby makes only `{bot: {step}}` seats, choosing the step from the problem's `bot_steps`; an attack
-bot seat draws one of the problem's attack cards, which nobody sees before the end. The token reaches its side's routes and the round's `GET /`,
+bot seat draws one of the problem's attack cards, which nobody sees before the end. The bot opens with the card's technique and moves to another only when that one leads nowhere, saying why. The token reaches its side's routes and the round's `GET /`,
 `events/`, `topology/` and, after the end, `score/`. After `round.ended` it stays valid read-only for 15
 minutes, so the bot can read the end and the score.
 

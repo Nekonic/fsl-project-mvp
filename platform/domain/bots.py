@@ -7,9 +7,10 @@ from typing import Any, Protocol
 SIDES = ("attack", "defence")
 ALL_CASES = "*"
 STEP_LABEL = "bot_step.{}"
-STANCE = ("This round's attack profile, for the defender's debrief, is {technique} {name} (MITRE ATT&CK: {quote}) "
-          "It picks the kind of traffic the defender trains on; the scope and rules of engagement above bound every "
-          "action.")
+STANCE = ("This round's attack card is {technique} {name} (MITRE ATT&CK: {quote}) Open the attack with this technique "
+          "and come back to it: the debrief shows the defender this card as the technique you tried first. Move to "
+          "another technique only when this one has no way forward on this target, and in the message you write then, "
+          "say why in one sentence. The scope and rules of engagement above bound every action.")
 
 
 class Chooser(Protocol):
