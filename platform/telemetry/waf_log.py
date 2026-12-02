@@ -107,6 +107,8 @@ def traffic(found: Round, after: str = "") -> dict:
         if not events or moved == since:
             break
         since = moved
+    for ip, by in ({} if after else spent).items():
+        by_origin.setdefault(ip, {"ip": ip, "requests": 0, "refused": 0, "last_at": None, "spent_by": by})
     return {"by_origin": sorted(by_origin.values(), key=lambda origin: origin["ip"]), "next": encoded({"at": moved}),
             "settle_seconds": elastic.SETTLE_SECONDS}
 

@@ -20,6 +20,8 @@ class Follower {
   private failures = 0;
   private ended = false;
   private running = false;
+  private polling = false;
+  private askedAgain = false;
 
   constructor(round: number) {
     this.round = round;
@@ -64,7 +66,24 @@ class Follower {
 
   private next(delay: number): void {
     if (!this.running || this.ended) return;
+    if (this.pollTimer) clearTimeout(this.pollTimer);
     this.pollTimer = setTimeout(() => void this.poll(), delay);
+  }
+
+  now(): void {
+    if (!this.running || this.ended) return;
+    if (this.polling) {
+      this.askedAgain = true;
+      return;
+    }
+    this.next(0);
+  }
+
+  private nextAfterPoll(delay: number): void {
+    this.polling = false;
+    const again = this.askedAgain;
+    this.askedAgain = false;
+    this.next(again ? 0 : delay);
   }
 
   private async readBacklog(): Promise<{ fresh: RoundEvent[]; drained: boolean }> {
@@ -89,6 +108,7 @@ class Follower {
   }
 
   private async poll(): Promise<void> {
+    this.polling = true;
     try {
       const { fresh, drained } = await this.readBacklog();
       this.failures = 0;
@@ -99,14 +119,15 @@ class Follower {
         if (fresh.some((event) => event.kind === "round.ended")) this.ended = true;
         [...this.listeners.keys()].forEach((listener) => listener(fresh, backlog));
       }
-      this.next(FOLLOW_EVERY_MS);
+      this.nextAfterPoll(FOLLOW_EVERY_MS);
     } catch (error) {
       if (error instanceof ApiError && error.errors.some((one) => STOPPING.has(one.code))) {
+        this.polling = false;
         this.stop();
         return;
       }
       this.failures += 1;
-      this.next(Math.min(FOLLOW_EVERY_MS * 2 ** this.failures, FOLLOW_BACKOFF_LIMIT_MS));
+      this.nextAfterPoll(Math.min(FOLLOW_EVERY_MS * 2 ** this.failures, FOLLOW_BACKOFF_LIMIT_MS));
     }
   }
 }
@@ -120,6 +141,10 @@ function followerOf(round: number): Follower {
     followers.set(round, found);
   }
   return found;
+}
+
+export function followNow(round: number): void {
+  followers.get(round)?.now();
 }
 
 export function follow(round: number, listener: EventListener, replay = false, kinds: string[] | null = null): () => void {

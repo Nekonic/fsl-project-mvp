@@ -166,6 +166,8 @@ def cut(found: Round, fallen: Sequence[Origin], reached) -> list[errors.Unavaila
         log.append(found.pk, "origin.spent", {"ip": row.ip, "by": row.spent_by,
                                               "spent_at": row.spent_at.isoformat() if row.spent_at else None},
                    player_side="attack")
+        if row.spent_by in (waf_log.DENY, waf_log.LIMIT_REQ):
+            log.append(found.pk, "origin.refused", {"ip": row.ip, "by": row.spent_by}, player_side="defence")
     router = reached.runner(settings.edge.role)
     refused: list[errors.Unavailable] = []
     for row in fallen:
@@ -198,14 +200,22 @@ def zones_at(versions: Sequence[tuple[datetime, crs.LimitZones]], at: datetime) 
     return versions[0][1] if versions else crs.LimitZones(rates={}, shared=frozenset())
 
 
+def keep_cursor(held: AccessCursor, key: str, merged) -> None:
+    with transaction.atomic():
+        fresh = AccessCursor.objects.select_for_update().get(pk=held.pk)
+        fresh.cursor = {**fresh.cursor, key: merged(fresh.cursor.get(key))}
+        fresh.save(update_fields=["cursor"])
+    held.cursor = fresh.cursor
+
+
 def warned_once(found: Round, held: AccessCursor, key: str, kind: str, body: dict) -> None:
     warned = held.cursor.get("limit_warned", {})
     told = set(warned.get(str(found.pk), []))
     if key in told:
         return
     log.append(found.pk, kind, body, player_side="defence")
-    held.cursor = {**held.cursor, "limit_warned": {**warned, str(found.pk): sorted(told | {key})}}
-    held.save(update_fields=["cursor"])
+    keep_cursor(held, "limit_warned", lambda kept: {**(kept or {}), str(found.pk): sorted(
+        set((kept or {}).get(str(found.pk), [])) | told | {key})})
 
 
 def counted(found: Round, refusal: waf_log.Refusal, held: AccessCursor,
@@ -255,8 +265,7 @@ def spent_by_log(found: Round) -> list[Origin]:
             if row is not None:
                 open_ips.discard(row.ip)
                 fallen.append(row)
-        held.cursor = {**held.cursor, "errors": moved}
-        held.save(update_fields=["cursor"])
+        keep_cursor(held, "errors", lambda _kept, moved=moved: moved)
         if moved == cursor or not open_ips:
             break
         cursor = moved

@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 import { t, tFor } from "../strings";
 import { Aside } from "../ui";
 import type { Side } from "../panes/types";
+import { DockTitle } from "./dockTitle";
 import { clampedPlace, openedPlace, phoneWide, PHONE_WIDTH, readDock, writeDock, type CardPlace, type DockState } from "./asideDock";
 
 export const FLOAT_WIDTH = 320;
@@ -14,7 +15,7 @@ export interface AsideDockProps {
   render: (id: string) => ComponentChildren;
 }
 
-function usePhoneWide(): boolean {
+export function usePhoneWide(): boolean {
   const [phone, setPhone] = useState(phoneWide);
   useEffect(() => {
     let query: MediaQueryList | undefined;
@@ -54,14 +55,20 @@ interface DockCardProps {
   children: ComponentChildren;
 }
 
-function mainPaneEdges(width: number): { left: number; right: number } {
+function edgesOf(selector: string): { left: number; right: number } | undefined {
   try {
-    const box = globalThis.document?.querySelector(".console-main")?.getBoundingClientRect();
+    const box = globalThis.document?.querySelector(selector)?.getBoundingClientRect();
     if (box && box.right > box.left) return { left: box.left, right: box.right };
   } catch {
-    return { left: 0, right: width };
+    return undefined;
   }
-  return { left: 0, right: width };
+  return undefined;
+}
+
+export function floatEdges(width: number): { left: number; right: number } {
+  const aside = edgesOf(".aside:not(.aside-tab)");
+  if (aside && aside.right - aside.left >= FLOAT_WIDTH) return aside;
+  return edgesOf(".console-main") ?? { left: 0, right: width };
 }
 
 function floatStyle(place: CardPlace, slot: number): Record<string, string> {
@@ -70,12 +77,15 @@ function floatStyle(place: CardPlace, slot: number): Record<string, string> {
     const at = clampedPlace(place.x, place.y, FLOAT_WIDTH, BAR_HEIGHT, view.width, view.height);
     return { left: `${at.x}px`, top: `${at.y}px`, width: `${FLOAT_WIDTH}px` };
   }
-  const opened = openedPlace(mainPaneEdges(view.width), slot, FLOAT_WIDTH);
+  const opened = openedPlace(floatEdges(view.width), slot, FLOAT_WIDTH);
   return { left: `${opened.x}px`, bottom: `${opened.bottom}px`, width: `${FLOAT_WIDTH}px` };
 }
 
 function DockCard({ label, place, floating, slot, canFloat, onChange, children }: DockCardProps) {
   const collapsed = place.collapsed === true;
+  const [titled, setTitled] = useState<string | null>(null);
+  const name = useCallback((title: string) => setTitled(title), []);
+  const shownLabel = titled ?? label;
 
   const startDrag = (event: PointerEvent) => {
     if (!floating || event.button !== 0) return;
@@ -113,22 +123,22 @@ function DockCard({ label, place, floating, slot, canFloat, onChange, children }
   const undock = () => onChange({ collapsed: place.collapsed, floating: true });
 
   return (
-    <section class={`dock-card${collapsed ? " is-collapsed" : ""}${floating ? " is-floating" : ""}`} aria-label={label}
+    <section class={`dock-card${collapsed ? " is-collapsed" : ""}${floating ? " is-floating" : ""}`} aria-label={shownLabel}
       style={floating ? floatStyle(place, slot) : undefined}>
       <div class="dock-bar" onPointerDown={startDrag} title={floating ? t("aside.drag") : undefined}>
-        <b class="dock-label">{(collapsed || floating) && label}</b>
-        <button type="button" class="dock-btn" aria-expanded={!collapsed} aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: label })}
+        <b class="dock-label">{(collapsed || floating) && shownLabel}</b>
+        <button type="button" class="dock-btn" aria-expanded={!collapsed} aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel })}
           onClick={() => onChange({ ...place, collapsed: !collapsed })}>
           {t(collapsed ? "aside.expand_short" : "aside.collapse_short")}
         </button>
         {canFloat && (
-          <button type="button" class="dock-btn" aria-label={t(floating ? "aside.dock" : "aside.undock", { name: label })}
+          <button type="button" class="dock-btn" aria-label={t(floating ? "aside.dock" : "aside.undock", { name: shownLabel })}
             onClick={floating ? () => onChange({ ...place, floating: false }) : undock}>
             {t(floating ? "aside.dock_short" : "aside.undock_short")}
           </button>
         )}
       </div>
-      <div class="dock-body" hidden={collapsed}>{children}</div>
+      <div class="dock-body" hidden={collapsed}><DockTitle.Provider value={name}>{children}</DockTitle.Provider></div>
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { useAction, useResource } from "../api/hooks";
+import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t, tFor } from "../strings";
@@ -81,6 +82,7 @@ function leftValue(state: AttackState): string {
 export function Origins({ round, placement }: PaneProps) {
   const state = useAttackState(round);
   const shown = state.data;
+  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"));
 
   if (!shown) {
     const waiting = state.error ? <ErrorNotice error={state.error} /> : <Loading>{t("common.loading")}</Loading>;

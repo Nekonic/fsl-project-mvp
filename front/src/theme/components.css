@@ -395,7 +395,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .map-zoom button { width: 32px; height: 30px; color: var(--map-ink); font-weight: 600; font-size: var(--text-xl); }
 .map-zoom button + button { border-top: 1px solid var(--map-chip-line); }
 
-.editor { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); overflow: hidden; }
+.editor { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); overflow-x: hidden; overflow-y: auto; max-height: min(70vh, 720px); }
 .editor-gutter { flex: none; padding: 8px 0; background: var(--subdued); border-right: 1px solid var(--border); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 20px; color: var(--text-faint); text-align: right; user-select: none; }
 .editor-gutter span { display: block; padding: 0 8px 0 10px; }
 .editor-gutter span.is-bad { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }

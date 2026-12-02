@@ -23,6 +23,19 @@ export const NOT_STARTED_READ_EVERY_MS = 5_000;
 const NOT_STARTED = new Set(["created", "starting"]);
 
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
+export const LAST_MINUTE_MS = 60_000;
+
+export function timeLeft(endsAt: string, now: number): string {
+  const seconds = Math.max(0, Math.ceil((Date.parse(endsAt) - now) / 1000));
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+export function inLastMinute(endsAt: string | null | undefined, now: number): boolean {
+  if (!endsAt) return false;
+  const left = Date.parse(endsAt) - now;
+  return left > 0 && left <= LAST_MINUTE_MS;
+}
 
 export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at" | "ending">, now: number): string {
   if (round.phase !== "running") return round.phase;
@@ -105,6 +118,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
         badges={phase && <Badge tone={phase === "running" ? "ok" : "muted"}>{tFor("phase", phase)}</Badge>}
         facts={[
           ...(shown ? playerFacts(shown.players) : []),
+          ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
           ...(shown?.ends_at && !ended ? [{ label: t("round.ends_at"), value: clock(shown.ends_at), mono: true }] : []),
         ]}
         actions={phase === "running" && (
@@ -115,6 +129,9 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && <ErrorNotice error={error} />}
+      {phase === "running" && inLastMinute(shown?.ends_at, now) && (
+        <Banner tone="danger" title={t("round.last_minute")} detail={t(side === "attack" ? "round.last_minute.attack" : "round.last_minute.defence")} />
+      )}
       {shown?.phase === "created" && <Banner title={t("round.created_banner")} detail={t("round.created_detail")} />}
       {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} detail={t("round.starting_detail")} />}
       {ended && shown && (

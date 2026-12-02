@@ -3,14 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
-import { playerFacts, shownPhase } from "../console/RoundHeader";
-import { Alerts, newestFirst, TRAFFIC_READ_EVERY_MS, useSettledRead } from "./Alerts";
+import { inLastMinute, playerFacts, shownPhase, timeLeft } from "../console/RoundHeader";
+import { Alerts, newestFirst, PHONE_ALERTS_SHOWN, TRAFFIC_READ_EVERY_MS, useSettledRead } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
-import { fallenNames } from "./Loot";
+import { fallenNames, lootClosedText } from "./Loot";
 import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
@@ -658,6 +658,52 @@ describe("TrafficByOrigin", () => {
     vi.advanceTimersByTime(60_000);
     expect(reload).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+});
+
+describe("time limit", () => {
+  const ends = "2026-12-03T05:40:00Z";
+  const at = (seconds: number) => Date.parse(ends) - seconds * 1000;
+
+  it("counts the time left down to the second and warns only in the last minute", () => {
+    expect(timeLeft(ends, at(754.2))).toBe("12:35");
+    expect(timeLeft(ends, at(0))).toBe("00:00");
+    expect(timeLeft(ends, at(-5))).toBe("00:00");
+    expect(inLastMinute(ends, at(61))).toBe(false);
+    expect(inLastMinute(ends, at(60))).toBe(true);
+    expect(inLastMinute(ends, at(0))).toBe(false);
+    expect(inLastMinute(null, at(30))).toBe(false);
+  });
+
+  it("says why the loot box takes nothing", () => {
+    const state = { phase: "running", ends_at: ends, end_reason: null, remaining: { left: 2, total: 5 } };
+    expect(lootClosedText(state as never, at(30))).toBeNull();
+    expect(lootClosedText(state as never, at(-1))).toBe(t("loot.closed.time_up"));
+    expect(lootClosedText({ ...state, remaining: { left: 0, total: 5 } } as never, at(30))).toBe(t("loot.closed.origins_spent"));
+    expect(lootClosedText({ ...state, phase: "ended", end_reason: "time_limit" } as never, at(-1)))
+      .toBe(t("loot.closed.ended", { reason: tFor("end_reason", "time_limit") }));
+    expect(lootClosedText({ ...state, phase: "created" } as never, at(30))).toBe(t("loot.closed.not_started"));
+  });
+});
+
+describe("Alerts at phone width", () => {
+  it("shows a few alert cards at a time and more on request, so a busy round does not make the page tens of thousands of pixels long", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const alerts = Array.from({ length: 60 }, (_, at) => ({ id: 1000 - at, time: "2026-12-03T05:39:40Z", engine: "ids", rule: "9000001", signature: `sig ${at}`, src_ip: "5.188.10.10", uri: "/", blocked: false }));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      const body = url.pathname.endsWith("/defence/alerts/") ? { alerts, next: 940, more: true, total: 3000 }
+        : url.pathname.endsWith("/defence/traffic/") ? { by_origin: [], next: "" }
+        : url.pathname.endsWith("/defence/state/") ? { phase: "running" }
+        : { events: [], next: 0 };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Alerts round={74} side="defence" placement="main" />);
+    await waitFor(() => expect(screen.getByText("sig 0")).toBeTruthy());
+    expect(screen.queryByText(`sig ${PHONE_ALERTS_SHOWN}`)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("alerts.more") }));
+    await waitFor(() => expect(screen.getByText(`sig ${PHONE_ALERTS_SHOWN}`)).toBeTruthy());
+    expect(screen.queryByText(`sig ${PHONE_ALERTS_SHOWN * 2}`)).toBeNull();
   });
 });
 

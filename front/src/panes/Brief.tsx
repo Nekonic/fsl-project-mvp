@@ -1,4 +1,5 @@
 import { useResource } from "../api/hooks";
+import { useDockTitle } from "../console/dockTitle";
 import { wargameLead, wargameName } from "../wargame";
 import { t } from "../strings";
 import { AsideFold, ErrorNotice, Loading, Pane, Prose, Stack, Text } from "../ui";
@@ -37,6 +38,7 @@ export function Brief({ round, side, placement }: PaneProps) {
     ? <ProblemText problem={brief} />
     : error ? <ErrorNotice error={error} /> : <Loading>{t("common.loading")}</Loading>;
   const title = t(pvp ? "pane.brief_pvp" : "pane.brief");
+  useDockTitle(title);
   if (placement === "main") return <Pane title={title} meta={brief?.title}>{shown}</Pane>;
   return <AsideFold title={title} meta={brief?.title}>{shown}</AsideFold>;
 }

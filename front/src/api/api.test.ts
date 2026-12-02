@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, call, REQUEST_TIMEOUT_MS, RULE_TEST_TIMEOUT_MS, waitUntil } from "./client";
-import { follow, FOLLOW_EVERY_MS, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
+import { follow, FOLLOW_EVERY_MS, followNow, holdAllocation, HEARTBEAT_EVERY_MS } from "./follow";
 
 interface Answered {
   url: string;
@@ -99,6 +99,44 @@ describe("follow", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(asked.filter((one) => one.url.includes("/events/")).map((one) => one.url)).toEqual(["/api/rounds/905/events/?kinds=rule.applied"]);
     stops.forEach((stop) => stop());
+  });
+});
+
+describe("followNow", () => {
+  it("reads the events at once instead of waiting for the period, so a change shown in one pane reaches the others", async () => {
+    let upTo = 2;
+    answering((url) => {
+      const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);
+      return json(200, eventsAfter(after, upTo, 200));
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const told: Array<[number, boolean]> = [];
+    const stop = follow(906, (events, backlog) => told.push([events.length, backlog]), true);
+    await vi.advanceTimersByTimeAsync(0);
+    upTo = 3;
+    followNow(906);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(told).toEqual([[2, true], [1, false]]);
+    stop();
+  });
+
+  it("reads again right after a read that was already under way", async () => {
+    const asked = answering(() => json(200, { events: [], next: 0 }));
+    const fetched = globalThis.fetch;
+    const waiting: Array<() => void> = [];
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((done) => {
+      waiting.push(() => void (fetched as typeof fetch)(input, init).then(done));
+    }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const stop = follow(907, () => undefined, true);
+    await vi.advanceTimersByTimeAsync(0);
+    followNow(907);
+    for (let turn = 0; turn < 4; turn += 1) {
+      waiting.shift()?.();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(asked.filter((one) => one.url.includes("/events/")).length).toBe(2);
+    stop();
   });
 });
 

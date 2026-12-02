@@ -661,8 +661,7 @@ def read_commands(found: Round) -> int:
         moved = {"at": max(until, seen).isoformat() if seen else until.isoformat(),
                  "stopped": sorted(told | {stop.since.isoformat() for stop in stopped}),
                  "unmarked": sorted(named | {f"{shell.session}@{shell.since.isoformat()}" for shell in unmarked})}
-        held.cursor = {**held.cursor, "commands": {**held.cursor.get("commands", {}), str(found.pk): moved}}
-        held.save(update_fields=["cursor"])
+        origins.keep_cursor(held, "commands", lambda kept: {**(kept or {}), str(found.pk): moved})
     return len(fresh)
 
 
