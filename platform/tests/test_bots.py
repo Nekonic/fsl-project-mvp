@@ -355,6 +355,20 @@ def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_an
     assert "Do not describe the score at all" in prompt
 
 
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about_the_score(side):
+    prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
+
+    for screen_word in ("SQL 인젝션", "정상 요청", "공격 요청", "실수 1회째", "남은 기회 2/3", "공격자 달성", "달성됨"):
+        assert screen_word in prompt, screen_word
+    for dropped in ("SQL 삽입", "정상 케이스", "공격 케이스", "benign"):
+        assert f"never {dropped}" in prompt or f", {dropped}" in prompt or f"or {dropped}" in prompt, dropped
+    assert "SQL 삽입 요청" not in prompt
+    assert "do not use both words in one sentence" in prompt
+    assert "ends every sentence in -다" in prompt and "never 제, 저 or 저희" in prompt
+    assert "Never write that you checked, saw or confirmed the score" in prompt
+
+
 def test_the_claude_code_prompt_adds_the_cli_and_the_loop_prompt_leaves_it_out():
     assert "python -m bots.cli" in play.system_prompt("defence", driving_the_cli=True)
     assert "python -m bots.cli" not in play.system_prompt("defence")
