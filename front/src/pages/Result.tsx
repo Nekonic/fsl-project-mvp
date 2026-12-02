@@ -1,4 +1,6 @@
+import { useEffect } from "preact/hooks";
 import { useAction, useResource } from "../api/hooks";
+import { NOT_STARTED_READ_EVERY_MS, shownPhase } from "../console/RoundHeader";
 import { clock } from "../format";
 import { to, type RoundAsk } from "../links";
 import { Score } from "../panes/Score";
@@ -8,7 +10,7 @@ import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, PageBody } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, Hero, Notice, PageBody } from "../ui";
 import { wargameName } from "../wargame";
 
 const ROUND_EVENTS = ["round.ended"];
@@ -36,14 +38,21 @@ function useResultRound(round: number) {
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const allocationId = shown.data?.operated ? shown.data.allocation : undefined;
   const allocation = useResource("/api/allocations/{allocation_id}/", allocationId ? { params: { allocation_id: allocationId } } : null);
-  return { round: shown.data, problem: problem.data, allocation: allocation.data, error: shown.error };
+  const ending = Boolean(shown.data && shownPhase(shown.data, Date.now()) === "ending");
+  const readAgain = shown.reload;
+  useEffect(() => {
+    if (!ending) return undefined;
+    const timer = setInterval(readAgain, NOT_STARTED_READ_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [ending, readAgain]);
+  return { round: shown.data, problem: problem.data, allocation: allocation.data, error: shown.error, ending };
 }
 
 export function Result({ params }: PageProps) {
   const round = Number(params.round);
   const place = usePlace();
   const side = sideFrom(place.search.get("side"));
-  const { round: shown, problem, allocation, error } = useResultRound(round);
+  const { round: shown, problem, allocation, error, ending } = useResultRound(round);
   const ended = shown?.phase === "ended";
   const span = shown?.started && shown.ended ? `${clock(shown.started)}–${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
@@ -78,7 +87,7 @@ export function Result({ params }: PageProps) {
       <PageBody>
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
-        <Score round={round} side={side} placement="main" />
+        {shown && (ending ? <Notice tone="warn">{t("result.ending")}</Notice> : <Score round={round} side={side} placement="main" />)}
       </PageBody>
     </AppPage>
   );

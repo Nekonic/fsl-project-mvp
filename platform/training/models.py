@@ -109,6 +109,10 @@ class Round(models.Model):
     class Meta:
         ordering = ["id"]
 
+    @property
+    def counts_play(self) -> bool:
+        return self.phase == Phase.RUNNING.value or (self.phase == Phase.ENDED.value and self.ending_since is not None)
+
 
 class Player(models.Model):
     round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="players")

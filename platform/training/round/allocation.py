@@ -105,6 +105,8 @@ def keeping_open(held: Allocation):
 def close_allocation(held: Allocation, reason: str = "ended_by_operator") -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.end_round(found, reason)
+    for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
+        lifecycle.end_reads(found, wait=True)
     holding = sandbox.hold_for_refill(held.slot)
     closed = Allocation.objects.filter(pk=held.pk, closed=None).update(closed=timezone.now())
     held.refresh_from_db()

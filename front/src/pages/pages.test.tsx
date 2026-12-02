@@ -698,6 +698,61 @@ describe("attack console before the round starts", () => {
   });
 });
 
+describe("forfeit", () => {
+  it("takes the player to the round's result page as soon as the forfeit is confirmed", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        posts.push(url);
+        return json({ round: 93, phase: "ended", ended: "2026-01-01T00:10:00Z", reason: "forfeit_attack" });
+      }
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url === "/api/rounds/93/") {
+        return json({ round: 93, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
+          ends_at: null, ended: null, end_reason: "", players: [] });
+      }
+      return json([]);
+    }));
+    history.replaceState(null, "", "/rounds/93/attack");
+    render(<RoundHeader round={93} side="attack" />);
+    fireEvent.click(await screen.findByText(t("round.forfeit")));
+    fireEvent.click(screen.getByText(t("round.forfeit_confirm")));
+    await vi.waitFor(() => expect(location.pathname + location.search).toBe("/rounds/93/result?side=attack"));
+    expect(posts).toEqual(["/api/rounds/93/attack/forfeit/"]);
+    history.replaceState(null, "", "/");
+  });
+});
+
+describe("result of a round still ending", () => {
+  it("says it is ending, then waits for the judge, then shows the score, without a reload", async () => {
+    const phases = [{ phase: "running", ending: true }, { phase: "ended", ending: false }];
+    const scores = [{ ...score, pending: true }, { ...score, pending: false }];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url === "/api/rounds/94/") {
+        const now = phases.length > 1 ? phases.shift() : phases[0];
+        return json({ round: 94, allocation: 9, wargame: "board", problem: null, matchup: "pvp", ...now, players: [],
+          started: null, ends_at: null, ended: null, end_reason: "forfeit_attack", operated: false });
+      }
+      if (url.startsWith("/api/rounds/94/score/")) return json(scores.length > 1 ? scores.shift() : scores[0]);
+      return json([]);
+    }));
+    history.replaceState(null, "", "/rounds/94/result?side=attack");
+    render(<Result params={{ round: "94" }} />);
+    expect(await screen.findByText(t("result.ending"))).toBeTruthy();
+    expect(screen.queryByText(t("error.round_running"))).toBeNull();
+    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    expect(await screen.findByText(t("score.pending"))).toBeTruthy();
+    expect(screen.queryByText(t("result.ending"))).toBeNull();
+    vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
+    await vi.waitFor(() => expect(screen.queryByText(t("score.pending"))).toBeNull());
+    expect(screen.getByText(t("result.objective_points", { points: count(score.objectives.weighted) }))).toBeTruthy();
+    history.replaceState(null, "", "/");
+  });
+});
+
 describe("result of a round the viewer only played", () => {
   it("does not ask for an allocation the viewer does not operate", async () => {
     const asked: string[] = [];

@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { holdAllocation } from "../api/follow";
 import { useAction, useResource } from "../api/hooks";
 import { to } from "../links";
+import { navigate } from "../router";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
@@ -84,7 +85,7 @@ export interface RoundHeaderProps {
 }
 
 export function RoundHeader({ round, side }: RoundHeaderProps) {
-  const { round: shown, problem, error, reload, now } = useRound(round);
+  const { round: shown, problem, error, now } = useRound(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const ended = shown?.phase === "ended";
   const phase = shown ? shownPhase(shown, now) : undefined;
@@ -92,7 +93,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const what = [t("round.name", { round }), title, shown ? tFor("matchup", shown.matchup) : undefined].filter(Boolean).join(" · ");
 
   const giveUp = async () => {
-    if (await forfeit.run({ params: { round_id: round } })) reload();
+    if (await forfeit.run({ params: { round_id: round } })) navigate(to.result(round, side));
   };
 
   return (

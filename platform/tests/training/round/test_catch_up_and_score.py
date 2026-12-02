@@ -318,8 +318,31 @@ def test_a_round_ended_while_another_request_holds_the_read_waits_for_it_and_rea
 
     service.end_round(running, "ended_by_operator")
 
-    assert (waited, read) == (["running"], [running.pk])
+    assert (waited, read) == (["ended"], [running.pk])
     assert Round.objects.get(pk=running.pk).phase == "ended"
+
+
+def test_a_forfeit_answers_ended_before_the_end_reads_and_the_judge_waits_for_them(browser, monkeypatch, running,
+                                                                                  other, settings):
+    read = alerts_read(monkeypatch)
+    stopped = []
+    monkeypatch.setattr(customers, "stop", lambda found: stopped.append(Round.objects.get(pk=found.pk).phase))
+    settings.JUDGE_AFTER_SECONDS = 0
+    service.catch_up(running)
+    read.clear()
+    browser.force_authenticate(other)
+
+    answer = browser.post(url(running, "attack/forfeit/"))
+    ended = Round.objects.get(pk=running.pk)
+
+    assert answer.status_code == 200 and ended.phase == "ended" and (read, stopped) == ([], [])
+    assert service.judge_late(ended) is False and ended.judged_at is None
+
+    service.catch_up(ended)
+    ended.refresh_from_db()
+
+    assert (read, stopped) == ([running.pk, running.pk], ["ended"])
+    assert ended.ending_since is None and ended.judged_at is not None
 
 
 def test_a_read_that_outlived_its_claim_leaves_the_next_reader_s_claim_alone(monkeypatch, running):

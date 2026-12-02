@@ -9,7 +9,6 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured
-from domain.round_rules import Phase
 from domain.types import ENGINE_WAF, RESPONSE_ORIGIN, ResponseRecord
 from sandbox import attacker as box
 from sandbox import crs, customers, edge
@@ -237,7 +236,7 @@ def within(found: Round, at: datetime) -> bool:
 
 def spent_by_log(found: Round) -> list[Origin]:
     open_ips = {row.ip for row in rows(found) if row.spent_at is None}
-    if not open_ips or found.phase != Phase.RUNNING.value:
+    if not open_ips or not found.counts_play:
         return []
     held, _ = AccessCursor.objects.get_or_create(allocation=found.allocation)
     cursor = held.cursor.get("errors")
