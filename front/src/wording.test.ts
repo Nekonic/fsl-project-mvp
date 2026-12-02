@@ -65,8 +65,36 @@ describe("console wording", () => {
 
 const HANGUL_JOINED_BY_DOT = /[가-힣]·[가-힣]/;
 const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
-const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은"];
+const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는"];
+const HANGUL_SPELLED_ENGLISH = /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/;
+const SPACE_BEFORE_PARTICLE = /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/;
+const LEARNER_ONLY = ["home.pvp_lead", "lobby.pvp_lead", "home.lead.what", "home.lead.score", "result.free_title", "result.no_free_actions",
+  "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_ALLOWED = new Set(["result.weight_full", "result.weight_half"]);
+
+describe("console wording per side and per row", () => {
+  it("says what a low or high score means apart for each side, and not in the rule both sides read", () => {
+    expect(t("result.objective_points_rule")).not.toContain("잘 막은");
+    expect(t("result.objective_points_rule.defence")).toContain("낮을수록");
+    expect(t("result.objective_points_rule.attack")).toContain("높을수록");
+  });
+
+  it("calls an attack the WAF let through missed, not passed, since passed is what the whole test says", () => {
+    expect(t("rule_test.missed")).toBe("막지 못함");
+    expect(t("rule_test.missed")).not.toBe(t("rule_test.let_through"));
+  });
+
+  it("names the round a range return will end, and says what the model refusals column counts", () => {
+    expect(t("lobby.close_warning_running", { round: 903 })).toContain("라운드 903");
+    expect(t("debrief.bots_lead")).toContain(t("debrief.col.refusals"));
+  });
+
+  it("names the customers' side one way: 정상 고객 for the people, 정상 케이스 for their recorded requests", () => {
+    expect(t("rules.testing")).toContain("정상 고객");
+    expect(t("rules.testing")).toContain("정상 케이스");
+    for (const key of ["mistakes.rule.waf", "mistakes.rule.ids", "mistakes.rule.customer"] as const) expect(t(key)).toContain("남은 기회가");
+  });
+});
 
 describe("console wording slop", () => {
   const entries = Object.entries(table as Record<string, string>);
@@ -77,6 +105,18 @@ describe("console wording slop", () => {
 
   it("puts no Hangul-only gloss in parentheses, apart from the listed reasons after points", () => {
     expect(entries.filter(([key, text]) => HANGUL_GLOSS_IN_PARENS.test(text) && !GLOSS_ALLOWED.has(key)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("spells no English term in Hangul", () => {
+    expect(entries.filter(([, text]) => HANGUL_SPELLED_ENGLISH.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("puts no space between an English word or a number and the particle after it", () => {
+    expect(entries.filter(([, text]) => SPACE_BEFORE_PARTICLE.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("keeps the word case off the lines only a learner reads, since a learner's console shows no cases", () => {
+    expect(LEARNER_ONLY.filter((key) => t(key).includes("케이스"))).toEqual([]);
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

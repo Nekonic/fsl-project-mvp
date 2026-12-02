@@ -301,7 +301,7 @@ describe("RoundLobby return", () => {
     render(<RoundLobby params={{ allocation: "67" }} />);
     expect(await screen.findByText(tFor("phase", "running"))).toBeTruthy();
     fireEvent.click(screen.getByText(t("lobby.close")));
-    expect(screen.getByText(t("lobby.close_warning_running"))).toBeTruthy();
+    expect(screen.getByText(t("lobby.close_warning_running", { round: 85 }))).toBeTruthy();
     fireEvent.click(screen.getByText(t("lobby.close_confirm")));
     expect(await screen.findByText(t("lobby.closing"))).toBeTruthy();
     expect(screen.getByText(t("lobby.closing_badge"))).toBeTruthy();

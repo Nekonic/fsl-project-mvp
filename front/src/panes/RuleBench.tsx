@@ -34,8 +34,9 @@ export function caught(row: ReplayedCase): boolean {
   return row.refused === null ? row.alerted : row.refused;
 }
 
-function caughtKey(waf: boolean, on: boolean): StringKey {
-  if (waf) return on ? "rule_test.refused" : "rule_test.let_through";
+function caughtKey(waf: boolean, on: boolean, malicious = false): StringKey {
+  if (waf && on) return "rule_test.refused";
+  if (waf) return malicious ? "rule_test.missed" : "rule_test.let_through";
   return on ? "rule_test.alerted" : "rule_test.no_alert";
 }
 
@@ -46,7 +47,7 @@ function caughtTone(malicious: boolean, on: boolean): BadgeTone {
 
 export function CaughtBadge({ row }: { row: ReplayedCase }) {
   const on = caught(row);
-  return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on))}</Badge>;
+  return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on, row.malicious))}</Badge>;
 }
 
 function ChangeBadge({ on, waf }: { on: boolean; waf: boolean }) {

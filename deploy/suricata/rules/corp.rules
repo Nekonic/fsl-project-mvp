@@ -1,18 +1,18 @@
-# 라운드를 시작하면 플랫폼이 이 파일을 corp 워게임 IDS 에 넣는다. 타깃은 WordPress 이고 sid 는 9000000-9999999 범위를 쓴다.
+# 라운드를 시작하면 플랫폼이 이 파일을 corp 워게임 IDS에 넣는다. 타깃은 WordPress이고 sid는 9000000-9999999 범위를 쓴다.
 
-# http.request_body 는 URL 디코딩 전 값이라 폼에서 보낸 [ ] 는 %5B %5D 로 들어온다.
-# 그래서 pcre 에 [ ] 와 %5B %5D 를 둘 다 넣었다.
+# http.request_body는 URL 디코딩 전 값이라 폼에서 보낸 [ ]는 %5B %5D로 들어온다.
+# 그래서 pcre에 [ ]와 %5B %5D를 둘 다 넣었다.
 
-# 이 룰은 회원가입 폼에 wp_capabilities[administrator] 를 넣어 관리자 권한을 얻으려는 요청을 본다.
-# 플러그인은 wp_capabilities 라는 이름만 막기 때문에 wp_càpabilities 처럼 악센트 문자를 넣으면 통과한다.
-# 그런데 MySQL 콜레이션에서는 à 와 a 가 같은 글자라서 wp_càpabilities 도 wp_capabilities 와 같은 키가 된다.
-# 그래서 악센트가 들어갈 수 있는 앞부분은 빼고 pabilities 부터 매치한다.
+# 이 룰은 회원가입 폼에 wp_capabilities[administrator]를 넣어 관리자 권한을 얻으려는 요청을 본다.
+# 플러그인은 wp_capabilities라는 이름만 막기 때문에 wp_càpabilities처럼 악센트 문자를 넣으면 통과한다.
+# 그런데 MySQL collation에서는 à와 a가 같은 글자라서 wp_càpabilities도 wp_capabilities와 같은 키가 된다.
+# 그래서 악센트가 들어갈 수 있는 앞부분은 빼고 pabilities부터 매치한다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form"; flow:established,to_server; http.method; content:"POST"; http.request_body; pcre:"/pabilities(%5b|\[)administrator(%5d|\])/i"; classtype:web-application-attack; sid:9000201; rev:2;)
 
-# admin-ajax.php 로 가는 요청 본문에 users_can_register 가 있으면 알린다.
+# admin-ajax.php로 가는 요청 본문에 users_can_register가 있으면 알린다.
 # 인증 없이 회원가입 허용 옵션을 바꾸는 공격을 보려고 만들었지만, 룰은 로그인 여부를 확인하지 않는다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress option change via admin-ajax - users_can_register"; flow:established,to_server; http.uri; content:"admin-ajax.php"; http.request_body; content:"users_can_register"; classtype:web-application-attack; sid:9000202; rev:1;)
 
-# rbsm_submit_post 요청의 postId 가 1 이상이면 알린다. 기존 글을 덮어쓰는 공격은 postId 에 그 글 번호를 넣는다.
-# 그 번호의 글이 실제로 있는지는 보지 않고, postId 가 없거나 0 인 새 글 제출에는 걸리지 않는다.
+# rbsm_submit_post 요청의 postId가 1 이상이면 알린다. 기존 글을 덮어쓰는 공격은 postId에 그 글 번호를 넣는다.
+# 그 번호의 글이 실제로 있는지는 보지 않고, postId가 없거나 0인 새 글 제출에는 걸리지 않는다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress post overwrite - rbsm_submit_post with an existing postId"; flow:established,to_server; http.uri; content:"admin-ajax.php"; http.request_body; content:"action=rbsm_submit_post"; pcre:"/(^|&)postId=0*[1-9]/"; classtype:web-application-attack; sid:9000203; rev:1;)

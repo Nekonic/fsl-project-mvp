@@ -41,12 +41,52 @@ function isPair(row: unknown): boolean {
   return typeof username === "string" && typeof (hash ?? password) === "string";
 }
 
+const CSV_USERNAME = ["username", "user_login"];
+const CSV_HASH = ["password", "user_pass", "hash"];
+
+function csvCells(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let at = 0; at < line.length; at += 1) {
+    const char = line[at];
+    if (quoted && char === '"' && line[at + 1] === '"') {
+      cell += '"';
+      at += 1;
+    } else if (char === '"') {
+      quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += char;
+    }
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
+export function csvLootOf(text: string): Array<{ username: string; password: string }> | undefined {
+  const [head, ...body] = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (head === undefined || !body.length) return undefined;
+  const header = csvCells(head).map((name) => name.toLowerCase());
+  const user = header.findIndex((name) => CSV_USERNAME.includes(name));
+  const hash = header.findIndex((name) => CSV_HASH.includes(name));
+  if (user < 0 || hash < 0) return undefined;
+  const rows = body.map(csvCells).flatMap((cells) => {
+    const username = cells[user];
+    const password = cells[hash];
+    return username && password ? [{ username, password }] : [];
+  });
+  return rows.length ? rows : undefined;
+}
+
 export function lootOf(text: string): unknown {
   let value: unknown;
   try {
     value = JSON.parse(text) as unknown;
   } catch {
-    return undefined;
+    return csvLootOf(text);
   }
   if (Array.isArray(value)) return value.some(isPair) ? value : undefined;
   if (value && typeof value === "object") return Object.values(value).some((digest) => typeof digest === "string") ? value : undefined;

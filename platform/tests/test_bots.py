@@ -1415,3 +1415,5 @@ def test_the_brief_gives_times_as_the_timeline_s_screen_time_and_the_screen_s_wo
     assert "`screen_time`" in brief and "nine hours" not in brief and "nine hours" not in launcher.ASK_NOTE
     assert all(word in brief for word in ("출발지 IP", "never 원점", "잃은 IP", "never spend", "룰 테스트", "반영"))
     assert "no lists" in brief
+    assert all(word in brief for word in ("never 경보", "never 자유 요청", "never 브리프", "never 선언된 케이스"))
+    assert all(slop in brief for slop in ("one-line moral", "noun plus 이다", "in parentheses", "짚자면"))

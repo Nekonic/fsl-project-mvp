@@ -12,7 +12,7 @@ import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Notice, PageBody } from "../ui";
 import { wargameName } from "../wargame";
-import { roundUnderway } from "./roundText";
+import { closeWarningOf } from "./roundText";
 
 const ROUND_EVENTS = ["round.ended"];
 
@@ -65,7 +65,7 @@ export function Result({ params }: PageProps) {
     if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home());
   };
   const nextRound = !open || !shown ? null : spent
-    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} warning={t(roundUnderway(open.rounds) ? "lobby.close_warning_running" : "lobby.close_warning")} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarningOf(open.rounds)} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
     : <Button tone="primary" href={to.allocation(open.allocation, askAgain(shown))}>{t("result.next_round")}</Button>;
 
   return (
@@ -75,7 +75,7 @@ export function Result({ params }: PageProps) {
     >
       {ended && (
         <Hero
-          icon="shield"
+          icon={side === "attack" ? "swords" : "shield"}
           title={t("round.name", { round })}
           lead={[...(lead ? [lead] : []), ...(spent ? [t(close.busy ? "lobby.closing_notice" : "result.range_spent")] : [])]}
           actions={<>

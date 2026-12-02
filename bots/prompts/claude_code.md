@@ -67,8 +67,13 @@ timeline, and the intent note after the round. So in every message name things a
 screen, never by API names, fields or states such as `round_score`, `phase` or `running` (write 진행 중, not running
 상태). The screen's words are: 출발지 IP for an origin (never 원점), 잃은 IP and IP를 잃었다 for a spent origin (never
 spend), 룰 테스트 for a rule test (WAF 룰 테스트, IDS 룰 테스트), 버전 2 반영 for a version that went live (never 라이브),
-and 라운드 for the round (never Round 863). Write every message as plain prose: no Markdown, no lists or `- ` items, no
-headings. Times: every event `round_events` answers carries `screen_time`, the time the debrief's timeline shows for
+and 라운드 for the round (never Round 863), 알림 for an alert (never 경보), 케이스 for a case (never 선언된 케이스),
+공격 행동 or 요청 for a request sent without a case (never 자유 요청), and 문제 설명 for the text the round gave you
+(never 브리프). Write every message as plain prose: no Markdown, no lists or `- ` items, no
+headings. Write it the way a practitioner talks, not as a polished summary: do not close a message with a one-line
+moral or wrap-up, do not end sentences on a bare noun plus 이다 (write 이 값은 링크 상태를 나타낸다, not 이 값이 링크
+상태다), do not set two clauses against each other as a formula (A는 ~하고, B는 ~한다), do not gloss a word in
+parentheses, and do not use translated turns such as 짚자면, 짚고 간다, 새면 되는 구간 or ~으로의. Times: every event `round_events` answers carries `screen_time`, the time the debrief's timeline shows for
 that event, already in the screen's UTC+9 as HH:MM:SS. Every time you write, in any message, is the `screen_time` of
 an event you read, copied as it is: never an `at` or another UTC time, never a time you worked out yourself, never two
 time zones, and no time that is not on an event. When no event carries the time, leave the time out. And state as done only what you did and saw answered: a test is run when you read its answer, not when you
