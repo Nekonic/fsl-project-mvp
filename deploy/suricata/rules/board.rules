@@ -1,6 +1,6 @@
 # 라운드를 시작하면 플랫폼이 이 파일을 board 워게임 IDS에 넣는다. 타깃은 Django 게시판이고 sid는 9000000-9999999 범위를 쓴다.
 
-# 쿼리 문자열과 폼 본문에서는 공백이 +로 올 수 있는데 \s는 +에 매치되지 않는다.
+# query string과 폼 본문에서는 공백이 +로 올 수 있는데 \s는 +에 걸리지 않는다.
 # 그래서 공백 자리에는 \s 대신 [\s+]를 쓴다.
 
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"SQLi attempt - URI"; flow:established,to_server; http.uri; pcre:"/(\x27[\s+]*(or|and)[\s+]*[\x27\d]|union[\s+]+select|--[\s+]|\x27[\s+]*--|\x27[\s+]*\x29)/i"; classtype:web-application-attack; sid:9000001; rev:2;)
@@ -9,6 +9,6 @@ alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"SQLi attempt - request body"
 
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"XSS attempt - script tag or event handler"; flow:established,to_server; http.uri; pcre:"/(<script|%3cscript|javascript:|onerror[\s+]*%?3?d?[\s+]*=)/i"; classtype:web-application-attack; sid:9000003; rev:2;)
 
-# libhtp는 http.uri를 정규화하면서 %2F를 /로 디코딩하고 ../를 앞 경로 조각과 함께 지운다.
+# libhtp는 http.uri를 정규화하면서 %2F를 /로 디코딩하고 ../와 그 앞 디렉터리를 함께 지운다.
 # 그래서 path traversal은 원본 URI가 그대로 남는 http.uri.raw에서 본다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"path traversal attempt"; flow:established,to_server; http.uri.raw; pcre:"/(\.\.(%2f|%5c|[\/\\])|%2e%2e)/i"; classtype:web-application-attack; sid:9000004; rev:3;)

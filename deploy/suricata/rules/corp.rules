@@ -6,11 +6,11 @@
 # 이 룰은 회원가입 폼에 wp_capabilities[administrator]를 넣어 관리자 권한을 얻으려는 요청을 본다.
 # 플러그인은 wp_capabilities라는 이름만 막기 때문에 wp_càpabilities처럼 악센트 문자를 넣으면 통과한다.
 # 그런데 MySQL collation에서는 à와 a가 같은 글자라서 wp_càpabilities도 wp_capabilities와 같은 키가 된다.
-# 그래서 악센트가 들어갈 수 있는 앞부분은 빼고 pabilities부터 매치한다.
+# 그래서 악센트가 들어갈 수 있는 앞부분은 빼고 pabilities부터 잡는다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form"; flow:established,to_server; http.method; content:"POST"; http.request_body; pcre:"/pabilities(%5b|\[)administrator(%5d|\])/i"; classtype:web-application-attack; sid:9000201; rev:2;)
 
 # admin-ajax.php로 가는 요청 본문에 users_can_register가 있으면 알린다.
-# 인증 없이 회원가입 허용 옵션을 바꾸는 공격을 보려고 만들었지만, 룰은 로그인 여부를 확인하지 않는다.
+# 이 range의 회원가입 허용 옵션 공격은 admin-ajax.php 본문에 users_can_register를 넣는다. 룰은 로그인 여부를 보지 않는다.
 alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"WordPress option change via admin-ajax - users_can_register"; flow:established,to_server; http.uri; content:"admin-ajax.php"; http.request_body; content:"users_can_register"; classtype:web-application-attack; sid:9000202; rev:1;)
 
 # rbsm_submit_post 요청의 postId가 1 이상이면 알린다. 기존 글을 덮어쓰는 공격은 postId에 그 글 번호를 넣는다.

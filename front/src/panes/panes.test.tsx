@@ -825,7 +825,7 @@ describe("rule test counters", () => {
     render(<RuleTestSection engine="ids" stale={false} untestedText="" result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
     expect(screen.getByText(t("rule_test.count.attack_alerted"))).toBeTruthy();
     for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격$/);
-    for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 케이스$/);
+    for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 요청$/);
     expect(t("rule_test.corroborated_lead")).not.toContain("불일치인");
   });
 });
