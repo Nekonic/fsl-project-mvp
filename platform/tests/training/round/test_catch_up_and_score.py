@@ -573,3 +573,28 @@ def test_reading_the_allocation_ends_its_round_past_the_time_limit_so_the_lobby_
 
     assert [(line["round"], line["phase"]) for line in shown["rounds"]] == [(running.pk, "ended")]
     assert Round.objects.get(pk=running.pk).end_reason == "time_limit"
+
+
+def test_the_loot_that_takes_the_last_objective_ends_the_round_before_the_next_read(browser, running, other):
+    from testing.fakes import BOARD_TRUTH
+
+    Round.objects.filter(pk=running.pk).update(read_at=timezone.now())
+    browser.force_authenticate(other)
+    loot = {"value": [{"username": name, "hash": value} for name, value in BOARD_TRUTH.items()]}
+    looted = browser.post(url(running, "attack/loot/"), loot, format="json")
+    running.refresh_from_db()
+
+    assert looted.json()["lost"] is True
+    assert (running.phase, running.end_reason) == (service.ENDED, "all_objectives_lost")
+
+
+def test_a_loot_that_leaves_an_objective_standing_keeps_the_round_running(browser, running, other):
+    from testing.fakes import BOARD_TRUTH
+
+    Round.objects.filter(pk=running.pk).update(read_at=timezone.now())
+    browser.force_authenticate(other)
+    loot = {"value": [{"username": "jiwoo", "hash": BOARD_TRUTH["jiwoo"]}]}
+    browser.post(url(running, "attack/loot/"), loot, format="json")
+    running.refresh_from_db()
+
+    assert running.phase == service.RUNNING

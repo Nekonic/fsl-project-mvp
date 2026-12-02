@@ -200,3 +200,12 @@ def test_benign_traffic_is_never_part_of_a_loss():
                    [refusing(10, "m-customer")])
 
     assert (found.detected, found.responded, found.attributed_marker) == (False, False, None)
+
+
+def test_a_loss_says_how_many_attack_actions_its_window_held_so_an_x_can_say_why():
+    alerted = DetectionRecord("d1", at(1), "198.51.100.7", "m0", "waf", "942100", "SQL Injection")
+    long_before = scored([sqli("m0", 0)], [alerted], taken=300)
+    inside = scored([sqli("m1", 0), sqli("m2", 10)], [], taken=30)
+
+    assert (long_before.detected, long_before.window_actions) == (False, 0)
+    assert (inside.detected, inside.window_actions) == (False, 2)

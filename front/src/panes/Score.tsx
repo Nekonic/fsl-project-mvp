@@ -87,10 +87,25 @@ function Objectives({ score }: { score: ScoreShown }) {
     <Task title={t("result.objectives_title")} side={<Text strong>{t(pending ? "result.objective_points_pending" : "result.objective_points", { points: count(score.objectives.weighted) })}</Text>}>
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
+        <UndetectedReasons score={score} />
         <Text tone="muted" small>{t("result.objective_points_rule")}</Text>
         {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_rule")}</Text>}
       </Stack>
     </Task>
+  );
+}
+
+function UndetectedReasons({ score }: { score: ScoreShown }) {
+  if (score.pending) return null;
+  const undetected = score.objectives.lost.filter((objective) => !objective.penalty && !objective.detected && typeof objective.window_actions === "number");
+  const names = (empty: boolean) => undetected.filter((objective) => (objective.window_actions === 0) === empty).map((objective) => objective.name).join(", ");
+  const noAction = names(true);
+  const noAlert = names(false);
+  return (
+    <>
+      {noAction && <Text tone="muted" small>{t("result.undetected_no_action", { names: noAction })}</Text>}
+      {noAlert && <Text tone="muted" small>{t("result.undetected_no_alert", { names: noAlert })}</Text>}
+    </>
   );
 }
 

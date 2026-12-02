@@ -489,6 +489,13 @@ def end_if_defender_failed(found: Round) -> Round:
     return found
 
 
+def end_if_all_objectives_lost(found: Round) -> Round:
+    found.refresh_from_db()
+    if found.phase == RUNNING and round_rules.ended(state_of(found, timezone.now())) == round_rules.ALL_OBJECTIVES_LOST:
+        return close_round(found, round_rules.ALL_OBJECTIVES_LOST)
+    return found
+
+
 def read_every() -> timedelta:
     return timedelta(seconds=settings.READ_EVERY_SECONDS)
 

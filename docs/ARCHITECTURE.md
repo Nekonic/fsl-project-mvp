@@ -304,7 +304,9 @@ sequenceDiagram
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
   케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적습니다. 대상의
-  정답 데이터가 아니라 규칙에 따른 처리이므로 점수와 복기에 따로 표시됩니다.
+  정답 데이터가 아니라 규칙에 따른 처리이므로 점수와 복기에 따로 표시됩니다. loot 제출로 마지막 목표를 잃으면
+  그 요청이 다음 읽기를 기다리지 않고 바로 `all_objectives_lost`로 끝냅니다(`lifecycle.end_if_all_objectives_lost`,
+  기권처럼 `close_round`). 그 사이 끝난 룰 테스트가 실수로 세어져 `defender_failed`로 바뀌지 않습니다.
 - 할당은 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분) 동안 하트비트가 없으면 만료됩니다. 운영자와 플레이어가 하트비트를
   보냅니다.
 - 라운드 읽기는 두 곳에서 부릅니다. `refill` 서비스가 돌 때마다 `training/round/reading.read_every_round`가 진행 중이거나
@@ -500,7 +502,7 @@ sequenceDiagram
 
 ```
 {pending,
- objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker, penalty}],
+ objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker, penalty, window_actions}],
              kept:[{key, name, difficulty}], weighted},
  free_actions:{by_origin:[{ip, actions, alerts, refused}]}}
 ```
@@ -521,6 +523,9 @@ sequenceDiagram
   대응이 아닙니다. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모읍니다. `weighted`는 대응한 목표를 난이도(`difficulty`)의
   절반, 대응하지 못한 목표를 난이도 그대로 셉니다. 대응 없이 잃은 목표가 대응한 목표의 두 배인 셈이고, 결과 페이지도 그렇게 씁니다. 점수 화면은 목표마다 난이도와 더해진 점수를 보여 줘서 학습자가 합을 맞춰 볼 수 있습니다. `response_seconds`는 첫 알림부터 첫 대응까지 초이고, 둘 중 하나라도
   없으면 비어 있습니다. `Objective.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담습니다.
+- `window_actions`: 귀속 구간에 든 공격 행동 수(`penalty` 손실은 0, 이 값이 생기기 전에 저장된 점수는 null). 결과
+  페이지는 탐지 X인 목표에 이 값이 0이면 "그 시각 전 2분 안에 공격 행동이 없었다", 1 이상이면 "묶인 행동이 알림을
+  받지 못했다"는 문장을 붙입니다. 복기 타임라인은 판정 대기 동안 목표 행에 탐지·대응 O/X 대신 판정 대기라고 씁니다.
 - `free_actions`: 자유 행동을 출발지별로.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없습니다(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씁니다.
 - 출발지 요청: WAF 접근 로그에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재·소진 모두, `Origin` 행)에서 온

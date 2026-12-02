@@ -42,7 +42,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
     assert scored["objectives"] == {
         "lost": [{"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "difficulty": 4, "detected": True,
                   "responded": True, "response_seconds": 9.0, "attributed_marker": SQLI,
-                  "penalty": False}],
+                  "penalty": False, "window_actions": 1}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 2.0,
     }

@@ -45,6 +45,7 @@ class Breach:
     attributed_marker: str | None
     detection_ids: tuple[str, ...]
     penalty: bool = False
+    window_actions: int = 0
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 response_seconds=max(0.0, (answered - alerted).total_seconds()) if alerted and answered else None,
                 attributed_marker=inside[-1].marker if inside else None,
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
+                window_actions=len(inside),
             )
         )
     return tuple(found)

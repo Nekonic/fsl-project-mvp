@@ -275,6 +275,27 @@ describe("ScoreReport", () => {
     expect(cellsOf("Board admin account").slice(2, 4)).toEqual([t("objective.lost_by_penalty"), "—"]);
   });
 
+  it("says why detection is X: no attack action in the two minutes before the loss, or none of them alerted", () => {
+    const lost = [
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, window_actions: 0 },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 3 },
+    ];
+    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 6 } }} />);
+    expect(screen.getByText(t("result.undetected_no_action", { names: "Board accounts, partial" }))).toBeTruthy();
+    expect(screen.getByText(t("result.undetected_no_alert", { names: "Board admin account" }))).toBeTruthy();
+  });
+
+  it("gives no reason for an X while pending, for a detected loss, or for a score kept before the count existed", () => {
+    const lost = [
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 3 },
+    ];
+    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 6 } }} />);
+    const said = document.body.textContent ?? "";
+    expect(said).not.toContain(t("result.undetected_no_action", { names: "Board accounts, partial" }));
+    expect(said).not.toContain(t("result.undetected_no_alert", { names: "Board admin account" }));
+  });
+
   it("titles the free actions as requests outside any case and says they are not the origin's whole traffic", () => {
     render(<ScoreReport score={score} />);
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();

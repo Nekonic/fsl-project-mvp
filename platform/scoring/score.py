@@ -25,6 +25,7 @@ class LostObjective:
     response_seconds: float | None
     attributed_marker: str | None
     penalty: bool = False
+    window_actions: int = 0
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
         lost=tuple(LostObjective(key=breach.key, name=breach.name, difficulty=breach.difficulty,
                                  detected=breach.detected,
                                  responded=breach.responded, response_seconds=breach.response_seconds,
-                                 attributed_marker=breach.attributed_marker, penalty=breach.penalty)
+                                 attributed_marker=breach.attributed_marker, penalty=breach.penalty,
+                                 window_actions=breach.window_actions)
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),

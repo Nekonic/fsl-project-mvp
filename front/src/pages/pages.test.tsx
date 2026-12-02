@@ -554,6 +554,21 @@ describe("debrief case title", () => {
   });
 });
 
+describe("debrief objective marks while the score waits", () => {
+  const lost = { lane: "attack", kind: "objective.lost", at: null, key: "board-auth-user-admin", name: "Admin taken" };
+  const marks = [{ key: "board-auth-user-admin", name: "Admin taken", detected: true, responded: false, response_seconds: null, penalty: false }];
+
+  it("gives the final marks once the score is judged", () => {
+    expect(rowText(lost, marks, false)).toBe(t("debrief.row.objective.lost", { name: `Admin taken · ${t("debrief.marks", { detected: t("mark.yes"), responded: t("mark.no") })}` }));
+  });
+
+  it("gives no mark while the score is still pending", () => {
+    const said = rowText(lost, marks, true);
+    expect(said).toBe(t("debrief.row.objective.lost", { name: `Admin taken · ${t("debrief.marks_pending")}` }));
+    expect(said).not.toContain(t("debrief.marks", { detected: t("mark.yes"), responded: t("mark.no") }));
+  });
+});
+
 describe("debrief defender mistake", () => {
   it("says which mistake the defender made and how many chances are left", () => {
     expect(rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "customer_denied", engine: "waf", count: 2, left: 1 }))

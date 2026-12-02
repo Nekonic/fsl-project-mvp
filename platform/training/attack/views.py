@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from training.attack import actions as service
 from training.attack import serializers
 from training.round import auth
-from training.round.views_catch_up import CatchingUpView
+from training.round.views_catch_up import CatchingUpView, end_if_all_objectives_lost
 
 TAGS = ["attack"]
 
@@ -93,6 +93,8 @@ class Loot(AttackView):
     @extend_schema(tags=TAGS, request=serializers.Loot, responses=serializers.Looted, operation_id="attack_loot")
     def post(self, request, round_id: int):
         looted = service.submit_loot(request.round, request.player, given(serializers.Loot, request.data)["value"])
+        if looted.lost:
+            end_if_all_objectives_lost(request)
         return answered(serializers.Looted, request, asdict(looted))
 
 

@@ -56,7 +56,7 @@ function mark(on: boolean): string {
   return t(on ? "mark.yes" : "mark.no");
 }
 
-function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
+function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean): StringParams {
   const params: StringParams = {};
   for (const [field, value] of Object.entries(row)) {
     if (typeof value === "string" || typeof value === "number") params[field] = value;
@@ -74,7 +74,7 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[]): StringParams {
   if (typeof row.count === "number") params.count = count(row.count);
   if (typeof row.alerts === "number") params.alerts = count(row.alerts);
   const objective = row.kind === "objective.lost" ? marks.find((one) => one.key === row.key) : undefined;
-  if (objective && row.penalty !== true) params.name = `${text(row, "name")} · ${t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
+  if (objective && row.penalty !== true) params.name = `${text(row, "name")} · ${pending ? t("debrief.marks_pending") : t("debrief.marks", { detected: mark(objective.detected), responded: mark(objective.responded) })}`;
   if (row.kind === "defence.mistake") {
     params.mistake = mistakesOf(row).map((one) => tFor("debrief.mistake", one)).join(t("mistakes.and"));
     params.left = text(row, "left");
@@ -97,14 +97,14 @@ export function accessRefusal(row: TimelineRow): boolean {
 
 export const GIVEN_UP_BY = "player";
 
-export function rowText(row: TimelineRow, marks: ObjectiveMark[] = []): string {
-  const said = eventText(row, marks);
+export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false): string {
+  const said = eventText(row, marks, pending);
   if (row.kind !== "alerts" || accessRefusal(row) || typeof row.blocked !== "number" || row.blocked < 1) return said;
   return `${said}${t("debrief.row.alerts_blocked", { blocked: count(row.blocked) })}`;
 }
 
-function eventText(row: TimelineRow, marks: ObjectiveMark[]): string {
-  const params = paramsOf(row, marks);
+function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean): string {
+  const params = paramsOf(row, marks, pending);
   if (row.kind === "objective.lost" && row.penalty === true) return t("debrief.row.objective.lost_by_penalty", params);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
@@ -128,19 +128,19 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[]): string {
   return tFor("debrief.row", row.kind, params);
 }
 
-function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[]) {
+function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean) {
   if (row.lane !== lane && row.lane !== "both") return null;
-  const said = rowText(row, marks);
+  const said = rowText(row, marks, pending);
   if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : "muted"}>{said}</Text>;
   if (row.lane === "both") return <Text strong tone="danger">{said}</Text>;
   return <Text>{said}</Text>;
 }
 
-function Timeline({ rows, marks }: { rows: TimelineRow[]; marks: ObjectiveMark[] }) {
+function Timeline({ rows, marks, pending }: { rows: TimelineRow[]; marks: ObjectiveMark[]; pending: boolean }) {
   const columns: Column<TimelineRow>[] = [
     { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => clockSeconds(row.at) },
     ...LANES.map((lane): Column<TimelineRow> => ({
-      key: lane, label: t(`side.${lane}.team`), kind: "wrap", cell: (row) => laneCell(row, lane, marks),
+      key: lane, label: t(`side.${lane}.team`), kind: "wrap", cell: (row) => laneCell(row, lane, marks, pending),
     })),
   ];
   return (
@@ -226,7 +226,7 @@ export function DebriefReport({ debrief }: { debrief: DebriefShown }) {
       {debrief.matchup !== "pvp" && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
       <Closing bots={bots} />
-      <Timeline rows={rows} marks={marks} />
+      <Timeline rows={rows} marks={marks} pending={debrief.pending === true} />
       {debrief.score ? (
         <Section title={t("debrief.score")}>
           <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} />
