@@ -656,6 +656,29 @@ describe("attack console of a wargame that takes no loot", () => {
   });
 });
 
+describe("attack console's case list", () => {
+  it.each([[false, 0], [true, 1]] as const)("is shown to a staff viewer only (staff %s)", async (isStaff, shown) => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/rounds/84/attack/state/") {
+        return json({ round: 84, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
+          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] },
+          objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: true });
+      }
+      if (url === "/api/rounds/84/attack/cases/") return json([]);
+      if (url.startsWith("/api/rounds/84/events/")) return json({ events: [], next: 0 });
+      return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
+    }));
+    render(
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff }, loading: false, reload: () => undefined }}>
+        <RoundAttack params={{ round: "84" }} />
+      </SessionContext.Provider>,
+    );
+    for (let turn = 0; turn < 4; turn += 1) await settle();
+    expect(screen.queryAllByText(t("pane.cases"))).toHaveLength(shown);
+  });
+});
+
 describe("attack console before the round starts", () => {
   it("shows no spent-origins alarm and no 0 / 0 while the pool is not filled yet", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

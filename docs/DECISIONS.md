@@ -56,6 +56,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - Five attack origins per attacker, and the board's realistic attack paths (not built, user-orders #44). (2026-11-22)
+- The attack console shows the attack case list only to staff; a learner's attack console has none, and the attack case API stays for bots, tests and staff. (2026-12-02)
 
 ### Range and cloud
 
@@ -13013,3 +13014,11 @@ Review round 10 (user-orders #74) found seven defects.
   debrief's free-action row of one origin says until when its actions ran; the result page says a loss without a
   response counts double, as the published problem texts (16, 17, 19, 20) already did, so no problem row changed.
 
+## 2026-12-02 — The attack case list is for tests and staff only
+
+The user's ruling: "테스트 용도와 admin이 테스트하는 용도로 해놓자." The 2026-10-18 entry ruled that the red console
+offers no prepared attacks; the case list came back with the 2026-11-20 front rewrite. The attack console
+(`front/src/pages/RoundAttack.tsx`) now leaves the `cases` pane out of its side column unless the viewer is staff
+(`me.is_staff`), so a learner attacks with kali and the site only. The attack case API, `cases/`, the bots and the
+acceptance checks are unchanged: they call the API by operationId. Tested in `front/src/pages/pages.test.tsx`
+("attack console's case list"): a non-staff attacker's console has no case list, a staff one has it.

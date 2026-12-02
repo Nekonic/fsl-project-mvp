@@ -199,7 +199,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/panes/   설계 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽 WAF·IDS 전환)  Site  Map(+map-symbols/)  IdsRules(읽기 전용)  Waf
                RuleBench(WAF·IDS 룰 테스트)  Alerts
-               Objectives  Origins  Loot  AttackCases  RuleVersions  Score(결과 페이지가 씀)
+               Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
                registry.ts  패널 id → 컴포넌트 표
                staff/  문제·posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표·케이스 목록)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
