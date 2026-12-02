@@ -11,11 +11,12 @@ export interface ConfirmButtonProps {
   busy?: boolean;
   disabled?: boolean;
   confirm: ComponentChildren;
+  warning?: ComponentChildren;
   onConfirm: () => void;
   children: ComponentChildren;
 }
 
-export function ConfirmButton({ tone = "ghost", armedTone = "danger", small, busy, disabled, confirm, onConfirm, children }: ConfirmButtonProps) {
+export function ConfirmButton({ tone = "ghost", armedTone = "danger", small, busy, disabled, confirm, warning, onConfirm, children }: ConfirmButtonProps) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) return undefined;
@@ -38,8 +39,11 @@ export function ConfirmButton({ tone = "ghost", armedTone = "danger", small, bus
     onConfirm();
   };
   return (
-    <Button tone={armed ? armedTone : tone} small={small} busy={busy} disabled={disabled} onClick={press}>
-      {armed ? confirm : children}
-    </Button>
+    <>
+      <Button tone={armed ? armedTone : tone} small={small} busy={busy} disabled={disabled} onClick={press}>
+        {armed ? confirm : children}
+      </Button>
+      {armed && warning && <span class="confirm-warning" role="alert">{warning}</span>}
+    </>
   );
 }

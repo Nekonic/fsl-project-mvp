@@ -342,6 +342,8 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .aside-fold[open] > summary::after { content: "\25BE"; }
 .case-request { flex-basis: 100%; }
 .case-request > summary { cursor: pointer; color: var(--text-muted); }
+.fold-lines { margin: 6px 0 0; padding-left: 18px; color: var(--text-muted); font-family: var(--font-sans); font-size: var(--text-sm); }
+.confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
 .aside-fold[open] > summary { padding-bottom: 6px; border-bottom: 1px solid var(--border-subdued); }
 .row-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border-subdued); }
 .row-line:first-child { border-top: 0; }

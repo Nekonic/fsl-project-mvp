@@ -2,7 +2,7 @@ import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock } from "../format";
 import { t } from "../strings";
-import { Banner } from "../ui";
+import { Banner, Fold } from "../ui";
 
 type Mistakes = Schemas["Mistakes"];
 type MistakeMade = Schemas["MistakeMade"];
@@ -27,7 +27,8 @@ export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {
     : t("mistakes.none", { allowed: mistakes.allowed });
   return (
     <Banner tone={mistakes.left <= 1 ? "danger" : "plain"}
-      title={t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed })} detail={detail} />
+      title={t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed })} detail={detail}
+      more={<Fold lines={[t("mistakes.rule.waf"), t("mistakes.rule.ids"), t("mistakes.rule.customer"), t("mistakes.rule.end", { allowed: mistakes.allowed })]} />} />
   );
 }
 

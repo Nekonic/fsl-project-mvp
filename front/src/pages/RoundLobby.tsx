@@ -143,7 +143,7 @@ function Rounds({ allocation, closing, onChanged }: RoundsProps) {
           return (
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
-              {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
+              {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} warning={t("lobby.end_warning")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
               {(end.busy || line.ending) && <Text small tone="muted">{t("lobby.ending")}</Text>}
             </Row>
           );
@@ -440,7 +440,7 @@ export function RoundLobby({ params }: PageProps) {
         lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · ")] : []}
         facts={facts}
         actions={shown && shown.closed === null
-          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={t("lobby.close_warning")} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
           : undefined} />
       <PageBody>
         <Stack>

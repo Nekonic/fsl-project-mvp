@@ -2,7 +2,7 @@ import { useAction, useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t, tFor } from "../strings";
-import { AsideCard, AsideHead, Banner, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Stack, Text } from "../ui";
+import { AsideCard, AsideHead, Banner, ConfirmButton, ErrorNotice, Fold, KeyValue, Loading, Pane, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -58,6 +58,7 @@ function OriginsCard({ state, round, onChanged }: { state: AttackState; round: n
     <AsideCard>
       <KeyValue items={[[t("origins.spent"), <SpentList state={state} />]]} />
       <Text small tone="muted">{t("origins.rule")}</Text>
+      <Fold lines={[t("origins.rule.deny_listed"), t("origins.rule.crs_only")]} />
       {attackWritesOpen(state) && (
         <span>
           <ConfirmButton small busy={next.busy} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>

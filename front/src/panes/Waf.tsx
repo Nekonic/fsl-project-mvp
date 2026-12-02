@@ -4,7 +4,7 @@ import { useEvents, useResource } from "../api/hooks";
 import { clock } from "../format";
 import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
-import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
+import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, reloadRuleVersions, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
 import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
@@ -152,6 +152,7 @@ export function Waf({ round }: PaneProps) {
             }} />
           {Object.keys(changed).length > 0 && !bench.applicable && !ended && <Text tone="muted" small>{t("rules.apply_needs_test")}</Text>}
           {!ended && <Text tone="muted" small>{t("waf.terminal_note")}</Text>}
+          {!ended && <Fold lines={[t("waf.terminal_note.check"), t("waf.terminal_note.logging")]} />}
         </PaneSection>
       )}
       <BenchOutcome bench={bench} onReload={read.reload} />
@@ -168,7 +169,12 @@ export function Waf({ round }: PaneProps) {
 function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: boolean }) {
   if (mode === "On") return <Text tone="muted" small>{t("waf.rule_engine.on")}</Text>;
   if (ended) return <Text tone="muted" small>{t(mode === "Off" ? "waf.rule_engine.off.ended" : "waf.rule_engine.detection_only.ended")}</Text>;
-  return <Notice tone="info">{t(mode === "Off" ? "waf.rule_engine.off" : "waf.rule_engine.detection_only")}</Notice>;
+  if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
+  return (
+    <Notice tone="info" detail={<Fold lines={[t("waf.rule_engine.detection_only.test"), t("waf.rule_engine.detection_only.nginx")]} />}>
+      {t("waf.rule_engine.detection_only")}
+    </Notice>
+  );
 }
 
 export function LimitWarningBanner({ round }: { round: number }) {

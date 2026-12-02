@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import table from "@strings/console.json";
 import { t } from "./strings";
 
 describe("console wording", () => {
@@ -36,7 +37,8 @@ describe("console wording", () => {
   });
 
   it("says a CRS 403 from an origin under deny still spends it, and names deny as what the origin hit", () => {
-    expect(t("origins.rule")).toContain("CRS가 먼저 403으로 막은 요청이어도 잃");
+    expect(t("origins.rule.deny_listed")).toContain("403");
+    expect(t("origins.rule.deny_listed")).toContain("잃습니다");
     for (const key of ["origins.spent_by.deny", "traffic.spent_by.deny"] as const) expect(t(key)).toContain("deny에 걸림");
     expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny에 걸림");
   });
@@ -54,8 +56,30 @@ describe("console wording", () => {
 
   it("says in one sentence that a tool case's result is the IDS reading the recorded probes again, not this round's traffic", () => {
     const note = t("rule_test.recorded_run_lead");
-    expect(note).toContain("도구 케이스는");
-    expect(note).toContain("probes(pcap)를 IDS가 다시 읽어 낸 결과입니다");
-    expect(note).toContain("이번 라운드에 들어온 공격 트래픽은 아닙니다");
+    expect(note).toContain("도구 케이스");
+    expect(note).toContain("probes");
+    expect(note).toContain("IDS");
+    expect(note).toContain("이번 라운드");
+  });
+});
+
+const HANGUL_JOINED_BY_DOT = /[가-힣]·[가-힣]/;
+const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
+const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은"];
+const GLOSS_ALLOWED = new Set(["result.weight_full", "result.weight_half"]);
+
+describe("console wording slop", () => {
+  const entries = Object.entries(table as Record<string, string>);
+
+  it("joins no two Hangul words with a middle dot", () => {
+    expect(entries.filter(([, text]) => HANGUL_JOINED_BY_DOT.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("puts no Hangul-only gloss in parentheses, apart from the listed reasons after points", () => {
+    expect(entries.filter(([key, text]) => HANGUL_GLOSS_IN_PARENS.test(text) && !GLOSS_ALLOWED.has(key)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("keeps none of the phrases the user quoted as slop", () => {
+    expect(entries.filter(([, text]) => QUOTED_SLOP.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
   });
 });

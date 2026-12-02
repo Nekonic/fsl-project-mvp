@@ -4,7 +4,7 @@ import { useResource } from "../api/hooks";
 import { clock } from "../format";
 import { usePaneShownAgain } from "../router";
 import { t, tFor, type StringKey } from "../strings";
-import { Badge, Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
+import { Badge, Button, Code, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
 import { BenchOutcome, RuleTestSection, useLatestTest, useRoundEnded, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
@@ -77,6 +77,7 @@ export function IdsRules({ round }: PaneProps) {
           <Text mono small tone="muted">{rules.data.path}</Text>
           <Code>{live || t("waf.file.empty")}</Code>
           {!ended && <Text tone="muted" small>{t("ids.terminal_note")}</Text>}
+          {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.untested"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
         </PaneSection>
       )}
       <BenchOutcome bench={bench} onReload={rules.reload} />
