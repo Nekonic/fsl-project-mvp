@@ -9,6 +9,7 @@ from telemetry.models import Event
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.attack import actions as attack
+from training.attack import origins
 from training.models import Action, CustomerRequest, Origin, Round, RuleSet, RuleTest
 from training.round import lifecycle as service
 from training.traffic import customers
@@ -327,6 +328,9 @@ def test_a_forfeit_answers_ended_before_the_end_reads_and_the_judge_waits_for_th
     read = alerts_read(monkeypatch)
     stopped = []
     monkeypatch.setattr(customers, "stop", lambda found: stopped.append(Round.objects.get(pk=found.pk).phase))
+    cut, revoked = [], []
+    monkeypatch.setattr(origins, "close_edge", lambda found: cut.append(Round.objects.get(pk=found.pk).phase))
+    monkeypatch.setattr(attack, "revoke_terminal", lambda found: revoked.append(Round.objects.get(pk=found.pk).phase))
     settings.JUDGE_AFTER_SECONDS = 0
     service.catch_up(running)
     read.clear()
@@ -335,13 +339,14 @@ def test_a_forfeit_answers_ended_before_the_end_reads_and_the_judge_waits_for_th
     answer = browser.post(url(running, "attack/forfeit/"))
     ended = Round.objects.get(pk=running.pk)
 
-    assert answer.status_code == 200 and ended.phase == "ended" and (read, stopped) == ([], [])
+    assert answer.status_code == 200 and ended.phase == "ended" and (read, stopped, revoked) == ([], [], [])
+    assert cut == ["running"]
     assert service.judge_late(ended) is False and ended.judged_at is None
 
     service.catch_up(ended)
     ended.refresh_from_db()
 
-    assert (read, stopped) == ([running.pk, running.pk], ["ended"])
+    assert (read, stopped, revoked) == ([running.pk, running.pk], ["ended"], ["ended"])
     assert ended.ending_since is None and ended.judged_at is not None
 
 

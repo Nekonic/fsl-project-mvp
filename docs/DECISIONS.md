@@ -24,7 +24,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the rule test's benign gate and the `expect` check stay. (2026-11-29)
 - Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
 - The final judge runs on the first read once `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is pending. (2026-11-22)
-- A round ends (`ended`) as soon as both sides are closed; stopping the customers and the last log reads come after it, and the judge waits for them. (2026-12-02)
+- A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. (2026-12-02)
 - The board's secret is set at random at every round start, so a board allocation can start another scored round after a loss; corp refuses one. (2026-11-30)
 
 ### Defence
@@ -13065,9 +13065,9 @@ phone width (767px and below) there is no 떼기 and no column hiding; folding s
 `front/src/console/AsideDock.tsx` and `asideDock.ts`, used by `console/Console.tsx` for both consoles; tested in
 `front/src/console/AsideDock.test.tsx`.
 
-## 2026-12-02 — A forfeit opens the result page at once; a round ends as soon as both sides are closed
+## 2026-12-02 — A forfeit opens the result page at once; a round ends as soon as the attacker is cut off
 
-The user's rulings: "기권 누르면 일단 창을 그냥 바꿔. 기권했는데 계속 같은창 봐야하냐?" and "왜이리 느려".
+The user's rulings: "기권 누르면 일단 창을 그냥 바꿔. 기권했는데 계속 같은창 봐야하냐?", "왜이리 느려" and "기권 뒤 최대한 초 줄여".
 
 Measured on round 901: the forfeit was pressed at 12:50:22Z (`ending_since`) and the round read as ended at
 12:50:48Z, 26 s later. The platform logs carry no per-step times; the attack terminal closed at 12:50:27, the
@@ -13076,21 +13076,32 @@ closing the two sides took about 8 s, stopping the customers about 1 s and the l
 spends, the target's ground truth, commands, tool runs, terminal reloads, settling) about 17 s, all inside the
 forfeit request before `finish()` set `ended`.
 
-- `lifecycle.close_round` marks the round ending, closes both sides and sets `ended` with the end time right
-  there. Stopping the customers and the last reads (`lifecycle.end_reads`) are owed while `ending_since` stays set
+- `lifecycle.close_round` marks the round ending, cuts the attacker off (`origins.close_edge` empties the edge's
+  pool, `attack.stop_runs` stops the tool runs) and sets `ended` with the end time right there. Revoking both
+  terminals and detaching the attacker's tunnel, stopping the customers and the last reads (`lifecycle.end_reads`)
+  are owed while `ending_since` stays set
   after `ended`; a forfeit leaves them to the next read (the players' own polling, or the refill service), staff end,
   defender failure and allocation close run them in the same request. `judge_late` refuses while they are owed.
-- The score does not move with the order: once the sides are closed the attacker's origins are out of the edge, its
-  tool runs are stopped and both terminals are revoked, so no attack action, alert of one or objective loss can
-  carry a time after the new `ended`. The last reads still spend origins from the WAF error log and count a
+- The score does not move with the order: once the attacker's origins are out of the edge and its tool runs are
+  stopped, nothing it does reaches the target, so no attack action, alert of one or objective loss can carry a time
+  after the new `ended`; a WAF version or origin spend after `ended` cannot come before a loss that is counted.
+  Cutting the edge stays before `ended`: a request sent before the cut whose effect lands after it counted before
+  and still does. A WAF reload the defender makes from the terminal in the second before it is revoked is still
+  recorded by the last reads, as one made just before the end was. The last reads still spend origins from the WAF error log and count a
   terminal reload's mistake as before (`Round.counts_play`), and a defender failure's penalty losses are written
   after the target's ground truth is read, as before. What does change: a loot submission or bot action that
   arrived after the end was pressed is now refused about 8 s after it instead of 26 s.
 - The console navigates to the round's result page as soon as the forfeit answers. The result page shows
   "끝내는 중" while the round is ending and reads the round again every 5 s; once it has ended it shows the score with
   "채점 대기" until the judge, then the final score, with no reload.
-- Expected: the round reads as ended about 8 s after a forfeit (the side closing measured above), the score is
-  judged about `CR_JUDGE_AFTER_SECONDS` after that.
+- Measured on the platform VM (slot 1, read-only `true` over the platform's own SSH runner): an SSH command over
+  the shared connection takes 0.06 to 0.26 s; reading a slot's addresses from OpenStack takes 2.3 to 3.3 s and is
+  kept per worker process for 300 s (`sandbox/substrate.py`). The 8 s of side closing was several such reads and
+  commands in a row. Left before `ended`: one `nft -f` on the infra router and a query of the running tool runs
+  (plus one `docker` stop per running tool). Expected from the click to the result page showing the round ended:
+  under 1 s when the worker has read the slot within 5 minutes (a player's console reads it all the time), about
+  3 to 4 s on a cold worker. Each step now logs its time (`round N: <step> took X s`, logger
+  `training.round.lifecycle` at INFO), so the next forfeit shows the real split.
 - Tests: `platform/tests/training/round/test_catch_up_and_score.py` ("a forfeit answers ended before the end reads
   and the judge waits for them"), `front/src/pages/pages.test.tsx` ("forfeit", "result of a round still ending").
   Migration `0009` clears `ending_since` on rounds already ended.

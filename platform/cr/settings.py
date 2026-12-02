@@ -120,6 +120,7 @@ LOGGING = {
     "formatters": {"utc9": {"()": "cr.logtime.Utc9Formatter", "format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
     "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "utc9"}},
     "root": {"handlers": ["stderr"], "level": "WARNING"},
+    "loggers": {"training.round.lifecycle": {"level": "INFO"}},
 }
 
 REST_FRAMEWORK = {

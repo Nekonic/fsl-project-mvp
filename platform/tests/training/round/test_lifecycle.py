@@ -450,7 +450,7 @@ def test_a_round_reads_as_ending_from_the_end_request_until_it_has_ended(monkeyp
         seen["round"] = as_operator.get(url(found, "")).json()
         seen["line"] = as_operator.get(f"/api/allocations/{allocation.pk}/").json()["rounds"][0]
 
-    monkeypatch.setattr(service, "close_sides", read_while_closing)
+    monkeypatch.setattr(service, "cut_attacker", read_while_closing)
     as_operator.post(url(found, "end/"))
     after = as_operator.get(url(found, "")).json()
 

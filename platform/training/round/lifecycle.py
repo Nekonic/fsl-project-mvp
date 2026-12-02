@@ -327,8 +327,27 @@ def close_round(found: Round, reason: str) -> Round:
     if found.phase != RUNNING:
         return finish(found, reason)
     mark_ending(found)
-    close_sides(found)
-    return finish(found, reason, ending=True)
+    timed(found, "cutting the attacker off", cut_attacker)
+    return timed(found, "setting the round ended", lambda one: finish(one, reason, ending=True))
+
+
+def timed(found: Round, what: str, work):
+    began = time.monotonic()
+    try:
+        return work(found)
+    finally:
+        logger.info("round %s: %s took %.2f s", found.pk, what, time.monotonic() - began)
+
+
+def cut_attacker(found: Round) -> None:
+    guarded(found, "closing the edge", origins.close_edge)
+    guarded(found, "stopping the tool runs", lambda one: attack.stop_runs(one, "round_end"))
+
+
+def revoke_access(found: Round) -> None:
+    guarded(found, "revoking the attack terminal", attack.revoke_terminal)
+    guarded(found, "detaching the attacker's tunnel", detach_tunnel)
+    guarded(found, "closing the defence side", defence.close)
 
 
 def mark_ending(found: Round) -> None:
@@ -389,8 +408,10 @@ def end_reads(found: Round, wait: bool = False) -> bool:
         wait_for_reader()
     try:
         found.refresh_from_db()
-        customers.stop(found)
-        read_logs(found, FINAL_READS, going_on=lambda one: True)
+        timed(found, "revoking the terminals and the tunnel", revoke_access)
+        timed(found, "stopping the customers", customers.stop)
+        read_logs(found, tuple((what, lambda one, what=what, step=step: timed(one, what, step))
+                               for what, step in FINAL_READS), going_on=lambda _: True)
         guarded(found, "penalising the objectives kept", penalise_if_failed)
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, ending_since=None,
