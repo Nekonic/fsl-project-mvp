@@ -210,7 +210,104 @@ describe("result next round", () => {
     }));
     render(<Result params={{ round: "82" }} />);
     const next = await screen.findByText(t("result.next_round"));
-    expect(next.closest("a")?.getAttribute("href")).toBe("/allocations/9?problem=7&matchup=def_vs_bot&step=3");
+    expect(next.closest("a")?.getAttribute("href")).toBe("/allocations/9?problem=7&matchup=def_vs_bot&step=3&defence=learner-one");
+  });
+
+  it("carries both players of a 1:1 round to the next round on the same range", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/rounds/83/") {
+        return json({ round: 83, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", players: [
+          { side: "attack", client: "human", username: "red-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+          { side: "defence", client: "human", username: "blue-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+        ], started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
+      }
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
+      return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Result params={{ round: "83" }} />);
+    const next = await screen.findByText(t("result.next_round"));
+    expect(next.closest("a")?.getAttribute("href")).toBe("/allocations/9?matchup=pvp&attack=red-one&defence=blue-one");
+  });
+
+  it("offers returning the range instead of a next round once an objective on it has fallen", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        posts.push(url);
+        return json({ allocation: 9, wargame: "corp", slot: 1, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] });
+      }
+      if (url === "/api/rounds/84/") {
+        return json({ round: 84, allocation: 9, wargame: "corp", problem: null, matchup: "pvp", phase: "ended", players: [],
+          started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
+      }
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "corp", slot: 1, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url.startsWith("/api/rounds/84/events/")) return json({ events: [], next: 0 });
+      return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
+    }));
+    history.replaceState(null, "", "/rounds/84/result");
+    render(<Result params={{ round: "84" }} />);
+    expect(await screen.findByText(t("result.range_spent"))).toBeTruthy();
+    expect(screen.queryByText(t("result.next_round"))).toBeNull();
+    fireEvent.click(screen.getByText(t("lobby.close")));
+    fireEvent.click(screen.getByText(t("lobby.close_confirm")));
+    await vi.waitFor(() => expect(location.pathname).toBe("/"));
+    expect(posts).toEqual(["/api/allocations/9/close/"]);
+  });
+});
+
+describe("RoundLobby seats asked", () => {
+  it("names the players the result page carried in their seats", async () => {
+    history.replaceState(null, "", "/allocations/65?matchup=pvp&attack=red-one&defence=blue-one");
+    const posted: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.endsWith("/rounds/") && init?.method === "POST") {
+        posted.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ round: 80, players: [], bot_tokens: {} }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    render(<RoundLobby params={{ allocation: "65" }} />);
+    const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
+    await vi.waitFor(() => expect(submit?.disabled).toBe(false));
+    submit?.click();
+    await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
+    history.replaceState(null, "", "/");
+  });
+});
+
+describe("RoundLobby return", () => {
+  it("shows the range and its running round as being returned until the close answers", async () => {
+    history.replaceState(null, "", "/allocations/67");
+    let answer: (value: Response) => void = () => undefined;
+    const round = { round: 85, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false,
+      players: [{ side: "attack", client: "human", username: "a", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+        { side: "defence", client: "human", username: "b", bot_name: "", step: "", bot_run: null, left_of_round_s: null }] };
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/close/") && init?.method === "POST") return new Promise<Response>((resolve) => { answer = resolve; });
+      if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
+      if (url.endsWith("/heartbeat/")) return Promise.resolve(json({ expires_at: "2026-01-01T00:30:00Z" }));
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return Promise.resolve(json([]));
+      return Promise.resolve(json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [round] }));
+    }));
+    render(<RoundLobby params={{ allocation: "67" }} />);
+    expect(await screen.findByText(tFor("phase", "running"))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("lobby.close")));
+    fireEvent.click(screen.getByText(t("lobby.close_confirm")));
+    expect(await screen.findByText(t("lobby.closing"))).toBeTruthy();
+    expect(screen.getByText(t("lobby.closing_badge"))).toBeTruthy();
+    expect(screen.getByText(t("lobby.closing_notice"))).toBeTruthy();
+    expect(screen.getByText(tFor("phase", "ending"))).toBeTruthy();
+    expect(screen.queryByText(tFor("phase", "running"))).toBeNull();
+    answer(json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] }));
+    await vi.waitFor(() => expect(location.pathname).toBe("/"));
   });
 });
 

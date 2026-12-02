@@ -4,13 +4,17 @@ export interface RoundAsk {
   problem?: number | null;
   matchup?: string;
   step?: string;
+  attack?: string;
+  defence?: string;
 }
 
-function askQuery({ problem, matchup, step }: RoundAsk): string {
+function askQuery({ problem, matchup, step, attack, defence }: RoundAsk): string {
   const query = new URLSearchParams();
   if (problem) query.set("problem", String(problem));
   if (matchup) query.set("matchup", matchup);
   if (step) query.set("step", step);
+  if (attack) query.set("attack", attack);
+  if (defence) query.set("defence", defence);
   const text = query.toString();
   return text ? `?${text}` : "";
 }

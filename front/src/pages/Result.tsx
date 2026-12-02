@@ -1,19 +1,33 @@
-import { useResource } from "../api/hooks";
+import { useAction, useResource } from "../api/hooks";
 import { clock } from "../format";
-import { to } from "../links";
+import { to, type RoundAsk } from "../links";
 import { Score } from "../panes/Score";
 import type { Side } from "../panes/types";
-import { usePlace } from "../router";
+import type { Schemas } from "../api/client";
+import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
-import { Button, ErrorNotice, Hero, PageBody } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, Hero, PageBody } from "../ui";
 import { wargameName } from "../wargame";
 
 const ROUND_EVENTS = ["round.ended"];
 
 function sideFrom(value: string | null): Side {
   return value === "attack" ? "attack" : "defence";
+}
+
+type RoundDetail = Schemas["RoundShown"];
+
+export function askAgain(shown: RoundDetail): RoundAsk {
+  const seated = (side: Side) => shown.players.find((player) => player.side === side && player.client === "human")?.username ?? undefined;
+  return {
+    problem: shown.problem,
+    matchup: shown.matchup,
+    step: shown.players.find((player) => player.step)?.step,
+    attack: seated("attack"),
+    defence: seated("defence"),
+  };
 }
 
 function useResultRound(round: number) {
@@ -34,8 +48,15 @@ export function Result({ params }: PageProps) {
   const span = shown?.started && shown.ended ? `${clock(shown.started)}–${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
   const lead = [title, span, shown?.end_reason ? tFor("end_reason", shown.end_reason) : ""].filter(Boolean).join(" · ");
-  const again = shown ? { problem: shown.problem, matchup: shown.matchup, step: shown.players.find((player) => player.step)?.step } : {};
-  const nextRound = allocation && !allocation.closed ? <Button tone="primary" href={to.allocation(allocation.allocation, again)}>{t("result.next_round")}</Button> : null;
+  const close = useAction("post", "/api/allocations/{allocation_id}/close/");
+  const open = allocation && !allocation.closed ? allocation : undefined;
+  const spent = Boolean(open?.objective_fallen);
+  const giveBack = async () => {
+    if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home());
+  };
+  const nextRound = !open || !shown ? null : spent
+    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+    : <Button tone="primary" href={to.allocation(open.allocation, askAgain(shown))}>{t("result.next_round")}</Button>;
 
   return (
     <AppPage
@@ -46,7 +67,7 @@ export function Result({ params }: PageProps) {
         <Hero
           icon="shield"
           title={t("round.name", { round })}
-          lead={lead ? [lead] : []}
+          lead={[...(lead ? [lead] : []), ...(spent ? [t(close.busy ? "lobby.closing_notice" : "result.range_spent")] : [])]}
           actions={<>
             {nextRound}
             <Button tone="ghost" href={to.debrief(round)}>{t("result.debrief")}</Button>
@@ -56,6 +77,7 @@ export function Result({ params }: PageProps) {
       )}
       <PageBody>
         {error && <ErrorNotice error={error} />}
+        {close.error && <ErrorNotice error={close.error} />}
         <Score round={round} side={side} placement="main" />
       </PageBody>
     </AppPage>
