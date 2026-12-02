@@ -176,7 +176,7 @@ function askOf(choice: PlayerChoice): PlayerAsk {
 
 function stepLabel(step: StepLine, side: Side): string {
   const pace = step[side].pace;
-  return `${tFor("bot_step", step.id)} · ${t("lobby.step_pace", { minutes: Math.round(pace.window_s / 60), count: pace.per_window })}`;
+  return `${tFor("bot_step", step.id)} · ${tFor("lobby.step_pace", side, { minutes: Math.round(pace.window_s / 60), count: pace.per_window })}`;
 }
 
 interface PlayerPickProps {

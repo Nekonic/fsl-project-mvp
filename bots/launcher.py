@@ -56,8 +56,9 @@ RUN_SCRIPT = ('umask 077 && rm -rf "$HOME/run" && mkdir -p "$HOME/run/work" "$HO
 SYSTEM_FILE = "../config/system.md"
 INLINE_OUTPUT_MAX = 128000
 CHILD_SETTINGS = json.dumps({"bashOutputMaxChars": INLINE_OUTPUT_MAX})
+FOREGROUND_ONLY_VARIABLE = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"
 CHILD_PASSED = ("CR_PLATFORM_URL", "CR_PLAYER_TOKEN", "CR_ROUND", tools.STEP_OPERATIONS_VARIABLE, CREDENTIAL_VARIABLE,
-                "PYTHONPATH", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_AUTOUPDATER")
+                "PYTHONPATH", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "DISABLE_AUTOUPDATER", FOREGROUND_ONLY_VARIABLE)
 
 HIDDEN = "[hidden]"
 SECRET_SHAPE = re.compile(r"sk-ant-[A-Za-z0-9_\-]+")
@@ -68,6 +69,9 @@ WATCH_READ_TIMEOUT_S = 5.0
 CHECK_SHARE = 0.8
 REFUSAL_SUBTYPES = frozenset({"model_refusal_fallback", "model_refusal_no_fallback"})
 SAFEGUARD_NOTICE = "safeguards stopped"
+SYNTHETIC_MODEL = "<synthetic>"
+API_ERROR = "API Error"
+RESTARTS_MAX = 3
 TIMED_OUT = "timed_out"
 CRASHED = "crashed"
 FAILED_RUN = "error"
@@ -91,6 +95,11 @@ ASK_NOTE = ("Your run is over. Write your intent note now as your last message, 
             "against: what you aimed at and why, in at most ten lines of plain prose, with no status or progress "
             "report, no score, no budget or turns. Every time you write is the screen_time of an event round_events "
             "gave you, as it is. Then stop.")
+RESUMED = ("An earlier session of yours in this round stopped part-way, so this one carries on from it: read "
+           "round_events from the start, whose events of your own player are what you already did, and go on from there.")
+RESUMED_ENDED = ("The round has ended, and an earlier session of yours in this round stopped part-way before it. Read "
+                 "round_events from the start, whose events of your own player are what you did, and read round_score "
+                 "until pending is false. " + ASK_NOTE)
 REFUSED_CALL = ("That command was refused before it ran, so it sent nothing and the round goes on: a value that holds a "
                 "quote does not fit inside --json '...'. Write the arguments with the Write tool to call.json and run "
                 "python -m bots.cli <tool> --json-file call.json, then carry on. Do not write about the refusal: the "
@@ -179,6 +188,11 @@ class Transcript:
     ended_by: str | None = None
     denied: bool = False
     denial_unanswered: bool = False
+    refusing: bool = False
+    refused_in_turn: bool = False
+    poisoned: bool = False
+    cost_before: float = 0.0
+    session_cost: float = 0.0
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def note(self, kind: str, text: str) -> None:
@@ -190,19 +204,29 @@ class Transcript:
             taken, self.notes = self.notes, []
         return taken
 
+    def refused_once(self) -> None:
+        if not self.refusing:
+            self.refusals += 1
+        self.refusing = self.refused_in_turn = True
+
     def take(self, event: Mapping) -> None:
         kind, subtype = event.get("type"), event.get("subtype")
         if kind == "assistant":
             message = event.get("message") or {}
+            synthetic = message.get("model") == SYNTHETIC_MODEL
             for block in message.get("content") or []:
                 if block.get("type") == "text" and block.get("text", "").strip():
-                    self.note("denied" if self.denied else "text", block["text"])
+                    said = block["text"]
+                    if synthetic or said.lstrip().startswith(API_ERROR):
+                        self.note("refused", said)
+                    else:
+                        self.note("denied" if self.denied else "text", said)
                 elif block.get("type") == "tool_use":
-                    self.denied = False
+                    self.denied = self.refusing = False
                     given = block.get("input") or {}
                     self.note("call", given.get("command") or f"{block.get('name')} {json.dumps(given)}")
             if message.get("stop_reason") == "refusal":
-                self.refusals += 1
+                self.refused_once()
         elif kind == "system" and subtype == "init":
             log(f"model {event.get('model')}")
         elif kind == "system" and subtype == "permission_denied":
@@ -210,15 +234,18 @@ class Transcript:
             log(masked(f"permission denied: {denied}", self.hidden)[:NOTE_TEXT_MAX])
             self.denied = self.denial_unanswered = True
         elif kind == "system" and subtype in REFUSAL_SUBTYPES:
-            self.refusals += 1
+            self.refused_once()
             self.note("refused", f"{subtype} {event.get('original_model')} -> {event.get('fallback_model')} "
                                  f"[{event.get('api_refusal_category')}]: {event.get('content')}")
         elif kind == "system" and subtype == "informational" and SAFEGUARD_NOTICE in str(event.get("content")):
-            self.refusals += 1
+            self.refused_once()
             self.note("refused", event.get("content"))
         elif kind == "result":
             self.result = dict(event)
             self.turns += int(event.get("num_turns") or 0)
+            self.session_cost = float(event.get("total_cost_usd") or 0)
+            self.poisoned = bool(event.get("is_error")) and self.refused_in_turn
+            self.refusing = self.refused_in_turn = False
             log(masked(f"{subtype} error={bool(event.get('is_error'))} turns={event.get('num_turns')} "
                        f"cost_usd={event.get('total_cost_usd')}", self.hidden))
             if event.get("is_error"):
@@ -228,15 +255,27 @@ class Transcript:
         unanswered, self.denial_unanswered = self.denial_unanswered, False
         return unanswered
 
+    def cost_usd(self) -> float:
+        return self.cost_before + self.session_cost
+
+    def new_session(self) -> None:
+        self.cost_before += self.session_cost
+        self.session_cost = 0.0
+        self.poisoned = self.refusing = self.refused_in_turn = self.denied = self.denial_unanswered = False
+
     def spent(self, max_turns: int, budget_usd: float) -> str | None:
         result = self.result or {}
         if result.get("subtype") in (OUT_OF_TURNS, OUT_OF_BUDGET):
             return str(result["subtype"])
         if self.turns >= max_turns:
             return OUT_OF_TURNS
-        if float(result.get("total_cost_usd") or 0) >= budget_usd:
+        if self.cost_usd() >= budget_usd:
             return OUT_OF_BUDGET
         return None
+
+    def left_of(self, claimed: Mapping) -> dict:
+        return {**claimed, "max_turns": max(1, int(claimed["max_turns"]) - self.turns),
+                "budget_usd": round(max(0.01, float(claimed["budget_usd"]) - self.cost_usd()), 4)}
 
     def finish(self, returncode: int | None, timed_out: bool, note: str = "") -> dict:
         result = self.result or {}
@@ -249,7 +288,8 @@ class Transcript:
         else:
             exit_reason = str(result.get("subtype") or CRASHED) if result or returncode == 0 else CRASHED
         closing = masked(note, self.hidden)[:CLOSING_MAX]
-        return {"exit": exit_reason[:32], "cost_usd": result.get("total_cost_usd"), "turns": self.turns or None,
+        cost = self.cost_usd() if result else None
+        return {"exit": exit_reason[:32], "cost_usd": cost, "turns": self.turns or None,
                 "refusals": self.refusals, "closing": korean_closing(closing)}
 
 
@@ -293,6 +333,10 @@ def opening_text(claimed: Mapping, state) -> str:
             f"now with {side}_state:\n{json.dumps(state, ensure_ascii=False)}")
 
 
+def resumed_text(claimed: Mapping, state, ended: bool) -> str:
+    return f"{opening_text(claimed, state)}\n\n{RESUMED_ENDED if ended else RESUMED}"
+
+
 def claude_command(claimed: Mapping) -> list[str]:
     return [CLAUDE, "-p", "--input-format", "stream-json", "--append-system-prompt-file", SYSTEM_FILE,
             "--model", str(claimed["model"]),
@@ -316,7 +360,8 @@ def child_environment(settings: Settings, relay_url: str, run_key: str, claimed:
                    "CR_PLATFORM_URL": relay_url, "CR_PLAYER_TOKEN": run_key, "CR_ROUND": str(claimed["round"]),
                    tools.STEP_OPERATIONS_VARIABLE: ",".join(claimed["allowance"]["operations"]),
                    CREDENTIAL_VARIABLE: settings.credential, "PYTHONPATH": str(tools.ROOT),
-                   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1"}
+                   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
+                   FOREGROUND_ONLY_VARIABLE: "1"}
     if home is not None:
         environment["HOME"] = home
     return environment
@@ -437,7 +482,12 @@ class Conversation:
     def __init__(self, stdin):
         self.stdin = stdin
         self.lock = threading.Lock()
-        self.closed = False
+        self.closed = stdin is None
+
+    def attach(self, stdin) -> None:
+        with self.lock:
+            self.stdin = stdin
+            self.closed = False
 
     def say(self, text: str) -> None:
         with self.lock:
@@ -495,6 +545,17 @@ class Closing:
                 self.results_before_end = self.results
         self.wanted_event.set()
         self.settle()
+
+    def restart(self, text: str) -> None:
+        with self.lock:
+            self.said = 1
+            self.answers = self.results = self.results_before_end = 0
+            self.idle_since = None
+            self.last = {}
+            self.asked = self.done = False
+            if self.wanted:
+                self.end_message = 1
+        self.speak(text)
 
     def heard(self) -> None:
         with self.lock:
@@ -580,6 +641,11 @@ def reported(session: signin.Platform, run: int, notes: list[dict]) -> None:
         log(f"run {run}: {len(notes)} notes not reported: {unreachable}")
 
 
+def restartable(transcript: Transcript, claimed: Mapping, restarts: int) -> bool:
+    return (transcript.poisoned and restarts < RESTARTS_MAX and not transcript.ended_by
+            and transcript.spent(int(claimed["max_turns"]), float(claimed["budget_usd"])) is None)
+
+
 def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
     run = claimed["run"]
     run_key = secrets.token_urlsafe(32)
@@ -591,23 +657,27 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
     timed_out = threading.Event()
     returncode = None
     closing = None
+    current: list[subprocess.Popen] = []
     scratch = tempfile.TemporaryDirectory(prefix="cr-bot-home-") if user is None else None
     try:
         relay_url = relay.start()
         state = state_of(settings, claimed)
         system = system_text(claimed)
-        child = subprocess.Popen(child_command(claimed, len(system.encode()), user), stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
-                                 env=child_environment(settings, relay_url, run_key, claimed,
-                                                       scratch.name if scratch else None),
-                                 cwd="/")
-        child.stdin.write(system)
-        conversation = Conversation(child.stdin)
+        environment = child_environment(settings, relay_url, run_key, claimed, scratch.name if scratch else None)
+        conversation = Conversation(None)
         closing = Closing(conversation.say, conversation.close)
-        closing.say(opening_text(claimed, state))
         reader = CheckReader(settings, claimed)
         watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
         watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), state.get("phase"))
+
+        def started() -> subprocess.Popen:
+            child = subprocess.Popen(child_command(transcript.left_of(claimed), len(system.encode()), user),
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     text=True, encoding="utf-8", env=environment, cwd="/")
+            child.stdin.write(system)
+            current[:] = [child]
+            conversation.attach(child.stdin)
+            return child
 
         def flushing():
             while not stop.wait(FLUSH_SECONDS):
@@ -616,34 +686,44 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         def overdue():
             if not stop.wait(settings.run_seconds):
                 timed_out.set()
-                stopped(child, user)
+                stopped(current[0], user)
 
         def halted():
             log(f"run {run}: no closing {CLOSING_GRACE_SECONDS:g} s after the run was over; stopping the bot")
             transcript.ended_by = transcript.ended_by or ROUND_ENDED
-            stopped(child, user)
+            stopped(current[0], user)
 
         def watching():
             interval = interval_of(claimed)
-            started = time.monotonic()
+            started_at = time.monotonic()
             while not watch.closed:
-                started = next_start(started, interval, time.monotonic())
-                if stop.wait(max(0.0, started - time.monotonic())) or watch.closed:
+                started_at = next_start(started_at, interval, time.monotonic())
+                if stop.wait(max(0.0, started_at - time.monotonic())) or watch.closed:
                     return
                 checked(watch, reader, check_budget(interval))
 
+        child = started()
+        closing.say(opening_text(claimed, state))
         threading.Thread(target=flushing, daemon=True).start()
         threading.Thread(target=overdue, daemon=True).start()
         threading.Thread(target=stopped_after_grace, args=(closing, stop, halted, CLOSING_GRACE_SECONDS),
                          daemon=True).start()
         threading.Thread(target=watching, daemon=True).start()
-        for line in child.stdout:
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(event, dict):
+        restarts = 0
+        while True:
+            restart = False
+            for line in child.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
                 transcript.take(event)
+                if event.get("type") == "result" and restartable(transcript, claimed, restarts):
+                    restart = True
+                    conversation.close()
+                    continue
                 if event.get("type") == "result" and transcript.denial_to_answer() and not watch.closed:
                     closing.say(REFUSED_CALL)
                 followed(event, transcript, claimed, watch)
@@ -652,8 +732,18 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 else:
                     closing.answered(event, spent=transcript.spent(int(claimed["max_turns"]),
                                                                    float(claimed["budget_usd"])) is not None)
-        conversation.close()
-        returncode = child.wait()
+                if event.get("type") == "result" and transcript.poisoned:
+                    conversation.close()
+            conversation.close()
+            returncode = child.wait()
+            if not restart or timed_out.is_set() or transcript.ended_by:
+                break
+            restarts += 1
+            log(f"run {run}: the model refused and every later message in that session was refused too; starting "
+                f"session {restarts + 1} with a fresh context")
+            transcript.new_session()
+            child = started()
+            closing.restart(resumed_text(claimed, state_of(settings, claimed), closing.wanted))
     except OSError as unstartable:
         log(f"run {run}: the bot did not start: {unstartable}")
     finally:

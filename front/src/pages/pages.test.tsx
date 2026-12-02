@@ -189,6 +189,7 @@ describe("RoundLobby next round", () => {
     const step = (id: string) => document.querySelector<HTMLInputElement>(`input[name="step-attack"][value="${id}"]`);
     await vi.waitFor(() => expect(step("3")?.checked).toBe(true));
     expect(step("2")?.checked).toBe(false);
+    expect(document.body.textContent).toContain("공격 행동 1분에 1회");
     history.replaceState(null, "", "/");
   });
 });
@@ -465,6 +466,17 @@ describe("debrief bot text", () => {
     render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(document.body.textContent).toContain("목표 셋 모두 \"kept\"(달성 안 됨) 상태로 끝났습니다.");
     expect(document.body.textContent).not.toContain("\"달성 안 됨\"(달성 안 됨)");
+  });
+});
+
+describe("debrief bot refusals", () => {
+  it("names the refusal column as the model's and says why a bot that was refused left no closing", () => {
+    const line = { side: "attack", step: "1", model: "m", status: "failed", exit: "error", cost_usd: null, turns: 94, refusals: 7,
+      closing: "", left_of_round_s: 0 };
+    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    expect(document.body.textContent).toContain("모델 거절");
+    expect(document.body.textContent).toContain(t("debrief.closing_refused"));
+    expect(document.body.textContent).not.toContain(t("debrief.closing_none"));
   });
 });
 

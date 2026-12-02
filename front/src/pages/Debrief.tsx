@@ -198,7 +198,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
         {bots.map((bot) => (
           <Stack key={bot.side} gap="sm">
             <Text strong small>{`${tFor("side", bot.side)} · ${stepName(bot.step)}`}</Text>
-            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t("debrief.closing_none")}</Text>}
+            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t(bot.refusals > 0 ? "debrief.closing_refused" : "debrief.closing_none")}</Text>}
           </Stack>
         ))}
       </Stack>

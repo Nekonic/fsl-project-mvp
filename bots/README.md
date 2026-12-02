@@ -138,8 +138,10 @@ fresh player token, the step's model, budget, turn cap, pace and allowance, for 
 starts a relay on `127.0.0.1` and Claude Code behind it. The child gets the relay's address as `CR_PLATFORM_URL` and a
 random run key as `CR_PLAYER_TOKEN`; only the relay holds the player token and swaps it in, so a call that goes
 around the relay reaches the platform with the run key and is refused. The relay forwards everything else unchanged.
-A call past the step's pace answers `429` with the code `pace_limited` and `params.retry_after_s`; an operation or a
-declared case the step does not give answers `403` with the code `not_at_this_step`. Neither reaches the platform. An
+A call past the step's pace is held until its turn when that is at most 60 s away (`HOLD_MAX_S`, under Claude Code's
+120 s command limit) and then sent, so a bot acts at its step's rate without waiting on its own; a call whose turn is
+further off answers `429` with the code `pace_limited` and `params.retry_after_s`. An operation or a declared case the
+step does not give answers `403` with the code `not_at_this_step`. Neither refusal reaches the platform. An
 action is every call that is not a `GET`, and the three terminal grants; forfeit and the allocation heartbeat are never held back.
 `bots.cli tools` hides the operations the step does not give (`CR_BOT_OPERATIONS`).
 
@@ -161,7 +163,9 @@ each read with `200` or `failed (<why>)`, secrets masked). A turn's end does not
 spent (`error_max_turns`, `error_max_budget_usd`).
 
 Claude Code has Bash and Write as its only tools. Bash is allowed only `python -m bots.cli` and
-`sleep`; Write only `.json` files at the top of its working directory (`Edit(/*.json)`), so arguments holding a quote reach
+`sleep`, with `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`: Claude Code 2.1.331 refuses a foreground `sleep` of 25 s or
+more while it offers background commands, which a bot cannot read (rounds 877 and 878 had `sleep 28` to `sleep 45`
+refused and polled `round_events` instead); Write only `.json` files at the top of its working directory (`Edit(/*.json)`), so arguments holding a quote reach
 the CLI through `--json-file` and never through the shell's quoting (a raw `'` inside a single-quoted `--json`
 leaves the command unparsed, and Claude Code refuses it). The brief tells the bot to put every value it writes
 itself (a request, a payload, a shell command, loot) through `call.json`, and `--json '...'` only for values it
@@ -179,10 +183,17 @@ the secrets; each child runs as one of `bot0`..`bot7`, its own uid with its own 
 run's key. The Claude Code credential is `/run/secrets/claude_oauth_token`, passed to the child as
 `CLAUDE_CODE_OAUTH_TOKEN`; with no credential or no key the launcher claims nothing. The bot's text, its calls,
 the text it writes right after a permission denial, relay refusals and each safeguard stop (Claude Code's
-"safeguards stopped the response" notice, and a `model_refusal_fallback` with the model it fell back to) are
+"safeguards stopped the response" notice, a `model_refusal_fallback` with the model it fell back to, and the
+`API Error` text Claude Code writes in the model's place, which is never shown as the bot's text) are
 reported as notes (`bot_run_report`) with the player token, the run key,
 the credential and any `sk-ant-` string masked, and the closing text, cost, turns and refusal count with
-`bot_run_finish`. The model Claude Code started on, each result line and a failed child's error text go to the
+`bot_run_finish`. The refusal count is one per safeguard stop: the notice, the refusal event and the stopped message
+of one stop count once. A stop with no fallback leaves the session refused for good, since every later message
+carries the refused context (run 117 in round 877: seven messages in a row, each refused in two turns); so when a
+turn ends in error after a stop, the launcher closes that child and starts a fresh Claude Code session with the
+turns and budget left, at most three times a run, whose opening is the engagement state and says to read
+`round_events` from the start for what the bot already did, or, once the round has ended, asks for the intent note.
+The model Claude Code started on, each result line and a failed child's error text go to the
 launcher's log only, never to the notes the learner reads. A child whose result says `is_error` (a revoked OAuth
 token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing must be
 Korean prose, judged per paragraph: a paragraph with fewer than one Hangul syllable per three Latin letters (code
