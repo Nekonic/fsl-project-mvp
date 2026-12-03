@@ -27,6 +27,11 @@ function endedAt(line: RecordLine): string {
   return line.ended ? `${day(line.ended)} ${clock(line.ended)}` : "";
 }
 
+export function playerOf(line: RecordLine, side: "attack" | "defence"): string {
+  const named = (line as RecordLine & { attack_player?: string | null; defence_player?: string | null })[`${side}_player`];
+  return typeof named === "string" ? named : "";
+}
+
 export function byEndDescending(lines: RecordLine[]): RecordLine[] {
   const at = (line: RecordLine) => (line.ended ? Date.parse(line.ended) : Number.NEGATIVE_INFINITY);
   return [...lines].sort((one, two) => at(two) - at(one));
@@ -34,12 +39,17 @@ export function byEndDescending(lines: RecordLine[]): RecordLine[] {
 
 export function Records(_props: PageProps) {
   const records = useResource("/api/records/", {});
-  const title = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
+  const staff = useSession().me?.is_staff === true;
+  const title = t(staff ? "r26.nav.records.staff" : "page.records");
+  const players: Column<RecordLine>[] = staff ? (["attack", "defence"] as const).map((side) => ({
+    key: `${side}_player`, label: t(`col.${side}_player`), kind: "mono" as const, cell: (line: RecordLine) => playerOf(line, side),
+  })) : [];
   const columns: Column<RecordLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round_number }) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: wargameOrNone },
     { key: "problem", label: t("col.problem"), kind: "nowrap", cell: problemOrNone },
     { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
+    ...players,
     { key: "steps", label: t("records.col.steps"), kind: "nowrap", cell: (line) => stepsLine(line.steps) },
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {

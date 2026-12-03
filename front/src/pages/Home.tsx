@@ -8,7 +8,7 @@ import { ro } from "../format";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Button, Card, ErrorNotice, Group, GroupHead, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
+  Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rangeAskOf } from "./rangeAsk";
@@ -193,9 +193,8 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
             <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
-              <GroupHead title={t("home.rounds_title")} sub={t("home.rounds_count", { n: roundTiles(group) })} />
               <Tiles>
-                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")}
+                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} title={t("matchup.pvp")}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (

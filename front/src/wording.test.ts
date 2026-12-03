@@ -4,8 +4,18 @@ import table from "@strings/console.json";
 import { hasString, t } from "./strings";
 
 describe("console wording", () => {
-  it("gives the home 1:1 card a title that does not repeat its label", () => {
-    expect(t("home.pvp_title")).not.toBe(t("matchup.pvp"));
+  it("names the home 1:1 card once, by its matchup, with no second title", () => {
+    expect(hasString("home.pvp_title")).toBe(false);
+    expect(hasString("home.rounds_count")).toBe(false);
+  });
+
+  it("keeps no sentence that hands the defender the WAF mode answer or repeats the ended round on a pane", () => {
+    expect(hasString("waf.rule_engine.detection_only")).toBe(false);
+    expect(hasString("rules.round_ended")).toBe(false);
+  });
+
+  it("writes the sign-up password hint in one form", () => {
+    expect(sentencesOf(t("signup.password_rule")).every((sentence) => POLITE.test(sentence))).toBe(true);
   });
 
   it("names the lobby player choice by what it asks for, a username", () => {

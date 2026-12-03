@@ -23,6 +23,7 @@ const timeline = [
   { lane: "defence", kind: "alerts", at: minutesFromNow(-28), engine: "waf", signature: "SQL Injection Attack Detected via libinjection", count: 3, until: minutesFromNow(-27) },
   {
     lane: "defence", kind: "alerts", at: minutesFromNow(-26), engine: "waf", rule: "949110", signature: "Inbound Anomaly Score Exceeded (Total Score: 10)", count: 12, requests: 4, blocked: 0, rules: 3,
+    origin: "5.188.10.10",
     matched: [
       { rule: "913100", signature: "Found User-Agent associated with security scanner" },
       { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" },
@@ -35,20 +36,29 @@ const timeline = [
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-22), note: "refused", text: "pace_limited retry_after_s=31" },
   { lane: "attack", kind: "origin.spent", at: minutesFromNow(-21), ip: "5.188.10.10", by: "deny" },
   { lane: "attack", kind: "origin.switched", at: minutesFromNow(-21), ip: "181.8.0.10" },
-  { lane: "attack", kind: "free_actions", at: minutesFromNow(-15), origin: "181.8.0.10", count: 12, until: minutesFromNow(-12), alerts: 0 },
-  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial", taken_by: "c0ffee01" },
+  { lane: "attack", kind: "free_actions", at: minutesFromNow(-15), origin: "181.8.0.10", count: 2, until: minutesFromNow(-12), alerts: 0,
+    actions: [{ method: "GET", path: "/search/?q=test'" }, { method: "GET", path: "/?sort=posts_post.id" }],
+    intents: [{ side: "attack", text: "새 IP에서 정렬 파라미터가 입력을 그대로 받는지 확인하려 함" }] },
+  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial", taken_by: "c0ffee01",
+    taken_with: [{ key: "board-auth-user-partial", name: "Board accounts, partial" }, { key: "board-auth-user-admin", name: "Board admin account" }] },
+  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-admin", name: "Board admin account" },
+  { lane: "both", kind: "round.ended", at: minutesFromNow(-10), reason: "time_limit" },
 ];
 
 const debrief = {
   round: 40, matchup: "def_vs_bot", pending: false, steps: { attack: "2", defence: null }, card,
-  bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0 }],
-  objectives: [{ key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 42.4 }],
+  bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0, writing: true }],
+  objectives: [
+    { key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 42.4 },
+    { key: "board-auth-user-admin", name: "Board admin account", detected: true, responded: false, response_seconds: null },
+  ],
   timeline, score,
 };
 
 const recordLine = (record: number, round: number) => ({
   record, round_number: round, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
   ended: minutesFromNow(-60 - record), end_reason: "time_limit", ended_by: "", ended_by_role: "" as const, incomplete: false,
+  attack_player: null, defence_player: "learner-two",
 });
 
 export const fixtures = [

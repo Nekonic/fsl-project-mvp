@@ -308,7 +308,15 @@ export function addressX(home: number, side: string, width: number, free: Span):
   return side === "left" ? middle + width / 2 : middle - width / 2;
 }
 
-function keepAddressesClear(cy: Core, symbolSize: number, smallest: number): void {
+interface AddressRoom {
+  address: NodeSingular;
+  home: number;
+  side: string;
+  free: Span;
+}
+
+function addressRooms(cy: Core, symbolSize: number): AddressRoom[] {
+  const rooms: AddressRoom[] = [];
   cy.nodes("node.address").forEach((address) => {
     const ends = addressEnds(address.id());
     if (!ends) return;
@@ -319,18 +327,32 @@ function keepAddressesClear(cy: Core, symbolSize: number, smallest: number): voi
     const y = address.position("y");
     if (Math.abs(device.position("y") - y) > symbolSize || Math.abs(other.position("y") - y) > symbolSize) return;
     const span = (node: NodeSingular): Span => ({ from: node.position("x") - symbolSize / 2, to: node.position("x") + symbolSize / 2 });
-    const free = freeSpan([span(device as NodeSingular), span(other as NodeSingular)]);
-    const side = String(address.data("side"));
-    address.removeStyle("font-size");
-    let width = address.boundingBox({ includeLabels: true }).w;
-    if (addressX(home, side, width, free) === null) {
-      const size = parseFloat(String(address.style("font-size")));
-      address.style("font-size", Math.max(smallest, size * ((free.to - free.from) / width)));
-      width = address.boundingBox({ includeLabels: true }).w;
-    }
-    const x = addressX(home, side, width, free) ?? home;
-    if (x !== address.position("x")) address.position("x", x);
+    rooms.push({ address, home, side: String(address.data("side")), free: freeSpan([span(device as NodeSingular), span(other as NodeSingular)]) });
   });
+  return rooms;
+}
+
+export function sharedScale(needs: Array<{ width: number; free: number }>): number {
+  return needs.reduce((scale, need) => (need.width > need.free && need.width > 0 ? Math.min(scale, need.free / need.width) : scale), 1);
+}
+
+function keepAddressesClear(cy: Core, symbolSize: number, smallest: number): void {
+  const addresses = cy.nodes("node.address");
+  addresses.removeStyle("font-size");
+  const rooms = addressRooms(cy, symbolSize);
+  const scale = sharedScale(rooms.map((room) => ({
+    width: addressX(room.home, room.side, room.address.boundingBox({ includeLabels: true }).w, room.free) === null ? room.address.boundingBox({ includeLabels: true }).w : 0,
+    free: room.free.to - room.free.from,
+  })));
+  if (scale < 1) {
+    const size = parseFloat(String(addresses.first().style("font-size")));
+    addresses.style("font-size", Math.max(smallest, size * scale));
+  }
+  for (const room of rooms) {
+    const width = room.address.boundingBox({ includeLabels: true }).w;
+    const x = addressX(room.home, room.side, width, room.free) ?? room.home;
+    if (x !== room.address.position("x")) room.address.position("x", x);
+  }
 }
 
 function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HTMLElement, grid: HTMLElement, map: LearnerMap): Core {

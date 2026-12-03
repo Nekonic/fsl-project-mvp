@@ -94,6 +94,9 @@ export function Waf({ round }: PaneProps) {
 
   usePaneShownAgain("waf", read.reload);
   useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, read.reload);
+  const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
+    read.data && !read.data.recorded && !ended ? { params: { round_id: round, version: read.data.version } } : null);
+  const outside = read.data && !read.data.recorded && !ended ? changedFiles(read.data.files, appliedRead.data?.files) : null;
   const content = draft === null ? null : contentOf(draft);
   useLatestTest({ round, engine: "waf", content, body, liveBody: JSON.stringify({}), head: versions.head, recorded: read.data?.recorded, bench });
 
@@ -124,14 +127,13 @@ export function Waf({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.waf")}
-      actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
-      {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
+      actions={!ended && <BenchButtons bench={bench} calls={calls} disabled={draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
       {read.error && <ErrorNotice error={read.error} />}
       <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />
       {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
-          {read.data && !read.data.recorded && !ended && <Notice tone="warn">{t("waf.not_running")}</Notice>}
-          {read.data && <RuleEngineNote mode={read.data.rule_engine} ended={ended} />}
+          {outside && <Notice tone="warn">{outside.length ? t("r31.waf.changed_files", { files: outside.join(", ") }) : t("waf.not_running")}</Notice>}
+          {read.data && ended && read.data.rule_engine && <Text small>{t("r25.waf.ended_mode", { mode: read.data.rule_engine })}</Text>}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Text small mono>{path}</Text>
           {includedWhere(path) && <Text small>{includedWhere(path)}</Text>}
@@ -144,19 +146,16 @@ export function Waf({ round }: PaneProps) {
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.shownResult} stale={bench.stale && !bench.applied} engine="waf" ended={ended} />
+        <RuleTestSection result={bench.shownResult} stale={bench.stale && !bench.applied} staleShownAbove={outside !== null} engine="waf" ended={ended} />
       </div>
     </Pane>
   );
 }
 
-function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: boolean }) {
-  if (mode === "On" && !ended) return null;
-  if (ended) return mode ? <Text small>{t("r25.waf.ended_mode", { mode })}</Text> : null;
-  if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
-  return (
-    <Notice tone="info">{t("waf.rule_engine.detection_only")}</Notice>
-  );
+export function changedFiles(live: WafFile[], applied: WafFile[] | undefined): string[] {
+  if (!applied) return [];
+  const was = new Map(applied.map((one) => [one.path, one.text]));
+  return live.filter((one) => was.get(one.path) !== one.text).map((one) => fileName(one.path));
 }
 
 export function LimitWarningBanner({ round }: { round: number }) {

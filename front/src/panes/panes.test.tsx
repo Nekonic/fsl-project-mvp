@@ -13,7 +13,7 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, stylesOf, zoneCaption, type Palette } from "./Map";
+import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
@@ -22,7 +22,7 @@ import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey 
 import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
-import { Waf } from "./Waf";
+import { changedFiles, Waf } from "./Waf";
 import { Origins } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
@@ -193,10 +193,11 @@ describe("Objectives", () => {
     expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }, "attack")).length).toBe(score.objectives.lost.length);
   });
 
-  it("reads 판정 대기 for a fallen objective's detection until the final judge", async () => {
+  it("shows no 판정 대기 badge on a fallen objective until the final judge", async () => {
     vi.stubGlobal("fetch", answering({ objectives: [{ key: "a", name: "Objective A", state: "lost", seen: null }] }));
     render(<Objectives round={45} side="defence" placement="aside-lead" />);
-    await waitFor(() => expect(screen.getByText(t("mark.pending"))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
+    expect(screen.queryByText(t("mark.pending"))).toBeNull();
     expect(screen.queryByText(t("objective.unseen"))).toBeNull();
   });
 
@@ -384,7 +385,8 @@ describe("r24 objective cards and reason lines", () => {
       ] });
     }));
     render(<Objectives round={950} side="defence" placement="aside-lead" />);
-    expect(await screen.findByText(t("r24.objective.responded", { mark: t("mark.yes") }))).toBeTruthy();
+    const seconds = score.objectives.lost[0]!.response_seconds;
+    expect(await screen.findByText(seconds === null ? t("r24.objective.responded", { mark: t("mark.yes") }) : t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: String(Math.round(seconds)) }))).toBeTruthy();
     expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
     expect(t("r24.objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
     expect(t("r24.objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
@@ -473,7 +475,9 @@ describe("ScoreReport", () => {
       probe_cases: { count: 1, refused: 1, alerted: 0, denied: 0 },
       attacker_requests: { replayed: 0, refused: 0, tool_runs: 3, origin_denied: 4 },
     } as never} />);
-    expect(screen.getByText(t("r30.rule_test.deny"))).toBeTruthy();
+    expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(2);
+    expect(screen.getByText(t("r31.rule_test.denied_requests", { count: "4" }))).toBeTruthy();
+    expect(screen.getByText("probe p")).toBeTruthy();
     expect(screen.queryByText(t("rule_test.missed"))).toBeNull();
     expect(screen.getByText(t("r30.rule_test.count.denied"))).toBeTruthy();
     expect(screen.getByText(t("r30.rule_test.count.denied_value", { count: 5 }))).toBeTruthy();
@@ -741,7 +745,7 @@ describe("Waf", () => {
     fireEvent.click(screen.getByText(t("rules.apply")));
 
     await waitFor(() => expect(screen.getByText(t("waf.reading_applied"))).toBeTruthy());
-    expect(screen.queryByText(t("waf.rule_engine.detection_only"))).toBeNull();
+    expect(document.body.textContent).not.toContain("SecRuleEngine On으로");
     expect(document.body.textContent).not.toContain(t("waf.file.edited"));
 
     landFresh();
@@ -760,10 +764,13 @@ describe("Waf", () => {
     }));
     render(<Waf round={13} side="defence" placement="main" />);
 
-    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
+    await screen.findByLabelText("crs-setup.conf");
+    await waitFor(() => expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull());
+    expect(screen.queryByRole("button", { name: t("rules.apply") })).toBeNull();
+    expect(document.body.textContent).not.toContain("끝난 라운드라");
     expect(document.body.textContent).not.toContain("차단하지 않았");
     expect(document.body.textContent).not.toContain("번 버전을 적용했습니다");
-    expect(screen.queryByText(t("waf.rule_engine.detection_only"))).toBeNull();
+    expect(document.body.textContent).not.toContain("SecRuleEngine On으로");
   });
 
   it("says when the files on the WAF are not the recorded version", async () => {
@@ -785,14 +792,14 @@ describe("rule test for the learner", () => {
     untested_tools: [{ tool: "sqlmap", runs: 2 }],
   };
 
-  it("counts the attacker's own attacks apart from probes, lists no probe by name, and names untested work by tool", () => {
+  it("counts the attacker's own attacks apart from probes, lists each probe the count names, and names untested work by tool", () => {
     render(<RuleTestSection engine="waf" stale={false} result={result as never} />);
     expect(screen.getByText("1/1")).toBeTruthy();
     expect(screen.getByText(t("r26.rule_test.count.probe_refused"))).toBeTruthy();
     expect(screen.getByText("1/2")).toBeTruthy();
     expect(document.body.textContent).toContain("title board-sqli-search");
-    expect(document.body.textContent).not.toContain("board-xss");
-    expect(document.body.textContent).not.toContain("board-path");
+    expect(document.body.textContent).toContain("title board-xss");
+    expect(document.body.textContent).toContain("title board-path");
     expect(document.body.textContent).not.toContain("board-sqli-orderby-sqlmap");
     expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "sqlmap", runs: "2" }))).toBeTruthy();
   });
@@ -914,8 +921,8 @@ describe("rule panes of an ended round", () => {
     endedAnswering({ text: rules, version: 1, recorded: false, tested: 9 },
       { test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
     render(<IdsRules round={81} side="defence" placement="main" />);
-    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
     expect(await screen.findByText(t("rule_test.passed.ended.ids"))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull();
     const text = document.body.textContent ?? "";
     for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested"] as const) {
       expect(text).not.toContain(t(key));
@@ -925,7 +932,6 @@ describe("rule panes of an ended round", () => {
   it("says only that the round ended, with no step to take, on the WAF pane", async () => {
     endedAnswering({ files: [{ path: "/etc/waf/crs-setup.conf", text: "deny all;\n" }], sha: "9be1c04f7a3d2e58aa", version: 2, recorded: false, rule_engine: "On" }, {});
     render(<Waf round={82} side="defence" placement="main" />);
-    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
     const editor = await screen.findByLabelText("crs-setup.conf");
     fireEvent.input(editor, { target: { value: "deny 203.0.113.9;\n" } });
     const text = document.body.textContent ?? "";
@@ -1097,8 +1103,7 @@ describe("IdsRules", () => {
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded: true });
     }));
     render(<IdsRules round={53} side="defence" placement="main" />);
-    expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
-    expect(screen.getByRole("button", { name: t("rules.test") }).hasAttribute("disabled")).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull());
   });
 });
 
@@ -1160,12 +1165,12 @@ describe("RoundHeader past the time limit", () => {
 });
 
 describe("RoundHeader opponent", () => {
-  it("names only the other side's player, and how the opponent bot's run ended", () => {
+  it("names only the other side's player, with no run state beside the bot", () => {
     const players = [
       { side: "attack", client: "bot", username: null, bot_name: "claude-code", step: "2", bot_run: "failed", left_of_round_s: null },
       { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
     ] as Parameters<typeof opponentFacts>[0];
-    expect(opponentFacts(players, "defence").map((fact) => fact.value)).toEqual([`${t("round.player_bot", { name: tFor("bot_step", "2") })} · ${tFor("bot_run", "failed")}`]);
+    expect(opponentFacts(players, "defence").map((fact) => fact.value)).toEqual([t("round.player_bot", { name: tFor("bot_step", "2") })]);
     expect(opponentFacts(players, "attack").map((fact) => [fact.label, fact.value])).toEqual([[t("round.opponent"), "learner-one"]]);
   });
 });
@@ -1264,5 +1269,19 @@ describe("r26 console and result fixes", () => {
     await waitFor(() => expect(asked.some((url) => url.endsWith("/api/rounds/9/"))).toBe(true));
     await new Promise((done) => setTimeout(done, 20));
     expect(asked.filter((url) => url.includes("/kibana/") || url.includes("/terminal/"))).toEqual([]);
+  });
+});
+
+describe("r31 one-line checks", () => {
+  it("names the files a terminal change left apart from the applied version", () => {
+    const live = [{ path: "/etc/nginx/defence/corp.com.conf", text: "deny 5.188.10.10;\n" }, { path: "/etc/nginx/http.conf", text: "" }];
+    const applied = [{ path: "/etc/nginx/defence/corp.com.conf", text: "" }, { path: "/etc/nginx/http.conf", text: "" }];
+    expect(changedFiles(live, applied)).toEqual(["corp.com.conf"]);
+    expect(changedFiles(live, undefined)).toEqual([]);
+  });
+
+  it("shrinks every address label by the one scale the tightest needs", () => {
+    expect(sharedScale([{ width: 100, free: 80 }, { width: 0, free: 10 }, { width: 50, free: 45 }])).toBe(0.8);
+    expect(sharedScale([{ width: 0, free: 10 }])).toBe(1);
   });
 });

@@ -46,8 +46,7 @@ export function IdsRules({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.ids_rules")}
-      actions={<><TestProgress bench={bench} /><Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null || bench.running} onClick={() => void test()}>{t("rules.test")}</Button></>}>
-      {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
+      actions={!ended && <><TestProgress bench={bench} /><Button small tone="primary" busy={bench.busy === "test"} disabled={!rules.data || bench.busy !== null || bench.running} onClick={() => void test()}>{t("rules.test")}</Button></>}>
       {rules.error && <ErrorNotice error={rules.error} />}
       <BenchOutcome bench={bench} onReload={rules.reload} ended={ended} engine="ids" />
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
@@ -59,7 +58,7 @@ export function IdsRules({ round }: PaneProps) {
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.shownResult} stale={bench.stale} engine="ids" ended={ended} />
+        <RuleTestSection result={bench.shownResult} stale={bench.stale} staleShownAbove={Boolean(rules.data && !rules.data.recorded && !ended)} engine="ids" ended={ended} />
       </div>
     </Pane>
   );
