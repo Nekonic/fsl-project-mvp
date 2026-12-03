@@ -2,8 +2,6 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t } from "../strings";
-import { Table } from "../ui";
-import { UriCell, URI_SHOWN } from "./Alerts";
 import { MistakesLine } from "./Mistakes";
 import { BenchOutcome, MISTAKES_ALLOWED, RuleTestSection, type RuleBench } from "./RuleBench";
 import { ScoreReport } from "./Score";
@@ -15,13 +13,10 @@ const made = (at: string, address: string) => ({ kinds: ["customer_denied" as co
 const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51:00Z", "73.0.0.12"), made("2026-12-02T18:52:00Z", "175.192.0.11")];
 
 describe("the chances-left banner", () => {
-  it("stays one short line naming only the last mistake, with every mistake behind the fold", () => {
+  it("shows only the chances left, with no fold, no detail and no rule lines", () => {
     const view = render(<MistakesLine mistakes={{ counted: true, allowed: MISTAKES_ALLOWED, left: 0, made: three }} />);
-    const line = view.container.querySelector(".banner-detail");
-    expect(line?.textContent).toContain(t("debrief.mistake.customer_denied"));
-    expect(line?.textContent).not.toContain("73.0.0.11");
-    const fold = view.container.querySelector("details")?.textContent ?? "";
-    for (const address of ["73.0.0.11", "73.0.0.12", "175.192.0.11"]) expect(fold).toContain(address);
+    expect(view.container.textContent).toBe(t("mistakes.left", { left: 0, allowed: MISTAKES_ALLOWED }));
+    expect(view.container.querySelector("details, button, [title]")).toBeNull();
   });
 });
 
@@ -66,27 +61,6 @@ describe("a rule test around the round's end", () => {
     render(<BenchOutcome bench={bench} onReload={() => undefined} ended />);
     expect(screen.queryByText(t("rules.testing"))).toBeNull();
     expect(screen.getByText(t("rules.testing.ended"))).toBeTruthy();
-  });
-});
-
-describe("the alert table's URI", () => {
-  it("cuts a long percent-encoded URI and keeps the whole text one click away", () => {
-    const uri = `/search?q=${"%27%20AND%20".repeat(40)}`;
-    const view = render(<UriCell uri={uri} />);
-    expect(view.container.querySelector("summary")?.textContent).toContain(`${uri.slice(0, URI_SHOWN)}…`);
-    expect(view.container.textContent).toContain(uri);
-    cleanup();
-    expect(render(<UriCell uri="/search?q=a" />).container.querySelector("details")).toBeNull();
-  });
-});
-
-describe("tables on a phone", () => {
-  it("labels every cell with its column so a narrow screen can stack the row", () => {
-    const view = render(<Table columns={[
-      { key: "a", label: "시각", cell: () => "1" }, { key: "b", label: "출발지 IP", cell: () => "2" }, { key: "c", label: "차단", cell: () => "3" },
-    ]} rows={[1]} rowKey={(row) => row} />);
-    expect(view.container.querySelector("table")?.classList.contains("table-stack")).toBe(true);
-    expect([...view.container.querySelectorAll("td")].map((cell) => cell.getAttribute("data-label"))).toEqual(["시각", "출발지 IP", "차단"]);
   });
 });
 

@@ -15,7 +15,7 @@ import {
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { rememberRangeAsk } from "./rangeAsk";
-import { botRoundProblems, closeWarningOf, openableProblems, problemOrNone } from "./roundText";
+import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameHost, wargameName } from "../wargame";
 
 type Allocation = Schemas["AllocationDetail"];
@@ -281,9 +281,7 @@ function seatAsked(username: string, step: string): PlayerChoice {
 function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers, problems, steps, onCreated }: CreateRoundProps) {
   const me = useSession().me;
   const staff = Boolean(me?.is_staff);
-  const onWargame = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
-  const fitting = openableProblems(onWargame, me?.opens);
-  const botRoundsClosed = fitting.length < onWargame.length;
+  const fitting = botRoundProblems(problems).filter((problem) => problem.wargame === allocation.wargame);
   const [problem, setProblem] = useState(asked ? String(asked) : "");
   const [chosenMatchup, setMatchup] = useState<Matchup | null>(null);
   const picked = chosenMatchup ?? askedMatchup ?? matchupFor(fitting.find((one) => one.id === asked)) ?? "pvp";
@@ -367,10 +365,14 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
             <Choices name="matchup" value={matchup} onValue={(next) => pickMatchup(next as Matchup)}
               options={allowed.map((one) => ({ value: one, label: tFor("matchup", one) }))} />
             {errors.matchup && <Text tone="danger" small>{errors.matchup}</Text>}
-            {botRoundsClosed && <Text tone="muted" small>{t("home.bot_rounds_closed")}</Text>}
           </Stack>
           {pvp
-            ? <Text tone="muted" small>{t("lobby.pvp_lead", { wargame: wargameName(allocation.wargame) })}</Text>
+            ? (
+              <>
+                <Text tone="muted" small>{t("lobby.pvp_lead", { wargame: wargameName(allocation.wargame) })}</Text>
+                <Text tone="muted" small>{t("r19.lobby.pvp_mistakes")}</Text>
+              </>
+            )
             : (
               <>
                 <Field label={t("col.problem")} error={errors.problem}>
@@ -439,7 +441,7 @@ export function RoundLobby({ params }: PageProps) {
   const state = !shown ? null : shown.closed !== null
     ? <Badge tone="muted">{t("lobby.closed")}</Badge>
     : closing ? <Badge tone="warn">{t("lobby.closing_badge")}</Badge>
-    : shown.ready ? <Badge tone="ok">{t("lobby.ready")}</Badge> : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
+    : shown.ready ? null : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
   const host = shown ? wargameHost(shown.wargame) : "";
   const facts = shown
     ? [

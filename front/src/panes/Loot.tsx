@@ -150,6 +150,7 @@ function LootForm({ round }: { round: number }) {
     if (value === undefined) return;
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
+    setText("");
     remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched });
     if (said.lost) {
       state.reload();
@@ -175,11 +176,11 @@ function LootForm({ round }: { round: number }) {
 export function Loot({ round, placement }: PaneProps) {
   const submissions = useSubmissions(round);
   const last = submissions[0];
-  useDockTitle(t("loot.title"));
+  useDockTitle(t("loot.title"), last ? t("loot.last", { at: clock(last.at) }) : undefined);
 
   if (placement !== "main") {
     return (
-      <AsideCard title={t("loot.title")} meta={last ? t("loot.last", { at: clock(last.at) }) : undefined}>
+      <AsideCard>
         <span>
           <Button small onClick={() => setHash("loot")}>{t("loot.open")}</Button>
         </span>

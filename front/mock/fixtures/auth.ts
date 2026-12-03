@@ -22,9 +22,9 @@ function signInFromSignedOut(): Fixture {
 
 export const fixtures = [
   reply("get", "/api/auth/csrf/", { ok: true }),
-  reply("get", "/api/me/", { user: "learner-one", is_staff: true, approved: true, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] }),
+  reply("get", "/api/me/", { user: "learner-one", is_staff: true, approved: true }),
   ...SIGNED_OUT_VARIANTS.map(signedOutMe),
-  reply("get", "/api/me/", { user: "learner-two", is_staff: false, approved: true, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] }, { variant: "learner" }),
+  reply("get", "/api/me/", { user: "learner-two", is_staff: false, approved: true }, { variant: "learner" }),
   reply("post", "/api/auth/login/", (asked) => ({ user: asked.body?.username ?? "learner-one" })),
   signInFromSignedOut(),
   refuse("post", "/api/auth/login/", 400, [{ path: "", code: "wrong_credentials" }], { variant: "wrong-password" }),

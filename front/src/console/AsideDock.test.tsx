@@ -5,7 +5,7 @@ import { useDockTitle } from "./dockTitle";
 import { AsideDock, floatEdges } from "./AsideDock";
 import { clampedPlace, dockKey, openedPlace, readDock } from "./asideDock";
 
-const ids = ["objectives", "brief"];
+const ids = ["objectives", "brief", "applied"];
 const body = (id: string) => <p>{`body of ${id}`}</p>;
 const objectives = t("pane.objectives");
 
@@ -33,7 +33,7 @@ describe("aside dock", () => {
     expect(collapse.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(collapse);
     expect(screen.getByText("body of objectives").closest(".dock-body")?.hasAttribute("hidden")).toBe(true);
-    expect(screen.getByText(objectives).closest(".dock-bar")).not.toBeNull();
+    expect(screen.getByText(objectives).closest(".card-head")).not.toBeNull();
     expect(stored().cards.objectives.collapsed).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: t("aside.expand", { name: objectives }) }));
     expect(screen.getByText("body of objectives").closest(".dock-body")?.hasAttribute("hidden")).toBe(false);
@@ -56,7 +56,7 @@ describe("aside dock", () => {
     const card = view.container.querySelector(".dock-floats .dock-card") as HTMLElement;
     expect(card.textContent).toContain("body of objectives");
     expect(view.container.querySelector("aside")?.textContent).not.toContain("body of objectives");
-    const bar = card.querySelector(".dock-bar") as HTMLElement;
+    const bar = card.querySelector(".card-head") as HTMLElement;
     fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 110, clientY: 60 });
     fireEvent.pointerUp(bar, { pointerId: 1, clientX: 110, clientY: 60 });
@@ -102,21 +102,55 @@ describe("aside dock", () => {
       return <p>{`body of ${id}`}</p>;
     }
     render(<AsideDock side="defence" ids={ids} render={(id) => <Titled id={id} />} />);
-    fireEvent.click(screen.getByRole("button", { name: t("aside.collapse", { name: t("pane.brief_pvp") }) }));
-    expect(screen.getByText(t("pane.brief_pvp")).closest(".dock-bar")).not.toBeNull();
+    expect(screen.getByRole("button", { name: t("aside.expand", { name: t("pane.brief_pvp") }) })).toBeTruthy();
+    expect(screen.getByText(t("pane.brief_pvp")).closest(".card-head")).not.toBeNull();
     expect(screen.queryByText(t("pane.brief"))).toBeNull();
   });
 
-  it("shows a floating card's title once, in the card, and names the bar only while the card is folded", () => {
-    function Titled({ id }: { id: string }) {
-      useDockTitle(id === "brief" ? t("pane.brief_pvp") : t("pane.objectives"));
-      return <h3>{id === "brief" ? t("pane.brief_pvp") : t("pane.objectives")}</h3>;
+  it("shows a card's title once, in its one header row, docked, floating or folded", () => {
+    function Titled() {
+      useDockTitle(t("pane.objectives"), "1/3");
+      return <p>body</p>;
     }
     localStorage.setItem(dockKey("defence"), JSON.stringify({ hidden: false, cards: { objectives: { floating: true, x: 40, y: 50 } } }));
-    render(<AsideDock side="defence" ids={ids} render={(id) => <Titled id={id} />} />);
+    const view = render(<AsideDock side="defence" ids={["objectives"]} render={() => <Titled />} />);
+    const card = view.container.querySelector(".dock-floats .dock-card") as HTMLElement;
+    expect(card.querySelectorAll(".card-head").length).toBe(1);
     expect(screen.getAllByText(t("pane.objectives")).length).toBe(1);
+    expect(card.querySelector(".card-head")?.textContent).toContain("1/3");
     fireEvent.click(screen.getByRole("button", { name: t("aside.collapse", { name: t("pane.objectives") }) }));
-    expect(screen.getAllByText(t("pane.objectives")).filter((one) => one.closest(".dock-bar")).length).toBe(1);
+    expect(screen.getAllByText(t("pane.objectives")).filter((one) => one.closest(".card-head")).length).toBe(1);
+  });
+
+  it("puts the fold and pop-out controls as icon buttons with tooltips inside each card's header", () => {
+    const view = shown();
+    for (const head of view.container.querySelectorAll(".dock-card .card-head")) {
+      const buttons = [...head.querySelectorAll("button")];
+      expect(buttons.length).toBe(2);
+      for (const button of buttons) {
+        expect(button.querySelector("svg")).not.toBeNull();
+        expect(button.textContent).toBe("");
+        expect(button.getAttribute("title")).toBe(button.getAttribute("aria-label"));
+      }
+    }
+    const hide = screen.getByRole("button", { name: t("aside.hide") });
+    expect(hide.textContent).toBe("");
+    expect(hide.getAttribute("title")).toBe(t("aside.hide"));
+  });
+
+  it("shrinks the column to a narrow strip when every card is folded or floated, and opens a card from it", () => {
+    localStorage.setItem(dockKey("defence"), JSON.stringify({ hidden: false, cards: { brief: { collapsed: true }, applied: { collapsed: true }, objectives: { floating: true } } }));
+    const view = shown();
+    expect(view.container.querySelector("aside.aside-narrow")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: t("aside.expand", { name: t("pane.brief") }) }));
+    expect(view.container.querySelector("aside.aside-narrow")).toBeNull();
+    expect(screen.getByText("body of brief").closest(".dock-body")?.hasAttribute("hidden")).toBe(false);
+  });
+
+  it("starts with the brief folded", () => {
+    shown();
+    expect(screen.getByText("body of brief").closest(".dock-body")?.hasAttribute("hidden")).toBe(true);
+    expect(screen.getByText("body of objectives").closest(".dock-body")?.hasAttribute("hidden")).toBe(false);
   });
 
   it("keeps a dragged note inside the window", () => {
@@ -153,18 +187,13 @@ describe("aside dock", () => {
     expect(readDock("defence")).toEqual({ hidden: false, cards: {} });
   });
 
-  it("offers no undock at phone width and keeps collapse", () => {
+  it("offers undock at every width, with no phone-only layout", () => {
     vi.spyOn(globalThis, "matchMedia").mockImplementation((query: string) => ({
       matches: true, media: query, onchange: null,
       addEventListener: () => undefined, removeEventListener: () => undefined,
       addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false,
     }) as MediaQueryList);
-    localStorage.setItem(dockKey("defence"), JSON.stringify({ hidden: true, cards: { objectives: { floating: true, x: 1, y: 1 } } }));
-    const view = shown();
-    expect(screen.queryByRole("button", { name: t("aside.undock", { name: objectives }) })).toBeNull();
-    expect(view.container.querySelector(".dock-floats")).toBeNull();
-    expect(view.container.querySelector(".aside-tab")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: t("aside.collapse", { name: objectives }) }));
-    expect(screen.getByText("body of objectives").closest(".dock-body")?.hasAttribute("hidden")).toBe(true);
+    shown();
+    expect(screen.getByRole("button", { name: t("aside.undock", { name: objectives }) })).toBeTruthy();
   });
 });

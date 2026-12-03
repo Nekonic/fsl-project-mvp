@@ -5,7 +5,7 @@ import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
 import { Debrief, DebriefReport, readsAgain, rowText, timelineLead } from "./Debrief";
-import { openableProblems } from "./roundText";
+import { botRoundProblems } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
@@ -17,11 +17,10 @@ import { Result, sideIcon, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
-import { setHash } from "../router";
 import { openSeat, RoundLobby } from "./RoundLobby";
-import { Home, HOME_PAST_RECORDS, mySides, ProblemTiles, roundTileCount } from "./Home";
+import { Home, HOME_PAST_RECORDS, mySides, ProblemTiles } from "./Home";
 import { wargameName } from "../wargame";
-import { Table } from "../ui";
+import { Table, TopNav } from "../ui";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -92,7 +91,7 @@ describe("RoundLobby", () => {
 });
 
 describe("RoundLobby rounds", () => {
-  const learner = { user: "learner-one", approved: true, is_staff: false, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
+  const learner = { user: "learner-one", approved: true, is_staff: false };
 
   function human(side: string, username: string | null) {
     return { side, client: "human", username, bot_name: "", step: "", bot_run: null };
@@ -323,6 +322,9 @@ describe("RoundLobby seats asked", () => {
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
+    expect(screen.getByText(t("r19.lobby.pvp_mistakes"))).toBeTruthy();
+    expect(screen.queryByText(t("lobby.ready"))).toBeNull();
+    expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
     await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
     history.replaceState(null, "", "/");
@@ -491,27 +493,133 @@ describe("Home held range", () => {
   });
 });
 
-describe("Home for an account that opens 1:1 rounds only", () => {
-  it("speaks of the rounds the account may open, not of the rounds it was seated in", async () => {
+describe("Home for any approved learner", () => {
+  it("lists every bot problem with no hero, stats, eyebrow, count subtitle, colour band or tile icon", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/problems/") return json([{ id: 3, wargame: "board", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
+      if (url === "/api/wargames/") return json([{ id: "board" }]);
       return json([]);
     }));
-    render(
-      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, approved: true, opens: ["pvp"] } as never, loading: false, reload: () => undefined }}>
+    const page = render(
+      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, approved: true } as never, loading: false, reload: () => undefined }}>
         <Home params={{}} />
       </SessionContext.Provider>,
     );
-    expect(await screen.findByText(t("r18.home.bot_rounds_closed"))).toBeTruthy();
-    expect(screen.queryByText(t("home.bot_rounds_closed"))).toBeNull();
+    expect(await screen.findByText("p3")).toBeTruthy();
+    expect(page.container.querySelector(".hero, .hero-stats, .hero-art, .tile-band, .tile-icon, .group-head")).toBeNull();
+    expect(page.container.textContent).not.toContain(t("home.target"));
   });
 });
 
-describe("Home round count", () => {
-  it("counts in the hero the same tiles the wargame sections show, the 1:1 tile of each included", () => {
-    const rounds = [{}, {}, {}] as Parameters<typeof roundTileCount>[0]["wargames"][number]["rounds"];
-    expect(roundTileCount({ wargames: [{ wargame: "board", rounds: rounds.slice(0, 2) }, { wargame: "corp", rounds: rounds.slice(0, 2) }] })).toBe(6);
+describe("Home range wait", () => {
+  it("says it is waiting for a free range and why while the platform has none", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [{ path: "", code: "range_unavailable", params: { retry_after: 5 } }] }),
+      { status: 503, headers: { "Content-Type": "application/json" } })));
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    expect(screen.getByText(t("home.waiting_range"))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
+    await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range"))).toBeNull());
+  });
+});
+
+describe("Home range open", () => {
+  it("sends one open however fast the button is pressed twice", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(String(input));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+        { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+    const button = screen.getByText(t("home.open_range"));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/626"));
+    expect(posts).toEqual(["/api/allocations/"]);
+  });
+
+  it("sends no second open from a page shown again while the first is still under way", async () => {
+    history.replaceState(null, "", "/");
+    const posts: string[] = [];
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push(String(input));
+      await answered;
+      return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+        { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    const catalogue = { wargames: [{ wargame: "corp", rounds: [] }] };
+    const first = render(<ProblemTiles catalogue={catalogue} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    first.unmount();
+
+    render(<ProblemTiles catalogue={catalogue} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    answer();
+    await settle();
+
+    expect(posts).toEqual(["/api/allocations/"]);
+  });
+});
+
+describe("Home range open across a page shown again", () => {
+  it("moves to the range once it exists, though the page was shown again while the open was under way", async () => {
+    history.replaceState(null, "", "/");
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      await answered;
+      return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+        { status: 201, headers: { "Content-Type": "application/json" } });
+    }));
+    const catalogue = { wargames: [{ wargame: "board", rounds: [] }] };
+    const first = render(<ProblemTiles catalogue={catalogue} />);
+    fireEvent.click(screen.getByText(t("home.open_range")));
+    await settle();
+    first.unmount();
+    render(<ProblemTiles catalogue={catalogue} />);
+
+    answer();
+
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/888"));
+    await vi.waitFor(() => expect(screen.getByText(t("home.open_range")).closest("button")?.disabled).toBe(false));
+  });
+});
+
+describe("Home range open with a lost answer", () => {
+  it("moves to the range the platform made though the answer to the open never arrived", async () => {
+    history.replaceState(null, "", "/");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
+      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      return json([]);
+    }));
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [] }] }} />);
+
+    fireEvent.click(screen.getByText(t("home.open_range")));
+
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/889"));
+  });
+});
+
+describe("Home held range", () => {
+  it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      return json([]);
+    }));
+    render(<Home params={{}} />);
+    const back = await screen.findByText(t("home.held_range.back"));
+    expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
+    expect(screen.queryByText(t("home.my_players_none"))).toBeNull();
   });
 });
 
@@ -817,7 +925,7 @@ describe("attack console's case list", () => {
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, opens: ["pvp"] }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff }, loading: false, reload: () => undefined }}>
         <RoundAttack params={{ round: "84" }} />
       </SessionContext.Provider>,
     );
@@ -968,7 +1076,7 @@ describe("access page profile download", () => {
       if (made) saved.push({ name: this.download, blob: made });
     });
     render(
-      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, opens: ["pvp"] }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1017,7 +1125,7 @@ describe("access page after the round ended", () => {
       return json([]);
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, opens: ["pvp"] }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1086,15 +1194,14 @@ describe("RoundHeader before the round runs", () => {
 });
 
 describe("defence console", () => {
-  it("opens on the alerts and loads Kibana only once its tab is opened", async () => {
+  it("opens on Kibana, has no alerts tab of its own and never reads the platform's alert list", async () => {
     history.replaceState(null, "", "/rounds/92/defence");
     const asked = roundAnswering(92, ["running"]);
     render(<RoundDefence params={{ round: "92" }} />);
-    await vi.waitFor(() => expect(asked.some((url) => url.includes("/defence/alerts/"))).toBe(true));
-    await settle();
-    expect(asked.some((url) => url.includes("/defence/kibana/"))).toBe(false);
-    setHash("kibana");
     await vi.waitFor(() => expect(asked.some((url) => url.includes("/defence/kibana/"))).toBe(true));
+    await settle();
+    expect(screen.queryByRole("button", { name: t("pane.alerts") })).toBeNull();
+    expect(asked.some((url) => url.includes("/defence/alerts/"))).toBe(false);
     history.replaceState(null, "", "/");
   });
 });
@@ -1167,38 +1274,35 @@ describe("padded card head", () => {
   });
 });
 
-describe("stacked table on a phone", () => {
-  it("drops a cell with nothing in it, label and all, so a timeline row shows only the team that acted", () => {
-    const rows = [{ at: "07:14", red: "attack", blue: null }, { at: "07:16", red: null, blue: "test passed" }];
-    const page = render(<Table rows={rows} rowKey={(row) => row.at} columns={[
+describe("decoration the 2026-11-14 ruling removed", () => {
+  it("names the product in the top bar with no brand mark, and keeps no hover lift, colour band or tile icon", () => {
+    const bar = render(<TopNav brand="CR" home="/" />);
+    expect(bar.container.querySelector(".topnav-brand svg")).toBeNull();
+    const css = readFileSync("src/theme/components.css", "utf-8") + readFileSync("src/theme/tokens.css", "utf-8");
+    expect(css).not.toMatch(/shadow-lift|translateY\(-2px\)|tile-band|tile-icon|hero-stat|hero-art/);
+  });
+});
+
+describe("no phone-only layout", () => {
+  it("draws a table the same at every width and keeps no phone-only rule for tables, the rail or the top navigation", () => {
+    const page = render(<Table rows={[{ at: "07:14", red: "attack", blue: null }]} rowKey={(row) => row.at} columns={[
       { key: "at", label: "at", cell: (row) => row.at },
       { key: "red", label: "red", cell: (row) => row.red },
       { key: "blue", label: "blue", cell: (row) => row.blue },
     ]} />);
-    expect([...page.container.querySelectorAll("td.is-blank")].map((cell) => cell.getAttribute("data-label"))).toEqual(["blue", "red"]);
+    expect(page.container.querySelector("table")?.className).toBe("table");
+    expect(page.container.querySelector("td[data-label], td.is-blank")).toBeNull();
     const css = readFileSync("src/theme/components.css", "utf-8");
-    expect(css).toContain(".table-stack td.is-blank { display: none; }");
-  });
-});
-
-describe("top navigation on a phone", () => {
-  it("wraps its links onto a row of their own instead of cutting them and scrolling sideways", () => {
-    const css = readFileSync("src/theme/components.css", "utf-8");
-    const phone = css.split("\n").find((line) => line.startsWith("@media (max-width: 767px)") && line.includes(".topnav-links")) ?? "";
-    expect(phone).toMatch(/\.topnav \{[^}]*flex-wrap: wrap/);
-    expect(phone).toMatch(/\.topnav-links \{[^}]*flex-wrap: wrap/);
-    expect(phone).not.toContain("overflow-x: auto");
+    expect(css).not.toMatch(/table-stack|\.rail-btn \{ flex: 1 0 54px|topnav-links \{ flex-basis: 100%/);
   });
 });
 
 describe("text picked by who reads it", () => {
   const problem = (id: number, matchups: string[]) => ({ id, wargame: "board", side: "defence", title: `p${id}`, summary: "", matchups, bot_steps: ["1"] });
 
-  it("hides the bot problems from an account the API does not let open bot rounds, and keeps them for one it does", () => {
-    const listed = [problem(1, ["def_vs_bot"]), problem(2, ["atk_vs_bot"])];
-    expect(openableProblems(listed, ["pvp"])).toEqual([]);
-    expect(openableProblems(listed, ["pvp", "def_vs_bot", "atk_vs_bot"]).map((one) => one.id)).toEqual([1, 2]);
-    expect(t("home.bot_rounds_closed")).toContain("1:1 대전만");
+  it("offers every bot problem to every approved learner", () => {
+    const listed = [problem(1, ["def_vs_bot"]), problem(2, ["atk_vs_bot"]), problem(3, ["pvp"])];
+    expect(botRoundProblems(listed).map((one) => one.id)).toEqual([1, 2]);
   });
 
   it("tells a 1:1 debrief's reader about people's requests only, and a bot round's defender about the bot's runs", () => {

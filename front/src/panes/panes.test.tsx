@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { clock } from "../format";
+import { AsideDock } from "../console/AsideDock";
 import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { inLastMinute, playerFacts, shownPhase, timeLeft } from "../console/RoundHeader";
-import { Alerts, newestFirst, PHONE_ALERTS_SHOWN, TRAFFIC_READ_EVERY_MS, useSettledRead } from "./Alerts";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
@@ -114,12 +114,16 @@ describe("TerminalDefence", () => {
   });
 });
 
+function docked(pane: import("preact").JSX.Element) {
+  return <AsideDock side="defence" ids={["shown"]} render={() => pane} />;
+}
+
 describe("Objectives", () => {
   it("shows each objective with its Korean state and the tally, on the defence side as the attacker's achievement", async () => {
     vi.stubGlobal("fetch", answering({ objectives }));
-    render(<Objectives round={41} side="defence" placement="aside-lead" />);
+    render(docked(<Objectives round={41} side="defence" placement="aside-lead" />));
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
-    expect(screen.getByText(t("objective.tally.defence", { lost: 1, total: 2 }))).toBeTruthy();
+    expect(screen.getByText(t("objective.tally.defence", { lost: 1, total: 2 })).closest(".card-head")).not.toBeNull();
     expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
     expect(screen.getByText(t("objective.unseen"))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
@@ -132,7 +136,7 @@ describe("Objectives", () => {
       { key: "objective-c", name: "Objective C", state: "lost", seen: true, penalty: false },
     ];
     vi.stubGlobal("fetch", answering({ objectives: penalties }));
-    render(<Objectives round={46} side="defence" placement={placement} />);
+    render(placement === "main" ? <Objectives round={46} side="defence" placement={placement} /> : docked(<Objectives round={46} side="defence" placement={placement} />));
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
     expect(screen.getAllByText(t("objective.lost_by_penalty")).length).toBe(2);
     expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
@@ -155,8 +159,8 @@ describe("Objectives", () => {
 
   it("shows no tally before the round has its objectives", async () => {
     vi.stubGlobal("fetch", answering({ objectives: [] }));
-    render(<Objectives round={44} side="defence" placement="aside-lead" />);
-    await waitFor(() => expect(screen.getByText(t("pane.objectives"))).toBeTruthy());
+    render(docked(<Objectives round={44} side="defence" placement="aside-lead" />));
+    await waitFor(() => expect(screen.getAllByText(t("pane.objectives")).length).toBe(1));
     expect(screen.queryByText(t("objective.tally", { lost: 0, total: 0 }))).toBeNull();
   });
 
@@ -189,11 +193,13 @@ describe("Brief", () => {
   it("folds the round's problem body into the aside for either side and shows it as text with its line breaks", async () => {
     const body = "Situation line\nRules <i>line</i>";
     vi.stubGlobal("fetch", answering({ brief: { title: "Board problem", summary: "Short summary", body }, objectives }));
-    const { container } = render(<Brief round={44} side="defence" placement="aside" />);
-    const fold = container.querySelector("details");
-    expect(fold?.querySelector("summary")?.textContent).toContain(t("pane.brief"));
+    const { container } = render(docked(<Brief round={44} side="defence" placement="aside" />));
     const shown = await screen.findByText((_, node) => node?.classList.contains("prose") === true && node.textContent === body);
-    expect(fold?.contains(shown)).toBe(true);
+    const head = container.querySelector(".card-head")?.textContent ?? "";
+    expect(head).toContain(t("pane.brief"));
+    expect(head).toContain("Board problem");
+    expect(container.querySelector(".dock-body")?.contains(shown)).toBe(true);
+    expect(container.querySelector("details")).toBeNull();
     expect(shown.querySelector("i")).toBeNull();
     expect(screen.getByText("Short summary")).toBeTruthy();
   });
@@ -205,10 +211,9 @@ describe("Brief", () => {
         : { matchup: "pvp", brief: { title: "Community board", summary: "", body: "" }, objectives };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    const { container } = render(<Brief round={45} side="attack" placement="aside" />);
+    const { container } = render(docked(<Brief round={45} side="attack" placement="aside" />));
     expect(await screen.findByText(t("matchup.pvp"))).toBeTruthy();
-    expect(container.querySelector("summary")?.textContent).toContain(t("pane.brief_pvp"));
-    expect(container.querySelector("summary")?.textContent).not.toContain(t("pane.brief"));
+    await waitFor(() => expect(container.querySelector(".card-head h2")?.textContent).toBe(t("pane.brief_pvp")));
     expect(screen.getByText(t("wargame.board"))).toBeTruthy();
     expect(screen.queryByText("Community board")).toBeNull();
   });
@@ -522,13 +527,14 @@ describe("Map sizes", () => {
       for (const name of svg.match(/--map-[\w-]+/g) ?? []) read.add(name);
     }
     expect([...read].filter((name) => !tokens.includes(`${name}:`))).toEqual([]);
-    const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, mirrorDash: [3, 2], litDash: [5, 4], labelGap: 7 } as unknown as Palette;
+    const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, labelGap: 7 } as unknown as Palette;
     const rules = stylesOf(palette) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
     const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
     expect(rule("node.device, node.switch").width).toBe(97);
     expect(rule("edge").width).toBe(89);
-    expect(rule("edge.lit")).toMatchObject({ width: 83, "line-dash-pattern": [5, 4] });
-    expect(rule("edge.mirror")["line-dash-pattern"]).toEqual([3, 2]);
+    expect(rule("edge.lit")).toMatchObject({ width: 83 });
+    expect(rules.filter((one) => "line-style" in one.style || "line-dash-pattern" in one.style)).toEqual([]);
+    expect(readFileSync("src/panes/Map.tsx", "utf-8")).not.toMatch(/setInterval|line-dash-offset/);
     expect(rule('node.device[side = "above"]')["text-margin-y"]).toBe(-7);
   });
 });
@@ -783,32 +789,6 @@ describe("RuleTestTable", () => {
   });
 });
 
-describe("TrafficByOrigin", () => {
-  it("reads once the settle window after the first alert has passed, however many alerts keep coming", () => {
-    vi.useFakeTimers();
-    const reload = vi.fn();
-    let readOnceSettled: () => void = () => undefined;
-    function Probe() {
-      readOnceSettled = useSettledRead(reload, 15);
-      return null;
-    }
-    render(<Probe />);
-    readOnceSettled();
-    vi.advanceTimersByTime(10_000);
-    readOnceSettled();
-    vi.advanceTimersByTime(5_000);
-    expect(reload).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1_000);
-    expect(reload).toHaveBeenCalledTimes(1);
-    readOnceSettled();
-    vi.advanceTimersByTime(16_000);
-    expect(reload).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(60_000);
-    expect(reload).toHaveBeenCalledTimes(2);
-    vi.useRealTimers();
-  });
-});
-
 describe("time limit", () => {
   const ends = "2026-12-03T05:40:00Z";
   const at = (seconds: number) => Date.parse(ends) - seconds * 1000;
@@ -831,77 +811,6 @@ describe("time limit", () => {
     expect(lootClosedText({ ...state, phase: "ended", end_reason: "time_limit" } as never, at(-1)))
       .toBe(t("loot.closed.ended", { reason: tFor("end_reason", "time_limit") }));
     expect(lootClosedText({ ...state, phase: "created" } as never, at(30))).toBe(t("loot.closed.not_started"));
-  });
-});
-
-describe("Alerts at phone width", () => {
-  it("shows a few alert cards at a time and more on request, so a busy round does not make the page tens of thousands of pixels long", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
-    const alerts = Array.from({ length: 60 }, (_, at) => ({ id: 1000 - at, time: "2026-12-03T05:39:40Z", engine: "ids", rule: "9000001", signature: `sig ${at}`, src_ip: "5.188.10.10", uri: "/", blocked: false }));
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), "http://localhost");
-      const body = url.pathname.endsWith("/defence/alerts/") ? { alerts, next: 940, more: true, total: 3000 }
-        : url.pathname.endsWith("/defence/traffic/") ? { by_origin: [], next: "" }
-        : url.pathname.endsWith("/defence/state/") ? { phase: "running" }
-        : { events: [], next: 0 };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<Alerts round={74} side="defence" placement="main" />);
-    await waitFor(() => expect(screen.getByText("sig 0")).toBeTruthy());
-    expect(screen.queryByText(`sig ${PHONE_ALERTS_SHOWN}`)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: t("alerts.more") }));
-    await waitFor(() => expect(screen.getByText(`sig ${PHONE_ALERTS_SHOWN}`)).toBeTruthy());
-    expect(screen.queryByText(`sig ${PHONE_ALERTS_SHOWN * 2}`)).toBeNull();
-  });
-});
-
-describe("TrafficByOrigin reading on its own", () => {
-  function servingTraffic(phase: string) {
-    const reads = { traffic: 0 };
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), "http://localhost");
-      if (url.pathname.endsWith("/defence/traffic/")) reads.traffic += 1;
-      const body = url.pathname.endsWith("/defence/alerts/") ? { alerts: [], next: 0, more: false, total: 0 }
-        : url.pathname.endsWith("/defence/traffic/") ? { by_origin: [], next: "" }
-        : url.pathname.endsWith("/defence/state/") ? { phase }
-        : { events: [], next: 0 };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    return reads;
-  }
-
-  it("reads the requests per origin again every period while the round runs, so customer traffic with no alert still shows", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const reads = servingTraffic("running");
-    render(<Alerts round={71} side="defence" placement="main" />);
-    const aPeriodPasses = () => act(async () => { await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS); });
-    await waitFor(() => expect(reads.traffic).toBe(1));
-    await aPeriodPasses();
-    await waitFor(() => expect(reads.traffic).toBe(2));
-    await aPeriodPasses();
-    await waitFor(() => expect(reads.traffic).toBe(3));
-    vi.useRealTimers();
-  });
-
-  it("stops reading once the round has ended", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const reads = servingTraffic("ended");
-    render(<Alerts round={72} side="defence" placement="main" />);
-    await waitFor(() => expect(reads.traffic).toBe(1));
-    await new Promise((settled) => setTimeout(settled, 20));
-    await act(async () => { await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3); });
-    expect(reads.traffic).toBe(1);
-    vi.useRealTimers();
-  });
-
-  it("does not read while its pane is kept hidden", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const reads = servingTraffic("running");
-    render(<KeptPane shown={false}><Alerts round={73} side="defence" placement="main" /></KeptPane>);
-    await waitFor(() => expect(reads.traffic).toBe(1));
-    await act(async () => { await vi.advanceTimersByTimeAsync(TRAFFIC_READ_EVERY_MS * 3); });
-    expect(reads.traffic).toBe(1);
-    vi.useRealTimers();
   });
 });
 
@@ -1202,60 +1111,6 @@ describe("staff objective label", () => {
 describe("staff wargame label", () => {
   it("names the wargame in Korean beside its id", () => {
     expect(wargameLabel([{ id: "board", title: "Board" } as Parameters<typeof wargameLabel>[0][number]], "board")).toBe(`${t("wargame.board")} · board`);
-  });
-});
-
-describe("Alerts", () => {
-  const alert = (id: number) => ({ id, time: `2026-11-20T09:00:${String(id % 60).padStart(2, "0")}Z`, engine: "waf", rule: `r${id}`,
-    signature: `sig-${id}`, src_ip: "5.188.10.10", request_id: null, uri: "/", blocked: true });
-
-  function serving(pages: Record<string, { alerts: ReturnType<typeof alert>[]; next: number; more: boolean; total: number }>) {
-    const asked: URL[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = new URL(String(input), "http://localhost");
-      asked.push(url);
-      const body = url.pathname.endsWith("/defence/alerts/") ? pages[url.searchParams.get("before") ?? "none"]
-        : url.pathname.endsWith("/defence/traffic/") ? { by_origin: [], next: "" } : { events: [], next: 0 };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    return asked;
-  }
-
-  it("lists the newest alerts first, reads older ones only on asking, and offers no more once all are shown", async () => {
-    const asked = serving({ "0": { alerts: [alert(9), alert(8)], next: 8, more: true, total: 3 },
-      "8": { alerts: [alert(3)], next: 3, more: false, total: 3 } });
-    render(<Alerts round={61} side="defence" placement="main" />);
-    await waitFor(() => expect(screen.getByText("sig-9")).toBeTruthy());
-    expect(screen.getByText("3")).toBeTruthy();
-    fireEvent.click(screen.getByText(t("alerts.more")));
-    await waitFor(() => expect(screen.getByText("sig-3")).toBeTruthy());
-    const shown = screen.getAllByText(/^sig-/).map((cell) => cell.textContent);
-    expect(shown).toEqual(["sig-9", "sig-8", "sig-3"]);
-    expect(screen.queryByText(t("alerts.more"))).toBeNull();
-    expect(asked.filter((url) => url.pathname.endsWith("/defence/alerts/")).map((url) => url.searchParams.get("before"))).toEqual(["0", "8"]);
-  });
-
-  it("gives a documentation address as the source filter's example, never an attacker origin", async () => {
-    serving({ "0": { alerts: [], next: 0, more: false, total: 0 } });
-    render(<Alerts round={63} side="defence" placement="main" />);
-    await waitFor(() => expect(document.querySelectorAll("input").length).toBeGreaterThan(0));
-    const examples = [...document.querySelectorAll("input")].map((input) => input.getAttribute("placeholder") ?? "");
-    expect(examples).toContain("203.0.113.7");
-    expect(examples).not.toContain("5.188.10.10");
-  });
-
-  it("names the total as the filter's when a filter is on", async () => {
-    serving({ "0": { alerts: [alert(5)], next: 5, more: false, total: 1 } });
-    render(<Alerts round={62} side="defence" placement="main" />);
-    await waitFor(() => expect(document.body.textContent).toContain(t("alerts.total")));
-    fireEvent.input(screen.getByPlaceholderText("203.0.113.7"), { target: { value: "5.188.10.10" } });
-    fireEvent.click(screen.getByText(t("alerts.search")));
-    await waitFor(() => expect(document.body.textContent).toContain(t("alerts.total_filtered")));
-  });
-
-  it("joins a fresh newest page to the list it overlaps and replaces a list it leaves a gap after", () => {
-    expect(newestFirst([alert(5), alert(4)], [alert(7), alert(6), alert(5)])).toEqual({ alerts: [alert(7), alert(6), alert(5), alert(4)], joined: true });
-    expect(newestFirst([alert(5), alert(4)], [alert(9), alert(8)])).toEqual({ alerts: [alert(9), alert(8)], joined: false });
   });
 });
 

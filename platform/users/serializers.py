@@ -29,7 +29,6 @@ class Me(serializers.Serializer):
     user = serializers.CharField(source="username")
     is_staff = serializers.BooleanField()
     approved = serializers.BooleanField(source="is_active")
-    opens = serializers.ListField(child=serializers.CharField())
 
 
 class Account(serializers.Serializer):
@@ -88,4 +87,3 @@ class VpnIssued(VpnProfile):
 
 class VpnProfileRow(VpnProfile):
     username = serializers.CharField(source="user.username")
-    user_id = serializers.IntegerField(source="user.pk")

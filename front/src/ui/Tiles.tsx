@@ -1,13 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { followLink } from "../router";
 import { cx } from "./classes";
-import { Icon, type IconName } from "./Icon";
-
-export type TileTone = "blue" | "violet" | "green" | "pink" | "orange" | "cyan" | "red";
 
 export interface TileProps {
-  icon: IconName;
-  tone?: TileTone;
   label?: ComponentChildren;
   title: ComponentChildren;
   text?: ComponentChildren;
@@ -19,11 +14,9 @@ export function Tiles({ children }: { children: ComponentChildren }) {
   return <div class="tiles">{children}</div>;
 }
 
-export function Tile({ icon, tone = "blue", label, title, text, foot, action }: TileProps) {
+export function Tile({ label, title, text, foot, action }: TileProps) {
   return (
     <div class="tile">
-      <div class="tile-band" />
-      <span class="tile-icon" data-tone={tone}><Icon name={icon} size={28} /></span>
       <div class="tile-body">
         {label && <span class="label">{label}</span>}
         <h4 class="tile-title">{title}</h4>

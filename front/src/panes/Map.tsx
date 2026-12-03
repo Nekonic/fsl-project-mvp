@@ -47,7 +47,6 @@ export interface LearnerMap {
 const SYMBOL_FILES = import.meta.glob<string>("./map-symbols/node-*.svg", { query: "?raw", import: "default" });
 const MARGIN = 24;
 const GRID = 22;
-const FLOW_EVERY_MS = 40;
 const ZOOM_IN = 1.25;
 const ZOOM_OUT = 0.8;
 
@@ -87,8 +86,6 @@ export interface Palette {
   litPad: number;
   linkWidth: number;
   litWidth: number;
-  mirrorDash: number[];
-  litDash: number[];
 }
 
 function token(style: CSSStyleDeclaration, name: string): string {
@@ -97,10 +94,6 @@ function token(style: CSSStyleDeclaration, name: string): string {
 
 function amount(style: CSSStyleDeclaration, name: string): number {
   return Number.parseFloat(token(style, name));
-}
-
-function amounts(style: CSSStyleDeclaration, name: string): number[] {
-  return token(style, name).split(/\s+/).filter(Boolean).map(Number.parseFloat);
 }
 
 async function symbolFiles(): Promise<Symbols> {
@@ -155,8 +148,6 @@ function paletteOf(element: Element, files: Symbols): Palette {
     litPad: amount(style, "--map-lit-pad"),
     linkWidth: amount(style, "--map-link-width"),
     litWidth: amount(style, "--map-lit-width"),
-    mirrorDash: amounts(style, "--map-mirror-dash"),
-    litDash: amounts(style, "--map-lit-dash"),
   };
 }
 
@@ -247,8 +238,7 @@ export function stylesOf(palette: Palette): StylesheetJson {
     ...Object.entries(labelSides(palette)).map(([side, style]) => ({ selector: `node.device[side = "${side}"]`, style })),
     { selector: "edge", style: { width: palette.linkWidth, "curve-style": "straight", "line-color": palette.link, "font-family": palette.sans,
       "z-index": 5, "source-endpoint": "data(start)", "target-endpoint": "data(end)", "line-cap": "round" } },
-    { selector: "edge.mirror", style: { "line-style": "dashed", "line-dash-pattern": palette.mirrorDash } },
-    { selector: "edge.lit", style: { "line-color": palette.lit, width: palette.litWidth, "line-style": "dashed", "line-dash-pattern": palette.litDash, "z-index": 6 } },
+    { selector: "edge.lit", style: { "line-color": palette.lit, width: palette.litWidth, "z-index": 6 } },
     { selector: "edge.routed", style: {
       "curve-style": "segments", "edge-distances": "node-position", "segment-weights": "data(weights)",
       "segment-distances": "data(distances)", "segment-radii": palette.routeRadius, "radius-type": "arc-radius" } },
@@ -273,17 +263,8 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
     container, elements: elementsOf(map, palette), style: stylesOf(palette), layout: { name: "preset" },
     autoungrabify: true, autounselectify: true, boxSelectionEnabled: false, minZoom: 0.3, maxZoom: 2.5,
   });
-  let flowing: ReturnType<typeof setInterval> | undefined;
   const lit = (node: NodeSingular, on: boolean) => {
     node.closedNeighborhood().toggleClass("lit", on);
-    clearInterval(flowing);
-    if (!on) return;
-    let offset = 0;
-    const flowCycle = 2 * palette.litDash.reduce((sum, part) => sum + part, 0);
-    flowing = setInterval(() => {
-      offset = (offset + 1) % flowCycle;
-      cy.edges(".lit").style("line-dash-offset", -offset);
-    }, FLOW_EVERY_MS);
   };
   cy.on("mouseover", "node.device, node.switch", (event) => lit(event.target as NodeSingular, true));
   cy.on("mouseout", "node.device, node.switch", (event) => lit(event.target as NodeSingular, false));
@@ -293,7 +274,6 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
     grid.style.backgroundSize = `${step}px ${step}px`;
     grid.style.backgroundPosition = `${pan.x}px ${pan.y}px`;
   });
-  cy.on("destroy", () => clearInterval(flowing));
   cy.fit(undefined, MARGIN);
   return cy;
 }

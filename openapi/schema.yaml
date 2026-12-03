@@ -2516,6 +2516,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/users/{username}/vpn/:
+    delete:
+      operationId: vpn_profile_revoke_for
+      parameters:
+      - in: path
+        name: username
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '204':
+          description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/wargames/:
     get:
       operationId: staff_wargames
@@ -2586,28 +2608,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProbeAllocation'
           description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-  /api/users/{user_id}/vpn/:
-    delete:
-      operationId: vpn_profile_revoke_for
-      parameters:
-      - in: path
-        name: user_id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - staff
-      security:
-      - cr_session: []
-      responses:
-        '204':
-          description: No response body
         default:
           description: refused
           content:
@@ -3944,14 +3944,9 @@ components:
           type: boolean
         approved:
           type: boolean
-        opens:
-          type: array
-          items:
-            type: string
       required:
       - approved
       - is_staff
-      - opens
       - user
     MethodEnum:
       enum:
@@ -5834,8 +5829,6 @@ components:
           nullable: true
         username:
           type: string
-        user_id:
-          type: integer
       required:
       - address
       - attached_round
@@ -5845,7 +5838,6 @@ components:
       - public_key
       - server_public_key
       - targets
-      - user_id
       - username
     VpnTarget:
       type: object
@@ -6027,7 +6019,6 @@ components:
       - apply_refused
       - attacker_unavailable
       - blank
-      - bot_rounds_closed
       - cards_missing
       - conflict
       - crs_refused

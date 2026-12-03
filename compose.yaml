@@ -142,7 +142,6 @@ services:
       CR_RETAIN_CLOSED_MINUTES: "${CR_RETAIN_CLOSED_MINUTES:-60}"
       CR_ALLOCATION_IDLE_MINUTES: "${CR_ALLOCATION_IDLE_MINUTES:-30}"
       CR_READ_IN_BACKGROUND: "1"
-      CR_BOT_ROUND_USERS: "${CR_BOT_ROUND_USERS:-}"
     env_file: &platform-env-file
       - path: ./openstack.env
         required: false

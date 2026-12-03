@@ -117,13 +117,6 @@ def player_of(found: Round, side: str, client: str, asked: dict, setup: dict, by
     raise errors.Invalid(code="invalid_choice", path=path)
 
 
-def refuse_closed_bot_rounds(players: dict[str, dict], by) -> None:
-    launched = [side for side, asked in players.items()
-                if isinstance(asked, dict) and isinstance(asked.get("bot"), dict) and "step" in asked["bot"]]
-    if launched and (by is None or by.username not in settings.BOT_ROUND_USERS):
-        raise errors.NotAPlayer(code="bot_rounds_closed", path=f"players.{launched[0]}.bot")
-
-
 def problem_of(held: Allocation, problem_id: int | None, matchup: str) -> Problem | None:
     if not round_rules.plays_a_problem(matchup):
         if problem_id is not None:
@@ -144,7 +137,6 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     setup = content.round_snapshot(problem, held.wargame_id).get("round") or {}
     if matchup not in (setup.get("matchups") or []):
         raise errors.Invalid(code="matchup_not_allowed", path="matchup")
-    refuse_closed_bot_rounds(players, by)
     if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
         raise errors.Conflict(code="round_open")
     refuse_fallen(held)

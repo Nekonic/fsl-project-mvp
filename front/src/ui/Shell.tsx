@@ -1,7 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { cx } from "./classes";
 import { Link } from "./Button";
-import { Icon } from "./Icon";
 
 export interface Crumb {
   label: ComponentChildren;
@@ -25,7 +24,7 @@ export interface TopNavProps {
 export function TopNav({ brand, home, crumbs = [], links = [] }: TopNavProps) {
   return (
     <header class="topnav">
-      <Link href={home} className="topnav-brand"><Icon name="brand" size={22} /><span>{brand}</span></Link>
+      <Link href={home} className="topnav-brand"><span>{brand}</span></Link>
       {crumbs.length > 0 && (
         <nav class="topnav-crumbs">
           {crumbs.map((crumb, index) => {

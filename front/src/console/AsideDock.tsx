@@ -1,10 +1,10 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { t, tFor } from "../strings";
-import { Aside } from "../ui";
+import { Aside, Button, Card, CardHead } from "../ui";
 import type { Side } from "../panes/types";
-import { DockTitle } from "./dockTitle";
-import { clampedPlace, openedPlace, phoneWide, PHONE_WIDTH, readDock, writeDock, type CardPlace, type DockState } from "./asideDock";
+import { DockTitle, type DockHead } from "./dockTitle";
+import { clampedPlace, openedPlace, readDock, writeDock, type CardPlace, type DockState } from "./asideDock";
 
 export const FLOAT_WIDTH = 320;
 const BAR_HEIGHT = 40;
@@ -13,23 +13,6 @@ export interface AsideDockProps {
   side: Side;
   ids: string[];
   render: (id: string) => ComponentChildren;
-}
-
-export function usePhoneWide(): boolean {
-  const [phone, setPhone] = useState(phoneWide);
-  useEffect(() => {
-    let query: MediaQueryList | undefined;
-    try {
-      query = globalThis.matchMedia?.(PHONE_WIDTH);
-    } catch {
-      query = undefined;
-    }
-    if (!query?.addEventListener) return undefined;
-    const changed = () => setPhone(phoneWide());
-    query.addEventListener("change", changed);
-    return () => query?.removeEventListener("change", changed);
-  }, []);
-  return phone;
 }
 
 function viewSize(): { width: number; height: number } {
@@ -50,8 +33,8 @@ interface DockCardProps {
   place: CardPlace;
   floating: boolean;
   slot: number;
-  canFloat: boolean;
   onChange: (place: CardPlace) => void;
+  onNamed: (title: string) => void;
   children: ComponentChildren;
 }
 
@@ -81,18 +64,20 @@ function floatStyle(place: CardPlace, slot: number): Record<string, string> {
   return { left: `${opened.x}px`, bottom: `${opened.bottom}px`, width: `${FLOAT_WIDTH}px` };
 }
 
-function DockCard({ label, place, floating, slot, canFloat, onChange, children }: DockCardProps) {
+function DockCard({ label, place, floating, slot, onChange, onNamed, children }: DockCardProps) {
   const collapsed = place.collapsed === true;
-  const [titled, setTitled] = useState<string | null>(null);
-  const name = useCallback((title: string) => setTitled(title), []);
-  const shownLabel = titled ?? label;
+  const [named, setNamed] = useState<DockHead | null>(null);
+  const name = useCallback((head: DockHead) => setNamed(head), []);
+  const shownLabel = named?.title ?? label;
+  useEffect(() => onNamed(shownLabel), [onNamed, shownLabel]);
 
   const startDrag = (event: PointerEvent) => {
     if (!floating || event.button !== 0) return;
-    if ((event.target as Element | null)?.closest?.("button")) return;
-    const bar = event.currentTarget as HTMLElement;
-    const card = bar.parentElement;
-    if (!card) return;
+    const target = event.target as Element | null;
+    if (!target?.closest?.(".card-head") || target.closest("button")) return;
+    const card = event.currentTarget as HTMLElement;
+    const bar = card.querySelector(".card-head") as HTMLElement | null;
+    if (!bar) return;
     const box = card.getBoundingClientRect();
     const barBox = bar.getBoundingClientRect();
     const offsetX = event.clientX - box.left;
@@ -106,79 +91,90 @@ function DockCard({ label, place, floating, slot, canFloat, onChange, children }
       card.style.bottom = "";
     };
     const done = () => {
-      bar.removeEventListener("pointermove", move);
-      bar.removeEventListener("pointerup", done);
-      bar.removeEventListener("pointercancel", done);
+      card.removeEventListener("pointermove", move);
+      card.removeEventListener("pointerup", done);
+      card.removeEventListener("pointercancel", done);
       card.classList.remove("is-dragging");
       if (last) onChange({ ...place, x: last.x, y: last.y });
     };
-    capturePointer(bar, event.pointerId);
+    capturePointer(card, event.pointerId);
     card.classList.add("is-dragging");
-    bar.addEventListener("pointermove", move);
-    bar.addEventListener("pointerup", done);
-    bar.addEventListener("pointercancel", done);
+    card.addEventListener("pointermove", move);
+    card.addEventListener("pointerup", done);
+    card.addEventListener("pointercancel", done);
     event.preventDefault();
   };
 
   const undock = () => onChange({ collapsed: place.collapsed, floating: true });
+  const foldLabel = t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel });
+  const floatLabel = t(floating ? "aside.dock" : "aside.undock", { name: shownLabel });
 
   return (
     <section class={`dock-card${collapsed ? " is-collapsed" : ""}${floating ? " is-floating" : ""}`} aria-label={shownLabel}
-      style={floating ? floatStyle(place, slot) : undefined}>
-      <div class="dock-bar" onPointerDown={startDrag} title={floating ? t("aside.drag") : undefined}>
-        <b class="dock-label">{collapsed && shownLabel}</b>
-        <button type="button" class="dock-btn" aria-expanded={!collapsed} aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel })}
-          onClick={() => onChange({ ...place, collapsed: !collapsed })}>
-          {t(collapsed ? "aside.expand_short" : "aside.collapse_short")}
-        </button>
-        {canFloat && (
-          <button type="button" class="dock-btn" aria-label={t(floating ? "aside.dock" : "aside.undock", { name: shownLabel })}
-            onClick={floating ? () => onChange({ ...place, floating: false }) : undock}>
-            {t(floating ? "aside.dock_short" : "aside.undock_short")}
-          </button>
-        )}
-      </div>
-      <div class="dock-body" hidden={collapsed}><DockTitle.Provider value={name}>{children}</DockTitle.Provider></div>
+      style={floating ? floatStyle(place, slot) : undefined} onPointerDown={startDrag} title={floating ? t("aside.drag") : undefined}>
+      <Card>
+        <CardHead title={shownLabel} meta={named?.meta} actions={<>
+          <Button small icon={collapsed ? "chevronDown" : "chevronUp"} label={foldLabel} title={foldLabel} expanded={!collapsed}
+            onClick={() => onChange({ ...place, collapsed: !collapsed })} />
+          <Button small icon={floating ? "popIn" : "popOut"} label={floatLabel} title={floatLabel}
+            onClick={floating ? () => onChange({ ...place, floating: false }) : undock} />
+        </>} />
+        <div class="dock-body" hidden={collapsed}><DockTitle.Provider value={name}>{children}</DockTitle.Provider></div>
+      </Card>
     </section>
   );
 }
 
+export const FOLDED_FIRST = ["brief"];
+
 export function AsideDock({ side, ids, render }: AsideDockProps) {
   const [state, setState] = useState<DockState>(() => readDock(side));
-  const phone = usePhoneWide();
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [namers] = useState(() => new Map<string, (title: string) => void>());
+  const namedFor = (id: string) => {
+    const held = namers.get(id);
+    if (held) return held;
+    const made = (title: string) => setNames((was) => (was[id] === title ? was : { ...was, [id]: title }));
+    namers.set(id, made);
+    return made;
+  };
   const update = (next: DockState) => {
     setState(next);
     writeDock(side, next);
   };
-  const placeOf = (id: string): CardPlace => state.cards[id] ?? {};
+  const placeOf = (id: string): CardPlace => state.cards[id] ?? (FOLDED_FIRST.includes(id) ? { collapsed: true } : {});
   const setPlace = (id: string) => (place: CardPlace) => update({ ...state, cards: { ...state.cards, [id]: place } });
-  const floats = (id: string) => !phone && placeOf(id).floating === true;
+  const floats = (id: string) => placeOf(id).floating === true;
   const card = (id: string, slot: number) => (
-    <DockCard key={id} label={tFor("pane", id)} place={placeOf(id)} floating={floats(id)} slot={slot} canFloat={!phone} onChange={setPlace(id)}>
+    <DockCard key={id} label={tFor("pane", id)} place={placeOf(id)} floating={floats(id)} slot={slot} onChange={setPlace(id)} onNamed={namedFor(id)}>
       {render(id)}
     </DockCard>
   );
   const docked = ids.filter((id) => !floats(id));
   const floating = ids.filter(floats);
-  const hidden = state.hidden && !phone;
+  const narrow = docked.every((id) => placeOf(id).collapsed === true);
+  const hideLabel = t("aside.hide");
+  const showLabel = t("aside.show");
 
   return (
     <>
-      {hidden ? (
+      {state.hidden ? (
         <aside class="aside aside-tab">
-          <button type="button" class="aside-tab-btn" aria-expanded={false} aria-label={t("aside.show")} onClick={() => update({ ...state, hidden: false })}>
-            <span>{t("aside.show_short")}</span>
-          </button>
+          <Button small icon="chevronsLeft" label={showLabel} title={showLabel} expanded={false} onClick={() => update({ ...state, hidden: false })} />
         </aside>
       ) : (
-        <Aside head={
+        <Aside narrow={narrow} head={
           <div class="aside-tools">
-            <button type="button" class="dock-btn" aria-expanded={true} aria-label={t("aside.hide")} onClick={() => update({ ...state, hidden: true })}>
-              {t("aside.hide_short")}
-            </button>
+            <Button small icon="chevrons" label={hideLabel} title={hideLabel} expanded={true} onClick={() => update({ ...state, hidden: true })} />
           </div>
         }>
-          {docked.map(card)}
+          {narrow
+            ? docked.map((id) => {
+              const title = names[id] ?? tFor("pane", id);
+              const expand = t("aside.expand", { name: title });
+              return <Button key={id} small label={expand} title={expand} expanded={false} onClick={() => setPlace(id)({ ...placeOf(id), collapsed: false })}>{title}</Button>;
+            })
+            : docked.map(card)}
         </Aside>
       )}
       {floating.length > 0 && <div class="dock-floats">{floating.map(card)}</div>}

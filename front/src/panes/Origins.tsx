@@ -3,7 +3,7 @@ import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t, tFor } from "../strings";
-import { AsideCard, AsideHead, Banner, ConfirmButton, ErrorNotice, Fold, KeyValue, Loading, Pane, Stack, Text } from "../ui";
+import { AsideCard, Banner, ConfirmButton, ErrorNotice, Fold, KeyValue, Loading, Pane, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -91,11 +91,11 @@ function leftValue(state: AttackState): string {
 export function Origins({ round, placement }: PaneProps) {
   const state = useAttackState(round);
   const shown = state.data;
-  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"));
+  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : undefined);
 
   if (!shown) {
     const waiting = state.error ? <ErrorNotice error={state.error} /> : <Loading>{t("common.loading")}</Loading>;
-    return placement === "main" ? <Pane title={t("pane.origins")}>{waiting}</Pane> : <AsideCard title={t("pane.origins")}>{waiting}</AsideCard>;
+    return placement === "main" ? <Pane title={t("pane.origins")}>{waiting}</Pane> : <AsideCard>{waiting}</AsideCard>;
   }
 
   const remaining = shown.remaining;
@@ -105,7 +105,7 @@ export function Origins({ round, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        <AsideHead title={t("origins.left")} value={<Text mono>{leftValue(shown)}</Text>} sub={[t("origins.current"), <Text mono>{originName(remaining)}</Text>]} />
+        <KeyValue items={[[t("origins.current"), <Text mono>{originName(remaining)}</Text>]]} />
         {origins}
       </>
     );
@@ -113,7 +113,7 @@ export function Origins({ round, placement }: PaneProps) {
   if (placement === "aside") {
     return (
       <>
-        <AsideCard title={t("pane.origins")} meta={<Text mono>{leftValue(shown)}</Text>}>{current}</AsideCard>
+        <AsideCard>{current}</AsideCard>
         {origins}
       </>
     );

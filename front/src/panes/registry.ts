@@ -1,5 +1,4 @@
 import type { FunctionComponent } from "preact";
-import { Alerts } from "./Alerts";
 import { AttackCases } from "./AttackCases";
 import { Brief } from "./Brief";
 import { Origins } from "./Origins";
@@ -22,7 +21,6 @@ export const panes = {
   map: MapPane,
   ids_rules: IdsRules,
   waf: Waf,
-  alerts: Alerts,
   loot: Loot,
   objectives: Objectives,
   origins: Origins,

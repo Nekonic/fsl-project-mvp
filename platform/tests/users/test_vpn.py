@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from tests.shape import refused
 from users.models import VpnProfile
 
 
@@ -45,3 +46,18 @@ def test_a_profile_attached_to_no_round_lists_no_target_and_no_hosts_line(as_lea
     read = as_learner.get("/api/vpn/profile/").json()
 
     assert "hosts" not in read and read["targets"] == []
+
+
+def test_staff_list_and_revoke_profiles_by_username_with_no_database_id(browser, learner, staff):
+    browser.force_authenticate(learner)
+    assert browser.post("/api/vpn/profile/").status_code == 201
+    browser.force_authenticate(staff)
+    as_staff = browser
+
+    listed = as_staff.get("/api/vpn/profiles/").json()
+    assert [row["username"] for row in listed] == [learner.username]
+    assert "user_id" not in listed[0] and str(learner.pk) not in {str(value) for value in listed[0].values()}
+
+    refused(as_staff.delete("/api/staff/users/nobody/vpn/"), 404, "unknown_user")
+    assert as_staff.delete(f"/api/staff/users/{learner.username}/vpn/").status_code == 204
+    assert not VpnProfile.objects.exists()
