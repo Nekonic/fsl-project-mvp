@@ -1,8 +1,8 @@
 import { useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
-import { wargameLead, wargameName } from "../wargame";
+import { wargameAbout, wargameLead, wargameName } from "../wargame";
 import { t } from "../strings";
-import { ErrorNotice, KeyValue, Linked, Loading, Pane, Prose, Stack, Text } from "../ui";
+import { ErrorNotice, KeyValue, Loading, Pane, Stack, Text, Written } from "../ui";
 import type { PaneProps } from "./types";
 
 export interface ProblemWords {
@@ -20,7 +20,7 @@ export function ProblemText({ problem }: { problem: ProblemWords }) {
   return (
     <Stack gap="sm">
       {problem.summary && <Text strong tone="heading">{problem.summary}</Text>}
-      {problem.body.trim() && <Prose><Linked text={problem.body} /></Prose>}
+      {problem.body.trim() && <Written text={problem.body} />}
     </Stack>
   );
 }
@@ -31,7 +31,7 @@ export function Brief({ round, side, placement }: PaneProps) {
   const detail = useResource("/api/rounds/{round_id}/", pvp ? { params: { round_id: round } } : null);
   const wargame = detail.data?.wargame;
   const brief = pvp
-    ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameLead(wargame) } : undefined)
+    ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameAbout(wargame) || wargameLead(wargame) } : undefined)
     : state.data?.brief;
   const error = state.error ?? detail.error;
   const address = state.data && "target" in state.data ? state.data.target.public_url : "";

@@ -89,7 +89,7 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
   const join = useAction("post", "/api/rounds/{round_id}/players/{side}/join/");
   const take = async (round: number, side: Side) => {
     const joined = await join.run({ params: { round_id: String(round), side } });
-    if (joined) navigate(to.player(round, joined.side));
+    if (joined) navigate(to.player(round, joined.side), true);
   };
   return (
     <Stack gap="sm">

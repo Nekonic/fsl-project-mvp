@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { useDockTitle } from "../console/dockTitle";
+import { followNow } from "../api/follow";
 import { useAction } from "../api/hooks";
 import { clock } from "../format";
 import { setHash } from "../router";
@@ -203,6 +204,7 @@ function LootForm({ round }: { round: number }) {
     if (said.lost) {
       state.reload();
       objectivesChanged(round);
+      followNow(round);
     }
   };
 

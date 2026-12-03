@@ -205,7 +205,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
               <TextArea rows={3} value={draft.problem.summary} bad={bad("problem.summary")} onValue={(summary) => changeProblem({ summary })} />
             </Field>
             <Field wide label={t("staff.problem.body")} error={textUnder(errors, "problem.body")}>
-              <TextArea rows={6} value={draft.problem.body} bad={bad("problem.body")} onValue={(body) => changeProblem({ body })} />
+              <TextArea rows={24} value={draft.problem.body} bad={bad("problem.body")} onValue={(body) => changeProblem({ body })} />
             </Field>
           </FormGrid>
         </EditorSection>

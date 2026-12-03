@@ -56,11 +56,10 @@ export function IdsRules({ round }: PaneProps) {
           {!rules.data.recorded && !ended && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
           <Text mono small>{rules.data.path}</Text>
           <Code wrap>{live}</Code>
-          {!ended && <Text small>{t("ids.terminal_note")}</Text>}
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.result} stale={bench.stale} engine="ids" ended={ended} />
+        <RuleTestSection result={bench.shownResult} stale={bench.stale} engine="ids" ended={ended} />
       </div>
     </Pane>
   );

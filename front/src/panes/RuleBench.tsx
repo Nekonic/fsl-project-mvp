@@ -387,7 +387,7 @@ export function useRuleBench(body: string) {
     testedHere.current = true;
     setResult(said);
     setTestedBody(body);
-    setPassedFor(said.ok ? body : null);
+    setPassedFor(null);
     setFinished((was) => was + 1);
     return said;
   });
@@ -415,6 +415,7 @@ export function useRuleBench(body: string) {
     problems: shownProblems,
     passed: passedFor === body && !shownProblems.length,
     result,
+    shownResult: busy === "test" || running ? undefined : result,
     stale: result !== undefined && testedBody !== body,
     applicable: result !== undefined && result.passed && testedBody === body,
     failure,
@@ -523,8 +524,7 @@ function noteText(key: StringKey | null): string | null {
 }
 
 export function appliedNote(applied: { same_as_tested: boolean }, withTest: boolean): StringKey | null {
-  if (applied.same_as_tested) return "versions.same_as_tested";
-  return withTest ? "versions.not_same_as_tested" : null;
+  return withTest && !applied.same_as_tested ? "versions.not_same_as_tested" : null;
 }
 
 const ENDING_EVENTS = ["round.ended"];
@@ -578,7 +578,7 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
       {bench.passed && !bench.applied && bench.busy === null && !bench.failure && <Notice tone="ok">{t("rules.check_ok")}</Notice>}
       {bench.applied && !ended && (
         <Notice tone="ok" title={t("rules.applied_now", { version: bench.applied.version })}>
-          {!bench.applied.same_as_tested && noteText(appliedNote(bench.applied, bench.appliedWithTest))}
+          {noteText(appliedNote(bench.applied, bench.appliedWithTest))}
         </Notice>
       )}
     </>

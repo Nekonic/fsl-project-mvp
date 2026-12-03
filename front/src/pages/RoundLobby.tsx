@@ -7,7 +7,7 @@ import type { PageProps } from "../routes";
 import { navigate, setSearch, usePlace } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { botRunText } from "../botRun";
-import { clock, ro } from "../format";
+import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
@@ -16,7 +16,7 @@ import {
 import { ProblemText } from "../panes/Brief";
 import { rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
-import { wargameHost, wargameName } from "../wargame";
+import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
 type AllocationObjective = Schemas["RangeObjective"];
 type Allocation = Schemas["AllocationDetail"];
@@ -69,6 +69,10 @@ export function seatOpenKey(line: RoundLine): "r25.lobby.seat_open.attack" | "r2
   return open[0] === "defence" ? "r25.lobby.seat_open.defence" : "r25.lobby.seat_open.attack";
 }
 
+function sameAsRoundEnd(line: RoundLine, player: PlayerLine): boolean {
+  return line.phase === "ended" && player.bot_run === "finished" && typeof player.left_of_round_s !== "number";
+}
+
 function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
   const player = playerOf(line, side);
   if (!player) return null;
@@ -77,7 +81,7 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
       <Stack gap="sm">
         <Text strong tone="heading">{player.step ? t("lobby.player.step", { step: tFor("bot_step", player.step) }) : t("lobby.player.bot")}</Text>
         {!player.step && <Text mono small>{player.bot_name}</Text>}
-        {player.bot_run && <Text small>{botRunText(player)}</Text>}
+        {player.bot_run && !sameAsRoundEnd(line, player) && <Text small>{botRunText(player)}</Text>}
       </Stack>
     );
   }
@@ -115,7 +119,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     }
     const line = allocation.rounds.find((one) => one.round === round);
     const mine = line ? seatOfUser(line, username) : undefined;
-    if (mine && started.phase === "running") navigate(to.player(round, mine));
+    if (mine) navigate(to.player(round, mine), true);
     else onChanged();
   };
   const stillCreated = allocation.rounds.some((line) => line.round === startingRound && line.phase === "created");
@@ -315,6 +319,19 @@ function ProblemBody({ problem }: { problem: string }) {
   );
 }
 
+function WargameAbout({ wargame }: { wargame: string }) {
+  const about = wargameAbout(wargame);
+  if (!about) return null;
+  return (
+    <Card pad="md">
+      <Stack gap="sm">
+        <Text strong tone="heading" small>{t("pane.brief_pvp")}</Text>
+        <Text>{about}</Text>
+      </Stack>
+    </Card>
+  );
+}
+
 function WargameObjectives({ objectives }: { objectives: AllocationObjective[] }) {
   if (!objectives.length) return null;
   return (
@@ -444,6 +461,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           {pvp
             ? (
               <>
+                <WargameAbout wargame={allocation.wargame} />
                 <WargameObjectives objectives={allocation.objectives ?? []} />
                 <Text>{t("r28.lobby.pvp_mistakes")}</Text>
               </>
@@ -475,6 +493,23 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
       </Form>
     </Task>
   );
+}
+
+export const EXPIRY_TICK_MS = 15_000;
+export const RETURN_REREAD_MS = 3_000;
+
+export function minutesUntil(at: string, now: number): number {
+  return Math.max(0, Math.ceil((Date.parse(at) - now) / 60_000));
+}
+
+function useMinutesLeft(at: string | null | undefined): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!at) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), EXPIRY_TICK_MS);
+    return () => clearInterval(timer);
+  }, [at]);
+  return at ? minutesUntil(at, now) : null;
 }
 
 export function latestRound(rounds: RoundLine[]): RoundLine | undefined {
@@ -517,13 +552,21 @@ export function RoundLobby({ params }: PageProps) {
 
   const [returning, setReturning] = useState(false);
   useEffect(() => {
-    if (returning && shown?.closed) navigate(to.home());
+    if (returning && shown?.closed) navigate(to.home(), true);
   }, [returning, shown?.closed]);
+  const stillOpenAfterReturn = returning && !close.busy && shown?.closed === null && close.error?.has("timeout") === true;
+  const rereadAllocation = allocation.reload;
+  useEffect(() => {
+    if (!stillOpenAfterReturn) return undefined;
+    const timer = setInterval(rereadAllocation, RETURN_REREAD_MS);
+    return () => clearInterval(timer);
+  }, [stillOpenAfterReturn, rereadAllocation]);
   const giveBack = async () => {
     setReturning(true);
-    if (await close.run({ params: { allocation_id: allocationId } })) navigate(to.home());
+    if (await close.run({ params: { allocation_id: allocationId } })) navigate(to.home(), true);
     else allocation.reload();
   };
+  const minutesLeft = useMinutesLeft(shown?.closed === null ? shown.expires_at : null);
 
   const name = t("allocation.name", { allocation: allocationId });
   const closing = close.busy && shown?.closed === null;
@@ -534,7 +577,7 @@ export function RoundLobby({ params }: PageProps) {
   const facts = shown
     ? [
       ...(staff && shown.slot !== null ? [{ value: t("slot.name", { slot: shown.slot }), label: t("lobby.slot") }] : []),
-      { value: clock(shown.expires_at), label: t("lobby.expires") },
+      ...(minutesLeft !== null ? [{ value: t("lobby.expires_in", { minutes: minutesLeft }), label: t("lobby.expires") }] : []),
     ]
     : [];
 

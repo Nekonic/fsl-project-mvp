@@ -139,7 +139,7 @@ export function Waf({ round }: PaneProps) {
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} engine="waf" ended={ended} />
+        <RuleTestSection result={bench.shownResult} stale={bench.stale && !bench.applied} engine="waf" ended={ended} />
       </div>
     </Pane>
   );

@@ -11,7 +11,7 @@ import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Notice, PageBody } from "../ui";
 import { wargameName } from "../wargame";
-import { closeWarningOf } from "./roundText";
+import { closeWarningOf, endReasonText } from "./roundText";
 
 const ROUND_EVENTS = ["round.ended"];
 
@@ -66,7 +66,7 @@ export function Result({ params }: PageProps) {
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
   const giveBack = async () => {
-    if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home());
+    if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home(), true);
   };
   const nextRound = !open || !shown ? null : spent
     ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarningOf(open.rounds)} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
@@ -81,6 +81,7 @@ export function Result({ params }: PageProps) {
         <Hero
           icon={sideIcon(side)}
           title={t("round.name", { round })}
+          lead={ended && endReasonText(shown) ? [endReasonText(shown)] : []}
           actions={<>
             {ended && nextRound}
             {ended && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}

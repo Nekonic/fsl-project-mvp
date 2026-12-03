@@ -15,3 +15,7 @@ export function wargameLead(wargame: string): string {
 export function wargameHost(wargame: string): string {
   return shown(`wargame.${wargame}.host`);
 }
+
+export function wargameAbout(wargame: string): string {
+  return shown(`wargame.${wargame}.about`);
+}
