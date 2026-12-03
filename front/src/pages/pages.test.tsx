@@ -188,6 +188,7 @@ describe("RoundLobby problem body", () => {
     const shown = await screen.findByText((_, node) => node?.classList.contains("prose") === true && node.textContent === body);
     expect(shown.querySelector("b")).toBeNull();
     expect(screen.getByText(t("lobby.problem_body"))).toBeTruthy();
+    expect(new URLSearchParams(location.search).get("matchup")).toBe("def_vs_bot");
   });
 });
 

@@ -2,7 +2,7 @@ import { useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import { wargameLead, wargameName } from "../wargame";
 import { t } from "../strings";
-import { ErrorNotice, Loading, Pane, Prose, Stack, Text } from "../ui";
+import { ErrorNotice, KeyValue, Loading, Pane, Prose, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export interface ProblemWords {
@@ -34,9 +34,13 @@ export function Brief({ round, side, placement }: PaneProps) {
     ? (wargame ? { title: wargameName(wargame), summary: t("matchup.pvp"), body: wargameLead(wargame) } : undefined)
     : state.data?.brief;
   const error = state.error ?? detail.error;
-  const shown = brief
+  const address = state.data && "target" in state.data ? state.data.target.public_url : "";
+  const text = brief
     ? <ProblemText problem={brief} />
     : error ? <ErrorNotice error={error} /> : <Loading>{t("common.loading")}</Loading>;
+  const shown = address
+    ? <Stack gap="sm"><KeyValue items={[[t("home.target"), <Text mono>{address}</Text>]]} />{text}</Stack>
+    : text;
   const title = t(pvp ? "pane.brief_pvp" : "pane.brief");
   useDockTitle(title, brief?.title);
   if (placement === "main") return <Pane title={title} meta={brief?.title}>{shown}</Pane>;
