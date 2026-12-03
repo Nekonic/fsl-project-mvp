@@ -431,7 +431,7 @@ describe("ScoreReport", () => {
   });
 
   it("says a WAF version applied too early did not stop this attack when its rule test did not refuse it", () => {
-    const missed = (refused: boolean | undefined) => missedText({ why: "version_before_attack", at: "2026-01-01T03:04:00Z", ip: null, version: 2, refused_this_attack: refused } as never, { window_origins: [] });
+    const missed = (refused: boolean | undefined) => missedText({ why: "version_before_attack", at: "2026-01-01T03:04:00Z", ip: null, version: 2, refused_attack: refused } as never, { window_origins: [] });
     expect(missed(false)).toContain("WAF 버전 2를 적용했지만 이 공격을 막지 못함");
     expect(missed(true)).toBe(t("missed.version_before_attack", { at: clock("2026-01-01T03:04:00Z"), version: 2, eul: "를" }));
     expect(missed(undefined)).not.toContain("막지 못함");

@@ -95,10 +95,10 @@ function Objectives({ score }: { score: ScoreShown }) {
 
 const VERSION_TOO_EARLY = new Set(["version_before_alert", "version_before_attack"]);
 
-type MissedWithRefusal = MissedShown & { refused_this_attack?: boolean | null };
+type MissedWithRefusal = MissedShown & { refused_attack?: boolean | null };
 
 function missedKey(missed: MissedWithRefusal): string {
-  return VERSION_TOO_EARLY.has(missed.why) && missed.refused_this_attack === false ? "r23.missed.version_not_refused" : `missed.${missed.why}`;
+  return VERSION_TOO_EARLY.has(missed.why) && missed.refused_attack === false ? "r23.missed.version_not_refused" : `missed.${missed.why}`;
 }
 
 export function missedText(missed: MissedWithRefusal, objective: Pick<LostShown, "window_origins">): string {
