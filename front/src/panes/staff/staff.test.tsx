@@ -7,6 +7,7 @@ import { fieldName } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { importRefusal, ImportErrors } from "./ProblemImport";
 import { WargameCatalog } from "./WargameCatalog";
+import { leftByAcceptance } from "./PostureList";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -264,5 +265,12 @@ describe("ProblemEditor", () => {
     window.dispatchEvent(new PopStateEvent("popstate"));
     expect(asked).toHaveBeenCalledWith(t("staff.unsaved"));
     expect(location.pathname).toBe("/staff/problems/12");
+  });
+});
+
+describe("PostureList", () => {
+  it("sets apart the postures the acceptance driver leaves behind", () => {
+    expect(leftByAcceptance({ name: "posture for Acceptance block everything board" })).toBe(true);
+    expect(leftByAcceptance({ name: "board default" })).toBe(false);
   });
 });
