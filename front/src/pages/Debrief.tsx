@@ -151,6 +151,7 @@ function Timeline({ rows, marks, pending, matchup }: { rows: TimelineRow[]; mark
     { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => clockSeconds(row.at) },
     ...LANES.map((lane): Column<TimelineRow> => ({
       key: lane, label: t(`side.${lane}.team`), kind: "wrap", cell: (row) => laneCell(row, lane, marks, pending),
+      span: (row) => (row.lane === "both" && lane === LANES[0] ? LANES.length : 1),
     })),
   ];
   return (
@@ -248,7 +249,7 @@ export function DebriefReport({ debrief, side }: { debrief: DebriefShown; side?:
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} matchup={debrief.matchup} />
       {debrief.score ? (
         <Section title={t("debrief.score")}>
-          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} />
+          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove />
         </Section>
       ) : null}
     </Stack>

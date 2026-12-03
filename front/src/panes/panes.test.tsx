@@ -331,7 +331,8 @@ describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
-    expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "—", "—", "—"]);
+    expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
+    expect(document.body.textContent).toContain(t("r21.result.responded", { names: "Board accounts, partial" }));
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });

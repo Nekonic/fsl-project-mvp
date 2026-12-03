@@ -798,5 +798,7 @@
   "r20.rules.testing.ids": "probes의 pcap을 이 룰로 다시 읽는 중입니다. 1~3분쯤 걸립니다.",
   "r20.mitre.copyright": "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.",
   "r20.staff.postures.acceptance": "acceptance 테스트가 남긴 설정 · {count}",
-  "missed.version_not_replayed": "{at}에 WAF 버전 {version}{eul} 적용했지만 룰 테스트가 이 공격의 요청을 다시 보내지 않아 대응으로 세지 않음"
+  "missed.version_not_replayed": "{at}에 WAF 버전 {version}{eul} 적용했지만 룰 테스트가 이 공격의 요청을 다시 보내지 않아 대응으로 세지 않음",
+  "r21.result.responded": "대응 O인 {names}: 공격자가 목표를 달성하기 전에 이 공격의 출발지 IP를 deny나 limit_req로 막았거나, 첫 알림 뒤에 적용한 WAF 버전의 룰 테스트에서 이 공격이 막힘",
+  "r21.rules.applying_elapsed": "적용 중 · {seconds}초"
 }

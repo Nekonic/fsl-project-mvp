@@ -70,7 +70,7 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
           </Row>
           <FieldNote>{textUnder(errors, "round.bot_steps")}</FieldNote>
         </EditorGroup>
-        <EditorGroup label={t("staff.round.cards")}>
+        {setup.matchups.includes("def_vs_bot") && <EditorGroup label={t("staff.round.cards")}>
           <Stack gap="sm">
             <Text tone="muted" small>{t("staff.round.cards_lead")}</Text>
             {cards.length
@@ -81,7 +81,7 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
               : <Text tone="faint" small>{t("staff.round.cards_none")}</Text>}
           </Stack>
           <FieldNote>{textUnder(errors, "round.cards")}</FieldNote>
-        </EditorGroup>
+        </EditorGroup>}
       </FormGrid>
 
       <FormGrid>

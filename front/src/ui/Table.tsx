@@ -9,6 +9,7 @@ export interface Column<Row> {
   kind?: CellKind;
   cell: (row: Row, index: number) => ComponentChildren;
   title?: (row: Row) => string | undefined;
+  span?: (row: Row) => number;
 }
 
 export interface TableProps<Row> {
@@ -31,7 +32,22 @@ function cellClass(kind: CellKind | undefined): string | undefined {
 }
 
 function Cell<Row>({ column, row, index }: { column: Column<Row>; row: Row; index: number }) {
-  return <td class={cellClass(column.kind)} title={column.title?.(row)}>{column.cell(row, index)}</td>;
+  const span = column.span?.(row) ?? 1;
+  return <td class={cellClass(column.kind)} title={column.title?.(row)} colSpan={span > 1 ? span : undefined}>{column.cell(row, index)}</td>;
+}
+
+function shownColumns<Row>(columns: Column<Row>[], row: Row): Column<Row>[] {
+  const shown: Column<Row>[] = [];
+  let covered = 0;
+  for (const column of columns) {
+    if (covered > 0) {
+      covered -= 1;
+      continue;
+    }
+    shown.push(column);
+    covered = Math.max(1, column.span?.(row) ?? 1) - 1;
+  }
+  return shown;
 }
 
 export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, muted, scroll = true }: TableProps<Row>) {
@@ -45,7 +61,7 @@ export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, fo
         {rows.map((row, index) => (
           <tr key={rowKey(row, index)} data-link={onRow ? "" : undefined} aria-selected={selected ? selected(row) : undefined}
             class={muted?.(row) ? "is-muted" : undefined} onClick={onRow ? () => onRow(row) : undefined}>
-            {columns.map((column) => <Cell key={column.key} column={column} row={row} index={index} />)}
+            {shownColumns(columns, row).map((column) => <Cell key={column.key} column={column} row={row} index={index} />)}
           </tr>
         ))}
       </tbody>

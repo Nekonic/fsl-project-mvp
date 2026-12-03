@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, waitUntil, type Schemas } from "../../api/client";
 import { useResource, useRowAction } from "../../api/hooks";
 import { clock, count, day } from "../../format";
@@ -17,6 +17,7 @@ type ProbeProgress = Schemas["ProbeProgress"];
 type Fabric = Schemas["Fabric"];
 
 const PROBE_READ_EVERY_MS = 3_000;
+const SLOT_READ_EVERY_MS = 5_000;
 const HOSTS = ["kali", "waf", "infra", "target"];
 
 type SlotState = "allocated" | "idle" | "running" | "failed";
@@ -276,9 +277,30 @@ function ProbeRow({ allocation, probes, part }: { allocation: number | undefined
   return part === "state" ? <ProbeState progress={progress} probes={probes} /> : <ProbeCases progress={progress} probes={probes} />;
 }
 
+export function slotsChanging(slots: SlotLine[]): boolean {
+  return slots.some((slot) => slotStateOf(slot) === "allocated" || slotStateOf(slot) === "running");
+}
+
+function useReadWhileChanging(slots: SlotLine[] | undefined, readRange: () => void, readPool: () => void): void {
+  const changing = slotsChanging(slots ?? []);
+  const states = (slots ?? []).map((slot) => `${slot.slot}:${slotStateOf(slot)}`).join(",");
+  useEffect(() => {
+    if (!changing) return undefined;
+    const timer = setInterval(readRange, SLOT_READ_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [changing, readRange]);
+  const seen = useRef(states);
+  useEffect(() => {
+    if (seen.current === states) return;
+    seen.current = states;
+    readPool();
+  }, [states, readPool]);
+}
+
 export function Range(_props: PageProps) {
   const range = useResource("/api/staff/range/", {});
   const pool = useResource("/api/staff/range/pool/", {});
+  useReadWhileChanging(range.data?.slots, range.reload, pool.reload);
   const wargames = useResource("/api/staff/wargames/", {});
   const [probeAllocations, setProbeAllocations] = useState<Map<string, number>>(new Map());
   const byWargame = new Map((wargames.data ?? []).map((wargame) => [wargame.id, wargame]));

@@ -138,9 +138,9 @@ export function Access(_props: PageProps) {
   const mine = useResource("/api/rounds/", { query: { mine: true } });
   const round = attackRound(mine.data, session.me?.user);
   return (
-    <AppPage title={t("page.access")} crumbs={[{ label: t("page.access") }]}>
+    <AppPage title={t("nav.access")} crumbs={[{ label: t("nav.access") }]}>
       <PageBody>
-        <Section title={t("page.access")} sub={t("access.lead")}>
+        <Section title={t("nav.access")} sub={t("access.lead")}>
           <Stack>
             <Profile />
             {round

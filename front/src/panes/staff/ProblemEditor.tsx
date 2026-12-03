@@ -5,6 +5,7 @@ import { errorLine, errorText, t, type ShownError } from "../../strings";
 import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow } from "../../ui";
 import { objectiveNamesOf, usePostures, useWargames, wargameLabel } from "./catalog";
 import { useLeaveGuard } from "../../router";
+import { leftByAcceptance } from "./PostureList";
 import { asShownErrors, blankDraft, built, downloadJson, draftOf, fieldName, postureInline, SIDES, textUnder, type Draft, type SetupBody } from "./document";
 import { RoundSetupEditor } from "./RoundSetupEditor";
 import { WargameCatalog } from "./WargameCatalog";
@@ -122,7 +123,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameLabel(wargames, wargame.id) }));
   if (!wargames.some((wargame) => wargame.id === draft.problem.wargame)) wargameOptions.push({ value: draft.problem.wargame, label: draft.problem.wargame });
   const ownPostures = (postures.data ?? []).filter((posture) => posture.wargame === draft.problem.wargame);
-  const postureOptions: Option[] = ownPostures.map((posture) => ({ value: posture.name, label: posture.name }));
+  const postureOptions: Option[] = ownPostures.filter((posture) => !leftByAcceptance(posture)).map((posture) => ({ value: posture.name, label: posture.name }));
   const startName = draft.round.posture ?? draft.start_posture?.name ?? "";
   const startOptions: Option[] = [{ value: "", label: t("common.none") }, ...postureOptions];
   if (startName && !postureOptions.some((option) => option.value === startName)) startOptions.push({ value: startName, label: startName });

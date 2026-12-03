@@ -8,12 +8,17 @@ const KIBANA_ALREADY_SEEN: Record<string, string> = {
   "discover:docExplorerCalloutClosed": "true",
   "data.noDataPopover": "true",
 };
+const KIBANA_ROOM_FOR_ROWS: Record<string, string> = {
+  "discover:sidebarClosed": "true",
+  "discover:chartHidden": "true",
+};
 const KIBANA_LEFT_FROM_BEFORE = ["discover:searchText"];
 
 export function presetKibana(store: Storage | undefined = globalThis.localStorage): void {
   try {
     if (!store) return;
     Object.entries(KIBANA_ALREADY_SEEN).forEach(([key, value]) => store.setItem(key, value));
+    Object.entries(KIBANA_ROOM_FOR_ROWS).filter(([key]) => store.getItem(key) === null).forEach(([key, value]) => store.setItem(key, value));
     KIBANA_LEFT_FROM_BEFORE.forEach((key) => store.removeItem(key));
   } catch {
     return;
@@ -28,7 +33,7 @@ export function Kibana({ round }: PaneProps) {
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : t("common.loading")}</FrameEmpty>}
+        : <FrameEmpty title={t("pane.kibana")}>{space.error?.has("round_closed") ? null : space.error ? errorText(space.error) : t("common.loading")}</FrameEmpty>}
     </Pane>
   );
 }

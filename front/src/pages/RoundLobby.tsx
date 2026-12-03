@@ -176,6 +176,7 @@ interface PlayerChoice {
   username: string;
   bot: string;
   step: string;
+  edited?: boolean;
 }
 
 function askOf(choice: PlayerChoice): PlayerAsk {
@@ -193,6 +194,7 @@ function stepLabel(step: StepLine, side: Side): string {
 interface PlayerPickProps {
   side: Side;
   botSide: boolean;
+  selfSeated: boolean;
   staff: boolean;
   steps: StepLine[];
   choice: PlayerChoice;
@@ -200,8 +202,8 @@ interface PlayerPickProps {
   onChoice: (choice: PlayerChoice) => void;
 }
 
-function PlayerPick({ side, botSide, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
-  const kinds: PlayerKind[] = botSide ? (staff ? ["bot", "driven"] : ["bot"]) : HUMAN_KINDS;
+function PlayerPick({ side, botSide, selfSeated, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
+  const kinds: PlayerKind[] = botSide ? (staff ? ["bot", "driven"] : ["bot"]) : selfSeated ? ["user"] : HUMAN_KINDS;
   const stepError = errors[`players.${side}.bot.step`] ?? errors[`players.${side}.bot`] ?? errors[`players.${side}`];
   return (
     <Card pad="md">
@@ -226,7 +228,7 @@ function PlayerPick({ side, botSide, staff, steps, choice, errors, onChoice }: P
         )}
         {choice.kind === "user" && (
           <Field label={t("lobby.username")} error={errors[`players.${side}.username`] ?? errors[`players.${side}`]}>
-            <Input mono spellcheck={false} value={choice.username} onValue={(username) => onChoice({ ...choice, username })} />
+            <Input mono spellcheck={false} value={choice.username} onValue={(username) => onChoice({ ...choice, username, edited: true })} />
           </Field>
         )}
       </Stack>
@@ -298,12 +300,15 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const chosen = pvp ? "" : (forMatchup.some((one) => String(one.id) === problem) ? problem : String(forMatchup[0]?.id ?? ""));
   const chosenProblem = forMatchup.find((one) => String(one.id) === chosen);
   const offered = stepsOf(chosenProblem, steps);
+  const seatsSelf = (side: Side) => !staff && !pvp && PLAYERS_FOR[matchup][side] !== "bot";
   const seatOf = (side: Side): PlayerChoice => {
     const choice = players[side];
     const botSide = PLAYERS_FOR[matchup][side] === "bot";
-    const kind = botSide ? (choice.kind === "driven" && staff ? "driven" : "bot") : (choice.kind === "user" ? "user" : "open");
+    const self = seatsSelf(side);
+    const kind = botSide ? (choice.kind === "driven" && staff ? "driven" : "bot") : self || choice.kind === "user" ? "user" : "open";
     const step = offered.some((one) => one.id === choice.step) ? choice.step : (offered[0]?.id ?? "");
-    return { ...choice, kind, step };
+    const username = self && !choice.edited && !choice.username ? (me?.user ?? "") : choice.username;
+    return { ...choice, kind, step, username };
   };
   const unended = allocation.rounds.some((line) => line.phase !== "ended");
   const closed = allocation.closed !== null;
@@ -380,7 +385,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           {pvp && errors.problem && <Text tone="danger" small>{errors.problem}</Text>}
           <Columns shape="two">
             {SIDES.map((side) => (
-              <PlayerPick key={side} side={side} botSide={PLAYERS_FOR[matchup][side] === "bot"} staff={staff} steps={offered}
+              <PlayerPick key={side} side={side} botSide={PLAYERS_FOR[matchup][side] === "bot"} selfSeated={seatsSelf(side)} staff={staff} steps={offered}
                 choice={seats[side]} errors={errors}
                 onChoice={(choice) => setPlayers((was) => ({ ...was, [side]: choice }))} />
             ))}
@@ -460,7 +465,7 @@ export function RoundLobby({ params }: PageProps) {
           {!shown && allocation.loading && <Loading>{t("common.loading")}</Loading>}
           {shown && (
             <>
-              <Rounds allocation={shown} closing={closing} onChanged={allocation.reload} />
+              {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} onChanged={allocation.reload} />}
               <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
             </>
           )}

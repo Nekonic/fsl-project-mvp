@@ -227,9 +227,10 @@ function Past({ records }: { records: RecordLine[] }) {
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (line) => (line.wargame ? wargameName(line.wargame) : "—") },
     { key: "problem", label: t("col.problem"), kind: "wrap", cell: problemOrNone },
     {
-      key: "result", label: t("col.result"), kind: "end",
-      cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button>,
+      key: "result", label: t("col.result"), kind: "nowrap",
+      cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : tFor("end_reason", line.end_reason)),
     },
+    { key: "open", label: "", kind: "end", cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button> },
   ];
   return (
     <Card pad="sm">
