@@ -100,6 +100,8 @@ operationId through `bots/rest.py`, with no generated client
 `front/`), and it is not committed, because the generator writes comments and
 the no-comments rule has no exception for them.
 
+Before writing or changing Korean text a learner or operator reads (strings, problem texts, bot prompts, review briefs that judge wording), load the `korean-ui-wording` skill (`.claude/skills/korean-ui-wording/`); every delegation that touches such text names it.
+
 Korean text is written Korean-first: from the meaning, not translated from the
 English sentence, in the usage of Korean security practitioners rather than the
 National Institute of Korean Language's norms.

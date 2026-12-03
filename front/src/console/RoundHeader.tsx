@@ -85,7 +85,7 @@ function playerWho(player: PlayerLine): string {
     const who = t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
     return player.bot_run ? `${who} · ${botRunText(player)}` : who;
   }
-  return player.username ?? t("round.player_open");
+  return player.username ?? "";
 }
 
 export function playerFacts(players: PlayerLine[]) {

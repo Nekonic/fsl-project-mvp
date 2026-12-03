@@ -7,7 +7,7 @@ import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Badges, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
+  Badge, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rangeAskOf } from "./rangeAsk";
@@ -93,10 +93,7 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
           <ListRow key={line.round} id={t("round.name", { round: line.round })}
             main={<><Text tone="heading">{roundTitle(line)}</Text><Text tone="muted" small>{tFor("matchup", line.matchup)}</Text></>}
             side={openSides(line).map((side) => (
-              <Badges key={side}>
-                <Badge tone="warn">{t("home.player_open", { side: sideLabel(side) })}</Badge>
-                <Button tone="primary" small busy={join.busy} onClick={() => void take(line.round, side)}>{t("player.join")}</Button>
-              </Badges>
+              <Button key={side} tone="primary" small busy={join.busy} onClick={() => void take(line.round, side)}>{t("home.join_side", { side: sideLabel(side) })}</Button>
             ))} />
         ))}
       </Card>

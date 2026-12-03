@@ -62,7 +62,7 @@ export function openSeat(line: RoundLine): boolean {
 
 function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
   const player = playerOf(line, side);
-  if (!player) return <Text tone="faint">{t("lobby.player.none")}</Text>;
+  if (!player) return null;
   if (player.client === "bot") {
     return (
       <Stack gap="sm">
