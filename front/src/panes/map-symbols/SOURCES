@@ -1,10 +1,12 @@
 node-*.svg
-  Dark rounded tiles (#17181B, 6px #2E3036 ring, a 14% halo of the role colour) holding one glyph in the role
-  colour: router, firewall (node-waf), server, storage (node-database), inspect2 (node-sensor), switch and
-  client (node-host) from svg/naked/<name>.svg of https://github.com/ecceman/affinity, the set gns3-server ships
-  as its affinity symbols, under the Unlicense (public domain); node-logs is the statistics glyph of
-  gns3server/symbols/affinity/square/gray/statistics.svg from gns3-server 3.1.0a6. Only fill and stroke colours
-  were changed. node-kali.svg holds the Kali dragon, unmodified, on a light disc inside the same tile;
-  node-kali.txt is its notice and the trademark policy.
+  draw.io's network stencils (the mxgraph.networks set of its Network sidebar), from
+  src/main/webapp/js/stencils.min.js (entry networks.xml) of https://github.com/jgraph/drawio at tag v32.7.4,
+  Copyright JGraph Ltd, Apache License 2.0 (drawio-LICENSE.txt). The stencil XML was converted to SVG paths
+  unchanged in shape; fill, line, detail colour and line width were turned into var(--map-icon-…) tokens, the
+  way draw.io sets them from a cell's style (its sidebar defaults are fillColor #CCCCCC, strokeColor #6881B3,
+  strokeWidth 2). Stencils used: Laptop (node-kali), PC (node-host), Router, Switch, Firewall (node-waf),
+  Web Server (node-server), Storage (node-database), Server (node-logs, node-sensor).
+  src/main/webapp/stencils/LICENSE adds: the stencils may not be used as assets in Atlassian products or
+  products distributed through the Atlassian marketplace without written permission.
 
 cytoscape is the npm package pinned in front/package.json (MIT), bundled by the front build.
