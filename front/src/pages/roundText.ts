@@ -11,7 +11,7 @@ export function botRoundProblems(problems: Problem[]): Problem[] {
 }
 
 export function problemOrNone(line: { problem_title: string | null }): string {
-  return line.problem_title ?? "—";
+  return line.problem_title ?? "";
 }
 
 export function roundTitle(line: { problem_title: string | null; wargame: string }): string {
@@ -28,8 +28,13 @@ export function endedByText(line: EndedLine): string {
   return line.ended_by ? tFor("ended_by", line.ended_by_role || "none", { name: line.ended_by }, "ended_by.none") : "";
 }
 
+export function endedReason(reason: string, endedBy: string): string {
+  if (endedBy && reason === "ended_by_operator") return endedBy;
+  return [reason ? tFor("end_reason", reason) : "", endedBy].filter(Boolean).join(" · ");
+}
+
 export function endReasonText(line: EndedLine): string {
-  return [line.end_reason ? tFor("end_reason", line.end_reason) : "", endedByText(line)].filter(Boolean).join(" · ");
+  return endedReason(line.end_reason, endedByText(line));
 }
 
 export function roundUnderway(rounds: { phase: string }[]): boolean {

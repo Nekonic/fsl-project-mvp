@@ -4,7 +4,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { cardNotice, Debrief, DebriefReport, readsAgain, rowText, timelineLead, timelineLeadShown } from "./Debrief";
+import { Debrief, DebriefReport, readsAgain, rowText, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
 import { byEndDescending } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -121,7 +121,7 @@ describe("RoundLobby rounds", () => {
   it("shows no problem for a pvp round, which opens from the wargame", async () => {
     lobbyWith([{ round: 73, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
     const row = (await screen.findByText(t("round.name", { round: 73 }))).closest("tr");
-    expect(row?.textContent).toContain("—");
+    expect(row?.textContent).not.toContain("—");
     expect(row?.textContent).not.toContain(wargameName("board"));
   });
 
@@ -1380,10 +1380,10 @@ describe("text picked by who reads it", () => {
   });
 
   it("names who ended the round beside the end reason: the staff member or the learner who opened the range", () => {
-    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe(`${t("end_reason.ended_by_operator")} · 관리자가 끝냄 · admin`);
-    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toContain("range를 연 사람이 끝냄 · pvp");
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe("관리자가 중간에 끝냄 · admin");
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toBe("range를 연 사람이 중간에 끝냄 · pvp");
     expect(endReasonText({ end_reason: "time_limit", ended_by: "", ended_by_role: "" })).toBe(t("end_reason.time_limit"));
-    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("관리자가 끝냄 · admin");
+    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("관리자가 중간에 끝냄 · admin");
   });
 
   it("shows the result from the seat the reader played, and no side's sentence or icon to a reader who played none", () => {
@@ -1401,10 +1401,10 @@ describe("text picked by who reads it", () => {
   });
 });
 
-describe("Debrief card notice", () => {
-  it("shows MITRE's notice text, never the notice code", () => {
-    expect(cardNotice("mitre.copyright")).toBe(t("r20.mitre.copyright"));
-    expect(cardNotice("mitre.copyright")).not.toBe("mitre.copyright");
+describe("Debrief card technique", () => {
+  it("names the technique in Korean, falling back to the ATT&CK name for a technique the strings do not know", () => {
+    expect(techniqueName({ technique: "T1190", name: "Exploit Public-Facing Application" })).toBe(t("attack_technique.T1190"));
+    expect(techniqueName({ technique: "T9999", name: "Unknown Technique" })).toBe("Unknown Technique");
   });
 });
 
