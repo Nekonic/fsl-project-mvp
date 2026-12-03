@@ -143,7 +143,8 @@ describe("one name for each thing", () => {
 
   it("calls an objective the attacker took 달성, never 얻은, 넘어간 or 잃은 apart from the penalty", () => {
     expect(entries.filter(([, text]) => OBJECTIVE_DROPPED.test(text)).map(([key]) => key)).toEqual([]);
-    expect(t("objective.lost.defence")).toBe("공격자 달성");
+    expect(t("objective.lost.defence")).toBe("달성 O");
+    expect(t("objective.kept.defence")).toBe("달성 X");
   });
 
   it("says 실수 for one mistake and 남은 기회 for the count, never both in one sentence, and counts a mistake as 실수 N회째", () => {
