@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from domain.scoring.objectives import ATTRIBUTION_WINDOW, CLOCK_SKEW
+from domain.scoring.objectives import CLOCK_SKEW
 from domain.types import RESPONSE_ORIGIN, ResponseRecord
 from scoring import baseline as baselines
 from scoring import losses
@@ -52,14 +52,39 @@ def test_a_loss_through_origin_requests_can_earn_response_by_spend(board_target)
         ("board-auth-user-admin", True, "log:a2")]
 
 
-def test_a_corp_effect_without_an_action_takes_the_attribution_window(corp_target):
+def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_is_answered(board_target):
+    found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
+    baselines.take_baseline(found, board_target)
+    new_origin = "181.8.0.10"
+    dump = [tunnelled(f"a{n}", AT - timedelta(minutes=6, seconds=-n)) for n in range(3)]
+    browse = [origin_record(OriginRequest(id="b1", at=AT - timedelta(seconds=20), ip=new_origin, method="GET",
+                                          host="board.com", path="/"))]
+    alerts = [rounds.detection("d1", AT - timedelta(minutes=6), marker=None, src_ip=ORIGIN,
+                               signature="SQL Injection Attack Detected")]
+    denied = [ResponseRecord(at=AT - timedelta(minutes=4), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
+    losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=dump + browse, at=AT)
+
+    [lost] = service.score(found, dump + browse, alerts, correlation="window",
+                           responses=denied).shown()["objectives"]["lost"]
+
+    assert (lost["detected"], lost["responded"], lost["window_origins"], lost["missed"]) == (
+        True, True, [ORIGIN], [])
+    assert lost["response_seconds"] == 120.0
+
+
+def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origins(corp_target):
     found = rounds.opened(rounds.problem("corp"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
     baselines.take_baseline(found, corp_target)
+    earlier = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
+    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
 
-    losses.observe_effects(found, corp_target, [])
+    losses.observe_effects(found, corp_target, [earlier])
+    [lost] = service.score(found, [earlier], [], responses=spent).shown()["objectives"]["lost"]
 
     stored = ObjectiveLoss.objects.get(round=found)
-    assert (stored.earliest, stored.latest) == (ROGUE_ADMIN_AT - ATTRIBUTION_WINDOW, ROGUE_ADMIN_AT + CLOCK_SKEW)
+    assert (stored.earliest, stored.latest, stored.attributed_marker) == (None, None, None)
+    assert (lost["responded"], lost["window_origins"], lost["attributed_marker"]) == (
+        True, [ORIGIN], "corp-option-flip")
 
 
 def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(corp_target):

@@ -15,7 +15,6 @@ from domain.types import (
     ResponseRecord,
 )
 
-RESPONDED_WEIGHT = 0.5
 NO_ACTIONS = "no_actions"
 ORIGIN_SPENT_AFTER_LOSS = "origin_spent_after_loss"
 OTHER_ORIGIN_SPENT = "other_origin_spent"
@@ -24,7 +23,6 @@ VERSION_DID_NOT_REFUSE = "version_did_not_refuse"
 VERSION_AFTER_LOSS = "version_after_loss"
 MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_DID_NOT_REFUSE,
                   VERSION_AFTER_LOSS)
-ATTRIBUTION_WINDOW = timedelta(minutes=2)
 CLOCK_SKEW = timedelta(milliseconds=100)
 
 
@@ -73,7 +71,7 @@ class Scoreboard:
     detected: int
     responded: int
     coverage: float | None
-    damage: float
+    damage: int
 
 
 def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
@@ -100,18 +98,34 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
     return tuple(made)
 
 
-def in_window(
-    achieved_at: datetime,
-    candidates: Sequence[Attempt],
-    earliest: datetime | None = None,
-    latest: datetime | None = None,
-) -> tuple[Attempt, ...]:
-    earliest = earliest or achieved_at - ATTRIBUTION_WINDOW
-    latest = latest or achieved_at + CLOCK_SKEW
+def in_window(candidates: Sequence[Attempt], earliest: datetime, latest: datetime) -> tuple[Attempt, ...]:
     return tuple(sorted(
         (attempt for attempt in candidates
          if attempt.malicious is not False and attempt.started_at <= latest and earliest <= attempt.ended_at),
         key=lambda attempt: attempt.started_at))
+
+
+def before_loss(achieved_at: datetime, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
+    return tuple(attempt for attempt in candidates
+                 if attempt.malicious is not False and attempt.started_at <= achieved_at + CLOCK_SKEW)
+
+
+def attacking_origins(before: Sequence[Attempt]) -> set[str | None]:
+    attacked = {attempt.source_ip for attempt in before if attempt.detected or attempt.malicious}
+    return attacked or {attempt.source_ip for attempt in before}
+
+
+def by_origin(achieved_at: datetime, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
+    before = before_loss(achieved_at, candidates)
+    origins = attacking_origins(before)
+    return tuple(sorted((attempt for attempt in before if attempt.source_ip in origins),
+                        key=lambda attempt: attempt.started_at))
+
+
+def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
+    if objective.by_loot or objective.earliest is None or objective.latest is None:
+        return by_origin(objective.achieved_at, candidates)
+    return in_window(candidates, objective.earliest, objective.latest)
 
 
 def attribute(
@@ -120,7 +134,7 @@ def attribute(
     earliest: datetime | None = None,
     latest: datetime | None = None,
 ) -> Attempt | None:
-    inside = in_window(achieved_at, candidates, earliest, latest)
+    inside = in_window(candidates, earliest, latest) if earliest and latest else by_origin(achieved_at, candidates)
     return inside[-1] if inside else None
 
 
@@ -206,7 +220,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                                 difficulty=objective.difficulty, detected=False, responded=False,
                                 response_seconds=None, attributed_marker=None, detection_ids=(), penalty=True))
             continue
-        inside = in_window(objective.achieved_at, candidates, objective.earliest, objective.latest)
+        inside = attack_actions(objective, candidates)
         alerted = first_alert(inside)
         answered = first_response(objective.achieved_at, inside, responses)
         found.append(
@@ -231,12 +245,11 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
 def tally(lost: Sequence[Breach]) -> Scoreboard:
     total = sum(breach.difficulty for breach in lost)
     detected_difficulty = sum(breach.difficulty for breach in lost if breach.detected)
-    responded_difficulty = sum(breach.difficulty for breach in lost if breach.responded)
     return Scoreboard(
         objectives=len(lost),
         difficulty_total=total,
         detected=sum(1 for breach in lost if breach.detected),
         responded=sum(1 for breach in lost if breach.responded),
         coverage=detected_difficulty / total if total else None,
-        damage=total - responded_difficulty + RESPONDED_WEIGHT * responded_difficulty,
+        damage=total,
     )

@@ -12,13 +12,13 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Scoring
 
 - The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
-- Each lost objective carries detection O/X and response O/X; a loss without response counts double whatever detection says; detection and the time from the first alert to the first response are reported beside it. (2026-11-22)
-- Detection O: any attack action in the objective's attribution window drew an alert that survives the case's `expect`. (2026-11-22)
+- The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the first alert to the first response, never in the score. (2026-12-03)
+- An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert (after their first action when none alerted) whose required rule test replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
 - A corp objective falls at its transaction's commit time, to the microsecond. (2026-11-29)
-- An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attribution window, no detection mark, counted double. (2026-11-30)
+- An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attack actions, no detection mark, counted at its difficulty once. (2026-12-03)
 - Every request from one of the round's attacker origins is the attacker's action; one with no declared case is a free action, reported under `free_actions` and never scored as a case. (2026-11-24)
 - A case whose request went out is recorded, answered or not. (2026-11-30)
 - There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the rule test's benign gate and the `expect` check stay. (2026-11-29)
@@ -94,7 +94,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
-- Every text states the unresponded-loss weight as the rule does: a loss without a response counts double. (2026-12-01)
+- Every text states the score as the rule does: the sum of the difficulty of the objectives taken, each once; detection and response are marks beside it. (2026-12-03)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 
 ### Process
@@ -13242,3 +13242,60 @@ Tests: `platform/tests/domain/test_correlate.py`, `platform/tests/training/round
 `platform/tests/training/defence/test_reads.py`, `platform/tests/training/defence/test_kibana.py`,
 `front/src/api/api.test.ts`, `front/src/console/AsideDock.test.tsx`, `front/src/panes/panes.test.tsx`,
 `front/src/pages/pages.test.tsx`.
+
+
+## 2026-12-03 — The score is what was taken; an objective's actions are its attacking origins'
+
+The user, on the score: "점수는 탈취냐 탈취가 아니냐로 판단", and on the choice between counting only what was
+taken and keeping the response weight, "1번이지". On attributing an objective by origin instead of the two minutes
+before the loss: "그렇게 해봐".
+
+Replaces the 2026-11-22 rule "a loss without response counts double whatever detection says" and its
+attribution window ("any attack action in the objective's attribution window", the two minutes before the loot),
+the 2026-11-30 rule that a penalty loss counts double, and the 2026-12-01 text rule "a loss without a response
+counts double".
+
+| | Before | Now |
+|---|---|---|
+| Score | difficulty of each lost objective, halved when answered (`RESPONDED_WEIGHT` 0.5), so an unanswered loss counted double | sum of the difficulty of the lost objectives, each once; `weighted` keeps its name and is that sum |
+| 탐지·대응 | O/X beside the score, response inside it | O/X on the result and the debrief only |
+| Penalty loss (`defender_failed`) | counted as unanswered, so double | recorded as `penalty`, counted at its difficulty once |
+| An objective's attack actions (board) | actions in the two minutes before the loot (`ATTRIBUTION_WINDOW`) | every action before the loss from each attacking origin (`domain.scoring.objectives.by_origin`) |
+| corp | the actions overlapping the change; with none, the two minutes before it | the actions overlapping the change; with none, the board's rule |
+
+Why the window went: round 925 (board 1:1). The attacker dumped the accounts from 5.188.10.10, the defender denied
+it at 07:24, and the attacker waited and submitted the loot at 07:28 from 181.8.0.10. The two minutes before the
+loot held no action from the denied origin, so both objectives showed 대응 X with a reason saying the origin was not
+denied, beside the lost-IP panel saying it was. The loot submission is not an attack on the target; the attack that
+took the data happened earlier from another origin, and the window could not see it.
+
+What an attacking origin is, from what the platform records: the platform does not know which parameter of the
+target is vulnerable (an objective declares a table, not a parameter), so the attack traffic is what it can tell
+from its own records: a declared attack case, or an action (case, request, tool run, site-pane request or origin
+request from the WAF access log) whose alert survives `expect`. Every attacker origin with one of those before the
+loss is the objective's, and all its actions before the loss are the objective's attack actions. When no origin
+sent one (nothing alerted and no case was fired), every attacker origin that sent anything before the loss is the
+objective's, since every request from an attacker origin is the attacker's action (2026-11-24). Customers' traffic
+and benign cases are never part of it. The latest of those actions is `attributed_marker`. The response rule is
+unchanged over these actions: an origin of them spent before the loss, or a tested WAF version after their first
+alert that refused them.
+
+corp keeps the actions overlapping the observed change: the change is made by the request that commits it, at that
+moment, so the origin that sent it is the one to stop. Only a corp change no action overlaps takes the origin rule,
+where it took the two minutes before. Rows stored before this change keep their `earliest` and `latest`; a corp row
+uses them, a board row no longer reads them. New board and unmatched corp rows store none.
+
+Rejected: a longer window (any fixed length misses an attacker who waits longer) and the loot submitter's origin
+(the submission reaches the platform, not the target).
+
+Tests: `platform/tests/domain/test_objectives.py` (round 925's shape, an origin with no attack not taken in, a case
+without an alert, the fallback with no alert, the score as the sum),
+`platform/tests/scoring/test_origin_attribution.py` (round 925 through the service: dump from A, A denied, loot four
+minutes later with B browsing, response O in 120 s; a corp change with no overlapping action),
+`platform/tests/scoring/test_score.py`, `platform/tests/scoring/test_loot.py`, `test/test_score_reveal.py`.
+
+The learner text in `strings/console.json`, the bot prompts and `front/` still state the double weight and the two
+minutes; they change with the front's work on this entry.
+
+Replaces: `ATTRIBUTION_WINDOW|RESPONDED_WEIGHT` in `platform/`, `test/`
+Replaces: `counts? double|탈취 전 2분|2배로 셉|두 배인 셈|대응해서 절반` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`, `test/`, `platform/`
