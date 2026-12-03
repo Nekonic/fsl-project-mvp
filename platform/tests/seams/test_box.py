@@ -435,3 +435,22 @@ def test_a_pipeline_still_running_shows_as_typed_but_a_list_still_running_keeps_
 
     assert [one.text for one in box.shipped(still_piping).commands] == [pipeline]
     assert [one.text for one in box.shipped(still_listing).commands] == ["sleep 30"]
+
+
+def test_the_programs_of_a_list_still_running_carry_the_line_typed_and_one_mark_of_it():
+    typed = "clear; sqlmap -u 'http://board.com/?id=1' --dump | tail -30"
+    records = [
+        *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, typed, second=2),
+        forked(3, 100, 103, second=2), *ran(4, 103, 100, "/usr/bin/clear", "clear", second=2),
+        forked(5, 100, 104, second=3), grouped(6, 100, 104, 104, second=3),
+        forked(7, 100, 105, second=3), grouped(8, 100, 105, 104, second=3),
+        *ran(9, 104, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", "--dump", second=3),
+        *ran(10, 105, 100, "/usr/bin/tail", "tail", "-30", second=3),
+    ]
+
+    commands = box.shipped(records).commands
+
+    assert [one.text for one in commands] == ["clear", "sqlmap -u 'http://board.com/?id=1' --dump", "tail -30"]
+    assert {(one.typed, one.line) for one in commands} == {(typed, commands[0].line)} and commands[0].line, (
+        "review r33 A1: round 1003's line came apart as clear, tail -30 and sqlmap, and the debrief could not "
+        "join them")

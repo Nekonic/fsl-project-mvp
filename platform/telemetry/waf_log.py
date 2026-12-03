@@ -140,9 +140,10 @@ def logged_rows(found: Round):
         yield from fresh
 
 
-def kept(request: OriginRequest) -> dict:
+def kept(request: OriginRequest, marker: str | None = None) -> dict:
     return {"id": request.id, "at": request.at.isoformat(), "ip": request.ip, "method": request.method,
-            "host": request.host, "path": request.path, "took": request.took, "status": request.status}
+            "host": request.host, "path": request.path, "took": request.took, "status": request.status,
+            **({"marker": marker} if marker else {})}
 
 
 def from_kept(row: Mapping[str, Any]) -> OriginRequest:
@@ -152,15 +153,30 @@ def from_kept(row: Mapping[str, Any]) -> OriginRequest:
 
 
 def keep_requests(found: Round) -> None:
+    unmarked, marked = logged_requests(found)
     KeptRequests.objects.update_or_create(round=found, defaults={
-        "requests": [kept(request) for request in logged_origin_requests(found)]})
+        "requests": [kept(request) for request in unmarked]
+        + [kept(request, marker) for marker, sent in marked.items() for request in sent]})
 
 
 def origin_requests(found: Round) -> tuple[OriginRequest, ...]:
     held = KeptRequests.objects.filter(round=found).first()
     if held is not None:
-        return tuple(from_kept(row) for row in held.requests)
+        return tuple(from_kept(row) for row in held.requests if not row.get("marker"))
     return logged_origin_requests(found)
+
+
+def marked_requests(found: Round) -> dict[str, tuple[OriginRequest, ...]]:
+    held = KeptRequests.objects.filter(round=found).first()
+    if held is not None and any(row.get("marker") for row in held.requests):
+        grouped: dict[str, list[OriginRequest]] = {}
+        for row in held.requests:
+            if row.get("marker"):
+                grouped.setdefault(row["marker"], []).append(from_kept(row))
+        return {marker: tuple(sent) for marker, sent in grouped.items()}
+    if not Action.objects.filter(round=found).exclude(marker=None).exists():
+        return {}
+    return logged_requests(found)[1]
 
 
 def sent_by_its_action(row: Mapping[str, Any], known: Mapping[str, str | None]) -> bool:
@@ -169,24 +185,31 @@ def sent_by_its_action(row: Mapping[str, Any], known: Mapping[str, str | None]) 
 
 
 def logged_origin_requests(found: Round) -> tuple[OriginRequest, ...]:
+    return logged_requests(found)[0]
+
+
+def logged_requests(found: Round) -> tuple[tuple[OriginRequest, ...], dict[str, tuple[OriginRequest, ...]]]:
     if found.started is None:
-        return ()
+        return (), {}
     ips = set(Origin.objects.filter(round=found).values_list("ip", flat=True))
     if not ips:
-        return ()
+        return (), {}
     known = dict(Action.objects.filter(round=found).values_list("marker", "source_ip"))
-    made = []
+    made: list[OriginRequest] = []
+    marked: dict[str, list[OriginRequest]] = {}
     for row in logged_rows(found):
         at = row["at"]
         if at is not None and found.ended is not None and at > found.ended:
             break
-        if at is None or at < found.started:
-            continue
-        if row["source_ip"] not in ips or sent_by_its_action(row, known):
+        if at is None or at < found.started or row["source_ip"] not in ips:
             continue
         line = request_line(row["request"])
         if line is None:
             continue
-        made.append(OriginRequest(id=row["id"], at=at, ip=row["source_ip"], method=line[0], host=row.get("host"),
-                                  path=line[1], took=row.get("took") or 0.0, status=row.get("status") or 0))
-    return tuple(made)
+        request = OriginRequest(id=row["id"], at=at, ip=row["source_ip"], method=line[0], host=row.get("host"),
+                                path=line[1], took=row.get("took") or 0.0, status=row.get("status") or 0)
+        if sent_by_its_action(row, known):
+            marked.setdefault(row["marker"], []).append(request)
+        else:
+            made.append(request)
+    return tuple(made), {marker: tuple(sent) for marker, sent in marked.items()}

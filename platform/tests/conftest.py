@@ -20,6 +20,14 @@ def forget_kept_ranges():
         kept.forget()
 
 
+@pytest.fixture(autouse=True)
+def forget_settled_reads():
+    yield
+    lifecycle = sys.modules.get("training.round.lifecycle")
+    if lifecycle is not None:
+        lifecycle.settled.clear()
+
+
 @pytest.fixture
 def forget_counts():
     from django.core.cache import cache

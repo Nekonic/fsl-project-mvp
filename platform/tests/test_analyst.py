@@ -250,4 +250,7 @@ def test_a_reload_refuses_a_snapshot_no_passed_test_lists_before_it_loads_it(rol
     staged = reload[reload.index("trap handed_back EXIT"):]
 
     assert staged.index(check) < staged.index(load)
-    assert "테스트를 통과한" in reload and "반영하지 않았습니다" in reload
+    refusals = [line for line in re.findall(r'echo "([^"]*)" >&2', reload) if re.search("[가-힣]", line)]
+    assert refusals and all(line.startswith("적용하지 않음. ") for line in refusals), (
+        "review r33 C1: the refusal put its verdict last, after the advice")
+    assert any(line.endswith("콘솔에서 먼저 테스트하세요.") for line in refusals)

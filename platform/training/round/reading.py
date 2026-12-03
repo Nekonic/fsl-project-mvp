@@ -13,7 +13,9 @@ from training.round import lifecycle, records, retention
 _reading: set[tuple[int | None, int | None]] = set()
 _reading_lock = threading.Lock()
 SPEND_EVERY_SECONDS = 1.0
+SPEND_WAIT_SECONDS = 2.0
 _spending: set[int] = set()
+_spent: dict[int, threading.Event] = {}
 _spend_read_at: dict[int, float] = {}
 _judge_timed: set[int] = set()
 
@@ -24,7 +26,9 @@ def catch_up(request) -> None:
     if found is not None:
         judge_on_time(found)
     if settings.READ_IN_BACKGROUND:
-        read_behind(found.pk if found is not None else None, held.pk if held is not None else None)
+        spending = read_behind(found.pk if found is not None else None, held.pk if held is not None else None)
+        if spending is not None:
+            spending.wait(SPEND_WAIT_SECONDS)
         return
     read_now(found, held)
 
@@ -55,15 +59,15 @@ def read_now(found, held) -> None:
         records.keep_when_due(found)
 
 
-def read_behind(round_id: int | None, allocation_id: int | None) -> None:
-    if round_id is not None:
-        spend_behind(round_id)
+def read_behind(round_id: int | None, allocation_id: int | None) -> threading.Event | None:
+    spending = spend_behind(round_id) if round_id is not None else None
     key = (round_id, allocation_id)
     with _reading_lock:
         if key in _reading:
-            return
+            return spending
         _reading.add(key)
     threading.Thread(target=read_apart, args=(key,), daemon=True).start()
+    return spending
 
 
 def read_apart(key: tuple[int | None, int | None]) -> None:
@@ -83,14 +87,18 @@ def read_apart(key: tuple[int | None, int | None]) -> None:
         connection.close()
 
 
-def spend_behind(round_id: int) -> None:
+def spend_behind(round_id: int) -> threading.Event | None:
     now = time.monotonic()
     with _reading_lock:
-        if round_id in _spending or now - _spend_read_at.get(round_id, -SPEND_EVERY_SECONDS) < SPEND_EVERY_SECONDS:
-            return
+        if round_id in _spending:
+            return _spent.get(round_id)
+        if now - _spend_read_at.get(round_id, -SPEND_EVERY_SECONDS) < SPEND_EVERY_SECONDS:
+            return None
         _spending.add(round_id)
         _spend_read_at[round_id] = now
+        spent = _spent[round_id] = threading.Event()
     threading.Thread(target=spend_apart, args=(round_id,), daemon=True).start()
+    return spent
 
 
 def spend_apart(round_id: int) -> None:
@@ -98,13 +106,24 @@ def spend_apart(round_id: int) -> None:
         found = Round.objects.select_related("allocation").filter(pk=round_id).first()
         if found is not None:
             lifecycle.spend_now(found)
+            spent_now(round_id)
             lifecycle.reload_now(found)
     except Exception:
         lifecycle.logger.exception("spending the origins of round %s apart failed", round_id)
     finally:
         with _reading_lock:
             _spending.discard(round_id)
+            done = _spent.pop(round_id, None)
+        if done is not None:
+            done.set()
         connection.close()
+
+
+def spent_now(round_id: int) -> None:
+    with _reading_lock:
+        done = _spent.get(round_id)
+    if done is not None:
+        done.set()
 
 
 def judge_on_time(found) -> None:
