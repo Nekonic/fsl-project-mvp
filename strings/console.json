@@ -740,7 +740,6 @@
   "r30.lobby.mistake.ids": "IDS 룰 테스트에서 정상 요청에 알림을 내면 실수 1회",
   "r30.lobby.mistake.deny": "정상 고객 IP를 deny하면 실수 1회",
   "r30.lobby.mistake.end": "실수 3회면 라운드가 방어 실패로 끝남",
-  "r31.debrief.achieved": "{objectives} 달성",
   "r31.debrief.intent": "봇 의도",
   "r31.debrief.intent_of": "{side} 봇 의도",
   "r31.debrief.writing": "의도 쓰는 중",

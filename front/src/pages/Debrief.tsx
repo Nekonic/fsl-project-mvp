@@ -171,7 +171,7 @@ export function actionFacts(row: TimelineRow): Fact[] {
   const facts: Fact[] = [];
   const tool = text(row, "tool");
   const origin = text(row, "origin");
-  const requests = numberOf(row, "requests");
+  const requests = numberOf(row, "requests") ?? (Array.isArray(row.actions) && row.kind !== "free_actions" ? numberOf(row, "count") : null);
   const alerts = row.kind === "alerts" ? null : numberOf(row, "alerts");
   const blocked = numberOf(row, "blocked");
   if (tool && row.kind !== "tool.started" && row.kind !== "tool.ended") facts.push([t("r32.debrief.fact.tool"), tool]);
@@ -201,6 +201,7 @@ function ranOf(row: TimelineRow): string {
 export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): RowParts {
   const params = paramsOf(row, marks, pending, endedBy);
   if (row.kind === "alerts") return alertParts(row, params);
+  if (row.kind === "command.run") return parts(text(row, "command") || text(row, "tool"), { facts: actionFacts(row) });
   if (row.kind === "case") return parts(t("debrief.row.case", params), { facts: actionFacts(row) });
   if (row.kind === "tool.started") return parts(t("debrief.row.tool.started", params), { sub: [ranOf(row)], facts: actionFacts(row) });
   if (row.kind === "tool.ended") {
@@ -243,34 +244,6 @@ export interface IntentLine {
 export function intentsOf(row: TimelineRow): IntentLine[] {
   if (!Array.isArray(row.intents)) return [];
   return (row.intents as IntentLine[]).filter((one) => one && typeof one.text === "string" && one.text.trim() !== "");
-}
-
-export function rowId(row: TimelineRow): string | null {
-  return typeof row.id === "string" && row.id ? row.id : null;
-}
-
-export function takenIds(row: TimelineRow): string[] {
-  if (row.kind !== "objective.lost") return [];
-  if (typeof row.taken_by === "string" && row.taken_by) return [row.taken_by];
-  return [];
-}
-
-export function objectivesTakenBy(row: TimelineRow, rows: TimelineRow[]): string[] {
-  const id = rowId(row);
-  if (!id) return [];
-  const names: string[] = [];
-  for (const lost of rows.filter((one) => takenIds(one).includes(id))) {
-    const together = Array.isArray(lost.taken_with) ? (lost.taken_with as Array<{ key?: unknown; name?: unknown }>) : [];
-    const named = together.length ? together.map((one) => String(one.name ?? one.key ?? "")) : [text(lost, "name")];
-    for (const name of named) if (name && !names.includes(name)) names.push(name);
-  }
-  return names;
-}
-
-export function takenByLine(row: TimelineRow, rows: TimelineRow[]): string | null {
-  const taken = objectivesTakenBy(row, rows);
-  if (!taken.length) return null;
-  return t("r31.debrief.achieved", { objectives: taken.join(", ") });
 }
 
 export interface FreeActionLine {
@@ -341,7 +314,8 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
     }
   });
   const listed = row.actions.reduce((sum: number, one: unknown) => sum + requestCount(one), 0);
-  const total = typeof row.count === "number" ? row.count : listed;
+  const rest = wholeNumber(row.rest);
+  const total = rest !== null ? listed + rest : typeof row.count === "number" ? row.count : listed;
   return total > listed ? [...lines, { key: "more", text: t("r33.debrief.more_actions", { count: count(total - listed) }) }] : lines;
 }
 
@@ -374,7 +348,6 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
   if (row.lane !== lane && row.lane !== "both" && row.kind !== "round.ended") return null;
   const said = rowParts(row, marks, pending, endedBy);
   const intents = intentsOf(row);
-  const taken = takenByLine(row, rows);
   const actions = freeActionLines(row);
   const objective = row.kind === "objective.lost" && row.penalty !== true ? marks.find((one) => one.key === row.key) : undefined;
   const named = row.lane === "both";
@@ -385,7 +358,6 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
       {actions.map((one) => (one.nested
         ? <div key={one.key} class="action-nested"><Text mono small>{one.text}</Text></div>
         : <Text key={one.key} mono small>{one.text}</Text>))}
-      {taken && <Text small>{taken}</Text>}
       {intents.map((one) => (
         <BotNote key={one.side} label={named ? t("r31.debrief.intent_of", { side: tFor("side", one.side) }) : t("r31.debrief.intent")} said={one.text.trim()} />
       ))}
@@ -405,7 +377,7 @@ function laneText(row: TimelineRow, said: RowParts) {
   }
   const head = row.kind === "round.ended"
     ? <div class="lane-shared"><Stack gap="sm"><Text strong>{said.main}</Text>{said.sub.map((line) => <Text key={line}>{line}</Text>)}</Stack></div>
-    : <Text strong={row.lane === "both"} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
+    : <Text strong={row.lane === "both"} mono={row.kind === "command.run"} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
   if (row.kind === "round.ended") return head;
   return (
     <>

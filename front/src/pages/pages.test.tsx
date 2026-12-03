@@ -5,7 +5,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, takenByLine, techniqueName } from "./Debrief";
+import { actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
 import { byEndDescending, playerOf } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -834,23 +834,7 @@ describe("debrief objective row", () => {
   });
 });
 
-describe("debrief achieved by", () => {
-  const taker = { id: "c0ffee01", lane: "attack", kind: "case", at: "2026-01-01T01:02:03Z", case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2 };
-  const one = { lane: "both", kind: "objective.lost", at: null, key: "k1", name: "Some taken", taken_by: "c0ffee01" };
-  const two = { lane: "both", kind: "objective.lost", at: null, key: "k2", name: "Admin taken", taken_by: "c0ffee01" };
-
-  it("lists every objective an action achieved once, on the action's row, and nothing on the objective rows", () => {
-    expect(takenByLine(taker, [taker, one, two])).toBe(t("r31.debrief.achieved", { objectives: "Some taken, Admin taken" }));
-    expect(takenByLine(one, [taker, one, two])).toBeNull();
-    expect(takenByLine({ ...taker, id: "gone" }, [taker, one, two])).toBeNull();
-  });
-
-  it("lists every objective the first achieved row names in taken_with, once", () => {
-    const first = { ...one, taken_with: [{ key: "k1", name: "Some taken" }, { key: "k2", name: "Admin taken" }] };
-    const second = { ...two, taken_by: undefined };
-    expect(takenByLine(taker, [taker, first, second])).toBe(t("r31.debrief.achieved", { objectives: "Some taken, Admin taken" }));
-  });
-
+describe("debrief row facts", () => {
   it("names the origin on a WAF alert row when the row carries one", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "x", count: 3, requests: 2, blocked: 1, origin: "181.8.0.10", matched: [{ rule: "949110", signature: "x" }] };
     expect(rowParts(row).facts).toContainEqual([t("col.origin_ip"), "181.8.0.10"]);

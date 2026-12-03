@@ -102,6 +102,34 @@ describe("debrief rows (r33 B4, B5)", () => {
     ]);
   });
 
+  it("titles a typed command's row with the command, its own requests under it and the rest counted", async () => {
+    const { rowParts } = await import("./pages/Debrief");
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/ --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerts: 3, blocked: 0,
+      actions: [{ at: null, method: "GET", path: "/search/?q=1", status: 200 }, { at: null, method: "GET", path: "/search/?q=1%27", status: 500 }], rest: 1298 };
+    const said = rowParts(row);
+    expect(said.main).toBe("clear; sqlmap -u http://board.com/ --dump | tail -30");
+    expect(said.facts.map(([label]) => label)).toContain(t("r32.debrief.fact.requests"));
+    expect(freeActionLines(row).map((line) => line.text)).toEqual(["GET /search/?q=1 200", "GET /search/?q=1%27 500", t("r33.debrief.more_actions", { count: "1,298" })]);
+    expect(rowParts({ lane: "attack", kind: "command.run", at: null, command: "ls -la" }).main).toBe("ls -la");
+  });
+
+  it.each(["case", "tool.started", "free_actions"])("lists the %s row's requests and counts the rest from rest", (kind) => {
+    const row = { lane: "attack", kind, at: null, case: "c", tool: "sqlmap", run: 1, count: 7, rest: 5, actions: [{ at: null, method: "GET", path: "/", status: 200 }, { at: null, method: "POST", path: "/login/", status: 403 }] };
+    expect(freeActionLines(row).map((line) => line.text)).toEqual(["GET / 200", "POST /login/ 403", t("r33.debrief.more_actions", { count: "5" })]);
+  });
+
+  it("puts the achieved mark on the objective row only, not on the row that took it", async () => {
+    const { DebriefReport } = await import("./pages/Debrief");
+    const debrief = { round: 74, matchup: "pvp", pending: false, steps: {}, card: null, bots: [], objectives: [{ key: "k1", name: "Accounts", detected: true, responded: false, response_seconds: null }],
+      timeline: [{ id: "loot1", lane: "attack", kind: "loot.submitted", at: "2026-01-01T00:01:00Z" }, { lane: "both", kind: "objective.lost", at: "2026-01-01T00:01:00Z", key: "k1", name: "Accounts", taken_by: "loot1", taken_with: [{ key: "k1", name: "Accounts" }] }],
+      score: null };
+    vi.stubGlobal("fetch", vi.fn(async () => json({ events: [], next: 0 })));
+    render(<DebriefReport debrief={debrief as never} />);
+    expect(screen.getByText(t("debrief.row.loot.submitted"))).toBeTruthy();
+    expect(screen.getAllByText((text) => text.includes("Accounts")).length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain("Accounts 달성");
+  });
+
   it("names a loot submission row, never by its code", async () => {
     const { rowText } = await import("./pages/Debrief");
     expect(rowText({ lane: "attack", kind: "loot.submitted", at: null })).toBe(t("debrief.row.loot.submitted"));
