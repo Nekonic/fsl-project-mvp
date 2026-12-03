@@ -186,6 +186,13 @@ function Bots({ bots }: { bots: BotLine[] }) {
   );
 }
 
+const CARD_NOTICES: Record<string, StringKey> = { "mitre.copyright": "r20.mitre.copyright" };
+
+export function cardNotice(notice: string): string {
+  const key = CARD_NOTICES[notice] ?? notice;
+  return hasString(key) ? t(key as StringKey) : notice;
+}
+
 function AttackCard({ card }: { card: CardShown }) {
   return (
     <Card pad="md">
@@ -196,7 +203,7 @@ function AttackCard({ card }: { card: CardShown }) {
         <Text strong tone="heading">{`${card.technique} ${card.name}`}</Text>
         <Prose>{card.quote}</Prose>
         <Text tiny tone="faint">{t("debrief.card_version", { release: card.release, version: card.object_version })}</Text>
-        <Text tiny tone="faint">{hasString(card.notice) ? t(card.notice) : card.notice}</Text>
+        <Text tiny tone="faint">{cardNotice(card.notice)}</Text>
       </Stack>
     </Card>
   );

@@ -795,5 +795,6 @@
   "home.join_side": "{side}로 참여",
   "r20.rules.testing_elapsed": "룰 테스트 중 · {seconds}초",
   "r20.rules.testing.waf": "probes와 공격자가 이번 라운드에 보낸 요청을 이 설정으로 다시 보내는 중입니다. 1~3분쯤 걸립니다.",
-  "r20.rules.testing.ids": "probes의 pcap을 이 룰로 다시 읽는 중입니다. 1~3분쯤 걸립니다."
+  "r20.rules.testing.ids": "probes의 pcap을 이 룰로 다시 읽는 중입니다. 1~3분쯤 걸립니다.",
+  "r20.mitre.copyright": "\u00a9 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation."
 }
