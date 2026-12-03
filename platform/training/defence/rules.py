@@ -4,17 +4,19 @@ import threading
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from cr import config, errors
 from cr.config import configured
 from domain.round_rules import MISTAKES_ALLOWED, Phase
-from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
+from domain.types import ACTION_CASE, ACTION_TOOL, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
 from telemetry import waf_log
@@ -138,15 +140,23 @@ def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletes
     return made
 
 
-def titled_result(found: Round, result: Mapping[str, Any]) -> dict:
+def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime | None = None) -> dict:
     declared = wargame_of(found).cases
     titles = {case.name: case.title or case.name for case in declared}
     titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
     titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
     case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
     actions = [one for one in result.get("actions") or [] if one["marker"] not in case_runs]
+    sent = Action.objects.filter(round=found).exclude(malicious=False)
+    if tested_at is not None:
+        sent = sent.filter(started__lte=tested_at)
+    fired = set(sent.filter(kind=ACTION_CASE).values_list("case_id", flat=True))
+    tool_runs = sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().count()
+    titled["cases"] = [{**row, "sent": bool(row.get("malicious")) and row.get("case") in fired}
+                       for row in titled["cases"]]
     return {**result, **titled, "attacker_requests": {"replayed": len(actions),
-                                                     "refused": sum(1 for one in actions if one["refused"])}}
+                                                     "refused": sum(1 for one in actions if one["refused"]),
+                                                     "tool_runs": tool_runs}}
 
 
 def probes(found: Round) -> list[dict]:

@@ -179,6 +179,7 @@ class MissedResponse(serializers.Serializer):
     refused_attack = serializers.BooleanField(allow_null=True, default=None)
     attacks = serializers.IntegerField(allow_null=True, default=None)
     attacks_refused = serializers.IntegerField(allow_null=True, default=None)
+    version_at = serializers.DateTimeField(allow_null=True, default=None)
 
 
 class ResponseEarned(serializers.Serializer):
@@ -187,6 +188,7 @@ class ResponseEarned(serializers.Serializer):
     ip = serializers.CharField(allow_null=True)
     by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True)
     version = serializers.IntegerField(allow_null=True)
+    version_at = serializers.DateTimeField(allow_null=True, default=None)
 
 
 class LostObjective(serializers.Serializer):
@@ -420,12 +422,18 @@ class NotesKept(serializers.Serializer):
     kept = serializers.IntegerField()
 
 
+class IntentLine(serializers.Serializer):
+    row = serializers.CharField(max_length=32)
+    text = serializers.CharField(max_length=500)
+
+
 class FinishAsk(serializers.Serializer):
     exit = serializers.CharField(max_length=32)
     cost_usd = serializers.FloatField(required=False, allow_null=True, default=None)
     turns = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=0)
     refusals = serializers.IntegerField(required=False, default=0, min_value=0)
     closing = serializers.CharField(required=False, default="", allow_blank=True, trim_whitespace=False)
+    intents = IntentLine(many=True, required=False, default=list)
 
 
 class RunShown(serializers.Serializer):

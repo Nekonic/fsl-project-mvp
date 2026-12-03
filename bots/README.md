@@ -152,9 +152,10 @@ one user message. An attack run stays open until the round ends too: at the same
 names none) the launcher reads `attack_state`; when a turn has ended while the phase is `running` it sends one
 message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
 for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
-debrief's timeline rows of the bot's own lane (at most 60, read by the launcher), each with `screen_time` (and `until`) cut to the
-second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert counts left out; the
-note takes its times and run names from them as given. A defence
+debrief's timeline rows of the bot's own lane (at most 60, read by the launcher), each with its `id`, `screen_time`
+(and `until`) cut to the second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert
+counts left out. The intent note is no free text: it is one line per row the bot acted in, `<row id>: <item>`, a
+short Korean item ending in ~함, ~음 or ~됨 that names no time, count or status code. A defence
 run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a
@@ -207,10 +208,14 @@ spans and URLs left out) is dropped, and so is a sentence of the bot's own worki
 progress note the bot ended a turn with before that never is. When the run is over with no such answer (turns or
 budget spent, the token revoked), the launcher asks once for the intent note; when nothing Korean is left of the
 answer, it asks once more for the intent note in Korean before closing its input, and a closing still not Korean is
-sent empty. A clock time in the closing that matches a timeline event's time in UTC and none in UTC+9 is moved nine
-hours to the screen's time (the launcher reads `round_events` before `bot_run_finish`). A bot that writes no closing
+sent empty. Before `bot_run_finish` the launcher reads the debrief again and sends as `intents` only the lines that
+name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store
+and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
+and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row or the card shows, a
+number its own row does not show, or the bot's working talk; it never shows the closing as text, and a bot text
+note made of such lines is not shown as a note. A bot that writes no closing
 within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end; the debrief applies the same paragraph test
-to the closing and to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
+to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
 round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...); until the launcher reports that run's finish (at most 660 s,
 `CLOSING_WAIT`) its debrief line has `writing: true`, the debrief says the bot is still writing, and the debrief and

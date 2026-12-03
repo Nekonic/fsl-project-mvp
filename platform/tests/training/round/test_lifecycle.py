@@ -674,3 +674,22 @@ def test_a_pvp_round_takes_no_problem_and_a_bot_round_needs_one(as_staff, alloca
     asked = {"matchup": matchup, "players": players, **({"problem": problem.pk} if with_problem else {})}
 
     refused(as_staff.post(f"/api/allocations/{allocation.pk}/rounds/", asked, format="json"), 400, code, path="problem")
+
+
+def test_the_range_opener_or_staff_discards_a_round_that_never_started_and_no_one_else_can(
+        browser, allocation, learner, other, staff):
+    waiting = pvp(allocation, other, learner)
+    browser.force_authenticate(other)
+    refused(browser.post(url(waiting, "discard/")), 403, "not_operator")
+    browser.force_authenticate(learner)
+
+    answered = browser.post(url(waiting, "discard/"))
+
+    assert answered.status_code == 204, "review r24 A8: the opener had to return the range to drop a waiting round"
+    assert not Round.objects.filter(pk=waiting.pk).exists() and kinds(waiting) == []
+    again = pvp(allocation, other, learner)
+    browser.force_authenticate(staff)
+    assert browser.post(url(again, "discard/")).status_code == 204
+    started = pvp(allocation, other, learner)
+    service.start_round(started)
+    refused(browser.post(url(started, "discard/")), 409, "round_started")

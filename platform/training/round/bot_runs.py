@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -19,6 +19,7 @@ OVER = (FINISHED, FAILED)
 ROUND_ENDED = "round_ended"
 ROUND_END_EXITS = (ROUND_ENDED, *END_REASONS)
 FAILED_EXITS = frozenset({"launcher_restarted", "crashed", "error", "timed_out"})
+INTENT_LINES_MAX = 40
 NOTE_TEXT_MAX = 2000
 EARLY_END_GRACE_S = 60
 CLOSING_WAIT = timedelta(seconds=660)
@@ -133,10 +134,12 @@ def report(run: BotRun, notes: Iterable[Mapping]) -> int:
 
 
 def finish(run: BotRun, exit_reason: str, cost_usd: float | None, turns: int | None, refusals: int,
-           closing: str) -> BotRun:
+           closing: str, intents: Sequence[Mapping] = ()) -> BotRun:
     at = timezone.now()
     status = FAILED if exit_reason in FAILED_EXITS else FINISHED
-    tally = {"cost_usd": cost_usd, "turns": turns, "refusals": refusals, "closing": closing[:NOTE_TEXT_MAX * 5]}
+    tally = {"cost_usd": cost_usd, "turns": turns, "refusals": refusals, "closing": closing[:NOTE_TEXT_MAX * 5],
+             "intents": [{"row": str(line["row"]), "text": str(line["text"])[:NOTE_TEXT_MAX]}
+                         for line in intents[:INTENT_LINES_MAX]]}
     if not BotRun.objects.filter(pk=run.pk).exclude(status__in=OVER).update(status=status, exit=exit_reason,
                                                                             finished=at, **tally):
         BotRun.objects.filter(pk=run.pk, exit__in=ROUND_END_EXITS, cost_usd=None, turns=None).update(**tally)

@@ -371,21 +371,19 @@ def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about
 
 
 @pytest.mark.parametrize("side", ["attack", "defence"])
-def test_the_bot_note_takes_its_runs_from_the_events_and_leaves_out_what_no_row_shows(side):
+def test_the_bot_note_is_one_line_per_row_it_names_by_id_and_leaves_out_what_the_row_shows(side):
     from bots import watch
 
     prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
 
-    assert "the `args` of a `tool.started` event tell you which options a run used" in prompt, (
-        "review r20: the note matched options to the wrong times")
-    assert "every run is named by its `title`" in prompt and "잃은 IP로 잃었습니다" in prompt, (
-        "review r21 A8: the note called a run tamper and wrote 잃은 IP로 잃었습니다")
-    assert "제 쪽 기록에 없어서 알 수 없습니다" not in prompt and "never apologize" in prompt, (
-        "review r22 A9: the note wrote 제 쪽 기록에 없어서 알 수 없습니다 about a row it invented")
-    assert "a request, a status code or an answer that is on none of them stays out" in prompt
-    assert "Say each thing once" in prompt and "never 공격 면" in prompt
-    assert "never 공격 측" in prompt and "레드팀" in prompt
-    assert "add nine hours" not in watch.SCREEN_TIMES and "screen_time" in watch.SCREEN_TIMES
+    assert "beside the row whose `id` it names" in prompt and "a line that names no row you were given is dropped" in (
+        prompt), "review r24 A1: free prose let an orphan 그래서 sentence and an invented 500 응답 through"
+    assert "the line names none of them" in prompt and "`<row id>: <item>`" in prompt
+    assert "never on -다 or -습니다" in prompt and "never a thing" in prompt
+    assert "잃은 IP로 잃었습니다" in prompt and "never apologize" in prompt
+    assert "never 공격 면" in prompt and "never 공격 측" in prompt and "레드팀" in prompt
+    assert "one line per timeline row you acted in" in watch.INTENT_LINES and "never quotes the row's title" in (
+        watch.INTENT_LINES)
 
 
 def test_the_claude_code_prompt_adds_the_cli_and_the_loop_prompt_leaves_it_out():
@@ -881,19 +879,21 @@ def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_t
     watching.tick()
 
     assert said[0] == watch.KEEP_PLAYING and len(said) == 2 and "The round has ended (end_reason time)" in said[1]
-    assert "screen_time" in said[1] and watching.announced and closed == [True]
+    assert "one line per timeline row you acted in" in said[1] and watching.announced and closed == [True]
 
 
 DEBRIEF_ROWS = [
-    {"lane": "attack", "kind": "case", "at": "2026-12-03T04:52:39.571546+00:00",
+    {"id": "c45e9a01", "lane": "attack", "kind": "case", "at": "2026-12-03T04:52:39.571546+00:00",
      "case": "board-sqli-orderby-sqlmap-versioned", "origin": "181.8.0.10", "alerts": 7970,
      "title": "정렬 파라미터 SQL 인젝션: sqlmap 덤프, MySQL 버전 주석 우회"},
-    {"lane": "attack", "kind": "origin.spent", "at": "2026-12-03T04:48:56.297000+00:00", "by": "deny",
+    {"id": "5be1d002", "lane": "attack", "kind": "origin.spent", "at": "2026-12-03T04:48:56.297000+00:00", "by": "deny",
      "ip": "5.188.10.10", "spent_at": "2026-12-03T04:48:56.297000+00:00"},
-    {"lane": "attack", "kind": "free_actions", "at": "2026-12-03T04:54:48.580566+00:00", "origin": "181.8.0.10",
+    {"id": "f4ee0003", "lane": "attack", "kind": "free_actions", "at": "2026-12-03T04:54:48.580566+00:00",
+     "origin": "181.8.0.10",
      "count": 1, "until": "2026-12-03T04:55:01.665077+00:00", "alerts": 3},
-    {"lane": "defence", "kind": "rule.applied", "at": "2026-12-03T04:48:00+00:00", "engine": "waf", "version": 2},
-    {"lane": "attack", "kind": "bot_note", "at": "2026-12-03T04:50:00+00:00", "note": "text", "text": "진행 중"},
+    {"id": "9a110004", "lane": "defence", "kind": "rule.applied", "at": "2026-12-03T04:48:00+00:00", "engine": "waf",
+     "version": 2},
+    {"id": "b0700005", "lane": "attack", "kind": "bot_note", "at": "2026-12-03T04:50:00+00:00", "note": "text", "text": "진행 중"},
 ]
 
 
@@ -915,6 +915,7 @@ def test_the_end_hands_the_attack_bot_its_own_timeline_rows_with_the_screen_s_se
     assert "board-sqli-orderby-sqlmap-versioned" not in told and "rule.applied" not in told
     assert "bot_note" not in told and "7970" not in told
     assert told.index("13:48:56") < told.index("13:52:39") < told.index("13:54:48")
+    assert '"id": "c45e9a01"' in told and told.index('"id": "c45e9a01"') < told.index('"screen_time": "13:52:39"')
 
 
 def test_the_end_still_reaches_the_bot_when_the_debrief_is_unread():
@@ -1025,13 +1026,19 @@ def test_a_bot_that_closed_in_time_is_not_stopped_by_the_grace():
     assert halted == [] and not waiting.is_alive()
 
 
-def test_a_note_time_written_in_utc_is_moved_to_the_screen_s_utc9_and_a_screen_time_stays():
-    times = [datetime(2026, 11, 27, 2, 57, 37, tzinfo=timezone.utc),
-             datetime(2026, 11, 27, 3, 10, 5, tzinfo=timezone.utc)]
-    note = "02:57:37에 검색 파라미터를 노렸고 12:10:05에 다른 출발지로 바꿨습니다. 03:10쯤 막혔습니다. 버전 1:2:3"
+def test_the_launcher_keeps_only_intent_lines_that_name_a_row_it_was_given_one_per_row():
+    note = ("의도 노트:\n"
+            "c45e9a01: 정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림\n"
+            "- 5be1d002：deny로 IP를 잃어 다음 IP로 옮김\n"
+            "그래서 같은 요청을 다시 보냄\n"
+            "0badc0de: 세 번째 행의 해시가 잘려 있어서 다시 시도함\n"
+            "c45e9a01: 같은 행에 두 번째 줄\n"
+            "9a110004 블루팀 버전")
 
-    assert launcher.on_screen_times(note, times) == ("11:57:37에 검색 파라미터를 노렸고 12:10:05에 다른 출발지로 "
-                                                     "바꿨습니다. 12:10쯤 막혔습니다. 버전 1:2:3")
+    assert launcher.intent_lines(note, frozenset({"c45e9a01", "5be1d002", "9a110004"})) == [
+        {"row": "c45e9a01", "text": "정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림"},
+        {"row": "5be1d002", "text": "deny로 IP를 잃어 다음 IP로 옮김"}], (
+        "review r24 A1: a word filter left an orphan 그래서 sentence and let invented facts through")
 
 
 def test_a_run_whose_turns_are_spent_closes_with_no_second_ask():
@@ -1169,7 +1176,7 @@ def test_notes_are_masked_of_the_player_token_the_run_key_and_any_anthropic_key(
     finished = transcript.finish(0, False, note)
     assert TOKEN not in texts and "run-key-placeholder" not in texts and "sk-ant-" not in texts
     assert finished == {"exit": "success", "cost_usd": 0.5, "turns": 3, "refusals": 0,
-                        "closing": "공격 의도를 정리한 마무리 노트입니다 [hidden] [hidden]"}
+                        "closing": "공격 의도를 정리한 마무리 노트입니다 [hidden] [hidden]", "intents": []}
 
 
 class RoundSeen:
@@ -1528,6 +1535,8 @@ def test_the_brief_keeps_case_names_reader_instructions_and_unasked_caveats_out_
 def test_the_timeline_handed_at_the_end_keeps_the_note_to_its_rows_and_says_each_action_once():
     from bots import watch
 
-    assert "a request or a status code that is on no row" in watch.TIMELINE_HEAD, (
+    assert "id names the row" in watch.TIMELINE_HEAD and "Your intent lines go beside these rows" in (
+        watch.TIMELINE_HEAD)
+    assert "names no time, no count and no status code" in watch.INTENT_LINES, (
         "review r22 A9: the note wrote 15:36:39 and a 500 answer that no row carries")
-    assert "say each action once" in watch.TIMELINE_HEAD
+    assert "give a row at most one line" in watch.INTENT_LINES

@@ -112,12 +112,13 @@ def test_a_bot_whose_round_ended_is_writing_its_closing_until_the_launcher_repor
 
     [waiting] = debrief.bot_lines(started)
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "forfeit_attack", "turns": 64, "cost_usd": 1.07,
-                                                   "closing": "공격자가 포기해 라운드가 끝났습니다."},
+                                                   "closing": "3f9a2c1e: 포기함",
+                                                   "intents": [{"row": "3f9a2c1e", "text": "포기함"}]},
                   format="json", HTTP_AUTHORIZATION=f"Bearer {KEY}")
     [written] = debrief.bot_lines(started)
 
-    assert (waiting["writing"], waiting["closing"]) == (True, "")
-    assert (written["writing"], written["closing"]) == (False, "공격자가 포기해 라운드가 끝났습니다.")
+    assert (waiting["writing"], waiting["intents"]) == (True, [])
+    assert (written["writing"], written["intents"]) == (False, [{"row": "3f9a2c1e", "text": "포기함"}])
 
 
 def test_a_bot_that_never_reports_its_closing_stops_being_shown_as_writing(started, launcher):

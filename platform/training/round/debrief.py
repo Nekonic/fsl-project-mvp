@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
@@ -41,7 +43,6 @@ KOREAN = re.compile("[\uac00-\ud7a3]")
 LATIN = re.compile("[A-Za-z]")
 NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
 LATIN_PER_SYLLABLE = 3
-LOG_SECOND = timedelta(seconds=1)
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 EMPHASIS = re.compile(r"(?<![A-Za-z0-9/*])(\*\*|__)(?=\S)(.+?)(?<=\S)\1(?![A-Za-z0-9/*])")
 HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s+")
@@ -65,6 +66,12 @@ SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limi
 SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched")
 TIMED_KEYS = ("at", "until", "spent_at")
 CARD_KEYS = ("id", "technique")
+ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "version", "run", "key", "command",
+               "session", "note", "text")
+ROW_ID_LENGTH = 8
+INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
+INTENT_TEXT_MAX = 160
+NUMBER = re.compile(r"\d+")
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit"}
 
@@ -151,9 +158,9 @@ def span_of(detection: DetectionRecord, times: Sequence[datetime], refusing: Map
     span = bisect_right(times, detection.timestamp)
     if not detection.blocked or detection.engine != ENGINE_WAF or access_refusal(detection) or span == len(times):
         return span
-    refused_before = span > 0 and refusing.get(times[span - 1], False)
-    within_its_second = times[span] < detection.timestamp + LOG_SECOND
-    return span + 1 if within_its_second and not refused_before and refusing.get(times[span], False) else span
+    if span > 0 and refusing.get(times[span - 1], False):
+        return span
+    return next((later + 1 for later in range(span, len(times)) if refusing.get(times[later], False)), span)
 
 
 def matched_rules(held: Sequence[DetectionRecord]) -> list[dict]:
@@ -328,35 +335,36 @@ def shown_note(kind: str, text: str, at: datetime | None = None) -> str | None:
     return shown_closing(text, at) or None
 
 
+def intent_note(text: str) -> bool:
+    return bool(INTENT_LINE.search(text))
+
+
 def note_rows(found: Round) -> list[dict]:
     rows = [{"lane": note.run.player.side, "kind": "bot_note", "at": when(note.at), "note": note.kind,
-             "text": shown_note(note.kind, note.text, note.at), "closing": shown_closing(note.run.closing, note.at)}
-            for note in bot_runs.notes_of(found)]
+             "text": shown_note(note.kind, note.text, note.at), "closing": note.run.closing.strip()}
+            for note in bot_runs.notes_of(found) if not intent_note(note.text)]
     return [{key: value for key, value in row.items() if key != "closing"} for row in rows
-            if row["text"] and row["text"] != row["closing"]]
+            if row["text"] and row["text"] != shown_closing(row["closing"])]
 
 
-def still_writing(line: Mapping[str, Any], closing: str, now: datetime) -> bool:
+def still_writing(line: Mapping[str, Any], now: datetime) -> bool:
     finished = line.get("finished")
-    return (bool(line.get("writing")) and not closing
-            and bot_runs.closing_due(datetime.fromisoformat(finished) if finished else None, now))
+    return bool(line.get("writing")) and bot_runs.closing_due(datetime.fromisoformat(finished) if finished else None,
+                                                              now)
 
 
 def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
-    rows = composed.get("timeline") or []
-    last = written_at(max((str(row.get("at") or "") for row in rows), default=""))
-    written = [(str(bot.get("closing") or ""), written_at(bot.get("finished")) or last)
-               for bot in composed.get("bots") or []]
     now = timezone.now()
-    bots = [{**bot, "closing": shown_closing(*closing), "writing": still_writing(bot, closing[0], now)}
-            for bot, closing in zip(composed.get("bots") or [], written)]
-    closings = {shown for closing in written if (shown := shown_closing(*closing))}
+    bots = [{**bot, "writing": still_writing(bot, now)} for bot in composed.get("bots") or []]
+    closings = {shown for bot in bots if (shown := shown_closing(str(bot.get("closing") or "")))}
     timeline = []
-    for row in rows:
+    for row in composed.get("timeline") or []:
         if row.get("lane") == BOTH and row.get("penalty") is True:
             timeline.append({**row, "lane": DEFENCE})
         elif row.get("kind") != "bot_note":
             timeline.append(row)
+        elif intent_note(str(row.get("text") or "")):
+            continue
         elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""), written_at(row.get("at")))) \
                 is not None and text not in closings:
             timeline.append({**row, "text": text})
@@ -399,19 +407,55 @@ def kept_to_the_rows(text: str, words: frozenset[str], clocks: frozenset[str]) -
     return "\n\n".join(paragraph for paragraph in paragraphs if paragraph)
 
 
+def row_id(row: Mapping[str, Any]) -> str:
+    named = {key: row[key] for key in ROW_ID_KEYS if row.get(key) is not None}
+    return hashlib.sha1(json.dumps(named, sort_keys=True, default=str).encode()).hexdigest()[:ROW_ID_LENGTH]
+
+
+def row_numbers(row: Mapping[str, Any]) -> frozenset[str]:
+    return frozenset(NUMBER.findall(" ".join(strings_in(dict(row)) + sorted(row_clocks([row])))))
+
+
+def intent_line(text: str, row: Mapping[str, Any], words: frozenset[str]) -> str | None:
+    lines = in_practitioners_words(plain(text)).strip().splitlines()
+    line = lines[0].strip() if lines else ""
+    prose = NOT_PROSE.sub("", line)
+    if (not line or len(line) > INTENT_TEXT_MAX or not written_in_korean(line) or WORKING_TALK.search(line)
+            or OFF_THE_SCREEN.search(line)):
+        return None
+    if not all(word.lower() in words for word in LATIN_WORD.findall(prose)):
+        return None
+    return line if set(NUMBER.findall(line)) <= row_numbers(row) else None
+
+
+def with_intents(composed: dict[str, Any]) -> dict[str, Any]:
+    timeline = [{**row, "id": row.get("id") or row_id(row)} for row in composed.get("timeline") or []]
+    by_id = {row["id"]: row for row in timeline}
+    words = row_words([row for row in timeline if row.get("kind") != "bot_note"], composed.get("card"))
+    for bot in composed.get("bots") or []:
+        lanes = {bot.get("side"), BOTH}
+        for line in bot.get("intents") or []:
+            row = by_id.get(str(line.get("row")))
+            if row is None or row.get("lane") not in lanes or row.get("kind") == "bot_note":
+                continue
+            text = intent_line(str(line.get("text") or ""), row, words)
+            if text and not any(one["side"] == bot.get("side") for one in row.get("intents") or []):
+                row["intents"] = [*(row.get("intents") or []), {"side": bot.get("side"), "text": text}]
+    bots = [{key: value for key, value in bot.items() if key not in ("intents", "closing")}
+            for bot in composed.get("bots") or []]
+    return {**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})}
+
+
 def to_the_rows(composed: dict[str, Any]) -> dict[str, Any]:
     rows = [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]
     words, clocks = row_words(rows, composed.get("card")), row_clocks(rows)
-    bots = [{**bot, "closing": kept_to_the_rows(str(bot.get("closing") or ""), words, clocks)}
-            for bot in composed.get("bots") or []]
-    closings = {bot["closing"] for bot in bots if bot["closing"]}
     timeline = []
     for row in composed.get("timeline") or []:
         if row.get("kind") != "bot_note":
             timeline.append(row)
-        elif (text := kept_to_the_rows(str(row.get("text") or ""), words, clocks)) and text not in closings:
+        elif text := kept_to_the_rows(str(row.get("text") or ""), words, clocks):
             timeline.append({**row, "text": text})
-    return {**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})}
+    return with_intents({**composed, "timeline": timeline})
 
 
 def bot_lines(found: Round) -> list[dict]:
@@ -419,7 +463,7 @@ def bot_lines(found: Round) -> list[dict]:
     for run in bot_runs.runs_of(found):
         lines.append({"side": run.player.side, "step": run.player.step, "model": run.model, "status": run.status,
                       "exit": run.exit, "cost_usd": run.cost_usd, "turns": run.turns, "refusals": run.refusals,
-                      "closing": shown_closing(run.closing, run.finished or found.ended),
+                      "intents": list(run.intents or []),
                       "writing": bot_runs.writing(run, now), "finished": when(run.finished),
                       "left_of_round_s": bot_runs.left_of_round(run, found)})
     return lines

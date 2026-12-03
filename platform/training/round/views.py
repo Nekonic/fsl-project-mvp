@@ -147,6 +147,15 @@ class End(MatchView):
         return Response(serializers.Ended(service.end_round(service.round_of(round_id), "ended_by_operator", request.user)).data)
 
 
+class Discard(MatchView):
+    permission_classes = [auth.IsOperator]
+
+    @extend_schema(tags=TAGS, request=None, responses={204: None}, operation_id="round_discard")
+    def post(self, request, round_id: int):
+        service.discard_round(service.round_of(round_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class RoundDetail(MatchView):
     permission_classes = [auth.InRound]
 
@@ -328,7 +337,7 @@ class BotRunFinish(LauncherView):
     def post(self, request, run_id: int):
         asked = given(serializers.FinishAsk, request.data)
         run = bot_runs.finish(bot_runs.run_of(run_id), asked["exit"], asked["cost_usd"], asked["turns"],
-                              asked["refusals"], asked["closing"])
+                              asked["refusals"], asked["closing"], asked["intents"])
         found = run.player.round
         found.refresh_from_db()
         if records.keep_when_due(found) is None:

@@ -66,6 +66,7 @@ round_urls = [
     re_path(r"^rounds/(?P<round_id>[0-9]+)/players/(?P<side>attack|defence)/join/$", rounds.Join.as_view()),
     path(f"{ROUND}start/", rounds.Start.as_view()),
     path(f"{ROUND}end/", rounds.End.as_view()),
+    path(f"{ROUND}discard/", rounds.Discard.as_view()),
     path(f"{ROUND}score/", rounds.Score.as_view()),
     path(f"{ROUND}topology/", rounds.Topology.as_view()),
     path(f"{ROUND}site/requests/", rounds.SiteRequests.as_view()),

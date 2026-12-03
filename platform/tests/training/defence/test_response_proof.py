@@ -98,5 +98,20 @@ def test_the_waf_test_result_counts_the_attackers_own_requests_apart_from_the_ca
 
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
-    assert shown["attacker_requests"] == {"replayed": 1, "refused": 1}
+    assert shown["attacker_requests"] == {"replayed": 1, "refused": 1, "tool_runs": 0}
     assert {one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]} == {"m-case", "m-free"}
+
+
+def test_the_waf_test_result_marks_the_attacks_the_attacker_sent_apart_from_probes_and_counts_tool_runs_not_replayed(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    sent(board_round, defender, "m-tool", "tool", meta={"tool": "sqlmap", "args": []})
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    attacks = {row["case"]: row["sent"] for row in shown["cases"] if row["malicious"]}
+    assert attacks.pop("board-sqli-search") is True
+    assert attacks and not any(attacks.values()), "review r24 A6: probes the attacker never sent were listed as 공격"
+    assert not any(row["sent"] for row in shown["cases"] if not row["malicious"])
+    assert shown["attacker_requests"]["tool_runs"] == 1, (
+        "review r24 A6: the note on tool runs not replayed stood beside numbers that held no tool run")

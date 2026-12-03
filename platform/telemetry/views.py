@@ -23,7 +23,8 @@ class RoundEvents(CatchingUpView):
         asked = given.validated_data
         page = (log.newest(request.round.pk, asked["after"]) if asked["tail"]
                 else log.after(request.round.pk, asked["after"], viewer, kinds=asked.get("kinds")))
-        return Response(serializers.Page(page).data)
+        return Response(serializers.Page({"events": page.events, "next": page.next,
+                                          "judged": request.round.judged_at is not None}).data)
 
 
 def given(serializer, data):

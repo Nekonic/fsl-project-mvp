@@ -20,7 +20,7 @@ def test_staff_follow_a_round_s_events_by_cursor(as_staff, found):
 
     assert [event["kind"] for event in page["events"]] == ["round.started", "player.joined"]
     assert set(page["events"][0]) == {"id", "kind", "at", "player_side", "body"}
-    assert after == {"events": [], "next": page["next"]}
+    assert after == {"events": [], "next": page["next"], "judged": False}
 
 
 @pytest.mark.parametrize("cursor, code", [("-1", "min_value"), ("soon", "invalid")])
@@ -44,7 +44,7 @@ def test_the_tail_skips_the_backlog_and_names_the_newest_event(as_staff, found):
 
     page = as_staff.get(f"/api/rounds/{found.pk}/events/?tail=true").json()
 
-    assert page == {"events": [], "next": last.pk}
+    assert page == {"events": [], "next": last.pk, "judged": False}
 
 
 def test_a_learner_without_a_player_is_refused_the_feed(as_learner, found):
@@ -71,3 +71,16 @@ def test_each_player_reads_only_its_side_s_kinds(browser, found, make_user):
 @pytest.mark.django_db
 def test_a_stranger_must_sign_in(found):
     refused(APIClient().get(f"/api/rounds/{found.pk}/events/"), 401, "not_signed_in")
+
+
+def test_a_page_read_after_the_final_judge_says_so_so_a_reader_that_skipped_the_backlog_stops(as_staff, db):
+    from django.utils import timezone
+
+    judged = rounds.opened(rounds.problem(), phase="ended", ended=timezone.now())
+    judged.judged_at = timezone.now()
+    judged.save(update_fields=["judged_at"])
+    log.append(judged.pk, "round.judged", {})
+
+    page = as_staff.get(f"/api/rounds/{judged.pk}/events/?tail=true").json()
+
+    assert page["judged"] is True, "review r24 A7: the result page polled the events 15 times in 30 s after the judge"

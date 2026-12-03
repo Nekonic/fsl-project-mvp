@@ -9,24 +9,26 @@ from datetime import datetime, timedelta, timezone
 DEFAULT_WATCH_S = 30.0
 ENDED = "ended"
 RUNNING = "running"
-SCREEN_TIMES = ("Every time you write in the note is a screen_time or until of the timeline rows below, copied as "
-                "it is, and every run is named by its title there; with no rows below, a time is the screen_time of "
-                "an event you read.")
+INTENT_LINES = ("Your intent note is one line per timeline row you acted in and nothing else: the row's id, a "
+                "colon, and one short Korean item on what you aimed at with that action and why, for example "
+                "3f9a2c1e: 관리자 계정 해시를 노리고 정렬 파라미터에 SQL 인젝션 요청을 보냄. Use only the ids of the rows "
+                "below, give a row at most one line, and leave out the rows you did not act in. End each item the way "
+                "a debrief row ends, on ~함, ~음 or ~됨 (보냄, 노림, 막힘), never on -다 or -습니다. Leave the subject "
+                "out, since it is you, and never make a thing the subject (not 요청이 막힘을 확인했다). An item names no "
+                "time, no count and no status code, since its row shows them, and never quotes the row's title. Write "
+                "no heading, lead-in or closing line around the lines.")
 OWN_DOINGS = ("Read round_events from the start before you write: say you tested, applied or fired only what its "
               "events show, and call an address the attacker's only when an alert you read names it.")
 ATTACK_ENDED = ("The round has ended (end_reason {reason}). Read round_score until pending is false, then write your "
-                "intent note as your last message and stop; no further messages will come. " + SCREEN_TIMES + " "
+                "intent note as your last message and stop; no further messages will come. " + INTENT_LINES + " "
                 + OWN_DOINGS)
 TIMELINE_HEAD = ("These are the debrief timeline's rows of your player, as the learner reads them, one row per line. "
-                 "screen_time is the time the timeline shows for the row and until the time it shows for the row's "
-                 "end; title is the name the timeline shows for a run. In the note, every time is one of these "
-                 "screen_time or until values and every run is named by its title, both copied as they are; leave "
-                 "out a time, a request or a status code that is on no row, say each action once, and do not name a "
-                 "run by its options or tool alone:")
+                 "id names the row, screen_time is the time the timeline shows for the row, until the time it shows "
+                 "for the row's end, and title the name it shows for a run. Your intent lines go beside these rows:")
 TIMELINE_ROWS_MAX = 60
 SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"
-TIMELINE_DROPPED = frozenset({"lane", "at", "until", "case", "alerts", "run", "spent_at"})
+TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "run", "spent_at", "intents"})
 TIMELINE_UNSHOWN = frozenset({"bot_note"})
 SIDE_LANES = {"attack": frozenset({"attack", "both"}), "defence": frozenset({"defence", "both"})}
 KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
@@ -131,11 +133,19 @@ def screen_clock(text) -> str | None:
 
 
 def timeline_row(row: Mapping) -> dict:
-    shown = {"screen_time": screen_clock(row.get("at"))}
+    shown = {"id": row.get("id"), "screen_time": screen_clock(row.get("at"))}
     if row.get("until") and (until := screen_clock(row["until"])) and until != shown["screen_time"]:
         shown["until"] = until
     shown.update({key: value for key, value in row.items() if key not in TIMELINE_DROPPED})
     return shown
+
+
+def own_rows(rows, side: str) -> list[Mapping]:
+    lanes = SIDE_LANES.get(side, frozenset())
+    own = [row for row in rows if isinstance(row, Mapping) and row.get("lane") in lanes and row.get("id")
+           and row.get("kind") not in TIMELINE_UNSHOWN and screen_clock(row.get("at"))]
+    own.sort(key=lambda row: datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")))
+    return own
 
 
 def timeline_text(read: Read, side: str) -> str:
@@ -143,10 +153,7 @@ def timeline_text(read: Read, side: str) -> str:
         rows = read("round_debrief", {}).get("timeline") or []
     except Unread:
         return ""
-    lanes = SIDE_LANES.get(side, frozenset())
-    own = [row for row in rows if isinstance(row, Mapping) and row.get("lane") in lanes
-           and row.get("kind") not in TIMELINE_UNSHOWN and screen_clock(row.get("at"))]
-    own.sort(key=lambda row: datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")))
+    own = own_rows(rows, side)
     if not own:
         return ""
     lines = [json.dumps(timeline_row(row), ensure_ascii=False) for row in own[:TIMELINE_ROWS_MAX]]
@@ -165,7 +172,7 @@ def feed_text(feed: Feed, seen: Seen) -> str:
     if feed.ended:
         parts.append(f"The round has ended (end_reason {feed.end_reason or 'none'}). Read round_score until "
                      f"pending is false, then write your intent note as your last message and stop; no further "
-                     f"feeds will come. {SCREEN_TIMES} {OWN_DOINGS}")
+                     f"feeds will come. {INTENT_LINES} {OWN_DOINGS}")
     elif feed.phase_changed:
         parts.append(f"The phase is now {feed.phase}.")
     if feed.alerts:

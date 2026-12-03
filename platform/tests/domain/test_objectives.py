@@ -273,11 +273,12 @@ def test_a_loss_without_a_response_names_what_the_defender_did_and_why_none_of_i
 
     assert found.responded is False
     assert found.window_origins == ("198.51.100.7",)
-    assert found.missed == (Missed("version_before_alert", at(2), version=2),
+    assert found.missed == (Missed("version_before_alert", at(2), version=2, attacks=1, attacks_refused=1),
                             Missed("other_origin_spent", at(10), ip="203.0.113.9"),
                             Missed("version_did_not_refuse", at(12), version=3, attacks=1, attacks_refused=0),
                             Missed("origin_spent_after_loss", at(40), ip="198.51.100.7"),
-                            Missed("version_after_loss", at(45), version=4))
+                            Missed("version_after_loss", at(45), version=4, attacks=1, attacks_refused=1)), (
+        "review r24 A5: every WAF version line carries how many of the attack its test replayed and refused")
 
 
 def test_a_loss_with_no_attack_action_before_it_says_so_and_a_responded_loss_names_nothing_missed():
@@ -398,7 +399,8 @@ def test_a_version_live_before_the_first_action_of_a_loss_no_alert_saw_has_a_rea
 
     found = scored([sqli("m-attack", 5)], [], [refusing(2, "m-attack")])
 
-    assert found.missed == (Missed("version_before_attack", at(2), refused_attack=True),)
+    assert found.missed == (Missed("version_before_attack", at(2), refused_attack=True, attacks=1,
+                                   attacks_refused=1),)
 
 
 def test_an_origin_that_sent_this_objective_s_attack_before_the_loss_counts_though_another_made_the_change():
@@ -427,8 +429,9 @@ def test_a_version_that_only_added_a_deny_is_one_line_with_the_deny_it_set():
     [lost] = breaches([corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2))], [sign_up],
                       [version, denied])
 
-    assert lost.missed == (Missed("origin_spent_after_loss", at(29), ip="5.188.10.10", version=2, by="deny"),), (
-        "round 941: version 2 and its deny were one change, listed twice")
+    assert lost.missed == (Missed("origin_spent_after_loss", at(29), ip="5.188.10.10", version=2, by="deny",
+                                  version_at=at(23)),), (
+        "round 941: version 2 and its deny were one change, listed twice; review r24 A4: deny함 at the version's time")
 
 
 def test_a_version_live_before_the_attack_was_sent_says_so_even_when_the_attack_then_drew_an_alert():
@@ -443,8 +446,10 @@ def test_a_version_live_before_the_attack_was_sent_says_so_even_when_the_attack_
 
     lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
 
-    assert lost["corp-content-overwrite"].missed == (Missed("version_before_attack", at(110), version=2, refused_attack=False),), (
-        "round 937: version 2 refused only the sign-up and was live before the overwrite was sent")
+    assert lost["corp-content-overwrite"].missed == (Missed("version_before_attack", at(110), version=2,
+                                                            refused_attack=False, attacks=0, attacks_refused=0),), (
+        "round 937: version 2 refused only the sign-up and was live before the overwrite was sent; "
+        "review r24 A5: round 956 left attacks null on this line")
 
 
 def test_a_version_between_the_attack_and_its_alert_that_did_not_refuse_it_says_it_did_not():

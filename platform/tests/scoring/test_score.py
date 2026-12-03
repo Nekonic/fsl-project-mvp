@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from domain.types import RESPONSE_VERSION, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ResponseRecord
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
@@ -44,7 +44,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": [],
                   "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
-                                   "ip": None, "by": None, "version": 2},
+                                   "ip": None, "by": None, "version": 2, "version_at": None},
                   "responded_before_alert": False}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 4,
@@ -77,7 +77,7 @@ def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_
 
     assert lost["missed"] == [{"why": "version_did_not_refuse", "at": (AT - timedelta(seconds=10)).isoformat(),
                                "ip": None, "version": 2, "by": None, "refused_attack": None,
-                               "attacks": 1, "attacks_refused": 0}]
+                               "attacks": 1, "attacks_refused": 0, "version_at": None}]
 
 
 def test_an_objective_lost_unseen_and_unanswered_counts_its_difficulty_once(board_target):
@@ -220,5 +220,21 @@ def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_sto
 
     assert lost["missed"] == [{"why": "version_before_attack", "at": (AT - timedelta(seconds=40)).isoformat(),
                                "ip": None, "version": 2, "by": None, "refused_attack": False,
-                               "attacks": None, "attacks_refused": None}], (
+                               "attacks": 0, "attacks_refused": 0, "version_at": None}], (
         "review r22 A3: round 946 said only that version 2 came before the attack")
+
+
+def test_a_loss_answered_by_a_deny_names_the_version_that_set_it_and_when_it_went_live(board_target):
+    actions = attack_and_customer()
+    found = lost_admin(board_target, actions)
+    alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
+    went_live, refused = AT - timedelta(seconds=15), AT - timedelta(seconds=5)
+    responses = [ResponseRecord(at=went_live, kind=RESPONSE_VERSION, version=4,
+                                denies=frozenset({rounds.ATTACKER_IP})),
+                 ResponseRecord(at=refused, kind=RESPONSE_ORIGIN, source_ip=rounds.ATTACKER_IP, by="deny")]
+
+    [lost] = service.score(found, actions, alerts, responses=responses).shown()["objectives"]["lost"]
+
+    assert lost["responded_by"] == {"kind": "origin_spent", "at": refused.isoformat(), "ip": rounds.ATTACKER_IP,
+                                    "by": "deny", "version": 4, "version_at": went_live.isoformat()}, (
+        "review r24 A4: deny함 read the first refusal's time, not the time version 4 went live")

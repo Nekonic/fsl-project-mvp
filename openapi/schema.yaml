@@ -1586,6 +1586,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/rounds/{round_id}/discard/:
+    post:
+      operationId: round_discard
+      parameters:
+      - in: path
+        name: round_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - match
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '204':
+          description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/rounds/{round_id}/end/:
     post:
       operationId: round_end
@@ -3029,6 +3052,9 @@ components:
           type: integer
         refused:
           type: integer
+        tool_runs:
+          type: integer
+          default: 0
       required:
       - refused
       - replayed
@@ -3600,6 +3626,10 @@ components:
         closing:
           type: string
           default: ''
+        intents:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntentLineRequest'
       required:
       - exit
     FireCaseRequest:
@@ -3719,6 +3749,20 @@ components:
       required:
       - name
       - waf_files
+    IntentLineRequest:
+      type: object
+      properties:
+        row:
+          type: string
+          minLength: 1
+          maxLength: 32
+        text:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - row
+      - text
     Joined:
       type: object
       properties:
@@ -4018,6 +4062,10 @@ components:
           nullable: true
         attacks_refused:
           type: integer
+          nullable: true
+        version_at:
+          type: string
+          format: date-time
           nullable: true
       required:
       - at
@@ -4323,6 +4371,9 @@ components:
             $ref: '#/components/schemas/Event'
         next:
           type: integer
+        judged:
+          type: boolean
+          default: false
       required:
       - events
       - next
@@ -4823,6 +4874,9 @@ components:
             $ref: '#/components/schemas/ProbeAlert'
         recorded_run:
           type: boolean
+        sent:
+          type: boolean
+          default: false
         request:
           $ref: '#/components/schemas/RefusedRequest'
       required:
@@ -4851,6 +4905,10 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         version:
           type: integer
+          nullable: true
+        version_at:
+          type: string
+          format: date-time
           nullable: true
       required:
       - at

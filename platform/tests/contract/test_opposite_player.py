@@ -14,7 +14,7 @@ SIDES = ("attack", "defence")
 SHARED = {
     ROUND: {"allocation", "end_reason", "ended", "ended_by", "ended_by_role", "ending", "ends_at", "matchup", "operated", "phase", "players", "problem",
             "round", "started", "wargame"},
-    f"{ROUND}events/": {"events", "next"},
+    f"{ROUND}events/": {"events", "next", "judged"},
     f"{ROUND}score/": {"errors"},
     f"{ROUND}debrief/": {"errors"},
     f"{ROUND}topology/": {"edges", "nodes", "zones"},

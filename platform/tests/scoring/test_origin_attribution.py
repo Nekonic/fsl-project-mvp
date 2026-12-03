@@ -134,3 +134,21 @@ def test_every_origin_worn_is_listed_and_one_the_attacker_dropped_by_hand_says_s
     assert [(one["ip"], one["actions"], one["spent_by"]) for one in by_origin] == [
         ("181.8.0.10", 0, "player"), (ORIGIN, 1, "deny")], (
         "review r23 A6: 181.8.0.10, dropped by hand with no request, was missing from the result")
+
+
+def test_the_origin_worn_when_the_loot_went_in_is_listed_though_it_sent_nothing_through_the_waf():
+    from training.models import Origin
+    from training.round import lifecycle
+
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=AT)
+    for n, (ip, spent_at, by) in enumerate([(ORIGIN, AT - timedelta(minutes=9), "player"),
+                                            ("181.8.0.10", AT - timedelta(minutes=2), "deny"),
+                                            ("1.128.0.10", None, ""), ("90.0.0.10", None, "")]):
+        Origin.objects.create(round=found, origin_id=f"o{n}", ip=ip, label=ip, spent_at=spent_at, spent_by=by)
+    ObjectiveLoss.objects.create(round=found, key="board-auth-user-admin", achieved_at=AT - timedelta(seconds=30))
+    actions = [tunnelled("a1", AT - timedelta(minutes=10))]
+
+    by_origin = lifecycle.shown_score(found, lifecycle.score_over(found, actions, []))["free_actions"]["by_origin"]
+
+    assert [one["ip"] for one in by_origin] == ["1.128.0.10", "181.8.0.10", ORIGIN], (
+        "review r24 A2: round 958 left out 1.128.0.10, worn when the loot went in")

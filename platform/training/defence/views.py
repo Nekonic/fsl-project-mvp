@@ -23,7 +23,7 @@ def test_result(found, made) -> dict:
                   "untested": [], "against_applied": []}
     if not service.finished(made):
         return serializers.RuleTestResult(unfinished).data
-    return serializers.RuleTestResult({**unfinished, "running": False, **service.titled_result(found, made.result)}).data
+    return serializers.RuleTestResult({**unfinished, "running": False, **service.titled_result(found, made.result, made.created)}).data
 
 
 class DefenceView(CatchingUpView):

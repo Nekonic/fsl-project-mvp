@@ -60,17 +60,7 @@ def test_a_debrief_kept_before_notes_were_filtered_is_shown_filtered():
     shown = debrief.cleaned(kept)
 
     assert [(row.get("note"), row.get("text")) for row in shown["timeline"]] == SHOWN_NOTES + [(None, None)]
-    assert shown["bots"][0]["closing"] == "정렬 파라미터로 계정 목록을 확인했다"
-
-
-def test_a_closing_that_ends_on_its_heading_with_no_note_after_it_is_shown_as_no_closing():
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
-                          ended=AT + timedelta(minutes=10))
-    BotRun.objects.create(player=Player.objects.create(round=found, side="attack", client="bot", step="3"),
-                          model="claude-haiku-5-5",
-                          closing="예산 제약으로 여기서 마칩니다.\n\n디펜더 디브리핑을 위한 의도 노트(한국어):\n")
-
-    assert [line["closing"] for line in debrief.bot_lines(found)] == [""]
+    assert "closing" not in shown["bots"][0], "review r24 A1: the free-text intent note is gone"
 
 
 ENGLISH_QUOTING_KOREAN = ('Origin "러시아" got banned (defender response). Moved to "아르헨티나". '
@@ -198,7 +188,8 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
 
     composed = debrief.compose(found)
 
-    rows = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
+    rows = [{key: value for key, value in row.items() if key != "id"} for row in composed["timeline"]
+            if row["kind"] == "free_actions"]
     assert rows == [{"lane": "attack", "kind": "free_actions", "at": AT.isoformat(), "origin": ORIGIN, "count": 2,
                      "until": (AT + timedelta(seconds=30)).isoformat(), "alerts": 1}]
     assert [origin["alerts"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
@@ -344,6 +335,21 @@ def test_a_block_logged_in_the_second_blocking_went_live_is_counted_with_the_ver
         (AT.isoformat(), 2, 0), (blocking.isoformat(), 2, 2)]
 
 
+def test_a_modsecurity_refusal_logged_a_second_before_the_refusing_version_s_live_time_is_never_on_the_detection_only_line():
+    detection_only, blocking = AT - timedelta(minutes=8), AT + timedelta(seconds=1, milliseconds=60)
+    seen = ([DetectionRecord(detection_id=f"o{n}", timestamp=AT - timedelta(minutes=5, seconds=n), src_ip=ORIGIN,
+                             marker=None, engine="waf", rule="913100", signature="Scanner", uri=f"/?s={n}")
+             for n in range(3)]
+            + [DetectionRecord(detection_id=f"b{n}", timestamp=AT, src_ip="181.8.0.10", marker=None, engine="waf",
+                               rule="913100", signature="Scanner", uri=f"/?b={n}", blocked=True) for n in range(9)])
+
+    rows = debrief.alert_rows(seen, frozenset(), {"waf": [detection_only, blocking]},
+                              {detection_only: False, blocking: True})
+
+    assert sorted((row["requests"], row["blocked"]) for row in rows) == [(3, 0), (9, 9)], (
+        "review r24 A3: 차단 9건 on the DetectionOnly line of round 955")
+
+
 def test_a_deny_refusal_logged_before_a_version_went_live_stays_before_it():
     went_live = AT + timedelta(milliseconds=400)
     seen = [DetectionRecord(detection_id="a0", timestamp=AT, src_ip=ORIGIN, marker=None, engine="waf", rule="403",
@@ -382,9 +388,7 @@ def test_a_note_stored_with_utc_clock_times_shows_them_in_utc9_and_leaves_times_
                for minute, second in ((32, 28), (33, 18), (34, 0))]}
 
     assert [row["text"] for row in debrief.note_rows(found)] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
-    assert [line["closing"] for line in debrief.bot_lines(found)] == [SHOWN_IN_UTC9]
     shown = debrief.cleaned(kept)
-    assert shown["bots"][0]["closing"] == SHOWN_IN_UTC9
     assert [row["text"] for row in shown["timeline"] if row["kind"] == "bot_note"] == [
         SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
 
@@ -522,20 +526,54 @@ RECORDED = __import__("json").loads((__import__("pathlib").Path(__file__).parent
                                      / "rounds-947-951-closing-and-rows.json").read_text())
 
 
-@pytest.mark.parametrize("round_id, dropped, kept", [
-    ("947", ("Exploitation", "브리프", "Django"),
-     ("16:43:37에 정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프를 출발지 5.188.10.10에서 실행했고, 16:46:47에 실행이 끝났습니다.",)),
-    ("951", ("케이스", "User-Agent", "tamper", "auth_user", "?sort="),
-     ("16:51:29에 정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프를 실행했습니다.", "T1190", "16:52:33에 5.188.10.10 IP를 잃었고")),
-])
-def test_the_bot_s_intent_note_keeps_only_sentences_whose_names_and_times_are_on_its_timeline_rows(
-        round_id, dropped, kept):
-    recorded = RECORDED[round_id]
+def row_of(timeline, kind, **named):
+    return next(row for row in timeline if row["kind"] == kind and all(row.get(key) == value
+                                                                       for key, value in named.items()))
+
+
+def test_each_intent_line_of_the_bot_sits_on_the_row_it_names_and_a_line_naming_no_given_row_is_dropped():
+    recorded = RECORDED["951"]
+    rows = debrief.with_intents({"timeline": recorded["timeline"]})["timeline"]
+    union = row_of(rows, "case", case="board-sqli-union-search")
+    sqlmap = row_of(rows, "case", case="board-sqli-orderby-sqlmap")
+    switched = row_of(rows, "origin.switched")
+    taken = row_of(rows, "objective.lost", key="board-auth-user-admin")
+    intents = [{"row": union["id"], "text": "검색창 UNION 요청으로 계정 테이블 구조를 먼저 살핌"},
+               {"row": sqlmap["id"], "text": "**정렬 파라미터**에 sqlmap을 붙여 계정 덤프를 노림"},
+               {"row": switched["id"], "text": "세 번째 행의 해시가 500 응답으로 잘려 있어서 다시 시도함"},
+               {"row": "0badc0de", "text": "그래서 다른 출발지 IP로 옮김"},
+               {"row": taken["id"], "text": "덤프한 관리자 해시를 탈취 데이터로 제출함"},
+               {"row": union["id"], "text": "같은 행에 두 번째 줄을 붙임"}]
     composed = {"card": recorded["card"], "timeline": recorded["timeline"],
-                "bots": [{**bot, "writing": False, "finished": None} for bot in recorded["bots"]]}
+                "bots": [{"side": "attack", "writing": False, "finished": None, "intents": intents},
+                         {"side": "defence", "writing": False, "finished": None,
+                          "intents": [{"row": sqlmap["id"], "text": "레드팀 줄에 블루팀이 쓴 줄"}]}]}
 
-    closing = debrief.cleaned(composed)["bots"][0]["closing"]
+    shown = debrief.cleaned(composed)
 
-    assert not [word for word in dropped if word in closing], (
-        "review r23 A4: the note named things no row shows: " + closing)
-    assert all(text in closing for text in kept), closing
+    noted = {row["id"]: row.get("intents") for row in shown["timeline"] if row.get("intents")}
+    assert noted == {union["id"]: [{"side": "attack", "text": "검색창 UNION 요청으로 계정 테이블 구조를 먼저 살핌"}],
+                     sqlmap["id"]: [{"side": "attack", "text": "정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림"}],
+                     taken["id"]: [{"side": "attack", "text": "덤프한 관리자 해시를 탈취 데이터로 제출함"}]}, (
+        "review r24 A1: an orphan 그래서 sentence and an invented 500 응답 reached the debrief")
+    assert all(set(bot) & {"closing", "intents"} == set() for bot in shown["bots"])
+
+
+def test_a_row_keeps_the_same_id_when_the_debrief_is_composed_again():
+    recorded = RECORDED["947"]
+
+    first = debrief.with_intents({"timeline": recorded["timeline"]})["timeline"]
+    again = debrief.with_intents({"timeline": [dict(row) for row in recorded["timeline"]]})["timeline"]
+
+    assert [row["id"] for row in first] == [row["id"] for row in again]
+    assert len({row["id"] for row in first}) == len(first)
+
+
+def test_the_bot_s_final_lines_written_as_a_note_are_not_shown_again_as_a_timeline_note():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
+    run = BotRun.objects.create(player=Player.objects.create(round=found, side="attack", client="bot", step="3"),
+                                model="claude-haiku-5-5", closing="3f9a2c1e: 관리자 계정을 노림")
+    BotNote.objects.create(run=run, at=AT, kind="text", text="3f9a2c1e: 관리자 계정을 노림\n0badc0de: 다시 보냄")
+
+    assert debrief.note_rows(found) == []

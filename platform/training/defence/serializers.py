@@ -167,6 +167,7 @@ class ReplayedCase(serializers.Serializer):
     expect = serializers.CharField(required=False, allow_null=True)
     alerts = ProbeAlert(many=True)
     recorded_run = serializers.BooleanField()
+    sent = serializers.BooleanField(default=False)
     request = RefusedRequest(required=False)
 
 
@@ -186,6 +187,7 @@ class Change(serializers.Serializer):
 class AttackerRequests(serializers.Serializer):
     replayed = serializers.IntegerField()
     refused = serializers.IntegerField()
+    tool_runs = serializers.IntegerField(default=0)
 
 
 class RuleTestResult(serializers.Serializer):

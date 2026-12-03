@@ -150,6 +150,7 @@ class BotRun(models.Model):
     turns = models.PositiveIntegerField(null=True, blank=True)
     refusals = models.PositiveIntegerField(default=0)
     closing = models.TextField(blank=True, default="")
+    intents = models.JSONField(default=list)
     launcher = models.JSONField(default=dict)
 
     class Meta:

@@ -54,6 +54,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
 - A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
+- A bot's intent note is no free text: one line per debrief row it acted in, named by the row's id; the launcher keeps only lines naming a row it handed the bot, and the debrief shows each beside its row, dropping one that names a number its row does not show or a word no row shows. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
 - A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
 - At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
@@ -13512,3 +13513,20 @@ the pane is a product change left to the user.
 
 Tests: `front/src/panes/panes.test.tsx` (Map drawing, score without a loss, deny note), `front/src/pages/pages.test.tsx`
 (bot columns for staff, home order).
+
+## 2026-12-03 — Review r24 A1-A8: intent lines bound to rows, the origin worn at the loot, a refusal on its version's line
+
+Rounds 953 (defence vs AI), 955 and 958 (board 1:1), 956 (corp 1:1), 954 and 957 (newcomer). No score rule
+changed: the marks, the attack actions and what counts as a response are as before; A2, A4 and A5 add fields the
+result reads.
+
+| # | Cause | Change | Tests |
+| - | - | - | - |
+| A1 | The intent note was free prose cut down by a word filter: cutting a sentence left one that leaned on it ("그래서 …"), and a sentence with only Korean words passed with facts no row holds ("세 번째 행의 해시가 잘려 있어서", "500 응답"). | Each debrief row carries a stable `id` (a hash of its kind, lane, time and what it names). The end message hands the bot its rows with their ids and asks for one line per row it acted in, `<id>: <item>`, a short item ending in ~함/~음/~됨 with no time, count or status code. The launcher sends as `intents` only lines naming a row it handed over, the first per row. The debrief puts each line on its row (`timeline[].intents`, `{side, text}`) and drops one that names a number its row does not show or a Latin word no row shows; the free-text closing is no longer shown, and a bot note made of such lines is not shown as a note. | `tests/training/round/test_debrief.py`, `tests/test_bots.py`, `tests/training/round/test_records.py`, `tests/training/round/test_bot_runs.py` |
+| A2 | The result's origin list came from the WAF log and from spends; 1.128.0.10, worn when the loot went in at round 958's end, sent nothing through the WAF and was never spent. | Every origin worn at the time of a terminal command, a loot submission or a fallen objective is listed (no counts added). | `tests/scoring/test_origin_attribution.py` |
+| A3 | The 9 were ModSecurity refusals of 181.8.0.10 under WAF version 2 (`SecRuleEngine On`), logged at 09:04:51 (ModSecurity stamps to the second) while version 2's live time is 09:04:52.06, so they fell on the DetectionOnly line that also held 5.188.10.10's requests. | A WAF refusal (not a deny) logged while no refusing version was live goes to the line of the next version that refuses. | `tests/training/round/test_debrief.py` |
+| A4 | A deny's response line took the spend's time, the first refusal (17:55:19), for "deny함". | `responded_by` and `missed[]` of a spent origin carry the deny's `version` and `version_at`, the time that version went live; the refusal time stays in `at`. | `tests/scoring/test_score.py`, `tests/domain/test_objectives.py` |
+| A5 | `attacks` and `attacks_refused` were filled only for `version_did_not_refuse`. | Every WAF version reason carries them: how many of the objective's attack actions the version's rule test replayed and how many it refused (0 and 0 when it replayed none). | `tests/domain/test_objectives.py`, `tests/scoring/test_score.py` |
+| A6 | The test's case rows are the wargame's recorded probes, attacker or not, and the front called every malicious one 공격; the tool-run note showed whenever the wargame had a tool case. | Each case row has `sent` (the attacker sent that case before the test); `attacker_requests.tool_runs` counts the attacker's tool runs before the test, which the WAF test does not replay. | `tests/training/defence/test_response_proof.py` |
+| A7 | The result page reads events with `tail`, which skips the backlog, so it never saw `round.judged` and polled on. The heartbeat after a return is the front holding the allocation. | The events page says `judged` once the final judge ran. Stopping the heartbeat when the range is returned is the front's. | `tests/telemetry/test_cursor_view.py` |
+| A8 | Only ending or returning the range removed a round that never started. | `POST /api/rounds/{id}/discard/` (`round_discard`): the range's opener or staff deletes a round still `created` (409 `round_started` otherwise), its events with it. | `tests/training/round/test_lifecycle.py` |

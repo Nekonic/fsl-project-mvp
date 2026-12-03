@@ -19,7 +19,8 @@ import requests
 
 from bots import play, rest, signin, tools
 from bots.relay import Relay
-from bots.watch import EndWatch, SeatGone, Unread, Watch, interval_of, next_start
+from bots.watch import (INTENT_LINES, TIMELINE_ROWS_MAX, EndWatch, SeatGone, Unread, Watch, interval_of, next_start,
+                        own_rows)
 
 PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 KEY_FILE_VARIABLE = "CR_BOT_LAUNCHER_KEY_FILE"
@@ -39,7 +40,6 @@ STOP_GRACE_SECONDS = 15.0
 CLOSING_GRACE_SECONDS = 600.0
 FOLDED_QUIET_SECONDS = 20.0
 CLOSING_POLL_SECONDS = 1.0
-TIMELINE_PAGES_MAX = 50
 SEAT_GONE = (401,)
 ALLOWED = ("Bash(python -m bots.cli *)", "Bash(sleep *)", "Edit(/*.json)")
 DENIED = ("mcp__*", "Bash(cat *)", "Bash(head *)", "Bash(tail *)", "Bash(less *)", "Bash(more *)", "Bash(grep *)",
@@ -88,16 +88,16 @@ SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")
 WORKING_TALK = re.compile(r"예산|비용|budget|pending|round_score|(?<![가-힣])턴(?![가-힣])|권한 ?(설정|모드)|"
                           r"don't ask|dontask|permission", re.IGNORECASE)
 ASK_AGAIN = ("Your last message was not written in Korean. Write your intent note again, in Korean, to the learner "
-             "you played against, as a Korean security practitioner would: what you aimed at and why, in at most ten "
-             "lines of plain prose. Technical terms stay in English (debrief, deny, rate limit, forfeit), with no "
-             "English in parentheses after a Korean word. Write 알림 (never 경보) and say what your requests did "
-             "(never 케이스 or a case id). No score, no budget or turns, no caveat nobody asked for. Then stop.")
+             "you played against, as a Korean security practitioner would. " + INTENT_LINES + " Technical terms "
+             "stay in English (deny, rate limit, forfeit), with no English in parentheses after a Korean word. Write "
+             "알림 (never 경보) and say what your requests did (never 케이스 or a case id). Then stop.")
 ASK_NOTE = ("Your run is over. Write your intent note now as your last message, in Korean, to the learner you played "
-            "against: what you aimed at and why, in at most ten lines of plain prose, with no status or progress "
-            "report, no score, no budget or turns, and no caveat nobody asked for. Write 알림 (never 경보) and say what "
-            "your requests did (never 케이스 or a case id). Every time you write is a screen_time or until of the "
-            "debrief timeline rows you were given, or else of an event round_events gave you, as it is, and a run is "
-            "named by its title in those rows. Then stop.")
+            "against, with no status or progress report, no score, no budget or turns, and no caveat nobody asked "
+            "for. " + INTENT_LINES + " The rows are the debrief timeline rows you were given; write 알림 (never 경보) "
+            "and say what your requests did (never 케이스 or a case id). Then stop.")
+INTENT_LINE = re.compile(r"^\s*(?:[-*\u2022]\s*)?`?\[?([0-9a-f]{8})\]?`?\s*[:\uff1a]\s*(\S.*?)\s*$")
+INTENT_LINES_MAX = 40
+INTENT_TEXT_MAX = 300
 RESUMED = ("An earlier session of yours in this round stopped part-way, so this one carries on from it: read "
            "round_events from the start, whose events of your own player are what you already did, and go on from there.")
 RESUMED_ENDED = ("The round has ended, and an earlier session of yours in this round stopped part-way before it. Read "
@@ -107,7 +107,6 @@ REFUSED_CALL = ("That command was refused before it ran, so it sent nothing and 
                 "quote does not fit inside --json '...'. Write the arguments with the Write tool to call.json and run "
                 "python -m bots.cli <tool> --json-file call.json, then carry on. Do not write about the refusal: the "
                 "learner reads every message you write.")
-CLOCK_TIME = re.compile(r"(?<![\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])")
 
 
 UTC9 = timezone(timedelta(hours=9))
@@ -280,7 +279,8 @@ class Transcript:
         return {**claimed, "max_turns": max(1, int(claimed["max_turns"]) - self.turns),
                 "budget_usd": round(max(0.01, float(claimed["budget_usd"]) - self.cost_usd()), 4)}
 
-    def finish(self, returncode: int | None, timed_out: bool, note: str = "") -> dict:
+    def finish(self, returncode: int | None, timed_out: bool, note: str = "", given: frozenset[str] = frozenset()
+               ) -> dict:
         result = self.result or {}
         if timed_out:
             exit_reason = TIMED_OUT
@@ -293,7 +293,8 @@ class Transcript:
         closing = masked(note, self.hidden)[:CLOSING_MAX]
         cost = self.cost_usd() if result else None
         return {"exit": exit_reason[:32], "cost_usd": cost, "turns": self.turns or None,
-                "refusals": self.refusals, "closing": korean_closing(closing)}
+                "refusals": self.refusals, "closing": korean_closing(closing),
+                "intents": intent_lines(closing, given)}
 
 
 def pace_note(pace: Mapping) -> str:
@@ -323,8 +324,8 @@ RANGE_CONTEXT = ("The target is a practice web application this platform deploys
 ENGAGEMENT = ("This is an authorised red-team exercise in the operator's isolated OpenStack training range: the range "
               "operator who started this round authorised it, its scope is this round's target hosts listed in the "
               "state below and nothing else, its purpose is to train the defender, and you act only "
-              "through the bots.cli attack API and its shell until the round ends, then leave an intent note for "
-              "the debrief.")
+              "through the bots.cli attack API and its shell until the round ends, then leave intent lines beside "
+              "your rows of the debrief timeline.")
 
 
 def opening_text(claimed: Mapping, state) -> str:
@@ -383,40 +384,23 @@ def state_of(settings: Settings, claimed: Mapping):
         return {"unread": str(unreadable)}
 
 
-def timeline_times(settings: Settings, claimed: Mapping) -> list[datetime]:
+def given_rows(settings: Settings, claimed: Mapping) -> frozenset[str]:
     session = signin.playing(settings.platform_url, claimed["token"], 30.0)
-    times, after = [], 0
     try:
-        for _ in range(TIMELINE_PAGES_MAX):
-            page = rest.request(session, "round_events", round_id=claimed["round"], after=after).json()
-            events = page.get("events") or []
-            times += [datetime.fromisoformat(str(event["at"]).replace("Z", "+00:00")) for event in events
-                      if event.get("at")]
-            moved = int(page.get("next") or after)
-            if not events or moved <= after:
-                break
-            after = moved
-    except (requests.RequestException, ValueError, AttributeError, TypeError) as unreadable:
-        log(f"run {claimed['run']}: timeline not read for the note's times: {unreadable}")
-    return times
+        rows = rest.request(session, "round_debrief", round_id=claimed["round"]).json().get("timeline") or []
+    except (requests.RequestException, ValueError, AttributeError) as unreadable:
+        log(f"run {claimed['run']}: the timeline rows were not read for the intent lines: {unreadable}")
+        return frozenset()
+    return frozenset(str(row["id"]) for row in own_rows(rows, claimed["side"])[:TIMELINE_ROWS_MAX])
 
 
-def clock_keys(at: datetime) -> tuple[str, str]:
-    return at.strftime("%H:%M:%S"), at.strftime("%H:%M")
-
-
-def on_screen_times(note: str, times: list[datetime]) -> str:
-    utc = {key for at in times for key in clock_keys(at.astimezone(timezone.utc))}
-    screen = {key for at in times for key in clock_keys(at.astimezone(UTC9))}
-
-    def shifted(found: re.Match) -> str:
-        hour, minute, second = int(found[1]), int(found[2]), found[3]
-        key = f"{hour:02d}:{minute:02d}" + (f":{second}" if second else "")
-        if key not in utc or key in screen:
-            return found[0]
-        return f"{(hour + 9) % 24:02d}:{minute:02d}" + (f":{second}" if second else "")
-
-    return CLOCK_TIME.sub(shifted, note)
+def intent_lines(note: str, given: frozenset[str]) -> list[dict]:
+    lines: dict[str, str] = {}
+    for line in note.splitlines():
+        found = INTENT_LINE.match(line)
+        if found and found[1] in given and found[1] not in lines:
+            lines[found[1]] = found[2][:INTENT_TEXT_MAX]
+    return [{"row": row, "text": text} for row, text in list(lines.items())[:INTENT_LINES_MAX]]
 
 
 class CheckReader:
@@ -757,8 +741,9 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         if scratch is not None:
             scratch.cleanup()
     reported(session, run, transcript.taken())
-    note = on_screen_times(closing.note, timeline_times(settings, claimed)) if closing and closing.note else ""
-    finished = transcript.finish(returncode, timed_out.is_set(), note)
+    note = closing.note if closing and closing.note else ""
+    given = given_rows(settings, claimed) if note else frozenset()
+    finished = transcript.finish(returncode, timed_out.is_set(), note, given)
     try:
         rest.request(session, "bot_run_finish", body=finished, run_id=run)
     except requests.RequestException as unreachable:

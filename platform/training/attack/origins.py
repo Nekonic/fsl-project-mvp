@@ -67,6 +67,12 @@ def remaining(found: Round) -> Remaining:
     return remaining_of(rows(found))
 
 
+def worn_at(held: Sequence[Origin], at: datetime) -> str | None:
+    spent = sorted((row for row in held if row.spent_at is not None), key=lambda row: row.spent_at)
+    worn = next((row for row in spent if row.spent_at >= at), None) or current_of(held)
+    return worn.ip if worn else None
+
+
 def lines(held: Sequence[Origin]) -> tuple[OriginLine, ...]:
     return tuple(OriginLine(id=row.origin_id, label=row.label, ip=row.ip, spent_at=row.spent_at,
                             spent_by=row.spent_by) for row in held)

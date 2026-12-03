@@ -51,6 +51,7 @@ class Missed:
     refused_attack: bool | None = None
     attacks: int | None = None
     attacks_refused: int | None = None
+    version_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -232,7 +233,7 @@ def missed_origin(response: ResponseRecord, achieved_at: datetime, origins: set[
 
 def attacks_passed(response: ResponseRecord, inside: Sequence[Attempt]) -> dict[str, int]:
     needed = attack_markers(inside, response.replayed)
-    return {"attacks": len(needed), "attacks_refused": len(needed & response.refused)} if needed else {}
+    return {"attacks": len(needed), "attacks_refused": len(needed & response.refused)}
 
 
 def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
@@ -255,18 +256,20 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
         if why is None or (late and any(one.why == why for one in found)):
             continue
         spent = response.kind == RESPONSE_ORIGIN
+        deny = deny_of(response, responses) if spent else None
         found.append(Missed(why, response.at, response.source_ip if spent else None,
-                            denied_by(response, responses) if spent else response.version,
+                            (deny.version if deny else None) if spent else response.version,
                             response.by if spent else None,
                             refused_the_attack(response, inside) if why == VERSION_BEFORE_ATTACK else None,
-                            **(attacks_passed(response, inside) if why == VERSION_DID_NOT_REFUSE else {})))
+                            **({} if spent else attacks_passed(response, inside)),
+                            version_at=deny.at if deny else None))
     return one_line_per_deny(found, responses)
 
 
-def denied_by(spend: ResponseRecord, responses: Sequence[ResponseRecord]) -> int | None:
+def deny_of(spend: ResponseRecord, responses: Sequence[ResponseRecord]) -> ResponseRecord | None:
     setting = [response for response in responses if response.kind == RESPONSE_VERSION
                and spend.source_ip in response.denies and response.at <= spend.at + CLOCK_SKEW]
-    return max(setting, key=lambda response: response.at).version if setting else None
+    return max(setting, key=lambda response: response.at, default=None)
 
 
 def only_a_deny(response: ResponseRecord) -> bool:
