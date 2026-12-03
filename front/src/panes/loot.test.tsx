@@ -1,10 +1,44 @@
-import { cleanup, render } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
-import { lootOf, SubmissionRow } from "./Loot";
+import { Loot, lootOf, SubmissionRow } from "./Loot";
+import { DefenceSpentOrigins } from "./SpentOrigins";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+});
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const running = { phase: "running", ends_at: null, end_reason: null, remaining: { left: 3, origin: null }, origins: [] };
+
+describe("loot box", () => {
+  it("clears what was submitted once the platform has taken it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ lost: false, matched: 0, objective: null });
+      if (url.endsWith("/attack/state/")) return json(running);
+      return json({ events: [], next: 0 });
+    }));
+    render(<Loot round={91} side="attack" placement="main" />);
+    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
+    fireEvent.click(screen.getByText(t("loot.submit")));
+    await waitFor(() => expect(screen.getByText(t("loot.no_match"))).toBeTruthy());
+    expect(box.value).toBe("");
+  });
+});
+
+describe("the defender's lost IPs", () => {
+  it("lists the origins a deny or limit_req took from the attacker in the side card", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).endsWith("/defence/traffic/")
+      ? json({ by_origin: [{ ip: "5.188.10.10", requests: 9, refused: 3, last_at: null, spent_by: "deny" }, { ip: "73.0.0.11", requests: 4, refused: 0, last_at: null, spent_by: "" }] })
+      : json({ events: [], next: 0 })));
+    render(<DefenceSpentOrigins round={92} />);
+    expect(await screen.findByText("5.188.10.10")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("73.0.0.11");
+  });
 });
 
 describe("loot format", () => {

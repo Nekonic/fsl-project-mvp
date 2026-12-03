@@ -23,9 +23,9 @@ def launcher(settings, forget_counts):
 
 
 def test_a_record_is_written_once_judged_and_the_runs_finished_and_survives_prune(
-        as_learner, allocation, bot_problem, opens_bot_rounds, launcher, settings, make_user):
+        as_learner, allocation, bot_problem, learner, launcher, settings, make_user):
     settings.JUDGE_AFTER_SECONDS = 0
-    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, opens_bot_rounds,
+    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
                                                                {"step": "1"}).json()["round"]))
     run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
     launcher.post(f"/api/bot-runs/{run}/finish/", {"exit": "success", "cost_usd": 0.4, "turns": 12,
@@ -37,7 +37,7 @@ def test_a_record_is_written_once_judged_and_the_runs_finished_and_survives_prun
     service.judge_late(found)
     records.keep_when_due(Round.objects.get(pk=found.pk))
     kept = RoundRecord.objects.get(round_number=found.pk)
-    assert not kept.incomplete and kept.bot["attack"]["exit"] == "success" and kept.defence_user == opens_bot_rounds
+    assert not kept.incomplete and kept.bot["attack"]["exit"] == "success" and kept.defence_user == learner
     assert kept.debrief["bots"][0]["closing"] == "계정 덤프를 노렸습니다"
 
     allocations.close_allocation(allocation)
@@ -51,9 +51,9 @@ def test_a_record_is_written_once_judged_and_the_runs_finished_and_survives_prun
 
 
 def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_fills_in_its_cost(
-        as_learner, allocation, bot_problem, opens_bot_rounds, launcher, settings):
+        as_learner, allocation, bot_problem, learner, launcher, settings):
     settings.JUDGE_AFTER_SECONDS = 0
-    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, opens_bot_rounds,
+    found = service.start_round(Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
                                                                {"step": "1"}).json()["round"]))
     run = launcher.post("/api/bot-runs/claim/", {}, format="json").json()["run"]
 

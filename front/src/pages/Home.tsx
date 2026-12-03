@@ -7,11 +7,11 @@ import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Badges, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
-  Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
+  Badge, Badges, Button, Card, ErrorNotice, Group, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
+  Tile, Tiles, phaseTone, type Column,
 } from "../ui";
 import { rangeAskOf } from "./rangeAsk";
-import { botRoundProblems, openableProblems, problemOrNone, roundTitle } from "./roundText";
+import { botRoundProblems, problemOrNone, roundTitle } from "./roundText";
 import { wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
@@ -26,21 +26,13 @@ export interface Catalogue {
   wargames: Array<{ wargame: string; rounds: Problem[] }>;
 }
 
-function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | undefined, matchups: string[] | undefined): Catalogue {
-  const rounds = openableProblems(problems ?? [], matchups);
+function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | undefined): Catalogue {
+  const rounds = botRoundProblems(problems ?? []);
   const order = (wargames ?? []).map((wargame) => wargame.id);
   for (const problem of rounds) if (!order.includes(problem.wargame)) order.push(problem.wargame);
   return {
     wargames: order.map((wargame) => ({ wargame, rounds: rounds.filter((problem) => problem.wargame === wargame) })),
   };
-}
-
-export function roundTiles(group: Catalogue["wargames"][number]): number {
-  return group.rounds.length + 1;
-}
-
-export function roundTileCount(catalogue: Catalogue): number {
-  return catalogue.wargames.reduce((sum, group) => sum + roundTiles(group), 0);
 }
 
 export function mySides(line: RoundLine, username: string | undefined): Side[] {
@@ -149,7 +141,7 @@ async function rangeMadeFor(wargame: string): Promise<number | null> {
   }
 }
 
-export function ProblemTiles({ catalogue, closed = false }: { catalogue: Catalogue; closed?: boolean }) {
+export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
   const waiting = under?.waiting ? under.wargame : null;
@@ -191,20 +183,18 @@ export function ProblemTiles({ catalogue, closed = false }: { catalogue: Catalog
           {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
         </Notice>
       )}
-      {closed && <Notice tone="info">{t("r18.home.bot_rounds_closed")}</Notice>}
       {catalogue.wargames
         .map((group) => (
           <Group key={group.wargame}>
-            <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
+            <TargetHead title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
-              <GroupHead title={t("home.rounds_title")} sub={t("home.rounds_count", { n: roundTiles(group) })} />
               <Tiles>
-                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
+                <Tile label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
-                  <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title} text={problem.summary}
+                  <Tile key={problem.id} label={problemLabel(problem)} title={problem.title} text={problem.summary}
                     foot={<Badge>{sideLabel(problem.side)}</Badge>}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
                       onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
@@ -253,21 +243,14 @@ export function Home(_props: PageProps) {
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
   const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
 
-  const matchups = useSession().me?.opens;
-  const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data, matchups), [wargames.data, problems.data, matchups]);
-  const closed = openableProblems(problems.data ?? [], matchups).length < botRoundProblems(problems.data ?? []).length;
+  const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended");
   const mineIds = new Set(roundsMine.map((line) => line.round));
   const joinableShown = (joinable.data ?? []).filter((line) => !mineIds.has(line.round) && openSides(line).length > 0);
-  const stats = [
-    { value: roundTileCount(catalogue), label: t("home.rounds_title") },
-    { value: catalogue.wargames.length, label: t("home.stat.wargames") },
-  ];
 
   return (
     <AppPage title={t("page.home")}>
-      <Hero title={t("brand")} lead={[t("home.lead.what"), t("home.lead.score")]} stats={problems.data ? stats : []} art />
       <PageBody>
         <Stack gap="lg">
           <Section title={t("home.my_players")}>
@@ -284,7 +267,7 @@ export function Home(_props: PageProps) {
             <ErrorNotice error={problems.error ?? wargames.error} />
             {problems.loading && !problems.data && <Loading>{t("common.loading")}</Loading>}
             {wargames.data && !catalogue.wargames.length && <Text tone="muted">{t("home.problems_none")}</Text>}
-            <ProblemTiles catalogue={catalogue} closed={closed} />
+            <ProblemTiles catalogue={catalogue} />
           </Section>
           <Section title={t("home.past")}>
             <ErrorNotice error={records.error} />

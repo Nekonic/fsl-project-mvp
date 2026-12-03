@@ -22,8 +22,8 @@ def claim(client, key=KEY):
 
 
 @pytest.fixture
-def started(as_learner, allocation, bot_problem, opens_bot_rounds):
-    found = Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, opens_bot_rounds,
+def started(as_learner, allocation, bot_problem, learner):
+    found = Round.objects.get(pk=bot_round(as_learner, allocation, bot_problem, learner,
                                            {"step": "1"}).json()["round"])
     return service.start_round(found)
 

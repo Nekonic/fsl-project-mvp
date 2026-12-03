@@ -49,6 +49,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. (2026-11-25)
 - A step-3 attack run that Claude Code moves to Opus 4.8 after a refusal still counts as step 3. (2026-11-25)
 - The attack bot draws an ATT&CK card at random each round; it opens with the card's technique and moves to another only when that one leads nowhere, saying why; the debrief says so. The bot's intent is shown only in the debrief. (2026-12-03)
+- Every approved learner may open a Player vs AI round; no account list gates it. (2026-12-03)
 - No bot-vs-bot baseline; a learner's result has no percentile. (2026-11-27)
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
@@ -94,8 +95,14 @@ in the same commit. Below it the entries are append-only, newest last.
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
-- Every text states the score as the rule does: the sum of the difficulty of the objectives taken, each once; detection and response are marks beside it. (2026-12-03)
+- No learner screen shows a score, points or an objective's difficulty: each objective shows whether the attacker achieved it, with its detection and response marks; the weighting stays inside the platform. (2026-12-03)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
+- The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
+- No decoration the 2026-11-14 ruling removed: no home hero, stats, eyebrow or count subtitle, no tile colour band, icon square or hover lift, no brand mark; a state badge shows only while something is in progress. (2026-12-03)
+- The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
+- There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
+- The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
+- The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP and time, 다음 IP로 and the objectives. (2026-12-03)
 
 ### Process
 
@@ -13299,3 +13306,55 @@ minutes; they change with the front's work on this entry.
 
 Replaces: `ATTRIBUTION_WINDOW|RESPONDED_WEIGHT` in `platform/`, `test/`
 Replaces: `counts? double|탈취 전 2분|2배로 셉|두 배인 셈|대응해서 절반` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`, `test/`, `platform/`
+
+
+## 2026-12-03 — Screens put back in line with the user's rulings; bot rounds open to every approved learner
+
+An audit of the screens against the recorded rulings found the rewrite of 2026-11-20 had brought back what the user
+had removed. Applied here:
+
+| Ruling (date) | What the screens did | Now |
+|---|---|---|
+| 2026-10-05 blue console frames the real tools: "The platform stops shipping its own alert views" | The defence console opened on its own `알림` tab: an alert table with filters and the `출발지 IP별 요청` table | The tab and `front/src/panes/Alerts.tsx` are gone; Kibana is the first tab. `defence_alerts` and `defence_traffic` stay in the API for the bots, staff and tests, as the attack case list did on 2026-12-02. The lost IPs the traffic table showed stay on screen: the defender's 목표 card lists them (`SpentOrigins.tsx`, from `defence_traffic`, read again on `origin.refused`) |
+| 2026-11-14 console slop: page title and subtitle, the brand mark, group subtitles, the coloured bar and hover lift, `--shadow-lift` | Home had a hero with the brand name, art and counts, a `대상 사이트` eyebrow, an `N개` subtitle, tiles with a colour band, an icon square and a hover lift; the top bar had a brand mark | All removed; a tile is its title, text, label and `라운드 열기` button. The top bar shows the name only |
+| 2026-11-14: "a state shows only while opening" | The range page kept a green `준비됨` badge after the range was ready | The badge shows only while preparing, returning or closed |
+| 2026-11-17 the learner map: no dashed lines | Hovering a device turned its links dashed and moved them every 40 ms | The links keep solid and change colour and width; the timer and the two dash tokens are gone |
+| 2026-11-20 an account is named by its username; no database id in the API | The staff VPN list carried `user_id` and revoked by `/api/users/<id>/vpn/` | The list has `username` only; revoking is `DELETE /api/staff/users/<username>/vpn/`, `404 unknown_user` for an unknown name |
+
+User rulings of 2026-12-03:
+
+- "승인된 유저만 가능": every approved learner may open a Player vs AI round. `CR_BOT_ROUND_USERS`, the
+  `bot_rounds_closed` refusal, `opens` in `/api/me/` and the home and round-form notice are gone.
+- "제출하고 남아있던데 굳이 남겨야해? 바로 지우고 새로운거 제출하도록": the loot box empties once the platform has taken a
+  submission; the result stays in the list under it.
+- "휴대폰 제거해라", then "아니 진짜 차단 말고": the phone-only layouts of reviews 16-18 are gone (tables stacked into
+  labelled rows, alerts shown 20 at a time, the two-row top navigation, the phone rail, the dock's phone exceptions).
+  Nothing blocks a phone; it gets the same screens as any narrow window.
+- "오른쪽 칸 제거한거 왜이리 UI 별로냐", "왜 이전 UI 를 안따르고 아예 새로했어?" and then "접기 때기는 뭐냐?? 그냥 창을
+  드래그 하면 떼지고 붙이면 하게 해 그걸 왜 버튼으로 만들고있냐": each right-column card is the kit's Card with one CardHead
+  row (title and summary: tally, IPs left, brief title) and no buttons. Clicking the header, or Enter on it when
+  focused, folds the card to that row. Dragging the header out of the column floats the card where it is dropped;
+  dragging it back over the column docks it, and the column is highlighted as the drop place while the pointer is
+  over it. When every card floats the column goes, and comes back as a drop place while a card is dragged. A panel
+  inside no longer repeats the title. The brief starts folded, as its fold did before. The fold, float and
+  hide-column buttons and the dock's own borders and shadows are gone; a stored `hidden` is ignored.
+- "최근 실수 하지마" and "굳이 넣을정도야? 앞에서 설명 안해줘 들어가기전에?": the defence console's banner shows only
+  남은 기회 N/3, with no latest mistake, fold or tooltip. The
+  defence problems state the three-mistakes rule in their text; a 1:1 round has none, so the round form for a 1:1
+  round states it in one line (`r19.lobby.pvp_mistakes`).
+- "알림 왜 아직도 안치웠어 키바나로 보라해": the alerts tab is gone (above) and the one text that sent the defender to
+  it, the deny-a-customer refusal, sends them to Kibana.
+- "더한점수 제거" and "점수 없어 그냥 털렸냐 안털렸냐로 해": no learner screen shows a score. The result and debrief
+  objective table drops 난이도 and 더한 점수, its header drops 목표 점수, and the score rule sentences go (home, result);
+  each objective shows 달성됨 or 달성 안 됨 (공격자 달성 or 미달성 on the defence side) with 탐지 and 대응 O/X and the
+  response time. Texts that said 점수 say 결과. The API keeps `difficulty` and `weighted` for now. This replaces the
+  2026-12-01 rule that every text states the double weight.
+- "모델거절 설명은 왜넣냐": the debrief's sentence explaining the 모델 거절 column goes; the column keeps its count.
+- "레드팀 콘솔 슬롭 덩어리다": the red side column keeps the facts: 남은 IP N/30 in the header, 현재 IP, each lost IP as IP
+  and time, 다음 IP로 and the objectives. The rule sentence about deny and limit_req, its fold and the "deny에 걸림"
+  suffix go; the blue side's lost-IP list shows the addresses only.
+
+Tests: `front/src/pages/pages.test.tsx`, `front/src/panes/panes.test.tsx`, `front/src/panes/loot.test.tsx`,
+`front/src/panes/consoleReview.test.tsx`, `front/src/console/AsideDock.test.tsx`,
+`platform/tests/users/test_vpn.py`, `platform/tests/users/test_auth.py`,
+`platform/tests/training/round/test_bot_seats.py`.

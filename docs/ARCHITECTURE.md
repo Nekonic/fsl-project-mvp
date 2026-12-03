@@ -147,7 +147,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                alerts.py    AlertCursor로 알림 수집과 읽기
                waf_log.py   WAF 접근 로그(트래픽), 오류 로그의 deny·limit_req 줄
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
-               views.py     이벤트 피드, 방어 쪽 알림·트래픽 API   management/commands/  register_pipeline
+               views.py     이벤트 피드, 방어 쪽 알림·트래픽 API(봇·스태프·테스트용, 콘솔은 트래픽의 잃은 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
     content/   catalog.py(wargames/와 cases/ 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기·가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API
@@ -195,10 +195,10 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/theme/   tokens.css(색, 글꼴, 크기, 간격, 둥글기, 그림자 값)  components.css(모든 컴포넌트 클래스)
   src/ui/      props만 받아 클래스를 그리는 작은 컴포넌트: Button, Badge, Card, Hero, Table, Field, Notice, Shell(TopNav,
                PageShell), Console(Rail, Pane, PaneHeader, Aside), Site, Editor, EditorParts(스태프 편집기 부품), Ops, Tiles, Text, Icon
-               looks.ts     상태별 모양 선택(타일 색, 단계 색). index.ts에서 모두 내보냄
+               looks.ts     단계 색. index.ts에서 모두 내보냄
   src/panes/   설계 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽 WAF·IDS 전환)  Site  Map(+map-symbols/)  IdsRules(읽기 전용)  Waf
-               RuleBench(WAF·IDS 룰 테스트)  Alerts
+               RuleBench(WAF·IDS 룰 테스트)  SpentOrigins(방어 쪽 목표 아래 잃은 IP)
                Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
                registry.ts  패널 id → 컴포넌트 표
                staff/  문제·posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표·케이스 목록)
@@ -206,7 +206,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                RoundAttack  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                staff/(Problems  Postures  Users  Range)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일, 본문, 오른쪽 열을 그림)  AsideDock.tsx·asideDock.ts(오른쪽 열 카드 접기·떼어 띄우기·열 숨기기, 상태는 편마다 localStorage)  dockTitle.ts(카드가 접히거나 떴을 때 이름을 카드 제목에 맞춤)  RoundHeader.tsx
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일, 본문, 오른쪽 열을 그림)  AsideDock.tsx·asideDock.ts(오른쪽 열 카드: ui의 Card·CardHead 한 줄. 머리를 누르면 접히고, 열 밖으로 끌면 뜨고, 열 위에 놓으면 붙음. 모두 뜨면 열이 사라짐. 상태는 편마다 localStorage)  dockTitle.ts(패널이 카드 머리의 제목과 요약을 정함)  RoundHeader.tsx
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인·가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
                hooks.ts(useResource, useEvents 등)  schema.d.ts(생성, 커밋 안 함)
@@ -344,7 +344,7 @@ sequenceDiagram
 | `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `/api/me/` | 로그인, 가입 |
 | `staff` | `/api/staff/users/`, `/api/staff/blocks/` | 승인, 차단 |
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
-| `staff` | `/api/vpn/profiles/`, `/api/users/<id>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
+| `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/probes/record/`, `/api/staff/probes/<a>/` | pool 운영, probes 만들기(`training/round`, `training/content`) |
 | `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드, 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
@@ -622,8 +622,7 @@ sequenceDiagram
 시작되면 `training/round/bot_runs.py`가 봇 자리마다 `BotRun`을 만들고, 실행기가 `bot_run_claim`(태그 `bots`, 실행기 키
 `IsLauncher`)으로 가져가 플레이어 토큰, 모델, 속도, 허용 동작, 공격이면 카드를 받습니다. 실행기는 `bot_run_report`로
 메모를, `bot_run_finish`로 종료를 알립니다. 서버는 봇 자리를 사람 자리와 똑같이 다루고, 속도와 허용 동작은 실행기의
-프록시가 겁니다. 실행기는 compose 서비스 `bots`(`bots/launcher.py`, 이미지 `cr-bots`)입니다. 실행마다 `127.0.0.1`에 `relay.py`를 띄우고 그 뒤에 Claude Code를 print 모드(stream-json 입력)로 실행합니다. 공격 봇은 첫 메시지 하나를 받고 입력이 닫혀, 턴이 끝나면 실행도 끝납니다. 방어 봇은 라운드가 끝날 때까지 세션을 그대로 둡니다. 실행기가 난이도의 `watch_s`(1~3단계 75·30·10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`, `defence_traffic`를 커서 이어서 읽고, 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은 메시지를 하나 더 보냅니다(`watch.py`, 알림과 주소는 20개까지 보이고 나머지는 개수만). 턴이 끝나도 실행은 이어지고, 단계가 `ended`가 되면 그 확인의 알림·트래픽 읽기가 실패해도 `round_score`를 읽으라는 마지막 메시지를 보내고 입력을 닫습니다. `defence_state`가 `401`(실행 토큰 폐기)로 답하면 바로 입력을 닫습니다. 난이도의 턴 수(메시지를 합쳐 셈)나 예산을 다 쓰면 그때도 끝납니다. 자식은 relay 주소와 실행 키만 받고, 플레이어 토큰은 relay만 쥡니다. 속도를 넘긴 호출은 `429 pace_limited`, 난이도가 주지 않는 동작이나 케이스는 `403 not_at_this_step`으로 플랫폼에 닿기 전에 거부합니다. 자식은 실행마다 빈 작업 디렉터리와 자기 설정 디렉터리에서 `--safe-mode`, 설정 소스 없이, Bash(`python -m bots.cli`와 `sleep`만 허용)와 Write(작업 디렉터리 최상위의 `.json`만 허용, `Edit(/*.json)`) 두 도구로 돌고, 비밀을 못 읽는 별도 uid(`bot0`..`bot7`)로 실행됩니다. 명령줄 설정은 `bashOutputMaxChars` 128000 하나입니다. 기본값 30,000자를 넘는 응답(`defence_waf`는 약 42 KB)은 파일로 빠지는데, 자식은 파일을 읽는 명령이 전부 막혀 있어 그 파일을 못 엽니다. 따옴표가 든 인자는 명령줄에 쓰지 않고 Write로 `call.json`에 적은 뒤 `python -m bots.cli <도구> --json-file call.json`으로 넘깁니다. 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부르므로 플랫폼 stack이 `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣습니다. 이미지에는 `bots/`와 `openapi/schema.yaml`만 있습니다. nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶어(`api_client`) 봇 자리마다 사람 세션처럼 따로 셉니다. 시연이 끝날 때까지 `{step}` 자리가 있는 라운드와 기준 분포는 `CR_BOT_ROUND_USERS`에 적힌 계정만
-엽니다(`403 bot_rounds_closed`). `/api/me/`의 `opens`는 그 계정이 열 수 있는 대전 방식(관리자와 지정된 계정은 셋 다, 나머지는 `pvp`만)을 알려 주고, 메인과 라운드 만들기 화면은 열 수 없는 봇 문제를 감추고 그 이유를 한 문장으로 적습니다. `{name}` 자리(토큰을 한 번 돌려주는 외부 드라이버)는 스태프만 만듭니다. `rest.py`가 스키마의 `operationId`에서 메서드·경로·쿼리를 찾아 보냅니다. 상대 쪽
+프록시가 겁니다. 실행기는 compose 서비스 `bots`(`bots/launcher.py`, 이미지 `cr-bots`)입니다. 실행마다 `127.0.0.1`에 `relay.py`를 띄우고 그 뒤에 Claude Code를 print 모드(stream-json 입력)로 실행합니다. 공격 봇은 첫 메시지 하나를 받고 입력이 닫혀, 턴이 끝나면 실행도 끝납니다. 방어 봇은 라운드가 끝날 때까지 세션을 그대로 둡니다. 실행기가 난이도의 `watch_s`(1~3단계 75·30·10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`, `defence_traffic`를 커서 이어서 읽고, 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은 메시지를 하나 더 보냅니다(`watch.py`, 알림과 주소는 20개까지 보이고 나머지는 개수만). 턴이 끝나도 실행은 이어지고, 단계가 `ended`가 되면 그 확인의 알림·트래픽 읽기가 실패해도 `round_score`를 읽으라는 마지막 메시지를 보내고 입력을 닫습니다. `defence_state`가 `401`(실행 토큰 폐기)로 답하면 바로 입력을 닫습니다. 난이도의 턴 수(메시지를 합쳐 셈)나 예산을 다 쓰면 그때도 끝납니다. 자식은 relay 주소와 실행 키만 받고, 플레이어 토큰은 relay만 쥡니다. 속도를 넘긴 호출은 `429 pace_limited`, 난이도가 주지 않는 동작이나 케이스는 `403 not_at_this_step`으로 플랫폼에 닿기 전에 거부합니다. 자식은 실행마다 빈 작업 디렉터리와 자기 설정 디렉터리에서 `--safe-mode`, 설정 소스 없이, Bash(`python -m bots.cli`와 `sleep`만 허용)와 Write(작업 디렉터리 최상위의 `.json`만 허용, `Edit(/*.json)`) 두 도구로 돌고, 비밀을 못 읽는 별도 uid(`bot0`..`bot7`)로 실행됩니다. 명령줄 설정은 `bashOutputMaxChars` 128000 하나입니다. 기본값 30,000자를 넘는 응답(`defence_waf`는 약 42 KB)은 파일로 빠지는데, 자식은 파일을 읽는 명령이 전부 막혀 있어 그 파일을 못 엽니다. 따옴표가 든 인자는 명령줄에 쓰지 않고 Write로 `call.json`에 적은 뒤 `python -m bots.cli <도구> --json-file call.json`으로 넘깁니다. 실행기는 플랫폼을 compose 이름 `http://platform:8000`으로 부르므로 플랫폼 stack이 `DJANGO_ALLOWED_HOSTS`에 `platform`을 넣습니다. 이미지에는 `bots/`와 `openapi/schema.yaml`만 있습니다. nginx는 세션 쿠키 없이 Bearer 헤더로 온 요청을 그 헤더로 묶어(`api_client`) 봇 자리마다 사람 세션처럼 따로 셉니다. 승인된 계정은 누구나 `{step}` 자리가 있는 봇 라운드를 엽니다(DECISIONS 2026-12-03). `{name}` 자리(토큰을 한 번 돌려주는 외부 드라이버)는 스태프만 만듭니다. `rest.py`가 스키마의 `operationId`에서 메서드·경로·쿼리를 찾아 보냅니다. 상대 쪽
 도구는 보내기 전에 거부합니다. `shell`은 사람 플레이어와 같은 셸입니다. `attack_terminal`이나 `defence_waf_terminal`이 주는
 SSH 권한으로 점프 호스트를 거쳐 공격 박스나 WAF(`analyst`)에서 명령 하나를 실행합니다(`shell.py`). 방어 봇에는
 `defence_ids_terminal`로 센서 호스트(`analyst`)에서 실행하는 `ids_shell`도 있고, IDS 룰은 이것으로만 바꿉니다. 룰 테스트는

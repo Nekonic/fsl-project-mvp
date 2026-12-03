@@ -72,8 +72,8 @@ def revoke(user) -> None:
     write_map()
 
 
-def revoke_for(user_id: int) -> None:
-    account = get_user_model().objects.filter(pk=user_id).first()
+def revoke_for(username: str) -> None:
+    account = get_user_model().objects.filter(username=username).first()
     if account is None:
         raise errors.NotFound(code="unknown_user")
     revoke(account)

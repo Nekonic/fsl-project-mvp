@@ -1,7 +1,9 @@
 import { useEffect } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import { errorText, t, type StringKey } from "../strings";
-import { AsideCard, AsideHead, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
+import { useDockTitle } from "../console/dockTitle";
+import { AsideCard, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
+import { DefenceSpentOrigins } from "./SpentOrigins";
 import type { PaneProps, Side } from "./types";
 
 export interface ObjectiveShown {
@@ -99,10 +101,11 @@ export function Objectives({ round, side, placement }: PaneProps) {
   const { objectives, error, loading } = useObjectives(round, side);
   const tally = tallyOf(objectives, side);
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
+  useDockTitle(t("pane.objectives"), tally);
 
   if (placement === "aside") {
     return (
-      <AsideCard title={t("pane.objectives")} meta={tally}>
+      <AsideCard>
         {body ?? objectives.map((objective) => (
           <RowLine key={objective.key}>
             <span>{objective.name}</span>
@@ -115,8 +118,8 @@ export function Objectives({ round, side, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        <AsideHead title={t("pane.objectives")} value={tally} />
         {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} />)}
+        {side === "defence" && <DefenceSpentOrigins round={round} />}
       </>
     );
   }

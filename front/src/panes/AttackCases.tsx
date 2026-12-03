@@ -2,6 +2,7 @@ import { useAction, useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { caseLabel, count } from "../format";
 import { t, tFor } from "../strings";
+import { useDockTitle } from "../console/dockTitle";
 import { AsideCard, Badge, Button, ErrorNotice, Loading, Pane, RowLine, Text } from "../ui";
 import { attackWritesOpen, useAttackState } from "./Origins";
 import type { PaneProps } from "./types";
@@ -61,8 +62,9 @@ export function AttackCases({ round, placement }: PaneProps) {
       ? <Text tone="muted">{t("cases.none")}</Text>
       : declared.map((entry) => <CaseRow key={entry.case} entry={entry} round={round} open={open} refused={REFUSED_STATUSES} onFired={cases.reload} />);
 
+  useDockTitle(t("pane.cases"), cases.data ? count(declared.length) : undefined);
   if (placement === "main") {
     return <Pane title={t("pane.cases")} meta={cases.data ? count(declared.length) : undefined}>{body}</Pane>;
   }
-  return <AsideCard title={t("pane.cases")} meta={cases.data ? count(declared.length) : undefined}>{body}</AsideCard>;
+  return <AsideCard>{body}</AsideCard>;
 }

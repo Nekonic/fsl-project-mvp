@@ -1336,14 +1336,12 @@ token goes into `/opt/cr/claude-oauth-token` on the platform VM (one line, the
 file keeps mode 0600 and uid 10001), then `docker compose restart bots`. With
 the file empty the launcher claims nothing, so a round with a launched bot
 stays with its runs queued. `bin/platform-rebuild` does not carry this file
-over: a rebuilt VM starts with it empty again. Until the demo ends the token is
-the user's own login, and only the accounts in `CR_BOT_ROUND_USERS` can open a
-round with a launched bot (DECISIONS 2026-11-24). Those names go into
-`/opt/cr/.env` by hand as `CR_BOT_ROUND_USERS=<name>,...`, beside
-`CR_BOT_RUNS_MAX` when more than two bot runs should play at once (a
+over: a rebuilt VM starts with it empty again. The token is the user's own login; every approved account may open a round
+with a launched bot (DECISIONS 2026-12-03). `CR_BOT_RUNS_MAX` goes into
+`/opt/cr/.env` by hand when more than two bot runs should play at once (a
 bot round takes one run), then `docker compose
-up -d platform bots`; a rebuilt VM's `.env` has neither. **(this cloud)** On
-2026-11-25: `CR_BOT_ROUND_USERS=admin`, `CR_BOT_RUNS_MAX=5`, the token from the
+up -d platform bots`; a rebuilt VM's `.env` does not have it. **(this cloud)** On
+2026-11-25: `CR_BOT_RUNS_MAX=5`, the token from the
 user's Claude Code login on cr-dev.
 
 The `bots` service calls the platform by its compose name, so the stack writes

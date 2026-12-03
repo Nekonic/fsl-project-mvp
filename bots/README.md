@@ -215,8 +215,7 @@ record pages read again every 10 s until the closing lands (round 901 opened wit
 `sudo` passes on, then after 15 s SIGKILL to every process of the run's `botN` uid; a launcher that
 restarts marks the runs it held `launcher_restarted`. `CR_BOT_RUNS_MAX` (2) runs at once.
 
-Only accounts named in the platform's `CR_BOT_ROUND_USERS` may open a round with a launched bot
-(`bot_rounds_closed` otherwise), while the bots run on one person's Claude Code login.
+Every approved account may open a round with a launched bot, while the bots run on one person's Claude Code login.
 
 The service reaches the platform as `http://platform:8000`, so the platform's `DJANGO_ALLOWED_HOSTS` names
 `platform` (the platform stack writes it); without it every claim answers `400` and no bot starts.

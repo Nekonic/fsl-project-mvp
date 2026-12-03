@@ -64,8 +64,7 @@ class NotSignedIn(DomainError):
 class NotAPlayer(DomainError):
     code = "not_a_player"
     status = 403
-    codes = frozenset({"not_a_player", "not_staff", "csrf_failed", "account_pending", "account_disabled", "not_operator", "sign_up_internal_only",
-                       "bot_rounds_closed"})
+    codes = frozenset({"not_a_player", "not_staff", "csrf_failed", "account_pending", "account_disabled", "not_operator", "sign_up_internal_only"})
 
 
 class NotFound(DomainError):

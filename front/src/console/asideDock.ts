@@ -79,13 +79,3 @@ export function openedPlace(main: { left: number; right: number }, slot: number,
     bottom: FLOAT_MARGIN + Math.floor(slot / room) * 56,
   };
 }
-
-export const PHONE_WIDTH = "(max-width: 767px)";
-
-export function phoneWide(): boolean {
-  try {
-    return globalThis.matchMedia?.(PHONE_WIDTH).matches ?? false;
-  } catch {
-    return false;
-  }
-}

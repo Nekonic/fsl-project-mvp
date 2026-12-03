@@ -1,9 +1,14 @@
 import { createContext } from "preact";
 import { useContext, useEffect } from "preact/hooks";
 
-export const DockTitle = createContext<(title: string) => void>(() => undefined);
+export interface DockHead {
+  title: string;
+  meta?: string;
+}
 
-export function useDockTitle(title: string): void {
+export const DockTitle = createContext<(head: DockHead) => void>(() => undefined);
+
+export function useDockTitle(title: string, meta?: string): void {
   const name = useContext(DockTitle);
-  useEffect(() => name(title), [name, title]);
+  useEffect(() => name({ title, meta }), [name, title, meta]);
 }

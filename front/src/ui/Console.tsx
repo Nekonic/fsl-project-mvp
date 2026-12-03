@@ -159,28 +159,6 @@ export function Aside({ head, children }: { head?: ComponentChildren; children?:
   );
 }
 
-export interface AsideHeadProps {
-  title: ComponentChildren;
-  value?: ComponentChildren;
-  sub?: [ComponentChildren, ComponentChildren];
-  progress?: ComponentChildren;
-  actions?: ComponentChildren;
-}
-
-export function AsideHead({ title, value, sub, progress, actions }: AsideHeadProps) {
-  return (
-    <header class="aside-head">
-      <div class="aside-head-row">
-        <h2 class="aside-head-title">{title}</h2>
-        {value !== undefined && <span class="aside-head-value">{value}</span>}
-        {actions}
-      </div>
-      {sub && <div class="aside-head-sub"><span>{sub[0]}</span><span>{sub[1]}</span></div>}
-      {progress}
-    </header>
-  );
-}
-
 export interface AsideCardProps {
   title?: ComponentChildren;
   meta?: ComponentChildren;
@@ -199,24 +177,6 @@ export function AsideCard({ title, meta, lost, children }: AsideCardProps) {
       )}
       {children}
     </div>
-  );
-}
-
-export interface AsideFoldProps {
-  title: ComponentChildren;
-  meta?: ComponentChildren;
-  children?: ComponentChildren;
-}
-
-export function AsideFold({ title, meta, children }: AsideFoldProps) {
-  return (
-    <details class="aside-card aside-fold">
-      <summary class="aside-card-head">
-        <b>{title}</b>
-        {meta !== undefined && <span>{meta}</span>}
-      </summary>
-      {children}
-    </details>
   );
 }
 

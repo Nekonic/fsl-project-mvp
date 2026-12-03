@@ -17,19 +17,6 @@ describe("console wording", () => {
     expect(said).toContain("IDS");
   });
 
-  it("states the unresponded-loss weight as counting double, as the problem text and the rule say", () => {
-    const rule = t("result.objective_points_rule");
-    expect(rule.split("두 배")).toHaveLength(2);
-    expect(rule).not.toContain("난이도를 더한 값");
-    expect(rule.split("난이도만큼")).toHaveLength(2);
-    expect(rule.split("절반")).toHaveLength(2);
-  });
-
-  it("states the points an objective added with the reason in the sentence, not in brackets after the number", () => {
-    expect(t("result.weight_full", { points: 4 })).toBe("대응하지 못해 4점");
-    expect(t("result.weight_half", { points: 1 })).toBe("대응해서 절반인 1점");
-  });
-
   it("names no end reason in brackets after the sentence that says the round ended", () => {
     expect(t("loot.closed.ended", { reason: t("end_reason.forfeit_defence") })).not.toMatch(/[()]/);
   });
@@ -47,10 +34,7 @@ describe("console wording", () => {
     expect(t("access.vpn.replace_warning")).toContain("더 접속할 수 없습니다");
   });
 
-  it("says a CRS 403 from an origin under deny still spends it, and names deny as what the origin hit", () => {
-    expect(t("origins.rule.deny_listed")).toContain("403");
-    expect(t("origins.rule.deny_listed")).toContain("잃습니다");
-    for (const key of ["origins.spent_by.deny", "traffic.spent_by.deny"] as const) expect(t(key)).toContain("deny에 걸림");
+  it("names deny as what the origin hit in the debrief", () => {
     expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny에 걸림");
   });
 
@@ -87,7 +71,7 @@ const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
 const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는"];
 const HANGUL_SPELLED_ENGLISH = /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/;
 const SPACE_BEFORE_PARTICLE = /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/;
-const LEARNER_ONLY = ["home.pvp_lead", "lobby.pvp_lead", "home.lead.what", "home.lead.score", "result.free_title", "result.no_free_actions",
+const LEARNER_ONLY = ["home.pvp_lead", "lobby.pvp_lead", "result.free_title", "result.no_free_actions",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
 const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.not_malicious";
@@ -105,10 +89,9 @@ function sentencesOf(text: string): string[] {
 const OBJECTIVE_DROPPED = /목표를 (얻|잃)|목표가 넘어|넘어간 목표|얻은 목표/;
 
 describe("console wording per side and per row", () => {
-  it("says what a low or high score means apart for each side, and not in the rule both sides read", () => {
-    expect(t("result.objective_points_rule")).not.toContain("잘 막은");
-    expect(t("result.objective_points_rule.defence")).toContain("낮을수록");
-    expect(t("result.objective_points_rule.attack")).toContain("높을수록");
+  it("shows a learner no score: no points, no added score and no score rule in any learner string", () => {
+    const learner = Object.entries(table as Record<string, string>).filter(([key]) => !key.startsWith("staff."));
+    expect(learner.filter(([, text]) => /점수|\{points\}|두 배로 셉|더한 점/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
   it("calls an attack the WAF let through missed, not passed, since passed is what the whole test says", () => {
@@ -116,15 +99,13 @@ describe("console wording per side and per row", () => {
     expect(t("rule_test.missed")).not.toBe(t("rule_test.let_through"));
   });
 
-  it("names the round a range return will end, and says what the model refusals column counts", () => {
+  it("names the round a range return will end", () => {
     expect(t("lobby.close_warning_running", { round: 903 })).toContain("라운드 903");
-    expect(t("debrief.bots_lead")).toContain(t("debrief.col.refusals"));
   });
 
   it("names the customers' side one way: 정상 고객 for the people, 정상 요청 for their recorded requests", () => {
     expect(t("rules.testing")).toContain("정상 고객 요청");
     expect(t("rule_test.failed_benign.waf", { cases: "x" })).toContain("정상 요청");
-    for (const key of ["mistakes.rule.waf", "mistakes.rule.ids", "mistakes.rule.customer"] as const) expect(t(key)).toContain("남은 기회가");
   });
 });
 
@@ -150,15 +131,6 @@ describe("one name for each thing", () => {
   it("keeps the name it chose in the console", () => {
     const all = entries.map(([, text]) => text).join("\n");
     for (const { kept } of ONE_NAME_EACH) expect(all).toContain(kept);
-  });
-
-  it("states the score rule the home page leads with as the rule: a loss with no response counts double, and what a response is", () => {
-    const rule = t("home.lead.score");
-    expect(rule).toContain("대응하지 못한 목표는 두 배");
-    expect(rule).not.toContain("막지 못했으면");
-    expect(rule).toContain("deny나 limit_req");
-    expect(rule).toContain("룰 테스트에서 막은 WAF 버전");
-    expect(rule.split(". ").every((sentence) => !(sentence.includes("deny") && sentence.includes("룰 테스트")))).toBe(true);
   });
 
   it("calls the customers' recorded requests 정상 요청 on every line a learner reads, never 정상 케이스", () => {

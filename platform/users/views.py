@@ -68,7 +68,7 @@ class Me(APIView):
     @extend_schema(tags=ACCOUNTS, responses=serializers.Me, operation_id="me")
     def get(self, request):
         shown = {"username": request.user.username, "is_staff": request.user.is_staff,
-                 "is_active": request.user.is_active, "opens": auth.matchups_open_to(request.user)}
+                 "is_active": request.user.is_active}
         return Response(serializers.Me(shown).data)
 
 
@@ -165,6 +165,6 @@ class VpnProfileFor(APIView):
     permission_classes = [users.IsStaff]
 
     @extend_schema(tags=STAFF, responses={204: None}, operation_id="vpn_profile_revoke_for")
-    def delete(self, request, user_id: int):
-        vpn.revoke_for(user_id)
+    def delete(self, request, username: str):
+        vpn.revoke_for(username)
         return Response(status=status.HTTP_204_NO_CONTENT)

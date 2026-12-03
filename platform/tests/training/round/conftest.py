@@ -63,12 +63,6 @@ def bot_problem(db):
                                                          cards=["A1", "A3"]))
 
 
-@pytest.fixture
-def opens_bot_rounds(settings, learner):
-    settings.BOT_ROUND_USERS = frozenset({learner.username})
-    return learner
-
-
 def bot_round(client, allocation, problem, learner, bot, matchup="def_vs_bot"):
     bot_side, human_side = ("attack", "defence") if matchup == "def_vs_bot" else ("defence", "attack")
     return client.post(f"/api/allocations/{allocation.pk}/rounds/", {

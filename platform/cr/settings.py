@@ -12,7 +12,6 @@ JUDGE_AFTER_SECONDS = float(os.environ.get("CR_JUDGE_AFTER_SECONDS") or 30)
 REFILL_EVERY_SECONDS = float(os.environ.get("CR_REFILL_EVERY_SECONDS") or 5)
 PVP_TIME_LIMIT_SECONDS = int(os.environ.get("CR_PVP_TIME_LIMIT_SECONDS") or 900)
 RETAIN_RECORDS_DAYS = int(os.environ.get("CR_RETAIN_RECORDS_DAYS") or 90)
-BOT_ROUND_USERS = frozenset(name.strip() for name in os.environ.get("CR_BOT_ROUND_USERS", "").split(",") if name.strip())
 BOT_LAUNCHER_KEY = os.environ.get("CR_BOT_LAUNCHER_KEY", "")
 BOT_LAUNCHER_KEY_FILE = Path(os.environ.get("CR_BOT_LAUNCHER_KEY_FILE") or "/run/secrets/bots_launcher_key")
 

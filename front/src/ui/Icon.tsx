@@ -1,7 +1,6 @@
 import type { JSX } from "preact";
 
 const SHAPES = {
-  brand: <><path d="M12 3 4 6v6c0 4.4 3.4 8.3 8 9 4.6-.7 8-4.6 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   map: <><rect x="9" y="2" width="6" height="5" rx="1" /><rect x="2" y="17" width="6" height="5" rx="1" /><rect x="16" y="17" width="6" height="5" rx="1" /><path d="M12 7v5M5 17v-5h14v5" /></>,
   rules: <><path d="M4 4h16v16H4z" /><path d="M8 9h8M8 13h8M8 17h5" /></>,
@@ -38,16 +37,6 @@ export function Icon({ name, size = 18 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       {SHAPES[name]}
-    </svg>
-  );
-}
-
-export function HeroArt({ size = 170 }: { size?: number }) {
-  return (
-    <svg class="hero-art" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 2.5 4.5 5.5v6c0 4.6 3.2 8.7 7.5 9.9 4.3-1.2 7.5-5.3 7.5-9.9v-6L12 2.5Z" fill="var(--hero-art-fill)" stroke="var(--hero-art-line)" stroke-width="0.8" />
-      <path d="M12 2.5v18.9c4.3-1.2 7.5-5.3 7.5-9.9v-6L12 2.5Z" fill="var(--hero-art-shade)" />
-      <path d="m8.6 12 2.4 2.4 4.6-4.8" stroke="var(--lime)" stroke-width="1.6" stroke-linecap="round" />
     </svg>
   );
 }

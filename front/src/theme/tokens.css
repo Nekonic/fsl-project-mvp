@@ -48,13 +48,6 @@
   --accent-line: #DDD0FB;
   --teal: #0E8A86;
 
-  --tile-blue: #2F6FED;
-  --tile-violet: #7C3AED;
-  --tile-green: #0E9F6E;
-  --tile-pink: #DB2777;
-  --tile-orange: #EA580C;
-  --tile-cyan: #0891B2;
-  --tile-red: #C11111;
 
   --terminal: #0B1020;
   --terminal-bar: #1C2538;
@@ -107,8 +100,6 @@
   --map-lit-pad: 4px;
   --map-link-width: 2px;
   --map-lit-width: 2.5px;
-  --map-mirror-dash: 6 5;
-  --map-lit-dash: 7 5;
   --map-text: var(--text-base);
   --map-zone-text: var(--text-md);
   --map-address-text: var(--text-sm);
@@ -118,21 +109,16 @@
 
   --glow: radial-gradient(80% 140% at 85% 20%, rgba(93, 129, 196, 0.35), transparent 60%), linear-gradient(120deg, #151C2B 0%, #1C2538 55%, #22355A 100%);
   --hero-lead: #D9E0EA;
-  --hero-art-fill: #2B3A55;
-  --hero-art-shade: #22355A;
-  --hero-art-line: #5D81C4;
+  --hero-icon: #2F6FED;
 
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --radius-tile: 14px;
   --radius-hero: 18px;
   --radius-pill: 999px;
 
   --shadow-card: 0 1px 2px rgba(21, 28, 43, 0.06), 0 1px 3px rgba(21, 28, 43, 0.06);
-  --shadow-lift: 0 8px 24px rgba(21, 28, 43, 0.12);
   --shadow-pop: 0 8px 24px rgba(21, 28, 43, 0.16), 0 0 0 1px var(--border);
-  --shadow-tile: 0 4px 10px rgba(21, 28, 43, 0.25);
   --shadow-hero-icon: 0 6px 16px rgba(0, 0, 0, 0.3);
 
   --font-sans: 'Ubuntu', 'Inter', 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
@@ -149,7 +135,6 @@
   --text-target: 19px;
   --text-3xl: 20px;
   --text-4xl: 22px;
-  --text-stat: 26px;
   --text-hero: 34px;
 
   --topnav-height: 56px;
