@@ -12,7 +12,7 @@ SCHEMA = Path(__file__).resolve().parents[3] / "openapi" / "schema.yaml"
 ROUND = "/api/rounds/{round_id}/"
 SIDES = ("attack", "defence")
 SHARED = {
-    ROUND: {"allocation", "end_reason", "ended", "ended_by", "ended_by_role", "ending", "ends_at", "matchup", "operated", "phase", "players", "problem",
+    ROUND: {"allocation", "end_reason", "ended", "ended_by", "ended_by_role", "ending", "ends_at", "judge_at", "matchup", "operated", "phase", "players", "problem",
             "round", "started", "wargame"},
     f"{ROUND}events/": {"events", "next", "judged"},
     f"{ROUND}score/": {"errors"},
