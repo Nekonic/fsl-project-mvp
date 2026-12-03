@@ -9,7 +9,7 @@ import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
 import { mistakeLines } from "./Mistakes";
-
+import { objectiveLossLabel } from "./Objectives";
 import { MISTAKES_ALLOWED } from "./RuleBench";
 import type { PaneProps, Side } from "./types";
 
@@ -56,6 +56,7 @@ function Faint() {
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
+  if (line.lost && line.penalty) return <Text tone="danger" strong>{objectiveLossLabel({ state: "lost", penalty: true }, "attack")}</Text>;
   return <Mark on={line.lost} tone={line.lost ? "danger" : "muted"} />;
 }
 
