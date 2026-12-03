@@ -21,7 +21,8 @@ TIMELINE_HEAD = ("These are the debrief timeline's rows of your player, as the l
                  "screen_time is the time the timeline shows for the row and until the time it shows for the row's "
                  "end; title is the name the timeline shows for a run. In the note, every time is one of these "
                  "screen_time or until values and every run is named by its title, both copied as they are; leave "
-                 "out a time that is on no row, and do not name a run by its options or tool alone:")
+                 "out a time, a request or a status code that is on no row, say each action once, and do not name a "
+                 "run by its options or tool alone:")
 TIMELINE_ROWS_MAX = 60
 SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"

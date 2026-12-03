@@ -371,7 +371,7 @@ def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about
 
 
 @pytest.mark.parametrize("side", ["attack", "defence"])
-def test_the_bot_note_takes_its_runs_from_the_events_and_says_what_it_cannot_see(side):
+def test_the_bot_note_takes_its_runs_from_the_events_and_leaves_out_what_no_row_shows(side):
     from bots import watch
 
     prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
@@ -380,7 +380,10 @@ def test_the_bot_note_takes_its_runs_from_the_events_and_says_what_it_cannot_see
         "review r20: the note matched options to the wrong times")
     assert "every run is named by its `title`" in prompt and "잃은 IP로 잃었습니다" in prompt, (
         "review r21 A8: the note called a run tamper and wrote 잃은 IP로 잃었습니다")
-    assert "제 쪽 기록에 없어서 알 수 없습니다" in prompt
+    assert "제 쪽 기록에 없어서 알 수 없습니다" not in prompt and "never apologize" in prompt, (
+        "review r22 A9: the note wrote 제 쪽 기록에 없어서 알 수 없습니다 about a row it invented")
+    assert "a request, a status code or an answer that is on none of them stays out" in prompt
+    assert "Say each thing once" in prompt and "never 공격 면" in prompt
     assert "never 공격 측" in prompt and "레드팀" in prompt
     assert "add nine hours" not in watch.SCREEN_TIMES and "screen_time" in watch.SCREEN_TIMES
 
@@ -1520,3 +1523,11 @@ def test_the_brief_keeps_case_names_reader_instructions_and_unasked_caveats_out_
     assert all(slop in brief for slop in ("확인해 보시면 됩니다", "차단 확인.", "로 보인다", "진짜", "탈취 데이터"))
     assert "caveat" in brief and "caveat" in asked
     assert all(word in asked for word in ("never 경보", "never 케이스"))
+
+
+def test_the_timeline_handed_at_the_end_keeps_the_note_to_its_rows_and_says_each_action_once():
+    from bots import watch
+
+    assert "a request or a status code that is on no row" in watch.TIMELINE_HEAD, (
+        "review r22 A9: the note wrote 15:36:39 and a 500 answer that no row carries")
+    assert "say each action once" in watch.TIMELINE_HEAD
