@@ -22,7 +22,8 @@ session, and you do not make the user say "continue".
    recorded or decided item from memory or a re-derivation: quote the exact
    statement you would overturn and show where it fails; if a problem you hit is
    already resolved in the written design, apply that resolution instead of
-   raising it as a new decision.
+   raising it as a new decision. Where `docs/specs/` (historical) and the
+   current rules at the top of `DECISIONS.md` differ, the current rules hold.
 
 2. **Gate 1 — plan approval.** Present that plan and wait. This gate has the
    most leverage: a wrong line of plan becomes hundreds of wrong lines of code.
@@ -51,7 +52,9 @@ session, and you do not make the user say "continue".
    change needs, and `--changed --live` runs only those. Acceptance is not the only live path: list
    every path the change can affect — `bin/cloud up --replace` (backup, new VM,
    store restore), `bin/cloud down`/`up`, a session's stack reset — and run each one end to
-   end, untouched, before the push; a step finished by hand does not count, and
+   end, untouched, before the push to `main`'s candidate — during the review
+   loop a push to `dev` needs no replace and a deploy is `--refresh`
+   (DECISIONS 2026-12-02); a step finished by hand does not count, and
    a path a doc marks "not checked live" blocks the push until it has run.
    Show the command and its output, not a claim that it passed. If it is red, fix it or `git reset --hard`
    and say what you learned — a reported failure beats a half-finished success.
@@ -177,7 +180,8 @@ lines of plain language, then the evidence.
   "What exists", the backlog sections as one-line pointers to order rows
   (with the user's quoted deferral beside a deferred one, which
   `bin/release-check` reads), and the closed record.
-- Before every push, as the last commit, reread `now.md`, `STATE.md` and the current rules
+- Before every push to `dev` (a working branch leaves them to its merge onto
+  `dev`), as the last commit, reread `now.md`, `STATE.md` and the current rules
   whole and make every line true for the commit being pushed: what the platform VM
   runs, what was verified live and with which `bin/verify` numbers, what was
   skipped and why, the next two items; and every open item is a row of the
