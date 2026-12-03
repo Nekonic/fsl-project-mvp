@@ -296,7 +296,7 @@ describe("result next round", () => {
     }));
     history.replaceState(null, "", "/rounds/84/result");
     render(<Result params={{ round: "84" }} />);
-    expect(await screen.findByText(t("result.range_spent"))).toBeTruthy();
+    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
     fireEvent.click(screen.getByText(t("lobby.close")));
     fireEvent.click(screen.getByText(t("lobby.close_confirm")));
@@ -323,7 +323,7 @@ describe("RoundLobby seats asked", () => {
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
-    expect(screen.getByText(t("r19.lobby.pvp_mistakes"))).toBeTruthy();
+    expect(screen.getByText(t("r25.lobby.pvp_mistake.deny"))).toBeTruthy();
     expect(screen.queryByText("준비됨")).toBeNull();
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
@@ -1447,5 +1447,68 @@ describe("r24 debrief", () => {
     expect(t("r23.result.spent_by.player")).toContain(t("origins.next"));
     expect(t("origins.next_confirm")).toContain(t("origins.next"));
     expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("r24.debrief.row.origin.switched_forced", { ip: "181.8.0.10" }));
+  });
+});
+
+describe("r25 range page, debrief rows and polling", () => {
+  const created = { round: 70, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false,
+    players: [{ side: "attack", client: "human", username: "red-one", bot_name: null, step: null, bot_run: null }, { side: "defence", client: "human", username: null, bot_name: null, step: null, bot_run: null }] };
+
+  it("hides the create form while a round is not finished, names the missing seat and discards a round that never started", async () => {
+    history.replaceState(null, "", "/allocations/66");
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method && init.method !== "GET") calls.push(`${init.method} ${url}`);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 66, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
+    }));
+    render(<RoundLobby params={{ allocation: "66" }} />);
+    expect(await screen.findByText(t("r25.lobby.seat_open.defence"))).toBeTruthy();
+    expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
+    expect(screen.queryByText(t("error.round_open"))).toBeNull();
+    expect(screen.getByText(t("home.join_side", { side: tFor("side", "defence") }))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("r25.lobby.discard")));
+    expect(screen.getByText(t("common.cancel"))).toBeTruthy();
+    fireEvent.click(screen.getByText(t("r25.lobby.discard_confirm")));
+    await vi.waitFor(() => expect(calls).toContain("DELETE /api/rounds/70/"));
+    history.replaceState(null, "", "/");
+  });
+
+  it("puts a lost origin before the switch to the next one in the same second, and a bot intent under its own row", () => {
+    const at = "2026-01-01T03:04:05Z";
+    const rows = actionsBeforeSummaries([
+      { lane: "attack", kind: "origin.switched", at, ip: "181.8.0.10" },
+      { lane: "attack", kind: "origin.spent", at, ip: "5.188.10.10", by: "deny" },
+    ]);
+    expect(rows.map((row) => row.kind)).toEqual(["origin.spent", "origin.switched"]);
+    render(<DebriefReport debrief={{ round: 1, matchup: "def_vs_bot", pending: false, steps: {}, card: null, bots: [], objectives: [], score: null,
+      timeline: [{ lane: "attack", kind: "origin.switched", at, ip: "181.8.0.10" }], intents: [{ row: 0, text: "다른 IP로 다시 시도함" }] } as never} />);
+    const intent = screen.getByText("다른 IP로 다시 시도함");
+    expect(intent.closest("tr")?.textContent).toContain("181.8.0.10");
+  });
+
+  it("stops reading a round's events once its score is judged", async () => {
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) {
+        reads += 1;
+        return json({ events: [], next: 0 });
+      }
+      if (url.includes("/score/")) return json({ ...score, pending: false });
+      return json({ round: 93, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+        started: null, ends_at: null, ended: null, end_reason: "time_up", operated: false });
+    }));
+    vi.useFakeTimers();
+    render(<Result params={{ round: "93" }} />);
+    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS);
+    const seen = reads;
+    await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS * 10);
+    expect(reads).toBe(seen);
+    vi.useRealTimers();
   });
 });

@@ -548,7 +548,7 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
           action={stale ? <Button small onClick={onReload}>{t("common.reload")}</Button> : undefined} />
       )}
       {bench.passed && !bench.applied && bench.busy === null && !bench.failure && <Notice tone="ok">{t("rules.check_ok")}</Notice>}
-      {bench.applied && (
+      {bench.applied && !ended && (
         <Notice tone="ok" title={t("rules.applied_now", { version: bench.applied.version })}>
           {!bench.applied.same_as_tested && t(appliedNote(bench.applied, bench.appliedWithTest))}
         </Notice>

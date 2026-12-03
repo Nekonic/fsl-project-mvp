@@ -84,7 +84,7 @@ export function Result({ params }: PageProps) {
         <Hero
           icon={sideIcon(side)}
           title={t("round.name", { round })}
-          lead={[...(lead ? [lead] : []), ...(spent && !close.busy ? [t("result.range_spent")] : [])]}
+          lead={[...(lead ? [lead] : []), ...(spent && !close.busy ? [t("error.objective_fallen")] : [])]}
           actions={<>
             {nextRound}
             <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>

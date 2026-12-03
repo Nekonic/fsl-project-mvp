@@ -181,8 +181,8 @@ export function Waf({ round }: PaneProps) {
 }
 
 function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: boolean }) {
-  if (mode === "On") return <Text tone="muted" small>{t("waf.rule_engine.on")}</Text>;
-  if (ended) return <Text tone="muted" small>{t(mode === "Off" ? "waf.rule_engine.off.ended" : "waf.rule_engine.detection_only.ended")}</Text>;
+  if (mode === "On" && !ended) return <Text tone="muted" small>{t("waf.rule_engine.on")}</Text>;
+  if (ended) return mode ? <Text tone="muted" small>{t("r25.waf.ended_mode", { mode })}</Text> : null;
   if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
   return (
     <Notice tone="info" detail={<Fold lines={[t("waf.rule_engine.detection_only.nginx")]} />}>

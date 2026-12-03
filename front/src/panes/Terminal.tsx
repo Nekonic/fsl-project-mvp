@@ -111,7 +111,7 @@ function TerminalBody({ round, box, title }: { round: number; box: Box; title: s
   const grant = useResource(TERMINAL_PATH[box], { params: { round_id: round } }, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
   if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
-  return <FrameEmpty dark>{grant.error?.has("round_closed") ? null : grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>;
+  return <FrameEmpty dark>{grant.error?.has("round_closed") || grant.error?.has("round_not_started") ? null : grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>;
 }
 
 export function Terminal({ round, box, actions }: TerminalProps) {

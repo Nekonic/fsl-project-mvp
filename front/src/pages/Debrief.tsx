@@ -3,7 +3,7 @@ import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count, ro } from "../format";
 import { to } from "../links";
-import { ATTACK_BOT_MATCHUP, SCORE_EVENTS, ScoreReport, useReadAgainWhilePending } from "../panes/Score";
+import { ATTACK_BOT_MATCHUP, SCORE_EVENTS, ScoreReport, useReadAgainWhilePending, useSettledWhenJudged } from "../panes/Score";
 import type { Side } from "../panes/types";
 import { usePlace } from "../router";
 import { sideIcon } from "./Result";
@@ -12,7 +12,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringKey, type StringParams } from "../strings";
 import {
-  Button, Card, CardHead, Code, ErrorNotice, Hero, Loading, Notice, PageBody, Section, Stack, Table, Task, Text, type Column,
+  Button, Card, CardHead, Code, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
 } from "../ui";
 
 type DebriefShown = Schemas["Debrief"];
@@ -107,6 +107,13 @@ function forcedSwitch(row: TimelineRow): boolean {
 }
 
 const SUMMARY_KINDS = new Set(["free_actions"]);
+const SAME_SECOND_ORDER = ["origin.spent", "origins.spent", "origin.switched"];
+
+function sameSecondRank(row: TimelineRow): number {
+  if (SUMMARY_KINDS.has(row.kind)) return SAME_SECOND_ORDER.length + 1;
+  const at = SAME_SECOND_ORDER.indexOf(row.kind);
+  return at < 0 ? 0 : at + 1;
+}
 
 function secondOf(row: TimelineRow): number | null {
   if (!row.at) return null;
@@ -118,7 +125,9 @@ export function actionsBeforeSummaries(rows: TimelineRow[]): TimelineRow[] {
   const ordered: TimelineRow[] = [];
   let run: TimelineRow[] = [];
   const flush = () => {
-    ordered.push(...run.filter((row) => !SUMMARY_KINDS.has(row.kind)), ...run.filter((row) => SUMMARY_KINDS.has(row.kind)));
+    ordered.push(...run.map((row, index) => ({ row, index }))
+      .sort((one, other) => sameSecondRank(one.row) - sameSecondRank(other.row) || one.index - other.index)
+      .map((one) => one.row));
     run = [];
   };
   for (const row of rows) {
@@ -188,6 +197,17 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, e
 function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean, endedBy: string) {
   if (row.lane !== lane && row.lane !== "both") return null;
   const said = rowText(row, marks, pending, endedBy);
+  const intent = typeof row.intent === "string" && row.intent.trim() ? row.intent.trim() : "";
+  if (!intent) return laneText(row, said);
+  return (
+    <Stack gap="sm">
+      {laneText(row, said)}
+      <Text small tone="muted">{intent}</Text>
+    </Stack>
+  );
+}
+
+function laneText(row: TimelineRow, said: string) {
   if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : "muted"}>{said}</Text>;
   if (row.kind === "round.ended") return <Text strong>{said}</Text>;
   if (row.lane === "both") return <Text strong tone="danger">{said}</Text>;
@@ -313,22 +333,43 @@ function Closing({ bots }: { bots: BotLine[] }) {
   );
 }
 
+interface IntentLine {
+  row: number | string;
+  text: string;
+}
+
+function rowId(row: TimelineRow, index: number): number | string {
+  return typeof row.id === "number" || typeof row.id === "string" ? row.id : index;
+}
+
+export function withIntents(timeline: TimelineRow[], intents: unknown): TimelineRow[] {
+  const given = Array.isArray(intents) ? (intents as IntentLine[]).filter((one) => one && typeof one.text === "string" && one.text.trim()) : [];
+  if (!given.length) return timeline;
+  const byRow = new Map<string, string[]>();
+  for (const one of given) byRow.set(String(one.row), [...(byRow.get(String(one.row)) ?? []), one.text.trim()]);
+  return timeline.map((row, index) => {
+    const lines = byRow.get(String(rowId(row, index)));
+    return lines ? { ...row, intent: [typeof row.intent === "string" ? row.intent : "", ...lines].filter(Boolean).join(" · ") } : row;
+  });
+}
+
+export function hasIntents(rows: TimelineRow[]): boolean {
+  return rows.some((row) => typeof row.intent === "string" && row.intent.trim() !== "");
+}
+
 export function DebriefReport({ debrief, side, endedBy = "" }: { debrief: DebriefShown; side?: Side; endedBy?: string }) {
   const bots = debrief.bots as BotLine[];
-  const rows = actionsBeforeSummaries(debrief.timeline as TimelineRow[]);
+  const timeline = withIntents(debrief.timeline as TimelineRow[], (debrief as { intents?: unknown }).intents);
+  const rows = actionsBeforeSummaries(timeline);
   const marks = debrief.objectives as ObjectiveMark[];
   return (
     <Stack gap="lg">
       {debrief.pending && <Notice tone="warn">{t("debrief.pending")}</Notice>}
       {debrief.matchup !== "pvp" && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
-      <Closing bots={bots} />
+      {!hasIntents(timeline) && <Closing bots={bots} />}
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} matchup={debrief.matchup} endedBy={endedBy} />
-      {debrief.score ? (
-        <Section title={t("debrief.score")}>
-          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove />
-        </Section>
-      ) : null}
+      {debrief.score ? <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove /> : null}
     </Stack>
   );
 }
@@ -346,6 +387,7 @@ export function Debrief({ params }: PageProps) {
   const debrief = shown.data;
   const ended = useResource("/api/rounds/{round_id}/", debrief ? { params: { round_id: round } } : null);
   useReadAgainWhilePending(readsAgain(debrief), shown.reload);
+  useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
   const lead = debrief ? [[tFor("matchup", debrief.matchup), stepsLine(debrief.steps)].filter(Boolean).join(" · ")] : [];
   return (
     <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round, side) }, { label: t("page.debrief") }]}>

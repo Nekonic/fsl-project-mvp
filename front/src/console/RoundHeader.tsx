@@ -97,9 +97,10 @@ export function playerFacts(players: PlayerLine[]) {
 export interface RoundHeaderProps {
   round: number;
   side: Side;
+  target?: string;
 }
 
-export function RoundHeader({ round, side }: RoundHeaderProps) {
+export function RoundHeader({ round, side, target }: RoundHeaderProps) {
   const { round: shown, problem, error, now } = useRound(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const ended = shown?.phase === "ended";
@@ -119,6 +120,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
         what={what}
         badges={phase && <Badge tone={phase === "running" ? "ok" : "muted"}>{tFor("phase", phase)}</Badge>}
         facts={[
+          ...(target ? [{ label: t("home.target"), value: target, mono: true }] : []),
           ...(shown ? playerFacts(shown.players) : []),
           ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
           ...(shown?.ends_at && !ended ? [{ label: t("round.ends_at"), value: clock(shown.ends_at), mono: true }] : []),
@@ -134,7 +136,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       {phase === "running" && inLastMinute(shown?.ends_at, now) && (
         <Banner tone="danger" title={t("round.last_minute")} detail={side === "attack" ? t("round.last_minute.attack") : undefined} />
       )}
-      {shown?.phase === "created" && <Banner title={t("round.created_banner")} detail={t("round.created_detail")} />}
+      {shown?.phase === "created" && <Banner title={t("round.created_banner")} detail={t(shown.operated ? "r25.round.created_detail.opener" : "round.created_detail")} />}
       {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} detail={t("round.starting_detail")} />}
       {ended && shown && (
         <Banner

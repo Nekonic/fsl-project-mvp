@@ -43,6 +43,7 @@ const debrief = {
   bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0, closing: "Placeholder closing statement of the bot." }],
   objectives: [{ key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 42.4 }],
   timeline, score,
+  intents: [{ row: 1, text: "검색어 파라미터에 SQL 인젝션을 넣어 회원 테이블을 읽으려 함" }],
 };
 
 const recordLine = (record: number, round: number) => ({

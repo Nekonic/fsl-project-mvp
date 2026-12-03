@@ -40,7 +40,15 @@ class Follower {
     };
   }
 
+  settle(): void {
+    this.judged = true;
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+    this.running = false;
+  }
+
   private start(): void {
+    if (settledRounds.has(this.round)) this.judged = true;
     if (this.running || this.judged) return;
     this.running = true;
     this.next(0);
@@ -138,6 +146,12 @@ class Follower {
 }
 
 const followers = new Map<number, Follower>();
+const settledRounds = new Set<number>();
+
+export function settleRound(round: number): void {
+  settledRounds.add(round);
+  followers.get(round)?.settle();
+}
 
 function followerOf(round: number): Follower {
   let found = followers.get(round);
@@ -170,9 +184,14 @@ function dropAllocation(allocation: number): void {
   heldAllocations.delete(allocation);
 }
 
+function allocationGone(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  return error.errors.some((one) => ALLOCATION_GONE.has(one.code)) || (error.status >= 400 && error.status < 500 && error.status !== 429);
+}
+
 function beat(allocation: number): void {
   api.post("/api/allocations/{allocation_id}/heartbeat/", { params: { allocation_id: allocation } }).catch((error: unknown) => {
-    if (error instanceof ApiError && error.errors.some((one) => ALLOCATION_GONE.has(one.code))) dropAllocation(allocation);
+    if (allocationGone(error)) dropAllocation(allocation);
   });
 }
 
