@@ -78,3 +78,17 @@ def test_a_judged_round_keeps_its_origin_requests_so_a_wiped_log_store_does_not_
 
     with patch("telemetry.elastic.requests.post", FakeElastic().post):
         assert [one.marker for one in waf_log.origin_requests(found)] == ["log:tunnelled"]
+
+
+def test_an_origin_request_keeps_how_long_nginx_took_so_it_starts_when_the_request_did():
+    found = rounds.opened(rounds.problem(), started=START, ended=START + timedelta(minutes=10))
+    Origin.objects.create(round=found, origin_id="o1", ip=CURRENT, label="current")
+    es = FakeElastic()
+    es.add("slept", {**logged(10, CURRENT), "request_time": 5.004})
+
+    with patch("telemetry.elastic.requests.post", es.post):
+        [request] = waf_log.origin_requests(found)
+
+    assert (request.at, request.took, request.started) == (
+        START + timedelta(seconds=10), 5.004, START + timedelta(seconds=10) - timedelta(seconds=5.004))
+    assert waf_log.from_kept(waf_log.kept(request)) == request

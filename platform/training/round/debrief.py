@@ -159,6 +159,7 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
     went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
     matched = rules_per_request(seen)
+    refused = {request_of(one) for one in seen if one.blocked}
     for detection in seen:
         span = span_of(detection, went_live.get(detection.engine, []), refusing or {})
         grouped[(*alert_group(detection, owners, matched), span)].append(detection)
@@ -171,7 +172,7 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine,
                      "rule": rule, "signature": signature, "count": len(held),
                      "requests": len({request_of(one) for one in held}),
-                     "blocked": len({request_of(one) for one in held if one.blocked}),
+                     "blocked": len({request_of(one) for one in held} & refused),
                      "rules": len({one.rule or one.signature for one in held}),
                      "matched": matched_rules(held),
                      "until": when(max(one.timestamp for one in held))})

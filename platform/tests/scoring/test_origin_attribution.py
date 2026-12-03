@@ -109,3 +109,14 @@ def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(cor
 
     assert [(one["key"], one["detected"], one["responded"], one["attributed_marker"]) for one in lost] == [
         ("corp-rogue-admin", True, False, "corp-rogue-admin")]
+
+
+def test_a_slow_request_s_alert_logged_at_its_start_belongs_to_it_though_the_access_log_writes_its_end():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    slept = origin_record(OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host="board.com",
+                                        path="/?sort=SLEEP(5)", took=5.004))
+    alerts = [rounds.detection("d1", AT - timedelta(seconds=5), marker=None, src_ip=ORIGIN)]
+
+    [origin] = service.score(found, [slept], alerts).shown()["free_actions"]["by_origin"]
+
+    assert origin["alerts"] == 1, "review r23 A2: 9 alerts of SLEEP requests counted on the debrief, not the result"

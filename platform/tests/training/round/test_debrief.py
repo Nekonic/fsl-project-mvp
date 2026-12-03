@@ -484,3 +484,17 @@ def test_a_case_line_counts_a_deny_refusal_as_refused_not_as_an_alert(monkeypatc
     assert debrief.scored_alerts(found, (fired,), [denied]) == {"m1": 0}, (
         "review r22 A5: the attack row said 알림 1건 for the deny that the defence lane shows as 접근 차단")
     assert debrief.scored_refused(found, (fired,), [denied]) == {"m1": 1}
+
+
+def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked():
+    def request(n: int, rule: str, signature: str, blocked: bool) -> DetectionRecord:
+        return DetectionRecord(detection_id=f"{rule}-{n}", timestamp=AT, src_ip=ORIGIN, marker="sqlmap",
+                               engine="waf", rule=rule, signature=signature, uri=f"/?sort={n}", blocked=blocked)
+    seen = ([request(n, "403", f"403 GET /?sort={n} HTTP/1.1", True) for n in range(3)]
+            + [request(n, rule, signature, False) for n in range(3)
+               for rule, signature in (("913100", "Scanner"), ("942100", "SQL Injection"))])
+
+    rows = debrief.alert_rows(seen)
+
+    assert sorted((row["rule"], row["requests"], row["blocked"]) for row in rows) == [
+        ("403", 3, 3), ("913100", 3, 3)], "review r23 A1: 요청 41건 · 차단 0건 beside WAF 접근 차단 41건"

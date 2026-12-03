@@ -127,6 +127,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
         "marker": doc.get("request_id") or None,
         "request": doc.get("request", ""),
         "host": doc.get("vhost") or None,
+        "took": _as_seconds(doc.get("request_time")),
     }
 
 
@@ -222,6 +223,13 @@ def _as_int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _as_seconds(value: Any) -> float:
+    try:
+        return max(float(value), 0.0)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def _stamp(value: Any) -> datetime | None:
