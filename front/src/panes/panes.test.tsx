@@ -60,7 +60,7 @@ describe("Origins", () => {
 });
 
 describe("Brief", () => {
-  it("names the target site's address on the attack side", async () => {
+  it("names the target site's address at the top of the attack side column, not in the folded description", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const body = url.includes("/events/") ? { events: [], next: 0 } : {
@@ -69,8 +69,9 @@ describe("Brief", () => {
       };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    render(<Brief round={8} side="attack" placement="aside" />);
+    render(<><Origins round={8} side="attack" placement="aside-lead" /><Brief round={8} side="attack" placement="aside" /></>);
     expect(await screen.findByText("http://board.com/")).toBeTruthy();
+    expect(screen.getAllByText("http://board.com/").length).toBe(1);
     expect(screen.getByText(t("home.target"))).toBeTruthy();
   });
 });
@@ -351,12 +352,68 @@ describe("Score while the final judge is pending", () => {
   });
 });
 
+describe("r24 objective cards and reason lines", () => {
+  it("shows detection and response marks on the ended console's objective cards, in the result's words", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.includes("/score/")) return reply({ ...score, pending: false });
+      return reply({ phase: "ended", objectives: [
+        { key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost", seen: true, penalty: false },
+        { key: "board-auth-user-admin", name: "Board admin account", state: "kept", seen: null, penalty: false },
+      ] });
+    }));
+    render(<Objectives round={950} side="defence" placement="aside-lead" />);
+    expect(await screen.findByText(t("r24.objective.responded", { mark: t("mark.yes") }))).toBeTruthy();
+    expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
+    expect(t("r24.objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
+    expect(t("r24.objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
+  });
+
+  it("asks for no score while the round runs", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      return reply({ phase: "running", objectives: [{ key: "k", name: "Board accounts, partial", state: "lost", seen: true, penalty: false }] });
+    }));
+    render(<Objectives round={951} side="defence" placement="aside-lead" />);
+    expect(await screen.findByText(t("objective.seen"))).toBeTruthy();
+    expect(urls.some((url) => url.includes("/score/"))).toBe(false);
+  });
+
+  it("says a deny only as what was done, and one line for objectives with the same reason", () => {
+    const at = "2026-01-01T03:04:00Z";
+    const missedSame = [{ why: "origin_spent_after_loss" as const, at, ip: "5.188.10.10", version: null, by: "deny" as const }];
+    const base = { difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
+    const lost = [
+      { ...base, key: "a", name: "A", missed: missedSame },
+      { ...base, key: "b", name: "B", missed: missedSame },
+      { ...base, key: "c", name: "C", responded: true, missed: undefined, responded_by: { kind: "origin_spent" as const, at, ip: "5.188.10.10", by: "deny" as const, version: null } },
+    ];
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
+    const why = missedText(missedSame[0]!, { window_origins: ["5.188.10.10"] });
+    expect(screen.getByText(t("result.unresponded_one", { names: "A, B", why }))).toBeTruthy();
+    expect(screen.getByText(t("result.responded_one", { names: "C", why: `${clock(at)}에 출발지 IP 5.188.10.10 deny함` }))).toBeTruthy();
+    expect(screen.getByText("A, B, C: 첫 알림 룰 942100 SQLi")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("이 공격을 막음");
+  });
+
+  it("says how many replayed attack requests a WAF version let through", () => {
+    const said = missedText({ why: "version_did_not_refuse", at: "2026-01-01T03:04:00Z", ip: null, version: 2, replayed: 1196, passed: 18 } as never, { window_origins: [] });
+    expect(said).toContain("1,196건 가운데 18건이 통과함");
+  });
+});
+
 describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
-    expect(screen.getByText(t("result.responded_one", { name: "Board accounts, partial", why: `${clock("2026-01-01T03:03:00Z")}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음` }))).toBeTruthy();
+    expect(screen.getByText(t("result.responded_one", { names: "Board accounts, partial", why: `${clock("2026-01-01T03:03:00Z")}에 출발지 IP 5.188.10.10 deny함` }))).toBeTruthy();
     expect(document.body.textContent).not.toContain("막았거나");
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
@@ -409,9 +466,9 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 22 } }} />);
     const other = t("missed.other_origin_spent", { at: clock(at), ip: "181.8.0.10", origins: "5.188.10.10", by: t("missed.by_either") });
     const version = t("missed.version_did_not_refuse", { at: clock(at), version: 3, eul: "을" });
-    expect(screen.getByText(t("result.unresponded_one", { name: "Board accounts, partial", why: `${other} · ${version}` }))).toBeTruthy();
-    expect(screen.getByText(t("result.unresponded_one", { name: "Board admin account", why: t("missed.no_actions") }))).toBeTruthy();
-    expect(screen.getByText(t("result.unresponded_one", { name: "Board accounts, all", why: t("missed.none") }))).toBeTruthy();
+    expect(screen.getByText(t("result.unresponded_one", { names: "Board accounts, partial", why: `${other} · ${version}` }))).toBeTruthy();
+    expect(screen.getByText(t("result.unresponded_one", { names: "Board admin account", why: t("missed.no_actions") }))).toBeTruthy();
+    expect(screen.getByText(t("result.unresponded_one", { names: "Board accounts, all", why: t("missed.none") }))).toBeTruthy();
     expect(document.body.textContent).not.toContain("대응 X인 Board accounts, partial: 공격자가 목표를 달성하기 전에 이 공격의");
     expect(document.body.textContent).not.toMatch(/\{(at|ip|version|origins)\}/);
   });
@@ -460,11 +517,11 @@ describe("ScoreReport", () => {
 
   it("says what earned each response O, one fact per line: the spent origin or the WAF version whose rule test refused the attack", () => {
     const at = "2026-01-01T03:05:00Z";
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "limit_req", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10에 limit_req를 걸어 이 공격을 막음`);
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음`);
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "limit_req", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10에 limit_req 설정함`);
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10 deny함`);
     expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 2 })).toBe(`${clock(at)}에 적용한 WAF 버전 2가 룰 테스트에서 이 공격을 막음`);
     expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 3 })).toContain("버전 3이 ");
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null }, true)).toBe(`첫 알림 전인 ${clock(at)}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음`);
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null }, true)).toBe(`첫 알림 전인 ${clock(at)}에 출발지 IP 5.188.10.10 deny함`);
   });
 
   it("says the detection sentence once for every objective the same alert detected, with its rule id", () => {
@@ -1015,7 +1072,7 @@ describe("WAF test of the attacker's own requests", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} denies />);
     expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
     expect(screen.getByText("720/738")).toBeTruthy();
-    expect(screen.getByText(t("rule_test.attacker_requests", { replayed: 738, refused: 720 }))).toBeTruthy();
+    expect(document.body.textContent).not.toContain("738건");
     expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
     expect(screen.queryByText(t("r23.rule_test.attacker_requests.tools"))).toBeNull();
   });

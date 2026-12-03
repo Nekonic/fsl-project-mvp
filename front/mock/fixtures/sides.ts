@@ -20,7 +20,18 @@ const roundState = (round: number) => ({
   round, matchup: "pvp", phase: "running", started: minutesFromNow(-20), ends_at: minutesFromNow(10), end_reason: "", brief, target,
 });
 
+const endedRound = (round: number) => ({ ...roundState(round), phase: "ended", ends_at: minutesFromNow(-1), end_reason: "all_objectives_lost" });
+const allLost = objectives.map((objective) => ({ ...objective, state: "lost" as const }));
+
 export const fixtures = [
+  reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
+    ...endedRound(Number(asked.params.round_id)),
+    objectives: allLost.map((objective) => ({ ...objective, seen: objective.key !== "board-auth-user-full", penalty: false })),
+    ids: { version: 2 },
+    waf: { version: 2 },
+    alerts_total: 2002,
+    mistakes: { counted: true, allowed: 3, left: 3, made: [] },
+  }), { variant: "ended" }),
   reply("get", "/api/rounds/{round_id}/attack/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)),
     objectives,

@@ -95,9 +95,14 @@ function Objectives({ score }: { score: ScoreShown }) {
 
 const VERSION_TOO_EARLY = new Set(["version_before_alert", "version_before_attack"]);
 
-type MissedWithRefusal = MissedShown & { refused_attack?: boolean | null };
+type MissedWithRefusal = MissedShown & { refused_attack?: boolean | null; replayed?: number | null; passed?: number | null };
+
+function lettingThrough(missed: MissedWithRefusal): boolean {
+  return typeof missed.replayed === "number" && typeof missed.passed === "number" && missed.passed > 0;
+}
 
 function missedKey(missed: MissedWithRefusal): string {
+  if (lettingThrough(missed)) return "r24.missed.version_let_through";
   return VERSION_TOO_EARLY.has(missed.why) && missed.refused_attack === false ? "r23.missed.version_not_refused" : `missed.${missed.why}`;
 }
 
@@ -105,7 +110,7 @@ export function missedText(missed: MissedWithRefusal, objective: Pick<LostShown,
   const [prefix, code] = splitKey(missedKey(missed));
   return tFor(prefix, code, {
     at: clock(missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
-    by: missed.by ?? t("missed.by_either"),
+    by: missed.by ?? t("missed.by_either"), replayed: count(missed.replayed ?? 0), passed: count(missed.passed ?? 0),
   });
 }
 
@@ -126,6 +131,12 @@ export function unrespondedWhy(objective: Pick<LostShown, "missed" | "window_ori
   if (!objective.missed) return null;
   if (!objective.missed.length) return t("missed.none");
   return objective.missed.map((missed) => missedText(missed, objective)).join(" · ");
+}
+
+export function groupByWhy(lines: { name: string; why: string }[], key: "result.responded_one" | "result.unresponded_one"): { key: string; text: string }[] {
+  const names = new Map<string, string[]>();
+  for (const line of lines) names.set(line.why, [...(names.get(line.why) ?? []), line.name]);
+  return [...names.entries()].map(([why, named]) => ({ key: why, text: t(key, { names: named.join(", "), why }) }));
 }
 
 export function detectedByLines(lost: LostShown[]): string[] {
@@ -152,13 +163,13 @@ function MarkReasons({ score }: { score: ScoreShown }) {
   const answered = score.objectives.lost.filter((objective) => !objective.penalty);
   const unanswered = answered.filter((objective) => !objective.responded);
   const unexplained = unanswered.filter((objective) => unrespondedWhy(objective) === null).map((objective) => objective.name).join(", ");
-  const responded = answered.flatMap((objective) => (objective.responded && objective.responded_by
-    ? [{ key: objective.key, text: t("result.responded_one", { name: objective.name, why: respondedText(objective.responded_by, objective.responded_before_alert === true) }) }]
-    : []));
-  const explained = unanswered.flatMap((objective) => {
+  const responded = groupByWhy(answered.flatMap((objective) => (objective.responded && objective.responded_by
+    ? [{ name: objective.name, why: respondedText(objective.responded_by, objective.responded_before_alert === true) }]
+    : [])), "result.responded_one");
+  const explained = groupByWhy(unanswered.flatMap((objective) => {
     const why = unrespondedWhy(objective);
-    return why === null ? [] : [{ key: objective.key, text: t("result.unresponded_one", { name: objective.name, why }) }];
-  });
+    return why === null ? [] : [{ name: objective.name, why }];
+  }), "result.unresponded_one");
   return (
     <>
       {detectedByLines(answered).map((line) => <Text key={line} tone="muted" small>{line}</Text>)}

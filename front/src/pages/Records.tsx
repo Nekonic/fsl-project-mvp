@@ -42,7 +42,7 @@ export function Records(_props: PageProps) {
     { key: "steps", label: t("records.col.steps"), kind: "nowrap", cell: (line) => stepsLine(line.steps) || "—" },
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {
-      key: "reason", label: t("col.state"), kind: "nowrap",
+      key: "reason", label: t("col.result"), kind: "nowrap",
       cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : endReasonText(line)),
     },
     { key: "open", label: "", kind: "end", cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button> },

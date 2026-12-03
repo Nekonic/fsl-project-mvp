@@ -33,14 +33,14 @@ export const reasonsScore = {
         window_origins: ["5.188.10.10"], missed: [], responded_by: { kind: "origin_spent" as const, at: at(14), ip: "5.188.10.10", by: "deny" as const, version: null },
       },
       {
-        key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: true, response_seconds: null,
-        attributed_marker: "m-8c21", penalty: false, responded_before_alert: true, window_actions: 3, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
-        window_origins: ["181.8.0.10"], missed: [], responded_by: { kind: "waf_version" as const, at: at(9), ip: null, by: null, version: 2 },
+        key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null,
+        attributed_marker: "m-8c21", penalty: false, responded_before_alert: false, window_actions: 3, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
+        window_origins: ["181.8.0.10"], missed: [{ why: "version_did_not_refuse" as const, at: at(9), ip: null, version: 2, by: null, replayed: 1196, passed: 18 }], responded_by: null,
       },
       {
         key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: false, response_seconds: null,
         attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 2, detected_by: null, detected_by_rule: null, window_origins: ["181.8.0.10"],
-        missed: [{ why: "origin_spent_after_loss" as const, at: at(3), ip: "181.8.0.10", version: null, by: "limit_req" as const }], responded_by: null,
+        missed: [{ why: "version_did_not_refuse" as const, at: at(9), ip: null, version: 2, by: null, replayed: 1196, passed: 18 }], responded_by: null,
       },
     ],
     kept: [],

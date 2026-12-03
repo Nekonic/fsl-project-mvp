@@ -102,6 +102,34 @@ export function accessRefusal(row: TimelineRow): boolean {
 
 export const GIVEN_UP_BY = "player";
 
+function forcedSwitch(row: TimelineRow): boolean {
+  return row.forced === true || (typeof row.by === "string" && row.by !== "" && row.by !== GIVEN_UP_BY);
+}
+
+const SUMMARY_KINDS = new Set(["free_actions"]);
+
+function secondOf(row: TimelineRow): number | null {
+  if (!row.at) return null;
+  const at = Date.parse(row.at);
+  return Number.isNaN(at) ? null : Math.floor(at / 1000);
+}
+
+export function actionsBeforeSummaries(rows: TimelineRow[]): TimelineRow[] {
+  const ordered: TimelineRow[] = [];
+  let run: TimelineRow[] = [];
+  const flush = () => {
+    ordered.push(...run.filter((row) => !SUMMARY_KINDS.has(row.kind)), ...run.filter((row) => SUMMARY_KINDS.has(row.kind)));
+    run = [];
+  };
+  for (const row of rows) {
+    const second = secondOf(row);
+    if (run[0] && (second === null || second !== secondOf(run[0]))) flush();
+    run.push(row);
+  }
+  flush();
+  return ordered;
+}
+
 interface MatchedRule {
   rule: string;
   signature: string;
@@ -133,6 +161,7 @@ export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending =
 function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, endedBy: string): string {
   const params = paramsOf(row, marks, pending, endedBy);
   if (row.kind === "objective.lost" && row.penalty === true) return t("debrief.row.objective.lost_by_penalty", params);
+  if (row.kind === "origin.switched" && forcedSwitch(row)) return t("r24.debrief.row.origin.switched_forced", params);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
     return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");
@@ -248,11 +277,11 @@ export function techniqueName(card: Pick<CardShown, "technique" | "name">): stri
 function AttackCard({ card }: { card: CardShown }) {
   return (
     <Card pad="md">
-      <CardHead title={t("debrief.card")} meta={<Text mono>{card.technique}</Text>}
+      <CardHead title={t("debrief.card")}
         actions={<Button tone="link" small href={card.url} external>{t("debrief.card_link")}</Button>} />
       <Stack gap="sm">
+        <Text strong tone="heading">{`${card.technique} ${techniqueName(card)}`}</Text>
         <Text tone="muted" small>{t("debrief.card_lead")}</Text>
-        <Text strong tone="heading">{techniqueName(card)}</Text>
       </Stack>
     </Card>
   );
@@ -286,7 +315,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
 
 export function DebriefReport({ debrief, side, endedBy = "" }: { debrief: DebriefShown; side?: Side; endedBy?: string }) {
   const bots = debrief.bots as BotLine[];
-  const rows = debrief.timeline as TimelineRow[];
+  const rows = actionsBeforeSummaries(debrief.timeline as TimelineRow[]);
   const marks = debrief.objectives as ObjectiveMark[];
   return (
     <Stack gap="lg">

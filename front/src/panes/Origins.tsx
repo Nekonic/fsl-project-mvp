@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
@@ -6,7 +7,9 @@ import { t } from "../strings";
 import { AsideCard, Banner, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
-export const ORIGIN_EVENTS = ["origin.spent", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
+type KeyValueItem = [ComponentChildren, ComponentChildren];
+
+export const ORIGIN_EVENTS = ["origin.spent", "origin.refused", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
 
 export type AttackState = Schemas["AttackState"];
 type Remaining = Schemas["Remaining"];
@@ -110,7 +113,10 @@ export function Origins({ round, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        <KeyValue items={[[t("origins.current"), <Text mono>{originName(remaining)}</Text>]]} />
+        <KeyValue items={[
+          ...(shown.target?.public_url ? [[t("home.target"), <Text mono>{shown.target.public_url}</Text>] satisfies KeyValueItem] : []),
+          [t("origins.current"), <Text mono>{originName(remaining)}</Text>],
+        ]} />
         {origins}
       </>
     );

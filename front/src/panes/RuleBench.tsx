@@ -259,7 +259,6 @@ function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; 
   if (!replayed && !denies) return null;
   return (
     <>
-      {replayed && <Text>{t("rule_test.attacker_requests", { replayed: sent.replayed, refused: sent.refused })}</Text>}
       {replayed && result.untested.some((one) => one.reason === "tool_case") && <Text tone="muted">{t("r23.rule_test.attacker_requests.tools")}</Text>}
       {denies && <Text tone="muted">{t("rule_test.attacker_requests.deny")}</Text>}
     </>
