@@ -95,10 +95,10 @@ function Objectives({ score }: { score: ScoreShown }) {
 
 const VERSION_TOO_EARLY = new Set(["version_before_alert", "version_before_attack"]);
 
-type MissedWithRefusal = MissedShown & { refused_attack?: boolean | null; replayed?: number | null; passed?: number | null };
+type MissedWithRefusal = MissedShown & { refused_attack?: boolean | null; attacks?: number | null; attacks_refused?: number | null };
 
 function lettingThrough(missed: MissedWithRefusal): boolean {
-  return typeof missed.replayed === "number" && typeof missed.passed === "number" && missed.passed > 0;
+  return typeof missed.attacks === "number" && typeof missed.attacks_refused === "number" && missed.attacks_refused < missed.attacks;
 }
 
 function missedKey(missed: MissedWithRefusal): string {
@@ -110,7 +110,7 @@ export function missedText(missed: MissedWithRefusal, objective: Pick<LostShown,
   const [prefix, code] = splitKey(missedKey(missed));
   return tFor(prefix, code, {
     at: clock(missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
-    by: missed.by ?? t("missed.by_either"), replayed: count(missed.replayed ?? 0), passed: count(missed.passed ?? 0),
+    by: missed.by ?? t("missed.by_either"), replayed: count(missed.attacks ?? 0), passed: count((missed.attacks ?? 0) - (missed.attacks_refused ?? 0)),
   });
 }
 

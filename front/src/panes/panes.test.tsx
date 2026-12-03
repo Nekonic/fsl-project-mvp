@@ -403,7 +403,7 @@ describe("r24 objective cards and reason lines", () => {
   });
 
   it("says how many replayed attack requests a WAF version let through", () => {
-    const said = missedText({ why: "version_did_not_refuse", at: "2026-01-01T03:04:00Z", ip: null, version: 2, replayed: 1196, passed: 18 } as never, { window_origins: [] });
+    const said = missedText({ why: "version_did_not_refuse", at: "2026-01-01T03:04:00Z", ip: null, version: 2, attacks: 1196, attacks_refused: 1178 } as never, { window_origins: [] });
     expect(said).toContain("1,196건 가운데 18건이 통과함");
   });
 });
