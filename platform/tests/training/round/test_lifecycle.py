@@ -473,6 +473,20 @@ def test_a_forfeited_round_reads_as_ending_until_its_end_reads_are_done(allocati
     assert (after.phase, service.is_ending(after)) == ("ended", False)
 
 
+def test_the_result_shows_before_the_terminals_are_revoked_since_the_attacker_is_already_cut_off(
+        monkeypatch, allocation, learner, other):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    service.close_round(found, "forfeit_attack")
+    seen = []
+    monkeypatch.setattr(service, "revoke_access",
+                        lambda one: seen.append(service.is_ending(Round.objects.get(pk=one.pk))))
+
+    service.end_reads(Round.objects.get(pk=found.pk))
+
+    assert seen == [False], "round 930: revoking took 2.8 s of the 14.5 s the result page waited"
+
+
 def test_an_end_request_left_unfinished_long_ago_no_longer_reads_as_ending(allocation, learner, other):
     found = pvp(allocation, other, learner)
     service.start_round(found)

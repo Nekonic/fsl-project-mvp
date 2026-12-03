@@ -284,3 +284,60 @@ def test_a_loss_with_no_attack_action_before_it_says_so_and_a_responded_loss_nam
 
     assert scored([], []).missed == (Missed("no_actions"),)
     assert scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")]).missed == ()
+
+
+def corp(key, achieved, cases, earliest=None, latest=None):
+    return ObjectiveRecord(key, key, "Impact", 3, achieved_at=at(achieved), earliest=earliest, latest=latest,
+                           cases=cases)
+
+
+def corp_attempt(case_id, start, lasted, source_ip, detected=False):
+    return Attempt(case_id=case_id, marker=f"{case_id}@{start}", started_at=at(start),
+                   ended_at=at(start + lasted), malicious=True, detected=detected,
+                   detection_ids=(f"alert-{case_id}",) if detected else (), source_ip=source_ip,
+                   first_alert_at=at(start) if detected else None)
+
+
+def test_a_corp_change_whose_window_was_not_stored_takes_the_action_that_overlaps_it_not_the_origin_s_others():
+    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    overwrite = corp_attempt("corp-content-write", 400, 1, "181.8.0.10")
+    version = ResponseRecord(at=at(150), kind=RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
+                             refused=frozenset({sign_up.marker}), version=2)
+
+    [lost] = breaches([corp("corp-content-overwrite", 400.7, ("corp-content-write",))], [sign_up, overwrite],
+                      [version])
+
+    assert (lost.window_actions, lost.window_origins, lost.attributed_marker) == (1, ("181.8.0.10",), overwrite.marker)
+    assert (lost.detected, lost.responded) == (False, False), (
+        "round 928: the sign-up attack's alert and the version that refused it are another objective's")
+
+
+def test_with_no_overlapping_action_an_origin_s_other_objective_cases_are_not_this_objective_s_attack():
+    objectives = [corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
+                  corp("corp-content-overwrite", 900, ("corp-content-write",))]
+    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    overwrite = corp_attempt("corp-content-write", 400, 1, "5.188.10.10")
+    version = ResponseRecord(at=at(150), kind=RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
+                             refused=frozenset({sign_up.marker}), version=2)
+
+    lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
+
+    assert lost["corp-content-overwrite"].window_actions == 1
+    assert not lost["corp-content-overwrite"].detected and not lost["corp-content-overwrite"].responded
+    assert lost["corp-rogue-admin"].detected
+
+
+def test_a_version_whose_test_never_replayed_the_alerted_attack_says_so_rather_than_that_it_let_it_through():
+    plain = Attempt(case_id="request", marker="plain", started_at=at(0), ended_at=at(1), malicious=None,
+                    detected=False, detection_ids=(), source_ip="5.188.10.10")
+    dump = corp_attempt("board-sqli-orderby-sqlmap", 10, 200, "5.188.10.10", detected=True)
+    version = ResponseRecord(at=at(100), kind=RESPONSE_VERSION, replayed=frozenset({"plain"}), refused=frozenset(),
+                             version=2)
+    objective = ObjectiveRecord("board-auth-user-partial", "partial", "Credential Access", 2, achieved_at=at(300),
+                                by_loot=True)
+
+    [lost] = breaches([objective], [plain, dump], [version])
+
+    assert not lost.responded
+    assert [one.why for one in lost.missed] == ["version_not_replayed"], (
+        "round 930: the sqlmap run was still going when version 2 was tested, so its requests were never replayed")

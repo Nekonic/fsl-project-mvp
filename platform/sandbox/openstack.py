@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -1111,12 +1112,17 @@ class OpenStack:
         servers = self._all(SERVERS, "servers")
         return self._plan(self._stacks().get(self.slot), servers, self._collector(servers))
 
-    def plan_slots(self) -> list[pool.Plan]:
-        stacks, servers = self._stacks(), self._all(SERVERS, "servers")
+    def plan_slots(self, numbers: Sequence[int] | None = None) -> list[pool.Plan]:
+        wanted = list(range(1, self.slots + 1)) if numbers is None else list(numbers)
+        if not wanted:
+            return []
+        with ThreadPoolExecutor(max_workers=2) as listing:
+            stacks_read, servers_read = listing.submit(self._stacks), listing.submit(self._all, SERVERS, "servers")
+            stacks, servers = stacks_read.result(), servers_read.result()
         collector = self._collector(servers)
-        with ThreadPoolExecutor(max_workers=self.slots) as planning:
+        with ThreadPoolExecutor(max_workers=len(wanted)) as planning:
             return list(planning.map(lambda number: self.in_slot(number)._plan(stacks.get(number), servers, collector),
-                                     range(1, self.slots + 1)))
+                                     wanted))
 
     def ensure_slot(self, renew: bool = True, wargame: str = "") -> pool.Plan:
         with _booting:

@@ -140,7 +140,7 @@ def test_each_tier_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_i
     board, corp = catalog.read(source, "board"), catalog.read(source, "corp")
 
     assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {"account": "admin"}
-    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {"effect": "rogue_admin"}
+    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {"effect": "rogue_admin", "cases": ["corp-rogue-admin"]}
     assert (board.secret["role"], board.secret["read_path"]) == ("board", "/internal/auth-users")
     assert corp.secret["role"] == "corp-db"
 

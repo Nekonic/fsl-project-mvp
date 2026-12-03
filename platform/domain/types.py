@@ -107,6 +107,7 @@ class ObjectiveRecord:
     latest: datetime | None = None
     by_loot: bool = False
     penalty: bool = False
+    cases: tuple[str, ...] = ()
 
     @property
     def lost(self) -> bool:

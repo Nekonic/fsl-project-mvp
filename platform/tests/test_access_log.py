@@ -157,3 +157,28 @@ def test_the_kibana_alert_search_shows_refused_access_records_only():
     assert queries and all(query == kibana.ALERTS_QUERY for query in queries)
     assert saved.count("nginx_access") == len(queries), "nginx_access is named only in the saved objects' query"
     assert re.search(r"event\.module : \W*nginx\W", saved) is None
+
+
+def test_the_ingest_pipeline_puts_the_client_behind_the_waf_in_src_ip_and_keeps_the_waf_in_proxy_ip():
+    processors = json.loads(PIPELINE.read_text())["processors"]
+    sets = [step["set"] for step in processors if "set" in step]
+    located = next(index for index, step in enumerate(processors)
+                   if "geoip" in step and step["geoip"]["field"] == "src_ip")
+    moved = [index for index, step in enumerate(processors)
+             if "set" in step and step["set"]["field"] == "src_ip"]
+
+    assert {(one["field"], one["copy_from"]) for one in sets if "copy_from" in one} == {
+        ("proxy_ip", "src_ip"), ("src_ip", "alert.xff"), ("src_ip", "xff")}
+    assert all("suricata" in one["if"] for one in sets if "copy_from" in one)
+    assert moved and max(moved) < located, "the client is located, not the WAF's internal address"
+    copies = [step["set"] for step in processors if "set" in step and "copy_from" in step["set"]]
+    assert [one["field"] for one in copies[:2]] == ["proxy_ip", "src_ip"], "the WAF address is kept before it is replaced"
+
+
+def test_every_waf_log_document_carries_an_event_type_so_event_type_alert_finds_the_waf_s_alerts():
+    processors = json.loads(PIPELINE.read_text())["processors"]
+    typed = {(step["set"]["value"], step["set"]["if"]) for step in processors
+             if "set" in step and step["set"]["field"] == "event_type"}
+
+    assert ("alert", "ctx.event?.module == 'modsecurity'") in typed
+    assert {value for value, condition in typed if elastic.ACCESS_MODULE in condition} == {"alert", "http"}

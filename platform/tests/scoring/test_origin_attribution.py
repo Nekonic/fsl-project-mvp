@@ -75,16 +75,18 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
 def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origins(corp_target):
     found = rounds.opened(rounds.problem("corp"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
     baselines.take_baseline(found, corp_target)
-    earlier = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
+    earlier = rounds.case("corp-rogue-admin", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
+    other = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=2), malicious=True,
+                        source_ip="181.8.0.10")
     spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
 
-    losses.observe_effects(found, corp_target, [earlier])
-    [lost] = service.score(found, [earlier], [], responses=spent).shown()["objectives"]["lost"]
+    losses.observe_effects(found, corp_target, [earlier, other])
+    [lost] = service.score(found, [earlier, other], [], responses=spent).shown()["objectives"]["lost"]
 
     stored = ObjectiveLoss.objects.get(round=found)
     assert (stored.earliest, stored.latest, stored.attributed_marker) == (None, None, None)
     assert (lost["responded"], lost["window_origins"], lost["attributed_marker"]) == (
-        True, [ORIGIN], "corp-option-flip")
+        True, [ORIGIN], "corp-rogue-admin"), "another objective's case is not this objective's attack"
 
 
 def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(corp_target):

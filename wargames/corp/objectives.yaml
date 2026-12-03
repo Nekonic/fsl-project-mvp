@@ -8,13 +8,16 @@ tiers:
     category: Privilege Escalation
     difficulty: 5
     effect: rogue_admin
+    cases: [corp-rogue-admin]
   - key: corp-self-registration
     name: 관리자 권한 회원가입 허용
     category: Defense Evasion
     difficulty: 4
     effect: option_flip
+    cases: [corp-option-flip]
   - key: corp-content-overwrite
     name: 글 무단 작성과 변조
     category: Impact
     difficulty: 3
     effect: content_write
+    cases: [corp-content-write]

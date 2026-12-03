@@ -32,6 +32,55 @@
       }
     },
     {
+      "set": {
+        "field": "proxy_ip",
+        "copy_from": "src_ip",
+        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff != null"
+      }
+    },
+    {
+      "set": {
+        "field": "src_ip",
+        "copy_from": "alert.xff",
+        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff != null"
+      }
+    },
+    {
+      "set": {
+        "field": "proxy_ip",
+        "copy_from": "src_ip",
+        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff == null && ctx.xff != null"
+      }
+    },
+    {
+      "set": {
+        "field": "src_ip",
+        "copy_from": "xff",
+        "if": "ctx.event?.module == 'suricata' && ctx.alert?.xff == null && ctx.xff != null"
+      }
+    },
+    {
+      "set": {
+        "field": "event_type",
+        "value": "alert",
+        "if": "ctx.event?.module == 'modsecurity'"
+      }
+    },
+    {
+      "set": {
+        "field": "event_type",
+        "value": "alert",
+        "if": "ctx.event?.module == 'nginx_access' && ctx.refused == true"
+      }
+    },
+    {
+      "set": {
+        "field": "event_type",
+        "value": "http",
+        "if": "ctx.event?.module == 'nginx_access' && ctx.refused != true"
+      }
+    },
+    {
       "geoip": {
         "field": "src_ip",
         "target_field": "src_geo",

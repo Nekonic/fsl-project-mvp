@@ -20,9 +20,10 @@ ORIGIN_SPENT_AFTER_LOSS = "origin_spent_after_loss"
 OTHER_ORIGIN_SPENT = "other_origin_spent"
 VERSION_BEFORE_ALERT = "version_before_alert"
 VERSION_DID_NOT_REFUSE = "version_did_not_refuse"
+VERSION_NOT_REPLAYED = "version_not_replayed"
 VERSION_AFTER_LOSS = "version_after_loss"
 MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_DID_NOT_REFUSE,
-                  VERSION_AFTER_LOSS)
+                  VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
 CLOCK_SKEW = timedelta(milliseconds=100)
 
 
@@ -122,10 +123,22 @@ def by_origin(achieved_at: datetime, candidates: Sequence[Attempt]) -> tuple[Att
                         key=lambda attempt: attempt.started_at))
 
 
+def overlapping(at: datetime, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
+    return in_window(candidates, at - CLOCK_SKEW, at + CLOCK_SKEW)
+
+
+def its_own(objective: ObjectiveRecord, objectives: Sequence[ObjectiveRecord],
+            candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
+    others = {case for other in objectives if other.key != objective.key for case in other.cases} - set(objective.cases)
+    return tuple(attempt for attempt in candidates if attempt.case_id not in others)
+
+
 def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
-    if objective.by_loot or objective.earliest is None or objective.latest is None:
+    if objective.by_loot:
         return by_origin(objective.achieved_at, candidates)
-    return in_window(candidates, objective.earliest, objective.latest)
+    if objective.earliest is not None and objective.latest is not None:
+        return in_window(candidates, objective.earliest, objective.latest)
+    return overlapping(objective.achieved_at, candidates) or by_origin(objective.achieved_at, candidates)
 
 
 def attribute(
@@ -147,6 +160,11 @@ def attack_markers(inside: Sequence[Attempt], replayed: frozenset[str]) -> set[s
     if alerted:
         return alerted
     return {attempt.marker for attempt in inside if attempt.malicious and attempt.marker in replayed}
+
+
+def the_attack(inside: Sequence[Attempt]) -> set[str]:
+    alerted = {attempt.marker for attempt in inside if attempt.detected and attempt.marker}
+    return alerted or {attempt.marker for attempt in inside if attempt.malicious and attempt.marker}
 
 
 def refused_the_attack(response: ResponseRecord, inside: Sequence[Attempt]) -> bool:
@@ -178,7 +196,10 @@ def missed_version(response: ResponseRecord, achieved_at: datetime, after: datet
         return VERSION_AFTER_LOSS
     if response.at < after:
         return VERSION_BEFORE_ALERT
-    return None if refused_the_attack(response, inside) else VERSION_DID_NOT_REFUSE
+    if refused_the_attack(response, inside):
+        return None
+    attack = the_attack(inside)
+    return VERSION_NOT_REPLAYED if attack and not attack & response.replayed else VERSION_DID_NOT_REFUSE
 
 
 def missed_origin(response: ResponseRecord, achieved_at: datetime, origins: set[str | None]) -> str | None:
@@ -220,7 +241,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                                 difficulty=objective.difficulty, detected=False, responded=False,
                                 response_seconds=None, attributed_marker=None, detection_ids=(), penalty=True))
             continue
-        inside = attack_actions(objective, candidates)
+        inside = attack_actions(objective, its_own(objective, objectives, candidates))
         alerted = first_alert(inside)
         answered = first_response(objective.achieved_at, inside, responses)
         found.append(

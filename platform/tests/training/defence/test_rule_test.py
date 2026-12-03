@@ -256,3 +256,13 @@ def test_a_finished_test_is_not_running(as_defender, board_round):
     made = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
 
     assert made["running"] is False
+
+
+def test_each_step_of_a_rule_test_logs_how_long_it_took(as_defender, board_round, caplog):
+    caplog.set_level("INFO", logger="training.defence.ruletest")
+
+    as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json")
+
+    steps = [record.getMessage() for record in caplog.records if "rule test" in record.getMessage()]
+    assert [line.split(": ")[2].split(" took")[0] for line in steps] == ["checking the syntax", "replaying the recordings"], (
+        "review r19 timed one IDS test of round 930 at 61 s and nothing said where the time went")

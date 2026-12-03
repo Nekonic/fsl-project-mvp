@@ -52,6 +52,15 @@ def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(a
     assert [(one["slot"], one["refill"]["state"]) for one in shown] == [(1, "idle"), (2, "idle")]
 
 
+def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_cloud(as_staff, cloud, allocation):
+    refill.claim(service.store(), service.clock, 2, "corp")
+
+    as_staff.post("/api/staff/range/pool/")
+
+    assert cloud.planned == [()], (
+        "review r19: the fill took 27 s reading every slot, including one held and one already being rebuilt")
+
+
 def test_the_rebuild_job_builds_and_configures_a_slot_the_pool_owes(as_staff, cloud):
     cloud.missing = {1, 2}
     as_staff.post("/api/staff/range/pool/")

@@ -59,7 +59,8 @@ def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool)
     return ObjectiveRecord(key=tier["key"], name=tier["name"], category=tier.get("category") or "",
                            difficulty=int(tier["difficulty"]), achieved_at=row.achieved_at if row else None,
                            earliest=row.earliest if row else None, latest=row.latest if row else None,
-                           by_loot=by_loot, penalty=bool(row and row.penalty))
+                           by_loot=by_loot, penalty=bool(row and row.penalty),
+                           cases=tuple((tier.get("rule") or {}).get("cases") or ()))
 
 
 def until(found: Round) -> datetime | None:

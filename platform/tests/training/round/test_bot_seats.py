@@ -62,3 +62,13 @@ def test_any_approved_learner_opens_a_bot_round(as_learner, allocation, bot_prob
     answer = bot_round(as_learner, allocation, bot_problem, learner, {"step": "1"})
 
     assert answer.status_code == 201, answer.json()
+
+
+def test_a_learner_who_opens_a_bot_round_with_their_seat_open_takes_it(as_learner, allocation, bot_problem, learner):
+    answer = as_learner.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "problem": bot_problem.pk, "matchup": "def_vs_bot",
+        "players": {"attack": {"bot": {"step": "1"}}, "defence": {"open": True}}}, format="json")
+
+    assert answer.status_code == 201, answer.content
+    seat = Player.objects.get(round_id=answer.json()["round"], side="defence")
+    assert seat.user == learner, "review r19: a solo learner had to press 참여 after making the round"

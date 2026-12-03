@@ -130,6 +130,19 @@ def problem_of(held: Allocation, problem_id: int | None, matchup: str) -> Proble
     return problem
 
 
+def users_of(players: dict[str, dict]) -> list[str]:
+    return [asked.get("username") for asked in players.values() if isinstance(asked, dict) and asked.get("username")]
+
+
+def seated_creator(players: dict[str, dict], matchup: str, users: list[str], by=None) -> dict[str, dict]:
+    side = round_rules.human_side(matchup)
+    if by is None or by.is_staff or side is None or by.username in users:
+        return players
+    if (players.get(side) or {}).get("open") is not True:
+        return players
+    return {**players, side: {"username": by.username}}
+
+
 def create_round(held: Allocation, problem_id: int | None, matchup: str, players: dict[str, dict], by=None) -> Created:
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
@@ -140,7 +153,8 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
         raise errors.Conflict(code="round_open")
     refuse_fallen(held)
-    users = [asked.get("username") for asked in players.values() if isinstance(asked, dict) and asked.get("username")]
+    players = seated_creator(players, matchup, users_of(players), by)
+    users = users_of(players)
     if len(users) != len(set(users)):
         raise errors.Conflict(code="already_playing")
     tokens: dict[str, str] = {}
@@ -401,7 +415,6 @@ def end_reads(found: Round, wait: bool = False) -> bool:
         wait_for_reader()
     try:
         found.refresh_from_db()
-        timed(found, "revoking the terminals and the tunnel", revoke_access)
         timed(found, "stopping the customers", customers.stop)
         read_logs(found, tuple((what, lambda one, what=what, step=step: timed(one, what, step))
                                for what, step in FINAL_READS), going_on=lambda _: True)
@@ -409,6 +422,8 @@ def end_reads(found: Round, wait: bool = False) -> bool:
     finally:
         Round.objects.filter(pk=found.pk, reading_since=at).update(reading_since=None, ending_since=None,
                                                                    read_at=timezone.now())
+        found.refresh_from_db()
+        timed(found, "revoking the terminals and the tunnel", revoke_access)
     found.refresh_from_db()
     return True
 

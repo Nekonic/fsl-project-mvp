@@ -131,6 +131,23 @@ def test_each_tool_line_names_its_tool_and_the_case_it_ran_for():
         (runs[0].pk, "sqlmap", "board-sqli-orderby-sqlmap"), (runs[1].pk, "sqlmap", None)]
 
 
+def test_a_case_s_tool_run_starts_once_on_the_case_line_and_a_free_run_keeps_its_own_start():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    runs = []
+    for case in ("board-sqli-orderby-sqlmap", None):
+        action = Action.objects.create(round=found, player=attacker, kind="case" if case else "tool", case_id=case,
+                                       marker=f"m-{len(runs)}", correlation="marker", source_ip=ORIGIN, started=AT,
+                                       ended=AT)
+        runs.append(ToolRun.objects.create(action=action, tool="sqlmap", started=AT))
+        log.append(found.pk, "tool.started", {"run": runs[-1].pk, "tool": "sqlmap"}, player_side="attack")
+
+    started = [row for row in debrief.event_rows(found) if row["kind"] == "tool.started"]
+
+    assert [row["run"] for row in started] == [runs[1].pk], (
+        "round 930: each sqlmap case showed as the case and again as its tool start at the same time")
+
+
 def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_apart():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     log.append(found.pk, "defence.mistake", {"mistake": "customer_denied", "engine": "waf", "test": 7, "count": 2,

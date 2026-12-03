@@ -5,8 +5,10 @@ import hashlib
 import io
 import json
 import secrets
+import logging
 import tarfile
 import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -22,6 +24,8 @@ from sandbox import crs, suricata
 from sandbox.runner import Runner
 from telemetry import events as log
 from training.models import RuleSet, RuleTest
+
+logger = logging.getLogger(__name__)
 
 CHECK_SCRATCH_ID = 999999
 DEFENCE = "defence"
@@ -86,6 +90,15 @@ def sha(body: str) -> str:
 
 def files_sha(files: Mapping[str, str]) -> str:
     return sha(json.dumps(dict(files), sort_keys=True, separators=(",", ":"), ensure_ascii=False))
+
+
+@contextmanager
+def timed(round_id: int, engine: str, step: str) -> Iterator[None]:
+    began = time.monotonic()
+    try:
+        yield
+    finally:
+        logger.info("round %s: %s rule test: %s took %.2f s", round_id, engine, step, time.monotonic() - began)
 
 
 @contextmanager
@@ -268,7 +281,8 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
     untested_benign = [recording.case for recording in recordings
                        if not recording.malicious and recording not in tested]
     if engine == ENGINE_IDS:
-        alerts = ids_alerts(given, wired.sensors[0], tested, test_id)
+        with timed(round_id, engine, "replaying the recordings"):
+            alerts = ids_alerts(given, wired.sensors[0], tested, test_id)
         alerted = {alert.marker for alert in alerts}
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
@@ -278,8 +292,9 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
     else:
         denied = crs.denied_addresses(given, customers, wired.waf)
         unseen = unseen_markers(attacks, test_id)
-        replayed = waf_replayed(given, wired, tested, test_id,
-                                [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
+        with timed(round_id, engine, "replaying the recordings"):
+            replayed = waf_replayed(given, wired, tested, test_id,
+                                    [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
         probed = {recording.marker for recording in tested}
         alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed})
         refused = frozenset(marker for marker in probed if replayed.get(marker, {}).get("refused"))
@@ -305,7 +320,8 @@ def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[d
 
 def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
             round_id: int, attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> dict:
-    found_errors = syntax_errors(engine, given, wired, test_id)
+    with timed(round_id, engine, "checking the syntax"):
+        found_errors = syntax_errors(engine, given, wired, test_id)
     if found_errors:
         return failed(found_errors)
     try:

@@ -158,10 +158,13 @@ def standing_ready(kept, number: int, plan, wargame: str) -> bool:
 
 def fill_pool(held: set[int]) -> None:
     whole, kept = cloud_range(), store()
-    for number, plan in zip(numbers(whole), whole.plan_slots()):
-        wargame = assigned(whole, number)
-        if number not in held and not standing_ready(kept, number, plan, wargame):
-            refill.claim(kept, clock, number, wargame, wait=configured().refill.wait)
+    free = [number for number in numbers(whole) if number not in held]
+    idle = [number for number in free if refill.standing(kept, number).state == refill.IDLE]
+    ready = {number for number, plan in zip(idle, whole.plan_slots(idle))
+             if standing_ready(kept, number, plan, assigned(whole, number))}
+    for number in free:
+        if number not in ready:
+            refill.claim(kept, clock, number, assigned(whole, number), wait=configured().refill.wait)
 
 
 def empty_pool() -> list[Removed]:

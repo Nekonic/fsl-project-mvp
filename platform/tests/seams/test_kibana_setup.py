@@ -275,3 +275,12 @@ def test_set_up_reads_the_configured_objects_and_says_when_they_are_missing(tmp_
 
     assert kibana.set_up(CONFIG, fake, lambda _: None).startswith("kibana: 7 saved objects imported")
     assert kibana.set_up(KibanaConfig(objects=str(tmp_path / "none.ndjson")), fake).startswith("no saved objects at")
+
+
+def test_the_rule_id_and_the_signature_come_first_so_a_1366_pixel_console_shows_them():
+    shown = ("@timestamp",) + kibana.SESSION_COLUMNS
+
+    assert shown[1:3] == ("rule_id", "rule"), "review r19: at 1366 px the rule column was off the right edge"
+    assert sum(kibana.COLUMN_WIDTHS[name] for name in shown[:3]) <= 600, (
+        "the Discover grid between the console's rail and its side column is about 650 px wide"
+    )

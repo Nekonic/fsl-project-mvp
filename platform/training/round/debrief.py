@@ -24,7 +24,8 @@ from training.round import bot_runs
 from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
-TOOL_KINDS = ("tool.started", "tool.ended")
+TOOL_STARTED = "tool.started"
+TOOL_KINDS = (TOOL_STARTED, "tool.ended")
 ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped", "commands.unmarked",
                 "origin.spent", "origin.switched", "loot.refused")
 DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
@@ -193,6 +194,8 @@ def event_rows(found: Round) -> list[dict]:
         if event["kind"] == "rule.applied" and found.started and at < found.started:
             at = found.started
         named = runs.get(event["body"]["run"], {}) if event["kind"] in TOOL_KINDS else {}
+        if event["kind"] == TOOL_STARTED and named.get("case"):
+            continue
         rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
 

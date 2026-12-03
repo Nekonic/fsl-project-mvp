@@ -13,7 +13,7 @@ BASE_PATH = "/kibana"
 DATA_VIEW = "logs"
 ALERT_SEARCH = "alerts"
 ALERTS_QUERY = 'event_type : "alert" or event.module : "modsecurity" or (event.module : "nginx_access" and refused : true)'
-SESSION_COLUMNS = ("event_type", "source_ip", "destination", "url", "status", "rule_id", "rule")
+SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "destination", "status")
 ALERT_COLUMNS = SESSION_COLUMNS
 SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
@@ -34,7 +34,8 @@ SESSION_VIEW_NAME = "logs-*"
 SPACE_NAME = "SOC"
 SPACE_PREFIX = "soc-"
 COLUMN_WIDTHS = {
-    "@timestamp": 170, "event_type": 120, "source_ip": 140, "destination": 140, "status": 90, "rule_id": 110,
+    "@timestamp": 170, "rule_id": 90, "rule": 300, "source_ip": 120, "event_type": 80, "destination": 120,
+    "status": 70,
 }
 HIDDEN_FIELDS = (
     "_index", "event.*", "log.*", "message", "agent.*", "ecs.*", "host", "host.*",

@@ -177,6 +177,7 @@ class FakeCloud:
     leftovers: list[tuple[str, str]] = field(default_factory=list)
     fabric_removed: bool = False
     missing: set[int] = field(default_factory=set)
+    planned: list[tuple[int, ...]] = field(default_factory=list)
 
     def in_slot(self, number: int) -> FakeSlot:
         return self.held.setdefault(number, FakeSlot(slot=number))
@@ -194,10 +195,12 @@ class FakeCloud:
     def clean_leftovers(self):
         return list(self.leftovers)
 
-    def plan_slots(self) -> list[Plan]:
+    def plan_slots(self, numbers=None) -> list[Plan]:
+        wanted = list(range(1, self.slots + 1)) if numbers is None else list(numbers)
+        self.planned.append(tuple(wanted))
         return [Plan(slot=number, wargame=ASSIGNED.get(number, ""), boot=("kali",)) if number in self.missing
                 else Plan(slot=number, wargame=ASSIGNED.get(number, ""), standing=(
-                    (f"cr-slot-{number}-kali", f"server-{number}", "ACTIVE"),)) for number in range(1, self.slots + 1)]
+                    (f"cr-slot-{number}-kali", f"server-{number}", "ACTIVE"),)) for number in wanted]
 
 
 HELD: dict[str, object] = {}
