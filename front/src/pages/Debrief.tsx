@@ -10,6 +10,7 @@ import { sideIcon } from "./Result";
 import { endedByText, endedReason } from "./roundText";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
+import { wargameName } from "../wargame";
 import { hasString, t, tFor, type StringParams } from "../strings";
 import {
   Badge, Badges, Button, Card, CardHead, ErrorNotice, Hero, KeyValue, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
@@ -276,19 +277,56 @@ export function takenByLine(row: TimelineRow, rows: TimelineRow[]): string | nul
 export interface FreeActionLine {
   key: string;
   text: string;
+  nested?: boolean;
+  command?: string;
+}
+
+function requestText(named: Record<string, unknown>): string {
+  const path = typeof named.path === "string" ? named.path : "";
+  const query = typeof named.query === "string" && named.query && !path.includes("?") ? `?${named.query.replace(/^\?/, "")}` : "";
+  const status = typeof named.status === "number" || (typeof named.status === "string" && named.status) ? String(named.status) : "";
+  return [named.method, `${path}${query}`, status].filter((part) => typeof part === "string" && part).join(" ");
+}
+
+function actionLines(one: unknown, key: string): FreeActionLine[] {
+  if (typeof one === "string") return one.trim() ? [{ key, text: one.trim() }] : [];
+  if (!one || typeof one !== "object") return [];
+  const named = one as Record<string, unknown>;
+  const command = typeof named.command === "string" && named.command ? named.command : "";
+  const request = requestText(named);
+  const tool = typeof named.tool === "string" && named.tool ? named.tool : "";
+  const nested = Array.isArray(named.requests) ? named.requests.flatMap((inner, index) => actionLines(inner, `${key}.${index}`)) : [];
+  const under = [...(request ? [{ key: `${key}.request`, text: request }] : []), ...nested];
+  const head = command || tool;
+  if (!head) return under;
+  return [{ key, text: head, command: head }, ...under.map((line) => ({ ...line, nested: true }))];
+}
+
+function requestCount(one: unknown): number {
+  if (!one || typeof one !== "object") return 1;
+  const requests = (one as Record<string, unknown>).requests;
+  return Array.isArray(requests) ? Math.max(1, requests.length) : 1;
 }
 
 export function freeActionLines(row: TimelineRow): FreeActionLine[] {
   if (!Array.isArray(row.actions)) return [];
-  return row.actions.map((one: unknown, index: number): FreeActionLine | null => {
-    if (typeof one === "string") return one.trim() ? { key: `${index}`, text: one.trim() } : null;
-    if (!one || typeof one !== "object") return null;
-    const named = one as Record<string, unknown>;
-    if (typeof named.command === "string" && named.command) return { key: `${index}`, text: named.command };
-    if (typeof named.tool === "string" && named.tool) return { key: `${index}`, text: named.tool };
-    const said = [named.method, named.path].filter((part) => typeof part === "string" && part).join(" ");
-    return said ? { key: `${index}`, text: said } : null;
-  }).filter((line: FreeActionLine | null): line is FreeActionLine => line !== null);
+  const lines: FreeActionLine[] = [];
+  let lastCommand: string | undefined;
+  row.actions.forEach((one: unknown, index: number) => {
+    for (const line of actionLines(one, `${index}`)) {
+      if (line.command !== undefined) {
+        if (line.command === lastCommand) continue;
+        lastCommand = line.command;
+        lines.push({ key: line.key, text: line.text });
+      } else {
+        if (!line.nested) lastCommand = undefined;
+        lines.push(line);
+      }
+    }
+  });
+  const listed = row.actions.reduce((sum: number, one: unknown) => sum + requestCount(one), 0);
+  const total = typeof row.count === "number" ? row.count : listed;
+  return total > listed ? [...lines, { key: "more", text: t("r33.debrief.more_actions", { count: count(total - listed) }) }] : lines;
 }
 
 export function respondedText(objective: ObjectiveMark): string {
@@ -328,7 +366,9 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
     <Stack gap="sm">
       {laneText(row, said)}
       {objective && <ObjectiveMarks mark={objective} pending={pending} />}
-      {actions.map((one) => <Text key={one.key} mono small>{one.text}</Text>)}
+      {actions.map((one) => (one.nested
+        ? <div key={one.key} class="action-nested"><Text mono small>{one.text}</Text></div>
+        : <Text key={one.key} mono small>{one.text}</Text>))}
       {taken && <Text small>{taken}</Text>}
       {intents.map((one) => (
         <BotNote key={one.side} label={named ? t("r31.debrief.intent_of", { side: tFor("side", one.side) }) : t("r31.debrief.intent")} said={one.text.trim()} />
@@ -337,13 +377,19 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
   );
 }
 
+const LOSS_OR_BLOCK_KINDS = new Set(["objective.lost", "origin.spent", "origins.spent"]);
+
+export function lossOrBlock(row: Pick<TimelineRow, "kind" | "lane">): boolean {
+  return row.lane === "both" && LOSS_OR_BLOCK_KINDS.has(row.kind);
+}
+
 function laneText(row: TimelineRow, said: RowParts) {
   if (row.kind === "bot_note") {
     return <BotNote label={tFor("debrief.note", text(row, "note"))} said={text(row, "text")} />;
   }
   const head = row.kind === "round.ended"
     ? <div class="lane-shared"><Stack gap="sm"><Text strong>{said.main}</Text>{said.sub.map((line) => <Text key={line}>{line}</Text>)}</Stack></div>
-    : row.lane === "both" ? <Text strong tone="danger">{said.main}</Text> : <Text>{said.main}</Text>;
+    : <Text strong={row.lane === "both"} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
   if (row.kind === "round.ended") return head;
   return (
     <>
@@ -465,13 +511,15 @@ export function Debrief({ params }: PageProps) {
   const asked = usePlace().search.get("side");
   const side: Side | undefined = asked === "attack" || asked === "defence" ? asked : undefined;
   const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
-  const name = t("round.name", { round });
   const debrief = shown.data;
   const ended = useResource("/api/rounds/{round_id}/", debrief ? { params: { round_id: round } } : null);
+  const problemId = ended.data?.problem;
+  const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
+  const title = problem.data?.title ?? (ended.data && ended.data.problem === null ? wargameName(ended.data.wargame) : undefined);
   useReadAgainWhilePending(readsAgain(debrief), shown.reload);
   useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
   return (
-    <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round, side) }, { label: t("page.debrief") }]}>
+    <AppPage title={t("page.debrief")} crumbs={[...(title ? [{ label: title, href: to.result(round, side) }] : []), { label: t("page.debrief") }]}>
       <Hero icon={sideIcon(side)} title={t("page.debrief")}
         actions={<Button tone="ghost" href={to.result(round, side)}>{t("result.crumb")}</Button>} />
       <PageBody>

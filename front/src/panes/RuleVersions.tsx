@@ -105,7 +105,8 @@ export function RuleVersions({ round, placement }: PaneProps) {
     <AsideCard>
       {body ?? (all.length ? all.map((row) => (
         <RowLine key={`${row.engine}-${row.version}`}>
-          <span>{t("versions.line", { engine: engineLabel(row.engine), version: row.version, at: clock(row.applied_at) })}</span>
+          <span>{t("versions.line", { engine: engineLabel(row.engine), version: row.version })}</span>
+          <span class="row-line-time">{clock(row.applied_at)}</span>
           <VersionNote version={row} />
         </RowLine>
       )) : null)}

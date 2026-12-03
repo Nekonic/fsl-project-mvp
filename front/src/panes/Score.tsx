@@ -77,7 +77,7 @@ function Objectives({ score }: { score: ScoreShown }) {
   ];
   const columns: Column<ObjectiveLine>[] = [
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name },
-    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
+    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => (score.pending ? null : <Taken line={line} />) },
     ...(anyLost ? marks : []),
   ];
   return (
@@ -195,6 +195,6 @@ export function Score({ round, side, judgeAt = null }: Pick<PaneProps, "round"> 
     );
   }
   if (score.error) return <ErrorNotice error={score.error} />;
-  if (!score.data) return <Loading>{t("common.loading")}</Loading>;
+  if (!score.data) return judgeAt ? <JudgeWait judgeAt={judgeAt} /> : <Loading>{t("common.loading")}</Loading>;
   return <ScoreReport score={score.data} side={side} judgeAt={judgeAt} />;
 }

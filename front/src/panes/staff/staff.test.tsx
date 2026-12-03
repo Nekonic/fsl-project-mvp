@@ -271,5 +271,8 @@ describe("PostureList", () => {
   it("sets apart the postures the acceptance driver leaves behind", () => {
     expect(leftByAcceptance({ name: "posture for Acceptance block everything board" })).toBe(true);
     expect(leftByAcceptance({ name: "board default" })).toBe(false);
+    expect(leftByAcceptance({ name: "Cloud check board 방어 설정" })).toBe(true);
+    expect(leftByAcceptance({ name: "Live corp bare address 방어 설정" })).toBe(true);
+    expect(leftByAcceptance({ name: "봇 라운드 board 방어 설정" })).toBe(false);
   });
 });

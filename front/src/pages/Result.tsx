@@ -2,14 +2,14 @@ import { useEffect } from "preact/hooks";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { NOT_STARTED_READ_EVERY_MS, shownPhase } from "../console/RoundHeader";
 import { to, type RoundAsk } from "../links";
-import { Score, judgeAtOf, type JudgeTime } from "../panes/Score";
+import { JudgeWait, Score, judgeAtOf, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, Notice, PageBody } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody } from "../ui";
 import { wargameName } from "../wargame";
 import { closeWarningOf, endReasonText } from "./roundText";
 
@@ -92,7 +92,8 @@ export function Result({ params }: PageProps) {
       <PageBody>
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
-        {shown && (ending ? <Notice tone="warn">{t("result.ending")}</Notice> : <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} />)}
+        {!shown && !error && <Loading>{t("common.loading")}</Loading>}
+        {shown && (ending ? <JudgeWait judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} /> : <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} />)}
       </PageBody>
     </AppPage>
   );

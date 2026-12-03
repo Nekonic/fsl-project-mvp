@@ -9,15 +9,28 @@ export interface TileLook {
 
 export const roundTileLook: TileLook = { icon: "swords", tone: "red" };
 
+const attackTileLook: TileLook = { icon: "swords", tone: "red" };
+const defenceTileLook: TileLook = { icon: "shield", tone: "blue" };
+
 const SIDE_TILE_LOOKS: Record<string, TileLook> = {
-  attack: { icon: "swords", tone: "red" },
-  defence: { icon: "shield", tone: "blue" },
+  attack: attackTileLook,
+  defence: defenceTileLook,
 };
 
 export const pvpTileLook: TileLook = { icon: "flag", tone: "red" };
 
 export function sideTileLook(side: string): TileLook {
   return SIDE_TILE_LOOKS[side] ?? roundTileLook;
+}
+
+const MATCHUP_TILE_LOOKS: Record<string, TileLook> = {
+  pvp: pvpTileLook,
+  atk_vs_bot: attackTileLook,
+  def_vs_bot: defenceTileLook,
+};
+
+export function matchupTileLook(matchup: string | null | undefined): TileLook {
+  return (matchup ? MATCHUP_TILE_LOOKS[matchup] : undefined) ?? pvpTileLook;
 }
 
 const PHASE_TONE: Record<string, BadgeTone> = { running: "ok", ended: "neutral" };

@@ -110,7 +110,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           ...(shown ? opponentFacts(shown.players, side) : []),
           ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
         ]}
-        actions={ended ? <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button> : phase === "running" && (
+        actions={ended || phase === "ending" ? <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button> : phase === "running" && (
           <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
             {t("round.forfeit")}
           </ConfirmButton>

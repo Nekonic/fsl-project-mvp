@@ -767,7 +767,7 @@ describe("RoundLobby start", () => {
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     (await screen.findByText(t("lobby.start"))).closest("button")?.click();
-    expect(await screen.findByText(t("lobby.starting"))).toBeTruthy();
+    expect(await screen.findByText(t("r33.lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(screen.getByText(tFor("phase", "starting"))).toBeTruthy();
     expect(screen.queryByText(tFor("phase", "created"))).toBeNull();
     started(json({ round: 81, phase: "running" }));
@@ -1121,11 +1121,11 @@ describe("result of a round still ending", () => {
     }));
     history.replaceState(null, "", "/rounds/94/result?side=attack");
     render(<Result params={{ round: "94" }} />);
-    expect(await screen.findByText(t("result.ending"))).toBeTruthy();
+    expect((await screen.findAllByText(t("score.pending"))).length).toBeGreaterThan(0);
     expect(screen.queryByText(t("error.round_running"))).toBeNull();
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    await vi.waitFor(() => expect(scores).toHaveLength(1));
     expect((await screen.findAllByText(t("score.pending"))).length).toBeGreaterThan(0);
-    expect(screen.queryByText(t("result.ending"))).toBeNull();
     vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
     await vi.waitFor(() => expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0));
     expect(screen.getAllByText(t("result.objectives_title")).length).toBeGreaterThan(0);
@@ -1147,7 +1147,7 @@ describe("result of a round ended but still reading its end", () => {
       return json(score);
     }));
     render(<Result params={{ round: "95" }} />);
-    expect(await screen.findByText(t("result.ending"))).toBeTruthy();
+    expect(await screen.findByText(t("score.pending"))).toBeTruthy();
     for (let turn = 0; turn < 4; turn += 1) await settle();
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
     for (let turn = 0; turn < 4; turn += 1) await settle();
@@ -1524,7 +1524,7 @@ describe("r24 debrief", () => {
   it("names a hand origin change with the button's words, and a forced one as the next IP", () => {
     expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toContain(t("origins.next"));
     expect(t("r23.result.spent_by.player")).toContain(t("origins.next"));
-    expect(t("origins.next_confirm")).toBe("넘기기 확인");
+    expect(t("origins.next_confirm")).toBe("확인");
     expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("debrief.row.origin.switched", { ip: "181.8.0.10" }));
   });
 });

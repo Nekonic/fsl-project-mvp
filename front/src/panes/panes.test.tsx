@@ -422,10 +422,10 @@ describe("ScoreReport", () => {
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
 
-  it("leaves out detection and response until the judge and counts down to it", () => {
+  it("leaves out every mark until the judge and counts down to it", () => {
     const judgeAt = new Date(Date.now() + 95_000).toISOString();
     render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes")]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", ""]);
     expect(document.body.textContent).not.toContain(t("mark.pending"));
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });

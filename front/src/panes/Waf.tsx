@@ -3,7 +3,7 @@ import { api, RULE_TEST_TIMEOUT_MS, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
 import { t } from "../strings";
-import { Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Select, Text } from "../ui";
+import { Badge, Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Row, Select, Text } from "../ui";
 import { reloadRuleVersions, useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
 import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
@@ -123,7 +123,7 @@ export function Waf({ round }: PaneProps) {
     .filter((line): line is number => typeof line === "number"));
   const fileOptions = (read.data?.files ?? []).map((one) => ({
     value: one.path,
-    label: `${fileName(one.path)}${changed[one.path] !== undefined ? ` · ${t("waf.file.edited")}` : ""}`,
+    label: changed[one.path] !== undefined ? `${fileName(one.path)} *` : fileName(one.path),
   }));
 
   return (
@@ -136,7 +136,7 @@ export function Waf({ round }: PaneProps) {
           {outside && <Notice tone="warn">{outside.length ? t("r31.waf.changed_files", { files: outside.join(", ") }) : t("waf.not_running")}</Notice>}
           {read.data && ended && read.data.rule_engine && <Text small>{t("r25.waf.ended_mode", { mode: read.data.rule_engine })}</Text>}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
-          <Text small mono>{path}</Text>
+          <Row><Text small mono>{path}</Text>{changed[path] !== undefined && <Badge tone="info">{t("waf.file.edited")}</Badge>}</Row>
           {includedWhere(path) && <Text small>{includedWhere(path)}</Text>}
           <CodeEditor minLines={12} value={shownFiles[path] ?? ""} badLines={badLines} label={fileName(path)} readOnly={ended}
             onValue={(text) => {
