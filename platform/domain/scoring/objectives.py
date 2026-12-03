@@ -138,12 +138,22 @@ def its_own(objective: ObjectiveRecord, objectives: Sequence[ObjectiveRecord],
     return tuple(attempt for attempt in candidates if attempt.case_id not in others)
 
 
+def same_attack_before(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
+    return tuple(attempt for attempt in before_loss(objective.achieved_at, candidates)
+                 if attempt.case_id in objective.cases)
+
+
 def attack_actions(objective: ObjectiveRecord, candidates: Sequence[Attempt]) -> tuple[Attempt, ...]:
     if objective.by_loot:
         return by_origin(objective.achieved_at, candidates)
     if objective.earliest is not None and objective.latest is not None:
-        return in_window(candidates, objective.earliest, objective.latest)
-    return overlapping(objective.achieved_at, candidates) or by_origin(objective.achieved_at, candidates)
+        span = in_window(candidates, objective.earliest, objective.latest)
+    else:
+        span = overlapping(objective.achieved_at, candidates)
+        if not span:
+            return by_origin(objective.achieved_at, candidates)
+    joined = dict.fromkeys(span + same_attack_before(objective, candidates))
+    return tuple(sorted(joined, key=lambda attempt: attempt.started_at))
 
 
 def attribute(
@@ -199,9 +209,12 @@ def missed_version(response: ResponseRecord, achieved_at: datetime, after: datet
                    inside: Sequence[Attempt]) -> str | None:
     if response.at >= achieved_at:
         return VERSION_AFTER_LOSS
-    if response.at < after:
-        return VERSION_BEFORE_ALERT if first_alert(inside) else VERSION_BEFORE_ATTACK
-    if refused_the_attack(response, inside):
+    if response.at < inside[0].started_at:
+        return VERSION_BEFORE_ATTACK
+    refused = refused_the_attack(response, inside)
+    if response.at < after and refused:
+        return VERSION_BEFORE_ALERT
+    if refused:
         return None
     attack = the_attack(inside)
     return VERSION_NOT_REPLAYED if attack and not attack & response.replayed else VERSION_DID_NOT_REFUSE
@@ -231,9 +244,26 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
         if why is None or (late and any(one.why == why for one in found)):
             continue
         spent = response.kind == RESPONSE_ORIGIN
-        found.append(Missed(why, response.at, response.source_ip if spent else None, response.version,
+        found.append(Missed(why, response.at, response.source_ip if spent else None,
+                            denied_by(response, responses) if spent else response.version,
                             response.by if spent else None))
-    return tuple(found)
+    return one_line_per_deny(found, responses)
+
+
+def denied_by(spend: ResponseRecord, responses: Sequence[ResponseRecord]) -> int | None:
+    setting = [response for response in responses if response.kind == RESPONSE_VERSION
+               and spend.source_ip in response.denies and response.at <= spend.at + CLOCK_SKEW]
+    return max(setting, key=lambda response: response.at).version if setting else None
+
+
+def only_a_deny(response: ResponseRecord) -> bool:
+    return response.kind == RESPONSE_VERSION and bool(response.denies) and not response.refused
+
+
+def one_line_per_deny(found: list[Missed], responses: Sequence[ResponseRecord]) -> tuple[Missed, ...]:
+    spent_by_version = {one.version for one in found if one.ip is not None and one.version is not None}
+    folded = {response.version for response in responses if only_a_deny(response)} & spent_by_version
+    return tuple(one for one in found if one.ip is not None or one.version not in folded)
 
 
 def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt],

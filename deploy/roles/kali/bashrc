@@ -4,7 +4,7 @@ case $- in
       *) return;;
 esac
 
-HISTCONTROL=ignoreboth
+HISTCONTROL=ignoredups
 
 shopt -s histappend
 
@@ -122,7 +122,7 @@ if [[ ${PS0@a} != *r* ]]; then
         return $status
     }
     PROMPT_COMMAND=(command_idle precmd)
-    PS0='$(/usr/local/libexec/command-mark typed $$)'
+    PS0='$(/usr/local/libexec/command-mark typed $$ "$(fc -ln -0 2>/dev/null)")'
     readonly -f command_idle
-    readonly PROMPT_COMMAND PS0
+    readonly PROMPT_COMMAND PS0 HISTCONTROL
 fi

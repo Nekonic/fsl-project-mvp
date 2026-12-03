@@ -284,3 +284,36 @@ def test_the_rule_id_and_the_signature_come_first_so_a_1366_pixel_console_shows_
     assert sum(kibana.COLUMN_WIDTHS[name] for name in shown[:3]) <= 600, (
         "the Discover grid between the console's rail and its side column is about 650 px wide"
     )
+
+
+GRID_AT_1366 = 958
+ROW_CONTROLS = 56
+URL_AT_LEAST = 100
+SINGLE_LINE = 0
+
+
+def test_every_column_but_the_url_has_a_width_and_together_they_leave_the_url_room_at_1366_pixels():
+    shown = ("@timestamp",) + kibana.SESSION_COLUMNS
+    fixed = [name for name in shown if name != "url"]
+
+    assert "url" not in kibana.COLUMN_WIDTHS, "review r21 A10: the url column takes what the fixed columns leave"
+    assert set(fixed) <= set(kibana.COLUMN_WIDTHS), "a column with no width falls back to an even share and wraps"
+    assert ROW_CONTROLS + sum(kibana.COLUMN_WIDTHS[name] for name in fixed) + URL_AT_LEAST <= GRID_AT_1366, (
+        "review r21 A10: at 1366 px the Discover grid is 958 px wide and every header broke mid-word"
+    )
+
+
+def test_the_timestamp_is_shown_without_the_year_so_its_column_stays_narrow():
+    shown = kibana.SPACE_SETTINGS["dateFormat"]
+
+    assert "YYYY" not in shown and "HH:mm:ss.SSS" in shown
+    assert len(shown) * 7 + 16 <= kibana.COLUMN_WIDTHS["@timestamp"]
+
+
+def test_rows_are_one_line_and_the_histogram_starts_hidden_in_the_space_and_its_saved_search():
+    view = kibana.session_view("logs-1-*", "waf", {"source_ip": {"type": "keyword", "script": {"source": ""}}})
+    search = kibana.session_search(view)["attributes"]
+
+    assert kibana.SPACE_SETTINGS["discover:rowHeightOption"] == SINGLE_LINE
+    assert search["rowHeight"] == SINGLE_LINE
+    assert search["hideChart"] is True

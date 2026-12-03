@@ -151,7 +151,10 @@ Claude Code runs in print mode with stream-json input: the launcher writes the s
 one user message. An attack run stays open until the round ends too: at the same interval (30 s when the step
 names none) the launcher reads `attack_state`; when a turn has ended while the phase is `running` it sends one
 message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
-for the intent note after `round_score` stops being `pending`. A defence
+for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
+debrief's timeline rows of the bot's own lane (at most 60, read by the launcher), each with `screen_time` (and `until`) cut to the
+second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert counts left out; the
+note takes its times and run names from them as given. A defence
 run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a

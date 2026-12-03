@@ -49,7 +49,8 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
         "weighted": 4,
     }
     assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
-                                                     "cases": 1, "case_alerts": 1, "case_refused": 0}]}
+                                                     "cases": 1, "case_alerts": 1, "case_refused": 0,
+                                                     "spent_at": None, "spent_by": None}]}
     assert set(scored) == {"objectives", "free_actions"}
 
 
@@ -110,7 +111,32 @@ def test_free_actions_are_reported_by_origin(board_target):
 
     assert [vars(origin) for origin in scored.free_actions] == [
         {"ip": rounds.ATTACKER_IP, "actions": 25, "alerts": 25, "refused": 13, "cases": 1, "case_alerts": 0,
-         "case_refused": 0}]
+         "case_refused": 0, "spent_at": None, "spent_by": None}]
+
+
+def test_the_origin_table_counts_refused_requests_not_the_rules_one_refusal_matched(board_target):
+    declared = attack_and_customer()
+    found = lost_admin(board_target, declared)
+    free = [rounds.action("one-403", AT - timedelta(seconds=40))]
+    alerts = [rounds.detection(f"doc:{n}", AT - timedelta(seconds=40), marker="one-403", signature=f"rule {n}",
+                               blocked=True) for n in range(5)]
+
+    scored = service.score(found, declared + free, alerts)
+
+    assert [(origin.alerts, origin.refused) for origin in scored.free_actions] == [(5, 1)], (
+        "round 938: one 403 that matched five CRS rules was counted as five refusals")
+
+
+def test_the_origin_table_says_when_an_origin_was_lost_and_how(board_target):
+    from domain.types import RESPONSE_ORIGIN
+
+    declared = attack_and_customer()
+    found = lost_admin(board_target, declared)
+    denied = ResponseRecord(AT - timedelta(seconds=5), RESPONSE_ORIGIN, rounds.ATTACKER_IP, by="deny")
+
+    [origin] = service.score(found, declared, [], responses=[denied]).shown()["free_actions"]["by_origin"]
+
+    assert (origin["spent_at"], origin["spent_by"]) == ((AT - timedelta(seconds=5)).isoformat(), "deny")
 
 
 def test_a_signature_that_fires_on_customers_too_does_not_corroborate_the_attack(board_target):

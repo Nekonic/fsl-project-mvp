@@ -205,10 +205,12 @@ def test_every_kali_shell_marks_its_prompt_and_the_start_of_each_typed_line_and_
     assert text("kali/command-mark") == "#!/bin/sh\nexit 0\n"
     assert [line.strip() for line in bashrc.rstrip().splitlines()[-5:]] == [
         "PROMPT_COMMAND=(command_idle precmd)",
-        "PS0='$(/usr/local/libexec/command-mark typed $$)'",
+        "PS0='$(/usr/local/libexec/command-mark typed $$ \"$(fc -ln -0 2>/dev/null)\")'",
         "readonly -f command_idle",
-        "readonly PROMPT_COMMAND PS0",
+        "readonly PROMPT_COMMAND PS0 HISTCONTROL",
         "fi"]
+    assert "HISTCONTROL=ignoredups" in bashrc and "ignoreboth" not in bashrc, (
+        "review r21: the mark names the typed line from history, so a line led by a space must be kept there too")
     assert "basename" not in bashrc
     assert text("kali/bash_logout") == '/usr/local/libexec/command-mark idle "$$"\n'
     assert {"install -m 0644 bashrc /root/.bashrc", "install -m 0644 bash_logout /root/.bash_logout",

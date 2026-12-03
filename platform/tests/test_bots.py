@@ -376,7 +376,10 @@ def test_the_bot_note_takes_its_runs_from_the_events_and_says_what_it_cannot_see
 
     prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
 
-    assert "`args` of its `tool.started` event" in prompt, "review r20: the note matched options to the wrong times"
+    assert "the `args` of a `tool.started` event tell you which options a run used" in prompt, (
+        "review r20: the note matched options to the wrong times")
+    assert "every run is named by its `title`" in prompt and "잃은 IP로 잃었습니다" in prompt, (
+        "review r21 A8: the note called a run tamper and wrote 잃은 IP로 잃었습니다")
     assert "제 쪽 기록에 없어서 알 수 없습니다" in prompt
     assert "never 공격 측" in prompt and "레드팀" in prompt
     assert "add nine hours" not in watch.SCREEN_TIMES and "screen_time" in watch.SCREEN_TIMES
@@ -876,6 +879,68 @@ def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_t
 
     assert said[0] == watch.KEEP_PLAYING and len(said) == 2 and "The round has ended (end_reason time)" in said[1]
     assert "screen_time" in said[1] and watching.announced and closed == [True]
+
+
+DEBRIEF_ROWS = [
+    {"lane": "attack", "kind": "case", "at": "2026-12-03T04:52:39.571546+00:00",
+     "case": "board-sqli-orderby-sqlmap-versioned", "origin": "181.8.0.10", "alerts": 7970,
+     "title": "정렬 파라미터 SQL 인젝션: sqlmap 덤프, MySQL 버전 주석 우회"},
+    {"lane": "attack", "kind": "origin.spent", "at": "2026-12-03T04:48:56.297000+00:00", "by": "deny",
+     "ip": "5.188.10.10", "spent_at": "2026-12-03T04:48:56.297000+00:00"},
+    {"lane": "attack", "kind": "free_actions", "at": "2026-12-03T04:54:48.580566+00:00", "origin": "181.8.0.10",
+     "count": 1, "until": "2026-12-03T04:55:01.665077+00:00", "alerts": 3},
+    {"lane": "defence", "kind": "rule.applied", "at": "2026-12-03T04:48:00+00:00", "engine": "waf", "version": 2},
+    {"lane": "attack", "kind": "bot_note", "at": "2026-12-03T04:50:00+00:00", "note": "text", "text": "진행 중"},
+]
+
+
+def test_the_end_hands_the_attack_bot_its_own_timeline_rows_with_the_screen_s_seconds_and_run_names():
+    said, closed = [], []
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            return {"pending": True, "timeline": DEBRIEF_ROWS}
+        return {"phase": "ended", "end_reason": "time"}
+
+    watch.EndWatch(read, said.append, lambda: closed.append(True), "running").tick()
+    told = said[-1]
+
+    assert '"screen_time": "13:52:39"' in told and "MySQL 버전 주석 우회" in told, (
+        "review r21 A8: round 939's note wrote 13:57:40 for a row the timeline shows at 13:57:39 and called the "
+        "versioned run tamper")
+    assert '"until": "13:55:01"' in told and '"screen_time": "13:48:56"' in told
+    assert "board-sqli-orderby-sqlmap-versioned" not in told and "rule.applied" not in told
+    assert "bot_note" not in told and "7970" not in told
+    assert told.index("13:48:56") < told.index("13:52:39") < told.index("13:54:48")
+
+
+def test_the_end_still_reaches_the_bot_when_the_debrief_is_unread():
+    said = []
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            raise watch.Unread(operation)
+        return {"phase": "ended", "end_reason": "time"}
+
+    watch.EndWatch(read, said.append, lambda: None, "running").tick()
+
+    assert said == [watch.ATTACK_ENDED.format(reason="time")]
+
+
+def test_the_end_hands_the_defence_bot_its_own_timeline_rows():
+    seen = RoundSeen(phase="ended")
+    original = seen.read
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            return {"pending": True, "timeline": DEBRIEF_ROWS}
+        return original(operation, params)
+
+    watching = watch.Watch(read, seen.said.append, lambda: None, "running")
+    watching.checked()
+
+    assert '"kind": "rule.applied"' in seen.said[-1] and '"screen_time": "13:48:00"' in seen.said[-1]
+    assert "MySQL 버전 주석 우회" not in seen.said[-1]
 
 
 class Ticking:

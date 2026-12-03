@@ -20,9 +20,11 @@ SESSION_SEARCH_TITLE = "Events"
 SETTINGS = {
     "defaultRoute": f"/app/discover#/view/{ALERT_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
 }
+SINGLE_LINE_ROWS = 0
 SPACE_SETTINGS = {
     "defaultRoute": f"/app/discover#/view/{SESSION_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "enableESQL": False, "defaultColumns": list(SESSION_COLUMNS), "bfetch:disable": True,
+    "dateFormat": "MM-DD HH:mm:ss.SSS", "discover:rowHeightOption": SINGLE_LINE_ROWS,
 }
 SPACE_FEATURES_OFF = (
     "enterpriseSearch", "dashboard", "canvas", "maps", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",
@@ -34,8 +36,8 @@ SESSION_VIEW_NAME = "logs-*"
 SPACE_NAME = "SOC"
 SPACE_PREFIX = "soc-"
 COLUMN_WIDTHS = {
-    "@timestamp": 170, "rule_id": 90, "rule": 300, "source_ip": 120, "event_type": 80, "destination": 120,
-    "status": 70,
+    "@timestamp": 150, "rule_id": 80, "rule": 180, "source_ip": 105, "event_type": 100, "destination": 110,
+    "status": 75,
 }
 HIDDEN_FIELDS = (
     "_index", "event.*", "log.*", "message", "agent.*", "ecs.*", "host", "host.*",
@@ -392,7 +394,8 @@ def session_search(view):
             "columns": list(SESSION_COLUMNS),
             "grid": {"columns": {name: {"width": width} for name, width in COLUMN_WIDTHS.items()}},
             "sort": [["@timestamp", "desc"]],
-            "hideChart": False,
+            "hideChart": True,
+            "rowHeight": SINGLE_LINE_ROWS,
             "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps({
                 "query": {"query": "", "language": "kuery"}, "filter": [],
                 "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index",

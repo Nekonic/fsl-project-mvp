@@ -89,6 +89,7 @@ class ResponseRecord:
     refused: frozenset[str] = frozenset()
     version: int | None = None
     by: str | None = None
+    denies: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

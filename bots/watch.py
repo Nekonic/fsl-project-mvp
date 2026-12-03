@@ -4,17 +4,30 @@ import json
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 
 DEFAULT_WATCH_S = 30.0
 ENDED = "ended"
 RUNNING = "running"
-SCREEN_TIMES = ("Every time you write in the note is the screen_time of an event you read, copied as it is, and "
-                "which run used which options is the args of its tool.started event.")
+SCREEN_TIMES = ("Every time you write in the note is a screen_time or until of the timeline rows below, copied as "
+                "it is, and every run is named by its title there; with no rows below, a time is the screen_time of "
+                "an event you read.")
 OWN_DOINGS = ("Read round_events from the start before you write: say you tested, applied or fired only what its "
               "events show, and call an address the attacker's only when an alert you read names it.")
 ATTACK_ENDED = ("The round has ended (end_reason {reason}). Read round_score until pending is false, then write your "
                 "intent note as your last message and stop; no further messages will come. " + SCREEN_TIMES + " "
                 + OWN_DOINGS)
+TIMELINE_HEAD = ("These are the debrief timeline's rows of your player, as the learner reads them, one row per line. "
+                 "screen_time is the time the timeline shows for the row and until the time it shows for the row's "
+                 "end; title is the name the timeline shows for a run. In the note, every time is one of these "
+                 "screen_time or until values and every run is named by its title, both copied as they are; leave "
+                 "out a time that is on no row, and do not name a run by its options or tool alone:")
+TIMELINE_ROWS_MAX = 60
+SCREEN_ZONE = timezone(timedelta(hours=9))
+SCREEN_CLOCK = "%H:%M:%S"
+TIMELINE_DROPPED = frozenset({"lane", "at", "until", "case", "alerts", "run", "spent_at"})
+TIMELINE_UNSHOWN = frozenset({"bot_note"})
+SIDE_LANES = {"attack": frozenset({"attack", "both"}), "defence": frozenset({"defence", "both"})}
 KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
                 "and carry on with your next action; the launcher tells you when the round has ended.")
 TRAFFIC_HEAD = ("Requests and refusals per source address since the last feed. These count every client alike, the "
@@ -108,6 +121,44 @@ def listed(kind: str, rows: list[dict], more_hint: str) -> list[str]:
     return lines
 
 
+def screen_clock(text) -> str | None:
+    try:
+        found = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return found.astimezone(SCREEN_ZONE).strftime(SCREEN_CLOCK) if found.tzinfo else None
+
+
+def timeline_row(row: Mapping) -> dict:
+    shown = {"screen_time": screen_clock(row.get("at"))}
+    if row.get("until") and (until := screen_clock(row["until"])) and until != shown["screen_time"]:
+        shown["until"] = until
+    shown.update({key: value for key, value in row.items() if key not in TIMELINE_DROPPED})
+    return shown
+
+
+def timeline_text(read: Read, side: str) -> str:
+    try:
+        rows = read("round_debrief", {}).get("timeline") or []
+    except Unread:
+        return ""
+    lanes = SIDE_LANES.get(side, frozenset())
+    own = [row for row in rows if isinstance(row, Mapping) and row.get("lane") in lanes
+           and row.get("kind") not in TIMELINE_UNSHOWN and screen_clock(row.get("at"))]
+    own.sort(key=lambda row: datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")))
+    if not own:
+        return ""
+    lines = [json.dumps(timeline_row(row), ensure_ascii=False) for row in own[:TIMELINE_ROWS_MAX]]
+    if len(own) > TIMELINE_ROWS_MAX:
+        lines.append(f"... and {len(own) - TIMELINE_ROWS_MAX} later rows not listed here.")
+    return "\n".join([TIMELINE_HEAD, *lines])
+
+
+def with_timeline(text: str, read: Read, side: str) -> str:
+    rows = timeline_text(read, side)
+    return f"{text}\n{rows}" if rows else text
+
+
 def feed_text(feed: Feed, seen: Seen) -> str:
     parts = []
     if feed.ended:
@@ -166,10 +217,11 @@ class Watch:
                     alerts=tuple(alerts), origins=tuple(seen.origins.values()),
                     new_addresses=frozenset(seen.origins) - seen.addresses)
 
-    def sent(self, feed: Feed) -> None:
+    def sent(self, feed: Feed, with_rows: bool = False) -> None:
         with self.lock:
             self.idle = False
-        self.say(feed_text(feed, self.seen))
+        text = feed_text(feed, self.seen)
+        self.say(with_timeline(text, self.read, "defence") if with_rows else text)
         self.seen.addresses |= set(self.seen.origins)
         self.seen.origins = {}
 
@@ -198,7 +250,7 @@ class Watch:
         if "phase" not in state:
             return
         if state.get("phase") == ENDED:
-            self.sent(self.ending(state))
+            self.sent(self.ending(state), with_rows=True)
             self.announced = True
             self.stop()
             return
@@ -216,6 +268,7 @@ class EndWatch:
         self.say = say
         self.close = close
         self.operation = operation
+        self.side = operation.removesuffix("_state")
         self.phase = phase
         self.idle = False
         self.closed = False
@@ -245,7 +298,8 @@ class EndWatch:
             return
         self.phase = state.get("phase", self.phase)
         if self.phase == ENDED:
-            self.say(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"))
+            self.say(with_timeline(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"), self.read,
+                                   self.side))
             self.announced = True
             self.stop()
             return

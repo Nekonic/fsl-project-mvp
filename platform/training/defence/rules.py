@@ -226,7 +226,8 @@ def versions(found: Round, engine: str) -> list[RuleSet]:
     return list(RuleSet.objects.filter(round=found, engine=engine_given(engine)).order_by("version"))
 
 
-def applied(found: Round) -> list[ResponseRecord]:
+def applied(found: Round, attacker_addresses: Sequence[str] = ()) -> list[ResponseRecord]:
+    waf = configured().waf
     made = []
     for rule_set in (RuleSet.objects.filter(round=found, engine=ENGINE_WAF, same_as_tested=True)
                      .exclude(source=SETUP).select_related("tested")):
@@ -236,7 +237,8 @@ def applied(found: Round) -> list[ResponseRecord]:
         made.append(ResponseRecord(at=rule_set.took_effect, kind=RESPONSE_VERSION,
                                    replayed=frozenset(one["marker"] for one in actions),
                                    refused=frozenset(one["marker"] for one in actions if one["refused"]),
-                                   version=rule_set.version))
+                                   version=rule_set.version,
+                                   denies=frozenset(crs.denied_addresses(rule_set.files, attacker_addresses, waf))))
     return made
 
 

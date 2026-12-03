@@ -381,3 +381,60 @@ def test_a_version_live_before_the_first_action_of_a_loss_no_alert_saw_has_a_rea
     found = scored([sqli("m-attack", 5)], [], [refusing(2, "m-attack")])
 
     assert found.missed == (Missed("version_before_attack", at(2)),)
+
+
+def test_an_origin_that_sent_this_objective_s_attack_before_the_loss_counts_though_another_made_the_change():
+    objectives = [corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
+                  corp("corp-content-overwrite", 45, ("corp-content-write",), at(44.5), at(45.2))]
+    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    denied_try = corp_attempt("corp-content-write", 29, 0.1, "5.188.10.10")
+    overwrite = corp_attempt("corp-content-write", 44.6, 0.6, "181.8.0.10", detected=True)
+    denied = ResponseRecord(at(29.2), RESPONSE_ORIGIN, "5.188.10.10", by="deny")
+
+    lost = {one.key: one for one in breaches(objectives, [sign_up, denied_try, overwrite], [denied])}
+
+    assert lost["corp-content-overwrite"].window_origins == ("181.8.0.10", "5.188.10.10")
+    assert lost["corp-content-overwrite"].responded, "round 941: the origin that sent the same attack was denied"
+    assert lost["corp-content-overwrite"].attributed_marker == overwrite.marker
+
+
+def test_a_version_that_only_added_a_deny_is_one_line_with_the_deny_it_set():
+    from domain.scoring.objectives import Missed
+
+    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    version = ResponseRecord(at(23), RESPONSE_VERSION, replayed=frozenset({sign_up.marker}), refused=frozenset(),
+                             version=2, denies=frozenset({"5.188.10.10"}))
+    denied = ResponseRecord(at(29), RESPONSE_ORIGIN, "5.188.10.10", by="deny")
+
+    [lost] = breaches([corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2))], [sign_up],
+                      [version, denied])
+
+    assert lost.missed == (Missed("origin_spent_after_loss", at(29), ip="5.188.10.10", version=2, by="deny"),), (
+        "round 941: version 2 and its deny were one change, listed twice")
+
+
+def test_a_version_live_before_the_attack_was_sent_says_so_even_when_the_attack_then_drew_an_alert():
+    from domain.scoring.objectives import Missed
+
+    sign_up = corp_attempt("corp-rogue-admin", 0, 2, "5.188.10.10", detected=True)
+    overwrite = corp_attempt("corp-content-write", 120, 1, "5.188.10.10", detected=True)
+    version = ResponseRecord(at(110), RESPONSE_VERSION, replayed=frozenset({sign_up.marker}),
+                             refused=frozenset({sign_up.marker}), version=2)
+    objectives = [corp("corp-rogue-admin", 2, ("corp-rogue-admin",), at(0), at(2)),
+                  corp("corp-content-overwrite", 120.7, ("corp-content-write",), at(119.9), at(121))]
+
+    lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
+
+    assert lost["corp-content-overwrite"].missed == (Missed("version_before_attack", at(110), version=2),), (
+        "round 937: version 2 refused only the sign-up and was live before the overwrite was sent")
+
+
+def test_a_version_between_the_attack_and_its_alert_that_did_not_refuse_it_says_it_did_not():
+    late_alert = Attempt(case_id="sqli", marker="m-attack", started_at=at(0), ended_at=at(60), malicious=True,
+                         detected=True, detection_ids=("d1",), source_ip="198.51.100.7", first_alert_at=at(50))
+    version = ResponseRecord(at(20), RESPONSE_VERSION, replayed=frozenset({"m-attack"}), refused=frozenset(),
+                             version=2)
+
+    [lost] = breaches(lost_at(90), [late_alert], [version])
+
+    assert [one.why for one in lost.missed] == ["version_did_not_refuse"]

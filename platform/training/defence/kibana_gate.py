@@ -13,7 +13,7 @@ from training.models import Round, Player
 
 DEFENCE = "defence"
 WAF_ROLE = "waf"
-DISCOVER = "{base}/s/{space}/app/discover"
+DISCOVER = "{base}/s/{space}/app/discover#/view/{search}"
 OK, FORBIDDEN, BAD_GATEWAY = 200, 403, 502
 JSON = "application/json"
 
@@ -50,7 +50,7 @@ def kibana_space(found: Round) -> dict:
     if not prepare_kibana(found, again=False):
         raise errors.Unavailable(code="kibana_unavailable")
     space = kibana.session_view_id(index_of(found, cfg))
-    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space)}
+    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.SESSION_SEARCH)}
 
 
 def kibana_spaces(user) -> dict[str, str] | None:

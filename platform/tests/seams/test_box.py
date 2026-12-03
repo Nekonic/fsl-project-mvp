@@ -396,3 +396,42 @@ def test_the_attacker_prompt_is_kali_s_two_line_prompt_and_ends_in_a_dollar_and_
     prompt = re.sub(r"\\\[.*?\\\]", "", shell.stdout)
 
     assert "\\n" in prompt and prompt.endswith("\\$ "), "the terminal waits for the prompt with '[$#] $'"
+
+
+def typed_mark(serial, pid, shell, line, second=0):
+    return [syscall(serial, pid, shell, "/usr/bin/dash", key="mark", second=second),
+            execve(serial, '"/bin/sh"', '"/usr/local/libexec/command-mark"', '"typed"', f'"{shell}"',
+                   hexed(f"\t {line}\n"), second=second)]
+
+
+def test_a_line_shows_as_it_was_typed_not_as_the_alias_expanded_and_without_its_redirections():
+    typed = "curl -s http://board.com/ 2>&1 | grep -i form"
+    records = [
+        *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, typed, second=2),
+        forked(3, 100, 103, second=2), grouped(4, 100, 103, 103, second=2),
+        forked(5, 100, 104, second=2), grouped(6, 100, 104, 103, second=2),
+        *ran(7, 103, 100, "/usr/bin/curl", "curl", "-s", "http://board.com/", second=2),
+        *ran(8, 104, 100, "/usr/bin/grep", "grep", "--color=auto", "-i", "form", second=2),
+        *mark(9, 105, 100, "idle", second=3),
+    ]
+
+    assert [one.text for one in box.shipped(records).commands] == [typed], (
+        "review r21: grep showed as grep --color=auto and 2>&1 was dropped")
+
+
+def test_a_pipeline_still_running_shows_as_typed_but_a_list_still_running_keeps_its_programs_apart():
+    pipeline = "sqlmap -u 'http://board.com/?id=1' | grep -i dump"
+    still_piping = [
+        *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, pipeline, second=2),
+        forked(3, 100, 103, second=2), grouped(4, 100, 103, 103, second=2),
+        forked(5, 100, 104, second=2), grouped(6, 100, 104, 103, second=2),
+        *ran(7, 103, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", second=2),
+        *ran(8, 104, 100, "/usr/bin/grep", "grep", "--color=auto", "-i", "dump", second=2),
+    ]
+    still_listing = [
+        *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, "sleep 30; id", second=2),
+        forked(3, 100, 103, second=2), *ran(4, 103, 100, "/usr/bin/sleep", "sleep", "30", second=2),
+    ]
+
+    assert [one.text for one in box.shipped(still_piping).commands] == [pipeline]
+    assert [one.text for one in box.shipped(still_listing).commands] == ["sleep 30"]

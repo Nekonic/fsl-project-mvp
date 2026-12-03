@@ -548,6 +548,7 @@ class OpenStack:
         self.reach = reach or cloud
         self._shape: Shape | None = None
         self._generations: dict[str, str] = {}
+        self._held_stack_checked = False
 
     @property
     def cloud(self) -> Cloud:
@@ -622,7 +623,7 @@ class OpenStack:
         return self.describe().segments
 
     def host_key_alias(self, address: str) -> str:
-        held = _held.get(self._key)
+        held = self._current_held()
         if held is not None and held.generations.get(address):
             return held.generations[address]
         self.describe()
@@ -686,8 +687,21 @@ class OpenStack:
         ]
         return tuple(sorted(found, key=lambda node: node.name))
 
-    def _address(self, host: str) -> str:
+    def _current_held(self) -> Held | None:
         held = _held.get(self._key)
+        if held is None or self._held_stack_checked:
+            return held
+        stack = self._stacks().get(self.slot)
+        self._held_stack_checked = True
+        if stack is not None and str(stack["id"]) == held.stack:
+            return held
+        if _held.get(self._key) is held:
+            _held.pop(self._key, None)
+        self._shape = None
+        return None
+
+    def _address(self, host: str) -> str:
+        held = self._current_held()
         if held is not None and held.addresses.get(host):
             self._generations.update(held.generations)
             return held.addresses[host]
@@ -781,11 +795,11 @@ class OpenStack:
                                    self._all(SLOT_PORTS, "ports", tags=tags), extra, self._docker())
 
     def _docker(self) -> tuple:
-        held = _held.get(self._key)
+        held = self._current_held()
         if held is not None and held.docker is not None:
             return held.docker
         found = self._docker_read()
-        if held is not None and found:
+        if held is not None and found and _held.get(self._key) is held:
             _held[self._key] = Held(held.stack, held.addresses, held.generations, found)
         return found
 
@@ -1097,6 +1111,7 @@ class OpenStack:
         if not servers:
             _held.pop(self._key, None)
             return
+        self._held_stack_checked = True
         if held is not None and held.stack == stack:
             return
         network = fabric.network_name(fabric.MANAGEMENT)

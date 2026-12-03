@@ -151,6 +151,9 @@ def test_commands_to_a_ready_slot_ask_the_cloud_nothing_until_its_stack_is_creat
     request = fakecloud.adapter(cloud, slots=1)
 
     request.runner("attacker")(["true"])
+    checked = [(verb, path) for verb, path, _, _ in cloud.calls[asked:] if path != "/v3/auth/tokens"]
+    assert checked == [("GET", "/stacks")], "a new range object checks once that the held stack still stands"
+    asked = len(cloud.calls)
     request.runner("waf")(["true"])
     request.terminal("cr-waf")
     assert request.host_key_alias(request.address("waf")).startswith("cr-")
@@ -162,6 +165,32 @@ def test_commands_to_a_ready_slot_ask_the_cloud_nothing_until_its_stack_is_creat
     request.ensure_slot()
     assert request.address("attacker") == cloud.control_address(1, "cr-kali")
     assert request.terminal("cr-kali")[1] != alias, "the new VM's host key is known under its own name"
+
+
+def test_a_slot_rebuilt_by_another_process_is_reached_on_its_new_addresses(cloud):
+    fakecloud.adapter(cloud, slots=1).ensure_slot()
+    before = fakecloud.adapter(cloud, slots=1)
+    old = before.address("waf")
+    held_here = dict(openstack._held)
+
+    refill_process = fakecloud.adapter(cloud, slots=1)
+    refill_process.teardown_slot()
+    cloud.advance()
+    cloud.ports.append({"id": "port-taken", "network_id": "net-mgmt", "device_id": "", "tags": [],
+                        "fixed_ips": [{"subnet_id": "sub-mgmt", "ip_address": old}]})
+    refill_process.ensure_slot()
+    openstack._held.clear()
+    openstack._held.update(held_here)
+    rebuilt = cloud.control_address(1, "cr-waf")
+    assert rebuilt != old
+
+    handed_over = fakecloud.adapter(cloud, slots=1)
+    handed_over.runner("waf")(["nginx", "-t"])
+
+    assert handed_over.address("waf") == rebuilt, (
+        "the queue hands over a slot the refill process built again; this process reaches its new VMs")
+    assert handed_over.terminal("cr-waf")[0] == rebuilt
+    assert cloud.runner.sent_to(rebuilt)[-1].endswith("sh nginx -t")
 
 
 def test_every_node_of_a_stack_takes_the_platform_s_own_public_key_for_its_management_user(cloud, tmp_path):

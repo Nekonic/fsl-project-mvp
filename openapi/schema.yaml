@@ -4256,6 +4256,13 @@ components:
         case_refused:
           type: integer
           default: 0
+        spent_at:
+          type: string
+          format: date-time
+          nullable: true
+        spent_by:
+          type: string
+          nullable: true
       required:
       - actions
       - alerts

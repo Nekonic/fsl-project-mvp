@@ -172,7 +172,7 @@ def test_the_player_gets_the_discover_url_of_its_space_once_the_view_is_ready(as
     answer = as_defender.get(f"/api/rounds/{board_round.pk}/defence/kibana/")
 
     assert answer.status_code == 200
-    assert answer.json() == {"space_url": f"/kibana/s/{OWN_SPACE}/app/discover"}
+    assert answer.json() == {"space_url": f"/kibana/s/{OWN_SPACE}/app/discover#/view/{kibana.SESSION_SEARCH}"}
     assert any(f"/s/{OWN_SPACE}/api/saved_objects/_import" in url for url in asked)
 
 

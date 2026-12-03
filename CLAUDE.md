@@ -119,7 +119,9 @@ are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent
 anything before it fell (2026-12-03). A corp objective whose change overlaps
-an action keeps that action's span instead, and an action that is another
+an action keeps that action's span instead, together with every send of the
+objective's own declared case before it fell, refused or not, so the origins
+that sent its attack are its own (review r21 A1), and an action that is another
 objective's declared case (`cases:` in `objectives.yaml`) is never this
 objective's (review r19 A1). Detection is O when any of those
 actions drew an alert that survives `expect`. Response is O when, before the

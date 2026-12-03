@@ -95,8 +95,9 @@ ASK_AGAIN = ("Your last message was not written in Korean. Write your intent not
 ASK_NOTE = ("Your run is over. Write your intent note now as your last message, in Korean, to the learner you played "
             "against: what you aimed at and why, in at most ten lines of plain prose, with no status or progress "
             "report, no score, no budget or turns, and no caveat nobody asked for. Write 알림 (never 경보) and say what "
-            "your requests did (never 케이스 or a case id). Every time you write is the screen_time of an event "
-            "round_events gave you, as it is. Then stop.")
+            "your requests did (never 케이스 or a case id). Every time you write is a screen_time or until of the "
+            "debrief timeline rows you were given, or else of an event round_events gave you, as it is, and a run is "
+            "named by its title in those rows. Then stop.")
 RESUMED = ("An earlier session of yours in this round stopped part-way, so this one carries on from it: read "
            "round_events from the start, whose events of your own player are what you already did, and go on from there.")
 RESUMED_ENDED = ("The round has ended, and an earlier session of yours in this round stopped part-way before it. Read "

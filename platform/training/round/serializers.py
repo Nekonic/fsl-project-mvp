@@ -223,6 +223,8 @@ class OriginActivity(serializers.Serializer):
     cases = serializers.IntegerField(default=0)
     case_alerts = serializers.IntegerField(default=0)
     case_refused = serializers.IntegerField(default=0)
+    spent_at = serializers.DateTimeField(allow_null=True, default=None)
+    spent_by = serializers.CharField(allow_null=True, default=None)
 
 
 class FreeActions(serializers.Serializer):

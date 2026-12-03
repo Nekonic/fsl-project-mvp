@@ -252,9 +252,8 @@ class _Lineage:
                 self.execs.setdefault((one.scope, one.pid), []).append(order)
                 if one.exe == USER_MANAGER[0] and USER_MANAGER[1] in one.argv:
                     self.managed.add(one.scope)
-            elif one.key == MARK_KEY and len(one.argv) >= 2 and one.argv[-2] in (TYPED, IDLE) \
-                    and one.argv[-1].isdigit():
-                self.marks.setdefault((one.scope, one.argv[-1]), []).append(order)
+            elif one.key == MARK_KEY and (marked := _mark(one)) is not None:
+                self.marks.setdefault((one.scope, marked[1]), []).append(order)
 
     def commands(self) -> list[Command]:
         found = []
@@ -266,20 +265,27 @@ class _Lineage:
                 if self._counts((scope, pid), order, orders[index - 1] if index else None):
                     found.append(order)
         lines: dict[tuple[tuple[str, str], int], list[tuple[int, tuple[str, str], int]]] = {}
+        typed: dict[tuple[tuple[str, str], int], str] = {}
         still_typing: set[tuple[tuple[str, str], int]] = set()
         rows = []
         for order in found:
             line = self._typed_line(order)
             if line is None:
-                rows.append([(order, ("", ""), order)])
+                rows.append(([(order, ("", ""), order)], None))
                 continue
             lines.setdefault(line[:2], []).append((line[2], line[3], order))
             if line[4]:
                 still_typing.add(line[:2])
         for key, members in lines.items():
             members.sort()
-            rows.extend(self._first_pipeline(members) if key in still_typing else [members])
-        return [self._row(members) for members in sorted(rows, key=lambda members: min(m[2] for m in members))]
+            text = _mark(self.ran[key[1]])[2]
+            parts = self._first_pipeline(members) if key in still_typing else [members]
+            whole = key not in still_typing or (len(parts) == 1 and not _lists_commands(text))
+            if text and whole:
+                typed[key] = text
+            rows.extend((part, typed.get(key) if part is parts[0] else None) for part in parts)
+        return [self._row(members, text)
+                for members, text in sorted(rows, key=lambda row: min(m[2] for m in row[0]))]
 
     def _first_pipeline(self, members: list[tuple[int, tuple[str, str], int]]
                         ) -> list[list[tuple[int, tuple[str, str], int]]]:
@@ -309,7 +315,7 @@ class _Lineage:
             if node in self.marks:
                 marks = self.marks[node]
                 before = bisect_right(marks, at)
-                if not before or self.ran[marks[before - 1]].argv[-2] != TYPED:
+                if not before or _mark(self.ran[marks[before - 1]])[0] != TYPED:
                     return None
                 return node, marks[before - 1], forked, forked_by, before == len(marks)
             if bisect_right(self.execs.get(node, []), at):
@@ -331,12 +337,12 @@ class _Lineage:
         one = self.ran[forked]
         return next((group for order, group in self.groups.get((one.scope, one.child), ()) if order > forked), None)
 
-    def _row(self, members: list[tuple[int, tuple[str, str], int]]) -> Command:
+    def _row(self, members: list[tuple[int, tuple[str, str], int]], typed: str | None = None) -> Command:
         first = self.ran[min(member[2] for member in members)]
         text = _shown(self.ran[members[0][2]])
         for earlier, later in zip(members, members[1:]):
             text += (" | " if self._piped(earlier, later) else "; ") + _shown(self.ran[later[2]])
-        return Command(at=first.at, session=first.session, boot=first.boot, text=text)
+        return Command(at=first.at, session=first.session, boot=first.boot, text=typed or text)
 
     def unmarked(self) -> list[Unmarked]:
         marked_scopes = {scope for scope, _ in self.marks}
@@ -436,6 +442,27 @@ class _Lineage:
                 return None
             node, at = link
         return None
+
+
+def _mark(one: Exec) -> tuple[str, str, str] | None:
+    for index, argument in enumerate(one.argv[:-1]):
+        if argument in (TYPED, IDLE) and one.argv[index + 1].isdigit():
+            line = one.argv[index + 2].strip() if len(one.argv) > index + 2 else ""
+            return argument, one.argv[index + 1], line
+    return None
+
+
+LIST_OPERATORS = frozenset({";", "&&", "||", "&", ";;", "\n"})
+
+
+def _lists_commands(line: str) -> bool:
+    if "\n" in line:
+        return True
+    try:
+        tokens = list(shlex.shlex(line, posix=True, punctuation_chars=True))
+    except ValueError:
+        return True
+    return any(token in LIST_OPERATORS for token in tokens)
 
 
 def _shell_name(one: Exec) -> bool:

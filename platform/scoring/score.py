@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -56,7 +56,8 @@ class RoundScore:
             "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
                                      "missed": list(one.missed)} for one in self.lost], "kept": [vars(one) for one in self.kept],
                            "weighted": self.weighted},
-            "free_actions": {"by_origin": [vars(origin) for origin in self.free_actions]},
+            "free_actions": {"by_origin": [{**vars(origin), "spent_at": origin.spent_at.isoformat()
+                                            if origin.spent_at else None} for origin in self.free_actions]},
         }
 
 
@@ -129,8 +130,15 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
         weighted=tally(lost).damage,
-        free_actions=free_actions(result, cases, detections, folded_into_page_loads(actions)),
+        free_actions=with_spends(free_actions(result, cases, detections, folded_into_page_loads(actions)), responses),
     )
+
+
+def with_spends(origins: Sequence[OriginActivity], responses: Sequence[ResponseRecord]) -> tuple[OriginActivity, ...]:
+    spent = {response.source_ip: response for response in sorted(responses, key=lambda one: one.at, reverse=True)
+             if response.kind == RESPONSE_ORIGIN}
+    return tuple(replace(origin, spent_at=spent[origin.ip].at, spent_by=spent[origin.ip].by)
+                 if origin.ip in spent else origin for origin in origins)
 
 
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],

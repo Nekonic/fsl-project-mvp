@@ -698,6 +698,21 @@ def test_a_response_is_an_origin_the_waf_spent_or_a_tested_version_the_defence_a
     assert [one.at for one in shown if one.kind == "version"] == [at - timedelta(seconds=5)]
 
 
+def test_a_tested_version_names_the_attacker_origins_its_files_deny(running):
+    denied = list(running.origins.all())[0]
+    head = RuleSet.objects.filter(round=running, engine="waf").order_by("-version").first()
+    passed = RuleTest.objects.create(round=running, engine="waf", sha="x", syntax_ok=True,
+                                     result={"passed": True, "actions": []})
+    files = {**head.files, "/etc/nginx/defence/http.conf": f"deny {denied.ip};\n"}
+    at = timezone.now()
+    RuleSet.objects.create(round=running, engine="waf", version=head.version + 1, files=files, sha="x",
+                           source="console", applied_at=at, tested=passed, same_as_tested=True)
+
+    [version] = [one for one in service.responses(running) if one.kind == "version"]
+
+    assert version.denies == frozenset({denied.ip}), "round 941: version 2 only added a deny and was listed twice"
+
+
 def test_reading_the_allocation_ends_its_round_past_the_time_limit_so_the_lobby_offers_a_new_one(as_operator, running):
     late = running.ends_at - running.started + timedelta(minutes=5)
     Round.objects.filter(pk=running.pk).update(started=running.started - late, ends_at=running.ends_at - late)

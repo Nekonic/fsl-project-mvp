@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 
 from domain.scoring.corroborate import corroborated, indiscriminate_signatures
@@ -37,6 +37,8 @@ class OriginActivity:
     cases: int = 0
     case_alerts: int = 0
     case_refused: int = 0
+    spent_at: datetime | None = None
+    spent_by: str | None = None
 
 
 def per_case(
@@ -87,7 +89,7 @@ def free_actions(
     detections: Sequence[DetectionRecord],
     folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
-    blocked = {d.detection_id for d in detections if d.blocked}
+    refusals = {d.detection_id: (d.src_ip, d.marker, d.timestamp, d.uri) for d in detections if d.blocked}
     actions: dict[str, int] = {}
     alerts: dict[str, set[str]] = {}
     runs: dict[str, int] = {}
@@ -104,8 +106,12 @@ def free_actions(
         alerts.setdefault(ip, set()).update(match.detection_ids)
     return tuple(
         OriginActivity(ip=ip, actions=actions.get(ip, 0), alerts=len(alerts.get(ip, set())),
-                       refused=len(alerts.get(ip, set()) & blocked), cases=runs.get(ip, 0),
+                       refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
                        case_alerts=len(run_alerts.get(ip, set())),
-                       case_refused=len(run_alerts.get(ip, set()) & blocked))
+                       case_refused=refused_requests(run_alerts.get(ip, set()), refusals))
         for ip in sorted(actions.keys() | runs.keys())
     )
+
+
+def refused_requests(detection_ids: set[str], refusals: dict[str, tuple]) -> int:
+    return len({refusals[one] for one in detection_ids if one in refusals})
