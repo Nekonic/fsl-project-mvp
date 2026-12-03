@@ -21,7 +21,10 @@ and always for a review of what changed. A before/after table for numbers or
 files; a Mermaid `flowchart` or `sequenceDiagram`, or a small UML, for a flow
 or a structure; a diff summary for the shape of a change. Render it; do not
 describe in prose what a diagram would show at a glance. Prose around a picture
-is a few lines, not a wall.
+is a few lines, not a wall. In a chat reply that picture is a table or
+numbered steps, not Mermaid: the user reads on a phone, where Mermaid shows as
+raw text ("머메이드 모바일로 안보이니까 다른거로", 2026-12-01); a drawn
+diagram goes on an Artifact page as inline SVG.
 
 Leave these out: restating the request before answering, summarising what you
 just said, hedging and apology, praise of the code or the plan, and metaphor
@@ -34,14 +37,14 @@ outward action, and anything the user asks to see in full.
 
 ## 한국어 답변에서 빼는 것
 
-사용자가 실제로 지적한 것들이다. 보내기 전에 답을 한 번 훑어 아래가 있으면 지운다.
+사용자가 실제로 지적한 것들이다. 보내기 전에 답을 한 번 훑어 아래가 있으면 지운다. 목적은 사용자가 답을 한 번에 읽고 바로 판단하게 하는 것이고, 필요한 사실(오류 출력, 확인 안 한 것, 근거)까지 빼라는 뜻은 아니다.
 
 - 묻지 않은 장점 덧붙이기: 표 칸이나 괄호에 "Django 없이 돌아갑니다", "한 번에", "간단히", "알아서" 같은 홍보 문구.
-- 괄호 풀이: "방어하는 쪽(블루팀)", "막음(refused)". 업계 용어는 그대로 쓴다.
+- 괄호 풀이: "방어하는 쪽(블루팀)", "막음(refused)". 업계 용어는 그대로 쓴다. 사용자가 뜻을 물은 말(`~/.cache/fsl-work/asked-words.txt`)은 예외로, 뜻으로 바꿔 쓰거나 풀이를 붙인다.
 - 뭉뚱그린 말: "그냥 됨", "공짜", "전부 정리". 어떤 명령이 어디서 무엇을 하는지, 얼마나 걸리는지 쓴다.
 - 번역투: 무생물 주어("stack 하나가 VM을 만듭니다"), 이중 피동("보여집니다"), "~를 통해", "~에 있어서".
 - 짧은 "X는 Y입니다" 정의문 연쇄, 같은 모양 문장 세 개 나열, "A가 아니라 B" 대비.
-- 안 한 것·뺀 것 목록. 사용자가 손대야 할 때만 쓴다.
+- 안 한 것·뺀 것 목록. 사용자가 손대야 할 때만 쓴다. 게이트 2 검토에서 손대지 않은 범위를 밝히는 것은 승인에 필요한 내용이라 쓴다.
 - 지어낸 말과 내부 이름: 사용자가 모르는 seam·slot·allocation 같은 단어는 무엇인지 풀어 쓰거나 뺀다.
 - 묻는 말이 "어디", "뭐야"면 답은 위치·링크·한 줄 정의다. 기능 소개를 붙이지 않는다.
 
@@ -56,7 +59,7 @@ outward action, and anything the user asks to see in full.
 - 모호한 헤지: "~로 보입니다", "~으로 추정". 확인해서 단정하거나, 확인 안 한 것이라고 한 번만 쓴다.
 - 지어낸 감정·강조: "꽤", "진짜", "솔직히", "한참" 같은 말을 사실에 덧붙이지 않는다.
 - 끝맺음은 자리에 맞춘다: 짧은 항목(이유 줄, 표 칸, 목록)은 개조식 "~함/~음", 풀어 쓴 문단은 합니다체. 평서 "-다"(했다, 못했다)는 쓰지 않고, 한 묶음 안에서 섞지 않는다(사용자 지적 12-03: "목표를 잃기 전에 적용한 버전 2가 이 공격을 막지 못했다" → "…막지 못함").
-- 빈 곳 채우기: 비어 있어도 되는 자리(빈 표, 빈 칸, 아는 사람에게 하는 설명)를 글로 채우지 않는다. 필요 없는 안내 문장, "~이 없습니다" 빈 상태 문구, 묻지 않은 설명은 빼고 빈칸이나 "—"로 둔다(사용자 지적 12-03).
+- 빈 곳 채우기: 비어 있어도 되는 자리(빈 표, 빈 칸, 아는 사람에게 하는 설명)를 글로 채우지 않는다. 필요 없는 안내 문장, "~이 없습니다" 빈 상태 문구, 묻지 않은 설명은 빼고 빈칸이나 "—"로 둔다(사용자 지적 12-03). "—"는 답장 표에서만 쓰고, 제품 화면의 빈 칸은 비워 둔다(korean-ui-wording).
 - 과도한 문장 쪼개기: 인과는 "~하기 때문에 ~해야 한다"로 한 문장에.
 
 출처: Wikipedia "Signs of AI writing" (promotional language, negative parallelism, rule of three), 한국어 AI 문체 교정 글들(번역투·이중 피동·대칭 구조).
