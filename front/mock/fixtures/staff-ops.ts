@@ -28,8 +28,10 @@ const WAF_FILES = [
   "/etc/nginx/defence/corp.com.conf",
 ];
 
-function standing(slot: number, wargame: string, status: string, failures: string[] = []): SlotStanding {
-  return { slot, wargame, servers: HOSTS.map((host) => ({ host, server: `cr-slot-${slot}-${host}`, status })), blocked: [], failures };
+const STATE_OF_STATUS = { ACTIVE: "running", BUILD: "building" } as const;
+
+function standing(slot: number, wargame: string, status: keyof typeof STATE_OF_STATUS, failures: string[] = []): SlotStanding {
+  return { slot, wargame, servers: HOSTS.map((host) => ({ host, server: `cr-slot-${slot}-${host}`, status, state: STATE_OF_STATUS[status] })), blocked: [], failures };
 }
 
 const slots = [

@@ -65,7 +65,7 @@ function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] })
     <Card list>
       {held.map((range) => (
         <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation, rangeAskOf(range.allocation))}
-          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text small>{t("home.held_range")}</Text></>}
+          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text small>{range.ended_rounds > 0 ? t("home.held_range.ended", { count: range.ended_rounds }) : t("home.held_range")}</Text></>}
           side={<Button tone="ghost" small href={to.allocation(range.allocation, rangeAskOf(range.allocation))}>{t("home.held_range.back")}</Button>} />
       ))}
       {rounds.map((line) => {

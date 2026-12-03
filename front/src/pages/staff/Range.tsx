@@ -6,7 +6,7 @@ import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
-import { errorLine, errorText, hasString, t, tFor } from "../../strings";
+import { errorLine, errorText, t, tFor } from "../../strings";
 import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Section, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
@@ -24,7 +24,7 @@ type SlotState = "allocated" | "idle" | "running" | "failed";
 
 const SLOT_TONE: Record<SlotState, BadgeTone> = { allocated: "info", idle: "ok", running: "warn", failed: "danger" };
 const PROBE_TONE: Record<string, BadgeTone> = { recording: "warn", done: "ok", failed: "danger" };
-const SERVER_TONE: Record<string, DotTone> = { ACTIVE: "ok", BUILD: "warn", REBUILD: "warn", ERROR: "danger" };
+const SERVER_TONE: Record<Server["state"], DotTone> = { running: "ok", setting_up: "warn", building: "warn", failed: "danger", off: "off", deleting: "off", unknown: "off" };
 
 function slotStateOf(slot: SlotLine): SlotState {
   if (slot.allocation !== null) return "allocated";
@@ -43,8 +43,8 @@ function WargameName({ id, wargames }: { id: string; wargames: Map<string, Warga
 }
 
 function serverState(server: Server | undefined): string {
-  if (!server) return t("server_status.missing");
-  return hasString(`server_status.${server.status}`) ? tFor("server_status", server.status) : server.status;
+  if (!server) return t("server_state.missing");
+  return tFor("server_state", server.state);
 }
 
 function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
@@ -55,7 +55,7 @@ function Servers({ standing, reading }: { standing: SlotStanding | undefined; re
   const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
   return (
     <ServerDots servers={shown.map(([host, server]) => ({
-      host, tone: server ? SERVER_TONE[server.status] ?? "off" : "off", state: serverState(server),
+      host, tone: server ? SERVER_TONE[server.state] : "off", state: serverState(server),
     }))} />
   );
 }

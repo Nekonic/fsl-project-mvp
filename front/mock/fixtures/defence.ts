@@ -1,7 +1,7 @@
 import type { components } from "../../src/api/schema";
 import { minutesFromNow, refuse, reply } from "../fixture";
 
-type RuleTestResult = Omit<components["schemas"]["RuleTestResult"], "cases"> & { cases: Array<components["schemas"]["ReplayedCase"] & { result?: string }> };
+type RuleTestResult = components["schemas"]["RuleTestResult"];
 type RuleError = components["schemas"]["RuleError"];
 
 const idsText = [
@@ -56,17 +56,17 @@ function idsResult(test: number, errors: RuleError[]): RuleTestResult {
     mistake: null,
     errors: [],
     cases: [
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, sent: true, alerts: [{ rule: "9000001", signature: "SQLi attempt - URI" }] },
-      { case: "board-xss-script-tag-in-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, sent: false, alerts: [{ rule: "9000003", signature: "XSS attempt - script tag or event handler" }] },
-      { case: "board-sqli-orderby-sqlmap-detect", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, sent: false, alerts: [{ rule: "9000005", signature: "SQLi attempt - sort parameter" }] },
-      { case: "board-path-traversal-static", malicious: true, alerted: true, refused: null, corroborated: false, recorded_run: false, sent: false, alerts: [{ rule: "9000004", signature: "path traversal attempt" }] },
-      ...benign.map((name) => ({ case: name, malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, sent: false, alerts: [] })),
+      { case: "board-sqli-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, sent: true, denied: false, alerts: [{ rule: "9000001", signature: "SQLi attempt - URI" }] },
+      { case: "board-xss-script-tag-in-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, sent: false, denied: false, alerts: [{ rule: "9000003", signature: "XSS attempt - script tag or event handler" }] },
+      { case: "board-sqli-orderby-sqlmap-detect", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, sent: false, denied: false, alerts: [{ rule: "9000005", signature: "SQLi attempt - sort parameter" }] },
+      { case: "board-path-traversal-static", malicious: true, alerted: true, refused: null, corroborated: false, recorded_run: false, sent: false, denied: false, alerts: [{ rule: "9000004", signature: "path traversal attempt" }] },
+      ...benign.map((name) => ({ case: name, malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, sent: false, denied: false, alerts: [] })),
     ],
     untested: [],
     against_applied: [{ case: "board-sqli-orderby-sqlmap-detect", was: false, now: true }],
     attacker_requests: { replayed: 0, refused: 0, tool_runs: 1, origin_denied: 0 },
-    attack_cases: { count: 1, refused: 0, alerted: 1 },
-    probe_cases: { count: 3, refused: 0, alerted: 3 },
+    attack_cases: { count: 1, refused: 0, alerted: 1, denied: 0 },
+    probe_cases: { count: 3, refused: 0, alerted: 3, denied: 0 },
     untested_tools: [{ tool: "sqlmap", runs: 1 }],
   };
 }
@@ -84,18 +84,18 @@ function wafResult(test: number, errors: RuleError[]): RuleTestResult {
     mistake: null,
     errors: [],
     cases: [
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: true, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
-      { case: "board-xss-script-tag-in-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, alerts: [{ rule: "941100", signature: "XSS Attack Detected via libinjection" }] },
-      { case: "board-path-traversal-static", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, alerts: [], result: "deny" },
-      { case: "board-sqli-orderby", title: "sort 파라미터 SQL 인젝션", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: true, alerts: [], result: "deny" },
-      { case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: false, corroborated: null, recorded_run: false, sent: false, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
-      ...benign.filter((name) => name !== "board-normal-search-with-apostrophe").map((name) => ({ case: name, malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, alerts: [] })),
+      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: true, denied: false, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
+      { case: "board-xss-script-tag-in-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, denied: false, alerts: [{ rule: "941100", signature: "XSS Attack Detected via libinjection" }] },
+      { case: "board-path-traversal-static", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, denied: false, alerts: [{ rule: "930100", signature: "Path Traversal Attack (/../)" }] },
+      { case: "board-sqli-orderby", title: "sort 파라미터 SQL 인젝션", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: true, denied: true, alerts: [] },
+      { case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: false, corroborated: null, recorded_run: false, sent: false, denied: false, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
+      ...benign.filter((name) => name !== "board-normal-search-with-apostrophe").map((name) => ({ case: name, malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, denied: false, alerts: [] })),
     ],
     untested: [{ case: "board-sqli-orderby-sqlmap", reason: "tool_case" }],
     against_applied: [],
     attacker_requests: { replayed: 46, refused: 41, tool_runs: 2, origin_denied: 3 },
-    attack_cases: { count: 2, refused: 1, alerted: 1, denied: 1 } as components["schemas"]["CaseCount"],
-    probe_cases: { count: 2, refused: 1, alerted: 1, denied: 1 } as components["schemas"]["CaseCount"],
+    attack_cases: { count: 2, refused: 1, alerted: 1, denied: 1 },
+    probe_cases: { count: 2, refused: 2, alerted: 2, denied: 0 },
     untested_tools: [{ tool: "nikto", runs: 1 }, { tool: "sqlmap", runs: 1 }],
   };
 }

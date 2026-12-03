@@ -18,6 +18,7 @@ interface AllocationShape {
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
   allocation: Number(id ?? 7), wargame: "board", slot: 2, ready: shape.ready ?? true, objective_fallen: false, expires_at: minutesFromNow(110),
   closed: shape.closed ?? null, rounds: shape.rounds ?? [waiting, finished],
+  ended_rounds: (shape.rounds ?? [waiting, finished]).filter((line) => line.phase === "ended").length,
   objectives: [
     { key: "board-auth-user-partial", name: "게시판 계정 일부 탈취" },
     { key: "board-auth-user-admin", name: "게시판 관리자 계정 탈취" },

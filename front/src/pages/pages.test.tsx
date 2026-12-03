@@ -551,12 +551,24 @@ describe("Home held range", () => {
   it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0 }]);
       return json([]);
     }));
     render(<Home params={{}} />);
     const back = await screen.findByText(t("home.held_range.back"));
     expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
+    expect(screen.getByText(t("home.held_range"))).toBeTruthy();
+  });
+
+  it("names how many rounds ended in a held range instead of calling it a range with no round", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/allocations/") return json([{ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 2 }]);
+      return json([]);
+    }));
+    render(<Home params={{}} />);
+    expect(await screen.findByText(t("home.held_range.ended", { count: 2 }))).toBeTruthy();
+    expect(screen.queryByText(t("home.held_range"))).toBeNull();
   });
 });
 
@@ -687,12 +699,24 @@ describe("Home held range", () => {
   it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0 }]);
       return json([]);
     }));
     render(<Home params={{}} />);
     const back = await screen.findByText(t("home.held_range.back"));
     expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
+    expect(screen.getByText(t("home.held_range"))).toBeTruthy();
+  });
+
+  it("names how many rounds ended in a held range instead of calling it a range with no round", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/allocations/") return json([{ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 2 }]);
+      return json([]);
+    }));
+    render(<Home params={{}} />);
+    expect(await screen.findByText(t("home.held_range.ended", { count: 2 }))).toBeTruthy();
+    expect(screen.queryByText(t("home.held_range"))).toBeNull();
   });
 });
 
