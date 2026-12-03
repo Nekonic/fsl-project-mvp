@@ -88,7 +88,7 @@ function Objectives({ score }: { score: ScoreShown }) {
     ...(anyLost ? marks : []),
   ];
   return (
-    <Card>
+    <Card pad="sm">
       <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} />
     </Card>
   );
