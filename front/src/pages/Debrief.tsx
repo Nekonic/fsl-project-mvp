@@ -173,8 +173,8 @@ function Bots({ bots }: { bots: BotLine[] }) {
     { key: "step", label: t("debrief.col.step"), kind: "nowrap", cell: (bot) => stepName(bot.step) },
     { key: "model", label: t("debrief.col.model"), kind: "mono", cell: (bot) => bot.model },
     { key: "exit", label: t("debrief.col.exit"), kind: "nowrap", cell: (bot) => withStoppedEarly(bot, bot.exit ? botExitText(bot.exit) : tFor("bot_run", bot.status)) },
-    { key: "cost", label: t("debrief.col.cost"), kind: "num", cell: (bot) => (bot.cost_usd === null ? "—" : t("debrief.cost", { cost: bot.cost_usd.toFixed(2) })) },
-    { key: "turns", label: t("debrief.col.turns"), kind: "num", cell: (bot) => (bot.turns === null ? "—" : count(bot.turns)) },
+    { key: "cost", label: t("debrief.col.cost"), kind: "end", cell: (bot) => (bot.cost_usd === null ? "—" : t("debrief.cost", { cost: bot.cost_usd.toFixed(2) })) },
+    { key: "turns", label: t("debrief.col.turns"), kind: "end", cell: (bot) => (bot.turns === null ? "—" : count(bot.turns)) },
     { key: "refusals", label: t("debrief.col.refusals"), kind: "num", cell: (bot) => count(bot.refusals) },
   ];
   return (
@@ -184,6 +184,13 @@ function Bots({ bots }: { bots: BotLine[] }) {
       </Stack>
     </Task>
   );
+}
+
+const CARD_NOTICES: Record<string, StringKey> = { "mitre.copyright": "r20.mitre.copyright" };
+
+export function cardNotice(notice: string): string {
+  const key = CARD_NOTICES[notice] ?? notice;
+  return hasString(key) ? t(key as StringKey) : notice;
 }
 
 function AttackCard({ card }: { card: CardShown }) {
@@ -196,7 +203,7 @@ function AttackCard({ card }: { card: CardShown }) {
         <Text strong tone="heading">{`${card.technique} ${card.name}`}</Text>
         <Prose>{card.quote}</Prose>
         <Text tiny tone="faint">{t("debrief.card_version", { release: card.release, version: card.object_version })}</Text>
-        <Text tiny tone="faint">{hasString(card.notice) ? t(card.notice) : card.notice}</Text>
+        <Text tiny tone="faint">{cardNotice(card.notice)}</Text>
       </Stack>
     </Card>
   );

@@ -4,7 +4,8 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { Debrief, DebriefReport, readsAgain, rowText, timelineLead } from "./Debrief";
+import { cardNotice, Debrief, DebriefReport, readsAgain, rowText, timelineLead } from "./Debrief";
+import { byEndDescending } from "./Records";
 import { botRoundProblems } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
@@ -1325,5 +1326,20 @@ describe("text picked by who reads it", () => {
   it("says why a loot submission took no new objective: no account of this round matched, or only objectives already taken", () => {
     expect(noNewObjective({ at: "", lost: false, objectives: [], matched: 0 })).toContain("라운드마다");
     expect(noNewObjective({ at: "", lost: false, objectives: [], matched: 2 })).toContain("계정 2개");
+  });
+});
+
+describe("Debrief card notice", () => {
+  it("shows MITRE's notice text, never the notice code", () => {
+    expect(cardNotice("mitre.copyright")).toBe(t("r20.mitre.copyright"));
+    expect(cardNotice("mitre.copyright")).not.toBe("mitre.copyright");
+  });
+});
+
+describe("Records order", () => {
+  it("lists the latest end first and a record with no end last", () => {
+    const line = (record: number, ended: string | null) => ({ record, ended }) as never;
+    const ordered = byEndDescending([line(1, "2026-12-01T10:00:00Z"), line(2, null), line(3, "2026-12-02T10:00:00Z")]);
+    expect(ordered.map((one: { record: number }) => one.record)).toEqual([3, 1, 2]);
   });
 });

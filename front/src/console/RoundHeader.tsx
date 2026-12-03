@@ -38,7 +38,7 @@ export function inLastMinute(endsAt: string | null | undefined, now: number): bo
 }
 
 export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at" | "ending">, now: number): string {
-  if (round.ending && (round.phase === "running" || round.phase === "ended")) return "ending";
+  if (round.ending && round.phase === "running") return "ending";
   if (round.phase !== "running") return round.phase;
   return round.ends_at && Date.parse(round.ends_at) <= now ? "ending" : round.phase;
 }
@@ -66,7 +66,7 @@ export function useRound(round: number) {
     return () => clearInterval(timer);
   }, [botUnsettled, reloadRound]);
   const now = useNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at));
-  const ending = Boolean(shown.data && shownPhase(shown.data, now) === "ending");
+  const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, now) === "ending"));
   const notStarted = Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
   useEffect(() => {
     if (!notStarted) return undefined;

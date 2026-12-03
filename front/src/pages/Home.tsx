@@ -234,7 +234,7 @@ function Past({ records }: { records: RecordLine[] }) {
   return (
     <Card pad="sm">
       <Stack gap="sm">
-        <Table columns={columns} rows={records} rowKey={(line) => line.record} empty={t("home.past_none")} />
+        <Table columns={columns} rows={records} rowKey={(line) => line.record} />
         {records.length > 0 && <Button tone="link" small href={to.records()}>{t("home.past_all")}</Button>}
       </Stack>
     </Card>
@@ -264,11 +264,11 @@ export function Home(_props: PageProps) {
       <Hero title={t("brand")} stats={problems.data ? stats : []} art />
       <PageBody>
         <Stack gap="lg">
-          <Section title={t("home.my_players")}>
-            {mineRounds.loading || heldRanges.loading
-              ? <Loading>{t("common.loading")}</Loading>
-              : <MyPlayers rounds={roundsOpen} held={heldRanges.data ?? []} />}
-          </Section>
+          {(roundsOpen.length > 0 || (heldRanges.data ?? []).length > 0) && (
+            <Section title={t("home.my_players")}>
+              <MyPlayers rounds={roundsOpen} held={heldRanges.data ?? []} />
+            </Section>
+          )}
           {joinableShown.length > 0 && (
             <Section title={t("home.joinable")}>
               <Joinable rounds={joinableShown} />
@@ -280,10 +280,12 @@ export function Home(_props: PageProps) {
             {wargames.data && !catalogue.wargames.length && <Text tone="muted">{t("home.problems_none")}</Text>}
             <ProblemTiles catalogue={catalogue} />
           </Section>
-          <Section title={t("home.past")}>
-            <ErrorNotice error={records.error} />
-            {records.data ? <Past records={records.data} /> : records.loading && <Loading>{t("common.loading")}</Loading>}
-          </Section>
+          {(records.error || (records.data ?? []).length > 0) && (
+            <Section title={t("home.past")}>
+              <ErrorNotice error={records.error} />
+              {records.data && <Past records={records.data} />}
+            </Section>
+          )}
         </Stack>
       </PageBody>
     </AppPage>

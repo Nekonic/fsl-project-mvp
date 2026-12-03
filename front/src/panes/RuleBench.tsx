@@ -25,6 +25,7 @@ export interface AppliedNow {
   same_as_tested: boolean;
 }
 
+const TEST_PROGRESS_TICK_MS = 1_000;
 const REQUEST_ONLY_PATHS = new Set(["", "base_version", "tested", "cases"]);
 
 export function fileName(path: string): string {
@@ -119,7 +120,7 @@ function RefusedRequest({ row }: { row: ReplayedCase }) {
 }
 
 const CASE_COLUMNS: Column<ReplayedCase>[] = [
-  { key: "case", label: t("rule_test.col.item"), kind: "key", cell: (row) => caseLabel(row) },
+  { key: "case", label: t("rule_test.col.item"), kind: "strong", cell: (row) => caseLabel(row) },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (row) => <CaseKind row={row} /> },
   {
     key: "result", label: t("col.result"),
@@ -494,9 +495,25 @@ export function useRoundEnded(round: number): boolean {
   return state.data?.phase === "ended";
 }
 
+export function TestProgress({ bench }: { bench: RuleBench }) {
+  const testing = bench.busy === "test" || bench.running;
+  const since = useRef<number | null>(null);
+  const [, setTick] = useState(0);
+  if (testing && since.current === null) since.current = Date.now();
+  if (!testing) since.current = null;
+  useEffect(() => {
+    if (!testing) return undefined;
+    const timer = setInterval(() => setTick((was) => was + 1), TEST_PROGRESS_TICK_MS);
+    return () => clearInterval(timer);
+  }, [testing]);
+  if (since.current === null) return null;
+  return <Text tone="muted" small>{t("r20.rules.testing_elapsed", { seconds: Math.max(0, Math.round((Date.now() - since.current) / 1000)) })}</Text>;
+}
+
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
   return (
     <>
+      <TestProgress bench={bench} />
       <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
       <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
       <Button small tone="dark" busy={bench.busy === "apply"} disabled={disabled || bench.busy !== null || bench.running || !bench.applicable} onClick={() => void bench.apply(calls)}>{t("rules.apply")}</Button>
@@ -504,13 +521,15 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
   );
 }
 
-export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean }) {
+const TESTING_NOTE: Record<Engine, StringKey> = { waf: "r20.rules.testing.waf", ids: "r20.rules.testing.ids" };
+
+export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false, engine = "waf" }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean; engine?: Engine }) {
   const loose = problemsShownInline ? bench.problems.filter((problem) => !problemsShownInline(problem)) : bench.problems;
   const stale = bench.failure?.has("stale_version");
   const testing = bench.busy === "test" || bench.running;
   return (
     <>
-      {testing && <Notice tone="info">{t(ended ? "rules.testing.ended" : "rules.testing")}</Notice>}
+      {testing && <Notice tone="info">{t(ended ? "rules.testing.ended" : TESTING_NOTE[engine])}</Notice>}
       {bench.busy === "check" && <Notice tone="info">{t("rules.checking")}</Notice>}
       <RuleProblems problems={loose} />
       {bench.failure && (

@@ -46,7 +46,7 @@ function useResultRound(round: number) {
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const allocationId = shown.data?.operated ? shown.data.allocation : undefined;
   const allocation = useResource("/api/allocations/{allocation_id}/", allocationId ? { params: { allocation_id: allocationId } } : null);
-  const ending = Boolean(shown.data && shownPhase(shown.data, Date.now()) === "ending");
+  const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, Date.now()) === "ending"));
   const readAgain = shown.reload;
   useEffect(() => {
     if (!ending) return undefined;
@@ -62,7 +62,7 @@ export function Result({ params }: PageProps) {
   const { round: shown, problem, allocation, error, ending } = useResultRound(round);
   const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
   const ended = shown?.phase === "ended" && !ending;
-  const span = shown?.started && shown.ended ? `${clock(shown.started)}–${clock(shown.ended)}` : "";
+  const span = shown?.started && shown.ended ? `${clock(shown.started)}~${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
   const lead = [title, span, shown?.end_reason ? tFor("end_reason", shown.end_reason) : ""].filter(Boolean).join(" · ");
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");

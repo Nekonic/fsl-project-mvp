@@ -100,9 +100,10 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
+- The learner map's device icons are draw.io's network stencils (jgraph/drawio v32.7.4, Apache-2.0) on the console's light palette; the layout, zones, links and address labels stay as the platform sends them. (2026-12-03)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
-- The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP and time, 다음 IP로 and the objectives. (2026-12-03)
+- The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
 
 ### Process
 
@@ -13387,3 +13388,45 @@ Read from rounds 927, 928 and 930 on the platform (records, actions, responses, 
 | A6 | A learner who made a bot round left their own seat open and had to press 참여. | A learner (not staff) who leaves the only human seat open takes it. A 1:1 round still seats whom the request names. | `tests/training/round/test_bot_seats.py` |
 | A7 | Round 930's IDS test: 60 s from the test row to `rule.tested`, while sqlmap ran against the slot; the infra VM has one vCPU and the last idle measurement was 9.5 s. Where the time went was not logged. | Each step (syntax check, replay) logs its time. No speed change until the next review measures it. | `tests/training/defence/test_rule_test.py` |
 | A8 | The fill read every slot from OpenStack, including held slots and slots already being rebuilt, whose new servers it reached over SSH; the stack and server lists were read one after the other (1.6 s and 2.0 s). | The fill plans only free slots that stand idle, and lists stacks and servers at once. | `tests/training/round/test_range_ops.py` |
+
+## 2026-12-03 — The map wears draw.io's network icons
+
+The user, on the 구성도 pane: "구성도 UI를 다이어그램으로 바꿔놔", then "아이콘을 draw.io에서 사용하는거로 바꿔놓으라고" and
+"이미 잘 그려둔 거에서 아이콘이랑 배경이 안맞아서 그런거니까 그거 참고하고". The layout was kept; what did not fit was
+dark icon tiles on a black canvas inside a light console.
+
+- Icons: the mxgraph.networks stencils draw.io's Network sidebar uses, taken from `src/main/webapp/js/stencils.min.js`
+  (entry `networks.xml`) of https://github.com/jgraph/drawio at tag v32.7.4 (2026-11-17), Apache License 2.0, Copyright
+  JGraph Ltd. The stencil XML is converted to SVG paths with the shapes unchanged; colour and line width are
+  `var(--map-icon-…)` tokens, as draw.io takes them from a cell's style. Laptop for Kali, PC for a host, Router, Switch,
+  Firewall for the WAF, Web Server for the site, Storage for the database, Server for the log server and the IDS. Each
+  icon keeps draw.io's proportions (a router is wide and flat). The licence is
+  `front/src/panes/map-symbols/drawio-LICENSE.txt`, the source and the stencil folder's Atlassian clause in `SOURCES`.
+- The affinity glyph tiles (GNS3's set) and the Kali dragon (OffSec trademark) are gone with their notice.
+- Background: the map takes the console's light tokens (`--frame-bg` canvas, `--border` dots, white label chips, zone
+  colours from the tile colours); icons are filled `--primary-line` with a `--hero-art-line` outline, close to draw.io's
+  own default (#CCCCCC fill, #6881B3 line). Links stay solid.
+
+Tests: `front/src/panes/panes.test.tsx` (map tokens declared; icon sizes from the SVG's own size).
+
+## 2026-12-03 — Review 19, front findings
+
+What review 19 found on the screens, and what changed:
+
+- Red side column: the 탈취 데이터 제출 card goes (the rail's 탈취 데이터 pane does the same); a lost IP's line ends
+  with `deny` or `limit_req` when the defence spent it. This replaces the same day's "IP and time" for that line.
+- One end state: a round whose phase is `ended` reads 종료 in the header while the banner says 끝난 라운드입니다; the
+  result page and the header still read the round again while it is finishing.
+- Rule tests: while one runs, the pane head shows 룰 테스트 중 · N초 beside the buttons, so it is in view wherever the
+  pane is scrolled; the running note says only what this engine's test does (WAF: probes and the attacker's requests
+  sent again; IDS: the probes' pcap read again).
+- IDS rules wrap long lines inside the pane; Korean item names in tables use the body font, not the mono font.
+- Home: no 내 자리 heading with nothing under it and no 지난 라운드 box before the first round; problem summaries
+  are shown whole.
+- The debrief card shows MITRE's notice text, not its code.
+- Staff: the records list puts the latest end first; postures the acceptance driver leaves (`posture for
+  Acceptance …`) are listed last in their own group.
+- Result tables: an empty cell is one em dash in the body font; the round's time span reads 10:24~10:35.
+- Objectives taken show O/X on the result page; a penalty loss keeps 방어 실패로 잃음, since it is not the attacker's.
+
+Tests: `front/src/panes/panes.test.tsx`, `front/src/pages/pages.test.tsx`, `front/src/panes/staff/staff.test.tsx`.

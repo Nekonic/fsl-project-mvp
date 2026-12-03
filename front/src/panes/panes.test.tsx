@@ -12,7 +12,7 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
+import { elementsOf, nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
@@ -54,7 +54,7 @@ describe("Origins", () => {
     render(<Origins round={8} side="attack" placement="aside-lead" />);
     const by = await screen.findByText("5.188.10.10");
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
-    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/)]);
+    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/), " · deny"]);
     expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
   });
 });
@@ -330,8 +330,8 @@ describe("Score while the final judge is pending", () => {
 describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
     render(<ScoreReport score={score} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("objective.lost"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
-    expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("objective.kept"), "—", "—", "—"]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
+    expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "—", "—", "—"]);
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
@@ -339,7 +339,7 @@ describe("ScoreReport", () => {
   it("shows a pending mark instead of detection and response until the judge", () => {
     render(<ScoreReport score={{ ...score, pending: true }} />);
     const pending = t("mark.pending");
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("objective.lost"), pending, pending, "—"]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), pending, pending, "—"]);
   });
 
 
@@ -503,7 +503,10 @@ describe("Map sizes", () => {
     const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, labelGap: 7 } as unknown as Palette;
     const rules = stylesOf(palette) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
     const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
-    expect(rule("node.device, node.switch").width).toBe(97);
+    expect(rule("node.device, node.switch")).toMatchObject({ width: "data(width)", height: "data(height)" });
+    const sized = { ...palette, symbols: { router: "r", host: "h" }, sizes: { router: [104, 33], host: [104, 74] } } as unknown as Palette;
+    const drawnNodes = elementsOf({ zones: [], edges: [], nodes: [{ id: "router", kind: "router" }, { id: "x", kind: "unknown" }] }, sized);
+    expect(drawnNodes.map((one) => [one.data.width, one.data.height, one.data.symbol])).toEqual([[104 * 0.97, 33 * 0.97, "r"], [104 * 0.97, 74 * 0.97, "h"]]);
     expect(rule("edge").width).toBe(89);
     expect(rule("edge.lit")).toMatchObject({ width: 83 });
     expect(rules.filter((one) => "line-style" in one.style || "line-dash-pattern" in one.style)).toEqual([]);
@@ -933,11 +936,12 @@ describe("IdsRules", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       render(<IdsRules round={54} side="defence" placement="main" />);
-      expect(await screen.findByText(t("rules.testing"))).toBeTruthy();
+      expect(await screen.findByText(t("r20.rules.testing.ids"))).toBeTruthy();
+      expect(screen.getByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
       expect(screen.queryByText(t("rule_test.numbered", { test: 12 }))).toBeNull();
       await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
       expect(await screen.findByText(t("rule_test.numbered", { test: 12 }))).toBeTruthy();
-      expect(screen.queryByText(t("rules.testing"))).toBeNull();
+      expect(screen.queryByText(t("r20.rules.testing.ids"))).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1035,7 +1039,7 @@ describe("RoundHeader past the time limit", () => {
     expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
     expect(shownPhase({ phase: "ended", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
     expect(shownPhase({ phase: "running", ending: true, ends_at: null }, 0)).toBe("ending");
-    expect(shownPhase({ phase: "ended", ending: true, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
+    expect(shownPhase({ phase: "ended", ending: true, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
   });
 });
 

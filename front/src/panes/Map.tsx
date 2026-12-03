@@ -49,12 +49,15 @@ const MARGIN = 24;
 const GRID = 22;
 const ZOOM_IN = 1.25;
 const ZOOM_OUT = 0.8;
+const ICON_UNIT = 100;
 
 type Symbols = Record<string, string>;
+type Sizes = Record<string, [number, number]>;
 
 export interface Palette {
   zones: Record<string, string>;
   symbols: Symbols;
+  sizes: Sizes;
   link: string;
   lit: string;
   logs: string;
@@ -106,10 +109,19 @@ function painted(files: Symbols, style: CSSStyleDeclaration): Symbols {
     `data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(/var\((--[\w-]+)\)/g, (whole, name: string) => token(style, name) || whole))}`]));
 }
 
+function sizesOf(files: Symbols): Sizes {
+  return Object.fromEntries(Object.entries(files).map(([kind, svg]) => {
+    const width = Number(/\bwidth="([\d.]+)"/.exec(svg)?.[1] ?? 100);
+    const height = Number(/\bheight="([\d.]+)"/.exec(svg)?.[1] ?? 100);
+    return [kind, [width, height]];
+  }));
+}
+
 function paletteOf(element: Element, files: Symbols): Palette {
   const style = getComputedStyle(element);
   return {
     symbols: painted(files, style),
+    sizes: sizesOf(files),
     zones: {
       internet: token(style, "--map-internet"),
       dmz: token(style, "--map-dmz"),
@@ -187,10 +199,16 @@ export function elementsOf(map: LearnerMap, palette: Palette): ElementDefinition
       data: { id: `zone:${zone.id}`, label: zoneCaption(zone), colour: palette.zones[zone.caption] || palette.logs, shift: zone.shift ?? 0, width: x2 - x1, height: y2 - y1 },
     };
   });
-  const nodes: ElementDefinition[] = map.nodes.map((node) => ({
-    group: "nodes", classes: classOf(node), position: at[node.id],
-    data: { id: node.id, label: nodeLabel(node), name: node.name ?? "", side: node.label ?? "below", symbol: palette.symbols[node.kind] ?? palette.symbols.host },
-  }));
+  const nodes: ElementDefinition[] = map.nodes.map((node) => {
+    const kind = palette.symbols[node.kind] ? node.kind : "host";
+    const [width, height] = palette.sizes[kind] ?? [ICON_UNIT, ICON_UNIT];
+    const scale = palette.symbolSize / ICON_UNIT;
+    return {
+      group: "nodes", classes: classOf(node), position: at[node.id],
+      data: { id: node.id, label: nodeLabel(node), name: node.name ?? "", side: node.label ?? "below", symbol: palette.symbols[kind],
+        width: width * scale, height: height * scale },
+    };
+  });
   const edges: ElementDefinition[] = map.edges.map((edge) => {
     const from = at[edge.source] ?? { x: 0, y: 0 };
     const to = at[edge.target] ?? { x: 0, y: 0 };
@@ -228,7 +246,7 @@ export function stylesOf(palette: Palette): StylesheetJson {
       "text-background-opacity": 1, "text-background-padding": palette.zoneCaptionPad, "text-border-width": palette.chipLineWidth, "text-border-color": "data(colour)",
       "text-border-opacity": palette.zoneCaptionLineOpacity, "z-compound-depth": "bottom", "z-index": 0, events: "no" } },
     { selector: "node.device, node.switch", style: {
-      shape: "round-rectangle", width: palette.symbolSize, height: palette.symbolSize, "background-opacity": 0, "border-width": 0,
+      shape: "round-rectangle", width: "data(width)", height: "data(height)", "background-opacity": 0, "border-width": 0,
       "background-image": "data(symbol)", "background-fit": "contain", "background-clip": "none", "z-index": 10,
       "underlay-color": palette.lit, "underlay-padding": palette.litPad, "underlay-opacity": 0, "underlay-shape": "round-rectangle" } },
     { selector: "node.device", style: { label: "data(label)", "text-wrap": "wrap", "line-height": palette.labelLineHeight, "font-weight": 600,

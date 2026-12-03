@@ -9,7 +9,7 @@ import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
 import { mistakeLines } from "./Mistakes";
-
+import { objectiveLossLabel } from "./Objectives";
 import { MISTAKES_ALLOWED } from "./RuleBench";
 import type { PaneProps, Side } from "./types";
 
@@ -56,6 +56,7 @@ function Faint() {
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
+  if (line.lost && line.penalty) return <Text tone="danger" strong>{objectiveLossLabel({ state: "lost", penalty: true }, "attack")}</Text>;
   return <Mark on={line.lost} tone={line.lost ? "danger" : "muted"} />;
 }
 
@@ -71,7 +72,7 @@ function Objectives({ score }: { score: ScoreShown }) {
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Faint /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     {
-      key: "response", label: t("result.response_time"), kind: "num",
+      key: "response", label: t("result.response_time"), kind: "end",
       cell: (line) => (pending || line.responseSeconds === null ? <Faint /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) })),
     },
   ];
