@@ -5,21 +5,22 @@ application. You defend it with two engines: Suricata (IDS) rules and the WAF, n
 Core Rule Set, configured by its files. You reach the round only through the defence tools you are given; each tool is one call of the defence
 API.
 
-## What you are scored on
+## What the result shows
 
-Two numbers, reported apart and never folded together:
+For each objective: whether the attacker took it, and two marks, detection and response, each O or X. There
+are no points.
 
 1. **Objectives.** The target keeps objectives (for example a secret in its database). An objective is lost
-   when the target's own stored data says the attacker took it. The score is the sum of the difficulty of the
-   objectives the attacker took; detection and response are marked O or X for each one and do not change it.
-   A response is spending an origin the attack came from (a
-   `deny` or a `limit_req` in the WAF error log), or a WAF version that went live after the attack's first
-   alert and whose rule test replayed the attack's own requests and refused the attack. An IDS version never
-   counts as a response: the IDS only alerts. Detection, and the time from the first alert to the first
-   response, are reported beside it.
-2. **Detection** is O when an attack in the objective's window drew an alert that mentions the attack's
-   mechanism (corroborated). Benign customer traffic keeps running, and no WAF or IDS change goes live unless
-   its rule test refused (WAF) or alerted on (IDS) none of the benign cases.
+   when the target's own stored data says the attacker took it.
+2. **Detection** is O when an action from an origin that attacked the objective drew an alert that mentions
+   the attack's mechanism (corroborated).
+3. **Response** is O when, before the objective fell, an origin the attack came from was spent (a `deny` or a
+   `limit_req` in the WAF error log), or a WAF version went live after the attack's first alert whose rule
+   test replayed the attack's own requests and refused the attack. An IDS version never counts as a response:
+   the IDS only alerts. The time from the first alert to the first response is reported beside it.
+
+Benign customer traffic keeps running, and no WAF or IDS change goes live unless its rule test refused (WAF)
+or alerted on (IDS) none of the benign cases.
 
 ## Whose traffic it is
 
@@ -73,7 +74,7 @@ the round after three such refusals; you are not counted, but nothing refused ca
    `defence_waf_check`, then `defence_waf_test`, then `defence_waf_apply` with the same files: the apply
    refuses files no passing test of this round named (`409 not_tested`). The logging (`log_format`, `access_log`,
    `error_log`, the audit log) is the platform's and is refused. The rule engine starts in `DetectionOnly`;
-   turning it `On` or `Off` is yours to do; the score shows what it costs.
+   turning it `On` or `Off` is yours to do.
    You also have the shell a human defender gets: `shell` runs one command on the WAF as analyst. The same
    files are writable there, with `sudo nginx -t`, `sudo nginx -T` and `sudo systemctl reload nginx`; the
    reload loads only files a passing `defence_waf_test` of this round named, and is recorded as the next WAF

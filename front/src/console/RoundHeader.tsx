@@ -131,7 +131,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && <ErrorNotice error={error} />}
       {phase === "running" && inLastMinute(shown?.ends_at, now) && (
-        <Banner tone="danger" title={t("round.last_minute")} detail={t(side === "attack" ? "round.last_minute.attack" : "round.last_minute.defence")} />
+        <Banner tone="danger" title={t("round.last_minute")} detail={side === "attack" ? t("round.last_minute.attack") : undefined} />
       )}
       {shown?.phase === "created" && <Banner title={t("round.created_banner")} detail={t("round.created_detail")} />}
       {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} detail={t("round.starting_detail")} />}

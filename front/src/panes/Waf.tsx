@@ -169,7 +169,7 @@ export function Waf({ round }: PaneProps) {
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} untestedText={t("rule_test.not_yet.waf")} engine="waf" ended={ended} />
+        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} engine="waf" ended={ended} />
       </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
@@ -185,7 +185,7 @@ function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: 
   if (ended) return <Text tone="muted" small>{t(mode === "Off" ? "waf.rule_engine.off.ended" : "waf.rule_engine.detection_only.ended")}</Text>;
   if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
   return (
-    <Notice tone="info" detail={<Fold lines={[t("waf.rule_engine.detection_only.test"), t("waf.rule_engine.detection_only.nginx")]} />}>
+    <Notice tone="info" detail={<Fold lines={[t("waf.rule_engine.detection_only.nginx")]} />}>
       {t("waf.rule_engine.detection_only")}
     </Notice>
   );

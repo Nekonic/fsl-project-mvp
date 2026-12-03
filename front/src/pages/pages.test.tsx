@@ -17,7 +17,7 @@ import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { openSeat, RoundLobby } from "./RoundLobby";
-import { Home, HOME_PAST_RECORDS, mySides, ProblemTiles } from "./Home";
+import { Home, HOME_PAST_RECORDS, mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 import { Table, TopNav } from "../ui";
 
@@ -488,12 +488,11 @@ describe("Home held range", () => {
     render(<Home params={{}} />);
     const back = await screen.findByText(t("home.held_range.back"));
     expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
-    expect(screen.queryByText(t("home.my_players_none"))).toBeNull();
   });
 });
 
 describe("Home for any approved learner", () => {
-  it("lists every bot problem with no hero, stats, eyebrow, count subtitle, colour band or tile icon", async () => {
+  it("lists every bot problem under the hero with its illustration, in tiles with a colour band and an icon", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/problems/") return json([{ id: 3, wargame: "board", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
@@ -506,8 +505,15 @@ describe("Home for any approved learner", () => {
       </SessionContext.Provider>,
     );
     expect(await screen.findByText("p3")).toBeTruthy();
-    expect(page.container.querySelector(".hero, .hero-stats, .hero-art, .tile-band, .tile-icon, .group-head")).toBeNull();
-    expect(page.container.textContent).not.toContain("대상 사이트");
+    for (const shown of [".hero", ".hero-stats", ".hero-art", ".tile-band", ".tile-icon", ".group-head"]) expect(page.container.querySelector(shown)).not.toBeNull();
+    expect(page.container.textContent).toContain(t("home.target"));
+  });
+});
+
+describe("Home round count", () => {
+  it("counts in the hero the same tiles the wargame sections show, the 1:1 tile of each included", () => {
+    const rounds = [{}, {}, {}] as Parameters<typeof roundTileCount>[0]["wargames"][number]["rounds"];
+    expect(roundTileCount({ wargames: [{ wargame: "board", rounds: rounds.slice(0, 2) }, { wargame: "corp", rounds: rounds.slice(0, 2) }] })).toBe(6);
   });
 });
 
@@ -618,7 +624,6 @@ describe("Home held range", () => {
     render(<Home params={{}} />);
     const back = await screen.findByText(t("home.held_range.back"));
     expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
-    expect(screen.queryByText(t("home.my_players_none"))).toBeNull();
   });
 });
 
@@ -815,7 +820,6 @@ describe("debrief bot refusals", () => {
     render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(document.body.textContent).toContain("모델 거절");
     expect(document.body.textContent).toContain(t("debrief.closing_refused"));
-    expect(document.body.textContent).not.toContain(t("debrief.closing_none"));
   });
 });
 
@@ -826,7 +830,6 @@ describe("debrief while a bot writes its closing", () => {
     const shown = { pending: false, matchup: "bot_defence", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
     render(<DebriefReport debrief={shown} />);
     expect(document.body.textContent).toContain(t("debrief.closing_writing"));
-    expect(document.body.textContent).not.toContain(t("debrief.closing_none"));
     expect(readsAgain(shown)).toBe(true);
     expect(readsAgain({ ...shown, bots: [{ ...line, writing: false, closing: "끝났습니다." }] })).toBe(false);
   });
@@ -1273,12 +1276,10 @@ describe("padded card head", () => {
   });
 });
 
-describe("decoration the 2026-11-14 ruling removed", () => {
-  it("names the product in the top bar with no brand mark, and keeps no hover lift, colour band or tile icon", () => {
+describe("home design the user had back on 2026-12-03", () => {
+  it("names the product in the top bar with its brand mark", () => {
     const bar = render(<TopNav brand="CR" home="/" />);
-    expect(bar.container.querySelector(".topnav-brand svg")).toBeNull();
-    const css = readFileSync("src/theme/components.css", "utf-8") + readFileSync("src/theme/tokens.css", "utf-8");
-    expect(css).not.toMatch(/shadow-lift|translateY\(-2px\)|tile-band|tile-icon|hero-stat|hero-art/);
+    expect(bar.container.querySelector(".topnav-brand svg")).not.toBeNull();
   });
 });
 

@@ -80,7 +80,7 @@ export function RecordPage({ params }: PageProps) {
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
         {record?.incomplete && <Notice tone="warn">{t("records.incomplete_notice")}</Notice>}
         {record && debrief && <DebriefReport debrief={{ ...debrief, pending: false }} />}
-        {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} matchup={record.matchup} /> : null}
+        {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
       </PageBody>
     </AppPage>
   );

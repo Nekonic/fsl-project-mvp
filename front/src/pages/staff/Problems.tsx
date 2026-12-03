@@ -4,7 +4,7 @@ import type { PageProps } from "../../routes";
 import { navigate } from "../../router";
 import { AppPage } from "../../shell/AppPage";
 import { t } from "../../strings";
-import { Button, Empty, PageBody, Section, Stack, Split, Text } from "../../ui";
+import { Button, PageBody, Section, Stack, Split, Text } from "../../ui";
 import { ProblemEditor } from "../../panes/staff/ProblemEditor";
 import { ImportButton, ImportErrors, useProblemImport } from "../../panes/staff/ProblemImport";
 import { ProblemList } from "../../panes/staff/ProblemList";
@@ -32,7 +32,7 @@ export function Problems({ params }: PageProps) {
           <ImportErrors errors={imported.errors} />
           <Split list={<ProblemList current={opened ?? null} version={changes} />}>
             {opened === undefined
-              ? <Empty>{t("staff.problems.pick")}</Empty>
+              ? null
               : <ProblemEditor key={params.id} problemId={opened}
                 onSaved={(id) => { changed(); if (id !== opened) navigate(to.staffProblem(id), true); }}
                 onDeleted={() => { changed(); navigate(to.staffProblems(), true); }} />}

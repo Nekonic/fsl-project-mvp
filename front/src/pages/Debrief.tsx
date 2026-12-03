@@ -180,7 +180,7 @@ function Bots({ bots }: { bots: BotLine[] }) {
   return (
     <Task title={t("debrief.bots")}>
       <Stack gap="sm">
-        <Table columns={columns} rows={bots} rowKey={(bot) => bot.side} empty={t("debrief.no_bot")} />
+        <Table columns={columns} rows={bots} rowKey={(bot) => bot.side} />
       </Stack>
     </Task>
   );
@@ -241,7 +241,7 @@ export function DebriefReport({ debrief, side }: { debrief: DebriefShown; side?:
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} matchup={debrief.matchup} />
       {debrief.score ? (
         <Section title={t("debrief.score")}>
-          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} matchup={debrief.matchup} />
+          <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} />
         </Section>
       ) : null}
     </Stack>

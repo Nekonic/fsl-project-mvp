@@ -4,7 +4,7 @@ import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock, count, eul } from "../format";
 import { to } from "../links";
-import { t, tFor, type StringKey } from "../strings";
+import { t, tFor } from "../strings";
 import {
   Button, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
@@ -140,16 +140,11 @@ function MarkReasons({ score }: { score: ScoreShown }) {
 
 export const ATTACK_BOT_MATCHUP = "def_vs_bot";
 
-export function freeActionLeads(matchup?: string, withCaseRuns = false): StringKey[] {
-  const counted: StringKey = matchup === ATTACK_BOT_MATCHUP ? "result.free_lead.bot" : "result.free_lead";
-  return [counted, ...(withCaseRuns ? ["result.free_lead.cases" as const] : []), "result.free_lead.alerts"];
-}
-
 export function hasCaseRuns(origins: OriginActivity[]): boolean {
   return origins.some((origin) => origin.cases > 0);
 }
 
-function FreeActions({ score, matchup }: { score: ScoreShown; matchup?: string }) {
+function FreeActions({ score }: { score: ScoreShown }) {
   const origins = score.free_actions.by_origin;
   const withCaseRuns = hasCaseRuns(origins);
   const columns: Column<OriginActivity>[] = [
@@ -165,10 +160,7 @@ function FreeActions({ score, matchup }: { score: ScoreShown; matchup?: string }
   ];
   return (
     <Task title={t("result.free_title")}>
-      <Stack gap="sm">
-        {freeActionLeads(matchup, withCaseRuns).map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
-        <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} empty={t("result.no_free_actions")} />
-      </Stack>
+      <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} empty={t("result.no_free_actions")} />
     </Task>
   );
 }
@@ -186,13 +178,13 @@ function DefenceMistakes({ score }: { score: ScoreShown }) {
   );
 }
 
-export function ScoreReport({ score, side, matchup }: { score: ScoreShown; side?: Side; matchup?: string }) {
+export function ScoreReport({ score, side }: { score: ScoreShown; side?: Side }) {
   return (
     <Stack gap="sm">
       {score.pending && <Notice tone="warn">{t("score.pending")}</Notice>}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
-      <FreeActions score={score} matchup={matchup} />
+      <FreeActions score={score} />
     </Stack>
   );
 }
@@ -205,7 +197,7 @@ export function useReadAgainWhilePending(pending: boolean, readAgain: () => void
   }, [pending, readAgain]);
 }
 
-export function Score({ round, side, matchup }: Pick<PaneProps, "round"> & { side?: Side; matchup?: string; placement?: PaneProps["placement"] }) {
+export function Score({ round, side }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"] }) {
   const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
   if (score.error?.has("round_running")) {
@@ -220,5 +212,5 @@ export function Score({ round, side, matchup }: Pick<PaneProps, "round"> & { sid
   }
   if (score.error) return <ErrorNotice error={score.error} />;
   if (!score.data) return <Loading>{t("common.loading")}</Loading>;
-  return <ScoreReport score={score.data} side={side} matchup={matchup} />;
+  return <ScoreReport score={score.data} side={side} />;
 }

@@ -108,10 +108,11 @@ National Institute of Korean Language's norms.
 
 The score is what the red team took: the target flips its own ground truth when an objective
 falls — for the board, loot that exactly matches the round-start snapshot of
-its secret — and the score is the sum of the difficulty of the objectives
-lost, each counted once (2026-12-03, the user's ruling). Each lost objective
-also carries two marks, detection and response, each O or X, shown on the
-result and the debrief and never in the score. An objective's attack actions
+its secret — and the result is which objectives were lost, each with two
+marks, detection and response, each O or X, on the result and the debrief; no
+learner screen shows points, a difficulty or a sum (2026-12-03, the user's
+ruling), and the API's `difficulty` and `weighted` stay inside the
+platform. An objective's attack actions
 are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent

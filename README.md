@@ -91,8 +91,9 @@ IDS(Suricata)로 막습니다. 플랫폼은 대상 시스템이 무엇을 잃었
   같으면 그 목표를 잃은 것입니다. 이전 라운드의 해시나 `seed.py`의 기본 비밀번호로는 맞지 않습니다. 응답은
   비밀값을 드러내지 않습니다.
 - corp: MySQL 바이너리 로그에 관리자 계정 추가, 회원 가입 설정 변경, 글 생성·덮어쓰기가 남으면 잃은 것입니다.
-- 점수는 공격자가 달성한 목표의 난이도 합입니다. 목표 하나는 대응 여부와 상관없이 난이도만큼 한 번 셉니다(2026-12-03).
-- 잃은 목표마다 탐지와 대응을 O/X로 매겨 결과 페이지와 복기에 보여 주고, 점수에는 넣지 않습니다. 그 목표의 공격
+- 결과는 목표마다 공격자가 달성했는지와 탐지·대응 O/X입니다. 학습자 화면에는 점수, 난이도, 합계가 없습니다(2026-12-03).
+  API의 `difficulty`와 `weighted`는 플랫폼 안에만 남습니다.
+- 잃은 목표마다 탐지와 대응을 O/X로 매겨 결과 페이지와 복기에 보여 줍니다. 그 목표의 공격
   행동은 목표를 잃기 전에 공격을 보낸 공격자 출발지 IP 모두에서, 목표를 잃기 전에 나간 행동입니다. 공격을 보낸
   출발지는 선언된 공격 케이스를 쐈거나 `expect`를 통과한 알림을 받은 행동이 있는 출발지이고, 그런 출발지가 하나도
   없으면 목표를 잃기 전에 무엇이든 보낸 공격자 출발지 모두입니다. corp는 변경 시각에 걸친 행동이 있으면 그 행동만
@@ -527,7 +528,7 @@ sudo docker compose start platform refill
 | `/api/`(봇) | `Authorization: Bearer <플레이어 토큰>`. 토큰은 라운드를 만들 때 한 번만 보여 주고 해시로만 저장. 자기 쪽 공격 또는 방어 경로와 라운드 읽기만 닿음. 라운드가 끝나면 15분 동안 읽기만 가능 |
 | 플레이어 | 상대 쪽 경로는 403. 라운드 시작 전 쓰기는 `409 round_not_started`, 끝난 뒤는 `409 round_closed`. 플레이어는 할당을 열거나 닫지 못하고 라운드를 끝내지 못함(기권만 가능). PvP에서 한 사람이 양쪽 플레이어를 맡지 못함(`already_playing`) |
 | 이벤트 피드 | 이벤트 종류마다 볼 수 있는 쪽이 정해져 있음. 공격 쪽은 알림과 룰 이벤트를, 방어 쪽은 공격 행동과 출발지 이벤트를 보지 못함 |
-| WAF 파일 | 방어 플레이어가 고치는 파일은 `crs-setup.conf`, REQUEST-900·RESPONSE-999 예외 파일, `deny`·`limit_req`를 넣는 nginx 파일(`/etc/nginx/defence/`)뿐. `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정과 `include`는 측정용이라 콘솔이 거부하고, 터미널의 `sudo nginx -s reload`·`-t`·`-T`도 이런 설정이 든 파일은 불러오지 않고 거부함. 콘솔 적용과 터미널 reload 모두 이 라운드에서 같은 파일로 통과한 룰 테스트가 있어야 함. 라운드는 `crs-setup.conf` 맨 아래 `SecRuleEngine DetectionOnly`로 시작하고(탐지만, 차단 안 함), `On`·`Off`로 바꾸는 것은 방어자 몫(점수에 결과가 드러남). 정상 고객의 IP를 deny하는 파일은 룰 테스트가 거부함. 사람 방어자는 정상 케이스를 막는 테스트와 정상 고객 IP deny를 실수로 1회씩 세고, 3회면 라운드가 방어 실패로 끝남 |
+| WAF 파일 | 방어 플레이어가 고치는 파일은 `crs-setup.conf`, REQUEST-900·RESPONSE-999 예외 파일, `deny`·`limit_req`를 넣는 nginx 파일(`/etc/nginx/defence/`)뿐. `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정과 `include`는 측정용이라 콘솔이 거부하고, 터미널의 `sudo nginx -s reload`·`-t`·`-T`도 이런 설정이 든 파일은 불러오지 않고 거부함. 콘솔 적용과 터미널 reload 모두 이 라운드에서 같은 파일로 통과한 룰 테스트가 있어야 함. 라운드는 `crs-setup.conf` 맨 아래 `SecRuleEngine DetectionOnly`로 시작하고(탐지만, 차단 안 함), `On`·`Off`로 바꾸는 것은 방어자 몫(결과에 드러남). 정상 고객의 IP를 deny하는 파일은 룰 테스트가 거부함. 사람 방어자는 정상 케이스를 막는 테스트와 정상 고객 IP deny를 실수로 1회씩 세고, 3회면 라운드가 방어 실패로 끝남 |
 | `/vm-terminal/<attack\|defence\|ids>/<round>/` | nginx `auth_request`가 `/api/rounds/<round>/terminal-auth/<attack\|defence\|ids>/`에 그 라운드의 그 쪽 플레이어인지 물음(`ids`는 방어 플레이어). 공격 플레이어는 Kali의 `kali` 계정, 방어 플레이어는 cr-waf와 cr-infra의 `analyst` 계정(root 아님)으로 열리고, `GET attack/terminal/`, `GET defence/waf/terminal/`, `GET defence/ids/terminal/`로 받은 점프 권한이 없거나 라운드가 끝났으면 열리지 않음. 열려 있던 셸도 15초마다 다시 확인해 권한이 없어지면 닫힘 |
 | `/kibana/`, `/site/...` | nginx `auth_request`로 `/api/me/`에 로그인 세션 확인. 없으면 로그인 페이지로. 로그인 뒤 돌아가는 `next`는 콘솔 안의 경로(`/site/...` 포함)만 받음 |
 | 회원가입 계정 | 이메일·아이디·비밀번호로 신청. 이메일은 대소문자 구분 없이 한 계정에 하나. 비활성 상태로 만들어지고, 스태프가 `/staff/users`에서 이메일을 보고 승인해야 로그인 가능 |

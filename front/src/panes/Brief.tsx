@@ -20,7 +20,7 @@ export function ProblemText({ problem }: { problem: ProblemWords }) {
   return (
     <Stack gap="sm">
       {problem.summary && <Text strong tone="heading">{problem.summary}</Text>}
-      {problem.body.trim() ? <Prose>{problem.body}</Prose> : <Text tone="muted" small>{t("brief.none")}</Text>}
+      {problem.body.trim() && <Prose>{problem.body}</Prose>}
     </Stack>
   );
 }
@@ -31,7 +31,7 @@ export function Brief({ round, side, placement }: PaneProps) {
   const detail = useResource("/api/rounds/{round_id}/", pvp ? { params: { round_id: round } } : null);
   const wargame = detail.data?.wargame;
   const brief = pvp
-    ? (wargame ? { title: wargameName(wargame), summary: t("matchup.pvp"), body: [wargameLead(wargame), t("brief.pvp")].filter(Boolean).join("\n") } : undefined)
+    ? (wargame ? { title: wargameName(wargame), summary: t("matchup.pvp"), body: wargameLead(wargame) } : undefined)
     : state.data?.brief;
   const error = state.error ?? detail.error;
   const shown = brief

@@ -95,7 +95,7 @@ export function Result({ params }: PageProps) {
       <PageBody>
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
-        {shown && (ending ? <Notice tone="warn">{t("result.ending")}</Notice> : <Score round={round} side={side} matchup={shown.matchup} placement="main" />)}
+        {shown && (ending ? <Notice tone="warn">{t("result.ending")}</Notice> : <Score round={round} side={side} placement="main" />)}
       </PageBody>
     </AppPage>
   );

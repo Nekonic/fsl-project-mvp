@@ -89,7 +89,6 @@ function Profile() {
         {revoke.error && <ErrorNotice error={revoke.error} />}
         {shown.error && !missing && <ErrorNotice error={shown.error} />}
         {shown.loading && !held && <Loading>{t("common.loading")}</Loading>}
-        {missing && !issued && <Text>{t("access.vpn.none")}</Text>}
         {issued && <>
           <Notice tone="warn">{t("access.vpn.once")}</Notice>
           <Row>

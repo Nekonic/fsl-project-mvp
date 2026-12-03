@@ -98,7 +98,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - No learner screen shows a score, points or an objective's difficulty: each objective shows whether the attacker achieved it, with its detection and response marks; the weighting stays inside the platform. (2026-12-03)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
-- No decoration the 2026-11-14 ruling removed: no home hero, stats, eyebrow or count subtitle, no tile colour band, icon square or hover lift, no brand mark; a state badge shows only while something is in progress. (2026-12-03)
+- The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
@@ -13358,3 +13358,17 @@ Tests: `front/src/pages/pages.test.tsx`, `front/src/panes/panes.test.tsx`, `fron
 `front/src/panes/consoleReview.test.tsx`, `front/src/console/AsideDock.test.tsx`,
 `platform/tests/users/test_vpn.py`, `platform/tests/users/test_auth.py`,
 `platform/tests/training/round/test_bot_seats.py`.
+
+## 2026-12-03 — The home page keeps its design
+
+The user, on the home page after the screens of the same day removed its hero and tiles: "왜 홈에 문제랑 그림 왜 지워가지고 디자인 똥망으로나".
+
+This replaces the 2026-11-14 entry "Console text and UI slop removed" and the 2026-12-03 screens entry for the home page
+only: the hero (brand name, illustration, the count of rounds that can be opened and of wargames), the 대상 사이트
+eyebrow on each wargame head, the 열 수 있는 라운드 group head with its count, the tiles' colour band, icon square and
+hover lift, and the brand mark in the top bar are back as they were before the screens entry. What stays from the
+2026-12-03 rulings is the text: the hero carries no lead sentence (no score rule, no filler), and there is no
+bot-rounds-closed notice, since every approved learner may open a bot round. Other pages keep the 2026-11-14 removals.
+
+Tests: `front/src/pages/pages.test.tsx` (the home page shows the hero, its illustration and counts, the tiles' band and
+icon and the group head; the top bar carries the brand mark; the hero's count matches the tiles).

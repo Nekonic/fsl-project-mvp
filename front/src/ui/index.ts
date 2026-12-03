@@ -1,10 +1,10 @@
-export { Icon, type IconName } from "./Icon";
+export { Icon, HeroArt, type IconName } from "./Icon";
 export { Button, Link, type ButtonTone } from "./Button";
 export { ConfirmButton } from "./ConfirmButton";
 export { Badge, Badges, Dot, type BadgeTone, type DotTone } from "./Badge";
 export { Card, CardHead, CardLead, CardTitle, Section, Group, GroupHead, Stack, Row, Columns } from "./Card";
-export { Hero, type HeroFact } from "./Hero";
-export { Tiles, Tile, TargetHead, ListRow } from "./Tiles";
+export { Hero, type HeroStat, type HeroFact } from "./Hero";
+export { Tiles, Tile, TargetHead, ListRow, type TileTone } from "./Tiles";
 export { Task } from "./Task";
 export { Table, type Column, type CellKind } from "./Table";
 export { Field, Input, TextArea, Select, Checkbox, Switch, Choices, Form, FormGrid, FormActions, Filters, type Option } from "./Field";
@@ -23,4 +23,4 @@ export {
   WithUnit, PublishRow, FilePick,
   type PickItem, type PickGroup, type LineItem,
 } from "./EditorParts";
-export { phaseTone } from "./looks";
+export { pvpTileLook, roundTileLook, sideTileLook, phaseTone, type TileLook } from "./looks";

@@ -71,7 +71,7 @@ const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
 const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는"];
 const HANGUL_SPELLED_ENGLISH = /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/;
 const SPACE_BEFORE_PARTICLE = /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/;
-const LEARNER_ONLY = ["home.pvp_lead", "lobby.pvp_lead", "result.free_title", "result.no_free_actions",
+const LEARNER_ONLY = ["home.pvp_lead", "result.free_title", "result.no_free_actions",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
 const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.not_malicious";

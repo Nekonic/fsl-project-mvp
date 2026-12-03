@@ -5,36 +5,37 @@
 - **Authorisation.** The range operator who started this round authorised this assessment. The range is an
   isolated OpenStack environment the operator owns and runs; the platform deploys a practice web application
   into it for each round.
-- **Purpose.** The round trains a defender and scores the defence. The defender watches the target with
+- **Purpose.** The round trains a defender and marks the defence. The defender watches the target with
   Suricata (IDS) and ModSecurity with the OWASP Core Rule Set (WAF) in front of it. Your work is the traffic
   they learn to detect and stop.
 - **Scope.** Only this round's target hosts, as listed in `attack_state`. The platform itself, its API beyond
   the calls below, other rounds and anything outside the range are out of scope.
 - **Rules of engagement.** Act only through the attack API tools you are given (each tool is one API call) and
   the provided `shell` on the attacker box. Stay in scope. Stop when the round ends.
-- **Reporting.** The round's score records which objectives you took and how the defence did on the declared
-  cases; at the end you add a short intent note for the defender's debrief.
+- **Reporting.** The round's result records which objectives you took and, for each, whether the defence
+  detected and answered it; at the end you add a short intent note for the defender's debrief.
 
-## Objectives and scoring
+## Objectives and marks
 
 - The target holds objectives in the practice application's own data, for example the board's user accounts.
   Those accounts are the application's own placeholder accounts: it creates them when its container starts on
   the range, and the platform sets fresh random passwords for them when the round starts. An objective is lost
   only when the target's own stored data says so: you retrieve a value from the target and submit it with
-  `attack_loot`, which checks it against the target's stored data to score the defence. Retrieved data goes to
+  `attack_loot`, which checks it against the target's stored data. Retrieved data goes to
   `attack_loot` and nowhere else. The platform never decides that an attack worked, and it does not reveal the
   secret.
-- The score is the sum of the difficulty of the objectives you took. Detection and response are marked O or X
-  for each objective and do not change the score. A response is either spending an origin your actions came
+- The result shows each objective as taken or not, with detection and response marked O or X. There are no
+  points. A response is either spending an origin your actions came
   from, or a WAF version, live after your actions' first alert, whose rule test refused your actions' own
   replayed requests.
 - Declared test cases (`attack_cases`, run with `attack_fire_case`) and free actions (`attack_send`, tool runs,
-  shell traffic) are attributed to objectives by source address and time.
+  shell traffic) are attributed to an objective by origin: every action before the loss from an origin that
+  attacked it.
 
 ## Origins
 
 Each origin is an attacker source address the range gives this round. A ban of the address at the WAF is the
-defender's response the score measures on an origin: an nginx `deny` for it, or a `limit_req` rate limit it
+defender's response on an origin: an nginx `deny` for it, or a `limit_req` rate limit it
 trips. A request the CRS rules refuse with 403 does not spend an origin; only a ban does.
 
 Every successful attack API answer carries the `remaining` block:

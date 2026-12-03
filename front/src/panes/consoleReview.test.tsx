@@ -51,7 +51,7 @@ describe("a rule test around the round's end", () => {
   const failed = { test: 706, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], mistake: null };
 
   it("says a test that finished after the end was not counted and still states its result", () => {
-    render(<RuleTestSection engine="ids" stale ended untestedText="" result={{ ...failed, after_end: true } as never} />);
+    render(<RuleTestSection engine="ids" stale ended result={{ ...failed, after_end: true } as never} />);
     expect(screen.getByText(t("rule_test.after_end"))).toBeTruthy();
     expect(document.body.textContent).toContain("board-normal-search");
   });

@@ -151,7 +151,7 @@ function Rounds({ allocation, closing, onChanged }: RoundsProps) {
           return (
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
-              {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} warning={t("lobby.end_warning")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
+              {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
               {(end.busy || line.ending) && <Text small tone="muted">{t("lobby.ending")}</Text>}
             </Row>
           );
@@ -214,10 +214,8 @@ function PlayerPick({ side, botSide, staff, steps, choice, errors, onChoice }: P
         {choice.kind === "bot" && (
           <Stack gap="sm">
             <Label>{t("lobby.step")}</Label>
-            {steps.length
-              ? <Choices name={`step-${side}`} value={choice.step} onValue={(step) => onChoice({ ...choice, step })}
-                options={steps.map((step) => ({ value: step.id, label: stepLabel(step, side) }))} />
-              : <Text tone="muted" small>{t("lobby.step_none")}</Text>}
+            {steps.length > 0 && <Choices name={`step-${side}`} value={choice.step} onValue={(step) => onChoice({ ...choice, step })}
+                options={steps.map((step) => ({ value: step.id, label: stepLabel(step, side) }))} />}
             {stepError && <Text tone="danger" small>{stepError}</Text>}
           </Stack>
         )}
@@ -345,7 +343,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     }
   };
 
-  const reason = closed ? t("lobby.closed_notice") : !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : fallen ? t("error.objective_fallen") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : stepless ? t("lobby.step_none") : "";
+  const reason = !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : fallen ? t("error.objective_fallen") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
 
   return (
     <Task title={t("lobby.create")}>
@@ -368,10 +366,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           </Stack>
           {pvp
             ? (
-              <>
-                <Text tone="muted" small>{t("lobby.pvp_lead", { wargame: wargameName(allocation.wargame) })}</Text>
-                <Text tone="muted" small>{t("r19.lobby.pvp_mistakes")}</Text>
-              </>
+              <Text tone="muted" small>{t("r19.lobby.pvp_mistakes")}</Text>
             )
             : (
               <>

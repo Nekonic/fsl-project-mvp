@@ -7,8 +7,8 @@ import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Badges, Button, Card, ErrorNotice, Group, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
-  Tile, Tiles, phaseTone, type Column,
+  Badge, Badges, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
+  Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, problemOrNone, roundTitle } from "./roundText";
@@ -35,6 +35,14 @@ function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | unde
   };
 }
 
+export function roundTiles(group: Catalogue["wargames"][number]): number {
+  return group.rounds.length + 1;
+}
+
+export function roundTileCount(catalogue: Catalogue): number {
+  return catalogue.wargames.reduce((sum, group) => sum + roundTiles(group), 0);
+}
+
 export function mySides(line: RoundLine, username: string | undefined): Side[] {
   if (!username) return [];
   return line.players.filter((player) => player.client === "human" && player.username === username).map((player) => player.side);
@@ -46,7 +54,7 @@ function openSides(line: RoundLine): Side[] {
 
 function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] }) {
   const username = useSession().me?.user;
-  if (!rounds.length && !held.length) return <Card pad="md"><Text tone="muted">{t("home.my_players_none")}</Text></Card>;
+  if (!rounds.length && !held.length) return null;
   return (
     <Card list>
       {held.map((range) => (
@@ -186,15 +194,16 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
       {catalogue.wargames
         .map((group) => (
           <Group key={group.wargame}>
-            <TargetHead title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
+            <TargetHead eyebrow={t("home.target")} title={wargameName(group.wargame)} text={wargameLead(group.wargame) || undefined}
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
+              <GroupHead title={t("home.rounds_title")} sub={t("home.rounds_count", { n: roundTiles(group) })} />
               <Tiles>
-                <Tile label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
+                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
-                  <Tile key={problem.id} label={problemLabel(problem)} title={problem.title} text={problem.summary}
+                  <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title} text={problem.summary}
                     foot={<Badge>{sideLabel(problem.side)}</Badge>}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
                       onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
@@ -244,6 +253,10 @@ export function Home(_props: PageProps) {
   const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
 
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
+  const stats = [
+    { value: roundTileCount(catalogue), label: t("home.rounds_title") },
+    { value: catalogue.wargames.length, label: t("home.stat.wargames") },
+  ];
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended");
   const mineIds = new Set(roundsMine.map((line) => line.round));
@@ -251,6 +264,7 @@ export function Home(_props: PageProps) {
 
   return (
     <AppPage title={t("page.home")}>
+      <Hero title={t("brand")} stats={problems.data ? stats : []} art />
       <PageBody>
         <Stack gap="lg">
           <Section title={t("home.my_players")}>

@@ -4,7 +4,7 @@ import type { PageProps } from "../../routes";
 import { navigate, usePlace } from "../../router";
 import { AppPage } from "../../shell/AppPage";
 import { t } from "../../strings";
-import { Button, Empty, PageBody, Section, Stack, Split } from "../../ui";
+import { Button, PageBody, Section, Stack, Split } from "../../ui";
 import { PostureEditor } from "../../panes/staff/PostureEditor";
 import { PostureList } from "../../panes/staff/PostureList";
 
@@ -27,7 +27,7 @@ export function Postures(_props: PageProps) {
             actions={<Button tone="primary" href={postureHref(NEW_POSTURE)}>{t("staff.postures.new")}</Button>} />
           <Split list={<PostureList current={opened ?? null} version={changes} hrefOf={postureHref} />}>
             {opened === undefined
-              ? <Empty>{t("staff.postures.pick")}</Empty>
+              ? null
               : <PostureEditor key={asked} postureId={opened}
                 onSaved={(id) => { setChanges((was) => was + 1); if (id !== opened) navigate(postureHref(id), true); }} />}
           </Split>

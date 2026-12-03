@@ -1,5 +1,10 @@
 import type { ComponentChildren } from "preact";
-import { Icon, type IconName } from "./Icon";
+import { HeroArt, Icon, type IconName } from "./Icon";
+
+export interface HeroStat {
+  value: ComponentChildren;
+  label: ComponentChildren;
+}
 
 export interface HeroFact {
   label: ComponentChildren;
@@ -13,11 +18,13 @@ export interface HeroProps {
   badge?: ComponentChildren;
   facts?: HeroFact[];
   lead?: ComponentChildren[];
+  stats?: HeroStat[];
   icon?: IconName;
+  art?: boolean;
   actions?: ComponentChildren;
 }
 
-export function Hero({ eyebrow, title, badge, facts = [], lead = [], icon, actions }: HeroProps) {
+export function Hero({ eyebrow, title, badge, facts = [], lead = [], stats = [], icon, art, actions }: HeroProps) {
   return (
     <header class="hero">
       <div class="page-wrap hero-inner">
@@ -27,6 +34,11 @@ export function Hero({ eyebrow, title, badge, facts = [], lead = [], icon, actio
             {eyebrow && <span class="hero-eyebrow">{eyebrow}</span>}
             {badge ? <div class="hero-titled"><h1 class="hero-title">{title}</h1>{badge}</div> : <h1 class="hero-title">{title}</h1>}
             {lead.map((line, index) => <p class="hero-lead" key={index}>{line}</p>)}
+            {stats.length > 0 && (
+              <div class="hero-stats">
+                {stats.map((stat, index) => <span class="hero-stat" key={index}><b>{stat.value}</b><span>{stat.label}</span></span>)}
+              </div>
+            )}
           </div>
         </div>
         {facts.length > 0 && (
@@ -39,6 +51,7 @@ export function Hero({ eyebrow, title, badge, facts = [], lead = [], icon, actio
             ))}
           </dl>
         )}
+        {art && <HeroArt />}
         {actions && <div class="hero-actions">{actions}</div>}
       </div>
     </header>

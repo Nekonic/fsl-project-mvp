@@ -79,11 +79,11 @@ export function IdsRules({ round }: PaneProps) {
           <Text mono small tone="muted">{rules.data.path}</Text>
           <Code>{live || t("waf.file.empty")}</Code>
           {!ended && <Text tone="muted" small>{t("ids.terminal_note")}</Text>}
-          {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.untested"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
+          {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.result} stale={bench.stale} untestedText={t("rule_test.not_yet.ids")} engine="ids" ended={ended} />
+        <RuleTestSection result={bench.result} stale={bench.stale} engine="ids" ended={ended} />
       </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />

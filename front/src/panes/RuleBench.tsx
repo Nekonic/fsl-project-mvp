@@ -203,7 +203,6 @@ export function RuleProblems({ problems }: { problems: RuleProblem[] }) {
 export interface RuleTestSectionProps {
   result: RuleTestResult | undefined;
   stale: boolean;
-  untestedText: string;
   engine: Engine;
   ended?: boolean;
 }
@@ -247,8 +246,7 @@ export const MISTAKES_ALLOWED = 3;
 
 function AttackerRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const sent = result.attacker_requests;
-  if (engine !== "waf" || !result.ok || !sent) return null;
-  if (sent.replayed === 0) return <Text tone="muted">{t("rule_test.attacker_requests.none")}</Text>;
+  if (engine !== "waf" || !result.ok || !sent || sent.replayed === 0) return null;
   return (
     <>
       <Text>{t("rule_test.attacker_requests", { replayed: sent.replayed, refused: sent.refused })}</Text>
@@ -271,14 +269,8 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   );
 }
 
-export function RuleTestSection({ result, stale, untestedText, engine, ended = false }: RuleTestSectionProps) {
-  if (!result) {
-    return (
-      <PaneSection title={t("rule_test.title")} ruled>
-        <Text tone="muted">{untestedText}</Text>
-      </PaneSection>
-    );
-  }
+export function RuleTestSection({ result, stale, engine, ended = false }: RuleTestSectionProps) {
+  if (!result) return null;
   return (
     <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
       meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>
@@ -505,7 +497,7 @@ export function useRoundEnded(round: number): boolean {
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
   return (
     <>
-      <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("common.validate")}</Button>
+      <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
       <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
       <Button small tone="dark" busy={bench.busy === "apply"} disabled={disabled || bench.busy !== null || bench.running || !bench.applicable} onClick={() => void bench.apply(calls)}>{t("rules.apply")}</Button>
     </>
