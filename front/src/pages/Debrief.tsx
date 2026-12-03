@@ -102,7 +102,29 @@ export function accessRefusal(row: TimelineRow): boolean {
 
 export const GIVEN_UP_BY = "player";
 
+interface MatchedRule {
+  rule: string;
+  signature: string;
+}
+
+function requestGroup(row: TimelineRow): MatchedRule[] | null {
+  if (row.kind !== "alerts" || row.engine !== "waf" || accessRefusal(row)) return null;
+  if (!Array.isArray(row.matched) || !row.matched.length || typeof row.requests !== "number" || typeof row.blocked !== "number") return null;
+  return row.matched.map((one: { rule?: unknown; signature?: unknown }) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? "") }));
+}
+
+export function matchedRuleLines(row: TimelineRow): string[] {
+  return (requestGroup(row) ?? []).map((one) => (one.rule && one.rule !== one.signature
+    ? t("r23.debrief.row.alerts_rule", { rule: one.rule, signature: one.signature })
+    : one.signature));
+}
+
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): string {
+  if (requestGroup(row)) {
+    return t("r23.debrief.row.alerts_requests", {
+      engine: engineOf(row), count: count(Number(row.count)), requests: count(Number(row.requests)), blocked: count(Number(row.blocked)),
+    });
+  }
   const said = eventText(row, marks, pending, endedBy);
   if (row.kind !== "alerts" || accessRefusal(row) || typeof row.blocked !== "number" || row.blocked < 1) return said;
   return `${said}${t("debrief.row.alerts_blocked", { blocked: count(row.blocked) })}`;
@@ -140,6 +162,15 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
   if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : "muted"}>{said}</Text>;
   if (row.kind === "round.ended") return <Text strong>{said}</Text>;
   if (row.lane === "both") return <Text strong tone="danger">{said}</Text>;
+  const rules = matchedRuleLines(row);
+  if (rules.length) {
+    return (
+      <Stack gap="sm">
+        <Text>{said}</Text>
+        {rules.map((line) => <Text key={line} small mono tone="muted">{line}</Text>)}
+      </Stack>
+    );
+  }
   return <Text>{said}</Text>;
 }
 

@@ -4,7 +4,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { Debrief, DebriefReport, readsAgain, rowText, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
+import { Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
 import { byEndDescending } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -892,6 +892,15 @@ describe("debrief alert lines", () => {
   it("says how many other rules a case's alert line folds in", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
     expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 1,982건 · 룰 949110 Anomaly Score 외 룰 3개`);
+  });
+
+  it("gives one line per WAF request group with its requests and refused requests, and lists each rule it matched", () => {
+    const row = {
+      lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 12, requests: 4, blocked: 4, rules: 3,
+      matched: [{ rule: "913100", signature: "Scanner" }, { rule: "942100", signature: "SQL Injection" }, { rule: "949110", signature: "Anomaly Score" }],
+    };
+    expect(rowText(row)).toBe(`${tFor("engine", "waf")} 알림 12건 · 요청 4건 · 차단 4건`);
+    expect(matchedRuleLines(row)).toEqual(["룰 913100 Scanner", "룰 942100 SQL Injection", "룰 949110 Anomaly Score"]);
   });
 
   it("says how many of a line's alerts the WAF refused", () => {

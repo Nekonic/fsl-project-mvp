@@ -25,11 +25,16 @@ export function presetKibana(store: Storage | undefined = globalThis.localStorag
   }
 }
 
+const ROUND_EVENTS = ["round.started", "round.ended"];
+
 export function Kibana({ round }: PaneProps) {
-  const space = useResource("/api/rounds/{round_id}/defence/kibana/", { params: { round_id: round } }, { refreshOn: { round, kinds: ["round.started", "round.ended"] } });
-  const shown = space.error ? undefined : space.data;
+  const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
+  const ended = state.data?.phase === "ended";
+  const asking = !ended && (state.data || state.error) ? { params: { round_id: round } } : null;
+  const space = useResource("/api/rounds/{round_id}/defence/kibana/", asking, { refreshOn: { round, kinds: ROUND_EVENTS } });
+  const shown = ended || space.error ? undefined : space.data;
   if (shown) presetKibana();
-  const closed = space.error?.has("round_closed") === true;
+  const closed = ended || space.error?.has("round_closed") === true;
   return (
     <Pane scroll={false}>
       {shown

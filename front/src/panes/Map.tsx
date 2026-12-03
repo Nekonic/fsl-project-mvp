@@ -44,7 +44,8 @@ export interface LearnerMap {
   edges: MapEdge[];
 }
 
-const MARGIN = 24;
+const MARGIN = 32;
+const ZOOM_CONTROLS_ROOM = 48;
 const ZOOM_IN = 1.25;
 const ZOOM_OUT = 0.8;
 const MAX_SCALE = 1.5;
@@ -219,6 +220,24 @@ function headingOf(zone: MapZone, palette: Palette, scale: number): Heading {
   return { title, subnet: zone.subnet, titleWidth, subnetWidth, width: titleWidth + (subnetWidth ? subnetWidth + palette.titleGap / 2 * scale : 0) };
 }
 
+function dropsInto(map: LearnerMap, zone: MapZone): number[] {
+  const at = new Map(map.nodes.map((node) => [node.id, node]));
+  return dropsOf(map).flatMap((edge) => {
+    const target = at.get(edge.target);
+    return target && zoneOf(map, target) === zone ? [target.x ?? 0] : [];
+  });
+}
+
+export function headingMiddle(zone: MapZone, width: number, drops: number[], clearance: number): number {
+  let middle = (zone.box[0] + zone.box[2]) / 2 + (zone.shift ?? 0);
+  for (const x of [...drops].sort((one, other) => Math.abs(one - middle) - Math.abs(other - middle))) {
+    const half = width / 2 + clearance;
+    if (Math.abs(x - middle) >= half) continue;
+    middle = x <= middle ? x + half : x - half;
+  }
+  return middle;
+}
+
 function bandOf(palette: Palette, scale: number): number {
   return (palette.titleGap * 1.5 + palette.nameLine) * scale;
 }
@@ -229,7 +248,7 @@ function zoneBoxes(map: LearnerMap, devices: Device[], palette: Palette, scale: 
     const held = devices.filter((device) => device.zone === zone).map((device) => device.box);
     const heading = headingOf(zone, palette, scale);
     const [x1, y1, x2, y2] = zone.box;
-    const middle = (x1 + x2) / 2 + (zone.shift ?? 0);
+    const middle = headingMiddle(zone, heading.width, dropsInto(map, zone), palette.zonePad * scale);
     const half = heading.width / 2 + palette.zonePad * 1.5 * scale;
     return [zone.id, [
       Math.min(x1, middle - half, ...held.map((box) => box[0] - pad)),
@@ -388,7 +407,7 @@ export function elementsOf(given: LearnerMap, palette: Palette, scale = 1): Elem
   const zones: ElementDefinition[] = map.zones.flatMap((zone) => {
     const [x1, y1, x2, y2] = boxes.get(zone.id) as Box;
     const heading = headingOf(zone, palette, scale);
-    const middle = (zone.box[0] + zone.box[2]) / 2 + (zone.shift ?? 0);
+    const middle = headingMiddle(zone, heading.width, dropsInto(map, zone), palette.zonePad * scale);
     const titleY = y1 + (palette.titleGap + palette.nameLine / 2) * scale;
     const shown: ElementDefinition[] = [
       { group: "nodes", classes: "zone", position: { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }, data: { id: `zone:${zone.id}`, width: x2 - x1, height: y2 - y1 } },
@@ -525,7 +544,7 @@ export function fitZoom(elements: ElementDefinition[], width: number, height: nu
   if (!boxes.length) return 1;
   const wide = Math.max(...boxes.map((box) => box[2] ?? 0)) - Math.min(...boxes.map((box) => box[0] ?? 0));
   const tall = Math.max(...boxes.map((box) => box[3] ?? 0)) - Math.min(...boxes.map((box) => box[1] ?? 0));
-  return Math.min((width - 2 * MARGIN) / Math.max(wide, 1), (height - 2 * MARGIN) / Math.max(tall, 1));
+  return Math.min((width - 2 * MARGIN - ZOOM_CONTROLS_ROOM) / Math.max(wide, 1), (height - 2 * MARGIN) / Math.max(tall, 1));
 }
 
 export interface Fitted {
@@ -557,7 +576,19 @@ function laidOut(cy: Core, map: LearnerMap, palette: Palette): void {
     cy.add(elementsOf(chosen.map, palette, chosen.scale));
     cy.style(stylesOf(palette, chosen.scale));
   });
-  cy.fit(undefined, MARGIN);
+  fitInside(cy);
+}
+
+function fitInside(cy: Core): void {
+  const box = cy.elements().boundingBox();
+  if (!box.w || !box.h) return;
+  const wide = cy.width() - 2 * MARGIN - ZOOM_CONTROLS_ROOM;
+  const tall = cy.height() - 2 * MARGIN;
+  const zoom = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), Math.min(wide / box.w, tall / box.h)));
+  cy.viewport({
+    zoom,
+    pan: { x: MARGIN + (wide - box.w * zoom) / 2 - box.x1 * zoom, y: MARGIN + (tall - box.h * zoom) / 2 - box.y1 * zoom },
+  });
 }
 
 function drawn(cytoscape: typeof cytoscapeFactory, container: HTMLElement, map: LearnerMap): Core {

@@ -12,10 +12,10 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { asMap, elementsOf, fitted, fittingScale, nodeLabel, readableScale, stylesOf, zoneCaption, type Palette } from "./Map";
+import { asMap, elementsOf, fitted, fittingScale, headingMiddle, nodeLabel, readableScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
-import { presetKibana } from "./Kibana";
+import { Kibana, presetKibana } from "./Kibana";
 import { benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { detectedByLines, missedText, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
@@ -370,15 +370,15 @@ describe("ScoreReport", () => {
 
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
-    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
+    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true, responded_before_alert: false }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
     expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), "—"]);
   });
 
   it("says why detection is X: no attack action before the loss, or none of them alerted", () => {
     const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, window_actions: 0 },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 3 },
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 0 },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 3 },
     ];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 6 } }} />);
     expect(screen.getByText(t("result.undetected_no_action", { names: "Board accounts, partial" }))).toBeTruthy();
@@ -387,9 +387,9 @@ describe("ScoreReport", () => {
 
   it("says why response is X for a loss the defender did not answer, and names no penalty loss there", () => {
     const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi attempt - URI" },
-      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, window_actions: 1 },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true },
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi attempt - URI" },
+      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, responded_before_alert: false, window_actions: 1 },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true, responded_before_alert: false },
     ];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 8.5 } }} />);
     expect(screen.getByText(t("result.unresponded", { names: "Board accounts, partial" }))).toBeTruthy();
@@ -399,11 +399,11 @@ describe("ScoreReport", () => {
   it("says one specific reason per unanswered loss from the deny or WAF version that did not count", () => {
     const at = "2026-01-01T03:04:00Z";
     const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 2,
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 2,
         window_origins: ["5.188.10.10"], missed: [{ why: "other_origin_spent" as const, at, ip: "181.8.0.10", version: null }, { why: "version_did_not_refuse" as const, at, ip: null, version: 3 }] },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, window_actions: 0,
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 0,
         window_origins: [], missed: [{ why: "no_actions" as const, at: null, ip: null, version: null }] },
-      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: false, response_seconds: null, attributed_marker: "m-2", penalty: false, window_actions: 1,
+      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: false, response_seconds: null, attributed_marker: "m-2", penalty: false, responded_before_alert: false, window_actions: 1,
         window_origins: ["5.188.10.10"], missed: [] },
     ];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 22 } }} />);
@@ -464,13 +464,14 @@ describe("ScoreReport", () => {
     expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음`);
     expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 2 })).toBe(`${clock(at)}에 적용한 WAF 버전 2가 룰 테스트에서 이 공격을 막음`);
     expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 3 })).toContain("버전 3이 ");
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null }, true)).toBe(`첫 알림 전인 ${clock(at)}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음`);
   });
 
   it("says the detection sentence once for every objective the same alert detected, with its rule id", () => {
     const lost = [
-      { key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
-      { key: "b", name: "B", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
-      { key: "c", name: "C", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, window_actions: 1, detected_by: "XSS", detected_by_rule: "941100" },
+      { key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
+      { key: "b", name: "B", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
+      { key: "c", name: "C", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "XSS", detected_by_rule: "941100" },
     ];
     expect(detectedByLines(lost)).toEqual([
       t("result.detected_by", { names: "A, B", rule: "942100", signature: "SQLi" }),
@@ -479,7 +480,7 @@ describe("ScoreReport", () => {
   });
 
   it("gives no response reason while the score is pending", () => {
-    const lost = [{ key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 1, detected_by: "SQLi attempt - URI" }];
+    const lost = [{ key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi attempt - URI" }];
     render(<ScoreReport score={{ ...score, pending: true, objectives: { lost, kept: [], weighted: 2 } }} />);
     const said = document.body.textContent ?? "";
     expect(said).not.toContain(t("result.unresponded", { names: "Board accounts, partial" }));
@@ -488,8 +489,8 @@ describe("ScoreReport", () => {
 
   it("gives no reason for an X while pending, for a detected loss, or for a score kept before the count existed", () => {
     const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, window_actions: 3 },
+      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false },
+      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 3 },
     ];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 6 } }} />);
     const said = document.body.textContent ?? "";
@@ -663,6 +664,14 @@ describe("Map drawing", () => {
   });
 });
 
+describe("a segment heading", () => {
+  it("moves off a line that drops into its segment and stays put when none crosses it", () => {
+    const zone = { id: "mgmt", caption: "mgmt", subnet: "172.29.0.0/24", box: [0, 0, 200, 100] as [number, number, number, number] };
+    expect(headingMiddle(zone, 80, [120], 16)).toBe(64);
+    expect(headingMiddle(zone, 80, [190], 16)).toBe(100);
+  });
+});
+
 describe("Kibana preset", () => {
   it("marks Kibana's first-run callouts seen and forgets the last search", () => {
     const kept = new Map<string, string>();
@@ -677,8 +686,23 @@ describe("Kibana preset", () => {
     expect([...kept.values()].every((value) => value === "true")).toBe(true);
     expect(store.getItem("discover:searchText")).toBeNull();
   });
-});
 
+  it.each([["ended", 0], ["running", 1]])("asks for the Kibana space only while the round has not ended (%s)", async (phase, asked) => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.includes("/defence/state/")) return reply({ phase });
+      return reply({ space_url: "/kibana/s/r7/app/discover" });
+    }));
+    render(<Kibana round={7} side="defence" placement="main" />);
+    await waitFor(() => expect(urls.some((url) => url.includes("/defence/state/"))).toBe(true));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(urls.filter((url) => url.includes("/defence/kibana/")).length).toBe(asked);
+  });
+});
 
 describe("Waf", () => {
   const HTTP = "/etc/waf/http.conf";

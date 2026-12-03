@@ -114,11 +114,12 @@ function splitKey(key: string): [string, string] {
   return [key.slice(0, cut), key.slice(cut + 1)];
 }
 
-export function respondedText(responded: RespondedShown): string {
+export function respondedText(responded: RespondedShown, beforeAlert = false): string {
   const version = String(responded.version ?? "");
   const ip = responded.ip ?? "";
-  if (responded.kind === "origin_spent") return tFor("r23.responded_by.origin_spent", responded.by ?? "either", { at: clock(responded.at), ip, eul: eul(ip) });
-  return tFor("responded_by", responded.kind, { at: clock(responded.at), ip, by: responded.by ?? t("missed.by_either"), version, ga: ga(version) });
+  const at = beforeAlert ? t("r23.responded_before_alert_at", { at: clock(responded.at) }) : clock(responded.at);
+  if (responded.kind === "origin_spent") return tFor("r23.responded_by.origin_spent", responded.by ?? "either", { at, ip, eul: eul(ip) });
+  return tFor("responded_by", responded.kind, { at, ip, by: responded.by ?? t("missed.by_either"), version, ga: ga(version) });
 }
 
 export function unrespondedWhy(objective: Pick<LostShown, "missed" | "window_origins">): string | null {
@@ -152,7 +153,7 @@ function MarkReasons({ score }: { score: ScoreShown }) {
   const unanswered = answered.filter((objective) => !objective.responded);
   const unexplained = unanswered.filter((objective) => unrespondedWhy(objective) === null).map((objective) => objective.name).join(", ");
   const responded = answered.flatMap((objective) => (objective.responded && objective.responded_by
-    ? [{ key: objective.key, text: t("result.responded_one", { name: objective.name, why: respondedText(objective.responded_by) }) }]
+    ? [{ key: objective.key, text: t("result.responded_one", { name: objective.name, why: respondedText(objective.responded_by, objective.responded_before_alert === true) }) }]
     : []));
   const explained = unanswered.flatMap((objective) => {
     const why = unrespondedWhy(objective);

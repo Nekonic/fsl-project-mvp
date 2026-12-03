@@ -20,6 +20,15 @@ const timeline = [
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-29), note: "text", text: "Placeholder: reading the events first." },
   { lane: "attack", kind: "case", at: minutesFromNow(-28), case: "board-sqli-search", origin: "5.188.10.10", alerts: 3 },
   { lane: "defence", kind: "alerts", at: minutesFromNow(-28), engine: "waf", signature: "SQL Injection Attack Detected via libinjection", count: 3, until: minutesFromNow(-27) },
+  {
+    lane: "defence", kind: "alerts", at: minutesFromNow(-26), engine: "waf", rule: "949110", signature: "Inbound Anomaly Score Exceeded (Total Score: 10)", count: 12, requests: 4, blocked: 0, rules: 3,
+    matched: [
+      { rule: "913100", signature: "Found User-Agent associated with security scanner" },
+      { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" },
+      { rule: "949110", signature: "Inbound Anomaly Score Exceeded (Total Score: 10)" },
+    ],
+    until: minutesFromNow(-25),
+  },
   { lane: "defence", kind: "rule.tested", at: minutesFromNow(-24), test: 3, engine: "waf", ok: true, passed: true },
   { lane: "defence", kind: "rule.applied", at: minutesFromNow(-23), engine: "waf", version: 2, source: "console" },
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-22), note: "refused", text: "pace_limited retry_after_s=31" },
