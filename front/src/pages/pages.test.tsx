@@ -686,8 +686,8 @@ describe("debrief tool end", () => {
   it("names the tool and the case or run each tool line ends", () => {
     const ofCase = rowText({ lane: "attack", kind: "tool.ended", at: null, run: 3, exit_code: 0, stopped_by: null, tool: "sqlmap", case: "board-sqli-orderby-sqlmap", title: "정렬 sqlmap" });
     const free = rowText({ lane: "attack", kind: "tool.ended", at: null, run: 4, exit_code: 0, stopped_by: null, tool: "sqlmap" });
-    expect(ofCase).toBe("도구 종료: sqlmap · 정렬 sqlmap (종료 코드 0)");
-    expect(free).toBe("도구 종료: sqlmap · 실행 #4 (종료 코드 0)");
+    expect(ofCase).toBe("sqlmap 종료 · 정렬 sqlmap · 종료 코드 0");
+    expect(free).toBe("sqlmap 종료 · 실행 #4 · 종료 코드 0");
   });
 });
 

@@ -17,17 +17,18 @@ describe("console wording", () => {
     expect(said).toContain("IDS");
   });
 
-  it("states the unresponded-loss weight as counting double, as the problem text and the rule say", () => {
+  it("states the score as the difficulty of the objectives taken, with no doubling and the marks left out of it", () => {
     const rule = t("result.objective_points_rule");
-    expect(rule.split("두 배")).toHaveLength(2);
-    expect(rule).not.toContain("난이도를 더한 값");
-    expect(rule.split("난이도만큼")).toHaveLength(2);
-    expect(rule.split("절반")).toHaveLength(2);
+    expect(rule).toContain("난이도를 모두 더한 값");
+    expect(rule).toContain("탐지와 대응은 점수에 넣지 않습니다");
+    for (const dropped of ["두 배로", "절반", "대응 없이"]) {
+      expect(allEntries().filter(([key, text]) => !STAFF_ONLY(key) && text.includes(dropped)).map(([key]) => key)).toEqual([]);
+    }
   });
 
-  it("states the points an objective added with the reason in the sentence, not in brackets after the number", () => {
-    expect(t("result.weight_full", { points: 4 })).toBe("대응하지 못해 4점");
-    expect(t("result.weight_half", { points: 1 })).toBe("대응해서 절반인 1점");
+  it("states the points an objective added as the number alone, whatever the response", () => {
+    expect(t("result.weight_full", { points: 4 })).toBe("4점");
+    expect(t("result.weight_half", { points: 4 })).toBe("4점");
   });
 
   it("names no end reason in brackets after the sentence that says the round ended", () => {
@@ -98,17 +99,19 @@ const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row."];
 const SHORT_ITEM_KEYS = ["result.undetected_no_action", "result.undetected_no_alert", "result.unresponded", "result.unresponded_one",
   "result.detected_by", "result.detected_by.no_rule"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
-const PROSE_LABELS = ["error.choices", "error.at_line"];
+const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
+const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
+const allEntries = () => Object.entries(table as Record<string, string>);
 function sentencesOf(text: string): string[] {
   return text.replace(/\{[^}]*\}/g, "X").trim().split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
 }
 const OBJECTIVE_DROPPED = /목표를 (얻|잃)|목표가 넘어|넘어간 목표|얻은 목표/;
 
 describe("console wording per side and per row", () => {
-  it("says what a low or high score means apart for each side, and not in the rule both sides read", () => {
+  it("adds no line telling either side that a high or low score is good for it", () => {
     expect(t("result.objective_points_rule")).not.toContain("잘 막은");
-    expect(t("result.objective_points_rule.defence")).toContain("낮을수록");
-    expect(t("result.objective_points_rule.attack")).toContain("높을수록");
+    expect(t("result.objective_points_rule.defence")).toBe("");
+    expect(t("result.objective_points_rule.attack")).toBe("");
   });
 
   it("calls an attack the WAF let through missed, not passed, since passed is what the whole test says", () => {
@@ -152,9 +155,10 @@ describe("one name for each thing", () => {
     for (const { kept } of ONE_NAME_EACH) expect(all).toContain(kept);
   });
 
-  it("states the score rule the home page leads with as the rule: a loss with no response counts double, and what a response is", () => {
+  it("states the score rule the home page leads with as the rule: the difficulty of what was taken, and what a response is", () => {
     const rule = t("home.lead.score");
-    expect(rule).toContain("대응하지 못한 목표는 두 배");
+    expect(rule).toContain("달성한 목표의 난이도를 모두 더한 값이 점수");
+    expect(rule).toContain("점수에는 넣지 않습니다");
     expect(rule).not.toContain("막지 못했으면");
     expect(rule).toContain("deny나 limit_req");
     expect(rule).toContain("룰 테스트에서 막은 WAF 버전");
@@ -237,6 +241,22 @@ describe("console wording slop", () => {
 
   it("calls what the attacker submits 탈취 데이터, never by the API's word loot", () => {
     expect(entries.filter(([, text]) => /loot/i.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("frames no line as a short Korean label, a colon and the value", () => {
+    expect(allEntries().filter(([, text]) => LABEL_FRAME.test(text)).map(([key]) => key)).toEqual([]);
+    expect(allEntries().filter(([key, text]) => key.startsWith("debrief.row.") && text.includes(": ")).map(([key]) => key)).toEqual([]);
+    expect(LABEL_FRAME.test("공격 실행: x")).toBe(true);
+    expect(LABEL_FRAME.test("실패. 정상 요청을 차단했습니다: x")).toBe(false);
+  });
+
+  it("names the rule bench check button for what it checks, the syntax, apart from the rule test", () => {
+    expect(t("rules.check")).toContain("문법");
+    expect(t("rules.check")).not.toBe(t("rules.test"));
+  });
+
+  it("points no learner to the blue console's alerts tab, which is gone", () => {
+    expect(allEntries().filter(([key, text]) => !STAFF_ONLY(key) && text.includes("알림 탭")).map(([key]) => key)).toEqual([]);
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

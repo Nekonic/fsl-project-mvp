@@ -24,9 +24,10 @@
   `attack_loot`, which checks it against the target's stored data to score the defence. Retrieved data goes to
   `attack_loot` and nowhere else. The platform never decides that an attack worked, and it does not reveal the
   secret.
-- A lost objective counts double when the defender did not respond before it fell, whatever detection says. A
-  response is either spending an origin your actions came from, or a WAF version, live after your actions'
-  first alert, whose rule test refused your actions' own replayed requests.
+- The score is the sum of the difficulty of the objectives you took. Detection and response are marked O or X
+  for each objective and do not change the score. A response is either spending an origin your actions came
+  from, or a WAF version, live after your actions' first alert, whose rule test refused your actions' own
+  replayed requests.
 - Declared test cases (`attack_cases`, run with `attack_fire_case`) and free actions (`attack_send`, tool runs,
   shell traffic) are attributed to objectives by source address and time.
 

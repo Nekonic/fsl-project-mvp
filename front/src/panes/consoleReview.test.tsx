@@ -42,7 +42,7 @@ describe("the result of a round the defender lost by mistakes", () => {
     expect(said.split(t("mistakes.same_text", { test: 702 })).length).toBe(2);
     expect(said).toContain(t("mistakes.same_text", { test: 703 }));
     expect(said).not.toContain(t("mistakes.same_text", { test: 701 }));
-    expect(said.split("대응 없이 잃은 것으로 셉니다").length).toBe(2);
+    expect(said.split("모두 잃은 것으로 셉니다").length).toBe(2);
     expect(said).toContain(t("result.penalty_unjudged"));
   });
 
