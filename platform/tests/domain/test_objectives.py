@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from domain.scoring.correlate import correlate
 from domain.scoring.objectives import (
     Attempt,
+    VERSION_BEFORE_ATTACK,
     Breach,
     attempts,
     attribute,
@@ -380,7 +381,7 @@ def test_a_version_live_before_the_first_action_of_a_loss_no_alert_saw_has_a_rea
 
     found = scored([sqli("m-attack", 5)], [], [refusing(2, "m-attack")])
 
-    assert found.missed == (Missed("version_before_attack", at(2)),)
+    assert found.missed == (Missed("version_before_attack", at(2), refused_attack=True),)
 
 
 def test_an_origin_that_sent_this_objective_s_attack_before_the_loss_counts_though_another_made_the_change():
@@ -425,7 +426,7 @@ def test_a_version_live_before_the_attack_was_sent_says_so_even_when_the_attack_
 
     lost = {one.key: one for one in breaches(objectives, [sign_up, overwrite], [version])}
 
-    assert lost["corp-content-overwrite"].missed == (Missed("version_before_attack", at(110), version=2),), (
+    assert lost["corp-content-overwrite"].missed == (Missed("version_before_attack", at(110), version=2, refused_attack=False),), (
         "round 937: version 2 refused only the sign-up and was live before the overwrite was sent")
 
 
@@ -438,3 +439,26 @@ def test_a_version_between_the_attack_and_its_alert_that_did_not_refuse_it_says_
     [lost] = breaches(lost_at(90), [late_alert], [version])
 
     assert [one.why for one in lost.missed] == ["version_did_not_refuse"]
+
+
+def test_a_deny_before_the_first_alert_has_no_response_time_and_says_it_came_first():
+    found = scored([sqli("m-attack", 5, source_ip=ORIGIN_A)], [DetectionRecord("d1", at(8), ORIGIN_A, "m-attack")],
+                   [ResponseRecord(at(2), RESPONSE_ORIGIN, ORIGIN_A)])
+
+    assert found.responded is True
+    assert (found.response_seconds, found.responded_before_alert) == (None, True), (
+        "review r22 A4: a deny before the attack showed 대응 시간 0초")
+
+
+def test_a_version_live_before_the_attack_says_whether_its_test_refused_that_attack():
+    cases = [sqli("m-attack", 5)]
+    let_through = ResponseRecord(at(2), RESPONSE_VERSION, version=2)
+    refused = ResponseRecord(at(2), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
+                             refused=frozenset({"m-attack"}), version=3)
+
+    (missed,) = scored(cases, [], [let_through]).missed
+    (stopped,) = scored(cases, [], [refused]).missed
+
+    assert (missed.why, missed.refused_attack) == (VERSION_BEFORE_ATTACK, False), (
+        "review r22 A3: the line says the version did not stop this attack")
+    assert (stopped.why, stopped.refused_attack) == (VERSION_BEFORE_ATTACK, True)

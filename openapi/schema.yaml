@@ -3931,6 +3931,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/ResponseEarned'
           nullable: true
+        responded_before_alert:
+          type: boolean
+          default: false
       required:
       - attributed_marker
       - detected
@@ -4007,6 +4010,9 @@ components:
           oneOf:
           - $ref: '#/components/schemas/ByEnum'
           - $ref: '#/components/schemas/NullEnum'
+        refused_attack:
+          type: boolean
+          nullable: true
       required:
       - at
       - ip

@@ -48,6 +48,7 @@ class Missed:
     ip: str | None = None
     version: int | None = None
     by: str | None = None
+    refused_attack: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ class Breach:
     window_origins: tuple[str, ...] = ()
     missed: tuple[Missed, ...] = ()
     response: ResponseRecord | None = None
+    responded_before_alert: bool = False
 
 
 @dataclass(frozen=True)
@@ -246,7 +248,8 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
         spent = response.kind == RESPONSE_ORIGIN
         found.append(Missed(why, response.at, response.source_ip if spent else None,
                             denied_by(response, responses) if spent else response.version,
-                            response.by if spent else None))
+                            response.by if spent else None,
+                            refused_the_attack(response, inside) if why == VERSION_BEFORE_ATTACK else None))
     return one_line_per_deny(found, responses)
 
 
@@ -280,6 +283,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
         inside = attack_actions(objective, its_own(objective, objectives, candidates))
         alerted = first_alert(inside)
         answered = first_response(objective.achieved_at, inside, responses)
+        early = answered is not None and alerted is not None and answered.at < alerted
         found.append(
             Breach(
                 key=objective.key,
@@ -288,13 +292,14 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 difficulty=objective.difficulty,
                 detected=any(attempt.detected for attempt in inside),
                 responded=answered is not None,
-                response_seconds=max(0.0, (answered.at - alerted).total_seconds()) if alerted and answered else None,
+                response_seconds=(answered.at - alerted).total_seconds() if alerted and answered and not early else None,
                 attributed_marker=inside[-1].marker if inside else None,
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
                 window_actions=len(inside),
                 window_origins=window_origins(inside),
                 missed=() if answered is not None else missed_responses(objective.achieved_at, inside, responses),
                 response=answered,
+                responded_before_alert=early,
             )
         )
     return tuple(found)

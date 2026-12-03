@@ -44,7 +44,8 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": [],
                   "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
-                                   "ip": None, "by": None, "version": 2}}],
+                                   "ip": None, "by": None, "version": 2},
+                  "responded_before_alert": False}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 4,
     }
@@ -75,7 +76,7 @@ def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_
     [lost] = service.score(found, actions, alerts, responses=let_through).shown()["objectives"]["lost"]
 
     assert lost["missed"] == [{"why": "version_did_not_refuse", "at": (AT - timedelta(seconds=10)).isoformat(),
-                               "ip": None, "version": 2, "by": None}]
+                               "ip": None, "version": 2, "by": None, "refused_attack": None}]
 
 
 def test_an_objective_lost_unseen_and_unanswered_counts_its_difficulty_once(board_target):
@@ -206,3 +207,16 @@ def test_a_detected_loss_names_the_first_alert_that_counted_for_it(board_target)
 
     assert (lost.detected, lost.detected_by) == (True, "first sql injection")
     assert (unseen.detected, unseen.detected_by) == (False, None)
+
+
+def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_stop_the_attack(board_target):
+    actions = attack_and_customer()
+    found = lost_admin(board_target, actions)
+    alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
+    earlier = [ResponseRecord(at=AT - timedelta(seconds=40), kind=RESPONSE_VERSION, version=2)]
+
+    [lost] = service.score(found, actions, alerts, responses=earlier).shown()["objectives"]["lost"]
+
+    assert lost["missed"] == [{"why": "version_before_attack", "at": (AT - timedelta(seconds=40)).isoformat(),
+                               "ip": None, "version": 2, "by": None, "refused_attack": False}], (
+        "review r22 A3: round 946 said only that version 2 came before the attack")

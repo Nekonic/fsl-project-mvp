@@ -176,6 +176,7 @@ class MissedResponse(serializers.Serializer):
     ip = serializers.CharField(allow_null=True)
     version = serializers.IntegerField(allow_null=True)
     by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True, default=None)
+    refused_attack = serializers.BooleanField(allow_null=True, default=None)
 
 
 class ResponseEarned(serializers.Serializer):
@@ -201,6 +202,7 @@ class LostObjective(serializers.Serializer):
     window_origins = serializers.ListField(child=serializers.CharField(), default=list)
     missed = MissedResponse(many=True, default=list)
     responded_by = ResponseEarned(allow_null=True, default=None)
+    responded_before_alert = serializers.BooleanField(default=False)
 
 
 class KeptObjective(serializers.Serializer):
