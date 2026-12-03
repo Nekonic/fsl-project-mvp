@@ -11,11 +11,11 @@ import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
-  InView, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
+  InView, Parts, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { useElapsedSeconds } from "../elapsed";
-import { rememberRangeAsk } from "./rangeAsk";
+import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
@@ -64,12 +64,6 @@ export function openSeat(line: RoundLine): boolean {
   return line.players.some((player) => player.client === "human" && player.username === null);
 }
 
-export function seatOpenKey(line: RoundLine): "r25.lobby.seat_open.attack" | "r25.lobby.seat_open.defence" | "r25.lobby.seat_open.both" {
-  const open = line.players.filter((player) => player.client === "human" && player.username === null).map((player) => player.side);
-  if (open.length > 1) return "r25.lobby.seat_open.both";
-  return open[0] === "defence" ? "r25.lobby.seat_open.defence" : "r25.lobby.seat_open.attack";
-}
-
 function sameAsRoundEnd(line: RoundLine, player: PlayerLine): boolean {
   return line.phase === "ended" && player.bot_run === "finished" && typeof player.left_of_round_s !== "number";
 }
@@ -91,7 +85,8 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
       <Text strong mono tone="heading">{player.username}</Text>
     );
   }
-  if (line.phase !== "created" || seated) return null;
+  if (line.phase !== "created") return null;
+  if (seated) return <Text>{t("lobby.empty_seat")}</Text>;
   return <Button tone="ghost" small busy={joining} onClick={() => onJoin(line.round, side)}>{t("home.join_side", { side: tFor("side", side), ro: ro(tFor("side", side)) })}</Button>;
 }
 
@@ -177,7 +172,6 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
             <Row>
               <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready || openSeat(line)} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>
               {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
-              {!start.busy && openSeat(line) && <Text small>{t(seatOpenKey(line))}</Text>}
             </Row>
           );
         }
@@ -457,7 +451,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
         <Stack>
           {staff && tokens.map((one) => (
             <Notice key={one.side} tone="info" title={t("lobby.token_once")}
-              detail={<>{tFor("side", one.side)}{one.bot && <> · <Text mono>{one.bot}</Text></>}</>}>
+              detail={<Parts items={[tFor("side", one.side), one.bot ? <Text mono>{one.bot}</Text> : null].filter(Boolean)} />}>
               <Row>
                 <Code>{one.token}</Code>
                 <Button tone="ghost" small onClick={() => void copy(one.token)}>{copied === one.token ? t("lobby.copied") : t("lobby.copy")}</Button>
@@ -540,8 +534,14 @@ export function RoundLobby({ params }: PageProps) {
   const steps = useResource("/api/bot-steps/", {});
   const search = usePlace().search;
   const lastRound = latestRound(allocation.data?.rounds ?? []);
-  const asked = Number(search.get("problem")) || lastRound?.problem || null;
-  const askedMatchup = MATCHUPS.find((one) => one === (search.get("matchup") ?? lastRound?.matchup)) ?? null;
+  const [remembered] = useState(() => rangeAskOf(allocationId));
+  const asked = Number(search.get("problem")) || lastRound?.problem || remembered.problem || null;
+  const askedMatchup = MATCHUPS.find((one) => one === (search.get("matchup") ?? lastRound?.matchup ?? remembered.matchup)) ?? null;
+  const askKnown = allocation.data !== undefined;
+  useEffect(() => {
+    if (!askKnown || search.get("matchup") || !askedMatchup) return;
+    setSearch({ matchup: askedMatchup, ...(asked && !search.get("problem") ? { problem: String(asked) } : {}) });
+  }, [askKnown, askedMatchup, asked, search]);
   const askedStep = search.get("step") ?? "";
   const askedPlayers = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
   useEffect(() => rememberRangeAsk(allocationId, { problem: asked, matchup: askedMatchup ?? undefined }), [allocationId, asked, askedMatchup]);
@@ -595,8 +595,8 @@ export function RoundLobby({ params }: PageProps) {
 
   return (
     <AppPage title={name} crumbs={[{ label: name }]}>
-      <Hero icon={matchupTileLook(askedMatchup ?? matchupFor(problems.data?.find((one) => one.id === asked))).icon} title={name} badge={state}
-        lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · ")] : []}
+      <Hero look={matchupTileLook(askedMatchup ?? matchupFor(problems.data?.find((one) => one.id === asked)))} title={name} badge={state}
+        lead={shown ? [<Parts items={[wargameName(shown.wargame), host].filter(Boolean)} />] : []}
         facts={facts}
         actions={shown && shown.closed === null
           ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarning} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
@@ -608,7 +608,7 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              {shown.closed === null && !shown.objective_fallen && !shown.rounds.some((line) => line.phase !== "ended") && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
+              {shown.closed === null && !shown.objective_fallen && !shown.rounds.some((line) => line.phase !== "ended") && problems.data && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data} steps={steps.data ?? []}
                 onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>
           )}

@@ -3,6 +3,7 @@ import { to } from "../../links";
 import { ErrorNotice, Loading, PickList } from "../../ui";
 import { grouped, useStaffProblems, useWargames, wargameLabel } from "./catalog";
 import { t, tFor } from "../../strings";
+import { leftByTests } from "./PostureList";
 
 export interface ProblemListProps {
   current: number | null;
@@ -19,7 +20,8 @@ export function ProblemList({ current, version }: ProblemListProps) {
   }, [version, reload]);
   if (problems.loading && !problems.data) return <Loading>{t("common.loading")}</Loading>;
   if (problems.error) return <ErrorNotice error={problems.error} />;
-  const groups = grouped(seen.slice().sort((one, two) => one.id - two.id), (problem) => problem.wargame, wargames).map((group) => ({
+  const kept = seen.filter((problem) => problem.id === current || !leftByTests(problem.title));
+  const groups = grouped(kept.slice().sort((one, two) => one.id - two.id), (problem) => problem.wargame, wargames).map((group) => ({
     title: wargameLabel(wargames, group.wargame),
     items: group.items.map((problem) => ({
       id: problem.id,
@@ -31,5 +33,5 @@ export function ProblemList({ current, version }: ProblemListProps) {
       current: problem.id === current,
     })),
   }));
-  return <PickList title={t("staff.problems.list")} count={t("common.count", { count: seen.length })} groups={groups} />;
+  return <PickList title={t("staff.problems.list")} count={t("common.count", { count: kept.length })} groups={groups} />;
 }

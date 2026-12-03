@@ -36,11 +36,11 @@ export function Kibana({ round }: PaneProps) {
   const shown = ended || space.error ? undefined : space.data;
   if (shown) presetKibana();
   const closed = ended || space.error?.has("round_closed") === true;
+  if (closed && !shown) return <Pane title={t("pane.kibana")}>{null}</Pane>;
   return (
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : closed ? <FrameEmpty />
         : state.data && state.data.phase !== "running" ? <FrameEmpty />
         : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : state.error ? errorText(state.error) : t("common.loading")}</FrameEmpty>}
     </Pane>

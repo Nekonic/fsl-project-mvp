@@ -26,6 +26,10 @@ export const fixtures = [
     ...runningRound, round: Number(asked.params.round_id), phase: "ended" as const, ended: minutesFromNow(-0.5), end_reason: "all_objectives_lost",
     judge_at: new Date(Date.now() + 95_000).toISOString(),
   }) as never, { variant: "r32-judging" }),
+  reply("get", "/api/rounds/{round_id}/", (asked) => ({
+    ...runningRound, round: Number(asked.params.round_id), phase: "running" as const, ending: true, end_reason: "forfeit_attack",
+    ended_by: "learner-two", ended_by_role: "opener" as const,
+  }), { variant: "r34-forfeit" }),
   reply("get", "/api/rounds/{round_id}/events/", (asked) => ({ events: [], next: Number(asked.query.get("after") ?? 0), judged: false })),
   reply("get", "/api/rounds/{round_id}/topology/", topology),
   reply("get", "/api/rounds/{round_id}/topology/", attackTopology, { variant: "learner" }),

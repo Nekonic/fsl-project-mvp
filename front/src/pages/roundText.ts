@@ -30,7 +30,7 @@ export function endedByText(line: EndedLine): string {
 
 export function endedReason(reason: string, endedBy: string): string {
   if (endedBy && reason === "ended_by_operator") return endedBy;
-  return [reason ? tFor("end_reason", reason) : "", endedBy].filter(Boolean).join(" · ");
+  return reason ? tFor("end_reason", reason) : endedBy;
 }
 
 export function endReasonText(line: EndedLine): string {

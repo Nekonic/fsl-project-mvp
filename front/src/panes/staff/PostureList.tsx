@@ -6,10 +6,14 @@ import type { Schemas } from "../../api/client";
 
 type Posture = Schemas["Posture"];
 
-const ACCEPTANCE_POSTURE = /^(posture for |Cloud check |Live )/;
+const LEFT_BY_TESTS = /^(posture for |Cloud check |Live |Acceptance |봇 라운드 |게이트2 r\d+ |r\d+ )/;
+
+export function leftByTests(name: string): boolean {
+  return LEFT_BY_TESTS.test(name);
+}
 
 export function leftByAcceptance(posture: Pick<Posture, "name">): boolean {
-  return ACCEPTANCE_POSTURE.test(posture.name);
+  return leftByTests(posture.name);
 }
 
 export interface PostureListProps {

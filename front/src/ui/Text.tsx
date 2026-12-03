@@ -22,6 +22,10 @@ export function Text({ tone, mono, strong, small, tiny, cut, title, children }: 
   );
 }
 
+export function Parts({ items }: { items: ComponentChildren[] }) {
+  return <span class="parts">{items.map((item, index) => <span key={index} class="part">{item}</span>)}</span>;
+}
+
 export function Prose({ children }: { children: ComponentChildren }) {
   return <p class="prose">{children}</p>;
 }

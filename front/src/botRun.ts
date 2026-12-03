@@ -6,7 +6,7 @@ export interface BotRunLine {
 }
 
 export function withStoppedEarly(line: { left_of_round_s?: number | null }, state: string): string {
-  return typeof line.left_of_round_s === "number" ? `${state} · ${t("bot.stopped_early")}` : state;
+  return typeof line.left_of_round_s === "number" ? `${state}, ${t("bot.stopped_early")}` : state;
 }
 
 export function botRunShown(botRun: string, roundPhase?: string): string {

@@ -43,6 +43,12 @@ const timeline = [
   { lane: "attack", kind: "free_actions", at: minutesFromNow(-15), origin: "181.8.0.10", count: 2, until: minutesFromNow(-12), alerts: 0,
     actions: [{ method: "GET", path: "/search/?q=test'" }, { method: "GET", path: "/?sort=posts_post.id" }],
     intents: [{ side: "attack", text: "새 IP에서 정렬 파라미터가 입력을 그대로 받는지 확인하려 함" }] },
+  { lane: "attack", kind: "free_actions", at: minutesFromNow(-11.8), origin: "181.8.0.10", count: 1301, alerts: 3,
+    actions: [
+      { command: "sqlmap -u 'http://board.com/search/?q=1' --batch --dump | tail -30", requests: [{ method: "GET", path: "/search/", query: "q=1", status: 200 }, { method: "GET", path: "/search/", query: "q=1%27", status: 500 }], rest: 1298 },
+      { command: "curl -s 'http://board.com/search/?q=1%27'", requests: [{ method: "GET", path: "/search/", query: "q=1%27", status: 500 }] },
+    ] },
+  { lane: "attack", kind: "loot.submitted", at: minutesFromNow(-11.2), origin: "181.8.0.10" },
   { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial", taken_by: "c0ffee01",
     taken_with: [{ key: "board-auth-user-partial", name: "Board accounts, partial" }, { key: "board-auth-user-admin", name: "Board admin account" }] },
   { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-admin", name: "Board admin account" },

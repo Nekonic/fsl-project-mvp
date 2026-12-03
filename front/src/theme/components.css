@@ -105,6 +105,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .tile-icon[data-tone="orange"] { background: var(--tile-orange); }
 .tile-icon[data-tone="cyan"] { background: var(--tile-cyan); }
 .tile-icon[data-tone="red"] { background: var(--tile-red); }
+.hero-icon[data-tone="red"] { background: var(--tile-red); }
 .tile-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 38px 16px 14px; }
 .tile-title { font-size: var(--text-xl); font-weight: 600; color: var(--text); line-height: 1.35; }
 .tile-text { color: var(--text); font-size: var(--text-md); line-height: 1.55; }
@@ -195,12 +196,14 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .table-grid th + th, .table-grid td + td { border-left: 1px solid var(--border-subdued); }
 .table-compact { width: 100%; font-size: var(--text-sm); }
 .table-compact th { position: sticky; top: 0; background: var(--subdued); color: var(--text); font-weight: 600; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.table-compact td { padding: 5px 8px; border-bottom: 1px solid var(--border-subdued); white-space: nowrap; }
+.table-compact td { padding: 5px 8px; border-bottom: 1px solid var(--border-subdued); white-space: nowrap; vertical-align: top; }
 .table-compact tbody tr[data-link]:hover td, .table-compact tbody tr[aria-selected="true"] td { background: var(--raised); cursor: pointer; }
 .cell-num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .cell-end { text-align: right; }
 .cell-mono { font-family: var(--font-mono); white-space: nowrap; }
 .spent-part, .spent-line { white-space: nowrap; }
+.parts { display: inline-flex; flex-wrap: wrap; column-gap: 0.75em; row-gap: 0.125em; }
+.parts > .part { white-space: nowrap; }
 .cell-key { font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; word-break: normal; }
 .cell-strong { font-weight: 600; color: var(--text); }
 .cell-wrap { white-space: normal; min-width: 140px; }

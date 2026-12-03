@@ -7,7 +7,7 @@ import { fieldName } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { importRefusal, ImportErrors } from "./ProblemImport";
 import { WargameCatalog } from "./WargameCatalog";
-import { leftByAcceptance } from "./PostureList";
+import { leftByAcceptance, leftByTests } from "./PostureList";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -273,6 +273,10 @@ describe("PostureList", () => {
     expect(leftByAcceptance({ name: "board default" })).toBe(false);
     expect(leftByAcceptance({ name: "Cloud check board 방어 설정" })).toBe(true);
     expect(leftByAcceptance({ name: "Live corp bare address 방어 설정" })).toBe(true);
-    expect(leftByAcceptance({ name: "봇 라운드 board 방어 설정" })).toBe(false);
+    expect(leftByAcceptance({ name: "봇 라운드 board 방어 설정" })).toBe(true);
+    expect(leftByTests("Acceptance pvp board")).toBe(true);
+    expect(leftByTests("게이트2 r10 새 문제 주소 점검")).toBe(true);
+    expect(leftByTests("r15 URL 점검")).toBe(true);
+    expect(leftByTests("커뮤니티 게시판 방어: Django SQL 인젝션 공격 대응")).toBe(false);
   });
 });

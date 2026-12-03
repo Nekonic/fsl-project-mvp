@@ -35,25 +35,14 @@ export function Brief({ round, side, placement }: PaneProps) {
     : state.data?.brief;
   const error = state.error ?? detail.error;
   const address = state.data && "target" in state.data ? state.data.target.public_url : "";
-  const goals = pvp ? (state.data?.objectives ?? []) : [];
   const text = brief
-    ? (
-      <Stack gap="sm">
-        <ProblemText problem={brief} />
-        {goals.length > 0 && (
-          <Stack gap="sm">
-            <Text strong>{t("pane.objectives")}</Text>
-            <ul class="written-list">{goals.map((one) => <li key={one.key}>{one.name}</li>)}</ul>
-          </Stack>
-        )}
-      </Stack>
-    )
+    ? <ProblemText problem={brief} />
     : error ? <ErrorNotice error={error} /> : <Loading>{t("common.loading")}</Loading>;
   const shown = address
     ? <Stack gap="sm"><KeyValue items={[[t("home.target"), <Text mono>{address}</Text>]]} />{text}</Stack>
     : text;
   const title = state.data ? t(pvp ? "pane.brief_pvp" : "pane.brief") : "";
-  useDockTitle(title, brief?.title);
+  useDockTitle(title, brief?.title, !state.data && !error);
   if (placement === "main") return <Pane title={title} meta={brief?.title}>{shown}</Pane>;
   return shown;
 }

@@ -47,13 +47,12 @@ function openSides(line: RoundLine): Side[] {
 
 export function seatedNames(line: RoundLine): string {
   return line.players.filter((player) => player.client === "human" && player.username)
-    .map((player) => `${sideLabel(player.side)} ${player.username}`).join(" · ");
+    .map((player) => `${sideLabel(player.side)} ${player.username}`).join(", ");
 }
 
 export function heldRangeLine(range: HeldRange): string {
-  const running = (range.rounds ?? []).find((line) => line.phase !== "ended");
-  if (running) return t("r32.home.held_range.running", { round: running.round });
-  return range.ended_rounds > 0 ? t("home.held_range.ended", { count: range.ended_rounds }) : t("home.held_range");
+  if (range.ended_rounds > 0) return t("home.held_range.ended", { count: range.ended_rounds });
+  return (range.rounds ?? []).some((line) => line.phase !== "ended") ? "" : t("home.held_range");
 }
 
 export function heldRangeOf(error: ApiError | undefined): number | null {
@@ -69,7 +68,7 @@ function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] })
     <Card list>
       {held.map((range) => (
         <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation, rangeAskOf(range.allocation))}
-          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text small>{heldRangeLine(range)}</Text></>}
+          main={<><Text tone="heading">{wargameName(range.wargame)}</Text>{heldRangeLine(range) && <Text small>{heldRangeLine(range)}</Text>}</>}
           side={<Button tone="ghost" small href={to.allocation(range.allocation, rangeAskOf(range.allocation))}>{t("home.held_range.back")}</Button>} />
       ))}
       {rounds.map((line) => {
@@ -227,7 +226,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
 }
 
 function problemLabel(problem: Problem): string {
-  return problem.matchups.map((matchup) => tFor("matchup", matchup)).join(" · ");
+  return problem.matchups.map((matchup) => tFor("matchup", matchup)).join(", ");
 }
 
 type RecordLine = Schemas["RecordLine"];

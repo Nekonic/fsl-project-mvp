@@ -41,10 +41,9 @@ describe("console wording", () => {
     expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
   });
 
-  it("names the missing seat when a round cannot start", () => {
-    expect(t("r25.lobby.seat_open.attack")).toContain("공격 플레이어");
-    expect(t("r25.lobby.seat_open.attack")).not.toContain("방어 플레이어");
-    expect(t("r25.lobby.seat_open.defence")).not.toContain("공격 플레이어");
+  it("shows an open seat as 빈 자리, with no sentence on how another learner joins", () => {
+    expect(t("lobby.empty_seat")).toBe("빈 자리");
+    expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.seat_open.")).map(([key]) => key)).toEqual([]);
   });
 
 
@@ -110,7 +109,7 @@ describe("console wording", () => {
   });
 
   it("writes the range table's state cells as 개조식", () => {
-    for (const key of ["lobby.starting", "r25.lobby.seat_open.attack", "r25.lobby.seat_open.defence", "r25.lobby.seat_open.both"] as const) {
+    for (const key of ["lobby.starting", "lobby.empty_seat"] as const) {
       expect(t(key)).not.toMatch(POLITE);
     }
   });

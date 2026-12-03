@@ -29,7 +29,7 @@ export function AppPage({ title, crumbs, console, bare, children }: AppPageProps
   const { me } = useSession();
   const place = usePlace();
   useEffect(() => {
-    document.title = title ? `${title} · ${t(brandLabel)}` : t(brandLabel);
+    document.title = title ? `${title} - ${t(brandLabel)}` : t(brandLabel);
   }, [title]);
   const links: NavLink[] = bare || !me
     ? []

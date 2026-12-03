@@ -5,7 +5,7 @@ import { followNow } from "../api/follow";
 import { useResource } from "../api/hooks";
 import { caseLabel, count } from "../format";
 import { t, tFor, type StringKey } from "../strings";
-import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
+import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
 import type { Engine } from "./RuleVersions";
 
 
@@ -287,8 +287,7 @@ export function RuleProblems({ problems }: { problems: RuleProblem[] }) {
           <Stack gap="sm">
             {problems.filter((problem) => problem.code === code && (problem.message || problem.line)).map((problem, index) => (
               <Text key={index} mono small>
-                {problem.path.startsWith("/") ? `${fileName(problem.path)} · ` : ""}
-                {problem.line ? t("error.at_line", { line: problem.line, message: problem.message ?? "" }) : problem.message}
+                <Parts items={[problem.path.startsWith("/") ? fileName(problem.path) : "", problem.line ? t("error.at_line", { line: problem.line, message: problem.message ?? "" }) : problem.message].filter(Boolean)} />
               </Text>
             ))}
           </Stack>

@@ -55,7 +55,7 @@ describe("Origins", () => {
     render(<Origins round={8} side="attack" placement="aside-lead" />);
     const by = await screen.findByText("5.188.10.10");
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
-    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/), " · deny"]);
+    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^\d\d:\d\d$/), "deny"]);
     expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
   });
 });
@@ -1013,8 +1013,8 @@ describe("IdsRules", () => {
     ]} />);
     const first = screen.getByText(/E: detect: error parsing signature/);
     const second = screen.getByText("E: suricata: Loading signatures failed.");
-    expect(first.parentElement).toBe(second.parentElement);
-    expect(first.parentElement?.className).toBe("stack-sm");
+    expect(first.closest(".stack-sm")).toBe(second.closest(".stack-sm"));
+    expect(first.closest(".mono")).not.toBe(second.closest(".mono"));
   });
 
   it("names both the benign case refused and the customer denied by one WAF test", () => {

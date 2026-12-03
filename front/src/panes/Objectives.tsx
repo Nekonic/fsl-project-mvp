@@ -71,7 +71,7 @@ const JUDGED_READ_EVERY_MS = 10_000;
 
 type Marks = Map<string, { detected: boolean; responded: boolean; penalty: boolean; responseSeconds: number | null }>;
 
-function useJudgedMarks(round: number, ended: boolean): Marks | null {
+function useJudgedMarks(round: number, ended: boolean): { marks: Marks | null; judging: boolean } {
   const score = useResource("/api/rounds/{round_id}/score/", ended ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: JUDGING_EVENTS } });
   const pending = !ended || !score.data || score.data.pending;
   const { reload } = score;
@@ -80,8 +80,8 @@ function useJudgedMarks(round: number, ended: boolean): Marks | null {
     const timer = setInterval(reload, JUDGED_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [ended, score.data?.pending, reload]);
-  if (pending || !score.data) return null;
-  return new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: lost.response_seconds }]));
+  if (pending || !score.data) return { marks: null, judging: ended };
+  return { judging: false, marks: new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: lost.response_seconds }])) };
 }
 
 function SeenBadge({ seen }: { seen: boolean | null }) {
@@ -100,6 +100,7 @@ export function respondedText(responded: boolean, seconds: number | null): strin
 }
 
 function ObjectiveBadges({ objective, side, marks, ended }: { objective: ObjectiveShown; side: Side; marks: Marks | null; ended: boolean }) {
+  if (ended && !marks) return null;
   const judged = objective.state === "lost" && !objective.penalty ? marks?.get(objective.key) : undefined;
   return (
     <Badges>
@@ -116,7 +117,7 @@ function ObjectiveBadges({ objective, side, marks, ended }: { objective: Objecti
 
 function ObjectiveCard({ objective, side, marks, ended }: { objective: ObjectiveShown; side: Side; marks: Marks | null; ended: boolean }) {
   return (
-    <AsideCard title={objective.name} lost={objective.state === "lost"}>
+    <AsideCard title={objective.name} lost={objective.state === "lost" && !(ended && !marks)}>
       <ObjectiveBadges objective={objective} side={side} marks={marks} ended={ended} />
     </AsideCard>
   );
@@ -124,7 +125,7 @@ function ObjectiveCard({ objective, side, marks, ended }: { objective: Objective
 
 export function Objectives({ round, side, placement }: PaneProps) {
   const { objectives, ended, error, loading } = useObjectives(round, side);
-  const marks = useJudgedMarks(round, ended && placement !== "aside");
+  const { marks, judging } = useJudgedMarks(round, ended);
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
   useDockTitle(t("pane.objectives"), undefined, !loading && !error && objectives.length === 0);
 
@@ -134,7 +135,7 @@ export function Objectives({ round, side, placement }: PaneProps) {
         {body ?? objectives.map((objective) => (
           <RowLine key={objective.key}>
             <span>{objective.name}</span>
-            <LossBadge objective={objective} side={side} />
+            {!judging && <LossBadge objective={objective} side={side} />}
           </RowLine>
         ))}
       </AsideCard>

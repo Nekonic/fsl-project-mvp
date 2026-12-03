@@ -14,7 +14,7 @@ import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
 import { score } from "../../mock/fixtures/result";
 import { safeNext } from "./Login";
-import { Result, sideIcon, viewerSide } from "./Result";
+import { Result, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
@@ -787,7 +787,7 @@ describe("bot stopped early", () => {
       return json({ allocation: 64, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [{ round: 72, problem: 9, problem_title: "Problem", matchup: "pve", phase: "running", players }] });
     }));
     render(<RoundLobby params={{ allocation: "64" }} />);
-    expect(await screen.findByText(`${tFor("bot_run", "finished")} · ${t("bot.stopped_early")}`)).toBeTruthy();
+    expect(await screen.findByText(`${tFor("bot_run", "finished")}, ${t("bot.stopped_early")}`)).toBeTruthy();
   });
 
   it("names a bot that forfeited by the round's own end reason", () => {
@@ -799,7 +799,7 @@ describe("bot stopped early", () => {
   it("says in the debrief bot line when the bot stopped before the round ended", () => {
     const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0, left_of_round_s: 600 };
     render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
-    expect(screen.getByText(`${tFor("bot_run", "finished")} · ${t("bot.stopped_early")}`)).toBeTruthy();
+    expect(screen.getByText(`${tFor("bot_run", "finished")}, ${t("bot.stopped_early")}`)).toBeTruthy();
   });
 });
 
@@ -1134,7 +1134,7 @@ describe("result of a round still ending", () => {
 });
 
 describe("result of a round ended but still reading its end", () => {
-  it("keeps saying it is ending and asks for no score while phase is ended and ending is set", async () => {
+  it("shows the end reason and the buttons at once, and asks for no score while phase is ended and ending is set", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -1142,7 +1142,7 @@ describe("result of a round ended but still reading its end", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url === "/api/rounds/95/") {
         return json({ round: 95, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: true, players: [],
-          started: null, ends_at: null, ended: null, end_reason: "time_up", operated: false });
+          started: null, ends_at: null, ended: null, end_reason: "time_limit", operated: false });
       }
       return json(score);
     }));
@@ -1155,7 +1155,8 @@ describe("result of a round ended but still reading its end", () => {
     for (let turn = 0; turn < 4; turn += 1) await settle();
     expect(asked.filter((url) => url.includes("/score/"))).toEqual([]);
     expect(asked.filter((url) => url === "/api/rounds/95/").length).toBeGreaterThan(1);
-    expect(screen.queryByText(t("result.debrief"))).toBeNull();
+    expect(screen.getByText(t("result.debrief"))).toBeTruthy();
+    expect(screen.getByText(t("end_reason.time_limit"))).toBeTruthy();
   });
 });
 
@@ -1474,13 +1475,12 @@ describe("text picked by who reads it", () => {
     expect(rowParts({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).sub).toEqual(["관리자 admin 님이 중간에 끝냄"]);
   });
 
-  it("shows the result from the seat the reader played, and no side's sentence or icon to a reader who played none", () => {
+  it("shows the result from the seat the reader played, and no side to a reader who played none", () => {
     const shown = { players: [{ side: "attack", client: "human", username: "red" }, { side: "defence", client: "human", username: "blue" }] } as never;
     expect(viewerSide(null, shown, "red")).toBe("attack");
     expect(viewerSide(null, shown, "blue")).toBe("defence");
     expect(viewerSide(null, shown, "staff")).toBeUndefined();
     expect(viewerSide("attack", shown, "blue")).toBe("attack");
-    expect(sideIcon(undefined)).toBe("score");
   });
 
   it("says why a loot submission took no new objective: no account of this round matched, or only objectives already taken", () => {
@@ -1533,7 +1533,7 @@ describe("r25 range page, debrief rows and polling", () => {
   const created = { round: 70, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false,
     players: [{ side: "attack", client: "human", username: "red-one", bot_name: null, step: null, bot_run: null }, { side: "defence", client: "human", username: null, bot_name: null, step: null, bot_run: null }] };
 
-  it("hides the create form while a round is not finished, names the missing seat and discards a round that never started", async () => {
+  it("hides the create form while a round is not finished, offers the open seat and discards a round that never started", async () => {
     history.replaceState(null, "", "/allocations/66");
     const calls: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1546,7 +1546,7 @@ describe("r25 range page, debrief rows and polling", () => {
       return json({ allocation: 66, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
-    expect(await screen.findByText(t("r25.lobby.seat_open.defence"))).toBeTruthy();
+    expect(await screen.findByText(t("home.join_side", { side: tFor("side", "defence"), ro: "로" }))).toBeTruthy();
     expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
     expect(screen.queryByText(t("error.round_open"))).toBeNull();
     expect(screen.getByText(t("home.join_side", { side: tFor("side", "defence"), ro: "로" }))).toBeTruthy();
@@ -1692,6 +1692,6 @@ describe("r32 debrief and home", () => {
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_held", params: { allocation: 957 } }]))).toBe(957);
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_unavailable" }]))).toBeNull();
     expect(heldRangeLine({ allocation: 957, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, players: [] }] }))
-      .toBe(t("r32.home.held_range.running", { round: 12 }));
+      .toBe("");
   });
 });

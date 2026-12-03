@@ -9,8 +9,7 @@ import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody } from "../ui";
-import { wargameName } from "../wargame";
+import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, matchupTileLook, type Crumb } from "../ui";
 import { closeWarningOf, endReasonText } from "./roundText";
 
 const ROUND_EVENTS = ["round.ended"];
@@ -23,9 +22,8 @@ export function viewerSide(asked: string | null, shown: RoundDetail | undefined,
   return seated?.side === "attack" || seated?.side === "defence" ? seated.side : undefined;
 }
 
-export function sideIcon(side: Side | undefined): "swords" | "shield" | "score" {
-  if (side === "attack") return "swords";
-  return side === "defence" ? "shield" : "score";
+export function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
+  return shown?.operated && shown.allocation ? [{ label: t("allocation.name", { allocation: shown.allocation }), href: to.allocation(shown.allocation) }] : [];
 }
 
 export function askAgain(shown: RoundDetail): RoundAsk {
@@ -41,8 +39,6 @@ export function askAgain(shown: RoundDetail): RoundAsk {
 
 function useResultRound(round: number) {
   const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
-  const problemId = shown.data?.problem;
-  const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const allocationId = shown.data?.operated ? shown.data.allocation : undefined;
   const allocation = useResource("/api/allocations/{allocation_id}/", allocationId ? { params: { allocation_id: allocationId } } : null);
   const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, Date.now()) === "ending"));
@@ -52,16 +48,16 @@ function useResultRound(round: number) {
     const timer = setInterval(readAgain, NOT_STARTED_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [ending, readAgain]);
-  return { round: shown.data, problem: problem.data, allocation: allocation.data, error: shown.error, ending };
+  return { round: shown.data, allocation: allocation.data, error: shown.error, ending };
 }
 
 export function Result({ params }: PageProps) {
   const round = Number(params.round);
   const place = usePlace();
-  const { round: shown, problem, allocation, error, ending } = useResultRound(round);
+  const { round: shown, allocation, error, ending } = useResultRound(round);
   const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
   const ended = shown?.phase === "ended" && !ending;
-  const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
+  const over = ended || ending;
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
@@ -75,16 +71,16 @@ export function Result({ params }: PageProps) {
   return (
     <AppPage
       title={t("page.result")}
-      crumbs={[...(title ? [{ label: title }] : []), { label: t("result.crumb") }]}
+      crumbs={[...rangeCrumbs(shown), { label: t("result.crumb") }]}
     >
       {shown && (
         <Hero
-          icon={sideIcon(side)}
+          look={matchupTileLook(shown.matchup)}
           title={t("round.name", { round })}
-          lead={ended && endReasonText(shown) ? [endReasonText(shown)] : []}
+          lead={over && endReasonText(shown) ? [endReasonText(shown)] : []}
           actions={<>
-            {ended && nextRound}
-            {ended && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}
+            {over && nextRound}
+            {over && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}
             <Button tone="ghost" href={to.home()}>{t("common.to_home")}</Button>
           </>}
         />

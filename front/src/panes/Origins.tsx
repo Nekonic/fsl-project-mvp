@@ -4,7 +4,7 @@ import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
-import { AsideCard, Banner, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Stack, Text } from "../ui";
+import { AsideCard, Banner, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.refused", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -32,8 +32,8 @@ function regionName(label: string): string {
   }
 }
 
-function originName(remaining: Remaining): string {
-  return remaining.origin ? [remaining.origin.ip, regionName(remaining.origin.label)].filter(Boolean).join(" · ") : t("common.none");
+function originName(remaining: Remaining): ComponentChildren {
+  return remaining.origin ? <Parts items={[remaining.origin.ip, regionName(remaining.origin.label)].filter(Boolean)} /> : t("common.none");
 }
 
 const SPENT_BY_DEFENCE = new Set(["deny", "limit_req"]);
@@ -46,7 +46,7 @@ function SpentLine({ origin }: { origin: OriginLine }) {
   const parts = spentParts(origin);
   return (
     <Text mono>
-      <span class="spent-line">{parts.map((part, index) => <span key={index} class="spent-part">{index ? ` · ${part}` : part}</span>)}</span>
+      <span class="spent-line parts">{parts.map((part, index) => <span key={index} class="spent-part part">{part}</span>)}</span>
     </Text>
   );
 }
