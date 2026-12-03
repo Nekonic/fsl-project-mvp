@@ -8,8 +8,15 @@ import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Stack, S
 import type { Engine } from "./RuleVersions";
 
 
-export type RuleTestResult = Schemas["RuleTestResult"];
-export type ReplayedCase = Schemas["ReplayedCase"];
+export type ReplayedCase = Schemas["ReplayedCase"] & { result?: string | null };
+type CaseCount = Schemas["CaseCount"] & { denied?: number | null };
+type AttackerRequests = Schemas["AttackerRequests"];
+export type RuleTestResult = Omit<Schemas["RuleTestResult"], "cases" | "attack_cases" | "probe_cases"> & {
+  cases: ReplayedCase[];
+  attack_cases?: CaseCount;
+  probe_cases?: CaseCount;
+  attacker_requests?: AttackerRequests;
+};
 export type RuleCheck = Schemas["RuleCheck"];
 
 export interface RuleProblem {
@@ -32,7 +39,14 @@ export function fileName(path: string): string {
   return path.split("/").pop() ?? path;
 }
 
+export const DENY_RESULT = "deny";
+
+export function deniedRow(row: ReplayedCase): boolean {
+  return row.result === DENY_RESULT;
+}
+
 export function caught(row: ReplayedCase): boolean {
+  if (deniedRow(row)) return true;
   return row.refused === null ? row.alerted : row.refused;
 }
 
@@ -48,6 +62,7 @@ function caughtTone(malicious: boolean, on: boolean): BadgeTone {
 }
 
 export function CaughtBadge({ row }: { row: ReplayedCase }) {
+  if (deniedRow(row)) return <Badge tone={row.malicious ? "ok" : "danger"}>{t("r30.rule_test.deny")}</Badge>;
   const on = caught(row);
   return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on, row.malicious))}</Badge>;
 }
@@ -183,7 +198,7 @@ export function Untested({ untested }: { untested: RuleTestResult["untested"] })
     <PaneSection title={t("rule_test.untested")}>
       {reasons.map((reason) => (
         <Stack key={reason} gap="sm">
-          <Text>{tFor("rule_test.untested", reason)}</Text>
+          {reason !== "tool_case" && <Text>{tFor("rule_test.untested", reason)}</Text>}
           {untested.filter((one) => one.reason === reason).map((one) => <Text key={one.case} tone="heading">{caseLabel(one)}</Text>)}
         </Stack>
       ))}
@@ -267,18 +282,19 @@ function MistakeCounted({ result }: { result: RuleTestResult }) {
 
 export const MISTAKES_ALLOWED = 3;
 
-function AttackerRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
-  const sent = result.attacker_requests;
-  if (engine !== "waf" || !result.ok) return null;
-  const toolRuns = result.untested_tools ? 0 : sent?.tool_runs ?? 0;
-  if (toolRuns < 1) return null;
-  return <Text>{t("r25.rule_test.attacker_requests.tool_runs", { count: toolRuns })}</Text>;
-}
-
-type CaseCount = Schemas["CaseCount"];
 
 function countOf(rows: ReplayedCase[]): CaseCount {
-  return { count: rows.length, refused: rows.filter((row) => row.refused === true).length, alerted: rows.filter((row) => row.alerted).length };
+  const denied = rows.filter(deniedRow).length;
+  const counted = { count: rows.length, refused: rows.filter((row) => row.refused === true && !deniedRow(row)).length, alerted: rows.filter((row) => row.alerted).length };
+  return denied ? { ...counted, denied } : counted;
+}
+
+export function deniedCount(result: RuleTestResult): number {
+  const malicious = result.cases.filter((row) => row.malicious);
+  const { attacks, probes } = attackCounts(result);
+  const attackDenied = attacks.denied ?? malicious.filter((row) => row.sent && deniedRow(row)).length;
+  const probeDenied = probes.denied ?? malicious.filter((row) => !row.sent && deniedRow(row)).length;
+  return attackDenied + probeDenied + (result.attacker_requests?.origin_denied ?? 0);
 }
 
 export function attackCounts(result: RuleTestResult): { attacks: CaseCount; probes: CaseCount } {
@@ -294,13 +310,14 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   const { attacks, probes } = attackCounts(result);
   const benign = result.cases.filter((row) => !row.malicious);
   const sent = result.attacker_requests;
-  const caughtOf = (counted: CaseCount) => (waf ? counted.refused : counted.alerted);
+  const caughtOf = (counted: CaseCount) => (waf ? counted.refused + (counted.denied ?? 0) : counted.alerted);
   return (
     <Stats>
       {attacks.count > 0 && <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${caughtOf(attacks)}/${attacks.count}`} />}
       {probes.count > 0 && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={`${caughtOf(probes)}/${probes.count}`} />}
       <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
       {waf && sent && sent.replayed > 0 && <Stat label={t("rule_test.count.attacker_refused")} value={`${sent.refused}/${sent.replayed}`} />}
+      {waf && deniedCount(result) > 0 && <Stat label={t("r30.rule_test.count.denied")} value={t("r30.rule_test.count.denied_value", { count: deniedCount(result) })} />}
     </Stats>
   );
 }
@@ -313,7 +330,6 @@ export function RuleTestSection({ result, stale, engine, ended = false }: RuleTe
       {stale && !ended ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} ended={ended} />}
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
-      <AttackerRequests result={result} engine={engine} />
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
@@ -410,6 +426,16 @@ export function useRuleBench(body: string) {
     setTestedBody((was) => was ?? forBody);
   }, []);
 
+  const forget = useCallback(() => {
+    testedHere.current = false;
+    setResult(undefined);
+    setTestedBody(null);
+    setApplied(undefined);
+    setPassedFor(null);
+  }, []);
+
+  const finishedRunning = useCallback(() => setFinished((was) => was + 1), []);
+
   const shownProblems = problemsFor === body ? problems : [];
   return {
     problems: shownProblems,
@@ -429,6 +455,8 @@ export function useRuleBench(body: string) {
     test,
     apply,
     seed,
+    forget,
+    finishedRunning,
   };
 }
 
@@ -491,7 +519,7 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
   const remembered = content === null ? null : (stored ?? rememberedTest(round, engine, content));
   const headTest = head?.tested ?? null;
   const wanted = remembered ?? headTest;
-  const { seed, setRunning } = bench;
+  const { seed, setRunning, finishedRunning } = bench;
   const mistake = bench.result?.mistake;
   useEffect(() => {
     if (mistake) followNow(round);
@@ -500,15 +528,18 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
     if (content === null || wanted === null) return undefined;
     const forBody = remembered !== null ? body : (head?.same_as_tested && recorded ? liveBody : null);
     let stopped = false;
+    let waited = false;
     let again: ReturnType<typeof setTimeout> | undefined;
     const read = () => readTest(round, engine, wanted).then((said) => {
       if (stopped) return;
       setRunning(said.running);
       if (said.running) {
+        waited = true;
         again = setTimeout(() => void read(), RUNNING_TEST_READ_EVERY_MS);
         return;
       }
       seed(said, forBody, remembered !== null);
+      if (waited) finishedRunning();
     }).catch(() => setRunning(false));
     void read();
     return () => {
@@ -565,10 +596,8 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
 export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false, engine = "waf" }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean; engine?: Engine }) {
   const loose = problemsShownInline ? bench.problems.filter((problem) => !problemsShownInline(problem)) : bench.problems;
   const stale = bench.failure?.has("stale_version");
-  const testing = bench.busy === "test" || bench.running;
   return (
     <>
-      {testing && <Notice tone="info">{t(ended ? "rules.testing.ended" : "rules.testing")}</Notice>}
       {bench.busy === "check" && <Notice tone="info">{t("rules.checking")}</Notice>}
       <RuleProblems problems={loose} />
       {bench.failure && (

@@ -21,7 +21,7 @@ export function IdsRules({ round }: PaneProps) {
   const versions = useRuleVersions(round, "ids");
   const live = rules.data?.text ?? "";
   const bench = useRuleBench(live);
-  const resultShown = useResultInView(bench.finished);
+  const resultShown = useResultInView(bench.shownResult ? bench.finished : 0);
   useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench, stored: rules.data?.tested ?? null });
 
   const ended = useRoundEnded(round);

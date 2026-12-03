@@ -79,17 +79,17 @@ export function useRound(round: number) {
 
 type PlayerLine = Schemas["PlayerLine"];
 
-function playerWho(player: PlayerLine): string {
+function playerWho(player: PlayerLine, roundPhase?: string): string {
   if (player.client === "bot") {
     const who = t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
-    return player.bot_run ? `${who} · ${botRunText(player)}` : who;
+    return player.bot_run ? `${who} · ${botRunText(player, roundPhase)}` : who;
   }
   return player.username ?? "";
 }
 
-export function opponentFacts(players: PlayerLine[], side: Side) {
+export function opponentFacts(players: PlayerLine[], side: Side, roundPhase?: string) {
   return players.filter((player) => player.side !== side)
-    .map((player) => ({ label: t("round.opponent"), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
+    .map((player) => ({ label: t("round.opponent"), value: playerWho(player, roundPhase), mono: player.client !== "bot" && player.username !== null }));
 }
 
 export interface RoundHeaderProps {
@@ -112,7 +112,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       <RoundBar
         side={side}
         facts={[
-          ...(shown ? opponentFacts(shown.players, side) : []),
+          ...(shown ? opponentFacts(shown.players, side, shown.phase) : []),
           ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
         ]}
         actions={phase === "running" && (

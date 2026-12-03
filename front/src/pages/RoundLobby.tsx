@@ -81,7 +81,7 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
       <Stack gap="sm">
         <Text strong tone="heading">{player.step ? t("lobby.player.step", { step: tFor("bot_step", player.step) }) : t("lobby.player.bot")}</Text>
         {!player.step && <Text mono small>{player.bot_name}</Text>}
-        {player.bot_run && !sameAsRoundEnd(line, player) && <Text small>{botRunText(player)}</Text>}
+        {player.bot_run && !sameAsRoundEnd(line, player) && <Text small>{botRunText(player, line.phase)}</Text>}
       </Stack>
     );
   }
@@ -159,7 +159,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
 
   const columns: Column<RoundLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round }) },
-    { key: "problem", label: t("col.problem"), kind: "nowrap", cell: problemOrNone },
+    ...(allocation.rounds.some((line) => line.problem_title) ? [{ key: "problem", label: t("col.problem"), kind: "nowrap" as const, cell: problemOrNone }] : []),
     { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
     ...SIDES.map((side): Column<RoundLine> => ({
       key: side, label: t(`col.${side}_player`),
@@ -463,7 +463,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
               <>
                 <WargameAbout wargame={allocation.wargame} />
                 <WargameObjectives objectives={allocation.objectives ?? []} />
-                <Text>{t("r28.lobby.pvp_mistakes")}</Text>
+                <MistakeRules />
               </>
             )
             : (
@@ -604,5 +604,18 @@ export function RoundLobby({ params }: PageProps) {
         </Stack>
       </PageBody>
     </AppPage>
+  );
+}
+
+const MISTAKE_RULES = ["r30.lobby.mistake.waf", "r30.lobby.mistake.ids", "r30.lobby.mistake.deny", "r30.lobby.mistake.end"] as const;
+
+function MistakeRules() {
+  return (
+    <Card pad="md">
+      <Stack gap="sm">
+        <Text strong tone="heading" small>{t("r30.lobby.mistake.title")}</Text>
+        {MISTAKE_RULES.map((key) => <Text key={key}>{t(key)}</Text>)}
+      </Stack>
+    </Card>
   );
 }

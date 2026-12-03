@@ -48,7 +48,7 @@ export const reasonsScore = {
   },
   free_actions: {
     by_origin: [
-      { ip: "5.188.10.10", actions: 41, alerts: 12, refused: 4, cases: 3, case_alerts: 3, case_refused: 1 },
+      { ip: "5.188.10.10", actions: 41, alerts: 12, refused: 4, cases: 3, case_alerts: 3, case_refused: 1, spent_at: at(14), spent_by: "deny" as const },
       { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0 },
     ],
   },

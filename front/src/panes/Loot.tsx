@@ -4,7 +4,7 @@ import { followNow } from "../api/follow";
 import { useAction } from "../api/hooks";
 import { clock } from "../format";
 import { setHash } from "../router";
-import { t, tFor } from "../strings";
+import { t } from "../strings";
 import { AsideCard, Badge, Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Stack, Text, TextArea, PaneColumn } from "../ui";
 import { objectivesChanged } from "./Objectives";
 import { PAST_LIMIT_CHECK_EVERY_MS } from "../console/RoundHeader";
@@ -167,7 +167,7 @@ export function SubmissionRow({ submission }: { submission: LootSubmission }) {
 export function lootClosedText(state: AttackState | undefined, now: number): string | null {
   if (!state) return null;
   if (state.phase === "created" || state.phase === "starting") return t("loot.closed.not_started");
-  if (state.phase === "ended") return t("loot.closed.ended", { reason: tFor("end_reason", state.end_reason) });
+  if (state.phase === "ended") return null;
   if (state.ends_at && Date.parse(state.ends_at) <= now) return t("loot.closed.time_up");
   if (state.remaining.left === 0) return t("loot.closed.origins_spent");
   return null;
@@ -190,7 +190,7 @@ function LootForm({ round }: { round: number }) {
   const [unreadable, setUnreadable] = useState(false);
   const now = useClock(state.data?.phase === "running" && Boolean(state.data.ends_at));
   const closed = lootClosedText(state.data, now);
-  const open = attackWritesOpen(state.data) && closed === null;
+  const open = attackWritesOpen(state.data) && closed === null && state.data?.phase !== "ended";
 
   const submit = async () => {
     if (!text.trim()) return;

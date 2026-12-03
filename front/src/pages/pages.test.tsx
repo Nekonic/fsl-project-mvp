@@ -332,7 +332,8 @@ describe("RoundLobby seats asked", () => {
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
-    expect(screen.getByText(t("r28.lobby.pvp_mistakes"))).toBeTruthy();
+    expect(screen.getByText(t("r30.lobby.mistake.waf"))).toBeTruthy();
+    expect(screen.getByText(t("r30.lobby.mistake.end"))).toBeTruthy();
     expect(screen.queryByText("준비됨")).toBeNull();
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();

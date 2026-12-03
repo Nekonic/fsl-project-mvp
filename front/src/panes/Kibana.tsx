@@ -40,7 +40,7 @@ export function Kibana({ round }: PaneProps) {
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : closed ? <FrameEmpty title={t("pane.kibana")}>{t("r26.kibana.closed")}</FrameEmpty>
+        : closed ? <FrameEmpty />
         : state.data && state.data.phase !== "running" ? <FrameEmpty />
         : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : state.error ? errorText(state.error) : t("common.loading")}</FrameEmpty>}
     </Pane>

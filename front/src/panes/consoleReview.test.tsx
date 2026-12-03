@@ -54,11 +54,10 @@ describe("a rule test around the round's end", () => {
     expect(document.body.textContent).toContain("board-normal-search");
   });
 
-  it("does not show the in-progress wording once the round has ended", () => {
+  it("leaves the running test to the header's elapsed seconds, with no banner", () => {
     const bench = { busy: null, running: true, problems: [], failure: undefined, passed: false, applied: undefined, appliedWithTest: false } as unknown as RuleBench;
-    render(<BenchOutcome bench={bench} onReload={() => undefined} ended />);
-    expect(screen.queryByText(t("rules.testing"))).toBeNull();
-    expect(screen.getByText(t("rules.testing.ended"))).toBeTruthy();
+    render(<BenchOutcome bench={bench} onReload={() => undefined} />);
+    expect(document.body.textContent).toBe("");
   });
 });
 

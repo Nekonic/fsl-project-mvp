@@ -18,20 +18,16 @@ describe("console wording", () => {
     expect(said).not.toContain("때문");
   });
 
-  it("names no end reason in brackets after the sentence that says the round ended", () => {
-    expect(t("loot.closed.ended", { reason: t("end_reason.forfeit_defence") })).not.toMatch(/[()]/);
-  });
-
-  it("says only that the rule test is running, with no guessed duration, leaving the rules to the problem text", () => {
-    expect(t("rules.testing")).toBe("룰 테스트를 돌리는 중입니다.");
+  it("gives no guessed duration for a rule test", () => {
     expect(allEntries().filter(([, text]) => /\d+~\d+분쯤/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
-  it("states the 1:1 mistake rules in one short line on the round create form", () => {
-    const rule = t("r28.lobby.pvp_mistakes");
-    expect(rule.split("정상 요청").length).toBe(2);
-    expect(rule).not.toContain("방어자가");
-    expect(rule).not.toMatch(/[.]|다$/);
+  it("states the 1:1 mistake rules one per item on the round create form", () => {
+    const rules = ["r30.lobby.mistake.waf", "r30.lobby.mistake.ids", "r30.lobby.mistake.deny", "r30.lobby.mistake.end"] as const;
+    for (const key of rules) {
+      expect(t(key).split(/하면|내면|면 /).length).toBe(2);
+      expect(t(key)).not.toMatch(/[.,]|다$/);
+    }
     expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
   });
 
@@ -98,8 +94,9 @@ describe("console wording", () => {
     expect(t("records.col.steps")).toBe(t("lobby.step"));
   });
 
-  it("refuses a late submission with one sentence whether the time ran out or the round ended", () => {
-    expect(t("loot.closed.time_up")).toBe(t("loot.closed.ended"));
+  it("names no invented kind of round and no English revision on the problem editor", () => {
+    expect(t("staff.round.title")).toBe("라운드 설정");
+    expect(t("staff.problem.eyebrow", { id: 17, revision: 21 })).not.toMatch(/revision|실전/);
   });
 
   it("writes the range table's state cells as 개조식", () => {
