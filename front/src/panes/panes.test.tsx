@@ -13,8 +13,8 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { asMap, elementsOf, fitted, fittingScale, headingMiddle, nodeLabel, readableScale, stylesOf, zoneCaption, type Palette } from "./Map";
-import { readFileSync } from "node:fs";
+import { asMap, nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
+import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
 import { benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
@@ -616,127 +616,31 @@ describe("Map labels", () => {
   });
 });
 
-describe("Map drawing", () => {
-  const tone = (fill: string, ink: string) => ({ fill, ink });
-  const palette = {
-    tones: { internet: tone("#f1", "#i1"), dmz: tone("#f2", "#i2") }, outside: tone("#fff", "#000"), card: "#fff", link: "#888", lit: "#00f",
-    ink: "#111", address: "#666", sans: "sans", text: 14, zoneText: 15, addressText: 12, nameLine: 20, addressLine: 17, boxPadX: 16, boxPadY: 12,
-    boxRadius: 16, zoneRadius: 24, zonePad: 16, titleGap: 16, routeRadius: 12, switchSize: 8, litOpacity: 0.25, litPad: 4, linkWidth: 1.5, litWidth: 2,
-    measure: (text: string) => text.length * 8,
-  } as Palette;
-  const map = {
-    zones: [{ id: "internet", caption: "internet", subnet: "", box: [-56, -56, 280, 85] as [number, number, number, number] }],
-    nodes: [
-      { id: "switch:internet", kind: "switch", zone: "internet", x: 224, y: 0 },
-      { id: "kali", kind: "kali", name: "kali", x: 0, y: 0 },
-      { id: "router", kind: "router", name: "router", x: 440, y: 0 },
-      { id: "address:router:switch:internet", kind: "address", text: "121.134.88.42", x: 408, y: -13 },
-      { id: "address:router:switch:dmz", kind: "address", text: "10.30.0.1", x: 472, y: -13 },
-    ],
-    edges: [{ id: "link:router:switch:internet", kind: "link", source: "router", target: "switch:internet", end: [0, -26] as [number, number] }],
-  };
-
-  it("declares every map token it reads", () => {
+describe("Map sizes", () => {
+  it("takes the map's sizes from the style file and declares every map token it reads", () => {
     const tokens = readFileSync("src/theme/tokens.css", "utf-8");
     const read = new Set(readFileSync("src/panes/Map.tsx", "utf-8").match(/--map-[\w-]+/g));
-    expect([...read].filter((name) => !tokens.includes(`${name}:`) && !name.endsWith("-"))).toEqual([]);
-  });
-
-  it("draws a device as a filled box in its zone's colours with its addresses inside, and no icon", () => {
-    const drawn = elementsOf(map, palette);
-    const byId = (id: string) => drawn.find((one) => one.data.id === id)!;
-    expect(byId("kali").data).toMatchObject({ fill: "#f1", ink: "#i1", label: "Kali" });
-    expect(byId("router").data).toMatchObject({ fill: "#fff", ink: "#000" });
-    expect(byId("addresses:router").data.label).toBe("121.134.88.42\n10.30.0.1");
-    expect(byId("router").data.width).toBe(13 * 8 + 2 * 16);
-    expect(byId("router").data.height).toBe(20 + 2 * 17 + 2 * 12);
-    expect(drawn.some((one) => "symbol" in one.data)).toBe(false);
-    expect(drawn.find((one) => String(one.data.id).startsWith("address:"))).toBeUndefined();
-    expect(byId("link:router:switch:internet").data.end).toBe("outside-to-node");
-  });
-
-  it("grows a zone card to hold its boxes under a title band", () => {
-    const drawn = elementsOf(map, palette);
-    const zone = drawn.find((one) => one.data.id === "zone:internet")!;
-    const kali = drawn.find((one) => one.data.id === "kali")!;
-    const top = zone.position!.y - Number(zone.data.height) / 2;
-    expect(top).toBeLessThanOrEqual(kali.position!.y - Number(kali.data.height) / 2 - 16 - (16 * 1.5 + 20) + 0.001);
-    const title = drawn.find((one) => one.data.id === "title:internet")!;
-    expect(title.position!.y).toBeGreaterThan(top);
-    expect(title.data.label).toBe(t("topology.zone.internet"));
-  });
-
-  it("scales no further than keeps the zone cards apart", () => {
-    const two = {
-      zones: [
-        { id: "web", caption: "web", subnet: "", box: [0, 0, 200, 100] as [number, number, number, number] },
-        { id: "db", caption: "database", subnet: "", box: [230, 0, 430, 100] as [number, number, number, number] },
-      ],
-      nodes: [{ id: "a", kind: "server", name: "a-very-long-server-name", x: 100, y: 50 }, { id: "b", kind: "database", name: "b", x: 330, y: 50 }],
-      edges: [],
-    };
-    expect(fittingScale(two, palette, 1.5)).toBeLessThan(1.5);
-    expect(fittingScale(map, palette, 1.5)).toBe(1.5);
-  });
-
-  const twoRows = {
-    zones: [
-      { id: "dmz", caption: "dmz", subnet: "", box: [100, -50, 300, 80] as [number, number, number, number] },
-      { id: "web", caption: "web", subnet: "", box: [-400, 200, -100, 500] as [number, number, number, number] },
-      { id: "mgmt", caption: "mgmt", subnet: "", box: [-700, 300, -450, 500] as [number, number, number, number] },
-    ],
-    nodes: [
-      { id: "waf", kind: "waf", name: "waf", zone: "dmz", x: 200, y: 0 },
-      { id: "sensor:ids", kind: "sensor", zone: "web", x: -300, y: 250 },
-      { id: "switch:mgmt", kind: "switch", zone: "mgmt", x: -500, y: 400 },
-      { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10", x: 0, y: 0 },
-    ],
-    edges: [
-      { id: "link:waf:sensor:ids", kind: "link", source: "waf", target: "sensor:ids", start: [22, 26] as [number, number], end: [0, -26] as [number, number], route: [[222, 150], [-300, 150]] as Array<[number, number]> },
-      { id: "link:waf:switch:mgmt", kind: "link", source: "waf", target: "switch:mgmt", start: [-22, 26] as [number, number], end: [0, -26] as [number, number], route: [[178, 120], [-500, 120]] as Array<[number, number]> },
-    ],
-  };
-
-  it("puts the lower zones under the WAF so its link to the IDS drops straight, and bends the other link once between the rows", () => {
-    const drawn = elementsOf(twoRows, palette);
-    const byId = (id: string) => drawn.find((one) => one.data.id === id)!;
-    expect(byId("sensor:ids").position!.x).toBe(222);
-    expect(byId("link:waf:sensor:ids").classes).toBe("link");
-    const bent = byId("link:waf:switch:mgmt");
-    expect(bent.classes).toBe("link routed");
-    expect(bent.data.weights).toHaveLength(2);
-    expect(byId("zone:mgmt").position!.x).toBeLessThan(byId("zone:web").position!.x);
-  });
-
-  it("never draws the map text smaller than its set size when it fits the map", () => {
-    const chosen = fitted(twoRows, palette, 958, 615);
-    expect(chosen.scale).toBeGreaterThanOrEqual(1);
+    for (const file of readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg"))) {
+      const svg = readFileSync(`src/panes/map-symbols/${file}`, "utf-8");
+      expect(svg).not.toMatch(/stroke-width(="|:)\d/);
+      for (const name of svg.match(/--map-[\w-]+/g) ?? []) read.add(name);
+    }
+    expect([...read].filter((name) => !tokens.includes(`${name}:`))).toEqual([]);
+    const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, labelGap: 7 } as unknown as Palette;
+    const rules = stylesOf(palette) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
+    const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
+    expect(rule("node.device, node.switch").width).toBe(97);
+    expect(rule("edge").width).toBe(89);
+    expect(rule("edge.lit")).toMatchObject({ width: 83 });
+    expect(rules.filter((one) => "line-style" in one.style || "line-dash-pattern" in one.style)).toEqual([]);
+    expect(readFileSync("src/panes/Map.tsx", "utf-8")).not.toMatch(/setInterval|line-dash-offset/);
+    expect(rule('node.device[side = "above"]')["text-margin-y"]).toBe(-7);
   });
 
   it("shows Kali's address only to the attacker", () => {
-    expect(asMap(twoRows, "defence")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(false);
-    expect(asMap(twoRows, "attack")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(true);
-  });
-
-  it("scales boxes and text up when the fit would shrink them, up to one and a half", () => {
-    expect(readableScale(1.2)).toBe(1);
-    expect(readableScale(0.8)).toBe(1.25);
-    expect(readableScale(0.4)).toBe(1.5);
-    const rules = stylesOf(palette, 1.5) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
-    const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
-    expect(rule("node.device")).toMatchObject({ "corner-radius": 24, "background-color": "data(fill)", "border-width": 0 });
-    expect(rule("node.zone")).toMatchObject({ "corner-radius": 36, "background-color": "#fff", "border-width": 0 });
-    expect(rule("node.zone-title")).toMatchObject({ "font-size": 22.5, "font-weight": 700 });
-    expect(rule("edge")).toMatchObject({ width: 2.25, "line-color": "#888" });
-    expect(rules.filter((one) => "line-style" in one.style || "line-dash-pattern" in one.style)).toEqual([]);
-  });
-});
-
-describe("a segment heading", () => {
-  it("moves off a line that drops into its segment and stays put when none crosses it", () => {
-    const zone = { id: "mgmt", caption: "mgmt", subnet: "172.29.0.0/24", box: [0, 0, 200, 100] as [number, number, number, number] };
-    expect(headingMiddle(zone, 80, [120], 16)).toBe(64);
-    expect(headingMiddle(zone, 80, [190], 16)).toBe(100);
+    const map = { zones: [], edges: [], nodes: [{ id: "kali", kind: "kali", name: "kali" }, { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10" }] };
+    expect(asMap(map, "defence")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(false);
+    expect(asMap(map, "attack")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(true);
   });
 });
 

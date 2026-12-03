@@ -6,3 +6,8 @@ Pretendard
 
 cytoscape
   npm package pinned in package.json (MIT), bundled by the front build; draws the learner map.
+
+Map symbols
+  src/panes/map-symbols/node-*.svg, bundled by the front build; drawn on the learner map. Sources and licences
+  (ecceman/affinity and gns3-server's affinity symbols, Unlicense; the Kali dragon with its notice in node-kali.txt)
+  are in src/panes/map-symbols/SOURCES.

@@ -101,7 +101,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
-- The learner map is drawn in toss.tech's 2026 infra-article style (style B): no device icons; each device a soft filled rounded box (zone's colour pair, no border) with its name in bold and its addresses in grey inside; each zone a white card with its title and subnet on a grey `#F2F4F6` canvas; links grey `#8B95A1` 1.5px, rounded corners; the layout and data stay as the platform sends them. (2026-12-03)
+- The learner map is the one of 2026-12-03 before the draw.io icons: GNS3's affinity glyph tiles and the Kali dragon on a dark dotted canvas, address chips beside the links. The user rejected both the draw.io Cisco 2019 icons and the Toss style B redraw ("구성도 누가 이렇게 하라고 했냐"); other icons wait for the user's choice. The defender's map carries no Kali address. (2026-12-03)
 - The console font is Pretendard (OFL 1.1), bundled from the npm package `pretendard` as the variable font's dynamic subset, first in `--font-sans`; no page depends on a font installed on the viewer's PC. (2026-12-03)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
@@ -13478,6 +13478,19 @@ Read from rounds 937, 938, 939 and 941 on the platform (actions, responses, rule
 | A8 | Round 939's note: the bot read only events; a case run's `tool.started` is logged a moment after the start the timeline shows (1 s off), and it never saw the timeline's run names. | The launcher adds the bot's own debrief rows (time as the timeline shows it, UTC+9 to the second, and the row's title) to the end message, at most 60; the prompts tell it to copy them as given and not to repeat itself. | `tests/test_bots.py` |
 | A9 | The card lead says a bot's reason for moving on stays in the timeline's bot output; no such line exists. | The smaller true change is the sentence (`debrief.card_lead`), the front's. | — |
 | A10 | The pane opened plain Discover, not the saved search with the column widths (950 px of a 958 px grid at 1366). The first load is Kibana 8.15 starting its plugins in the browser (179 bundles in 1.9 s, a 500-row search 0.25 s). The 409 is the console asking `defence/kibana/` after the end. | `space_url` opens the saved search; widths total 800 px, dates `MM-DD HH:mm:ss.SSS`, one-line rows, histogram hidden. Density is from Kibana 8.16 and the sidebar has no saved setting in 8.15. The ended round's call is the front's (B8). | `tests/seams/test_kibana_setup.py`, `tests/training/defence/test_kibana.py` |
+
+## 2026-12-03 — The map back to its look before the draw.io icons
+
+The user, on the Toss style B map: "구성도 누가 이렇게 하라고 했냐". Neither the draw.io Cisco 2019 icons nor the Toss
+style B redraw was what the user asked for, so the 구성도 pane goes back to the revision of the "Screens back in line
+with the user's rulings" commit: `front/src/panes/Map.tsx`, `front/src/panes/map-symbols/` (affinity glyph tiles, the
+Kali dragon and its notice), the map tokens in `front/src/theme/tokens.css`, the `.map` rules in
+`front/src/theme/components.css` and the dotted grid in `MapFrame`. Two later fixes are kept: the defender's map drops
+Kali's address, and the fit margin (48px) leaves the zoom buttons clear of the map. Pretendard stays as the console
+font; it is not the map's. Which icons the map wears next waits for the user's choice.
+
+Tests: `front/src/panes/panes.test.tsx` (map tokens declared, symbol sizes from the style file, Kali's address only to
+the attacker).
 
 ## 2026-12-03 — The map in Toss style B, Pretendard bundled (review 21, B1-B10)
 
