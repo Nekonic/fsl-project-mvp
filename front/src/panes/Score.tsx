@@ -109,7 +109,7 @@ function missedKey(missed: MissedWithRefusal): string {
 export function missedText(missed: MissedWithRefusal, objective: Pick<LostShown, "window_origins">): string {
   const [prefix, code] = splitKey(missedKey(missed));
   return tFor(prefix, code, {
-    at: clock(missed.version_at ?? missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
+    at: clock(missed.why === "origin_spent_after_loss" ? missed.at : missed.version_at ?? missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
     by: missed.by ?? t("missed.by_either"), replayed: count(missed.attacks ?? 0), passed: count((missed.attacks ?? 0) - (missed.attacks_refused ?? 0)),
   });
 }
