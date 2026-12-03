@@ -82,7 +82,9 @@ const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row."];
 const SHORT_ITEM_KEYS = ["result.undetected_no_action", "result.undetected_no_alert", "result.unresponded", "result.unresponded_one",
   "result.detected_by", "result.detected_by.no_rule"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
-const PROSE_LABELS = ["error.choices", "error.at_line"];
+const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
+const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
+const allEntries = () => Object.entries(table as Record<string, string>);
 function sentencesOf(text: string): string[] {
   return text.replace(/\{[^}]*\}/g, "X").trim().split(/(?<=[.!?])\s+/).map((sentence) => sentence.trim()).filter(Boolean);
 }
@@ -209,6 +211,22 @@ describe("console wording slop", () => {
 
   it("calls what the attacker submits 탈취 데이터, never by the API's word loot", () => {
     expect(entries.filter(([, text]) => /loot/i.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("frames no line as a short Korean label, a colon and the value", () => {
+    expect(allEntries().filter(([, text]) => LABEL_FRAME.test(text)).map(([key]) => key)).toEqual([]);
+    expect(allEntries().filter(([key, text]) => key.startsWith("debrief.row.") && text.includes(": ")).map(([key]) => key)).toEqual([]);
+    expect(LABEL_FRAME.test("공격 실행: x")).toBe(true);
+    expect(LABEL_FRAME.test("실패. 정상 요청을 차단했습니다: x")).toBe(false);
+  });
+
+  it("names the rule bench check button for what it checks, the syntax, apart from the rule test", () => {
+    expect(t("rules.check")).toContain("문법");
+    expect(t("rules.check")).not.toBe(t("rules.test"));
+  });
+
+  it("points no learner to the blue console's alerts tab, which is gone", () => {
+    expect(allEntries().filter(([key, text]) => !STAFF_ONLY(key) && text.includes("알림 탭")).map(([key]) => key)).toEqual([]);
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

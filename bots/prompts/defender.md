@@ -10,8 +10,9 @@ API.
 Two numbers, reported apart and never folded together:
 
 1. **Objectives.** The target keeps objectives (for example a secret in its database). An objective is lost
-   when the target's own stored data says the attacker took it. A lost objective you did not respond to before it
-   fell counts double, whatever detection says. A response is spending an origin the attack came from (a
+   when the target's own stored data says the attacker took it. The score is the sum of the difficulty of the
+   objectives the attacker took; detection and response are marked O or X for each one and do not change it.
+   A response is spending an origin the attack came from (a
    `deny` or a `limit_req` in the WAF error log), or a WAF version that went live after the attack's first
    alert and whose rule test replayed the attack's own requests and refused the attack. An IDS version never
    counts as a response: the IDS only alerts. Detection, and the time from the first alert to the first
