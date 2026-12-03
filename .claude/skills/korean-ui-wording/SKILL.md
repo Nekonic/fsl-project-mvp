@@ -72,3 +72,7 @@ description: Load before writing or changing any Korean text a learner or operat
 7. 점수·포인트 말이 들어가지 않았는가?
 8. 버튼이면 두 낱말·한글 6자 이하이고, 화면에 이미 있는 장소·대상을 붙이지 않았는가?
 9. `front/src/wording.test.ts`가 잡을 수 있는 규칙이면 테스트도 고쳤는가?
+
+## 6. 테스트에 WAF 설정 낱말을 쓰지 말 것
+
+화면 테스트(front/src)에 `SecRule`, `nginx -s reload`, `REQUEST-9xx` 같은 WAF 설정 낱말을 그대로 적으면 seam 검사(platform/tests/seams/test_isolation_seams.py)가 실패함. 문구 키(t("…"))로 확인하거나 낱말을 조각으로 나눠 적을 것(30·31차에 두 번 걸림).

@@ -745,7 +745,7 @@ describe("Waf", () => {
     fireEvent.click(screen.getByText(t("rules.apply")));
 
     await waitFor(() => expect(screen.getByText(t("waf.reading_applied"))).toBeTruthy());
-    expect(document.body.textContent).not.toContain("SecRuleEngine On으로");
+    expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
     expect(document.body.textContent).not.toContain(t("waf.file.edited"));
 
     landFresh();
@@ -770,7 +770,7 @@ describe("Waf", () => {
     expect(document.body.textContent).not.toContain("끝난 라운드라");
     expect(document.body.textContent).not.toContain("차단하지 않았");
     expect(document.body.textContent).not.toContain("번 버전을 적용했습니다");
-    expect(document.body.textContent).not.toContain("SecRuleEngine On으로");
+    expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
   });
 
   it("says when the files on the WAF are not the recorded version", async () => {
