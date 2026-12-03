@@ -23,7 +23,7 @@ type RoundLine = Schemas["RoundLine"];
 type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];
 type Matchup = "pvp" | Schemas["MatchupsEnum"];
-type PlayerKind = "user" | "bot" | "driven" | "open";
+type PlayerKind = "self" | "user" | "bot" | "driven" | "open";
 type PlayerAsk = Schemas["PlayerAskRequest"];
 type StepLine = Schemas["StepLine"];
 type Problem = Schemas["LearnerProblemSummary"];
@@ -31,6 +31,7 @@ type Problem = Schemas["LearnerProblemSummary"];
 const SIDES: Side[] = ["attack", "defence"];
 const MATCHUPS: Matchup[] = ["pvp", "def_vs_bot", "atk_vs_bot"];
 const HUMAN_KINDS: PlayerKind[] = ["user", "open"];
+const CREATOR_KINDS: PlayerKind[] = ["self", "user", "open"];
 const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {
   pvp: { attack: "open", defence: "open" },
   def_vs_bot: { attack: "bot", defence: "open" },
@@ -180,6 +181,7 @@ interface PlayerChoice {
 }
 
 function askOf(choice: PlayerChoice): PlayerAsk {
+  if (choice.kind === "self") return { username: choice.username };
   if (choice.kind === "bot") return { bot: { step: choice.step } };
   if (choice.kind === "driven") return { bot: { name: choice.bot.trim() } };
   if (choice.kind === "user") return { username: choice.username.trim() };
@@ -195,6 +197,8 @@ interface PlayerPickProps {
   side: Side;
   botSide: boolean;
   selfSeated: boolean;
+  creatorPicks: boolean;
+  me: string;
   staff: boolean;
   steps: StepLine[];
   choice: PlayerChoice;
@@ -202,8 +206,13 @@ interface PlayerPickProps {
   onChoice: (choice: PlayerChoice) => void;
 }
 
-function PlayerPick({ side, botSide, selfSeated, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
-  const kinds: PlayerKind[] = botSide ? (staff ? ["bot", "driven"] : ["bot"]) : selfSeated ? ["user"] : HUMAN_KINDS;
+function humanKinds(selfSeated: boolean, creatorPicks: boolean): PlayerKind[] {
+  if (selfSeated) return ["user"];
+  return creatorPicks ? CREATOR_KINDS : HUMAN_KINDS;
+}
+
+function PlayerPick({ side, botSide, selfSeated, creatorPicks, me, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
+  const kinds: PlayerKind[] = botSide ? (staff ? ["bot", "driven"] : ["bot"]) : humanKinds(selfSeated, creatorPicks);
   const stepError = errors[`players.${side}.bot.step`] ?? errors[`players.${side}.bot`] ?? errors[`players.${side}`];
   return (
     <Card pad="md">
@@ -211,7 +220,7 @@ function PlayerPick({ side, botSide, selfSeated, staff, steps, choice, errors, o
         <Text strong tone="heading" small>{t(`col.${side}_player`)}</Text>
         {kinds.length > 1 && (
           <Choices inline name={`player-${side}`} value={choice.kind} onValue={(kind) => onChoice({ ...choice, kind: kind as PlayerKind })}
-            options={kinds.map((kind) => ({ value: kind, label: t(`lobby.player_kind.${kind}`) }))} />
+            options={kinds.map((kind) => ({ value: kind, label: t(`lobby.player_kind.${kind}`, { name: me }) }))} />
         )}
         {choice.kind === "bot" && (
           <Stack gap="sm">
@@ -289,6 +298,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     attack: seatAsked(askedPlayers.attack, askedStep),
     defence: seatAsked(askedPlayers.defence, askedStep),
   });
+  const [chosenMine, setMine] = useState<Side | null>(null);
   const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
   const [copied, setCopied] = useState("");
   const create = useAction("post", "/api/allocations/{allocation_id}/rounds/");
@@ -301,8 +311,14 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const chosenProblem = forMatchup.find((one) => String(one.id) === chosen);
   const offered = stepsOf(chosenProblem, steps);
   const seatsSelf = (side: Side) => !staff && !pvp && PLAYERS_FOR[matchup][side] !== "bot";
+  const creatorPicks = !staff && pvp && Boolean(me?.user);
+  const askedMine = SIDES.find((side) => me?.user && askedPlayers[side] === me.user);
+  const mine: Side = chosenMine ?? askedMine ?? (askedPlayers.attack && !askedPlayers.defence ? "defence" : "attack");
   const seatOf = (side: Side): PlayerChoice => {
-    const choice = players[side];
+    if (creatorPicks && side === mine) return { ...players[side], kind: "self", username: me?.user ?? "" };
+    const choice = players[side].kind === "self" || (creatorPicks && players[side].username === me?.user && !players[side].edited)
+      ? { ...players[side], kind: "open" as PlayerKind, username: "" }
+      : players[side];
     const botSide = PLAYERS_FOR[matchup][side] === "bot";
     const self = seatsSelf(side);
     const kind = botSide ? (choice.kind === "driven" && staff ? "driven" : "bot") : self || choice.kind === "user" ? "user" : "open";
@@ -320,6 +336,11 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
       attack: { ...was.attack, kind: PLAYERS_FOR[next].attack },
       defence: { ...was.defence, kind: PLAYERS_FOR[next].defence },
     }));
+  };
+  const pickSeat = (side: Side, choice: PlayerChoice) => {
+    if (choice.kind === "self") setMine(side);
+    else if (creatorPicks && side === mine) setMine(SIDES.find((other) => other !== side) ?? side);
+    setPlayers((was) => ({ ...was, [side]: choice.kind === "self" ? was[side] : choice }));
   };
   const seats = { attack: seatOf("attack"), defence: seatOf("defence") };
   const stepless = SIDES.some((side) => seats[side].kind === "bot" && !seats[side].step);
@@ -387,7 +408,8 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
             {SIDES.map((side) => (
               <PlayerPick key={side} side={side} botSide={PLAYERS_FOR[matchup][side] === "bot"} selfSeated={seatsSelf(side)} staff={staff} steps={offered}
                 choice={seats[side]} errors={errors}
-                onChoice={(choice) => setPlayers((was) => ({ ...was, [side]: choice }))} />
+                creatorPicks={creatorPicks} me={me?.user ?? ""}
+                onChoice={(choice) => pickSeat(side, choice)} />
             ))}
           </Columns>
           <ErrorNotice error={create.error && { errors: create.error.errors.filter((error) => !INLINE_PATHS.includes(error.path)) }} />

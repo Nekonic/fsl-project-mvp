@@ -2,7 +2,7 @@ import type { ComponentChild } from "preact";
 import { useEffect } from "preact/hooks";
 import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
-import { clock, count, eul } from "../format";
+import { clock, count, eul, ga } from "../format";
 import { to } from "../links";
 import { t, tFor } from "../strings";
 import {
@@ -17,6 +17,7 @@ type ScoreShown = Schemas["Score"];
 type OriginActivity = Schemas["OriginActivity"];
 type LostShown = Schemas["LostObjective"];
 type MissedShown = Schemas["MissedResponse"];
+type RespondedShown = Schemas["ResponseEarned"];
 
 interface ObjectiveLine {
   key: string;
@@ -90,7 +91,13 @@ function Objectives({ score }: { score: ScoreShown }) {
 export function missedText(missed: MissedShown, objective: Pick<LostShown, "window_origins">): string {
   return tFor("missed", missed.why, {
     at: clock(missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
+    by: missed.by ?? t("missed.by_either"),
   });
+}
+
+export function respondedText(responded: RespondedShown): string {
+  const version = String(responded.version ?? "");
+  return tFor("responded_by", responded.kind, { at: clock(responded.at), ip: responded.ip ?? "", by: responded.by ?? t("missed.by_either"), version, ga: ga(version) });
 }
 
 export function unrespondedWhy(objective: Pick<LostShown, "missed" | "window_origins">): string | null {
@@ -123,7 +130,9 @@ function MarkReasons({ score }: { score: ScoreShown }) {
   const answered = score.objectives.lost.filter((objective) => !objective.penalty);
   const unanswered = answered.filter((objective) => !objective.responded);
   const unexplained = unanswered.filter((objective) => unrespondedWhy(objective) === null).map((objective) => objective.name).join(", ");
-  const responded = answered.filter((objective) => objective.responded).map((objective) => objective.name).join(", ");
+  const responded = answered.flatMap((objective) => (objective.responded && objective.responded_by
+    ? [{ key: objective.key, text: t("result.responded_one", { name: objective.name, why: respondedText(objective.responded_by) }) }]
+    : []));
   const explained = unanswered.flatMap((objective) => {
     const why = unrespondedWhy(objective);
     return why === null ? [] : [{ key: objective.key, text: t("result.unresponded_one", { name: objective.name, why }) }];
@@ -133,7 +142,7 @@ function MarkReasons({ score }: { score: ScoreShown }) {
       {detectedByLines(answered).map((line) => <Text key={line} tone="muted" small>{line}</Text>)}
       {noAction && <Text tone="muted" small>{t("result.undetected_no_action", { names: noAction })}</Text>}
       {noAlert && <Text tone="muted" small>{t("result.undetected_no_alert", { names: noAlert })}</Text>}
-      {responded && <Text tone="muted" small>{t("r21.result.responded", { names: responded })}</Text>}
+      {responded.map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
       {explained.map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
       {unexplained && <Text tone="muted" small>{t("result.unresponded", { names: unexplained })}</Text>}
     </>
@@ -143,7 +152,7 @@ function MarkReasons({ score }: { score: ScoreShown }) {
 export const ATTACK_BOT_MATCHUP = "def_vs_bot";
 
 export function hasCaseRuns(origins: OriginActivity[]): boolean {
-  return origins.some((origin) => origin.cases > 0);
+  return origins.some((origin) => (origin.cases ?? 0) + (origin.case_alerts ?? 0) + (origin.case_refused ?? 0) > 0);
 }
 
 function FreeActions({ score }: { score: ScoreShown }) {
@@ -151,9 +160,9 @@ function FreeActions({ score }: { score: ScoreShown }) {
   const withCaseRuns = hasCaseRuns(origins);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
-    { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions) },
-    { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts) },
-    { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused) },
+    { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions + (origin.cases ?? 0)) },
+    { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts + (origin.case_alerts ?? 0)) },
+    { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused + (origin.case_refused ?? 0)) },
     ...(withCaseRuns ? [
       { key: "cases", label: t("result.case_runs"), kind: "num", cell: (origin) => count(origin.cases) },
       { key: "case_alerts", label: t("result.case_alerts"), kind: "num", cell: (origin) => count(origin.case_alerts) },

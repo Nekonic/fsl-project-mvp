@@ -10,6 +10,7 @@ import { Badge, Banner, Button, ConfirmButton, ErrorNotice, RoundBar } from "../
 import { botRunText } from "../botRun";
 import { clock } from "../format";
 import { wargameName } from "../wargame";
+import { endReasonText } from "../pages/roundText";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -138,7 +139,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       {ended && shown && (
         <Banner
           title={t("round.ended_banner")}
-          detail={[shown.ended ? clock(shown.ended) : "", tFor("end_reason", shown.end_reason)].filter(Boolean).join(" · ")}
+          detail={[shown.ended ? clock(shown.ended) : "", endReasonText(shown)].filter(Boolean).join(" · ")}
           action={<Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>}
         />
       )}

@@ -52,3 +52,10 @@ export function eul(word: string): string {
   if (code >= HANGUL_FIRST && code <= HANGUL_LAST) return (code - HANGUL_FIRST) % 28 === 0 ? "를" : "을";
   return DIGITS_TAKING_EUL.has(last) ? "을" : "를";
 }
+
+export function ga(word: string): string {
+  const last = word.trim().slice(-1);
+  const code = last.charCodeAt(0);
+  if (code >= HANGUL_FIRST && code <= HANGUL_LAST) return (code - HANGUL_FIRST) % 28 === 0 ? "가" : "이";
+  return DIGITS_TAKING_EUL.has(last) ? "이" : "가";
+}

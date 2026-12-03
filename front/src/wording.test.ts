@@ -37,6 +37,17 @@ describe("console wording", () => {
     expect(t("missed.version_before_alert", { at: "x", version: "1", eul: "을" })).not.toContain("기준으로");
   });
 
+  it("names a response O by what happened, with no rule restated, and a missed spend by the one mechanism it used", () => {
+    expect(allEntries().filter(([, text]) => text.includes("막았거나")).map(([key]) => key)).toEqual([]);
+    expect(t("missed.origin_spent_after_loss")).not.toContain("deny나 limit_req");
+    expect(t("missed.other_origin_spent")).not.toContain("deny나 limit_req");
+  });
+
+  it("names the attacker's case columns plainly, not with the invented 정해진 공격", () => {
+    expect([t("result.case_runs"), t("result.case_alerts"), t("result.case_refused")]).toEqual(["공격 케이스 실행", "공격 케이스 알림", "공격 케이스 WAF 차단"]);
+    expect(allEntries().filter(([key, text]) => key.startsWith("result.") && text.includes("정해진 공격")).map(([key]) => key)).toEqual([]);
+  });
+
   it("says the IDS rule file needs no sudo to edit and sudo only to apply", () => {
     expect(t("ids.terminal_note")).toContain("적용할 때만");
   });
@@ -91,8 +102,8 @@ const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.n
 const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row."];
-const SHORT_ITEM_KEYS = ["result.undetected_no_action", "result.undetected_no_alert", "result.unresponded", "result.unresponded_one",
+const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
+const SHORT_ITEM_KEYS = ["result.undetected_no_action", "result.undetected_no_alert", "result.unresponded", "result.unresponded_one", "result.responded_one",
   "result.detected_by", "result.detected_by.no_rule"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];

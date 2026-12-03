@@ -9,10 +9,10 @@ import type { Schemas } from "../api/client";
 import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { t, tFor } from "../strings";
+import { t } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Notice, PageBody } from "../ui";
 import { wargameName } from "../wargame";
-import { closeWarningOf } from "./roundText";
+import { closeWarningOf, endReasonText } from "./roundText";
 
 const ROUND_EVENTS = ["round.ended"];
 
@@ -64,7 +64,7 @@ export function Result({ params }: PageProps) {
   const ended = shown?.phase === "ended" && !ending;
   const span = shown?.started && shown.ended ? `${clock(shown.started)}~${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
-  const lead = [title, span, shown?.end_reason ? tFor("end_reason", shown.end_reason) : ""].filter(Boolean).join(" · ");
+  const lead = [title, span, shown ? endReasonText(shown) : ""].filter(Boolean).join(" · ");
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);

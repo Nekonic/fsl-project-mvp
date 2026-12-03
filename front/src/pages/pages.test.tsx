@@ -4,9 +4,9 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { cardNotice, Debrief, DebriefReport, readsAgain, rowText, timelineLead } from "./Debrief";
+import { cardNotice, Debrief, DebriefReport, readsAgain, rowText, timelineLead, timelineLeadShown } from "./Debrief";
 import { byEndDescending } from "./Records";
-import { botRoundProblems } from "./roundText";
+import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
@@ -327,6 +327,42 @@ describe("RoundLobby seats asked", () => {
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
     await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
+    history.replaceState(null, "", "/");
+  });
+});
+
+describe("RoundLobby creator's seat", () => {
+  it("seats a learner who opens a 1:1 round in the seat they pick, under their own name, and sends that name", async () => {
+    history.replaceState(null, "", "/allocations/65");
+    const posted: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.endsWith("/rounds/") && init?.method === "POST") {
+        posted.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ round: 80, players: [], bot_tokens: {} }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    render(
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+        <RoundLobby params={{ allocation: "65" }} />
+      </SessionContext.Provider>,
+    );
+    const self = t("lobby.player_kind.self", { name: "learner-one" });
+    expect((await screen.findAllByText(self)).length).toBe(2);
+    const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
+    await vi.waitFor(() => expect(submit?.disabled).toBe(false));
+    submit?.click();
+    await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "learner-one" }, defence: { open: true } } }]));
+    const defenceSelf = screen.getAllByText(self)[1];
+    if (defenceSelf) fireEvent.click(defenceSelf);
+    const again = (await screen.findByText(t("lobby.create_submit"))).closest("button");
+    await vi.waitFor(() => expect(again?.disabled).toBe(false));
+    again?.click();
+    await vi.waitFor(() => expect(posted[1]).toEqual({ matchup: "pvp", players: { attack: { open: true }, defence: { username: "learner-one" } } }));
     history.replaceState(null, "", "/");
   });
 });
@@ -1231,6 +1267,7 @@ describe("debrief while the final judge is pending", () => {
     let reads = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("/events/")) return json({ events: [], next: 0 });
+      if (!String(input).includes("/debrief/")) return json({ ended_by: "", ended_by_role: "" });
       reads += 1;
       return json({ round: 40, matchup: "pvp", pending: reads < 2, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
     }));
@@ -1322,6 +1359,21 @@ describe("text picked by who reads it", () => {
     expect(timelineLead("def_vs_bot")).toBe("debrief.timeline_lead.bot");
     expect(t("debrief.timeline_lead")).not.toMatch(/봇|케이스/);
     expect(rowText({ lane: "attack", kind: "case", at: null, case: "x", title: "Search SQLi", origin: "5.188.10.10", alerts: 1 })).not.toContain("케이스");
+  });
+
+  it("leads the timeline with how requests are grouped only when it has such a grouped row", () => {
+    const free = { lane: "attack", kind: "free_actions", at: null, count: 3, origin: "5.188.10.10", alerts: 0 };
+    const ended = { lane: "both", kind: "round.ended", at: null, reason: "time_limit" };
+    expect(timelineLeadShown("pvp", [ended])).toBe(false);
+    expect(timelineLeadShown("pvp", [free, ended])).toBe(true);
+    expect(t("debrief.timeline_lead")).toContain("Kali");
+  });
+
+  it("names who ended the round beside the end reason: the staff member or the learner who opened the range", () => {
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe(`${t("end_reason.ended_by_operator")} · 끝낸 사람 관리자 admin`);
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toContain("range를 연 pvp");
+    expect(endReasonText({ end_reason: "time_limit", ended_by: "", ended_by_role: "" })).toBe(t("end_reason.time_limit"));
+    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("관리자 admin");
   });
 
   it("shows the result from the seat the reader played, and no side's sentence or icon to a reader who played none", () => {

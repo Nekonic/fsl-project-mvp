@@ -1,5 +1,5 @@
 import type { Schemas } from "../api/client";
-import { t } from "../strings";
+import { t, tFor } from "../strings";
 import { wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
@@ -16,6 +16,20 @@ export function problemOrNone(line: { problem_title: string | null }): string {
 
 export function roundTitle(line: { problem_title: string | null; wargame: string }): string {
   return line.problem_title ?? wargameName(line.wargame);
+}
+
+export interface EndedLine {
+  end_reason: string;
+  ended_by?: string;
+  ended_by_role?: string;
+}
+
+export function endedByText(line: EndedLine): string {
+  return line.ended_by ? tFor("ended_by", line.ended_by_role || "none", { name: line.ended_by }, "ended_by.none") : "";
+}
+
+export function endReasonText(line: EndedLine): string {
+  return [line.end_reason ? tFor("end_reason", line.end_reason) : "", endedByText(line)].filter(Boolean).join(" · ");
 }
 
 export function roundUnderway(rounds: { phase: string }[]): boolean {

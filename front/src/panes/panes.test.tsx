@@ -18,7 +18,7 @@ import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives"
 import { presetKibana } from "./Kibana";
 import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { detectedByLines, missedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
+import { detectedByLines, missedText, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { Waf } from "./Waf";
@@ -332,7 +332,8 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
-    expect(document.body.textContent).toContain(t("r21.result.responded", { names: "Board accounts, partial" }));
+    expect(screen.getByText(t("result.responded_one", { name: "Board accounts, partial", why: `${clock("2026-01-01T03:03:00Z")}에 출발지 IP 5.188.10.10 deny` }))).toBeTruthy();
+    expect(document.body.textContent).not.toContain("막았거나");
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
@@ -382,7 +383,7 @@ describe("ScoreReport", () => {
         window_origins: ["5.188.10.10"], missed: [] },
     ];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 22 } }} />);
-    const other = t("missed.other_origin_spent", { at: clock(at), ip: "181.8.0.10", origins: "5.188.10.10" });
+    const other = t("missed.other_origin_spent", { at: clock(at), ip: "181.8.0.10", origins: "5.188.10.10", by: t("missed.by_either") });
     const version = t("missed.version_did_not_refuse", { at: clock(at), version: 3, eul: "을" });
     expect(screen.getByText(t("result.unresponded_one", { name: "Board accounts, partial", why: `${other} · ${version}` }))).toBeTruthy();
     expect(screen.getByText(t("result.unresponded_one", { name: "Board admin account", why: t("missed.no_actions") }))).toBeTruthy();
@@ -399,10 +400,24 @@ describe("ScoreReport", () => {
   });
 
   it("names every missed reason the score can send in Korean", () => {
-    for (const why of ["no_actions", "origin_spent_after_loss", "other_origin_spent", "version_before_alert", "version_did_not_refuse", "version_after_loss"] as const) {
+    for (const why of ["no_actions", "origin_spent_after_loss", "other_origin_spent", "version_before_alert", "version_before_attack", "version_did_not_refuse", "version_not_replayed", "version_after_loss"] as const) {
       expect(missedText({ why, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2 }, { window_origins: ["5.188.10.10"] })).toMatch(/[가-힣]/);
       expect(missedText({ why, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2 }, { window_origins: ["5.188.10.10"] })).not.toContain(why);
     }
+  });
+
+  it("names the deny or limit_req a missed spend used, and both only when the score does not say which", () => {
+    const missed = (by: "deny" | "limit_req" | null) => missedText({ why: "origin_spent_after_loss", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: null, by }, { window_origins: [] });
+    expect(missed("limit_req")).toContain("5.188.10.10에 limit_req를 걸었지만");
+    expect(missed("deny")).not.toContain("limit_req");
+    expect(missed(null)).toContain("deny나 limit_req");
+  });
+
+  it("says what earned each response O, one fact per line: the spent origin or the WAF version whose rule test refused the attack", () => {
+    const at = "2026-01-01T03:05:00Z";
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "limit_req", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10 limit_req`);
+    expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 2 })).toBe(`${clock(at)}에 적용한 WAF 버전 2가 룰 테스트에서 이 공격을 막음`);
+    expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 3 })).toContain("버전 3이 ");
   });
 
   it("says the detection sentence once for every objective the same alert detected, with its rule id", () => {
@@ -446,7 +461,8 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
     expect(document.querySelector(".empty")).toBeNull();
     expect(screen.getByRole("columnheader", { name: t("result.case_runs") })).toBeTruthy();
-    expect(cellsOf("5.188.10.10").slice(4)).toEqual(["4", "3", "2"]);
+    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2", "4", "3", "2"]);
+    expect(screen.getByRole("columnheader", { name: "공격 케이스 WAF 차단" })).toBeTruthy();
   });
 
   it("leaves the case run columns out when no origin ran a case", () => {

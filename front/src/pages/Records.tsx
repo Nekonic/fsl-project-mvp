@@ -8,7 +8,7 @@ import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import { Badge, Button, ErrorNotice, Hero, Loading, Notice, PageBody, Section, Stack, Table, type Column } from "../ui";
 import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
-import { problemOrNone } from "./roundText";
+import { endReasonText, endedByText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
 
 type RecordLine = Schemas["RecordLine"];
@@ -43,7 +43,7 @@ export function Records(_props: PageProps) {
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {
       key: "reason", label: t("col.state"), kind: "nowrap",
-      cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : tFor("end_reason", line.end_reason)),
+      cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : endReasonText(line)),
     },
     { key: "open", label: "", kind: "end", cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button> },
   ];
@@ -74,7 +74,7 @@ export function RecordPage({ params }: PageProps) {
   useReadAgainWhilePending(readsAgain(debrief ? { ...debrief, pending: false } : null), shown.reload);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const lead = record
-    ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record), record.end_reason ? tFor("end_reason", record.end_reason) : ""].filter(Boolean).join(" · ")]
+    ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record), endReasonText(record)].filter(Boolean).join(" · ")]
     : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: t("page.records"), href: to.records() }, { label: title }]}>
@@ -84,7 +84,7 @@ export function RecordPage({ params }: PageProps) {
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}
         {record?.incomplete && <Notice tone="warn">{t("records.incomplete_notice")}</Notice>}
-        {record && debrief && <DebriefReport debrief={{ ...debrief, pending: false }} />}
+        {record && debrief && <DebriefReport debrief={{ ...debrief, pending: false }} endedBy={endedByText(record)} />}
         {record && !debrief && record.score ? <ScoreReport score={record.score as ScoreShown} /> : null}
       </PageBody>
     </AppPage>

@@ -11,7 +11,7 @@ import {
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rangeAskOf } from "./rangeAsk";
-import { botRoundProblems, problemOrNone, roundTitle } from "./roundText";
+import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
@@ -228,7 +228,7 @@ function Past({ records }: { records: RecordLine[] }) {
     { key: "problem", label: t("col.problem"), kind: "wrap", cell: problemOrNone },
     {
       key: "result", label: t("col.result"), kind: "nowrap",
-      cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : tFor("end_reason", line.end_reason)),
+      cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : endReasonText(line)),
     },
     { key: "open", label: "", kind: "end", cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button> },
   ];

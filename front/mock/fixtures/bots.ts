@@ -38,7 +38,7 @@ const debrief = {
 
 const recordLine = (record: number, round: number) => ({
   record, round_number: round, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
-  ended: minutesFromNow(-60 - record), end_reason: "time_limit", incomplete: false,
+  ended: minutesFromNow(-60 - record), end_reason: "time_limit", ended_by: "", ended_by_role: "" as const, incomplete: false,
 });
 
 export const fixtures = [
