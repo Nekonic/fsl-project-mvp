@@ -21,9 +21,24 @@ describe("console wording", () => {
     expect(t("loot.closed.ended", { reason: t("end_reason.forfeit_defence") })).not.toMatch(/[()]/);
   });
 
-  it("says only that the rule test is running and how long it takes, leaving the rules to the problem text", () => {
-    expect(t("rules.testing")).toBe("룰 테스트를 돌리는 중입니다. 1~3분쯤 걸립니다.");
+  it("says only that the rule test is running, with no guessed duration, leaving the rules to the problem text", () => {
+    expect(t("rules.testing")).toBe("룰 테스트를 돌리는 중입니다.");
+    expect(allEntries().filter(([, text]) => /\d+~\d+분쯤/.test(text)).map(([key]) => key)).toEqual([]);
     expect(t("rule_test.recorded_run_lead")).toContain("들어가지 않습니다");
+  });
+
+  it("states the 1:1 mistake rule once, with the rule or setting as what refuses or alerts, not the defender", () => {
+    const rule = t("r19.lobby.pvp_mistakes");
+    expect(rule.split("실수 1회").length).toBe(2);
+    expect(rule).not.toContain("방어자가");
+  });
+
+  it("gives a missed response only what happened, with no rule clause about another case", () => {
+    expect(t("missed.version_before_alert", { at: "x", version: "1", eul: "을" })).not.toContain("기준으로");
+  });
+
+  it("says the IDS rule file needs no sudo to edit and sudo only to apply", () => {
+    expect(t("ids.terminal_note")).toContain("적용할 때만");
   });
 
   it("labels the VPN confirm presses as presses, with the consequence in the warning beside them", () => {
