@@ -6,7 +6,7 @@ import type { Schemas } from "../../api/client";
 
 type Posture = Schemas["Posture"];
 
-const ACCEPTANCE_POSTURE = /^posture for Acceptance\b/;
+const ACCEPTANCE_POSTURE = /^(posture for |Cloud check |Live )/;
 
 export function leftByAcceptance(posture: Pick<Posture, "name">): boolean {
   return ACCEPTANCE_POSTURE.test(posture.name);

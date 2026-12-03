@@ -11,9 +11,10 @@ import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
-  InView, Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
+  InView, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
+import { useElapsedSeconds } from "../elapsed";
 import { rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
@@ -170,7 +171,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
       key: "act", label: "", kind: "end",
       cell: (line) => {
         if (closing && line.phase !== "ended") return null;
-        if (line.phase === "created" && startingShown(line)) return <Text small>{t("lobby.starting")}</Text>;
+        if (line.phase === "created" && startingShown(line)) return <StartingFor round={line.round} />;
         if (line.phase === "created") {
           return (
             <Row>
@@ -185,6 +186,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
           return (
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
+              {line.phase === "starting" && <StartingFor round={line.round} />}
               {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
             </Row>
           );
@@ -224,9 +226,19 @@ function askOf(choice: PlayerChoice): PlayerAsk {
   return { open: true };
 }
 
-function stepLabel(step: StepLine, side: Side): string {
+function StartingFor({ round }: { round: number }) {
+  const seconds = useElapsedSeconds(`start-${round}`);
+  return <Text small>{t("r33.lobby.starting_elapsed", { seconds })}</Text>;
+}
+
+function stepLabel(step: StepLine, side: Side) {
   const pace = step[side].pace;
-  return `${tFor("bot_step", step.id)} · ${tFor("lobby.step_pace", side, { minutes: Math.round(pace.window_s / 60), count: pace.per_window })}`;
+  return (
+    <span class="choice-lines">
+      <span>{tFor("bot_step", step.id)}</span>
+      <span>{tFor("lobby.step_pace", side, { minutes: Math.round(pace.window_s / 60), count: pace.per_window })}</span>
+    </span>
+  );
 }
 
 interface PlayerPickProps {
@@ -583,7 +595,7 @@ export function RoundLobby({ params }: PageProps) {
 
   return (
     <AppPage title={name} crumbs={[{ label: name }]}>
-      <Hero icon="swords" title={name} badge={state}
+      <Hero icon={matchupTileLook(askedMatchup ?? matchupFor(problems.data?.find((one) => one.id === asked))).icon} title={name} badge={state}
         lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · ")] : []}
         facts={facts}
         actions={shown && shown.closed === null

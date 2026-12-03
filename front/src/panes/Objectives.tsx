@@ -99,7 +99,7 @@ export function respondedText(responded: boolean, seconds: number | null): strin
   return t("r31.objective.responded_in", { mark, seconds: count(Math.round(seconds)) });
 }
 
-function ObjectiveBadges({ objective, side, marks }: { objective: ObjectiveShown; side: Side; marks: Marks | null }) {
+function ObjectiveBadges({ objective, side, marks, ended }: { objective: ObjectiveShown; side: Side; marks: Marks | null; ended: boolean }) {
   const judged = objective.state === "lost" && !objective.penalty ? marks?.get(objective.key) : undefined;
   return (
     <Badges>
@@ -109,15 +109,15 @@ function ObjectiveBadges({ objective, side, marks }: { objective: ObjectiveShown
           <MarkBadge label="r24.objective.detected" on={judged.detected} />
           <Badge tone={judged.responded ? "info" : "neutral"}>{respondedText(judged.responded, judged.responseSeconds)}</Badge>
         </>
-      ) : objective.state === "lost" && !objective.penalty && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
+      ) : !ended && objective.state === "lost" && !objective.penalty && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
     </Badges>
   );
 }
 
-function ObjectiveCard({ objective, side, marks }: { objective: ObjectiveShown; side: Side; marks: Marks | null }) {
+function ObjectiveCard({ objective, side, marks, ended }: { objective: ObjectiveShown; side: Side; marks: Marks | null; ended: boolean }) {
   return (
     <AsideCard title={objective.name} lost={objective.state === "lost"}>
-      <ObjectiveBadges objective={objective} side={side} marks={marks} />
+      <ObjectiveBadges objective={objective} side={side} marks={marks} ended={ended} />
     </AsideCard>
   );
 }
@@ -143,13 +143,13 @@ export function Objectives({ round, side, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} />)}
+        {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} ended={ended} />)}
       </>
     );
   }
   return (
     <Pane title={t("pane.objectives")}>
-      {body ?? (error ? errorText(error) : <Stack gap="sm">{objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} />)}</Stack>)}
+      {body ?? (error ? errorText(error) : <Stack gap="sm">{objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} ended={ended} />)}</Stack>)}
     </Pane>
   );
 }

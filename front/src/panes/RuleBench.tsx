@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useElapsedSeconds } from "../elapsed";
 import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
 import { useResource } from "../api/hooks";
@@ -247,14 +248,32 @@ export function Untested({ untested }: { untested: RuleTestResult["untested"] })
   );
 }
 
-export function UntestedTools({ tools }: { tools: NonNullable<RuleTestResult["untested_tools"]> }) {
-  if (!tools.length) return null;
+type ToolRunsShown = NonNullable<RuleTestResult["untested_tools"]>[number] & { denied?: number | boolean | null };
+
+export function deniedRuns(one: ToolRunsShown): number {
+  if (typeof one.denied === "number") return Math.min(one.runs, Math.max(0, one.denied));
+  return one.denied === true ? one.runs : 0;
+}
+
+function ToolRunLines({ title, lines }: { title: string; lines: Array<{ tool: string; runs: number }> }) {
+  if (!lines.length) return null;
   return (
-    <PaneSection title={t("rule_test.untested")}>
+    <PaneSection title={title}>
       <Stack gap="sm">
-        {tools.map((one) => <Text key={one.tool}>{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
+        {lines.map((one) => <Text key={one.tool}>{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
       </Stack>
     </PaneSection>
+  );
+}
+
+export function UntestedTools({ tools }: { tools: ToolRunsShown[] }) {
+  const denied = tools.map((one) => ({ tool: one.tool, runs: deniedRuns(one) })).filter((one) => one.runs > 0);
+  const untested = tools.map((one) => ({ tool: one.tool, runs: one.runs - deniedRuns(one) })).filter((one) => one.runs > 0);
+  return (
+    <>
+      <ToolRunLines title={t("r33.rule_test.denied_tools")} lines={denied} />
+      <ToolRunLines title={t("rule_test.untested")} lines={untested} />
+    </>
   );
 }
 
@@ -606,13 +625,22 @@ const ENDING_EVENTS = ["round.ended"];
 
 export function useRoundEnded(round: number): boolean {
   const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ENDING_EVENTS } });
-  return state.data?.phase === "ended";
+  const endsAt = state.data?.phase === "running" ? state.data.ends_at : null;
+  const [pastEnd, setPastEnd] = useState(false);
+  useEffect(() => {
+    const wait = endsAt ? Date.parse(endsAt) - Date.now() : Number.NaN;
+    setPastEnd(wait <= 0);
+    if (!(wait > 0)) return undefined;
+    const timer = setTimeout(() => setPastEnd(true), wait);
+    return () => clearTimeout(timer);
+  }, [endsAt]);
+  return state.data?.phase === "ended" || (endsAt !== null && endsAt !== undefined && pastEnd);
 }
 
 const PROGRESS_LABEL = { test: "r20.rules.testing_elapsed", apply: "r21.rules.applying_elapsed" } as const;
 
 export function TestProgress({ bench }: { bench: RuleBench }) {
-  const doing = bench.busy === "test" || bench.running ? "test" : bench.busy === "apply" ? "apply" : null;
+  const doing = bench.busy === "test" || bench.running ? "test" : null;
   const since = useRef<{ doing: string; at: number } | null>(null);
   const [, setTick] = useState(0);
   if (doing && since.current?.doing !== doing) since.current = { doing, at: Date.now() };
@@ -626,13 +654,33 @@ export function TestProgress({ bench }: { bench: RuleBench }) {
   return <Text small>{t(PROGRESS_LABEL[doing], { seconds: Math.max(0, Math.round((Date.now() - since.current.at) / 1000)) })}</Text>;
 }
 
+let applyPresses = 0;
+
+function nextApplyPress(): number {
+  applyPresses += 1;
+  return applyPresses;
+}
+
+function ApplyButton({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
+  const applying = bench.busy === "apply";
+  const press = useRef<string | null>(null);
+  if (applying && press.current === null) press.current = `apply-${nextApplyPress()}`;
+  if (!applying) press.current = null;
+  const seconds = useElapsedSeconds(press.current);
+  return (
+    <Button small tone="dark" busy={applying} disabled={disabled || bench.busy !== null || bench.running || !bench.applicable} onClick={() => void bench.apply(calls)}>
+      {applying ? t(PROGRESS_LABEL.apply, { seconds }) : t("rules.apply")}
+    </Button>
+  );
+}
+
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
   return (
     <>
       <TestProgress bench={bench} />
       <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
       <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
-      <Button small tone="dark" busy={bench.busy === "apply"} disabled={disabled || bench.busy !== null || bench.running || !bench.applicable} onClick={() => void bench.apply(calls)}>{t("rules.apply")}</Button>
+      <ApplyButton bench={bench} calls={calls} disabled={disabled} />
     </>
   );
 }
