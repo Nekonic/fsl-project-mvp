@@ -243,7 +243,7 @@ export function stylesOf(palette: Palette): StylesheetJson {
     { selector: "node.address", style: { width: 1, height: 1, "background-opacity": 0, "border-width": 0,
       label: "data(label)", "text-valign": "center", color: palette.ink, "font-size": palette.addressText, "font-family": palette.mono,
       "text-background-color": palette.background, "text-background-shape": "round-rectangle", "text-background-opacity": 1,
-      "text-background-padding": palette.labelPad, "text-border-width": palette.chipLineWidth, "text-border-color": palette.chipLine, "text-border-opacity": 1, events: "no" } },
+      "text-background-padding": palette.labelPad, "text-border-width": palette.chipLineWidth, "text-border-color": palette.chipLine, "text-border-opacity": 1, "z-index": 20, events: "no" } },
     { selector: 'node.address[side = "right"]', style: { "text-halign": "right" } },
     { selector: 'node.address[side = "left"]', style: { "text-halign": "left" } },
   ] as unknown as StylesheetJson;

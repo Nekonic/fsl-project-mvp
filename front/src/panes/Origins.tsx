@@ -60,27 +60,32 @@ function SpentList({ state }: { state: AttackState }) {
   );
 }
 
-function OriginsCard({ state, round, onChanged }: { state: AttackState; round: number; onChanged: () => void }) {
+function NextOrigin({ state, round, onChanged }: { state: AttackState; round: number; onChanged: () => void }) {
   const next = useAction("post", "/api/rounds/{round_id}/attack/origins/next/");
   const giveUpOrigin = async () => {
     if (await next.run({ params: { round_id: round } })) onChanged();
   };
-  const anySpent = state.origins.some((origin) => origin.spent_at);
-  if (!anySpent && !attackWritesOpen(state) && !next.error) return null;
+  if (!attackWritesOpen(state) && !next.error) return null;
   return (
-    <AsideCard>
-      {anySpent && (
-        <Stack gap="sm">
-          <Text strong>{t("origins.spent")}</Text>
-          <SpentList state={state} />
-        </Stack>
-      )}
+    <Stack gap="sm">
       {attackWritesOpen(state) && (
         <span>
           <ConfirmButton small busy={next.busy} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>
         </span>
       )}
       {next.error && <ErrorNotice error={next.error} />}
+    </Stack>
+  );
+}
+
+function SpentCard({ state }: { state: AttackState }) {
+  if (!state.origins.some((origin) => origin.spent_at)) return null;
+  return (
+    <AsideCard>
+      <Stack gap="sm">
+        <Text strong>{t("origins.spent")}</Text>
+        <SpentList state={state} />
+      </Stack>
     </AsideCard>
   );
 }
@@ -107,28 +112,31 @@ export function Origins({ round, placement }: PaneProps) {
   const remaining = shown.remaining;
   const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin ? [t("origins.current"), <Text mono>{originName(remaining)}</Text>] : null;
   const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
-  const origins = <OriginsCard state={shown} round={round} onChanged={state.reload} />;
+  const nextOrigin = <NextOrigin state={shown} round={round} onChanged={state.reload} />;
+  const spent = <SpentCard state={shown} />;
 
   if (placement === "aside-lead") {
     return (
       <>
         {currentLine && <KeyValue items={[currentLine]} />}
-        {origins}
+        {nextOrigin}
+        {spent}
       </>
     );
   }
   if (placement === "aside") {
     return (
       <>
-        <AsideCard>{current}</AsideCard>
-        {origins}
+        <AsideCard><Stack gap="sm">{current}{nextOrigin}</Stack></AsideCard>
+        {spent}
       </>
     );
   }
   return (
     <Pane title={t("pane.origins")}>
       {current}
-      {origins}
+      {nextOrigin}
+      {spent}
     </Pane>
   );
 }

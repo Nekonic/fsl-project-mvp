@@ -6,7 +6,7 @@ import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
-import { errorLine, errorText, t, tFor } from "../../strings";
+import { errorLine, errorText, hasString, t, tFor } from "../../strings";
 import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Section, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
@@ -42,6 +42,11 @@ function WargameName({ id, wargames }: { id: string; wargames: Map<string, Warga
   );
 }
 
+function serverState(server: Server | undefined): string {
+  if (!server) return t("server_status.missing");
+  return hasString(`server_status.${server.status}`) ? tFor("server_status", server.status) : server.status;
+}
+
 function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
   if (!standing && reading) return <Text small>{t("range.servers_reading")}</Text>;
   if (!standing) return null;
@@ -50,7 +55,7 @@ function Servers({ standing, reading }: { standing: SlotStanding | undefined; re
   const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
   return (
     <ServerDots servers={shown.map(([host, server]) => ({
-      host, tone: server ? SERVER_TONE[server.status] ?? "off" : "off",
+      host, tone: server ? SERVER_TONE[server.status] ?? "off" : "off", state: serverState(server),
     }))} />
   );
 }

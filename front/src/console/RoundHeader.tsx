@@ -16,7 +16,7 @@ const FORFEIT_PATH = {
   defence: "/api/rounds/{round_id}/defence/forfeit/",
 } as const;
 
-const ROUND_EVENTS = ["round.started", "round.ended", "player.joined"];
+const ROUND_EVENTS = ["round.started", "round.ended", "player.joined", "objective.lost"];
 const BOT_RUN_UNSETTLED = new Set(["queued", "running"]);
 export const BOT_RUN_READ_EVERY_MS = 15_000;
 export const NOT_STARTED_READ_EVERY_MS = 5_000;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
-import { t } from "./strings";
+import { hasString, t } from "./strings";
 
 describe("console wording", () => {
   it("gives the home 1:1 card a title that does not repeat its label", () => {
@@ -70,8 +70,10 @@ describe("console wording", () => {
     expect(allEntries().filter(([key, text]) => key.startsWith("result.") && text.includes("정해진 공격")).map(([key]) => key)).toEqual([]);
   });
 
-  it("says the IDS rule file needs no sudo to edit and sudo only to apply", () => {
-    expect(t("ids.terminal_note")).toContain("적용할 때만");
+  it("drops the IDS how-it-works note and the empty SSH card filler", () => {
+    expect(hasString("ids.terminal_note")).toBe(false);
+    expect(hasString("access.ssh.none")).toBe(false);
+    expect(hasString("versions.same_as_tested")).toBe(false);
   });
 
   it("labels the VPN confirm presses as presses, with the consequence in the warning beside them", () => {

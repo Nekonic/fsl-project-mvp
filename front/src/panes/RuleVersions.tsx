@@ -58,11 +58,10 @@ export function useRuleVersions(round: number, engine: Engine) {
 
 export function versionNoteKey(version: AppliedVersion): StringKey | null {
   if (version.tested === null) return version.source === "setup" ? "versions.starting_rules" : null;
-  return version.same_as_tested ? "versions.same_as_tested" : "versions.not_same_as_tested";
+  return version.same_as_tested ? null : "versions.not_same_as_tested";
 }
 
 const NOTE_TONE: Partial<Record<StringKey, TextTone>> = {
-  "versions.same_as_tested": "ok",
   "versions.not_same_as_tested": "warn",
 };
 
@@ -106,7 +105,7 @@ export function RuleVersions({ round, placement }: PaneProps) {
     <AsideCard>
       {body ?? (all.length ? all.map((row) => (
         <RowLine key={`${row.engine}-${row.version}`}>
-          <span>{engineLabel(row.engine)} {row.version} <Text mono>{clock(row.applied_at)}</Text></span>
+          <span>{t("versions.line", { engine: engineLabel(row.engine), version: row.version, at: clock(row.applied_at) })}</span>
           <VersionNote version={row} />
         </RowLine>
       )) : null)}

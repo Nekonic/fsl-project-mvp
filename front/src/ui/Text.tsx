@@ -38,6 +38,47 @@ export function Linked({ text }: { text: string }) {
   );
 }
 
+export type WrittenBlock =
+  | { kind: "heading"; text: string }
+  | { kind: "list"; items: string[] }
+  | { kind: "paragraph"; text: string };
+
+const HEADING_LINE = /^#{1,6}\s+(.+)$/;
+const BOLD_LINE = /^\*\*(.+)\*\*$/;
+const LIST_LINE = /^[-*]\s+(.+)$/;
+
+export function writtenBlocks(text: string): WrittenBlock[] {
+  const blocks: WrittenBlock[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const last = blocks[blocks.length - 1];
+    if (!line) {
+      blocks.push({ kind: "paragraph", text: "" });
+      continue;
+    }
+    const heading = HEADING_LINE.exec(line) ?? BOLD_LINE.exec(line);
+    const item = LIST_LINE.exec(line);
+    if (heading) blocks.push({ kind: "heading", text: (heading[1] as string).trim() });
+    else if (item && last?.kind === "list") last.items.push(item[1] as string);
+    else if (item) blocks.push({ kind: "list", items: [item[1] as string] });
+    else if (last?.kind === "paragraph" && last.text) last.text = `${last.text}\n${line}`;
+    else blocks.push({ kind: "paragraph", text: line });
+  }
+  return blocks.filter((block) => block.kind !== "paragraph" || block.text);
+}
+
+export function Written({ text }: { text: string }) {
+  return (
+    <div class="written">
+      {writtenBlocks(text).map((block, index) => {
+        if (block.kind === "heading") return <h4 key={index} class="written-heading">{block.text}</h4>;
+        if (block.kind === "list") return <ul key={index} class="written-list">{block.items.map((item, at) => <li key={at}><Linked text={item} /></li>)}</ul>;
+        return <p key={index} class="prose"><Linked text={block.text} /></p>;
+      })}
+    </div>
+  );
+}
+
 export function Label({ children }: { children: ComponentChildren }) {
   return <span class="label">{children}</span>;
 }

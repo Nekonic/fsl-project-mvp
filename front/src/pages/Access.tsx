@@ -142,9 +142,7 @@ export function Access(_props: PageProps) {
         <Section title={t("nav.access")}>
           <Stack>
             <Profile />
-            {round
-              ? <SshSnippet round={round} />
-              : <Card pad="md"><CardHead title={t("access.ssh.title")} /><Text>{t("access.ssh.none")}</Text></Card>}
+            {round ? <SshSnippet round={round} /> : null}
           </Stack>
         </Section>
       </PageBody>

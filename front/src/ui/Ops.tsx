@@ -16,12 +16,13 @@ export function OpRow({ title, actions, children }: { title?: ComponentChildren;
 export interface ServerDot {
   host: string;
   tone: DotTone;
+  state: string;
 }
 
 export function ServerDots({ servers }: { servers: ServerDot[] }) {
   return (
     <span class="servers">
-      {servers.map((server) => <span key={server.host}><Dot tone={server.tone} />{server.host}</span>)}
+      {servers.map((server) => <span key={server.host}><Dot tone={server.tone} />{server.host} {server.state}</span>)}
     </span>
   );
 }

@@ -903,7 +903,7 @@ describe("rule panes of an ended round", () => {
     expect(await screen.findByText(t("rules.round_ended"))).toBeTruthy();
     expect(await screen.findByText(t("rule_test.passed.ended.ids"))).toBeTruthy();
     const text = document.body.textContent ?? "";
-    for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested", "ids.terminal_note"] as const) {
+    for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested"] as const) {
       expect(text).not.toContain(t(key));
     }
   });
@@ -1179,7 +1179,7 @@ describe("applied version note", () => {
   it("calls the round-start version the starting rules and never says a live change went untested", () => {
     expect(versionNoteKey(version)).toBe("versions.starting_rules");
     expect(versionNoteKey({ ...version, version: 2, source: "terminal" })).toBeNull();
-    expect(versionNoteKey({ ...version, version: 2, source: "terminal", tested: 5, same_as_tested: true })).toBe("versions.same_as_tested");
+    expect(versionNoteKey({ ...version, version: 2, source: "terminal", tested: 5, same_as_tested: true })).toBeNull();
   });
 });
 
