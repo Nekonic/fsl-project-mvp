@@ -10,7 +10,7 @@ import { botRunText } from "../botRun";
 import { clock } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
-  Badge, Button, Card, Choices, ConfirmButton, Code, Columns, Dot, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
+  Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
   InView, Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
@@ -77,17 +77,14 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
     return (
       <Stack gap="sm">
         <Text strong tone="heading">{player.step ? t("lobby.player.step", { step: tFor("bot_step", player.step) }) : t("lobby.player.bot")}</Text>
-        {!player.step && <Text mono small tone="muted">{player.bot_name}</Text>}
-        {player.bot_run && <Text small tone="muted">{botRunText(player)}</Text>}
+        {!player.step && <Text mono small>{player.bot_name}</Text>}
+        {player.bot_run && <Text small>{botRunText(player)}</Text>}
       </Stack>
     );
   }
   if (player.username !== null) {
     return (
-      <Stack gap="sm">
-        <Text strong mono tone="heading">{player.username}</Text>
-        <Text small tone="muted"><Dot tone="ok" /> {t("lobby.player.joined")}</Text>
-      </Stack>
+      <Text strong mono tone="heading">{player.username}</Text>
     );
   }
   if (line.phase !== "created" || seated) return null;
@@ -169,15 +166,14 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     {
       key: "act", label: "", kind: "end",
       cell: (line) => {
-        if (closing && line.phase !== "ended") return <Text small tone="muted">{t("lobby.ending")}</Text>;
-        if (line.phase === "created" && startingShown(line)) return <Text small tone="muted">{t("lobby.starting")}</Text>;
+        if (closing && line.phase !== "ended") return <Text small>{t("lobby.ending")}</Text>;
+        if (line.phase === "created" && startingShown(line)) return <Text small>{t("lobby.starting")}</Text>;
         if (line.phase === "created") {
           return (
             <Row>
               <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready || openSeat(line)} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>
-              {start.busy && startingRound === line.round && <Text small tone="muted">{t("lobby.starting")}</Text>}
               {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
-              {!start.busy && openSeat(line) && <Text small tone="muted">{t(seatOpenKey(line))}</Text>}
+              {!start.busy && openSeat(line) && <Text small>{t(seatOpenKey(line))}</Text>}
             </Row>
           );
         }
@@ -187,7 +183,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
               {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
-              {(end.busy || line.ending) && <Text small tone="muted">{t("lobby.ending")}</Text>}
+              {(end.busy || line.ending) && <Text small>{t("lobby.ending")}</Text>}
             </Row>
           );
         }
@@ -450,7 +446,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
               <>
                 <WargameObjectives objectives={allocation.objectives ?? []} />
                 <Stack gap="sm">
-                  {PVP_MISTAKE_RULES.map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
+                  {PVP_MISTAKE_RULES.map((key) => <Text key={key} small>{t(key)}</Text>)}
                 </Stack>
               </>
             )
@@ -475,7 +471,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           <ErrorNotice error={create.error && { errors: create.error.errors.filter((error) => !INLINE_PATHS.includes(error.path)) }} />
           <FormActions>
             <Button tone="primary" type="submit" busy={create.busy} disabled={blocked}>{t("lobby.create_submit")}</Button>
-            {reason && <Text tone="muted" small>{reason}</Text>}
+            {reason && <Text small>{reason}</Text>}
           </FormActions>
         </Stack>
       </Form>
@@ -528,7 +524,7 @@ export function RoundLobby({ params }: PageProps) {
   const name = t("allocation.name", { allocation: allocationId });
   const closing = close.busy && shown?.closed === null;
   const state = !shown ? null : shown.closed !== null
-    ? <Badge tone="muted">{t("lobby.closed")}</Badge>
+    ? <Badge>{t("lobby.closed")}</Badge>
     : shown.ready ? null : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
   const host = shown ? wargameHost(shown.wargame) : "";
   const facts = shown

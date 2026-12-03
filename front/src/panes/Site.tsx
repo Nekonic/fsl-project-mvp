@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Schemas } from "../api/client";
 import { useEvents, useResource, useSession } from "../api/hooks";
-import { clockSeconds, count } from "../format";
+import { clockSeconds } from "../format";
 import { errorText, t } from "../strings";
 import { Button, ErrorNotice, FrameEmpty, Input, Pane, PaneHeader, Select, Table, Text, type Column, SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame } from "../ui";
 import type { PaneProps, Side } from "./types";
@@ -87,9 +87,9 @@ function RequestList({ round }: { round: number }) {
   const { rows, error, loading } = useSiteRequests(round);
   return (
     <SideList>
-      <PaneHeader title={t("site.requests")} meta={t("site.request_count", { count: count(rows.length) })} />
+      <PaneHeader title={t("site.requests")} />
       {loading
-        ? <Text tone="muted">{t("common.loading")}</Text>
+        ? <Text>{t("common.loading")}</Text>
         : error
           ? <ErrorNotice error={error} />
           : <Table variant="compact" columns={columns} rows={rows} rowKey={(request) => request.id} empty={t("site.no_requests")} />}

@@ -155,16 +155,15 @@ export function Waf({ round }: PaneProps) {
           {read.data && !read.data.recorded && !ended && <Notice tone="warn">{t("waf.not_running")}</Notice>}
           {read.data && <RuleEngineNote mode={read.data.rule_engine} ended={ended} />}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
-          <Text tone="muted" small mono>{path}</Text>
-          {includedWhere(path) && <Text tone="muted" small>{includedWhere(path)}</Text>}
+          <Text small mono>{path}</Text>
+          {includedWhere(path) && <Text small>{includedWhere(path)}</Text>}
           <CodeEditor minLines={12} value={draft[path] ?? ""} badLines={badLines} label={fileName(path)}
             onValue={(text) => {
               const edited = { ...draft, [path]: text };
               setDraft(edited);
               keepDraft(round, base, changedOf(edited, live));
             }} />
-          {Object.keys(changed).length > 0 && !bench.applicable && !ended && <Text tone="muted" small>{t("rules.apply_needs_test")}</Text>}
-          {!ended && <Text tone="muted" small>{t("waf.terminal_note")}</Text>}
+          {!ended && <Text small>{t("waf.terminal_note")}</Text>}
           {!ended && <Fold lines={[t("waf.terminal_note.check"), t("waf.terminal_note.logging")]} />}
         </PaneSection>
       )}
@@ -181,8 +180,8 @@ export function Waf({ round }: PaneProps) {
 }
 
 function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: boolean }) {
-  if (mode === "On" && !ended) return <Text tone="muted" small>{t("waf.rule_engine.on")}</Text>;
-  if (ended) return mode ? <Text tone="muted" small>{t("r25.waf.ended_mode", { mode })}</Text> : null;
+  if (mode === "On" && !ended) return <Text small>{t("waf.rule_engine.on")}</Text>;
+  if (ended) return mode ? <Text small>{t("r25.waf.ended_mode", { mode })}</Text> : null;
   if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
   return (
     <Notice tone="info" detail={<Fold lines={[t("waf.rule_engine.detection_only.nginx")]} />}>

@@ -6,7 +6,7 @@ import { clock } from "../format";
 import { AsideDock } from "../console/AsideDock";
 import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
-import { inLastMinute, playerFacts, shownPhase, timeLeft } from "../console/RoundHeader";
+import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/RoundHeader";
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
@@ -19,7 +19,7 @@ import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives"
 import { Kibana, presetKibana } from "./Kibana";
 import { attackCounts, benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { missedText, reasonLines, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
+import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { Waf } from "./Waf";
@@ -61,7 +61,7 @@ describe("Origins", () => {
 });
 
 describe("Brief", () => {
-  it("names the target site's address on its own in the round bar, not in the origin card or the folded description", async () => {
+  it("names the target site's address once, in the description card, and keeps the round bar to the opponent and the time left", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const body = url.includes("/events/") ? { events: [], next: 0 } : {
@@ -70,10 +70,10 @@ describe("Brief", () => {
       };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    render(<><RoundHeader round={8} side="attack" target="http://board.com/" /><Origins round={8} side="attack" placement="aside-lead" /><Brief round={8} side="attack" placement="aside" /></>);
+    render(<><RoundHeader round={8} side="attack" /><Origins round={8} side="attack" placement="aside-lead" /><Brief round={8} side="attack" placement="aside" /></>);
     expect(await screen.findByText(t("origins.current"))).toBeTruthy();
-    expect(screen.getAllByText("http://board.com/").length).toBe(1);
-    expect(screen.getByText("http://board.com/").closest(".aside, .aside-card, .card")).toBeNull();
+    await waitFor(() => expect(screen.getAllByText("http://board.com/").length).toBe(1));
+    expect(screen.getByText("http://board.com/").closest(".roundbar")).toBeNull();
   });
 });
 
@@ -138,11 +138,11 @@ function docked(pane: import("preact").JSX.Element) {
 }
 
 describe("Objectives", () => {
-  it("shows each objective with its Korean state and the tally, on the defence side as the attacker's achievement", async () => {
+  it("shows each objective with its Korean state and no tally, on the defence side as the attacker's achievement", async () => {
     vi.stubGlobal("fetch", answering({ objectives }));
     render(docked(<Objectives round={41} side="defence" placement="aside-lead" />));
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
-    expect(screen.getByText(t("objective.tally.defence", { lost: 1, total: 2 })).closest(".card-head")).not.toBeNull();
+    expect(document.querySelector(".card-head")?.textContent).toBe(t("pane.objectives"));
     expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
     expect(screen.getByText(t("objective.unseen"))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
@@ -160,8 +160,6 @@ describe("Objectives", () => {
     expect(screen.getAllByText(t("objective.lost_by_penalty")).length).toBe(2);
     expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
     expect(screen.queryByText(t("objective.unseen"))).toBeNull();
-    const tally = `${t("objective.tally.defence", { lost: 1, total: 3 })} · ${t("objective.tally.penalty", { count: 2 })}`;
-    expect(screen.getByText(tally)).toBeTruthy();
   });
 
   it("leaves out the detection and response columns and says why in one line when no objective fell", () => {
@@ -188,7 +186,7 @@ describe("Objectives", () => {
     vi.stubGlobal("fetch", answering({ objectives: [] }));
     render(docked(<Objectives round={44} side="defence" placement="aside-lead" />));
     await waitFor(() => expect(screen.getAllByText(t("pane.objectives")).length).toBe(1));
-    expect(screen.queryByText(t("objective.tally", { lost: 0, total: 0 }))).toBeNull();
+    expect(document.body.textContent).not.toMatch(/달성/);
   });
 
   it("shows the Korean name of each objective without its key", async () => {
@@ -231,7 +229,7 @@ describe("Brief", () => {
     expect(screen.getByText("Short summary")).toBeTruthy();
   });
 
-  it("names the wargame and the 1:1 matchup in a pvp round, which has no problem", async () => {
+  it("names the wargame in a pvp round, which has no problem, and not the 1:1 matchup", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const body = url.endsWith("/rounds/45/") ? { round: 45, wargame: "board", matchup: "pvp" }
@@ -239,9 +237,9 @@ describe("Brief", () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     const { container } = render(docked(<Brief round={45} side="attack" placement="aside" />));
-    expect(await screen.findByText(t("matchup.pvp"))).toBeTruthy();
+    expect(await screen.findByText(t("wargame.board"))).toBeTruthy();
     await waitFor(() => expect(container.querySelector(".card-head h2")?.textContent).toBe(t("pane.brief_pvp")));
-    expect(screen.getByText(t("wargame.board"))).toBeTruthy();
+    expect(screen.queryByText(t("matchup.pvp"))).toBeNull();
     expect(screen.queryByText("Community board")).toBeNull();
   });
 });
@@ -386,38 +384,8 @@ describe("r24 objective cards and reason lines", () => {
     expect(urls.some((url) => url.includes("/score/"))).toBe(false);
   });
 
-  it("says a deny only as what was done, and one line for objectives with the same reason", () => {
-    const at = "2026-01-01T03:04:00Z";
-    const missedSame = [{ why: "origin_spent_after_loss" as const, at, ip: "5.188.10.10", version: null, by: "deny" as const }];
-    const base = { difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
-    const lost = [
-      { ...base, key: "a", name: "A", missed: missedSame },
-      { ...base, key: "b", name: "B", missed: missedSame },
-      { ...base, key: "c", name: "C", responded: true, missed: undefined, responded_by: { kind: "origin_spent" as const, at, ip: "5.188.10.10", by: "deny" as const, version: null } },
-    ];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
-    const why = missedText(missedSame[0]!, { window_origins: ["5.188.10.10"] });
-    expect(screen.getByText(`A, B: 첫 알림 룰 942100 SQLi · ${why}`)).toBeTruthy();
-    expect(screen.getByText(`C: 첫 알림 룰 942100 SQLi · ${clock(at)}에 출발지 IP 5.188.10.10 deny함`)).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/대응 [OX]인|탐지 [OX]인/);
-    expect(document.body.textContent).not.toContain("이 공격을 막음");
-  });
 
-  it("says how many replayed attack requests a WAF version let through", () => {
-    const said = missedText({ why: "version_did_not_refuse", at: "2026-01-01T03:04:00Z", ip: null, version: 2, attacks: 1196, attacks_refused: 1178 } as never, { window_origins: [] });
-    expect(said).toContain("1,196건 가운데 18건이 통과함");
-  });
 
-  it("keeps each other version reason's own wording when it carries attack numbers, and times a deny by its version", () => {
-    const early = missedText({ why: "version_before_alert", at: "2026-01-01T03:04:00Z", ip: null, version: 2, attacks: 0, attacks_refused: 0 } as never, { window_origins: [] });
-    expect(early).toBe(t("missed.version_before_alert", { at: clock("2026-01-01T03:04:00Z"), version: 2, eul: "를" }));
-    const late = missedText({ why: "version_after_loss", at: "2026-01-01T03:04:00Z", ip: null, version: 3, attacks: 4, attacks_refused: 1 } as never, { window_origins: [] });
-    expect(late).not.toContain("통과함");
-    const versionAt = "2026-01-01T03:01:00Z";
-    const spent = missedText({ why: "other_origin_spent", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2, by: "deny", version_at: versionAt } as never, { window_origins: ["181.8.0.10"] });
-    expect(spent.startsWith(clock(versionAt))).toBe(true);
-    expect(respondedText({ kind: "origin_spent", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny", version: 2, version_at: versionAt })).toBe(`${clock(versionAt)}에 출발지 IP 5.188.10.10 deny함`);
-  });
 });
 
 describe("ScoreReport", () => {
@@ -425,7 +393,7 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
-    expect(document.body.textContent).toContain(`${clock("2026-01-01T03:03:00Z")}에 출발지 IP 5.188.10.10 deny함`);
+    expect(document.body.textContent).not.toContain("deny함");
     expect(document.body.textContent).not.toContain("대응 O인");
     expect(document.body.textContent).not.toContain("막았거나");
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
@@ -445,67 +413,24 @@ describe("ScoreReport", () => {
     expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), "—"]);
   });
 
-  it("says why detection is X: no attack action before the loss, or none of them alerted", () => {
-    const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 0 },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 3 },
-    ];
-    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 6 } }} />);
-    expect(document.body.textContent).toContain(`Board accounts, partial: ${t("r25.reason.undetected_no_action")}`);
-    expect(document.body.textContent).toContain(`Board admin account: ${t("r25.reason.undetected_no_alert")}`);
-  });
 
-  it("says why response is X for a loss the defender did not answer, and names no penalty loss there", () => {
-    const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi attempt - URI" },
-      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, responded_before_alert: false, window_actions: 1 },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true, responded_before_alert: false },
-    ];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 8.5 } }} />);
-    expect(screen.getByText(`Board accounts, partial: 첫 알림 SQLi attempt - URI · ${t("r25.reason.unresponded")}`)).toBeTruthy();
-    expect(screen.getByText(`Board accounts, all: ${t("r25.reason.undetected_no_alert")}`)).toBeTruthy();
-    expect(document.body.textContent).not.toContain("Board admin account:");
-  });
 
-  it("says one specific reason per unanswered loss from the deny or WAF version that did not count", () => {
+
+
+
+
+  it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
     const at = "2026-01-01T03:04:00Z";
+    const base = { difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: null, responded_before_alert: false, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
     const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 2,
-        window_origins: ["5.188.10.10"], missed: [{ why: "other_origin_spent" as const, at, ip: "181.8.0.10", version: null }, { why: "version_did_not_refuse" as const, at, ip: null, version: 3 }] },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 0,
-        window_origins: [], missed: [{ why: "no_actions" as const, at: null, ip: null, version: null }] },
-      { key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: false, response_seconds: null, attributed_marker: "m-2", penalty: false, responded_before_alert: false, window_actions: 1,
-        window_origins: ["5.188.10.10"], missed: [] },
+      { ...base, key: "a", name: "A", penalty: false, missed: [{ why: "origin_spent_after_loss" as const, at, ip: "5.188.10.10", version: null, by: "deny" as const }] },
+      { ...base, key: "b", name: "B", penalty: true },
     ];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 22 } }} />);
-    const other = t("missed.other_origin_spent", { at: clock(at), ip: "181.8.0.10", origins: "5.188.10.10", by: t("missed.by_either") });
-    const version = t("missed.version_did_not_refuse", { at: clock(at), version: 3, eul: "을" });
-    expect(screen.getByText(`Board accounts, partial: ${other} · ${version}`)).toBeTruthy();
-    expect(screen.getByText(`Board admin account: ${t("r25.reason.undetected_no_action")} · ${t("missed.no_actions")}`)).toBeTruthy();
-    expect(screen.getByText(`Board accounts, all: ${t("r25.reason.undetected_no_alert")} · ${t("missed.none")}`)).toBeTruthy();
-    expect(document.body.textContent).not.toContain("대응 X인 Board accounts, partial: 공격자가 목표를 달성하기 전에 이 공격의");
-    expect(document.body.textContent).not.toMatch(/\{(at|ip|version|origins)\}/);
-  });
-
-  it("puts the right object particle after a WAF version number", () => {
-    const said = (version: number) => missedText({ why: "version_after_loss", at: "2026-01-01T03:04:00Z", ip: null, version }, { window_origins: [] });
-    expect(said(2)).toContain("WAF 버전 2를 적용했지만");
-    expect(said(3)).toContain("WAF 버전 3을 적용했지만");
-    expect(said(10)).toContain("WAF 버전 10을 적용했지만");
-  });
-
-  it("names every missed reason the score can send in Korean", () => {
-    for (const why of ["no_actions", "origin_spent_after_loss", "other_origin_spent", "version_before_alert", "version_before_attack", "version_did_not_refuse", "version_not_replayed", "version_after_loss"] as const) {
-      expect(missedText({ why, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2 }, { window_origins: ["5.188.10.10"] })).toMatch(/[가-힣]/);
-      expect(missedText({ why, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2 }, { window_origins: ["5.188.10.10"] })).not.toContain(why);
-    }
-  });
-
-  it("says a WAF version applied too early did not stop this attack when its rule test did not refuse it", () => {
-    const missed = (refused: boolean | undefined) => missedText({ why: "version_before_attack", at: "2026-01-01T03:04:00Z", ip: null, version: 2, refused_attack: refused } as never, { window_origins: [] });
-    expect(missed(false)).toContain("WAF 버전 2를 적용했지만 이 공격을 막지 못함");
-    expect(missed(true)).toBe(t("missed.version_before_attack", { at: clock("2026-01-01T03:04:00Z"), version: 2, eul: "를" }));
-    expect(missed(undefined)).not.toContain("막지 못함");
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } } as never} />);
+    expect(screen.getAllByText(t("result.objective")).length).toBe(1);
+    expect(document.body.textContent).not.toContain("942100");
+    expect(document.body.textContent).not.toContain("A:");
+    expect(document.querySelector(".tone-muted, .tone-faint")).toBeNull();
   });
 
   it("names when and how each origin was lost in the origin table, and a hand-made switch as such", () => {
@@ -522,49 +447,10 @@ describe("ScoreReport", () => {
     expect(screen.getByText(t("r25.rule_test.attacker_requests.tool_runs", { count: 3 }))).toBeTruthy();
   });
 
-  it("names the deny or limit_req a missed spend used, and both only when the score does not say which", () => {
-    const missed = (by: "deny" | "limit_req" | null) => missedText({ why: "origin_spent_after_loss", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: null, by }, { window_origins: [] });
-    expect(missed("limit_req")).toContain("5.188.10.10에 limit_req를 걸었지만");
-    expect(missed("deny")).not.toContain("limit_req");
-    expect(missed(null)).toContain("deny나 limit_req");
-  });
 
-  it("says what earned each response O, one fact per line: the spent origin or the WAF version whose rule test refused the attack", () => {
-    const at = "2026-01-01T03:05:00Z";
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "limit_req", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10에 limit_req 설정함`);
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10 deny함`);
-    expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 2 })).toBe(`${clock(at)}에 적용한 WAF 버전 2가 룰 테스트에서 이 공격을 막음`);
-    expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 3 })).toContain("버전 3이 ");
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null }, true)).toBe(`첫 알림 전인 ${clock(at)}에 출발지 IP 5.188.10.10 deny함`);
-  });
 
-  it("says the detection sentence once for every objective the same alert detected, with its rule id", () => {
-    const lost = [
-      { key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
-      { key: "b", name: "B", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi", detected_by_rule: "942100" },
-      { key: "c", name: "C", difficulty: 2, detected: true, responded: true, response_seconds: 3, attributed_marker: "m-2", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "XSS", detected_by_rule: "941100" },
-    ];
-    expect(reasonLines(lost).map((line) => line.text)).toEqual(["A, B: 첫 알림 룰 942100 SQLi", "C: 첫 알림 룰 941100 XSS"]);
-  });
 
-  it("gives no response reason while the score is pending", () => {
-    const lost = [{ key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 1, detected_by: "SQLi attempt - URI" }];
-    render(<ScoreReport score={{ ...score, pending: true, objectives: { lost, kept: [], weighted: 2 } }} />);
-    const said = document.body.textContent ?? "";
-    expect(said).not.toContain(t("r25.reason.unresponded"));
-    expect(said).not.toContain("SQLi attempt - URI");
-  });
 
-  it("gives no reason for an X while pending, for a detected loss, or for a score kept before the count existed", () => {
-    const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: false },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: "m-1", penalty: false, responded_before_alert: false, window_actions: 3 },
-    ];
-    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 6 } }} />);
-    const said = document.body.textContent ?? "";
-    expect(said).not.toContain(t("r25.reason.undetected_no_action"));
-    expect(said).not.toContain(t("r25.reason.undetected_no_alert"));
-  });
 
   it("titles the free actions per origin", () => {
     render(<ScoreReport score={score} />);
@@ -885,9 +771,10 @@ describe("RuleTestTable", () => {
     expect(cellsOf("board-xss")[1]).toBe(t("r25.case_kind.probe"));
   });
 
-  it("says what a replayed tool case is and what probes are, as the WAF test does", () => {
+  it("says what a replayed tool case is on its badge, with no grey line under the table", () => {
     render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, sent: false, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(document.body.textContent).toContain(t("rule_test.recorded_run_lead"));
+    expect(screen.getByText(t("rule_test.recorded_run")).getAttribute("title")).toBe(t("rule_test.recorded_run_lead"));
+    expect(document.body.textContent).not.toContain(t("rule_test.recorded_run_lead"));
     expect(t("rule_test.recorded_run_lead")).toContain("probes");
   });
 
@@ -1020,7 +907,6 @@ describe("rule test counters", () => {
     expect(screen.queryByText(t("rule_test.count.attack_alerted"))).toBeNull();
     for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격$/);
     for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 요청$/);
-    expect(t("rule_test.corroborated_lead")).not.toContain("불일치인");
   });
 });
 
@@ -1237,21 +1123,14 @@ describe("RoundHeader past the time limit", () => {
   });
 });
 
-describe("RoundHeader players", () => {
-  it("says how the opponent bot's run ended", () => {
-    const facts = playerFacts([
+describe("RoundHeader opponent", () => {
+  it("names only the other side's player, and how the opponent bot's run ended", () => {
+    const players = [
       { side: "attack", client: "bot", username: null, bot_name: "claude-code", step: "2", bot_run: "failed", left_of_round_s: null },
       { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
-    ]);
-    expect(facts[0]?.value).toBe(`${t("round.player_bot", { name: tFor("bot_step", "2") })} · ${tFor("bot_run", "failed")}`);
-    expect(facts[1]?.value).toBe("learner-one");
-  });
-
-  it("says when the opponent bot stopped before the round ended", () => {
-    const facts = playerFacts([
-      { side: "attack", client: "bot", username: null, bot_name: "claude-code", step: "2", bot_run: "finished", left_of_round_s: 600 } as Parameters<typeof playerFacts>[0][number],
-    ]);
-    expect(facts[0]?.value).toBe(`${t("round.player_bot", { name: tFor("bot_step", "2") })} · ${tFor("bot_run", "finished")} · ${t("bot.stopped_early")}`);
+    ] as Parameters<typeof opponentFacts>[0];
+    expect(opponentFacts(players, "defence").map((fact) => fact.value)).toEqual([`${t("round.player_bot", { name: tFor("bot_step", "2") })} · ${tFor("bot_run", "failed")}`]);
+    expect(opponentFacts(players, "attack").map((fact) => [fact.label, fact.value])).toEqual([[t("round.opponent"), "learner-one"]]);
   });
 });
 

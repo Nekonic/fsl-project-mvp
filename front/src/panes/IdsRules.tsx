@@ -76,9 +76,9 @@ export function IdsRules({ round }: PaneProps) {
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
           {!rules.data.recorded && !ended && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
-          <Text mono small tone="muted">{rules.data.path}</Text>
+          <Text mono small>{rules.data.path}</Text>
           <Code wrap>{live || t("waf.file.empty")}</Code>
-          {!ended && <Text tone="muted" small>{t("ids.terminal_note")}</Text>}
+          {!ended && <Text small>{t("ids.terminal_note")}</Text>}
           {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
         </PaneSection>
       )}

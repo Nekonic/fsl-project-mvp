@@ -83,8 +83,8 @@ function Profile() {
         {held && <ConfirmButton small busy={revoke.busy} confirm={t("access.vpn.revoke_confirm")} onConfirm={() => void drop()}>{t("access.vpn.revoke")}</ConfirmButton>}
       </>} />
       <Stack>
-        <Text tone="muted">{t("access.vpn.lead")}</Text>
-        {held && !issued && <Text tone="muted" small>{t("access.vpn.replace_warning")}</Text>}
+        <Text>{t("access.vpn.lead")}</Text>
+        {held && !issued && <Text small>{t("access.vpn.replace_warning")}</Text>}
         {issue.error && <ErrorNotice error={issue.error} />}
         {revoke.error && <ErrorNotice error={revoke.error} />}
         {shown.error && !missing && <ErrorNotice error={shown.error} />}
@@ -120,13 +120,13 @@ function SshSnippet({ round }: { round: number }) {
       <Stack>
         {grant.error && <ErrorNotice error={grant.error} />}
         {!grant.data && !grant.error && <Loading>{t("common.loading")}</Loading>}
-        {grant.data && !grant.data.ssh && <Text tone="muted">{t("access.ssh.closed")}</Text>}
+        {grant.data && !grant.data.ssh && <Text>{t("access.ssh.closed")}</Text>}
         {grant.data?.ssh && <>
           <Text>{t("access.ssh.key", { file: KEY_FILE })}</Text>
           <Code wrap>{grant.data.ssh.private_key}</Code>
           <Text>{t("access.ssh.config")}</Text>
           <Code wrap>{sshConfig(grant.data.ssh)}</Code>
-          <Text tone="muted">{t("access.ssh.use", { alias: BOX_ALIAS, port: SOCKS_PORT })}</Text>
+          <Text>{t("access.ssh.use", { alias: BOX_ALIAS, port: SOCKS_PORT })}</Text>
         </>}
       </Stack>
     </Card>
@@ -145,7 +145,7 @@ export function Access(_props: PageProps) {
             <Profile />
             {round
               ? <SshSnippet round={round} />
-              : <Card pad="md"><CardHead title={t("access.ssh.title")} /><Text tone="muted">{t("access.ssh.none")}</Text></Card>}
+              : <Card pad="md"><CardHead title={t("access.ssh.title")} /><Text>{t("access.ssh.none")}</Text></Card>}
           </Stack>
         </Section>
       </PageBody>

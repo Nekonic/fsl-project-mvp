@@ -20,7 +20,7 @@ export function sideTileLook(side: string): TileLook {
   return SIDE_TILE_LOOKS[side] ?? roundTileLook;
 }
 
-const PHASE_TONE: Record<string, BadgeTone> = { running: "ok", ended: "muted" };
+const PHASE_TONE: Record<string, BadgeTone> = { running: "ok", ended: "neutral" };
 
 export function phaseTone(phase: string): BadgeTone {
   return PHASE_TONE[phase] ?? "warn";

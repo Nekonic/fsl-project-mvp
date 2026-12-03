@@ -64,14 +64,14 @@ function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] })
     <Card list>
       {held.map((range) => (
         <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation, rangeAskOf(range.allocation))}
-          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text tone="muted" small>{t("home.held_range")}</Text></>}
+          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text small>{t("home.held_range")}</Text></>}
           side={<Button tone="ghost" small href={to.allocation(range.allocation, rangeAskOf(range.allocation))}>{t("home.held_range.back")}</Button>} />
       ))}
       {rounds.map((line) => {
         const sides = mySides(line, username);
         return (
           <ListRow key={`r${line.round}`} id={t("round.name", { round: line.round })} href={sides[0] ? to.player(line.round, sides[0]) : to.result(line.round)}
-            main={<><Text tone="heading">{roundTitle(line)}</Text><Text tone="muted" small>{tFor("matchup", line.matchup)}</Text></>}
+            main={<><Text tone="heading">{roundTitle(line)}</Text><Text small>{tFor("matchup", line.matchup)}</Text></>}
             side={<>
               <Badge tone={phaseTone(line.phase)}>{tFor("phase", line.phase)}</Badge>
               {sides.map((side) => (
@@ -96,7 +96,7 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
       <Card list>
         {rounds.map((line) => (
           <ListRow key={line.round} id={t("round.name", { round: line.round })}
-            main={<><Text tone="heading">{roundTitle(line)}</Text><Text tone="muted" small>{tFor("matchup", line.matchup)}</Text>{seatedNames(line) && <Text small>{seatedNames(line)}</Text>}</>}
+            main={<><Text tone="heading">{roundTitle(line)}</Text><Text small>{tFor("matchup", line.matchup)}</Text>{seatedNames(line) && <Text small>{seatedNames(line)}</Text>}</>}
             side={openSides(line).map((side) => (
               <Button key={side} tone="primary" small busy={join.busy} onClick={() => void take(line.round, side)}>{t("home.join_side", { side: sideLabel(side) })}</Button>
             ))} />
@@ -288,7 +288,6 @@ export function Home(_props: PageProps) {
           <Section title={t("home.problems")} large>
             <ErrorNotice error={problems.error ?? wargames.error} />
             {problems.loading && !problems.data && <Loading>{t("common.loading")}</Loading>}
-            {wargames.data && !catalogue.wargames.length && <Text tone="muted">{t("home.problems_none")}</Text>}
             <ProblemTiles catalogue={catalogue} />
           </Section>
           {(records.error || (records.data ?? []).length > 0) && (

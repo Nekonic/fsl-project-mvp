@@ -66,7 +66,7 @@ export function Banner({ tone = "plain", title, detail, action, more, oneLine }:
   return (
     <div class={cx("banner", tone === "danger" && "banner-danger")}>
       <span class="banner-title">{title}</span>
-      {detail && <span class={cx("tone-muted", oneLine && "banner-detail")}>{detail}</span>}
+      {detail && <span class={oneLine ? "banner-detail" : undefined}>{detail}</span>}
       {action && <span class="banner-action">{action}</span>}
       {more}
     </div>

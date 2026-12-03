@@ -63,7 +63,6 @@ export function versionNoteKey(version: AppliedVersion): StringKey {
 
 const NOTE_TONE: Partial<Record<StringKey, TextTone>> = {
   "versions.untested": "warn",
-  "versions.starting_rules": "muted",
   "versions.same_as_tested": "ok",
   "versions.not_same_as_tested": "warn",
 };
@@ -115,10 +114,10 @@ export function RuleVersions({ round, placement }: PaneProps) {
     <AsideCard>
       {body ?? (all.length ? all.map((row) => (
         <RowLine key={`${row.engine}-${row.version}`}>
-          <span><Text tone="muted">{engineLabel(row.engine)} {row.version}</Text> <Text mono>{clock(row.applied_at)}</Text></span>
+          <span>{engineLabel(row.engine)} {row.version} <Text mono>{clock(row.applied_at)}</Text></span>
           <VersionNote version={row} />
         </RowLine>
-      )) : <Text tone="muted">{t("versions.none")}</Text>)}
+      )) : null)}
     </AsideCard>
   );
 }

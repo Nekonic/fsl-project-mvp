@@ -6,10 +6,9 @@ import { navigate } from "../router";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
-import { Badge, Banner, Button, ConfirmButton, ErrorNotice, RoundBar } from "../ui";
+import { Banner, Button, ConfirmButton, ErrorNotice, RoundBar } from "../ui";
 import { botRunText } from "../botRun";
 import { clock } from "../format";
-import { wargameName } from "../wargame";
 import { endReasonText } from "../pages/roundText";
 
 const FORFEIT_PATH = {
@@ -80,8 +79,6 @@ export function useRound(round: number) {
 
 type PlayerLine = Schemas["PlayerLine"];
 
-const SIDE_ORDER: Side[] = ["attack", "defence"];
-
 function playerWho(player: PlayerLine): string {
   if (player.client === "bot") {
     const who = t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
@@ -90,24 +87,21 @@ function playerWho(player: PlayerLine): string {
   return player.username ?? "";
 }
 
-export function playerFacts(players: PlayerLine[]) {
-  return SIDE_ORDER.flatMap((side) => players.filter((player) => player.side === side))
-    .map((player) => ({ label: t(`side.${player.side}`), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
+export function opponentFacts(players: PlayerLine[], side: Side) {
+  return players.filter((player) => player.side !== side)
+    .map((player) => ({ label: t("round.opponent"), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
 }
 
 export interface RoundHeaderProps {
   round: number;
   side: Side;
-  target?: string;
 }
 
-export function RoundHeader({ round, side, target }: RoundHeaderProps) {
-  const { round: shown, problem, error, now } = useRound(round);
+export function RoundHeader({ round, side }: RoundHeaderProps) {
+  const { round: shown, error, now } = useRound(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const ended = shown?.phase === "ended";
   const phase = shown ? shownPhase(shown, now) : undefined;
-  const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
-  const what = [t("round.name", { round }), title, shown ? tFor("matchup", shown.matchup) : undefined].filter(Boolean).join(" · ");
 
   const giveUp = async () => {
     if (await forfeit.run({ params: { round_id: round } })) navigate(to.result(round, side));
@@ -117,14 +111,9 @@ export function RoundHeader({ round, side, target }: RoundHeaderProps) {
     <>
       <RoundBar
         side={side}
-        sideLabel={t(side === "attack" ? "side.attack.team" : "side.defence.team")}
-        what={what}
-        badges={phase && <Badge tone={phase === "running" ? "ok" : "muted"}>{tFor("phase", phase)}</Badge>}
         facts={[
-          ...(target ? [{ label: t("home.target"), value: target, mono: true }] : []),
-          ...(shown ? playerFacts(shown.players) : []),
+          ...(shown ? opponentFacts(shown.players, side) : []),
           ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
-          ...(shown?.ends_at && !ended ? [{ label: t("round.ends_at"), value: clock(shown.ends_at), mono: true }] : []),
         ]}
         actions={phase === "running" && (
           <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>

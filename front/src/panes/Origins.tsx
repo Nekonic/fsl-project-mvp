@@ -71,7 +71,7 @@ function OriginsCard({ state, round, onChanged }: { state: AttackState; round: n
     <AsideCard>
       {anySpent && (
         <Stack gap="sm">
-          <Text tone="muted">{t("origins.spent")}</Text>
+          <Text strong>{t("origins.spent")}</Text>
           <SpentList state={state} />
         </Stack>
       )}
@@ -126,7 +126,7 @@ export function Origins({ round, placement }: PaneProps) {
     );
   }
   return (
-    <Pane title={t("pane.origins")} meta={<Text mono>{leftValue(shown)}</Text>}>
+    <Pane title={t("pane.origins")}>
       {current}
       {origins}
     </Pane>

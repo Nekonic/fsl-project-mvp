@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { cx } from "./classes";
 
-export type TextTone = "heading" | "muted" | "faint" | "ok" | "warn" | "danger" | "info" | "attack" | "defence";
+export type TextTone = "heading" | "ok" | "warn" | "danger" | "info" | "attack" | "defence";
 
 export interface TextProps {
   tone?: TextTone;

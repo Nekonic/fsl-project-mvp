@@ -21,7 +21,6 @@ export interface TableProps<Row> {
   foot?: ComponentChildren;
   onRow?: (row: Row) => void;
   selected?: (row: Row) => boolean;
-  muted?: (row: Row) => boolean;
   scroll?: boolean;
 }
 
@@ -50,7 +49,7 @@ function shownColumns<Row>(columns: Column<Row>[], row: Row): Column<Row>[] {
   return shown;
 }
 
-export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, muted, scroll = true }: TableProps<Row>) {
+export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, scroll = true }: TableProps<Row>) {
   if (!rows.length && empty !== undefined) return <p class="empty">{empty}</p>;
   const table = (
     <table class={VARIANT[variant]}>
@@ -59,8 +58,7 @@ export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, fo
       </thead>
       <tbody>
         {rows.map((row, index) => (
-          <tr key={rowKey(row, index)} data-link={onRow ? "" : undefined} aria-selected={selected ? selected(row) : undefined}
-            class={muted?.(row) ? "is-muted" : undefined} onClick={onRow ? () => onRow(row) : undefined}>
+          <tr key={rowKey(row, index)} data-link={onRow ? "" : undefined} aria-selected={selected ? selected(row) : undefined} onClick={onRow ? () => onRow(row) : undefined}>
             {shownColumns(columns, row).map((column) => <Cell key={column.key} column={column} row={row} index={index} />)}
           </tr>
         ))}

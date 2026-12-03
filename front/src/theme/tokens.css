@@ -19,7 +19,6 @@
 
   --heading: #151C2B;
   --text: #2B3445;
-  --text-muted: #566174;
   --text-faint: #697385;
   --text-inverse: #FFFFFF;
   --placeholder: #9CA3AF;
@@ -62,7 +61,6 @@
   --terminal-text: #D1D5DB;
   --terminal-prompt: #4ADE80;
   --terminal-error: #F87171;
-  --terminal-dim: #64748B;
   --code: #1C2538;
   --code-text: #E6ECF5;
   --code-button: #2B3A55;
@@ -112,7 +110,6 @@
   --map-address-text: var(--text-sm);
 
   --frame-bg: #F8FAFC;
-  --frame-text: #556275;
 
   --glow: radial-gradient(80% 140% at 85% 20%, rgba(93, 129, 196, 0.35), transparent 60%), linear-gradient(120deg, #151C2B 0%, #1C2538 55%, #22355A 100%);
   --hero-lead: #D9E0EA;

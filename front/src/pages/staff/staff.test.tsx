@@ -114,24 +114,6 @@ describe("Range", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.servers_reading")));
   });
 
-  it("says the pool fill reads every slot from OpenStack and about how long that takes while it runs", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === "/api/staff/range/pool/" && init?.method === "POST") return new Promise<Response>(() => undefined);
-      if (url === "/api/staff/range/") return json({ slots: [] });
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    const fill = await vi.waitFor(() => {
-      const found = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("range.op.fill"));
-      expect(found).toBeDefined();
-      return found as HTMLButtonElement;
-    });
-    expect(page.container.textContent).not.toContain(t("range.op_busy.fill"));
-    fireEvent.click(fill);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.op_busy.fill")));
-  });
 
   it("links a slot's allocation to its range page", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -148,18 +130,6 @@ describe("Range", () => {
     expect(link?.getAttribute("href")).toBe("/allocations/895");
   });
 
-  it("sets the probes card's lead in its own padded band under the head", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/") return json({ slots: [] });
-      if (url === "/api/staff/wargames/") return json([]);
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.recording_lead")));
-    const lead = [...page.container.querySelectorAll(".card-lead")].find((node) => node.textContent === t("range.recording_lead"));
-    expect(lead?.previousElementSibling?.classList.contains("card-head")).toBe(true);
-  });
 
   it("shows the probes a wargame already has when this page started no recording", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -176,7 +146,7 @@ describe("Range", () => {
     expect(page.container.textContent).toContain(t("range.probe_state.recorded"));
   });
 
-  it("says what the probes count is and asks before 만들기 takes a slot", async () => {
+  it("asks before 만들기 takes a slot, with no lead line explaining the button", async () => {
     const posted: string[] = [];
     vi.stubGlobal("confirm", vi.fn(() => false));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -190,7 +160,8 @@ describe("Range", () => {
       return new Promise<Response>(() => undefined);
     }));
     const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("range.recording_lead")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain("18/18"));
+    expect(page.container.textContent).not.toContain(t("range.recording_lead"));
     fireEvent.click(page.getByText(t("range.record")));
     expect(window.confirm).toHaveBeenCalledOnce();
     expect(posted).toEqual([]);

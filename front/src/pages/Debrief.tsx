@@ -3,14 +3,14 @@ import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count } from "../format";
 import { to } from "../links";
-import { ATTACK_BOT_MATCHUP, SCORE_EVENTS, ScoreReport, useReadAgainWhilePending, useSettledWhenJudged } from "../panes/Score";
+import { SCORE_EVENTS, ScoreReport, useReadAgainWhilePending, useSettledWhenJudged } from "../panes/Score";
 import type { Side } from "../panes/types";
 import { usePlace } from "../router";
 import { sideIcon } from "./Result";
 import { endedByText, endedReason } from "./roundText";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { hasString, t, tFor, type StringKey, type StringParams } from "../strings";
+import { hasString, t, tFor, type StringParams } from "../strings";
 import {
   Button, Card, CardHead, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
 } from "../ui";
@@ -214,16 +214,16 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
   return (
     <Stack gap="sm">
       {laneText(row, said)}
-      {taken && <Text small tone="muted">{taken}</Text>}
+      {taken && <Text small>{taken}</Text>}
       {intents.map((one) => (
-        <Text key={one.side} small tone="muted">{named ? `${tFor("side", one.side)} · ${one.text.trim()}` : one.text.trim()}</Text>
+        <Text key={one.side} small>{named ? `${tFor("side", one.side)} · ${one.text.trim()}` : one.text.trim()}</Text>
       ))}
     </Stack>
   );
 }
 
 function laneText(row: TimelineRow, said: string) {
-  if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : "muted"}>{said}</Text>;
+  if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : undefined}>{said}</Text>;
   if (row.kind === "round.ended") return <Text strong>{said}</Text>;
   if (row.lane === "both") return <Text strong tone="danger">{said}</Text>;
   const rules = matchedRuleLines(row);
@@ -231,34 +231,21 @@ function laneText(row: TimelineRow, said: string) {
     return (
       <Stack gap="sm">
         <Text>{said}</Text>
-        {rules.map((line) => <Text key={line} small mono tone="muted">{line}</Text>)}
+        {rules.map((line) => <Text key={line} small mono>{line}</Text>)}
       </Stack>
     );
   }
   return <Text>{said}</Text>;
 }
 
-export function timelineLead(matchup: string | undefined): StringKey {
-  return matchup === ATTACK_BOT_MATCHUP ? "debrief.timeline_lead.bot" : "debrief.timeline_lead";
-}
-
-const GROUPED_KINDS = ["free_actions"];
-const BOT_GROUPED_KINDS = ["free_actions", "case", "tool.started"];
-
-export function timelineLeadShown(matchup: string | undefined, rows: TimelineRow[]): boolean {
-  const kinds = matchup === ATTACK_BOT_MATCHUP ? BOT_GROUPED_KINDS : GROUPED_KINDS;
-  return rows.some((row) => kinds.includes(row.kind));
-}
-
 interface TimelineProps {
   rows: TimelineRow[];
   marks: ObjectiveMark[];
   pending: boolean;
-  matchup?: string;
   endedBy: string;
 }
 
-function Timeline({ rows, marks, pending, matchup, endedBy }: TimelineProps) {
+function Timeline({ rows, marks, pending, endedBy }: TimelineProps) {
   const columns: Column<TimelineRow>[] = [
     { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => clockSeconds(row.at) },
     ...LANES.map((lane): Column<TimelineRow> => ({
@@ -268,10 +255,7 @@ function Timeline({ rows, marks, pending, matchup, endedBy }: TimelineProps) {
   ];
   return (
     <Task title={t("debrief.timeline")}>
-      <Stack gap="sm">
-        {timelineLeadShown(matchup, rows) && <Text tone="muted" small>{t(timelineLead(matchup))}</Text>}
-        <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" empty={t("debrief.timeline_none")} />
-      </Stack>
+      <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" empty={t("debrief.timeline_none")} />
     </Task>
   );
 }
@@ -314,10 +298,7 @@ function AttackCard({ card }: { card: CardShown }) {
     <Card pad="md">
       <CardHead title={t("debrief.card")}
         actions={<Button tone="link" small href={card.url} external>{t("debrief.card_link")}</Button>} />
-      <Stack gap="sm">
-        <Text strong tone="heading">{`${card.technique} ${techniqueName(card)}`}</Text>
-        <Text tone="muted" small>{t("debrief.card_lead")}</Text>
-      </Stack>
+      <Text strong tone="heading">{`${card.technique} ${techniqueName(card)}`}</Text>
     </Card>
   );
 }
@@ -335,7 +316,7 @@ export function DebriefReport({ debrief, side, endedBy = "" }: { debrief: Debrie
       {debrief.pending && <Notice tone="warn">{t("debrief.pending")}</Notice>}
       {debrief.matchup !== "pvp" && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
-      <Timeline rows={rows} marks={marks} pending={debrief.pending === true} matchup={debrief.matchup} endedBy={endedBy} />
+      <Timeline rows={rows} marks={marks} pending={debrief.pending === true} endedBy={endedBy} />
       {debrief.score ? <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove /> : null}
     </Stack>
   );
@@ -355,10 +336,9 @@ export function Debrief({ params }: PageProps) {
   const ended = useResource("/api/rounds/{round_id}/", debrief ? { params: { round_id: round } } : null);
   useReadAgainWhilePending(readsAgain(debrief), shown.reload);
   useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
-  const lead = debrief ? [[tFor("matchup", debrief.matchup), stepsLine(debrief.steps)].filter(Boolean).join(" · ")] : [];
   return (
     <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round, side) }, { label: t("page.debrief") }]}>
-      <Hero icon={sideIcon(side)} title={`${t("page.debrief")} · ${name}`} lead={lead}
+      <Hero icon={sideIcon(side)} title={`${t("page.debrief")} · ${name}`}
         actions={<Button tone="ghost" href={to.result(round, side)}>{t("result.crumb")}</Button>} />
       <PageBody>
         {shown.error?.has("round_running") && <Notice tone="warn">{t("debrief.running")}</Notice>}

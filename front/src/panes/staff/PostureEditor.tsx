@@ -93,7 +93,7 @@ export function PostureEditor({ postureId, onSaved }: PostureEditorProps) {
 
       <EditorBand title={t("pane.ids_rules")}>
         <Badge>{t("staff.engine.suricata")}</Badge>
-        <Text tone="muted" small>{t("staff.posture.rule_count", { count: ruleCount(draft.suricata_rules) })}</Text>
+        <Text small>{t("staff.posture.rule_count", { count: ruleCount(draft.suricata_rules) })}</Text>
       </EditorBand>
       <EditorSection ruled>
         <CodeEditor minLines={16} value={draft.suricata_rules} label={t("pane.ids_rules")} bad={Boolean(textUnder(errors, "suricata_rules"))}
@@ -109,11 +109,11 @@ export function PostureEditor({ postureId, onSaved }: PostureEditorProps) {
         <Field label={t("staff.posture.waf_file")}>
           <Select mono value={file} options={fileOptions} onValue={setFile} />
         </Field>
-        <Text tone="muted" small mono>{file}</Text>
+        <Text small mono>{file}</Text>
         <CodeEditor minLines={12} value={draft.waf_files[file] ?? ""} label={file} bad={Boolean(fileError)}
           onValue={(text) => change({ waf_files: { ...draft.waf_files, [file]: text } })} />
         {fileError && <Text tone="danger" small>{fileError}</Text>}
-        <Text tone="muted" small>{t("staff.posture.waf_note")}</Text>
+        <Text small>{t("staff.posture.waf_note")}</Text>
       </EditorSection>
     </EditorCard>
   );

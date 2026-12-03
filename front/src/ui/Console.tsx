@@ -13,22 +13,14 @@ export interface RoundFact {
 
 export interface RoundBarProps {
   side: SideMark;
-  sideLabel: ComponentChildren;
-  what?: ComponentChildren;
-  badges?: ComponentChildren;
   facts?: RoundFact[];
   actions?: ComponentChildren;
 }
 
-export function RoundBar({ side, sideLabel, what, badges, facts = [], actions }: RoundBarProps) {
+export function RoundBar({ side, facts = [], actions }: RoundBarProps) {
   return (
-    <div class="roundbar">
-      <div class="roundbar-title">
-        <span class="roundbar-side" data-side={side}>{sideLabel}</span>
-        {what && <span class="roundbar-what">{what}</span>}
-      </div>
+    <div class="roundbar" data-side={side}>
       <div class="roundbar-meta">
-        {badges}
         {facts.map((fact, index) => (
           <span class="roundbar-fact" key={index}><span>{fact.label}</span><b class={fact.mono ? "mono" : undefined}>{fact.value}</b></span>
         ))}
@@ -141,7 +133,7 @@ export function PaneSection({ title, meta, actions, ruled, children }: PaneSecti
       {(title || actions) && (
         <div class="pane-section-head">
           {title && <h2>{title}</h2>}
-          {meta && <span class="tone-muted">{meta}</span>}
+          {meta && <span>{meta}</span>}
           {actions && <div class="pane-actions">{actions}</div>}
         </div>
       )}

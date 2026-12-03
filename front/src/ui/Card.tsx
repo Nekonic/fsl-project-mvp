@@ -26,7 +26,7 @@ export function CardHead({ title, meta, actions }: CardHeadProps) {
   return (
     <div class="card-head">
       <h2>{title}</h2>
-      {meta !== undefined && <span class="tone-muted small">{meta}</span>}
+      {meta !== undefined && <span class="small">{meta}</span>}
       {actions && <div class="card-actions">{actions}</div>}
     </div>
   );

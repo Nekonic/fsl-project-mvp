@@ -1,7 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { NOT_STARTED_READ_EVERY_MS, shownPhase } from "../console/RoundHeader";
-import { clock } from "../format";
 import { to, type RoundAsk } from "../links";
 import { Score } from "../panes/Score";
 import type { Side } from "../panes/types";
@@ -12,7 +11,7 @@ import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Notice, PageBody } from "../ui";
 import { wargameName } from "../wargame";
-import { closeWarningOf, endReasonText } from "./roundText";
+import { closeWarningOf } from "./roundText";
 
 const ROUND_EVENTS = ["round.ended"];
 
@@ -62,9 +61,7 @@ export function Result({ params }: PageProps) {
   const { round: shown, problem, allocation, error, ending } = useResultRound(round);
   const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
   const ended = shown?.phase === "ended" && !ending;
-  const span = shown?.started && shown.ended ? `${clock(shown.started)}~${clock(shown.ended)}` : "";
   const title = problem?.title ?? (shown && shown.problem === null ? wargameName(shown.wargame) : undefined);
-  const lead = [title, span, shown ? endReasonText(shown) : ""].filter(Boolean).join(" · ");
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
@@ -84,7 +81,6 @@ export function Result({ params }: PageProps) {
         <Hero
           icon={sideIcon(side)}
           title={t("round.name", { round })}
-          lead={[...(lead ? [lead] : []), ...(ended && spent && !close.busy ? [t("error.objective_fallen")] : [])]}
           actions={<>
             {ended && nextRound}
             {ended && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}

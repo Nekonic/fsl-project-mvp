@@ -31,10 +31,10 @@ export function Brief({ round, side, placement }: PaneProps) {
   const detail = useResource("/api/rounds/{round_id}/", pvp ? { params: { round_id: round } } : null);
   const wargame = detail.data?.wargame;
   const brief = pvp
-    ? (wargame ? { title: wargameName(wargame), summary: t("matchup.pvp"), body: wargameLead(wargame) } : undefined)
+    ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameLead(wargame) } : undefined)
     : state.data?.brief;
   const error = state.error ?? detail.error;
-  const address = side === "defence" && state.data && "target" in state.data ? state.data.target.public_url : "";
+  const address = state.data && "target" in state.data ? state.data.target.public_url : "";
   const text = brief
     ? <ProblemText problem={brief} />
     : error ? <ErrorNotice error={error} /> : <Loading>{t("common.loading")}</Loading>;

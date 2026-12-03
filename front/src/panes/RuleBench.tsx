@@ -44,7 +44,7 @@ function caughtKey(waf: boolean, on: boolean, malicious = false): StringKey {
 
 function caughtTone(malicious: boolean, on: boolean): BadgeTone {
   if (malicious) return on ? "ok" : "warn";
-  return on ? "danger" : "muted";
+  return on ? "danger" : "ok";
 }
 
 export function CaughtBadge({ row }: { row: ReplayedCase }) {
@@ -63,12 +63,12 @@ function CaseKind({ row }: { row: ReplayedCase }) {
 }
 
 function Corroboration({ row }: { row: ReplayedCase }) {
-  if (row.corroborated === null || !row.alerts.length) return <Text tone="faint">—</Text>;
+  if (row.corroborated === null || !row.alerts.length) return <Text>—</Text>;
   if (row.corroborated) return <Text tone="ok">{t("corroborated.yes")}</Text>;
   return (
     <Stack gap="sm">
       <Text tone="warn">{t("corroborated.no")}</Text>
-      {row.expect && <Text tone="muted" small>{t("corroborated.expect", { expect: row.expect })}</Text>}
+      {row.expect && <Text small>{t("corroborated.expect", { expect: row.expect })}</Text>}
     </Stack>
   );
 }
@@ -91,12 +91,12 @@ export function alertGroups(alerts: ReplayedCase["alerts"]): AlertGroup[] {
 }
 
 function CaseAlerts({ row }: { row: ReplayedCase }) {
-  if (!row.alerts.length) return <Text tone="faint">—</Text>;
+  if (!row.alerts.length) return <Text>—</Text>;
   return (
     <Stack gap="sm">
       {alertGroups(row.alerts).map((group) => (
         <span key={`${group.rule}-${group.signature}`}>
-          <Text mono>{group.rule}</Text> <Text tone="muted">{group.signature}</Text>
+          <Text mono>{group.rule}</Text> <Text>{group.signature}</Text>
           {group.count > 1 && <> <Text strong>{t("rule_test.alert_times", { count: group.count })}</Text></>}
         </span>
       ))}
@@ -142,15 +142,7 @@ export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
 }
 
 export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
-  const judged = cases.some((row) => row.corroborated !== null && row.alerts.length > 0);
-  const replayed = cases.some((row) => row.recorded_run);
-  return (
-    <Stack gap="sm">
-      <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" empty={t("rule_test.no_cases")} />
-      {replayed && <Text tone="muted" small>{t("rule_test.recorded_run_lead")}</Text>}
-      {judged && <Text tone="muted" small>{t("rule_test.corroborated_lead")}</Text>}
-    </Stack>
-  );
+  return <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" empty={t("rule_test.no_cases")} />;
 }
 
 function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {
@@ -163,9 +155,9 @@ function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["a
     <Stack gap="sm">
       {listed.map((change) => (
         <Notice key={change.case}>
-          <Text tone="muted">{t("rule_test.against_applied")}</Text>{" "}
+          <Text>{t("rule_test.against_applied")}</Text>{" "}
           <Text tone="heading">{caseLabel(change)}</Text>{" "}
-          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} /> <Text tone="faint">→</Text> <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} />
+          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} /> <Text>→</Text> <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} />
         </Notice>
       ))}
     </Stack>
@@ -176,10 +168,10 @@ export function Untested({ untested }: { untested: RuleTestResult["untested"] })
   if (!untested.length) return null;
   const reasons = [...new Set(untested.map((one) => one.reason))];
   return (
-    <PaneSection title={t("rule_test.untested")} meta={t("rule_test.count", { count: untested.length })}>
+    <PaneSection title={t("rule_test.untested")}>
       {reasons.map((reason) => (
         <Stack key={reason} gap="sm">
-          <Text tone="muted">{tFor("rule_test.untested", reason)}</Text>
+          <Text>{tFor("rule_test.untested", reason)}</Text>
           {untested.filter((one) => one.reason === reason).map((one) => <Text key={one.case} tone="heading">{caseLabel(one)}</Text>)}
         </Stack>
       ))}
@@ -192,7 +184,7 @@ export function UntestedTools({ tools }: { tools: NonNullable<RuleTestResult["un
   return (
     <PaneSection title={t("rule_test.untested")}>
       <Stack gap="sm">
-        <Text tone="muted">{t("r26.rule_test.untested_tools")}</Text>
+        <Text>{t("r26.rule_test.untested_tools")}</Text>
         {tools.map((one) => <Text key={one.tool} tone="heading">{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
       </Stack>
     </PaneSection>
@@ -278,8 +270,8 @@ function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; 
   if (toolRuns < 1 && !denies) return null;
   return (
     <>
-      {toolRuns > 0 && <Text tone="muted">{t("r25.rule_test.attacker_requests.tool_runs", { count: toolRuns })}</Text>}
-      {denies && <Text tone="muted">{t("rule_test.attacker_requests.deny")}</Text>}
+      {toolRuns > 0 && <Text>{t("r25.rule_test.attacker_requests.tool_runs", { count: toolRuns })}</Text>}
+      {denies && <Text>{t("rule_test.attacker_requests.deny")}</Text>}
     </>
   );
 }
@@ -553,7 +545,7 @@ export function TestProgress({ bench }: { bench: RuleBench }) {
     return () => clearInterval(timer);
   }, [doing]);
   if (!doing || since.current === null) return null;
-  return <Text tone="muted" small>{t(PROGRESS_LABEL[doing], { seconds: Math.max(0, Math.round((Date.now() - since.current.at) / 1000)) })}</Text>;
+  return <Text small>{t(PROGRESS_LABEL[doing], { seconds: Math.max(0, Math.round((Date.now() - since.current.at) / 1000)) })}</Text>;
 }
 
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {

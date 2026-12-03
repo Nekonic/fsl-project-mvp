@@ -168,7 +168,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         {stale && (
           <EditorStrip tone="danger" title={errorText(stale)}
             action={<Button small onClick={() => { update.reset(); setErrors([]); stored.reload(); }}>{t("common.reload")}</Button>}>
-            <Text tone="muted">{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
+            <Text>{t("staff.stale_now", { revision: String(stale.param("current_revision") ?? "") })}</Text>
           </EditorStrip>
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { cx } from "./classes";
 
-export type BadgeTone = "neutral" | "muted" | "info" | "ok" | "ok-strong" | "warn" | "danger" | "danger-strong" | "pass" | "fail";
+export type BadgeTone = "neutral" | "info" | "ok" | "ok-strong" | "warn" | "danger" | "danger-strong" | "pass" | "fail";
 
 export interface BadgeProps {
   tone?: BadgeTone;

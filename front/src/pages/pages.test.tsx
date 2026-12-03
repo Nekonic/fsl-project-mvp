@@ -4,7 +4,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionsBeforeSummaries, Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, takenByLine, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
+import { actionsBeforeSummaries, Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, takenByLine, techniqueName } from "./Debrief";
 import { clockSeconds } from "../format";
 import { byEndDescending } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
@@ -316,7 +316,8 @@ describe("result next round", () => {
     }));
     history.replaceState(null, "", "/rounds/84/result");
     render(<Result params={{ round: "84" }} />);
-    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
+    expect(await screen.findByText(t("lobby.close"))).toBeTruthy();
+    expect(screen.queryByText(t("error.objective_fallen"))).toBeNull();
     expect(screen.queryByText(t("result.next_round"))).toBeNull();
     fireEvent.click(screen.getByText(t("lobby.close")));
     fireEvent.click(screen.getByText(t("lobby.close_confirm")));
@@ -1407,21 +1408,7 @@ describe("text picked by who reads it", () => {
     expect(botRoundProblems(listed).map((one) => one.id)).toEqual([1, 2]);
   });
 
-  it("tells a 1:1 debrief's reader about people's requests only, and a bot round's defender about the bot's runs", () => {
-    expect(timelineLead("pvp")).toBe("debrief.timeline_lead");
-    expect(timelineLead("atk_vs_bot")).toBe("debrief.timeline_lead");
-    expect(timelineLead("def_vs_bot")).toBe("debrief.timeline_lead.bot");
-    expect(t("debrief.timeline_lead")).not.toMatch(/봇|케이스/);
-    expect(rowText({ lane: "attack", kind: "case", at: null, case: "x", title: "Search SQLi", origin: "5.188.10.10", alerts: 1 })).not.toContain("케이스");
-  });
 
-  it("leads the timeline with how requests are grouped only when it has such a grouped row", () => {
-    const free = { lane: "attack", kind: "free_actions", at: null, count: 3, origin: "5.188.10.10", alerts: 0 };
-    const ended = { lane: "both", kind: "round.ended", at: null, reason: "time_limit" };
-    expect(timelineLeadShown("pvp", [ended])).toBe(false);
-    expect(timelineLeadShown("pvp", [free, ended])).toBe(true);
-    expect(t("debrief.timeline_lead")).toContain("Kali");
-  });
 
   it("names who ended the round beside the end reason: the staff member or the learner who opened the range", () => {
     expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe("중간에 끝냄 · 관리자 admin");

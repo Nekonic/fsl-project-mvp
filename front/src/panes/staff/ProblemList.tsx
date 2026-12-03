@@ -26,7 +26,7 @@ export function ProblemList({ current, version }: ProblemListProps) {
       no: problem.id,
       title: problem.title,
       sub: [`${t("kind.round")} · ${tFor("side", problem.side)}`],
-      badge: problem.published ? { tone: "ok" as const, text: t("staff.published") } : { tone: "muted" as const, text: t("staff.unpublished") },
+      badge: problem.published ? { tone: "ok" as const, text: t("staff.published") } : { tone: "neutral" as const, text: t("staff.unpublished") },
       href: to.staffProblem(problem.id),
       current: problem.id === current,
     })),

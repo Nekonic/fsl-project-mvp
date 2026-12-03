@@ -26,12 +26,12 @@ interface StandingSection {
 const SECTIONS: StandingSection[] = [
   { standing: "pending", title: "users.pending", empty: "users.pending_none", tone: "warn", columns: ["account", "email", "joined", "approve"] },
   { standing: "active", title: "users.active", empty: "users.active_none", tone: "neutral", columns: ["account", "email", "role", "joined", "disable"] },
-  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "muted", columns: ["account", "email", "role", "joined", "enable"] },
+  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "neutral", columns: ["account", "email", "role", "joined", "enable"] },
 ];
 
-function roleBadge(account: Account, muted: boolean) {
+function roleBadge(account: Account) {
   return (
-    <Badge tone={muted ? "muted" : account.is_staff ? "info" : "neutral"}>
+    <Badge tone={account.is_staff ? "info" : "neutral"}>
       {t(account.is_staff ? "users.role.staff" : "users.role.learner")}
     </Badge>
   );
@@ -42,13 +42,12 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
   const approve = useRowAction<string, "post", "/api/staff/users/{username}/approve/">("post", "/api/staff/users/{username}/approve/");
   const disable = useRowAction<string, "post", "/api/staff/users/{username}/disable/">("post", "/api/staff/users/{username}/disable/");
   const { me } = useSession();
-  const muted = section.standing === "disabled";
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
   const every: Record<StandingSection["columns"][number], Column<Account>> = {
     account: { key: "account", label: t("users.col.account"), cell: (account) => <IdentityCell name={account.username} /> },
-    email: { key: "email", label: t("users.col.email"), cell: (account) => <Text tone="muted" cut>{account.email}</Text> },
-    role: { key: "role", label: t("users.col.role"), cell: (account) => roleBadge(account, muted) },
-    joined: { key: "joined", label: t("users.col.joined"), kind: "nowrap", cell: (account) => <Text tone="muted">{day(account.joined)}</Text> },
+    email: { key: "email", label: t("users.col.email"), cell: (account) => <Text cut>{account.email}</Text> },
+    role: { key: "role", label: t("users.col.role"), cell: (account) => roleBadge(account) },
+    joined: { key: "joined", label: t("users.col.joined"), kind: "nowrap", cell: (account) => <Text>{day(account.joined)}</Text> },
     approve: {
       key: "approve", label: "", kind: "end",
       cell: (account) => {
@@ -80,7 +79,7 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
     },
     disable: {
       key: "disable", label: "", kind: "end",
-      cell: (account) => account.username === me?.user ? <Text tone="muted">{t("users.self")}</Text> : (
+      cell: (account) => account.username === me?.user ? <Text>{t("users.self")}</Text> : (
         <RowActions error={disable.errorFor(account.username) && errorText(disable.errorFor(account.username))}>
           <ConfirmButton small busy={disable.busyFor(account.username)} confirm={t("users.disable_confirm")}
             onConfirm={() => void disable.run(account.username, { params: { username: account.username } }).then(settled)}>
@@ -94,7 +93,7 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
     <Card>
       <CardHead title={t(section.title)} meta={<Badge tone={section.tone}>{count(accounts.length)}</Badge>} />
       <Table variant="grid" columns={section.columns.map((name) => every[name])} rows={accounts} rowKey={(account) => account.username}
-        muted={() => muted} empty={<Text tone="muted">{t(section.empty)}</Text>} />
+        empty={t(section.empty)} />
     </Card>
   );
 }
@@ -118,7 +117,7 @@ function BlocksCard() {
     },
     { key: "username", label: t("users.col.target"), cell: (block) => block.username },
     { key: "failures", label: t("users.col.failures"), kind: "num", cell: (block) => count(block.failures) },
-    { key: "until", label: t("users.col.until"), kind: "mono", cell: (block) => <Text tone="muted">{clock(block.until)}</Text> },
+    { key: "until", label: t("users.col.until"), kind: "mono", cell: (block) => <Text>{clock(block.until)}</Text> },
     {
       key: "unblock", label: "", kind: "end",
       cell: (block) => (
@@ -134,7 +133,7 @@ function BlocksCard() {
       <CardHead title={t("users.blocks")} meta={blocks.data && <Badge tone="danger">{count(blocks.data.length)}</Badge>} />
       {blocks.error ? <ErrorNotice error={blocks.error} /> : !blocks.data ? <Loading>{t("common.loading")}</Loading> : (
         <Table variant="grid" columns={columns} rows={blocks.data} rowKey={(block) => block.id}
-          empty={<Text tone="muted">{t("users.blocks_none")}</Text>} />
+          empty={t("users.blocks_none")} />
       )}
     </Card>
   );

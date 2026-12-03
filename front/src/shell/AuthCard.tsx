@@ -20,7 +20,7 @@ export function AuthCard({ page, title, foot, children }: AuthCardProps) {
           <CardTitle>{title}</CardTitle>
           <Stack>
             {children}
-            <Text tone="muted" small>{foot}</Text>
+            <Text small>{foot}</Text>
           </Stack>
         </Card>
       </PageBody>

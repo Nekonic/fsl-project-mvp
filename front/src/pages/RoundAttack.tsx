@@ -20,7 +20,7 @@ export function RoundAttack({ params }: PageProps) {
       title={t("page.attack")}
       rail={lootTaken ? spec.rail : spec.rail.filter((entry) => entry.pane !== "loot")}
       aside={aside}
-      header={<><RoundHeader round={round} side="attack" target={state.data?.target?.public_url ?? undefined} /><OriginsSpentBanner round={round} /></>}
+      header={<><RoundHeader round={round} side="attack" /><OriginsSpentBanner round={round} /></>}
     />
   );
 }

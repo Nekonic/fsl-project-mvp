@@ -4,7 +4,7 @@ import type { PageProps } from "../../routes";
 import { navigate } from "../../router";
 import { AppPage } from "../../shell/AppPage";
 import { t } from "../../strings";
-import { Button, PageBody, Section, Stack, Split, Text } from "../../ui";
+import { Button, PageBody, Section, Stack, Split } from "../../ui";
 import { ProblemEditor } from "../../panes/staff/ProblemEditor";
 import { ImportButton, ImportErrors, useProblemImport } from "../../panes/staff/ProblemImport";
 import { ProblemList } from "../../panes/staff/ProblemList";
@@ -28,7 +28,6 @@ export function Problems({ params }: PageProps) {
               <ImportButton busy={imported.busy} onFile={(file) => void imported.pick(file)} />
               <Button tone="primary" href={`${to.staffProblems()}/${NEW_PROBLEM}`}>{t("staff.problems.new")}</Button>
             </>} />
-          <Text tone="muted" small>{t("staff.import_note")}</Text>
           <ImportErrors errors={imported.errors} />
           <Split list={<ProblemList current={opened ?? null} version={changes} />}>
             {opened === undefined

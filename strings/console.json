@@ -187,6 +187,7 @@
   "round.name": "라운드 {round}",
   "round.ends_at": "종료",
   "round.time_left": "남은 시간",
+  "round.opponent": "상대",
   "round.last_minute": "1분 안에 라운드가 끝납니다.",
   "round.last_minute.attack": "낼 해시가 있으면 지금 제출하세요.",
   "round.forfeit": "기권",

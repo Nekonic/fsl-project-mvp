@@ -12,14 +12,14 @@ function caseKind(line: CaseLine): string {
 }
 
 const CASE_COLUMNS: Column<CaseLine>[] = [
-  { key: "title", label: t("col.case"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.title}</span><Text mono small tone="muted">{line.name}</Text></Stack> },
+  { key: "title", label: t("col.case"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.title}</span><Text mono small>{line.name}</Text></Stack> },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (line) => caseKind(line) },
-  { key: "recorded", label: t("staff.catalog.recorded"), kind: "nowrap", cell: (line) => line.recorded ? <Badge tone="ok">{t("staff.catalog.recorded_yes")}</Badge> : <Badge tone="muted">{t("staff.catalog.recorded_no")}</Badge> },
-  { key: "expect", label: t("staff.catalog.expect"), kind: "wrap", cell: (line) => line.expect ? <Text mono small>{line.expect}</Text> : <Text tone="faint">—</Text> },
+  { key: "recorded", label: t("staff.catalog.recorded"), kind: "nowrap", cell: (line) => line.recorded ? <Badge tone="ok">{t("staff.catalog.recorded_yes")}</Badge> : <Badge tone="warn">{t("staff.catalog.recorded_no")}</Badge> },
+  { key: "expect", label: t("staff.catalog.expect"), kind: "wrap", cell: (line) => line.expect ? <Text mono small>{line.expect}</Text> : <Text>—</Text> },
 ];
 
 const OBJECTIVE_COLUMNS: Column<ObjectiveLine>[] = [
-  { key: "name", label: t("staff.catalog.objective"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.name}</span><Text mono small tone="muted">{line.key}</Text></Stack> },
+  { key: "name", label: t("staff.catalog.objective"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.name}</span><Text mono small>{line.key}</Text></Stack> },
   { key: "category", label: t("staff.catalog.category"), kind: "nowrap", cell: (line) => line.category },
   { key: "difficulty", label: t("staff.catalog.difficulty"), kind: "nowrap", cell: (line) => String(line.difficulty) },
 ];
@@ -31,7 +31,6 @@ export function WargameCatalog({ wargame }: { wargame: Wargame | undefined }) {
       <summary>{t("staff.catalog.title")}</summary>
       <Stack gap="sm">
         <Table columns={OBJECTIVE_COLUMNS} rows={wargame.objectives ?? []} rowKey={(line) => line.key} variant="grid" empty={t("staff.catalog.none")} />
-        <Text tone="muted" small>{t("staff.catalog.lead")}</Text>
         <Table columns={CASE_COLUMNS} rows={wargame.cases ?? []} rowKey={(line) => line.name} variant="grid" empty={t("staff.catalog.none")} />
       </Stack>
     </details>

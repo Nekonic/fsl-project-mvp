@@ -114,8 +114,8 @@ export function noNewObjective(submission: LootSubmission): string {
 export function SubmissionRow({ submission }: { submission: LootSubmission }) {
   return (
     <ListRow
-      id={<Text mono tone="muted">{clock(submission.at)}</Text>}
-      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Text tone="muted">{noNewObjective(submission)}</Text>}
+      id={<Text mono>{clock(submission.at)}</Text>}
+      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Text>{noNewObjective(submission)}</Text>}
       side={submission.lost ? <Badge tone="danger">{t("objective.lost")}</Badge> : undefined}
     />
   );
@@ -171,7 +171,7 @@ function LootForm({ round }: { round: number }) {
         <FormActions>
           <Button tone="danger" small type="submit" busy={loot.busy} disabled={!open || !text.trim()}>{t("loot.submit")}</Button>
         </FormActions>
-        {closed && <Text tone="muted" small>{closed}</Text>}
+        {closed && <Text small>{closed}</Text>}
         {unreadable && <Text tone="danger" small>{t("error.loot_format")}</Text>}
         {!unreadable && loot.error && <ErrorNotice error={loot.error} />}
       </Form>
@@ -181,8 +181,7 @@ function LootForm({ round }: { round: number }) {
 
 export function Loot({ round, placement }: PaneProps) {
   const submissions = useSubmissions(round);
-  const last = submissions[0];
-  useDockTitle(t("loot.title"), last ? t("loot.last", { at: clock(last.at) }) : undefined);
+  useDockTitle(t("loot.title"));
 
   if (placement !== "main") {
     return (
@@ -198,9 +197,9 @@ export function Loot({ round, placement }: PaneProps) {
     <Pane>
       <PaneColumn>
         <PaneSection title={t("loot.title")}>
-          <Text small tone="muted">{t("loot.lead")}</Text>
+          <Text small>{t("loot.lead")}</Text>
           <Stack gap="sm">
-            <Text small tone="muted">{t("r23.loot.json_lead")}</Text>
+            <Text small>{t("r23.loot.json_lead")}</Text>
             {JSON_FORMATS.map((key) => <Text key={key} small mono>{t(key)}</Text>)}
           </Stack>
           <LootForm round={round} />

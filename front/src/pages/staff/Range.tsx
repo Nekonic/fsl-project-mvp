@@ -7,7 +7,7 @@ import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
 import { errorLine, errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, CardLead, ErrorNotice, Loading, PageBody, Progress, Row, Section, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
+import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Section, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
@@ -37,14 +37,14 @@ function WargameName({ id, wargames }: { id: string; wargames: Map<string, Warga
   return (
     <Row>
       {found && <Text strong tone="heading">{wargameName(found.id)}</Text>}
-      <Text mono small tone="muted">{id}</Text>
+      <Text mono small>{id}</Text>
     </Row>
   );
 }
 
 function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
-  if (!standing && reading) return <Text tone="faint" small>{t("range.servers_reading")}</Text>;
-  if (!standing) return <Text tone="faint">—</Text>;
+  if (!standing && reading) return <Text small>{t("range.servers_reading")}</Text>;
+  if (!standing) return <Text>—</Text>;
   const byHost = new Map(standing.servers.map((server) => [server.host, server]));
   const hosts = [...HOSTS.filter((host) => byHost.has(host)), ...standing.servers.map((server) => server.host).filter((host) => !HOSTS.includes(host))];
   const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
@@ -90,7 +90,7 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
     {
       key: "allocation", label: t("range.col.allocation"), kind: "nowrap",
       cell: (slot) => slot.allocation === null
-        ? <Text tone="faint">—</Text>
+        ? <Text>—</Text>
         : <Button tone="link" small href={to.allocation(slot.allocation)}>
           {t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation })}
         </Button>,
@@ -100,7 +100,7 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
   return (
     <Card>
       <CardHead title={t("range.slots")} meta={<Badge>{count(slots.length)}</Badge>} />
-      <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} empty={<Text tone="muted">{t("range.slots_none")}</Text>} />
+      <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} empty={t("range.slots_none")} />
     </Card>
   );
 }
@@ -176,11 +176,10 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
       {fabric && (
         <OpRow>
           <Badge tone={fabric.clean ? "ok" : "warn"}>{t(fabric.clean ? "range.fabric_clean" : "range.fabric_dirty")}</Badge>
-          <Text small tone="muted">{t("range.fabric_present", { names: fabric.present.join(" · ") || "—" })}</Text>
-          {built && built.created.length > 0 && <Text small tone="muted">{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
+          <Text small>{t("range.fabric_present", { names: fabric.present.join(" · ") || "—" })}</Text>
+          {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
         </OpRow>
       )}
-      {busy === "fill" && <OpRow><Text small tone="muted">{t("range.op_busy.fill")}</Text></OpRow>}
       {notCloud && !failed && <OpRow><Text small tone="danger">{errorText(notCloud)}</Text></OpRow>}
       {(failed || done) && (
         <OpRow>
@@ -213,7 +212,7 @@ function RecordedState({ probes }: { probes: RecordedProbes }) {
   return (
     <Row>
       <Badge tone="ok">{t("range.probe_state.recorded")}</Badge>
-      <Text small tone="muted">{`${day(probes.recorded_at)} ${clock(probes.recorded_at)}`}</Text>
+      <Text small>{`${day(probes.recorded_at)} ${clock(probes.recorded_at)}`}</Text>
     </Row>
   );
 }
@@ -223,13 +222,13 @@ function ProbeState({ progress, probes }: { progress: ProbeProgress | undefined;
   return (
     <Row>
       <Badge tone={PROBE_TONE[progress.state] ?? "neutral"}>{tFor("range.probe_state", progress.state)}</Badge>
-      <Text small tone="muted">{t("allocation.name", { allocation: progress.allocation })}</Text>
+      <Text small>{t("allocation.name", { allocation: progress.allocation })}</Text>
     </Row>
   );
 }
 
 function ProbeCases({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
-  if (!progress) return probes ? <Text mono>{`${count(probes.recorded)}/${count(probes.total)}`}</Text> : <Text tone="faint">—</Text>;
+  if (!progress) return probes ? <Text mono>{`${count(probes.recorded)}/${count(probes.total)}`}</Text> : <Text>—</Text>;
   const finished = progress.done.length + progress.failed.length;
   return (
     <Stack gap="sm">
@@ -247,8 +246,7 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
   return (
     <Card>
       <CardHead title={t("range.recording")} />
-      <CardLead><Text tone="muted" small>{t("range.recording_lead")}</Text></CardLead>
-      <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id} empty={<Text tone="muted">{t("range.wargames_none")}</Text>}
+      <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id} empty={t("range.wargames_none")}
         columns={[
           { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} wargames={new Map([[wargame.id, wargame]])} /> },
           { key: "state", label: t("col.state"), kind: "nowrap", cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="state" /> },
