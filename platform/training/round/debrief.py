@@ -74,14 +74,20 @@ def scored_matches(found: Round, acted: Sequence[ActionRecord],
     return {action.marker: list(index.matching(action.as_case())) for action in kept if action.marker}
 
 
+def alerts_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
+    return {marker: sum(1 for one in matched if not access_refusal(one)) for marker, matched in matches.items()}
+
+
+def refused_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
+    return {marker: len({request_of(one) for one in matched if one.blocked}) for marker, matched in matches.items()}
+
+
 def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
-    return {marker: sum(1 for one in matched if not access_refusal(one))
-            for marker, matched in scored_matches(found, acted, seen).items()}
+    return alerts_of(scored_matches(found, acted, seen))
 
 
 def scored_refused(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
-    return {marker: len({request_of(one) for one in matched if one.blocked})
-            for marker, matched in scored_matches(found, acted, seen).items()}
+    return refused_of(scored_matches(found, acted, seen))
 
 
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
@@ -371,7 +377,8 @@ def objective_marks(score: dict) -> list[dict]:
 def scored_reads(found: Round) -> tuple:
     acted, seen = lifecycle.settled_reads(found)
     score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
-    return seen, acted, score, scored_alerts(found, acted, seen), scored_refused(found, acted, seen)
+    matches = scored_matches(found, acted, seen)
+    return seen, acted, score, alerts_of(matches), refused_of(matches)
 
 
 def compose(found: Round) -> dict[str, Any]:

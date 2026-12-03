@@ -746,3 +746,19 @@ def test_a_loot_that_leaves_an_objective_standing_keeps_the_round_running(browse
     running.refresh_from_db()
 
     assert running.phase == service.RUNNING
+
+
+def test_the_judge_logs_how_long_each_of_its_reads_took(monkeypatch, running, settings, caplog):
+    alerts_read(monkeypatch)
+    settings.JUDGE_AFTER_SECONDS = 0
+    running.phase, running.ended = "ended", timezone.now() - timedelta(seconds=5)
+    running.read_at = running.ended
+    running.save(update_fields=["phase", "ended", "read_at"])
+
+    with caplog.at_level("INFO", logger=service.logger.name):
+        assert service.judge_late(running)
+
+    timed = [record.getMessage() for record in caplog.records if " took " in record.getMessage()]
+    assert [line.split(": ", 1)[1].split(" took ")[0] for line in timed] == [
+        "judging: ingesting alerts", "judging: settling the objectives", "judging: keeping the origins' requests",
+        "judging: reading commands"], "review r22 A8: the first result read took 16 s and no log said where"
