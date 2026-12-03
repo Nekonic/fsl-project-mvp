@@ -18,7 +18,7 @@ import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { openSeat, RoundLobby } from "./RoundLobby";
-import { Home, HOME_PAST_RECORDS, mySides, ProblemTiles, roundTileCount } from "./Home";
+import { Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 import { Table, TopNav } from "../ui";
 
@@ -854,9 +854,18 @@ describe("debrief bot refusals", () => {
   it("names the refusal column as the model's and says why a bot that was refused left no closing", () => {
     const line = { side: "attack", step: "1", model: "m", status: "failed", exit: "error", cost_usd: null, turns: 94, refusals: 7,
       closing: "", left_of_round_s: 0 };
-    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
-    expect(document.body.textContent).toContain("모델 거절");
+    const debrief = { pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
+    const staff = { user: "admin", is_staff: true, approved: true } as never;
+    render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
+    expect(document.body.textContent).toContain(t("debrief.col.refusals"));
     expect(document.body.textContent).toContain(t("debrief.closing_refused"));
+  });
+
+  it("keeps the bot's cost, turns and refusals to staff and fills no empty cell with a dash", () => {
+    const line = { side: "attack", step: null, model: "m", status: "failed", exit: "error", cost_usd: null, turns: null, refusals: 7, closing: "x", left_of_round_s: 0 };
+    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    for (const key of ["debrief.col.cost", "debrief.col.turns", "debrief.col.refusals"] as const) expect(document.body.textContent).not.toContain(t(key));
+    expect(document.body.textContent).not.toContain("—");
   });
 });
 
@@ -1403,5 +1412,12 @@ describe("Records order", () => {
     const line = (record: number, ended: string | null) => ({ record, ended }) as never;
     const ordered = byEndDescending([line(1, "2026-12-01T10:00:00Z"), line(2, null), line(3, "2026-12-02T10:00:00Z")]);
     expect(ordered.map((one: { record: number }) => one.record)).toEqual([3, 1, 2]);
+  });
+});
+
+describe("home lists", () => {
+  it("lists past records latest round first, as the round list does", () => {
+    const record = (round_number: number, ended: string) => ({ record: round_number, round_number, ended }) as never;
+    expect(latestFirst([record(3, "2026-01-01T00:05:00Z"), record(5, "2026-01-01T00:04:00Z"), record(4, "2026-01-01T00:06:00Z")]).map((one: { round_number: number }) => one.round_number)).toEqual([5, 4, 3]);
   });
 });

@@ -1,5 +1,5 @@
 import type { Schemas } from "../api/client";
-import { useResource } from "../api/hooks";
+import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
 import { clockSeconds, count, ro } from "../format";
 import { to } from "../links";
@@ -182,19 +182,24 @@ function Timeline({ rows, marks, pending, matchup, endedBy }: TimelineProps) {
 }
 
 function stepName(step: string | null | undefined): string {
-  return step ? tFor("bot_step", step) : "—";
+  return step ? tFor("bot_step", step) : "";
 }
 
 function Bots({ bots }: { bots: BotLine[] }) {
+  const staff = useSession().me?.is_staff === true;
   const columns: Column<BotLine>[] = [
     { key: "side", label: t("debrief.col.side"), kind: "nowrap", cell: (bot) => tFor("side", bot.side) },
     { key: "step", label: t("debrief.col.step"), kind: "nowrap", cell: (bot) => stepName(bot.step) },
     { key: "model", label: t("debrief.col.model"), kind: "mono", cell: (bot) => bot.model },
     { key: "exit", label: t("debrief.col.exit"), kind: "nowrap", cell: (bot) => withStoppedEarly(bot, bot.exit ? botExitText(bot.exit) : tFor("bot_run", bot.status)) },
-    { key: "cost", label: t("debrief.col.cost"), kind: "end", cell: (bot) => (bot.cost_usd === null ? "—" : t("debrief.cost", { cost: bot.cost_usd.toFixed(2) })) },
-    { key: "turns", label: t("debrief.col.turns"), kind: "end", cell: (bot) => (bot.turns === null ? "—" : count(bot.turns)) },
-    { key: "refusals", label: t("debrief.col.refusals"), kind: "num", cell: (bot) => count(bot.refusals) },
   ];
+  if (staff) {
+    columns.push(
+      { key: "cost", label: t("debrief.col.cost"), kind: "end", cell: (bot) => (bot.cost_usd === null ? "" : t("debrief.cost", { cost: bot.cost_usd.toFixed(2) })) },
+      { key: "turns", label: t("debrief.col.turns"), kind: "end", cell: (bot) => (bot.turns === null ? "" : count(bot.turns)) },
+      { key: "refusals", label: t("debrief.col.refusals"), kind: "num", cell: (bot) => count(bot.refusals) },
+    );
+  }
   return (
     <Task title={t("debrief.bots")}>
       <Stack gap="sm">
@@ -244,7 +249,7 @@ function Closing({ bots }: { bots: BotLine[] }) {
       <Stack gap="sm">
         {bots.map((bot) => (
           <Stack key={bot.side} gap="sm">
-            <Text strong small>{`${tFor("side", bot.side)} · ${stepName(bot.step)}`}</Text>
+            <Text strong small>{[tFor("side", bot.side), stepName(bot.step)].filter(Boolean).join(" · ")}</Text>
             {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t(closingMissing(bot))}</Text>}
           </Stack>
         ))}

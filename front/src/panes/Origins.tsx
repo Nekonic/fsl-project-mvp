@@ -52,7 +52,6 @@ function SpentLine({ origin }: { origin: OriginLine }) {
 
 function SpentList({ state }: { state: AttackState }) {
   const spent = state.origins.filter((origin) => origin.spent_at);
-  if (!spent.length) return <Text tone="muted">{t("common.none")}</Text>;
   return (
     <Stack gap="sm">
       {spent.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
@@ -65,9 +64,11 @@ function OriginsCard({ state, round, onChanged }: { state: AttackState; round: n
   const giveUpOrigin = async () => {
     if (await next.run({ params: { round_id: round } })) onChanged();
   };
+  const anySpent = state.origins.some((origin) => origin.spent_at);
+  if (!anySpent && !attackWritesOpen(state) && !next.error) return null;
   return (
     <AsideCard>
-      <KeyValue items={[[t("origins.spent"), <SpentList state={state} />]]} />
+      {anySpent && <KeyValue items={[[t("origins.spent"), <SpentList state={state} />]]} />}
       {attackWritesOpen(state) && (
         <span>
           <ConfirmButton small busy={next.busy} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>

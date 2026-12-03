@@ -16,7 +16,7 @@ import { elementsOf, fittingScale, nodeLabel, readableScale, stylesOf, zoneCapti
 import { readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
-import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { detectedByLines, missedText, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -144,6 +144,14 @@ describe("Objectives", () => {
     expect(screen.queryByText(t("objective.unseen"))).toBeNull();
     const tally = `${t("objective.tally.defence", { lost: 1, total: 3 })} · ${t("objective.tally.penalty", { count: 2 })}`;
     expect(screen.getByText(tally)).toBeTruthy();
+  });
+
+  it("leaves out the detection and response columns and says why in one line when no objective fell", () => {
+    const kept = [...score.objectives.lost, ...score.objectives.kept].map((objective) => ({ key: objective.key, name: objective.name }));
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: [], kept } } as never} />);
+    expect(screen.queryByRole("columnheader", { name: t("result.detected") })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: t("result.responded") })).toBeNull();
+    expect(screen.getByText(t("r22.result.no_loss_marks"))).toBeTruthy();
   });
 
   it("labels a penalty loss with the same words the result page uses", () => {
@@ -903,11 +911,18 @@ describe("rule test counters", () => {
 
 describe("WAF test of the attacker's own requests", () => {
   it("says how many of the attacker's requests the WAF test sent again and how many it refused", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} />);
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} denies />);
     expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
     expect(screen.getByText("720/738")).toBeTruthy();
     expect(screen.getByText(t("rule_test.attacker_requests", { replayed: 738, refused: 720 }))).toBeTruthy();
     expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+  });
+
+  it("says the test does not check a deny whenever the files carry one, replayed requests or not", () => {
+    render(<RuleTestSection engine="waf" stale={false} denies result={{ test: 730, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
+    expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+    expect(deniesAddress({ "defence.conf": "location / {\n  deny 5.188.10.10;\n}" })).toBe(true);
+    expect(deniesAddress({ "defence.conf": "# nothing\nlimit_req zone=one;" })).toBe(false);
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {

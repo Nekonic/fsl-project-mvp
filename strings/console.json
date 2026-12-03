@@ -807,5 +807,6 @@
   "ended_by.staff": "관리자가 끝냄 · {name}",
   "ended_by.opener": "range를 연 사람이 끝냄 · {name}",
   "ended_by.none": "끝낸 사람 · {name}",
-  "lobby.player_kind.self": "{name}"
+  "lobby.player_kind.self": "{name}",
+  "r22.result.no_loss_marks": "공격자가 달성한 목표가 없어 탐지와 대응은 매기지 않음"
 }

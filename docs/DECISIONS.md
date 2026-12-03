@@ -100,7 +100,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
-- The learner map's device icons are draw.io's Cisco 2019 stencils (`mxgraph.cisco19`, jgraph/drawio v32.7.4, Apache-2.0): a white tile with one line colour from the theme, on the console's light palette; the layout, zones, links and address labels stay as the platform sends them. (2026-12-03)
+- The learner map is drawn in toss.tech's 2026 infra-article style (style B): no device icons; each device a soft filled rounded box (zone's colour pair, no border) with its name in bold and its addresses in grey inside; each zone a white card with its title and subnet on a grey `#F2F4F6` canvas; links grey `#8B95A1` 1.5px, rounded corners; the layout and data stay as the platform sends them. (2026-12-03)
+- The console font is Pretendard (OFL 1.1), bundled from the npm package `pretendard` as the variable font's dynamic subset, first in `--font-sans`; no page depends on a font installed on the viewer's PC. (2026-12-03)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
@@ -13459,3 +13460,38 @@ learners open a range and create its rounds themselves (1:1 and bot rounds); sig
 The quota: a learner holds at most one open range, with or without a round under way. Opening the same wargame
 again gives that range back; another wargame is refused `range_held` (409) until it is returned. Staff are not
 limited.
+
+## 2026-12-03 — The map in Toss style B, Pretendard bundled (review 21, B1-B10)
+
+The user's orders #113 ("구성도를 토스 B형으로") and #115 (Pretendard bundled so every PC and every screenshot shows
+the same font). Reference: the style-B figures of toss.tech's 2026 infra and data articles (Spark Connect on
+Kubernetes, Milvus sizing, GPU-native cluster): no icons, soft filled boxes, white cards on grey, grey lines.
+
+- Map: each device is a rounded box (radius 16) filled with its zone's pair (internet `#FAECE7`/`#993C1D`, DMZ and
+  database `#E6F1FB`/`#185FA5`, web `#E1F5EE`/`#0F6E56`, management `#F2F4F6`/`#4E5968`, a device outside every zone
+  white), name bold in the pair's dark colour, its interface addresses in grey lines below it inside the box, so no
+  address label stands beside a link and none can overlap a line, a box or another label. A switch is an 8px grey dot.
+  A zone is a white card (radius 24) on `#F2F4F6`, its title bold and its subnet grey on one line at the top; each row
+  of zones moves down by one title band so the band never meets a line the platform routed between rows. The front
+  grows a card to hold its boxes and title, and draws boxes and text up to 1.5 times larger when the fit would shrink
+  them, as far as the cards stay apart. Links stay solid. The draw.io Cisco 2019 icons and their licence and notice
+  are gone.
+- cytoscape was handed the quoted `--font-sans` list, which it does not parse, so map text fell back to Helvetica;
+  the map now hands it the list unquoted and loads the glyphs the map uses before measuring a box.
+- Font: `pretendard` 1.3.9 (npm, OFL 1.1), `dist/web/variable/pretendardvariable-dynamic-subset.css` imported by
+  `front/src/main.tsx`; the build bundles its 92 woff2 subsets and a browser fetches only the subsets a page uses.
+  Notice `front/THIRD-PARTY`, licence `front/licenses/Pretendard-OFL.txt`.
+- B1: the range refusal and the queue notice stand under the tiles of the wargame whose button was pressed and scroll
+  into view. B2: after 만들기 the round table scrolls into view once the new round is in it. B5: no 잃은 IP row or card
+  while no IP is lost. B6: the debrief's bot cost, turns and model refusals are shown to staff only; empty cells stay
+  empty. B7: when no objective fell, the result leaves out the detection, response and response-time columns and says
+  in one line that they are judged only for an objective the attacker took. B8: an ended round's Kibana pane is empty
+  (the banner says the round ended). B9: the apply notice no longer repeats 테스트한 룰과 같음 beside the pane header.
+  B10: the home page lists open rounds, joinable rounds and past records latest round first. The rule test's line
+  that a deny is not checked shows whenever the WAF files carry a `deny`, replayed requests or not.
+
+Not done: the attack console has no 구성도 pane (never had); the platform serves the attack side's map, but adding
+the pane is a product change left to the user.
+
+Tests: `front/src/panes/panes.test.tsx` (Map drawing, score without a loss, deny note), `front/src/pages/pages.test.tsx`
+(bot columns for staff, home order).

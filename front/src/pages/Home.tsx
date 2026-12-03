@@ -7,7 +7,7 @@ import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Button, Card, ErrorNotice, Group, GroupHead, Hero, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
+  Badge, Button, Card, ErrorNotice, Group, GroupHead, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rangeAskOf } from "./rangeAsk";
@@ -150,7 +150,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
   const waiting = under?.waiting ? under.wargame : null;
-  const [openError, setOpenError] = useState<ApiError | undefined>(undefined);
+  const [openError, setOpenError] = useState<{ wargame: string; error: ApiError } | undefined>(undefined);
   const openRange = async (wargame: string, problem?: number) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
@@ -173,7 +173,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
         navigate(to.allocation(made, { problem }));
         return;
       }
-      setOpenError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
+      setOpenError({ wargame, error: failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]) });
     } finally {
       if (currentOpening()?.stop === stop) setRangeOpening(null);
     }
@@ -181,13 +181,6 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
 
   return (
     <Stack gap="lg">
-      <ErrorNotice error={openError} />
-      {waiting && (
-        <Notice tone="info" title={t("home.waiting_range")}
-          action={<Button small onClick={() => under?.stop.abort()}>{t("home.waiting_range.stop")}</Button>}>
-          {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
-        </Notice>
-      )}
       {catalogue.wargames
         .map((group) => (
           <Group key={group.wargame}>
@@ -206,6 +199,15 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                       onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
+              {openError?.wargame === group.wargame && <InView when={openError}><ErrorNotice error={openError.error} /></InView>}
+              {waiting === group.wargame && (
+                <InView when={waiting}>
+                  <Notice tone="info" title={t("home.waiting_range")}
+                    action={<Button small onClick={() => under?.stop.abort()}>{t("home.waiting_range.stop")}</Button>}>
+                    {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
+                  </Notice>
+                </InView>
+              )}
             </Group>
           </Group>
         ))}
@@ -220,6 +222,10 @@ function problemLabel(problem: Problem): string {
 type RecordLine = Schemas["RecordLine"];
 
 export const HOME_PAST_RECORDS = 10;
+
+export function latestFirst(records: RecordLine[]): RecordLine[] {
+  return [...records].sort((one, other) => other.round_number - one.round_number);
+}
 
 function Past({ records }: { records: RecordLine[] }) {
   const columns: Column<RecordLine>[] = [
@@ -256,9 +262,9 @@ export function Home(_props: PageProps) {
     { value: catalogue.wargames.length, label: t("home.stat.wargames") },
   ];
   const roundsMine = mineRounds.data ?? [];
-  const roundsOpen = roundsMine.filter((line) => line.phase !== "ended");
+  const roundsOpen = roundsMine.filter((line) => line.phase !== "ended").sort((one, other) => other.round - one.round);
   const mineIds = new Set(roundsMine.map((line) => line.round));
-  const joinableShown = (joinable.data ?? []).filter((line) => !mineIds.has(line.round) && openSides(line).length > 0);
+  const joinableShown = (joinable.data ?? []).filter((line) => !mineIds.has(line.round) && openSides(line).length > 0).sort((one, other) => other.round - one.round);
 
   return (
     <AppPage title={t("page.home")}>
@@ -284,7 +290,7 @@ export function Home(_props: PageProps) {
           {(records.error || (records.data ?? []).length > 0) && (
             <Section title={t("home.past")}>
               <ErrorNotice error={records.error} />
-              {records.data && <Past records={records.data} />}
+              {records.data && <Past records={latestFirst(records.data)} />}
             </Section>
           )}
         </Stack>
