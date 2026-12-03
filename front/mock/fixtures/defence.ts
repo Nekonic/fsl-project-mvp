@@ -101,6 +101,7 @@ function wafResult(test: number, errors: RuleError[]): RuleTestResult {
 }
 
 let nextTest = 13;
+const testFinishesAt = new Map<number, number>();
 const idsHead = { version: 2 };
 const wafHead = { version: 2 };
 
@@ -154,6 +155,15 @@ export const fixtures = [
   }),
   reply("post", "/api/rounds/{round_id}/defence/waf/test/", (asked) => wafResult(nextTest++, refusedFiles(asked.body?.files))),
   reply("get", "/api/rounds/{round_id}/defence/waf/tests/{test_id}/", (asked) => wafResult(Number(asked.params.test_id), [])),
+  reply("post", "/api/rounds/{round_id}/defence/waf/test/", () => {
+    const test = nextTest++;
+    testFinishesAt.set(test, Date.now() + 10_000);
+    return { ...wafResult(test, []), running: true };
+  }, { variant: "test-running" }),
+  reply("get", "/api/rounds/{round_id}/defence/waf/tests/{test_id}/", (asked) => {
+    const test = Number(asked.params.test_id);
+    return { ...wafResult(test, []), running: Date.now() < (testFinishesAt.get(test) ?? 0) };
+  }, { variant: "test-running" }),
   reply("post", "/api/rounds/{round_id}/defence/waf/apply/", (asked) => {
     wafHead.version += 1;
     Object.assign(wafFiles, asked.body?.files ?? {});

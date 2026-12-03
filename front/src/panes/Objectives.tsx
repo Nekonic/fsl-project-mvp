@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { useResource } from "../api/hooks";
+import { count } from "../format";
 import { errorText, t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
 import { AsideCard, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
@@ -68,7 +69,7 @@ export function useObjectives(round: number, side: Side) {
 const JUDGING_EVENTS = ["round.ended", "round.judged"];
 const JUDGED_READ_EVERY_MS = 10_000;
 
-type Marks = Map<string, { detected: boolean; responded: boolean; penalty: boolean }>;
+type Marks = Map<string, { detected: boolean; responded: boolean; penalty: boolean; responseSeconds: number | null }>;
 
 function useJudgedMarks(round: number, ended: boolean): Marks | null {
   const score = useResource("/api/rounds/{round_id}/score/", ended ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: JUDGING_EVENTS } });
@@ -80,16 +81,22 @@ function useJudgedMarks(round: number, ended: boolean): Marks | null {
     return () => clearInterval(timer);
   }, [ended, score.data?.pending, reload]);
   if (pending || !score.data) return null;
-  return new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty }]));
+  return new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: lost.response_seconds }]));
 }
 
 function SeenBadge({ seen }: { seen: boolean | null }) {
-  if (seen === null) return <Badge tone="warn">{t("mark.pending")}</Badge>;
+  if (seen === null) return null;
   return seen ? <Badge tone="info">{t("objective.seen")}</Badge> : <Badge>{t("objective.unseen")}</Badge>;
 }
 
 function MarkBadge({ label, on }: { label: StringKey; on: boolean }) {
   return <Badge tone={on ? "info" : "neutral"}>{t(label, { mark: t(on ? "mark.yes" : "mark.no") })}</Badge>;
+}
+
+export function respondedText(responded: boolean, seconds: number | null): string {
+  const mark = t(responded ? "mark.yes" : "mark.no");
+  if (!responded || seconds === null) return t("r24.objective.responded", { mark });
+  return t("r31.objective.responded_in", { mark, seconds: count(Math.round(seconds)) });
 }
 
 function ObjectiveBadges({ objective, side, marks }: { objective: ObjectiveShown; side: Side; marks: Marks | null }) {
@@ -100,7 +107,7 @@ function ObjectiveBadges({ objective, side, marks }: { objective: ObjectiveShown
       {judged ? (
         <>
           <MarkBadge label="r24.objective.detected" on={judged.detected} />
-          <MarkBadge label="r24.objective.responded" on={judged.responded} />
+          <Badge tone={judged.responded ? "info" : "neutral"}>{respondedText(judged.responded, judged.responseSeconds)}</Badge>
         </>
       ) : objective.state === "lost" && !objective.penalty && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
     </Badges>

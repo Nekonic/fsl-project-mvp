@@ -596,7 +596,6 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              {shown.closed === null && shown.objective_fallen && !live && <Notice tone="info">{t("error.objective_fallen")}</Notice>}
               {shown.closed === null && !shown.objective_fallen && !shown.rounds.some((line) => line.phase !== "ended") && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
                 onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>

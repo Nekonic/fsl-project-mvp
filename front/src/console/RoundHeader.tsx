@@ -7,9 +7,6 @@ import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
 import { Banner, Button, ConfirmButton, ErrorNotice, RoundBar } from "../ui";
-import { botRunText } from "../botRun";
-import { clock } from "../format";
-import { endReasonText } from "../pages/roundText";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -79,17 +76,14 @@ export function useRound(round: number) {
 
 type PlayerLine = Schemas["PlayerLine"];
 
-function playerWho(player: PlayerLine, roundPhase?: string): string {
-  if (player.client === "bot") {
-    const who = t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
-    return player.bot_run ? `${who} · ${botRunText(player, roundPhase)}` : who;
-  }
+function playerWho(player: PlayerLine): string {
+  if (player.client === "bot") return t("round.player_bot", { name: player.step ? tFor("bot_step", player.step) : player.bot_name });
   return player.username ?? "";
 }
 
-export function opponentFacts(players: PlayerLine[], side: Side, roundPhase?: string) {
+export function opponentFacts(players: PlayerLine[], side: Side) {
   return players.filter((player) => player.side !== side)
-    .map((player) => ({ label: t("round.opponent"), value: playerWho(player, roundPhase), mono: player.client !== "bot" && player.username !== null }));
+    .map((player) => ({ label: t("round.opponent"), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
 }
 
 export interface RoundHeaderProps {
@@ -112,10 +106,10 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       <RoundBar
         side={side}
         facts={[
-          ...(shown ? opponentFacts(shown.players, side, shown.phase) : []),
+          ...(shown ? opponentFacts(shown.players, side) : []),
           ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
         ]}
-        actions={phase === "running" && (
+        actions={ended ? <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button> : phase === "running" && (
           <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
             {t("round.forfeit")}
           </ConfirmButton>
@@ -128,12 +122,6 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       )}
       {shown?.phase === "created" && <Banner title={t("round.created_banner")} />}
       {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} />}
-      {ended && shown && (
-        <Banner
-          title={[shown.ended ? clock(shown.ended) : "", endReasonText(shown)].filter(Boolean).join(" · ")}
-          action={<Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>}
-        />
-      )}
     </>
   );
 }

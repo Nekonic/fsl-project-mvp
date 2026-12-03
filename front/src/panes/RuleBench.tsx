@@ -150,8 +150,21 @@ const CASE_COLUMNS: Column<ReplayedCase>[] = [
   { key: "alerts", label: t("col.alerts"), kind: "wrap", cell: (row) => <CaseAlerts row={row} /> },
 ];
 
-export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
-  return cases.filter((row) => !row.malicious || row.sent);
+export const DENIED_REQUESTS_ROW = "attacker_requests.denied";
+
+export function deniedRequestsRow(result: Pick<RuleTestResult, "attacker_requests">): ReplayedCase | null {
+  const denied = result.attacker_requests?.origin_denied ?? 0;
+  if (denied < 1) return null;
+  return {
+    case: DENIED_REQUESTS_ROW, title: t("r31.rule_test.denied_requests", { count: count(denied) }),
+    malicious: true, sent: true, denied: true, refused: null, alerted: false, alerts: [], corroborated: null, recorded_run: false,
+  };
+}
+
+export function shownCases(cases: ReplayedCase[], result?: Pick<RuleTestResult, "attacker_requests">): ReplayedCase[] {
+  const denied = result ? deniedRequestsRow(result) : null;
+  const attacks = cases.filter((row) => row.malicious);
+  return [...attacks, ...(denied ? [denied] : []), ...cases.filter((row) => !row.malicious)];
 }
 
 const FILLED_ONLY: Record<string, (row: ReplayedCase) => boolean> = {
@@ -241,6 +254,7 @@ export interface RuleTestSectionProps {
   stale: boolean;
   engine: Engine;
   ended?: boolean;
+  staleShownAbove?: boolean;
 }
 
 export function benignTitles(result: RuleTestResult, names: string[]): string {
@@ -308,7 +322,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   return (
     <Stats>
       {attacks.count > 0 && <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${caughtOf(attacks, true)}/${attacks.count}`} />}
-      {probes.count > 0 && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={`${caughtOf(probes, false)}/${probes.count}`} />}
+      {probes.count > 0 && malicious.some((row) => !row.sent) && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={`${caughtOf(probes, false)}/${probes.count}`} />}
       <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
       {waf && sent && sent.replayed > 0 && <Stat label={t("rule_test.count.attacker_refused")} value={`${sent.refused}/${sent.replayed}`} />}
       {waf && deniedCount(result) > 0 && <Stat label={t("r30.rule_test.count.denied")} value={t("r30.rule_test.count.denied_value", { count: deniedCount(result) })} />}
@@ -316,16 +330,21 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   );
 }
 
-export function RuleTestSection({ result, stale, engine, ended = false }: RuleTestSectionProps) {
+function Verdict({ result, stale, engine, ended, staleShownAbove }: Required<Omit<RuleTestSectionProps, "result">> & { result: RuleTestResult }) {
+  if (!stale || ended) return <Passing result={result} engine={engine} ended={ended} />;
+  return staleShownAbove ? null : <Notice tone="warn">{t("rule_test.stale")}</Notice>;
+}
+
+export function RuleTestSection({ result, stale, engine, ended = false, staleShownAbove = false }: RuleTestSectionProps) {
   if (!result) return null;
   return (
     <PaneSection ruled title={t("rule_test.title")}
       meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>
-      {stale && !ended ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} ended={ended} />}
+      <Verdict result={result} stale={stale} engine={engine} ended={ended} staleShownAbove={staleShownAbove} />
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
-      <RuleTestTable cases={shownCases(result.cases)} />
+      <RuleTestTable cases={shownCases(result.cases, result)} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );

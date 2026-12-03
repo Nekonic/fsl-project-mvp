@@ -4,9 +4,8 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionsBeforeSummaries, Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, takenByLine, techniqueName } from "./Debrief";
-import { clockSeconds } from "../format";
-import { byEndDescending } from "./Records";
+import { actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, matchedRuleLines, readsAgain, rowText, takenByLine, techniqueName } from "./Debrief";
+import { byEndDescending, playerOf } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
@@ -586,7 +585,7 @@ describe("Home for any approved learner", () => {
       </SessionContext.Provider>,
     );
     expect(await screen.findByText("p3")).toBeTruthy();
-    for (const shown of [".hero", ".hero-stats", ".hero-art", ".tile-band", ".tile-icon", ".group-head"]) expect(page.container.querySelector(shown)).not.toBeNull();
+    for (const shown of [".hero", ".hero-stats", ".hero-art", ".tile-band", ".tile-icon"]) expect(page.container.querySelector(shown)).not.toBeNull();
     expect(page.container.textContent).toContain(t("home.target"));
   });
 });
@@ -743,7 +742,7 @@ describe("RoundLobby create", () => {
 });
 
 describe("RoundLobby fallen objective", () => {
-  it("says once that the objective fell and shows no create form", async () => {
+  it("shows no sentence that the objective fell and no create form, only the return button", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
@@ -751,8 +750,8 @@ describe("RoundLobby fallen objective", () => {
       return json({ allocation: 66, wargame: "corp", slot: 4, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
-    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
-    expect(screen.getAllByText(t("error.objective_fallen")).length).toBe(1);
+    expect(await screen.findByText(t("lobby.close"))).toBeTruthy();
+    expect(screen.queryByText(t("error.objective_fallen"))).toBeNull();
     expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
   });
 });
@@ -830,28 +829,41 @@ describe("debrief case title", () => {
   });
 });
 
-describe("debrief objective marks while the score waits", () => {
+describe("debrief objective row", () => {
   const lost = { lane: "attack", kind: "objective.lost", at: null, key: "board-auth-user-admin", name: "Admin taken" };
   const marks = [{ key: "board-auth-user-admin", name: "Admin taken", detected: true, responded: false, response_seconds: null, penalty: false }];
 
-  it("gives the final marks once the score is judged", () => {
-    expect(rowText(lost, marks, false)).toBe(t("debrief.row.objective.lost", { name: `Admin taken · ${t("debrief.marks", { detected: t("mark.yes"), responded: t("mark.no") })}` }));
-  });
-
-  it("gives no mark while the score is still pending", () => {
-    const said = rowText(lost, marks, true);
-    expect(said).toBe(t("debrief.row.objective.lost", { name: `Admin taken · ${t("debrief.marks_pending")}` }));
-    expect(said).not.toContain(t("debrief.marks", { detected: t("mark.yes"), responded: t("mark.no") }));
+  it("names the objective alone, with the marks kept out of the sentence", () => {
+    expect(rowText(lost, marks, false)).toBe(t("debrief.row.objective.lost", { name: "Admin taken" }));
+    expect(rowText(lost, marks, true)).toBe(t("debrief.row.objective.lost", { name: "Admin taken" }));
   });
 });
 
-describe("debrief objective taken by", () => {
-  it("names the action the objective is attributed to on the objective's row", () => {
-    const taker = { id: "c0ffee01", lane: "attack", kind: "case", at: "2026-01-01T01:02:03Z", case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2 };
-    const lost = { lane: "both", kind: "objective.lost", at: null, key: "k", name: "Admin taken", taken_by: "c0ffee01" };
-    expect(takenByLine(lost, [taker, lost])).toBe(t("r26.debrief.taken_by", { at: clockSeconds(taker.at), action: rowText(taker) }));
-    expect(takenByLine({ ...lost, taken_by: "gone" }, [taker, lost])).toBeNull();
-    expect(takenByLine(taker, [taker])).toBeNull();
+describe("debrief achieved by", () => {
+  const taker = { id: "c0ffee01", lane: "attack", kind: "case", at: "2026-01-01T01:02:03Z", case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2 };
+  const one = { lane: "both", kind: "objective.lost", at: null, key: "k1", name: "Some taken", taken_by: "c0ffee01" };
+  const two = { lane: "both", kind: "objective.lost", at: null, key: "k2", name: "Admin taken", taken_by: "c0ffee01" };
+
+  it("lists every objective an action achieved once, on the action's row, and nothing on the objective rows", () => {
+    expect(takenByLine(taker, [taker, one, two])).toBe(t("r31.debrief.achieved", { objectives: "Some taken, Admin taken" }));
+    expect(takenByLine(one, [taker, one, two])).toBeNull();
+    expect(takenByLine({ ...taker, id: "gone" }, [taker, one, two])).toBeNull();
+  });
+
+  it("lists every objective the first achieved row names in taken_with, once", () => {
+    const first = { ...one, taken_with: [{ key: "k1", name: "Some taken" }, { key: "k2", name: "Admin taken" }] };
+    const second = { ...two, taken_by: undefined };
+    expect(takenByLine(taker, [taker, first, second])).toBe(t("r31.debrief.achieved", { objectives: "Some taken, Admin taken" }));
+  });
+
+  it("names the origin on a WAF alert row when the row carries one", () => {
+    const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "x", count: 3, requests: 2, blocked: 1, origin: "181.8.0.10", matched: [{ rule: "949110", signature: "x" }] };
+    expect(rowText(row)).toContain("181.8.0.10");
+  });
+
+  it("lists what a bot's free actions were", () => {
+    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, actions: [{ method: "GET", path: "/search/?q=1" }, "curl -s http://board.com/"] };
+    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1", "curl -s http://board.com/"]);
   });
 
   it("says a refused loot of blank hashes was blank", () => {
@@ -1599,15 +1611,16 @@ describe("r26 range page", () => {
   }
   const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>{node}</SessionContext.Provider>;
 
-  it("says the attacker already reached an objective only after the round has ended", async () => {
+  it("never says on the range page that the attacker already reached an objective", async () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const page = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     await screen.findByText(t("round.name", { round: 80 }));
     expect(page.container.textContent).not.toContain(t("error.objective_fallen"));
     cleanup();
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "ended", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
-    render(inSession(<RoundLobby params={{ allocation: "70" }} />));
-    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
+    const ended = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
+    await screen.findByText(t("round.see_result"));
+    expect(ended.container.textContent).not.toContain(t("error.objective_fallen"));
   });
 
   it("lists the wargame's objectives on the 1:1 create form", async () => {
@@ -1640,5 +1653,13 @@ describe("r26 home tiles", () => {
     expect(page.container.textContent).toContain("Take board accounts");
     expect(page.container.textContent).not.toContain(problem.summary);
     expect(page.container.querySelectorAll(".tile-foot .badge").length).toBe(0);
+  });
+});
+
+describe("staff records players", () => {
+  it("reads each side's player from the record line, blank when a bot or nobody played", () => {
+    const line = { attack_player: null, defence_player: "learner-two" } as unknown as Parameters<typeof playerOf>[0];
+    expect(playerOf(line, "defence")).toBe("learner-two");
+    expect(playerOf(line, "attack")).toBe("");
   });
 });
