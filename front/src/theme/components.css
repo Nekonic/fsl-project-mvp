@@ -172,8 +172,6 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prose { line-height: 1.625; white-space: pre-line; }
 .prose a { color: var(--primary-text); text-decoration: underline; overflow-wrap: anywhere; }
-.empty { color: var(--text); font-size: var(--text-md); }
-.card > .empty { padding: 12px 16px; }
 .loading { color: var(--text); font-size: var(--text-md); padding: 16px; }
 
 .table-scroll { overflow-x: auto; }
@@ -213,7 +211,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .field-error { font-size: var(--text-sm); color: var(--danger-text); }
 .input { width: 100%; height: var(--control-height); padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); color: var(--heading); font-size: var(--text-md); outline: none; }
 .input:focus { border-color: var(--primary); }
-.input:disabled { background: var(--subdued); color: var(--text-faint); }
+.input:disabled { background: var(--subdued); color: var(--text); }
 .input-mono { font-family: var(--font-mono); }
 .input.is-bad { border-color: var(--danger); background: var(--danger-soft); }
 textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: vertical; }
@@ -367,7 +365,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .map-zoom button + button { border-top: 1px solid var(--map-chip-line); }
 
 .editor { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); overflow-x: hidden; overflow-y: auto; max-height: min(70vh, 720px); }
-.editor-gutter { flex: none; padding: 8px 0; background: var(--subdued); border-right: 1px solid var(--border); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 20px; color: var(--text-faint); text-align: right; user-select: none; }
+.editor-gutter { flex: none; padding: 8px 0; background: var(--subdued); border-right: 1px solid var(--border); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 20px; color: var(--text); text-align: right; user-select: none; }
 .editor-gutter span { display: block; padding: 0 8px 0 10px; }
 .editor-gutter span.is-bad { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
 .editor-text { flex: 1 1 auto; min-width: 0; border: 0; outline: none; resize: none; padding: 8px 10px; font-family: var(--font-mono); font-size: var(--text-code); line-height: 20px; color: var(--heading); background: transparent; white-space: pre; overflow-x: auto; overflow-y: hidden; }

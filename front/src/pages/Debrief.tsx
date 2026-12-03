@@ -255,7 +255,7 @@ function Timeline({ rows, marks, pending, endedBy }: TimelineProps) {
   ];
   return (
     <Task title={t("debrief.timeline")}>
-      <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" empty={t("debrief.timeline_none")} />
+      <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" />
     </Task>
   );
 }

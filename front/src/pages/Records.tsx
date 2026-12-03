@@ -55,7 +55,7 @@ export function Records(_props: PageProps) {
           <Stack>
             {records.error && <ErrorNotice error={records.error} />}
             {!records.data && records.loading && <Loading>{t("common.loading")}</Loading>}
-            {records.data && <Table columns={columns} rows={byEndDescending(records.data)} rowKey={(line) => line.record} empty={t("records.none")} />}
+            {records.data && <Table columns={columns} rows={byEndDescending(records.data)} rowKey={(line) => line.record} />}
           </Stack>
         </Section>
       </PageBody>

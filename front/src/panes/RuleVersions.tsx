@@ -106,7 +106,7 @@ export function RuleVersions({ round, placement }: PaneProps) {
   if (placement === "main") {
     return (
       <Pane title={t("versions.title")}>
-        {body ?? <Table columns={COLUMNS} rows={all} rowKey={(row) => `${row.engine}-${row.version}`} variant="grid" empty={t("versions.none")} />}
+        {body ?? <Table columns={COLUMNS} rows={all} rowKey={(row) => `${row.engine}-${row.version}`} variant="grid" />}
       </Pane>
     );
   }

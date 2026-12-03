@@ -17,7 +17,7 @@ function StoredVersion({ round, version }: { round: number; version: number }) {
   if (!shown.data) return <Loading>{t("common.loading")}</Loading>;
   return (
     <PaneSection title={t("waf.version.title", { version })} meta={<Text mono small>{shown.data.sha.slice(0, 12)}</Text>}>
-      <Code wrap>{shown.data.files[0]?.text || t("waf.file.empty")}</Code>
+      <Code wrap>{shown.data.files[0]?.text ?? ""}</Code>
     </PaneSection>
   );
 }
@@ -77,7 +77,7 @@ export function IdsRules({ round }: PaneProps) {
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
           {!rules.data.recorded && !ended && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
           <Text mono small>{rules.data.path}</Text>
-          <Code wrap>{live || t("waf.file.empty")}</Code>
+          <Code wrap>{live}</Code>
           {!ended && <Text small>{t("ids.terminal_note")}</Text>}
           {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
         </PaneSection>
@@ -87,7 +87,7 @@ export function IdsRules({ round }: PaneProps) {
       </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
-          : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" empty={t("versions.none")} />}
+          : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" />}
       </PaneSection>
       {opened !== null && <StoredVersion round={round} version={opened} />}
     </Pane>

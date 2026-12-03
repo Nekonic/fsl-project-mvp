@@ -89,7 +89,7 @@ function Objectives({ score }: { score: ScoreShown }) {
   ];
   return (
     <Card>
-      <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
+      <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} />
     </Card>
   );
 }
@@ -114,7 +114,7 @@ function FreeActions({ score }: { score: ScoreShown }) {
   ];
   return (
     <Task title={t("result.free_title")}>
-      <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} empty={t("result.no_free_actions")} />
+      <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} />
     </Task>
   );
 }

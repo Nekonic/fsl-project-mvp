@@ -122,14 +122,13 @@ export interface PickGroup {
   items: PickItem[];
 }
 
-export function PickList({ title, count, groups, empty }: { title: ComponentChildren; count: ComponentChildren; groups: PickGroup[]; empty?: ComponentChildren }) {
+export function PickList({ title, count, groups }: { title: ComponentChildren; count: ComponentChildren; groups: PickGroup[] }) {
   return (
     <aside class="card editor-card">
       <div class="card-head">
         <h2>{title}</h2>
         <Badge>{count}</Badge>
       </div>
-      {groups.length === 0 && empty && <p class="empty card-pad-sm">{empty}</p>}
       {groups.map((group, index) => (
         <div key={index}>
           <div class="list-group">{group.title}</div>

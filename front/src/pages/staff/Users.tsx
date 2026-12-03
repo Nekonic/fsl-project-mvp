@@ -18,15 +18,14 @@ export function standingOf(account: Account): Standing {
 interface StandingSection {
   standing: Standing;
   title: StringKey;
-  empty: StringKey;
   tone: BadgeTone;
   columns: Array<"account" | "email" | "role" | "joined" | "approve" | "enable" | "disable">;
 }
 
 const SECTIONS: StandingSection[] = [
-  { standing: "pending", title: "users.pending", empty: "users.pending_none", tone: "warn", columns: ["account", "email", "joined", "approve"] },
-  { standing: "active", title: "users.active", empty: "users.active_none", tone: "neutral", columns: ["account", "email", "role", "joined", "disable"] },
-  { standing: "disabled", title: "users.disabled", empty: "users.disabled_none", tone: "neutral", columns: ["account", "email", "role", "joined", "enable"] },
+  { standing: "pending", title: "users.pending", tone: "warn", columns: ["account", "email", "joined", "approve"] },
+  { standing: "active", title: "users.active", tone: "neutral", columns: ["account", "email", "role", "joined", "disable"] },
+  { standing: "disabled", title: "users.disabled", tone: "neutral", columns: ["account", "email", "role", "joined", "enable"] },
 ];
 
 function roleBadge(account: Account) {
@@ -93,7 +92,7 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
     <Card>
       <CardHead title={t(section.title)} meta={<Badge tone={section.tone}>{count(accounts.length)}</Badge>} />
       <Table variant="grid" columns={section.columns.map((name) => every[name])} rows={accounts} rowKey={(account) => account.username}
-        empty={t(section.empty)} />
+        />
     </Card>
   );
 }
@@ -133,7 +132,7 @@ function BlocksCard() {
       <CardHead title={t("users.blocks")} meta={blocks.data && <Badge tone="danger">{count(blocks.data.length)}</Badge>} />
       {blocks.error ? <ErrorNotice error={blocks.error} /> : !blocks.data ? <Loading>{t("common.loading")}</Loading> : (
         <Table variant="grid" columns={columns} rows={blocks.data} rowKey={(block) => block.id}
-          empty={t("users.blocks_none")} />
+          />
       )}
     </Card>
   );

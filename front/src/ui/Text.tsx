@@ -95,10 +95,6 @@ export function KeyValue({ items, facts }: KeyValueProps) {
   return <dl class="kv">{items.map(([name, value], index) => [<dt key={`k${index}`}>{name}</dt>, <dd key={`v${index}`}>{value}</dd>])}</dl>;
 }
 
-export function Empty({ children }: { children: ComponentChildren }) {
-  return <p class="empty">{children}</p>;
-}
-
 export function Loading({ children }: { children: ComponentChildren }) {
   return <p class="loading" aria-busy="true">{children}</p>;
 }

@@ -30,8 +30,8 @@ export function WargameCatalog({ wargame }: { wargame: Wargame | undefined }) {
     <details class="case-request">
       <summary>{t("staff.catalog.title")}</summary>
       <Stack gap="sm">
-        <Table columns={OBJECTIVE_COLUMNS} rows={wargame.objectives ?? []} rowKey={(line) => line.key} variant="grid" empty={t("staff.catalog.none")} />
-        <Table columns={CASE_COLUMNS} rows={wargame.cases ?? []} rowKey={(line) => line.name} variant="grid" empty={t("staff.catalog.none")} />
+        <Table columns={OBJECTIVE_COLUMNS} rows={wargame.objectives ?? []} rowKey={(line) => line.key} variant="grid" />
+        <Table columns={CASE_COLUMNS} rows={wargame.cases ?? []} rowKey={(line) => line.name} variant="grid" />
       </Stack>
     </details>
   );

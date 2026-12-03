@@ -41,5 +41,5 @@ export function PostureList({ current, version, hrefOf }: PostureListProps) {
     items: group.items.map(item),
   }));
   if (leftovers.length) groups.push({ title: t("r20.staff.postures.acceptance", { count: leftovers.length }), items: leftovers.map(item) });
-  return <PickList title={t("staff.postures.list")} count={t("common.count", { count: seen.length })} groups={groups} empty={t("staff.postures.empty")} />;
+  return <PickList title={t("staff.postures.list")} count={t("common.count", { count: seen.length })} groups={groups} />;
 }

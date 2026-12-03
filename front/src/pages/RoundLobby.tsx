@@ -199,7 +199,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
       <Task title={t("lobby.rounds")}>
         <Stack>
           <InView when={refused}><ErrorNotice error={refused} /></InView>
-          <Table columns={columns} rows={allocation.rounds} rowKey={(line) => line.round} empty={t("lobby.rounds_none")} />
+          <Table columns={columns} rows={allocation.rounds} rowKey={(line) => line.round} />
         </Stack>
       </Task>
     </InView>

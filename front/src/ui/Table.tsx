@@ -17,7 +17,6 @@ export interface TableProps<Row> {
   rows: Row[];
   rowKey: (row: Row, index: number) => string | number;
   variant?: "plain" | "grid" | "compact";
-  empty?: ComponentChildren;
   foot?: ComponentChildren;
   onRow?: (row: Row) => void;
   selected?: (row: Row) => boolean;
@@ -49,8 +48,7 @@ function shownColumns<Row>(columns: Column<Row>[], row: Row): Column<Row>[] {
   return shown;
 }
 
-export function Table<Row>({ columns, rows, rowKey, variant = "plain", empty, foot, onRow, selected, scroll = true }: TableProps<Row>) {
-  if (!rows.length && empty !== undefined) return <p class="empty">{empty}</p>;
+export function Table<Row>({ columns, rows, rowKey, variant = "plain", foot, onRow, selected, scroll = true }: TableProps<Row>) {
   const table = (
     <table class={VARIANT[variant]}>
       <thead>

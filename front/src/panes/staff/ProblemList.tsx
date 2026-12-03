@@ -31,5 +31,5 @@ export function ProblemList({ current, version }: ProblemListProps) {
       current: problem.id === current,
     })),
   }));
-  return <PickList title={t("staff.problems.list")} count={t("common.count", { count: seen.length })} groups={groups} empty={t("staff.problems.empty")} />;
+  return <PickList title={t("staff.problems.list")} count={t("common.count", { count: seen.length })} groups={groups} />;
 }

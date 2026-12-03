@@ -92,7 +92,7 @@ function RequestList({ round }: { round: number }) {
         ? <Text>{t("common.loading")}</Text>
         : error
           ? <ErrorNotice error={error} />
-          : <Table variant="compact" columns={columns} rows={rows} rowKey={(request) => request.id} empty={t("site.no_requests")} />}
+          : <Table variant="compact" columns={columns} rows={rows} rowKey={(request) => request.id} />}
     </SideList>
   );
 }

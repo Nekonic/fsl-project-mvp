@@ -142,7 +142,7 @@ export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
 }
 
 export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
-  return <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" empty={t("rule_test.no_cases")} />;
+  return <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" />;
 }
 
 function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {

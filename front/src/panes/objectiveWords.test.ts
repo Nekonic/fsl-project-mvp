@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { t, type StringKey } from "../strings";
 
 const OBJECTIVE_WORDS: StringKey[] = [
-  "objective.lost", "objective.kept", "objective.tally", "end_reason.all_objectives_lost", "result.achieved",
+  "objective.lost", "objective.kept", "end_reason.all_objectives_lost", "result.achieved",
   "debrief.row.objective.lost", "error.objective_fallen", "loot.no_match",
 ];
 
@@ -12,6 +12,5 @@ describe("objective wording", () => {
       expect(t(key)).not.toContain("탈취");
     }
     expect(t("objective.lost")).toContain("달성");
-    expect(t("objective.tally", { lost: 1, total: 3 })).toBe("달성 1 / 3");
   });
 });

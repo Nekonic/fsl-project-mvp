@@ -100,7 +100,7 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
   return (
     <Card>
       <CardHead title={t("range.slots")} meta={<Badge>{count(slots.length)}</Badge>} />
-      <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} empty={t("range.slots_none")} />
+      <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} />
     </Card>
   );
 }
@@ -246,7 +246,7 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
   return (
     <Card>
       <CardHead title={t("range.recording")} />
-      <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id} empty={t("range.wargames_none")}
+      <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id}
         columns={[
           { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} wargames={new Map([[wargame.id, wargame]])} /> },
           { key: "state", label: t("col.state"), kind: "nowrap", cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="state" /> },

@@ -73,7 +73,7 @@ function StoredVersion({ round, version }: { round: number; version: number }) {
     <PaneSection title={t("waf.version.title", { version })} meta={<Text mono small>{shown.data.sha.slice(0, 12)}</Text>}>
       <Select mono value={chosen?.path ?? ""} label={t("waf.file")} onValue={setPath}
         options={files.map((one) => ({ value: one.path, label: fileName(one.path) }))} />
-      {chosen && <Code>{chosen.text || t("waf.file.empty")}</Code>}
+      {chosen && <Code>{chosen.text}</Code>}
     </PaneSection>
   );
 }
@@ -172,7 +172,7 @@ export function Waf({ round }: PaneProps) {
       </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />
-          : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" empty={t("versions.none")} />}
+          : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" />}
       </PaneSection>
       {opened !== null && <StoredVersion round={round} version={opened} />}
     </Pane>
