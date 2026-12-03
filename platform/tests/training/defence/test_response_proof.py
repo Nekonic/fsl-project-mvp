@@ -128,7 +128,8 @@ def test_the_learner_s_test_summary_counts_only_sent_attacks_names_no_unsent_cas
 
     malicious = [row for row in shown["cases"] if row["malicious"]]
     assert shown["attack_cases"] == {"count": 1, "refused": sum(1 for row in malicious if row["sent"] and row["refused"]),
-                                     "alerted": sum(1 for row in malicious if row["sent"] and row["alerted"])}
+                                     "alerted": sum(1 for row in malicious if row["sent"] and row["alerted"]),
+                                     "denied": 0}
     assert shown["probe_cases"]["count"] == len(malicious) - 1, "review r25 A3: 차단한 공격 6/6 counted probes"
     assert RuleTest.objects.get(pk=shown["test"]).result["untested"]
     assert all(row["case"] == "board-sqli-search" for row in shown["untested"]), (
@@ -147,3 +148,32 @@ def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_a
         "review r28 A2: the replay comes from the scratch instance, so a deny of the attacker's origin refused none "
         "of its replayed requests and the console showed 0/1")
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-free", "refused": False}]
+
+
+def test_a_waf_test_marks_a_case_sent_only_from_an_origin_its_files_deny_as_refused_by_deny(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
+                             format="json").json()
+
+    row = next(row for row in shown["cases"] if row["case"] == "board-sqli-search")
+    assert (row["sent"], row["refused"], row["denied"]) == (True, False, True), (
+        "review r29 A1: after a deny of the attacker's origin the case row said 막지 못함")
+    assert shown["attack_cases"]["denied"] == 1
+    assert shown["probe_cases"]["denied"] == 0
+    assert not any(row["denied"] for row in shown["cases"] if row["case"] != "board-sqli-search")
+
+
+def test_a_waf_test_does_not_mark_a_case_denied_while_one_of_its_sends_came_from_an_origin_the_files_let_through(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    later = sent(board_round, defender, "m-case-2", "case", case_id="board-sqli-search", malicious=True)
+    Action.objects.filter(pk=later.pk).update(source_ip="198.51.100.8")
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
+                             format="json").json()
+
+    row = next(row for row in shown["cases"] if row["case"] == "board-sqli-search")
+    assert row["denied"] is False
+    assert shown["attack_cases"]["denied"] == 0

@@ -247,6 +247,15 @@ def denied_by_modsecurity(text: str, address) -> bool:
     return False
 
 
+def site_file(host: str, config: WafConfig = WafConfig()) -> str:
+    return str(PurePosixPath(config.sites) / f"{host}.conf")
+
+
+def without_sites(files: Mapping[str, str], hosts: Sequence[str], config: WafConfig = WafConfig()) -> dict[str, str]:
+    dropped = {site_file(host, config) for host in hosts}
+    return {path: text for path, text in files.items() if path not in dropped}
+
+
 def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
     nginx = [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
     modsecurity = [text for path, text in files.items() if PurePosixPath(config.tree) in PurePosixPath(path).parents]

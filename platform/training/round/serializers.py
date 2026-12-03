@@ -8,6 +8,7 @@ STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
 MISSED_REASONS = [(why, why) for why in lifecycle.MISSED_REASONS]
 RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
 SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
+SERVER_STATE_CHOICES = [(state, state) for state in lifecycle.SERVER_STATES]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
 
 
@@ -58,6 +59,11 @@ class AllocationShown(serializers.Serializer):
     objective_fallen = serializers.BooleanField()
     expires_at = serializers.DateTimeField()
     closed = serializers.DateTimeField(allow_null=True)
+    ended_rounds = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_ended_rounds(self, held) -> int:
+        return held.rounds.filter(phase=lifecycle.ENDED).count()
 
 
 class RangeObjective(serializers.Serializer):
@@ -316,6 +322,7 @@ class Server(serializers.Serializer):
     host = serializers.CharField()
     server = serializers.CharField()
     status = serializers.CharField()
+    state = serializers.ChoiceField(choices=SERVER_STATE_CHOICES)
 
 
 class SlotStanding(serializers.Serializer):

@@ -13,6 +13,21 @@ SETUP_FAILED = "SETUP_FAILED"
 
 COMPLETE = "CREATE_COMPLETE"
 
+SERVER_STATES = ("running", "setting_up", "building", "off", "failed", "deleting", "unknown")
+STATE_OF_STATUS = {
+    ACTIVE: "running", SETTING_UP: "setting_up",
+    BUILDING: "building", "BUILD": "building", "REBUILD": "building", "REBOOT": "building", "HARD_REBOOT": "building",
+    "RESIZE": "building", "VERIFY_RESIZE": "building", "MIGRATING": "building", "PASSWORD": "building",
+    "SHUTOFF": "off", "STOPPED": "off", "PAUSED": "off", "SUSPENDED": "off", "SHELVED": "off",
+    "SHELVED_OFFLOADED": "off", "RESCUE": "off",
+    "ERROR": "failed", FAILED: "failed", SETUP_FAILED: "failed",
+    DELETING: "deleting", "DELETED": "deleting", "SOFT_DELETED": "deleting",
+}
+
+
+def server_state(status: str) -> str:
+    return STATE_OF_STATUS.get(status, "unknown")
+
 
 @dataclass(frozen=True)
 class Plan:

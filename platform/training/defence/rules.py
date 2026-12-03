@@ -153,9 +153,12 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     sent = Action.objects.filter(round=found).exclude(malicious=False)
     if tested_at is not None:
         sent = sent.filter(started__lte=tested_at)
-    fired = set(sent.filter(kind=ACTION_CASE).values_list("case_id", flat=True))
+    case_markers = case_markers_of(sent)
+    fired = set(case_markers)
     ran = list(sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().select_related("run"))
-    titled["cases"] = [{**row, "sent": bool(row.get("malicious")) and row.get("case") in fired}
+    titled["cases"] = [{**row, "sent": bool(row.get("malicious")) and row.get("case") in fired,
+                        "denied": bool(row.get("malicious")) and denied_case(case_markers.get(row.get("case")),
+                                                                             origin_denied)}
                        for row in titled["cases"]]
     titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
     return {**result, **titled, "attacker_requests": {"replayed": len(actions),
@@ -167,10 +170,22 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
             "untested_tools": runs_by_tool(ran)}
 
 
+def case_markers_of(sent) -> dict[str, set[str]]:
+    markers: dict[str, set[str]] = {}
+    for case, marker in sent.filter(kind=ACTION_CASE).values_list("case_id", "marker"):
+        markers.setdefault(case, set()).add(marker)
+    return markers
+
+
+def denied_case(markers: set[str] | None, origin_denied: set[str]) -> bool:
+    return bool(markers) and markers <= origin_denied
+
+
 def case_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     held = list(rows)
     return {"count": len(held), "refused": sum(1 for row in held if row.get("refused")),
-            "alerted": sum(1 for row in held if row.get("alerted"))}
+            "alerted": sum(1 for row in held if row.get("alerted")),
+            "denied": sum(1 for row in held if row.get("denied"))}
 
 
 def tool_of(action: Action) -> str:
@@ -242,10 +257,22 @@ def gateway_of(found: Round, cfg: config.Config | None = None):
     return substrate.range_of(found, cfg).runner(cfg.waf.role), cfg.waf
 
 
+def other_wargames_hosts(found: Round) -> list[str]:
+    catalog = content.read_catalog()
+    own = catalog.get(found.allocation.wargame_id)
+    every = {host for wargame in catalog.values() for host in wargame.hosts}
+    return sorted(every - set(own.hosts if own else ()))
+
+
+def round_files(found: Round, files: Mapping[str, str]) -> dict[str, str]:
+    return crs.without_sites(files, other_wargames_hosts(found), configured().waf)
+
+
 def waf_files(found: Round) -> dict:
     kept = ended_with(found, ENGINE_WAF)
     if kept is not None:
-        return {"files": [{"path": path, "text": text} for path, text in kept.files.items()], "sha": kept.sha,
+        return {"files": [{"path": path, "text": text} for path, text in round_files(found, kept.files).items()],
+                "sha": kept.sha,
                 "version": kept.version, "recorded": True, "tested": kept.tested_id,
                 "rule_engine": crs.rule_engine(kept.files, configured().waf)}
     gateway, waf = gateway_of(found)
@@ -253,7 +280,7 @@ def waf_files(found: Round) -> dict:
     head = head_of(found, ENGINE_WAF)
     sha = ruletest.files_sha(live)
     tested = passed_test(found, ENGINE_WAF, sha)
-    return {"files": [{"path": path, "text": text} for path, text in live.items()], "sha": sha,
+    return {"files": [{"path": path, "text": text} for path, text in round_files(found, live).items()], "sha": sha,
             "version": head.version if head else 0, "recorded": head is not None and head.sha == sha,
             "tested": tested.pk if tested else None, "rule_engine": crs.rule_engine(live, waf)}
 
@@ -315,6 +342,8 @@ def version(found: Round, engine: str, number: int) -> RuleSet:
     made = RuleSet.objects.filter(round=found, engine=engine_given(engine), version=number).first()
     if made is None:
         raise errors.NotFound()
+    if made.engine == ENGINE_WAF:
+        made.files = round_files(found, made.files)
     return made
 
 

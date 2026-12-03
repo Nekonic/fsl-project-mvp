@@ -60,6 +60,7 @@ READER_POLL_SECONDS = 0.5
 
 logger = logging.getLogger(__name__)
 RESPONSE_KINDS = referee.RESPONSE_KINDS
+SERVER_STATES = sandbox.SERVER_STATES
 SPENT_BY = (waf_log.DENY, waf_log.LIMIT_REQ)
 CARD_DRAW = secrets.SystemRandom()
 

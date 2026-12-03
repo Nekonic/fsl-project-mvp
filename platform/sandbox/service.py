@@ -7,8 +7,9 @@ from dataclasses import dataclass
 
 from cr import errors
 from cr.config import configured
-from sandbox import refill, substrate
+from sandbox import pool, refill, substrate
 
+SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ class Server:
     host: str
     server: str
     status: str
+    state: str = "unknown"
 
 
 @dataclass(frozen=True)
@@ -146,7 +148,7 @@ def remove_leftovers() -> list[Removed]:
 def pool_standing() -> list[SlotStanding]:
     whole = cloud_range()
     return [SlotStanding(slot=number, wargame=plan.wargame or assigned(whole, number),
-                         servers=tuple(Server(host=host, server=server, status=status)
+                         servers=tuple(Server(host=host, server=server, status=status, state=pool.server_state(status))
                                        for host, server, status in plan.standing),
                          blocked=tuple(plan.blocked), failures=tuple(plan.failures))
             for number, plan in zip(numbers(whole), whole.plan_slots())]

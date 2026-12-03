@@ -78,6 +78,19 @@ def test_staff_read_the_servers_each_slot_s_stack_holds(as_staff, cloud):
         (1, "board", ["ACTIVE"]), (2, "corp", ["ACTIVE"])]
 
 
+def test_staff_read_each_server_s_state_as_one_of_a_closed_set_of_words(as_staff, cloud, monkeypatch):
+    statuses = ("ACTIVE", "SETTING_UP", "BUILDING", "BUILD", "SHUTOFF", "ERROR", "SETUP_FAILED", "DELETING", "PAUSED_X")
+    monkeypatch.setattr(cloud, "plan_slots", lambda numbers=None: [fakerange.Plan(slot=1, wargame="board", standing=tuple(
+        (f"cr-slot-1-{at}", f"server-{at}", status) for at, status in enumerate(statuses)))])
+
+    shown = as_staff.get("/api/staff/range/pool/").json()["slots"][0]["servers"]
+
+    assert [server["state"] for server in shown] == ["running", "setting_up", "building", "building", "off", "failed",
+                                                     "failed", "deleting", "unknown"], (
+        "review r29 A8: the staff range page showed the raw SETTING_UP")
+    assert [server["status"] for server in shown] == list(statuses)
+
+
 def test_emptying_the_pool_drops_owed_refills_and_deletes_every_slot_s_stack(as_staff, cloud):
     as_staff.post("/api/staff/range/pool/")
 

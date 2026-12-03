@@ -5,6 +5,8 @@ from training.models import MISTAKE_KINDS
 
 UNTESTED = [(reason, reason) for reason in ("tool_case", "not_recorded")]
 
+OBJECTIVE_STATES = [("kept", "kept"), ("lost", "lost")]
+
 
 class Text(serializers.Serializer):
     text = serializers.CharField(allow_blank=True, trim_whitespace=False, max_length=200000)
@@ -42,7 +44,7 @@ class DefenceTarget(serializers.Serializer):
 class ObjectiveState(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
-    state = serializers.ChoiceField(choices=[("kept", "kept"), ("lost", "lost")])
+    state = serializers.ChoiceField(choices=OBJECTIVE_STATES)
     seen = serializers.BooleanField(allow_null=True)
     penalty = serializers.BooleanField()
 
@@ -168,6 +170,7 @@ class ReplayedCase(serializers.Serializer):
     alerts = ProbeAlert(many=True)
     recorded_run = serializers.BooleanField()
     sent = serializers.BooleanField(default=False)
+    denied = serializers.BooleanField(default=False)
     request = RefusedRequest(required=False)
 
 
@@ -195,6 +198,7 @@ class CaseCount(serializers.Serializer):
     count = serializers.IntegerField()
     refused = serializers.IntegerField()
     alerted = serializers.IntegerField()
+    denied = serializers.IntegerField(default=0)
 
 
 class ToolRuns(serializers.Serializer):

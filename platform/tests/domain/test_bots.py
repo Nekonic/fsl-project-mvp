@@ -48,3 +48,14 @@ def test_the_card_tells_the_attack_bot_to_open_with_its_technique_and_say_why_it
     assert "Open the attack with this technique" in stance
     assert "say why" in stance
     assert "for the defender's debrief" not in stance
+
+
+def test_the_card_gives_the_attack_bot_the_korean_technique_name_the_debrief_shows_and_tells_it_to_use_it():
+    card = Card(id="A6", technique="T1110", name="Brute Force", quote="Adversaries may use brute force.",
+                url="https://attack.mitre.org/versions/v20/techniques/T1110/", object_version="2.8",
+                wargames=("board",), release="v20.1", korean_name="무차별 대입")
+
+    stance = card.stance()
+
+    assert "무차별 대입" in stance, "review r29 C2: the intent lines said 무작위 대입 beside the card's 무차별 대입"
+    assert "name this technique in Korean only as" in stance

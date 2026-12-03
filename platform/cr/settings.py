@@ -9,6 +9,7 @@ RETAIN_CLOSED_MINUTES = int(os.environ.get("CR_RETAIN_CLOSED_MINUTES") or 60)
 READ_EVERY_SECONDS = float(os.environ.get("CR_READ_EVERY_SECONDS") or 5)
 READ_IN_BACKGROUND = os.environ.get("CR_READ_IN_BACKGROUND", "") == "1"
 JUDGE_AFTER_SECONDS = float(os.environ.get("CR_JUDGE_AFTER_SECONDS") or 30)
+SLOW_REQUEST_SECONDS = float(os.environ.get("CR_SLOW_REQUEST_SECONDS") or 3)
 REFILL_EVERY_SECONDS = float(os.environ.get("CR_REFILL_EVERY_SECONDS") or 5)
 PVP_TIME_LIMIT_SECONDS = int(os.environ.get("CR_PVP_TIME_LIMIT_SECONDS") or 900)
 RETAIN_RECORDS_DAYS = int(os.environ.get("CR_RETAIN_RECORDS_DAYS") or 90)
@@ -39,6 +40,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "cr.slow_requests.SlowRequests",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -119,7 +121,7 @@ LOGGING = {
     "formatters": {"utc9": {"()": "cr.logtime.Utc9Formatter", "format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
     "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "utc9"}},
     "root": {"handlers": ["stderr"], "level": "WARNING"},
-    "loggers": {"training.round.lifecycle": {"level": "INFO"}},
+    "loggers": {"training.round.lifecycle": {"level": "INFO"}, "cr.slow_requests": {"level": "INFO"}},
 }
 
 REST_FRAMEWORK = {
@@ -144,5 +146,7 @@ SPECTACULAR_SETTINGS = {
                             "BotRunStatusEnum": "training.models.RUN_STATES",
                             "MistakeKindEnum": "training.models.MISTAKE_KINDS",
                             "EndedReasonEnum": "training.models.REASONS",
-                            "MissedResponseEnum": "training.round.serializers.MISSED_REASONS"},
+                            "MissedResponseEnum": "training.round.serializers.MISSED_REASONS",
+                            "ServerStateEnum": "training.round.serializers.SERVER_STATE_CHOICES",
+                            "StateEnum": "training.defence.serializers.OBJECTIVE_STATES"},
 }

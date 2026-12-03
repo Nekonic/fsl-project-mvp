@@ -10,7 +10,9 @@ STEP_LABEL = "bot_step.{}"
 STANCE = ("This round's attack card is {technique} {name} (MITRE ATT&CK: {quote}) Open the attack with this technique "
           "and come back to it: the debrief shows the defender this card as the technique you tried first. Move to "
           "another technique only when this one has no way forward on this target, and in the message you write then, "
-          "say why in one sentence. The scope and rules of engagement above bound every action.")
+          "say why in one sentence. The scope and rules of engagement above bound every action. The debrief names this "
+          "technique {korean_name}; in every Korean line you write, name this technique in Korean only as "
+          "{korean_name}, word for word.")
 
 
 class Chooser(Protocol):
@@ -78,9 +80,11 @@ class Card:
     object_version: str
     release: str
     wargames: tuple[str, ...]
+    korean_name: str = ""
 
     def stance(self) -> str:
-        return STANCE.format(technique=self.technique, name=self.name, quote=self.quote)
+        return STANCE.format(technique=self.technique, name=self.name, quote=self.quote,
+                             korean_name=self.korean_name or self.name)
 
     def shown(self) -> dict[str, Any]:
         return {"id": self.id, "technique": self.technique, "name": self.name, "quote": self.quote, "url": self.url,
@@ -125,7 +129,8 @@ def steps_from(doc: Mapping) -> tuple[Step, ...]:
 def cards_from(doc: Mapping) -> tuple[Card, ...]:
     cards = tuple(Card(id=str(one["id"]), technique=str(one["technique"]), name=str(one["name"]),
                        quote=str(one["quote"]).strip(), url=str(one["url"]), object_version=str(one["object_version"]),
-                       release=str(doc["release"]), wargames=tuple(str(name) for name in one["wargames"]))
+                       release=str(doc["release"]), wargames=tuple(str(name) for name in one["wargames"]),
+                       korean_name=str(one.get("korean_name") or ""))
                   for one in doc["cards"])
     ids = [card.id for card in cards]
     if len(set(ids)) != len(ids) or any(not card.quote or "," in card.technique for card in cards):

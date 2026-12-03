@@ -2836,6 +2836,9 @@ components:
           type: string
           format: date-time
           nullable: true
+        ended_rounds:
+          type: integer
+          readOnly: true
         rounds:
           type: array
           items:
@@ -2847,6 +2850,7 @@ components:
       required:
       - allocation
       - closed
+      - ended_rounds
       - expires_at
       - objective_fallen
       - objectives
@@ -2875,9 +2879,13 @@ components:
           type: string
           format: date-time
           nullable: true
+        ended_rounds:
+          type: integer
+          readOnly: true
       required:
       - allocation
       - closed
+      - ended_rounds
       - expires_at
       - objective_fallen
       - ready
@@ -3188,6 +3196,9 @@ components:
           type: integer
         alerted:
           type: integer
+        denied:
+          type: integer
+          default: 0
       required:
       - alerted
       - count
@@ -4918,6 +4929,9 @@ components:
         sent:
           type: boolean
           default: false
+        denied:
+          type: boolean
+          default: false
         request:
           $ref: '#/components/schemas/RefusedRequest'
       required:
@@ -5459,10 +5473,31 @@ components:
           type: string
         status:
           type: string
+        state:
+          $ref: '#/components/schemas/ServerStateEnum'
       required:
       - host
       - server
+      - state
       - status
+    ServerStateEnum:
+      enum:
+      - running
+      - setting_up
+      - building
+      - 'off'
+      - failed
+      - deleting
+      - unknown
+      type: string
+      description: |-
+        * `running` - running
+        * `setting_up` - setting_up
+        * `building` - building
+        * `off` - off
+        * `failed` - failed
+        * `deleting` - deleting
+        * `unknown` - unknown
     SignUpRequest:
       type: object
       properties:

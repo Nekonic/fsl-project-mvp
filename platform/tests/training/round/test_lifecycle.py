@@ -109,6 +109,20 @@ def test_my_held_allocations_list_the_ranges_i_hold_with_no_round_under_way(as_l
     assert as_learner.get("/api/allocations/").json() == []
 
 
+def test_my_held_allocations_say_how_many_of_their_rounds_have_ended(as_learner, cloud, learner, make_user):
+    empty = allocations.open_allocation(learner, "board")
+    played = allocations.open_allocation(learner, "corp")
+    made = service.create_round(played, None, "pvp", {"attack": {"username": learner.username},
+                                                     "defence": {"username": make_user("other").username}})
+    Round.objects.filter(pk=made.round.pk).update(phase="ended", ended=timezone.now())
+
+    listed = {line["allocation"]: line for line in as_learner.get("/api/allocations/").json()}
+
+    assert listed[empty.pk]["ended_rounds"] == 0
+    assert listed[played.pk]["ended_rounds"] == 1, (
+        "review r29 A5: home named a range whose round had ended 라운드 없이 열어 둔 range")
+
+
 def test_a_full_range_answers_range_unavailable_with_a_retry_hint(as_learner, cloud, make_user):
     allocations.open_allocation(make_user("first"), "board")
 

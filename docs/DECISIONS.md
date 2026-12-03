@@ -13691,3 +13691,48 @@ show.
 Tests: `platform/tests/training/round/test_catch_up_and_score.py` (no difficulty for a learner, staff still read it;
 the forfeit named on the round), `platform/tests/training/defence/test_response_proof.py` (a denied origin left out
 of the count), `platform/tests/test_bots.py` (the end waits a check for the rows, for either side).
+
+## 2026-12-04 — Review r29, backend: deny in the rule test, the round's own WAF files, the wait times
+
+A1. Round 983's rule test after `deny 5.188.10.10;` showed "차단한 공격 0/1, 막지 못함" while the live WAF answered the
+origin with 403 and spent it. The replay runs on the scratch WAF on the loopback, where no `deny` matches. A replayed
+case row now carries `denied`: the case was sent and every send of it came from an origin the tested files deny.
+`attack_cases` and `probe_cases` carry a `denied` count beside `refused`. Probes come from no origin and are never
+`denied`. Display only: the stored `actions` the response mark reads are unchanged, so no score changes.
+
+A2, A3. Not slow on the platform. The board lane's 123 s start, 62 s forfeit and 61 s return, and the bot lane's
+31 s return, equal its own wait loops (240, 120, 120 and 60 sleeps of 0.5 s, plus the sleep after): Playwright's sync
+API handles no browser event during `time.sleep`, so `page.url` stayed old until the loop ran out. The platform's
+record of round 985: created 16:45:08 UTC, start answered and `started` 16:45:23, the Kali terminal connected
+16:45:24 (ttyd log), the clock showed 13:10 at 16:47:13, as the start time gives; the forfeit's confirm dialog was
+captured at 16:47:48 and the round ended 16:47:53; the return dialog at 16:49:16 and allocation 950 closed 16:49:22. The round clock already starts after the
+baseline and the origin pool (`running_from`). The platform had no request timing, so this took the walker's own
+transcript to tell: a request that takes 3 s or more (`CR_SLOW_REQUEST_SECONDS`) is now logged with its method,
+path, status and seconds (`cr/slow_requests.py`). Walkers wait with `page.wait_for_url` or `wait_for_timeout`, never
+`time.sleep`.
+
+A4. A corp round's WAF list held `board.com.conf`: every wargame's site file is in the one WAF configuration, since
+cr-waf serves both names. `defence_waf_read` and `defence_waf_version` now leave out the site files of the other
+wargames' hosts (`crs.without_sites`); rule tests and versions still read and keep every file, so a version's hash is
+unchanged.
+
+A5. `allocation_list` lines carry `ended_rounds`, the number of the range's rounds that have ended, so home can tell
+a range with ended rounds from one never played.
+
+A6, A7. Not changed on the platform. Each debrief bot line already carries `writing` while its intent lines are owed
+(run finished at the round end, no tally yet, within 11 minutes); round 980's three lines came with the tally. The
+round end row already has `lane: both`.
+
+A8. Staff `staff_pool` server lines carry `state`, one of `running`, `setting_up`, `building`, `off`, `failed`,
+`deleting`, `unknown`, mapped from Nova's and the pool's status (`pool.server_state`); `status` stays raw.
+
+C2. The attack bot called T1110 "무작위 대입" while the card on the debrief says "무차별 대입". Each card in
+`cards.yaml` carries `korean_name`, the name the console shows for its technique, and the stance tells the bot to
+name the technique in Korean only by it. A contract test holds `korean_name` equal to `attack_technique.<id>` in
+`strings/console.json`.
+
+Tests: `platform/tests/training/defence/test_response_proof.py` (a case sent only from a denied origin is `denied`,
+one sent also from another origin is not), `platform/tests/training/defence/test_waf_files_of_the_wargame.py`,
+`platform/tests/training/round/test_lifecycle.py` (`ended_rounds`), `platform/tests/training/round/test_range_ops.py`
+(server `state`), `platform/tests/test_slow_requests.py`, `platform/tests/domain/test_bots.py`,
+`platform/tests/contract/test_card_names.py`, `platform/tests/training/round/test_bot_runs.py` (the claimed stance).
