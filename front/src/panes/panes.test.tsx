@@ -936,11 +936,12 @@ describe("IdsRules", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       render(<IdsRules round={54} side="defence" placement="main" />);
-      expect(await screen.findByText(t("rules.testing"))).toBeTruthy();
+      expect(await screen.findByText(t("r20.rules.testing.ids"))).toBeTruthy();
+      expect(screen.getByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
       expect(screen.queryByText(t("rule_test.numbered", { test: 12 }))).toBeNull();
       await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
       expect(await screen.findByText(t("rule_test.numbered", { test: 12 }))).toBeTruthy();
-      expect(screen.queryByText(t("rules.testing"))).toBeNull();
+      expect(screen.queryByText(t("r20.rules.testing.ids"))).toBeNull();
     } finally {
       vi.useRealTimers();
     }

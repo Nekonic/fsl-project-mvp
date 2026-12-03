@@ -173,8 +173,8 @@ function Bots({ bots }: { bots: BotLine[] }) {
     { key: "step", label: t("debrief.col.step"), kind: "nowrap", cell: (bot) => stepName(bot.step) },
     { key: "model", label: t("debrief.col.model"), kind: "mono", cell: (bot) => bot.model },
     { key: "exit", label: t("debrief.col.exit"), kind: "nowrap", cell: (bot) => withStoppedEarly(bot, bot.exit ? botExitText(bot.exit) : tFor("bot_run", bot.status)) },
-    { key: "cost", label: t("debrief.col.cost"), kind: "num", cell: (bot) => (bot.cost_usd === null ? "—" : t("debrief.cost", { cost: bot.cost_usd.toFixed(2) })) },
-    { key: "turns", label: t("debrief.col.turns"), kind: "num", cell: (bot) => (bot.turns === null ? "—" : count(bot.turns)) },
+    { key: "cost", label: t("debrief.col.cost"), kind: "end", cell: (bot) => (bot.cost_usd === null ? "—" : t("debrief.cost", { cost: bot.cost_usd.toFixed(2) })) },
+    { key: "turns", label: t("debrief.col.turns"), kind: "end", cell: (bot) => (bot.turns === null ? "—" : count(bot.turns)) },
     { key: "refusals", label: t("debrief.col.refusals"), kind: "num", cell: (bot) => count(bot.refusals) },
   ];
   return (

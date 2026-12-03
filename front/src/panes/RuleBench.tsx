@@ -497,20 +497,17 @@ export function useRoundEnded(round: number): boolean {
 
 export function TestProgress({ bench }: { bench: RuleBench }) {
   const testing = bench.busy === "test" || bench.running;
-  const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const since = useRef<number | null>(null);
+  const [, setTick] = useState(0);
+  if (testing && since.current === null) since.current = Date.now();
+  if (!testing) since.current = null;
   useEffect(() => {
-    if (!testing) {
-      setSince(null);
-      return undefined;
-    }
-    setSince((was) => was ?? Date.now());
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), TEST_PROGRESS_TICK_MS);
+    if (!testing) return undefined;
+    const timer = setInterval(() => setTick((was) => was + 1), TEST_PROGRESS_TICK_MS);
     return () => clearInterval(timer);
   }, [testing]);
-  if (!testing || since === null) return null;
-  return <Text tone="muted" small>{t("r20.rules.testing_elapsed", { seconds: Math.max(0, Math.round((now - since) / 1000)) })}</Text>;
+  if (since.current === null) return null;
+  return <Text tone="muted" small>{t("r20.rules.testing_elapsed", { seconds: Math.max(0, Math.round((Date.now() - since.current) / 1000)) })}</Text>;
 }
 
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
