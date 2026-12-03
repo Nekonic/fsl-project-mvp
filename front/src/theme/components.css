@@ -107,7 +107,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .tile-icon[data-tone="red"] { background: var(--tile-red); }
 .tile-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 38px 16px 14px; }
 .tile-title { font-size: var(--text-xl); font-weight: 600; color: var(--heading); line-height: 1.35; }
-.tile-text { color: var(--text-muted); font-size: var(--text-md); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tile-text { color: var(--text-muted); font-size: var(--text-md); line-height: 1.55; }
 .tile-foot { margin-top: auto; padding-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: 600; }
 .tile-foot .tile-action { margin-left: auto; }
 

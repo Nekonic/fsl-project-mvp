@@ -46,7 +46,7 @@ function useResultRound(round: number) {
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const allocationId = shown.data?.operated ? shown.data.allocation : undefined;
   const allocation = useResource("/api/allocations/{allocation_id}/", allocationId ? { params: { allocation_id: allocationId } } : null);
-  const ending = Boolean(shown.data && shownPhase(shown.data, Date.now()) === "ending");
+  const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, Date.now()) === "ending"));
   const readAgain = shown.reload;
   useEffect(() => {
     if (!ending) return undefined;
