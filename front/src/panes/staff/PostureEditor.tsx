@@ -113,7 +113,6 @@ export function PostureEditor({ postureId, onSaved }: PostureEditorProps) {
         <CodeEditor minLines={12} value={draft.waf_files[file] ?? ""} label={file} bad={Boolean(fileError)}
           onValue={(text) => change({ waf_files: { ...draft.waf_files, [file]: text } })} />
         {fileError && <Text tone="danger" small>{fileError}</Text>}
-        <Text small>{t("staff.posture.waf_note")}</Text>
       </EditorSection>
     </EditorCard>
   );

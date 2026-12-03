@@ -194,7 +194,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
             <Group>
               <GroupHead title={t("home.rounds_title")} sub={t("home.rounds_count", { n: roundTiles(group) })} />
               <Tiles>
-                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")} text={t("home.pvp_lead")}
+                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} label={t("matchup.pvp")} title={t("home.pvp_title")}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
@@ -207,9 +207,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
               {waiting === group.wargame && (
                 <InView when={waiting}>
                   <Notice tone="info" title={t("home.waiting_range")}
-                    action={<Button small onClick={() => under?.stop.abort()}>{t("home.waiting_range.stop")}</Button>}>
-                    {t("home.waiting_range.reason", { wargame: wargameName(waiting) })}
-                  </Notice>
+                    action={<Button small onClick={() => under?.stop.abort()}>{t("home.waiting_range.stop")}</Button>} />
                 </InView>
               )}
             </Group>

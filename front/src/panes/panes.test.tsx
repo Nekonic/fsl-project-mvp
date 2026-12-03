@@ -789,9 +789,8 @@ describe("RuleTestTable", () => {
 
   it("says what a replayed tool case is on its badge, with no grey line under the table", () => {
     render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, sent: false, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(screen.getByText(t("rule_test.recorded_run")).getAttribute("title")).toBe(t("rule_test.recorded_run_lead"));
-    expect(document.body.textContent).not.toContain(t("rule_test.recorded_run_lead"));
-    expect(t("rule_test.recorded_run_lead")).toContain("probes");
+    expect(screen.getByText(t("rule_test.recorded_run")).getAttribute("title")).toBeNull();
+    expect(document.body.textContent).not.toContain("미리 기록해 둔 probes의 pcap");
   });
 
   it("opens a refused row to the request the WAF refused, as it was recorded", () => {
@@ -1032,12 +1031,12 @@ describe("IdsRules", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       render(<IdsRules round={54} side="defence" placement="main" />);
-      expect(await screen.findByText(t("r20.rules.testing.ids"))).toBeTruthy();
+      expect(await screen.findByText(t("rules.testing"))).toBeTruthy();
       expect(screen.getByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
       expect(screen.queryByText(t("rule_test.numbered", { test: 12 }))).toBeNull();
       await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
       expect(await screen.findByText(t("rule_test.numbered", { test: 12 }))).toBeTruthy();
-      expect(screen.queryByText(t("r20.rules.testing.ids"))).toBeNull();
+      expect(screen.queryByText(t("rules.testing"))).toBeNull();
     } finally {
       vi.useRealTimers();
     }

@@ -211,10 +211,10 @@ describe("ProblemEditor", () => {
     expect(labels.length).toBe(1);
   });
 
-  it("says what an empty attack case list replays and names each chosen case by its title", async () => {
+  it("explains nothing under an empty attack case list and names each chosen case by its title", async () => {
     editorServer();
     const empty = await editor();
-    expect(empty.container.textContent).toContain(t("staff.round.probe_cases_empty"));
+    expect(empty.container.textContent).not.toContain("비워 두면");
     cleanup();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -224,7 +224,6 @@ describe("ProblemEditor", () => {
     }));
     const chosen = await editor();
     await vi.waitFor(() => expect(chosen.container.textContent).toContain("Search SQLi · board-sqli-search"));
-    expect(chosen.container.textContent).not.toContain(t("staff.round.probe_cases_empty"));
   });
 
   it("refuses an unknown case at add time with the server's message", async () => {

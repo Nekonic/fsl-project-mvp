@@ -161,7 +161,6 @@ describe("Range", () => {
     }));
     const page = render(<Range params={{}} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain("18/18"));
-    expect(page.container.textContent).not.toContain(t("range.recording_lead"));
     fireEvent.click(page.getByText(t("range.record")));
     expect(window.confirm).toHaveBeenCalledOnce();
     expect(posted).toEqual([]);

@@ -166,7 +166,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     {
       key: "act", label: "", kind: "end",
       cell: (line) => {
-        if (closing && line.phase !== "ended") return <Text small>{t("lobby.ending")}</Text>;
+        if (closing && line.phase !== "ended") return null;
         if (line.phase === "created" && startingShown(line)) return <Text small>{t("lobby.starting")}</Text>;
         if (line.phase === "created") {
           return (
@@ -183,7 +183,6 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
               {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
-              {(end.busy || line.ending) && <Text small>{t("lobby.ending")}</Text>}
             </Row>
           );
         }

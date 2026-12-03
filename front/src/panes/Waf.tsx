@@ -184,9 +184,7 @@ function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: 
   if (ended) return mode ? <Text small>{t("r25.waf.ended_mode", { mode })}</Text> : null;
   if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
   return (
-    <Notice tone="info" detail={<Fold lines={[t("waf.rule_engine.detection_only.nginx")]} />}>
-      {t("waf.rule_engine.detection_only")}
-    </Notice>
+    <Notice tone="info">{t("waf.rule_engine.detection_only")}</Notice>
   );
 }
 

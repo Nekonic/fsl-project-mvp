@@ -11,10 +11,10 @@ describe("console wording", () => {
     expect(t("lobby.player_kind.user")).toContain("아이디");
   });
 
-  it("says the WAF test replays HTTP requests only and where a tool case is checked instead", () => {
+  it("says only where a tool case is checked, with no reason", () => {
     const said = t("rule_test.untested.tool_case");
-    expect(said).toContain("HTTP");
     expect(said).toContain("IDS");
+    expect(said).not.toContain("때문");
   });
 
   it("names no end reason in brackets after the sentence that says the round ended", () => {
@@ -24,7 +24,6 @@ describe("console wording", () => {
   it("says only that the rule test is running, with no guessed duration, leaving the rules to the problem text", () => {
     expect(t("rules.testing")).toBe("룰 테스트를 돌리는 중입니다.");
     expect(allEntries().filter(([, text]) => /\d+~\d+분쯤/.test(text)).map(([key]) => key)).toEqual([]);
-    expect(t("rule_test.recorded_run_lead")).toContain("들어가지 않습니다");
   });
 
   it("states the 1:1 mistake rules one per item, each a short item with the rule or setting as what refuses or alerts", () => {
@@ -45,7 +44,7 @@ describe("console wording", () => {
 
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
-    for (const key of ["round.starting_detail", "lobby.starting", "lobby.closing"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
+    for (const key of ["lobby.starting", "lobby.closing"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
   });
 
   it("says the WAF rule test leaves an origin deny unchecked, in one sentence with no log mechanism", () => {
@@ -106,19 +105,12 @@ describe("console wording", () => {
   });
 
   it("writes the range table's state cells as 개조식", () => {
-    for (const key of ["lobby.starting", "lobby.ending", "r25.lobby.seat_open.attack", "r25.lobby.seat_open.defence", "r25.lobby.seat_open.both"] as const) {
+    for (const key of ["lobby.starting", "r25.lobby.seat_open.attack", "r25.lobby.seat_open.defence", "r25.lobby.seat_open.both"] as const) {
       expect(t(key)).not.toMatch(POLITE);
     }
   });
 
 
-  it("says what the attack bot's card is for: the technique it tries first and that it may move on, without pointing at the bot output", () => {
-    const lead = t("debrief.card_lead");
-    expect(lead).toContain("먼저");
-    expect(lead).toContain("다른 기법");
-    expect(lead).not.toContain("봇 출력");
-    expect(lead).not.toContain("까닭");
-  });
 
   it("tells a learner what probes are missing and who records them when a benign case could not be tested", () => {
     expect(t("rule_test.untested_benign", { cases: "x" })).toContain("미리 기록해 두는 probes");
@@ -126,12 +118,10 @@ describe("console wording", () => {
     expect(t("rule_test.untested.not_recorded")).toContain("기록된 probes");
   });
 
-  it("says in one sentence that a tool case's result is the IDS reading the recorded probes again, not this round's traffic", () => {
-    const note = t("rule_test.recorded_run_lead");
-    expect(note).toContain("도구 공격");
-    expect(note).toContain("probes");
-    expect(note).toContain("IDS");
-    expect(note).toContain("이번 라운드");
+  it("keeps none of the mechanism sentences, screen pointers and obvious tails cut in review 27", () => {
+    expect(allEntries().filter(([, text]) => MECHANISM_CUT.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
+    expect(Object.keys(table).filter((key) => MECHANISM_CUT_KEYS.includes(key))).toEqual([]);
+    expect(t("score.pending")).toBe(t("mark.pending"));
   });
 });
 
@@ -140,7 +130,24 @@ const HANGUL_GLOSS_IN_PARENS = /\S\s*\([가-힣\s]+\)/;
 const QUOTED_SLOP = ["판정이 아닙니다", "스스로 적은", "경보", "정상 사용자", "케이스 없는"];
 const HANGUL_SPELLED_ENGLISH = /디브리핑|워드프레스|페이로드|프로브|와프|트래버설|콜레이션|브루트포스|레이트 ?리밋|시그니처/;
 const SPACE_BEFORE_PARTICLE = /[A-Za-z0-9\])}] (은|는|이|가|을|를|에|에서|로|으로|와|과|의)(?=[ .,]|$)/;
-const LEARNER_ONLY = ["home.pvp_lead", "result.free_title",
+const MECHANISM_CUT = [
+  "늦게 들어오는 알림", "목표 전부를 두고 겨룹니다", "공격 행동으로 기록됩니다", "프로필은 계정마다 하나",
+  "90일 동안 보관", "비워 두면", "똑같아야 목표를 달성한 것으로", "이 화면이 저절로", "다른 학습자에게 열려 있거나",
+  "range가 지워집니다", "미리 기록해 둔 probes의 pcap", 
+  "빈 slot 하나에서 케이스를 모두", "이 모드와 상관없이", "pcap을 이 룰로 다시 읽는", "이번 라운드에 보낸 요청을 이 설정으로", "파일 내용이 달라 따로", "카드 중 하나를 무작위로",
+  "보관한 뒤로 바뀌지 않습니다", "승인되면 로그인할 수", "승인 후 로그인할 수", "이 플랫폼에", "이 range", "이 화면에서",
+  "이 접속 환경", "자동으로 들어갑니다", "최대 1분쯤", "IP를 잃지 않습니다", "함께 씁니다", "라운드마다 바뀌므로",
+  "플랫폼이 중지", "플랫폼이 멈춤", "20초까지", "pcap만 남겨 두기", "이 페이지를 나가면", "모든 slot이 준비됐거나",
+  "slot마다 stack 상태를", "최대 1분쯤 걸림", "지금 probes를 새 기록으로", "몇 초 안에 새 버전으로", "여기서", "비밀번호를 물어도",
+  "플랫폼이 쓰기 때문에", "CRS가 탐지도 차단도", "{host}로 오는 요청 전체에", "http 블록에 두는 지시어", "평범한 페이지만 요청",
+  "모두 잃은 것으로 셉니다", "실수로 세지 않고 적용할 수도", "아직 바뀔 수 있습니다", "키는 바뀌지 않고",
+  "-J와 -i만으로는", "두 번 확인하라고", "이 라운드의 Kali", "그사이 실행한 명령은", "직접 입력했든 아니든",
+];
+const MECHANISM_CUT_KEYS = ["home.pvp_lead", "access.lead", "access.vpn.lead", "records.lead", "records.incomplete_notice", "debrief.card_lead",
+  "rule_test.recorded_run_lead", "r20.rules.testing.waf", "r20.rules.testing.ids", "staff.round.probe_cases_empty", "staff.round.objectives_empty",
+  "staff.posture.waf_note", "range.recording_lead", "waf.rule_engine.detection_only.nginx", "mistakes.same_text", "round.starting_detail",
+  "home.waiting_range.reason", "lobby.close_warning", "lobby.ending"];
+const LEARNER_ONLY = ["result.free_title",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
 const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.not_malicious";
@@ -316,7 +323,6 @@ describe("console wording slop", () => {
   });
 
   it("promises no wait time for a range and does not read 1:1 as without trouble", () => {
-    expect(t("home.waiting_range.reason")).not.toMatch(/\d+분/);
     expect(entries.filter(([, text]) => text.includes("문제 없이")).map(([key]) => key)).toEqual([]);
   });
 

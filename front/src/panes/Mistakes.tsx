@@ -20,16 +20,8 @@ export function mistakeText(one: MistakeMade): string {
   return one.kinds.map((kind) => kindText(one, kind)).join(t("mistakes.and"));
 }
 
-function sameAsBefore(made: MistakeMade[], one: MistakeMade, at: number): boolean {
-  const text = mistakeText(one);
-  return made.slice(0, at).some((earlier) => mistakeText(earlier) === text);
-}
-
 export function mistakeLines(made: MistakeMade[]): string[] {
-  return made.map((one, at) => {
-    const line = `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`;
-    return sameAsBefore(made, one, at) && one.test != null ? `${line} ${t("mistakes.same_text", { test: one.test })}` : line;
-  });
+  return made.map((one, at) => `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`);
 }
 
 export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {

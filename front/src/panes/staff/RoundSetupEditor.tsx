@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { errorLine, t, tFor, type ShownError } from "../../strings";
-import { Checkbox, Field, FormGrid, Input, Row, Stack, Subhead, Text, EditorGroup, FieldNote, LineList, WithUnit } from "../../ui";
+import { Checkbox, Field, FormGrid, Input, Row, Stack, Subhead, EditorGroup, FieldNote, LineList, WithUnit } from "../../ui";
 import { MATCHUPS, textUnder, type SetupBody } from "./document";
 
 export interface RoundSetupEditorProps {
@@ -85,7 +85,6 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
 
       <FormGrid>
         <EditorGroup label={t("staff.round.probe_cases")}>
-          {!cases.length && <Text small>{t("staff.round.probe_cases_empty")}</Text>}
           <LineList
             lines={cases.map((name, index) => ({ text: objectiveLabel(caseNames, name), bad: Boolean(lineNote(errors, `round.probe_cases[${index}]`)), note: lineNote(errors, `round.probe_cases[${index}]`) }))}
             removeLabel={t("staff.remove")} onRemove={(index) => change({ probe_cases: cases.filter((_, which) => which !== index) })}
@@ -94,7 +93,6 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
             onAdd={(name) => added({ probe_cases: [...cases, name] }, `round.probe_cases[${cases.length}]`)} />
         </EditorGroup>
         <EditorGroup label={t("staff.round.objectives")}>
-          {!objectives.length && <Text small>{t("staff.round.objectives_empty")}</Text>}
           <LineList
             lines={objectives.map((key, index) => ({ text: objectiveLabel(objectiveNames, key), bad: Boolean(lineNote(errors, `round.objectives[${index}]`)), note: lineNote(errors, `round.objectives[${index}]`) }))}
             removeLabel={t("staff.remove")} onRemove={(index) => change({ objectives: objectives.filter((_, which) => which !== index) })}

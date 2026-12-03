@@ -174,8 +174,7 @@ describe("RoundLobby rounds", () => {
 
   it("shows a round whose end was asked as ending, with no second end button, after a reload", async () => {
     lobbyWith([{ round: 74, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: true, players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
-    expect(await screen.findByText(t("lobby.ending"))).toBeTruthy();
-    expect(screen.getByText(tFor("phase", "ending"))).toBeTruthy();
+    expect(await screen.findByText(tFor("phase", "ending"))).toBeTruthy();
     expect(screen.queryByText(t("lobby.end"))).toBeNull();
   });
 });
@@ -1066,10 +1065,10 @@ describe("result of a round still ending", () => {
     expect(await screen.findByText(t("result.ending"))).toBeTruthy();
     expect(screen.queryByText(t("error.round_running"))).toBeNull();
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
-    expect(await screen.findByText(t("score.pending"))).toBeTruthy();
+    expect((await screen.findAllByText(t("score.pending"))).length).toBeGreaterThan(0);
     expect(screen.queryByText(t("result.ending"))).toBeNull();
     vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
-    await vi.waitFor(() => expect(screen.queryByText(t("score.pending"))).toBeNull());
+    await vi.waitFor(() => expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0));
     expect(screen.getAllByText(t("result.objectives_title")).length).toBeGreaterThan(0);
     history.replaceState(null, "", "/");
   });
@@ -1271,7 +1270,6 @@ describe("RoundHeader before the round runs", () => {
     expect(await screen.findByText(t("round.created_banner"))).toBeTruthy();
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
     expect(await screen.findByText(t("round.starting_banner"))).toBeTruthy();
-    expect(screen.getByText(t("round.starting_detail"))).toBeTruthy();
     expect(screen.queryByText(t("round.created_banner"))).toBeNull();
   });
 });
@@ -1354,8 +1352,7 @@ describe("debrief and result page judged together", () => {
 
   it("shows the debrief's result pending once when the debrief is, whatever the kept score says", () => {
     render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
-    expect(document.body.textContent).toContain(t("debrief.pending"));
-    expect(document.body.textContent).not.toContain(t("score.pending"));
+    expect([...document.querySelectorAll(".notice")].filter((notice) => notice.textContent === t("debrief.pending"))).toHaveLength(1);
     expect(document.body.textContent).toContain(t("mark.pending"));
   });
 });

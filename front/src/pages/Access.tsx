@@ -83,7 +83,6 @@ function Profile() {
         {held && <ConfirmButton small busy={revoke.busy} confirm={t("access.vpn.revoke_confirm")} onConfirm={() => void drop()}>{t("access.vpn.revoke")}</ConfirmButton>}
       </>} />
       <Stack>
-        <Text>{t("access.vpn.lead")}</Text>
         {held && !issued && <Text small>{t("access.vpn.replace_warning")}</Text>}
         {issue.error && <ErrorNotice error={issue.error} />}
         {revoke.error && <ErrorNotice error={revoke.error} />}
@@ -140,7 +139,7 @@ export function Access(_props: PageProps) {
   return (
     <AppPage title={t("nav.access")} crumbs={[{ label: t("nav.access") }]}>
       <PageBody>
-        <Section title={t("nav.access")} sub={t("access.lead")}>
+        <Section title={t("nav.access")}>
           <Stack>
             <Profile />
             {round

@@ -128,7 +128,7 @@ const CASE_COLUMNS: Column<ReplayedCase>[] = [
     cell: (row) => (
       <Badges>
         <CaughtBadge row={row} />
-        {row.recorded_run && <Badge tone="neutral" title={t("rule_test.recorded_run_lead")}>{t("rule_test.recorded_run")}</Badge>}
+        {row.recorded_run && <Badge tone="neutral">{t("rule_test.recorded_run")}</Badge>}
         <RefusedRequest row={row} />
       </Badges>
     ),
@@ -563,15 +563,13 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
   );
 }
 
-const TESTING_NOTE: Record<Engine, StringKey> = { waf: "r20.rules.testing.waf", ids: "r20.rules.testing.ids" };
-
 export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false, engine = "waf" }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean; engine?: Engine }) {
   const loose = problemsShownInline ? bench.problems.filter((problem) => !problemsShownInline(problem)) : bench.problems;
   const stale = bench.failure?.has("stale_version");
   const testing = bench.busy === "test" || bench.running;
   return (
     <>
-      {testing && <Notice tone="info">{t(ended ? "rules.testing.ended" : TESTING_NOTE[engine])}</Notice>}
+      {testing && <Notice tone="info">{t(ended ? "rules.testing.ended" : "rules.testing")}</Notice>}
       {bench.busy === "check" && <Notice tone="info">{t("rules.checking")}</Notice>}
       <RuleProblems problems={loose} />
       {bench.failure && (
