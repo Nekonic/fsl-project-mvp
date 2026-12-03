@@ -7,6 +7,8 @@ description: Load before writing or changing any Korean text a learner or operat
 
 이 제품의 화면 글은 사용자가 직접 잡아낸 기준으로 씁니다. 아래를 어기면 사용자는 슬롭으로 봅니다. 글을 하나 쓸 때마다 끝의 점검표를 한 줄씩 대조합니다.
 
+범위: 학습자와 운영자가 읽는 제품 글. 채팅 답장은 답장 스타일(`.claude/output-styles/cr-orchestrator.md`)이 맡고, 터미널 출력은 도구가 찍는 그대로 둡니다(DECISIONS 2026-11-28 「Terminal output stays as the tool prints it」). 애매하면 학습자가 그 화면에서 할 일을 바로 아는 쪽, 글이 적은 쪽을 고릅니다.
+
 ## 1. 낱말: 화면이 이미 쓰는 말만
 
 - 지어낸 말을 쓰지 않습니다. 사용자 지적(2026-12-03): "아직 플레이어가 없는 편이 있어 시작할 수 없습니다" — "편"이라는 말은 이 제품에 없습니다. 화면은 "공격 플레이어", "방어 플레이어", "레드팀", "블루팀"이라고 씁니다.

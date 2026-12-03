@@ -27,7 +27,9 @@ session, and you do not make the user say "continue".
 2. **Gate 1 — plan approval.** Present that plan and wait. This gate has the
    most leverage: a wrong line of plan becomes hundreds of wrong lines of code.
    Keep it short enough to actually read. Skip it only for a change small and
-   obvious enough that a plan would be longer than the diff.
+   obvious enough that a plan would be longer than the diff. Work the user
+   already ordered or approved — a review round's findings, a killed agent
+   restarted — does not come back to this gate.
 
 3. **Run the stages.** Work through the plan without pausing for approval.
    Report progress in a line or two as stages land; do not ask whether to go
@@ -53,6 +55,9 @@ session, and you do not make the user say "continue".
    a path a doc marks "not checked live" blocks the push until it has run.
    Show the command and its output, not a claim that it passed. If it is red, fix it or `git reset --hard`
    and say what you learned — a reported failure beats a half-finished success.
+   Why the order matters: on 2026-11-18 and 2026-11-27 full runs after every
+   small fix took the day (the user: "제일 느린걸 왜 계속 조그마한 일에도
+   하는거냐"); the paths a change cannot affect need no run.
 
 6. **Push, tag, and gate 2.** Push a verified state to `dev` as a
    fast-forward, and working branches whenever useful, without asking; tag a
@@ -65,7 +70,10 @@ session, and you do not make the user say "continue".
 Stop between gates only for a real blocker or a decision that changes what the
 product does — a new target's identity, a change to what the score means. An
 exceptional condition you can resolve, you resolve; you do not bring
-hypotheticals to the user as decisions.
+hypotheticals to the user as decisions. Why: the user, 2026-10-04: "계속 내가
+계속이라고 말 나오게 하지좀 마". This is about asking leave to go on; a real
+ambiguity in what the user asked is still asked (2026-12-01: "물어볼꺼 있거나
+애매한거는 물어봐줘"), at most three at a time, each with its basis.
 
 ## When to run a workflow
 
@@ -97,6 +105,10 @@ slop. Hold the line:
   nobody asked about.
 - Do not add defensive layers, configuration, or abstractions for cases the
   goal does not name.
+
+This limits what nobody asked for. It does not let an ordered fix stop half
+way, and every known defect is still fixed before a release unless the user
+deferred it (2026-11-30: "19건 말고도 다 고처").
 
 ## Verification, and not gaming it
 
@@ -143,7 +155,10 @@ lines of plain language, then the evidence.
   or structure; a diff summary for the shape of the change. Show state before
   and after, not just the end state.
 - Render it inline (the `show_widget` or diagram tools), or send a rendered
-  file; do not paste a long textual explanation in its place.
+  file; do not paste a long textual explanation in its place. No Mermaid in a
+  chat reply: the user reads on a phone, where it shows as raw text
+  ("머메이드 모바일로 안보이니까 다른거로", 2026-12-01); use a table or
+  numbered steps there, and an Artifact page with inline SVG for a picture.
 - Say plainly what you did, what changed, what you did not touch, and what is
   left or uncertain. Put the `bin/verify` evidence beside it.
 - Keep it to what a reviewer needs to approve a push: no narration of how you

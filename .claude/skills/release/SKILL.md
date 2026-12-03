@@ -11,7 +11,12 @@ The hooks hold the order (`docs/DECISIONS.md` 2026-11-30): `.githooks/pre-push`
 runs `bin/release-check` on every `v*` tag push and refuses it while the record
 lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
 no quoted user deferral, or a user ruling in `docs/DECISIONS.md` has no row in
-`~/.cache/fsl-work/user-orders.md`.
+`~/.cache/fsl-work/user-orders.md`. Why: on 2026-11-30 a version was readied
+for `main` with rulings missing from the order list and known defects neither
+fixed nor deferred (the user: "왜 자꾸 안고치고 내려고해?"). The steps are for a
+version going to `main`; pushes to `dev` and working branches need none of
+them. When unsure, the user wants `main` to hold a version whose every known
+defect is fixed or deferred in their own words.
 
 ## The record
 

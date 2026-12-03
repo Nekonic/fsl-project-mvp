@@ -42,7 +42,10 @@ Do not ask; decide and report: deploys, test scope, internal names, doc
 tidying, slot cleanup, creating a test player account, wording that follows a
 recorded rule. When a question is needed, it says what is decided, its effect,
 the recommendation and what happens with no answer (the `reply-check.py` Stop
-hook sends back one that does not).
+hook sends back one that does not). Why: the user directs and does not want to
+be pulled into engineering choices (2026-10-04: "계속 내가 계속이라고 말 나오게
+하지좀 마"); a real ambiguity in the user's own order is still asked
+(2026-12-01: "물어볼꺼 있거나 애매한거는 물어봐줘").
 
 Hooks hold the rest (2026-11-28, `docs/DECISIONS.md`): `.githooks/pre-push`
 (`git config core.hooksPath .githooks`) refuses a push to `dev` whose merge
@@ -59,7 +62,12 @@ is still written. Since 2026-11-30 a version goes to `main` only through the
 ruling lacks its order row (`bin/release-check`); a stop is also blocked by a quoted ruling with no order
 row or a `검사` on `pvp-check` files; briefs reaching `/opt/cr` must forbid
 chown; `pgrep -f`/`pkill -f` are denied; questions are held to three, each
-recommendation with its basis (the table in that entry).
+recommendation with its basis (the table in that entry). Each hook was added
+because a written rule had not stopped a mistake, and each refuses one narrow
+thing; its message says why. When its words seem to ask for more (stop all
+work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc
+pointed at a wrong map background, not at the work ("니가 배경 이상하게 해서
+내가 끊은거잖아!!").
 
 Replies are short — the result and the reason, no restatement, no analogy;
 detail goes in the commit and `docs/DECISIONS.md`. Documents and replies carry
@@ -202,7 +210,7 @@ debrief say so. An AI defender gets the same refusals and is never counted.
   customers' box (`cr-customers.service`, the `cr-users` account, the
   customer addresses); and `scoring/loot.py` (the board) and
   `scoring/effect.py` (corp) the only ones that read the target's ground
-  truth. Keep them the only ones. `platform/tests/seams/test_isolation_seams.py`
+  truth. Keep them the only ones, so one part can be replaced the same day. `platform/tests/seams/test_isolation_seams.py`
   holds one pattern per seam (packet capture, the nftables sets, the node
   names `cr-kali`, `cr-waf`, `cr-infra`, `cr-target` and the log index
   patterns among them), scans `platform/`, `front/src`, `bots/`, `test/` and
@@ -258,7 +266,9 @@ before a push. `bin/verify --fast`, the full `bin/verify` and `bin/acceptance`
 without `--only` are the final check: they refuse to start unless
 `CR_FINAL_CHECK=1`, set only after a review round found nothing. The CI
 workflow `tests` runs `bin/verify --fast` on every push to `dev`. A run past an
-hour stops and prints "1시간 초과: 오류로 보고 원인을 찾을 것".
+hour stops and prints "1시간 초과: 오류로 보고 원인을 찾을 것". Why: full
+runs after every small fix took whole days (the user, 2026-11-27: "제일 느린걸
+왜 계속 조그마한 일에도 하는거냐"); a change that reaches no test needs no run.
 
 ## Gotchas
 
