@@ -13446,3 +13446,11 @@ What review 19 found on the screens, and what changed:
 - Objectives taken show O/X on the result page; a penalty loss keeps 방어 실패로 잃음, since it is not the attacker's.
 
 Tests: `front/src/panes/panes.test.tsx`, `front/src/pages/pages.test.tsx`, `front/src/panes/staff/staff.test.tsx`.
+
+## 2026-12-03 — A learner holds one range at a time
+
+The user: "공격방어 플레이어가 만들 수 있어야한다니까 … 쿼터같은거 놔둬서 더이상 생성못하게 막으면되는데". Approved
+learners open a range and create its rounds themselves (1:1 and bot rounds); sign-up already needs a staff approval.
+The quota: a learner holds at most one open range, with or without a round under way. Opening the same wargame
+again gives that range back; another wargame is refused `range_held` (409) until it is returned. Staff are not
+limited.

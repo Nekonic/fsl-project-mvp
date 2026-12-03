@@ -34,7 +34,7 @@ def held_slots() -> set[int]:
 def already_held(user, wargame_id: str) -> Allocation | None:
     if getattr(user, "is_staff", False):
         return None
-    held = held_without_a_round(user)
+    held = held_open(user)
     if not held:
         return None
     same = next((one for one in held if one.wargame_id == wargame_id), None)
@@ -64,6 +64,12 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
         return Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=number,
                                          opened_by=user if getattr(user, "pk", None) else None,
                                          expires_at=timezone.now() + idle(), browse_marker=uuid.uuid4().hex), True
+
+
+def held_open(user) -> list[Allocation]:
+    if not getattr(user, "pk", None):
+        return []
+    return list(Allocation.objects.filter(opened_by=user, closed=None, purpose=ROUND, expires_at__gte=timezone.now()).order_by("pk"))
 
 
 def held_without_a_round(user) -> list[Allocation]:

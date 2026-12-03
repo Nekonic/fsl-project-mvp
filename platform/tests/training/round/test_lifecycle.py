@@ -74,6 +74,19 @@ def test_a_learner_holding_a_range_with_no_round_is_refused_another_wargame(as_l
     assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
 
 
+def test_a_learner_whose_range_has_a_round_under_way_opens_no_second_range(as_learner, cloud, learner, make_user):
+    playing = allocations.open_allocation(learner, "board")
+    service.create_round(playing, None, "pvp", {"attack": {"username": learner.username},
+                                                "defence": {"username": make_user("other").username}})
+
+    other_wargame = as_learner.post("/api/allocations/", {"wargame": "corp"}, format="json")
+    same_wargame = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+
+    assert refused(other_wargame, 409, "range_held")["params"] == {"allocation": playing.pk, "wargame": "board"}
+    assert same_wargame.status_code == 200 and same_wargame.json()["allocation"] == playing.pk
+    assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
+
+
 def test_staff_may_hold_several_ranges_with_no_round(as_staff, cloud):
     first = as_staff.post("/api/allocations/", {"wargame": "corp"}, format="json")
     again = as_staff.post("/api/allocations/", {"wargame": "board"}, format="json")
