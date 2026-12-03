@@ -57,7 +57,7 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
               onClick={() => void approve.run(account.username, { params: { username: account.username } }).then(settled)}>
               {t("users.approve")}
             </Button>
-            <ConfirmButton small busy={reject.busyFor(account.username)} confirm={t("users.reject_confirm")} warning={t("users.reject_warning")}
+            <ConfirmButton small busy={reject.busyFor(account.username)} confirm={t("users.reject_confirm")}
               onConfirm={() => void reject.run(account.username, { params: { username: account.username } }).then((said) => said.ok && onRejected(account.username))}>
               {t("users.reject")}
             </ConfirmButton>

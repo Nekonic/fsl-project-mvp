@@ -127,9 +127,13 @@ export function Stats({ children }: { children: ComponentChildren }) {
 export interface KeyValueProps {
   items: Array<[ComponentChildren, ComponentChildren]>;
   facts?: boolean;
+  inline?: boolean;
 }
 
-export function KeyValue({ items, facts }: KeyValueProps) {
+export function KeyValue({ items, facts, inline }: KeyValueProps) {
+  if (inline) {
+    return <dl class="facts-inline">{items.map(([name, value], index) => <div key={index}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
+  }
   if (facts) {
     return <dl class="facts">{items.map(([name, value], index) => <div key={index}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
   }

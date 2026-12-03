@@ -1,9 +1,9 @@
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
-import { clockSeconds, count } from "../format";
+import { clockSeconds, count, eul } from "../format";
 import { to } from "../links";
-import { SCORE_EVENTS, ScoreReport, useReadAgainWhilePending, useSettledWhenJudged } from "../panes/Score";
+import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, useReadAgainWhilePending, useSettledWhenJudged, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
 import { usePlace } from "../router";
 import { sideIcon } from "./Result";
@@ -12,7 +12,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringParams } from "../strings";
 import {
-  Badge, Badges, Button, Card, CardHead, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
+  Badge, Badges, Button, Card, CardHead, ErrorNotice, Hero, KeyValue, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
 } from "../ui";
 
 type DebriefShown = Schemas["Debrief"];
@@ -43,6 +43,7 @@ interface ObjectiveMark {
   key: string;
   detected: boolean;
   responded: boolean;
+  response_seconds?: number | null;
 }
 
 const LANES = ["attack", "defence"] as const;
@@ -67,15 +68,15 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   for (const field of ["origin", "case", "ip", "tool", "exit_code", "signature", "command", "name", "version"]) params[field] = text(row, field);
   if (typeof row.case === "string" && typeof row.title === "string" && row.title) params.case = row.title;
   if ("engine" in row) params.engine = engineOf(row);
-  if (row.kind === "tool.started" || row.kind === "tool.ended") params.ran = typeof row.case === "string" && row.case ? params.case : t("debrief.row.tool.run_number", { run: text(row, "run") });
+  if (typeof row.ip === "string" && row.ip) params.eul = eul(row.ip);
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "round.ended") params.reason = endedReason(text(row, "reason"), endedBy);
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
     params.text = text(row, "text");
   }
-  if (typeof row.count === "number") params.count = count(row.count);
-  if (typeof row.alerts === "number") params.alerts = count(row.alerts);
+  if (typeof row.count === "number") params.count = row.count;
+  if (typeof row.alerts === "number") params.alerts = row.alerts;
   if (row.kind === "defence.mistake") {
     params.mistake = mistakesOf(row).map((one) => tFor("debrief.mistake", one)).join(t("mistakes.and"));
     params.left = text(row, "left");
@@ -148,26 +149,78 @@ export function matchedRuleLines(row: TimelineRow): string[] {
     : one.signature));
 }
 
-export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): string {
-  if (requestGroup(row)) {
-    const said = {
-      engine: engineOf(row), count: count(Number(row.count)), requests: count(Number(row.requests)), blocked: count(Number(row.blocked)),
-    };
-    const origin = text(row, "origin");
-    return origin ? t("r31.debrief.row.alerts_requests_from", { ...said, origin }) : t("r23.debrief.row.alerts_requests", said);
-  }
-  const said = eventText(row, marks, pending, endedBy);
-  if (row.kind !== "alerts" || accessRefusal(row) || typeof row.blocked !== "number" || row.blocked < 1) return said;
-  return `${said}${t("debrief.row.alerts_blocked", { blocked: count(row.blocked) })}`;
+export type Fact = [string, string];
+
+export interface RowParts {
+  main: string;
+  sub: string[];
+  facts: Fact[];
+  rules: string[];
 }
 
-function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, endedBy: string): string {
-  const params = paramsOf(row, marks, pending, endedBy);
-  if (row.kind === "objective.lost" && row.penalty === true) return t("debrief.row.objective.lost_by_penalty", params);
-  if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
-  if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
-    return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");
+function parts(main: string, more: Partial<Omit<RowParts, "main">> = {}): RowParts {
+  return { main, sub: more.sub ?? [], facts: more.facts ?? [], rules: more.rules ?? [] };
+}
+
+function numberOf(row: TimelineRow, field: string): number | null {
+  const value = row[field];
+  return typeof value === "number" ? value : null;
+}
+
+export function actionFacts(row: TimelineRow): Fact[] {
+  const facts: Fact[] = [];
+  const tool = text(row, "tool");
+  const origin = text(row, "origin");
+  const requests = numberOf(row, "requests");
+  const alerts = row.kind === "alerts" ? null : numberOf(row, "alerts");
+  const blocked = numberOf(row, "blocked");
+  if (tool && row.kind !== "tool.started" && row.kind !== "tool.ended") facts.push([t("r32.debrief.fact.tool"), tool]);
+  if (origin) facts.push([t("col.origin_ip"), origin]);
+  if (requests !== null) facts.push([t("r32.debrief.fact.requests"), t("r32.debrief.fact.times", { count: requests })]);
+  if (alerts !== null) facts.push([t("col.alerts"), t("r32.debrief.fact.times", { count: alerts })]);
+  if (blocked !== null && (row.kind !== "alerts" || requestGroup(row) || blocked > 0)) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
+  return facts;
+}
+
+function alertParts(row: TimelineRow, params: StringParams): RowParts {
+  const main = t("r32.debrief.alerts", { engine: engineOf(row), count: count(Number(row.count)) });
+  if (requestGroup(row)) return parts(main, { facts: actionFacts(row), rules: matchedRuleLines(row) });
+  if (accessRefusal(row)) {
+    return parts(t("r32.debrief.access_refusals", { engine: engineOf(row), count: count(Number(row.count)) }), { facts: [[t("r32.debrief.fact.status"), text(row, "rule")]] });
   }
+  const others = typeof row.rules === "number" && row.rules > 1 ? [t("r32.debrief.other_rules", { others: row.rules - 1 })] : [];
+  const rule = typeof row.rule === "string" && row.rule ? t("r23.debrief.row.alerts_rule", { rule: row.rule, signature: text(row, "signature") }) : text(row, "signature");
+  return parts(main, { rules: [rule, ...others].filter(Boolean), facts: actionFacts(row) });
+}
+
+function ranOf(row: TimelineRow): string {
+  if (typeof row.case === "string" && row.case) return typeof row.title === "string" && row.title ? row.title : row.case;
+  return t("debrief.row.tool.run_number", { run: text(row, "run") });
+}
+
+export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): RowParts {
+  const params = paramsOf(row, marks, pending, endedBy);
+  if (row.kind === "alerts") return alertParts(row, params);
+  if (row.kind === "case") return parts(t("debrief.row.case", params), { facts: actionFacts(row) });
+  if (row.kind === "tool.started") return parts(t("debrief.row.tool.started", params), { sub: [ranOf(row)], facts: actionFacts(row) });
+  if (row.kind === "tool.ended") {
+    const stopped = typeof row.stopped_by === "string" && row.stopped_by;
+    if (stopped) return parts(tFor("debrief.row.tool.stopped_by", String(row.stopped_by), params, "debrief.row.tool.ended"), { sub: [ranOf(row)] });
+    return parts(t("debrief.row.tool.ended", params), { sub: [ranOf(row)], facts: [[t("r32.debrief.fact.exit_code"), text(row, "exit_code")]] });
+  }
+  if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("r32.debrief.penalty_rule")] });
+  if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
+  if (row.kind === "defence.mistake") return parts(t("debrief.row.defence.mistake", params), { facts: [[t("r32.debrief.fact.left"), text(row, "left")]] });
+  if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")) });
+  return parts(eventText(row, params));
+}
+
+export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): string {
+  return rowParts(row, marks, pending, endedBy).main;
+}
+
+function eventText(row: TimelineRow, params: StringParams): string {
+  if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "commands.stopped") {
     return typeof row.until === "string" && row.until
       ? t("debrief.row.commands.stopped", { ...params, until: clockSeconds(row.until) })
@@ -179,11 +232,6 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, e
   }
   if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
-  if (accessRefusal(row)) return t("debrief.row.access_refusals", { ...params, status: text(row, "rule") });
-  if (row.kind === "alerts" && (typeof row.rule !== "string" || !row.rule)) return t("debrief.row.alerts.no_rule", params);
-  if (row.kind === "alerts" && typeof row.rules === "number" && row.rules > 1) {
-    return t("debrief.row.alerts_rules", { ...params, others: count(row.rules - 1) });
-  }
   return tFor("debrief.row", row.kind, params);
 }
 
@@ -231,7 +279,7 @@ export interface FreeActionLine {
 }
 
 export function freeActionLines(row: TimelineRow): FreeActionLine[] {
-  if (row.kind !== "free_actions" || !Array.isArray(row.actions)) return [];
+  if (!Array.isArray(row.actions)) return [];
   return row.actions.map((one: unknown, index: number): FreeActionLine | null => {
     if (typeof one === "string") return one.trim() ? { key: `${index}`, text: one.trim() } : null;
     if (!one || typeof one !== "object") return null;
@@ -243,12 +291,18 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
   }).filter((line: FreeActionLine | null): line is FreeActionLine => line !== null);
 }
 
+export function respondedText(objective: ObjectiveMark): string {
+  const seconds = objective.response_seconds;
+  if (objective.responded && typeof seconds === "number") return t("r31.objective.responded_in", { mark: mark(true), seconds: Math.round(seconds) });
+  return t("r24.objective.responded", { mark: mark(objective.responded) });
+}
+
 function ObjectiveMarks({ mark: objective, pending }: { mark: ObjectiveMark | undefined; pending: boolean }) {
   if (!objective || pending) return null;
   return (
     <Badges>
       <Badge tone={objective.detected ? "info" : "neutral"}>{t("r24.objective.detected", { mark: mark(objective.detected) })}</Badge>
-      <Badge tone={objective.responded ? "info" : "neutral"}>{t("r24.objective.responded", { mark: mark(objective.responded) })}</Badge>
+      <Badge tone={objective.responded ? "info" : "neutral"}>{respondedText(objective)}</Badge>
     </Badges>
   );
 }
@@ -264,12 +318,11 @@ function BotNote({ label, said }: { label: string; said: string }) {
 
 function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean, endedBy: string, rows: TimelineRow[]) {
   if (row.lane !== lane && row.lane !== "both" && row.kind !== "round.ended") return null;
-  const said = rowText(row, marks, pending, endedBy);
+  const said = rowParts(row, marks, pending, endedBy);
   const intents = intentsOf(row);
   const taken = takenByLine(row, rows);
   const actions = freeActionLines(row);
   const objective = row.kind === "objective.lost" && row.penalty !== true ? marks.find((one) => one.key === row.key) : undefined;
-  if (!intents.length && !taken && !actions.length && !objective) return laneText(row, said);
   const named = row.lane === "both";
   return (
     <Stack gap="sm">
@@ -284,20 +337,22 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
   );
 }
 
-function laneText(row: TimelineRow, said: string) {
-  if (row.kind === "bot_note") return <Text small tone={row.note === "refused" || row.note === "denied" ? "warn" : undefined}>{said}</Text>;
-  if (row.kind === "round.ended") return <div class="lane-shared"><Text strong>{said}</Text></div>;
-  if (row.lane === "both") return <Text strong tone="danger">{said}</Text>;
-  const rules = matchedRuleLines(row);
-  if (rules.length) {
-    return (
-      <Stack gap="sm">
-        <Text>{said}</Text>
-        {rules.map((line) => <Text key={line} small mono>{line}</Text>)}
-      </Stack>
-    );
+function laneText(row: TimelineRow, said: RowParts) {
+  if (row.kind === "bot_note") {
+    return <BotNote label={tFor("debrief.note", text(row, "note"))} said={text(row, "text")} />;
   }
-  return <Text>{said}</Text>;
+  const head = row.kind === "round.ended"
+    ? <div class="lane-shared"><Stack gap="sm"><Text strong>{said.main}</Text>{said.sub.map((line) => <Text key={line}>{line}</Text>)}</Stack></div>
+    : row.lane === "both" ? <Text strong tone="danger">{said.main}</Text> : <Text>{said.main}</Text>;
+  if (row.kind === "round.ended") return head;
+  return (
+    <>
+      {head}
+      {said.sub.map((line) => <Text key={line} small>{line}</Text>)}
+      {said.facts.length > 0 && <KeyValue inline items={said.facts} />}
+      {said.rules.map((line) => <Text key={line} small mono>{line}</Text>)}
+    </>
+  );
 }
 
 interface TimelineProps {
@@ -377,13 +432,22 @@ export function readsAgain(debrief: DebriefShown | null | undefined): boolean {
   return debrief?.pending === true || (debrief?.bots as BotLine[] | undefined ?? []).some((bot) => bot.writing === true);
 }
 
-export function DebriefReport({ debrief, side, endedBy = "" }: { debrief: DebriefShown; side?: Side; endedBy?: string }) {
+export function marksWithSeconds(marks: ObjectiveMark[], score: ScoreShown | null | undefined): ObjectiveMark[] {
+  const lost = score?.objectives?.lost ?? [];
+  return marks.map((one) => {
+    if (typeof one.response_seconds === "number") return one;
+    const scored = lost.find((objective) => objective.key === one.key);
+    return scored ? { ...one, response_seconds: scored.response_seconds } : one;
+  });
+}
+
+export function DebriefReport({ debrief, side, endedBy = "", judgeAt = null }: { debrief: DebriefShown; side?: Side; endedBy?: string; judgeAt?: string | null }) {
   const bots = debrief.bots as BotLine[];
   const rows = actionsBeforeSummaries(debrief.timeline as TimelineRow[]);
-  const marks = debrief.objectives as ObjectiveMark[];
+  const marks = marksWithSeconds(debrief.objectives as ObjectiveMark[], debrief.score as ScoreShown | null);
   return (
     <Stack gap="lg">
-      {debrief.pending && <Notice tone="warn">{t("debrief.pending")}</Notice>}
+      {debrief.pending && <JudgeWait judgeAt={judgeAtOf(debrief as DebriefShown & JudgeTime) ?? judgeAt} />}
       {debrief.matchup !== "pvp" && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} endedBy={endedBy} />
@@ -408,13 +472,13 @@ export function Debrief({ params }: PageProps) {
   useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
   return (
     <AppPage title={t("page.debrief")} crumbs={[{ label: name, href: to.result(round, side) }, { label: t("page.debrief") }]}>
-      <Hero icon={sideIcon(side)} title={`${t("page.debrief")} · ${name}`}
+      <Hero icon={sideIcon(side)} title={t("page.debrief")}
         actions={<Button tone="ghost" href={to.result(round, side)}>{t("result.crumb")}</Button>} />
       <PageBody>
         {shown.error?.has("round_running") && <Notice tone="warn">{t("debrief.running")}</Notice>}
         {shown.error && !shown.error.has("round_running") && <ErrorNotice error={shown.error} />}
         {!debrief && !shown.error && <Loading>{t("common.loading")}</Loading>}
-        {debrief && <DebriefReport debrief={debrief} side={side} endedBy={ended.data ? endedByText(ended.data) : ""} />}
+        {debrief && <DebriefReport debrief={debrief} side={side} endedBy={ended.data ? endedByText(ended.data) : ""} judgeAt={judgeAtOf(ended.data as (typeof ended.data & JudgeTime) | undefined)} />}
       </PageBody>
     </AppPage>
   );

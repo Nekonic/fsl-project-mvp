@@ -271,6 +271,10 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .stat-label { color: var(--text); }
 .stat-value { font-family: var(--font-mono); color: var(--text); font-size: var(--text-lg); font-weight: 700; }
 .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.facts-inline { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; font-size: var(--text-md); }
+.facts-inline > div { display: flex; gap: 6px; }
+.facts-inline dt { color: var(--text); }
+.facts-inline dd { margin: 0; color: var(--text); font-weight: 600; }
 .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; }
 .kv > dt { color: var(--text); }
 .kv > dd { color: var(--text); text-align: right; min-width: 0; }

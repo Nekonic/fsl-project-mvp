@@ -62,6 +62,7 @@ export const blockingScore = {
 export const fixtures = [
   reply("get", "/api/rounds/{round_id}/score/", score),
   reply("get", "/api/rounds/{round_id}/score/", reasonsScore, { variant: "ended" }),
+  reply("get", "/api/rounds/{round_id}/score/", () => ({ ...reasonsScore, pending: true, judge_at: new Date(Date.now() + 95_000).toISOString() }) as never, { variant: "r32-judging" }),
   reply("get", "/api/rounds/{round_id}/score/", blockingScore, { variant: "score-blocking" }),
   refuse("get", "/api/rounds/{round_id}/score/", 409, [{ path: "", code: "round_running" }], { variant: "round-running" }),
 ];

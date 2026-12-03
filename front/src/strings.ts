@@ -1,5 +1,5 @@
 import table from "@strings/console.json";
-import { clock } from "./format";
+import { clock, count } from "./format";
 
 export type StringKey = keyof typeof table;
 export type StringParams = Record<string, string | number | null | undefined>;
@@ -10,11 +10,16 @@ export function hasString(key: string): key is StringKey {
   return Object.prototype.hasOwnProperty.call(strings, key);
 }
 
+const COUNTED_PARAMS = new Set([
+  "alerts", "allowed", "blank", "blocked", "count", "floor", "left", "matched", "minutes", "more", "others", "rate", "requests", "runs", "seconds",
+]);
+
 function filled(text: string, params?: StringParams): string {
   if (!params) return text;
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = params[name];
-    return value === undefined || value === null ? whole : String(value);
+    if (value === undefined || value === null) return whole;
+    return typeof value === "number" && COUNTED_PARAMS.has(name) ? count(value) : String(value);
   });
 }
 

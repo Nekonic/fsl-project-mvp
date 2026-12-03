@@ -31,6 +31,6 @@ export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {
 
 export function MistakesBanner({ round }: { round: number }) {
   const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
-  if (!state.data?.mistakes) return null;
+  if (!state.data?.mistakes || state.data.phase === "ended") return null;
   return <MistakesLine mistakes={state.data.mistakes} />;
 }
