@@ -456,19 +456,13 @@ describe("ScoreReport", () => {
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();
   });
 
-  it("shows the attacker's case runs per origin, so a round with only case runs is no empty table", () => {
+  it("counts the attacker's case runs in each origin's actions, so a round with only case runs is no empty table", () => {
     const by_origin = [{ ip: "5.188.10.10", actions: 0, alerts: 0, refused: 0, cases: 4, case_alerts: 3, case_refused: 2 }];
     render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
     expect(document.querySelector(".empty")).toBeNull();
-    expect(screen.getByRole("columnheader", { name: t("result.case_runs") })).toBeTruthy();
-    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2", "4", "3", "2"]);
-    expect(screen.getByRole("columnheader", { name: "공격 케이스 WAF 차단" })).toBeTruthy();
+    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2"]);
   });
 
-  it("leaves the case run columns out when no origin ran a case", () => {
-    render(<ScoreReport score={score} />);
-    expect(screen.queryByRole("columnheader", { name: t("result.case_runs") })).toBeNull();
-  });
 
   it("counts the free actions per origin", () => {
     render(<ScoreReport score={score} />);

@@ -44,7 +44,6 @@ describe("console wording", () => {
   });
 
   it("names the attacker's case columns plainly, not with the invented 정해진 공격", () => {
-    expect([t("result.case_runs"), t("result.case_alerts"), t("result.case_refused")]).toEqual(["공격 케이스 실행", "공격 케이스 알림", "공격 케이스 WAF 차단"]);
     expect(allEntries().filter(([key, text]) => key.startsWith("result.") && text.includes("정해진 공격")).map(([key]) => key)).toEqual([]);
   });
 

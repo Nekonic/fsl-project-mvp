@@ -1370,10 +1370,10 @@ describe("text picked by who reads it", () => {
   });
 
   it("names who ended the round beside the end reason: the staff member or the learner who opened the range", () => {
-    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe(`${t("end_reason.ended_by_operator")} · 끝낸 사람 관리자 admin`);
-    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toContain("range를 연 pvp");
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe(`${t("end_reason.ended_by_operator")} · 관리자가 끝냄 · admin`);
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toContain("range를 연 사람이 끝냄 · pvp");
     expect(endReasonText({ end_reason: "time_limit", ended_by: "", ended_by_role: "" })).toBe(t("end_reason.time_limit"));
-    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("관리자 admin");
+    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("관리자가 끝냄 · admin");
   });
 
   it("shows the result from the seat the reader played, and no side's sentence or icon to a reader who played none", () => {

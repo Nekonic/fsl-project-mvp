@@ -151,23 +151,13 @@ function MarkReasons({ score }: { score: ScoreShown }) {
 
 export const ATTACK_BOT_MATCHUP = "def_vs_bot";
 
-export function hasCaseRuns(origins: OriginActivity[]): boolean {
-  return origins.some((origin) => (origin.cases ?? 0) + (origin.case_alerts ?? 0) + (origin.case_refused ?? 0) > 0);
-}
-
 function FreeActions({ score }: { score: ScoreShown }) {
   const origins = score.free_actions.by_origin;
-  const withCaseRuns = hasCaseRuns(origins);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions + (origin.cases ?? 0)) },
     { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts + (origin.case_alerts ?? 0)) },
     { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused + (origin.case_refused ?? 0)) },
-    ...(withCaseRuns ? [
-      { key: "cases", label: t("result.case_runs"), kind: "num", cell: (origin) => count(origin.cases) },
-      { key: "case_alerts", label: t("result.case_alerts"), kind: "num", cell: (origin) => count(origin.case_alerts) },
-      { key: "case_refused", label: t("result.case_refused"), kind: "num", cell: (origin) => count(origin.case_refused) },
-    ] satisfies Column<OriginActivity>[] : []),
   ];
   return (
     <Task title={t("result.free_title")}>
