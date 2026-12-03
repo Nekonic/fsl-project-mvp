@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor } from "../strings";
 import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, reloadRuleVersions, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
+import { BenchButtons, BenchOutcome, RuleTestSection, deniesAddress, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 type WafFile = Schemas["WafFile"];
@@ -169,7 +169,7 @@ export function Waf({ round }: PaneProps) {
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} engine="waf" ended={ended} />
+        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} engine="waf" ended={ended} denies={deniesAddress(draft ?? live)} />
       </div>
       <PaneSection title={t("versions.title")} ruled>
         {versions.error ? <ErrorNotice error={versions.error} />

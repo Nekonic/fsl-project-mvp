@@ -11,7 +11,7 @@ import { clock } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, Dot, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
-  Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
+  InView, Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { rememberRangeAsk } from "./rangeAsk";
@@ -92,10 +92,11 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
 interface RoundsProps {
   allocation: Allocation;
   closing: boolean;
+  fresh: number | null;
   onChanged: () => void;
 }
 
-function Rounds({ allocation, closing, onChanged }: RoundsProps) {
+function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const username = useSession().me?.user;
   const join = useAction("post", "/api/rounds/{round_id}/players/{side}/join/");
   const start = useAction("post", "/api/rounds/{round_id}/start/");
@@ -162,13 +163,17 @@ function Rounds({ allocation, closing, onChanged }: RoundsProps) {
     },
   ];
 
+  const freshShown = fresh !== null && allocation.rounds.some((line) => line.round === fresh) ? fresh : null;
+  const refused = join.error ?? start.error ?? end.error;
   return (
-    <Task title={t("lobby.rounds")}>
-      <Stack>
-        <ErrorNotice error={join.error ?? start.error ?? end.error} />
-        <Table columns={columns} rows={allocation.rounds} rowKey={(line) => line.round} empty={t("lobby.rounds_none")} />
-      </Stack>
-    </Task>
+    <InView when={freshShown}>
+      <Task title={t("lobby.rounds")}>
+        <Stack>
+          <InView when={refused}><ErrorNotice error={refused} /></InView>
+          <Table columns={columns} rows={allocation.rounds} rowKey={(line) => line.round} empty={t("lobby.rounds_none")} />
+        </Stack>
+      </Task>
+    </InView>
   );
 }
 
@@ -253,7 +258,7 @@ interface CreateRoundProps {
   askedPlayers: Record<Side, string>;
   problems: Problem[];
   steps: StepLine[];
-  onCreated: () => void;
+  onCreated: (round: number) => void;
 }
 
 function matchupsOf(problems: Problem[]): Matchup[] {
@@ -357,7 +362,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     setTokens(Object.entries(made.bot_tokens).map(([side, token]) => ({
       side, token, bot: made.players.find((player) => player.side === side)?.bot_name ?? "",
     })));
-    onCreated();
+    onCreated(made.round);
   };
 
   const copy = async (token: string) => {
@@ -426,6 +431,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
 export function RoundLobby({ params }: PageProps) {
   const allocationId = Number(params.allocation);
   const [liveRound, setLiveRound] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<number | null>(null);
   const allocation = useResource("/api/allocations/{allocation_id}/", { params: { allocation_id: allocationId } }, {
     refreshOn: liveRound ? { round: liveRound, kinds: ROUND_KINDS_THAT_CHANGE } : undefined,
   });
@@ -487,8 +493,9 @@ export function RoundLobby({ params }: PageProps) {
           {!shown && allocation.loading && <Loading>{t("common.loading")}</Loading>}
           {shown && (
             <>
-              {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} onChanged={allocation.reload} />}
-              <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []} onCreated={allocation.reload} />
+              {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
+              <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
+                onCreated={(round) => { setFresh(round); allocation.reload(); }} />
             </>
           )}
         </Stack>

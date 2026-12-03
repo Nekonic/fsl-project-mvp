@@ -67,9 +67,8 @@ function Objectives({ score }: { score: ScoreShown }) {
     if (!line.lost) return null;
     return pending ? <Undecided /> : shown();
   };
-  const columns: Column<ObjectiveLine>[] = [
-    { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name, title: (line) => line.key },
-    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
+  const anyLost = score.objectives.lost.length > 0;
+  const marks: Column<ObjectiveLine>[] = [
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Faint /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     {
@@ -77,10 +76,16 @@ function Objectives({ score }: { score: ScoreShown }) {
       cell: (line) => (!line.lost ? null : pending || line.responseSeconds === null ? <Faint /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) })),
     },
   ];
+  const columns: Column<ObjectiveLine>[] = [
+    { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name, title: (line) => line.key },
+    { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
+    ...(anyLost ? marks : []),
+  ];
   return (
     <Task title={t("result.objectives_title")}>
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
+        {!anyLost && score.objectives.kept.length > 0 && <Text tone="muted" small>{t("r22.result.no_loss_marks")}</Text>}
         <MarkReasons score={score} />
         {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_unjudged")}</Text>}
       </Stack>

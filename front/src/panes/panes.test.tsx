@@ -12,11 +12,11 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { elementsOf, nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
-import { readdirSync, readFileSync } from "node:fs";
+import { elementsOf, fittingScale, nodeLabel, readableScale, stylesOf, zoneCaption, type Palette } from "./Map";
+import { readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
-import { benignTitles, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { detectedByLines, missedText, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -144,6 +144,14 @@ describe("Objectives", () => {
     expect(screen.queryByText(t("objective.unseen"))).toBeNull();
     const tally = `${t("objective.tally.defence", { lost: 1, total: 3 })} · ${t("objective.tally.penalty", { count: 2 })}`;
     expect(screen.getByText(tally)).toBeTruthy();
+  });
+
+  it("leaves out the detection and response columns and says why in one line when no objective fell", () => {
+    const kept = [...score.objectives.lost, ...score.objectives.kept].map((objective) => ({ key: objective.key, name: objective.name }));
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: [], kept } } as never} />);
+    expect(screen.queryByRole("columnheader", { name: t("result.detected") })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: t("result.responded") })).toBeNull();
+    expect(screen.getByText(t("r22.result.no_loss_marks"))).toBeTruthy();
   });
 
   it("labels a penalty loss with the same words the result page uses", () => {
@@ -501,28 +509,80 @@ describe("Map labels", () => {
   });
 });
 
-describe("Map sizes", () => {
-  it("takes the map's sizes from the style file and declares every map token it reads", () => {
+describe("Map drawing", () => {
+  const tone = (fill: string, ink: string) => ({ fill, ink });
+  const palette = {
+    tones: { internet: tone("#f1", "#i1"), dmz: tone("#f2", "#i2") }, outside: tone("#fff", "#000"), card: "#fff", link: "#888", lit: "#00f",
+    ink: "#111", address: "#666", sans: "sans", text: 14, zoneText: 15, addressText: 12, nameLine: 20, addressLine: 17, boxPadX: 16, boxPadY: 12,
+    boxRadius: 16, zoneRadius: 24, zonePad: 16, titleGap: 16, routeRadius: 12, switchSize: 8, litOpacity: 0.25, litPad: 4, linkWidth: 1.5, litWidth: 2,
+    measure: (text: string) => text.length * 8,
+  } as Palette;
+  const map = {
+    zones: [{ id: "internet", caption: "internet", subnet: "", box: [-56, -56, 280, 85] as [number, number, number, number] }],
+    nodes: [
+      { id: "switch:internet", kind: "switch", zone: "internet", x: 224, y: 0 },
+      { id: "kali", kind: "kali", name: "kali", x: 0, y: 0 },
+      { id: "router", kind: "router", name: "router", x: 440, y: 0 },
+      { id: "address:router:switch:internet", kind: "address", text: "121.134.88.42", x: 408, y: -13 },
+      { id: "address:router:switch:dmz", kind: "address", text: "10.30.0.1", x: 472, y: -13 },
+    ],
+    edges: [{ id: "link:router:switch:internet", kind: "link", source: "router", target: "switch:internet", end: [0, -26] as [number, number] }],
+  };
+
+  it("declares every map token it reads", () => {
     const tokens = readFileSync("src/theme/tokens.css", "utf-8");
     const read = new Set(readFileSync("src/panes/Map.tsx", "utf-8").match(/--map-[\w-]+/g));
-    for (const file of readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg"))) {
-      const svg = readFileSync(`src/panes/map-symbols/${file}`, "utf-8");
-      expect(svg).not.toMatch(/stroke-width(="|:)\d/);
-      for (const name of svg.match(/--map-[\w-]+/g) ?? []) read.add(name);
-    }
-    expect([...read].filter((name) => !tokens.includes(`${name}:`))).toEqual([]);
-    const palette = { symbolSize: 97, linkWidth: 89, litWidth: 83, labelGap: 7 } as unknown as Palette;
-    const rules = stylesOf(palette) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
+    expect([...read].filter((name) => !tokens.includes(`${name}:`) && !name.endsWith("-"))).toEqual([]);
+  });
+
+  it("draws a device as a filled box in its zone's colours with its addresses inside, and no icon", () => {
+    const drawn = elementsOf(map, palette);
+    const byId = (id: string) => drawn.find((one) => one.data.id === id)!;
+    expect(byId("kali").data).toMatchObject({ fill: "#f1", ink: "#i1", label: "Kali" });
+    expect(byId("router").data).toMatchObject({ fill: "#fff", ink: "#000" });
+    expect(byId("addresses:router").data.label).toBe("121.134.88.42\n10.30.0.1");
+    expect(byId("router").data.width).toBe(13 * 8 + 2 * 16);
+    expect(byId("router").data.height).toBe(20 + 2 * 17 + 2 * 12);
+    expect(drawn.some((one) => "symbol" in one.data)).toBe(false);
+    expect(drawn.find((one) => String(one.data.id).startsWith("address:"))).toBeUndefined();
+    expect(byId("link:router:switch:internet").data.end).toBe("outside-to-node");
+  });
+
+  it("grows a zone card to hold its boxes under a title band", () => {
+    const drawn = elementsOf(map, palette);
+    const zone = drawn.find((one) => one.data.id === "zone:internet")!;
+    const kali = drawn.find((one) => one.data.id === "kali")!;
+    const top = zone.position!.y - Number(zone.data.height) / 2;
+    expect(top).toBeLessThanOrEqual(kali.position!.y - Number(kali.data.height) / 2 - 16 - (16 * 1.5 + 20) + 0.001);
+    const title = drawn.find((one) => one.data.id === "title:internet")!;
+    expect(title.position!.y).toBeGreaterThan(top);
+    expect(title.data.label).toBe(t("topology.zone.internet"));
+  });
+
+  it("scales no further than keeps the zone cards apart", () => {
+    const two = {
+      zones: [
+        { id: "web", caption: "web", subnet: "", box: [0, 0, 200, 100] as [number, number, number, number] },
+        { id: "db", caption: "database", subnet: "", box: [230, 0, 430, 100] as [number, number, number, number] },
+      ],
+      nodes: [{ id: "a", kind: "server", name: "a-very-long-server-name", x: 100, y: 50 }, { id: "b", kind: "database", name: "b", x: 330, y: 50 }],
+      edges: [],
+    };
+    expect(fittingScale(two, palette, 1.5)).toBeLessThan(1.5);
+    expect(fittingScale(map, palette, 1.5)).toBe(1.5);
+  });
+
+  it("scales boxes and text up when the fit would shrink them, up to one and a half", () => {
+    expect(readableScale(1.2)).toBe(1);
+    expect(readableScale(0.8)).toBe(1.25);
+    expect(readableScale(0.4)).toBe(1.5);
+    const rules = stylesOf(palette, 1.5) as unknown as Array<{ selector: string; style: Record<string, unknown> }>;
     const rule = (selector: string) => rules.find((one) => one.selector === selector)?.style ?? {};
-    expect(rule("node.device, node.switch")).toMatchObject({ width: "data(width)", height: "data(height)" });
-    const sized = { ...palette, symbols: { router: "r", host: "h" }, sizes: { router: [104, 33], host: [104, 74] } } as unknown as Palette;
-    const drawnNodes = elementsOf({ zones: [], edges: [], nodes: [{ id: "router", kind: "router" }, { id: "x", kind: "unknown" }] }, sized);
-    expect(drawnNodes.map((one) => [one.data.width, one.data.height, one.data.symbol])).toEqual([[104 * 0.97, 33 * 0.97, "r"], [104 * 0.97, 74 * 0.97, "h"]]);
-    expect(rule("edge").width).toBe(89);
-    expect(rule("edge.lit")).toMatchObject({ width: 83 });
+    expect(rule("node.device")).toMatchObject({ "corner-radius": 24, "background-color": "data(fill)", "border-width": 0 });
+    expect(rule("node.zone")).toMatchObject({ "corner-radius": 36, "background-color": "#fff", "border-width": 0 });
+    expect(rule("node.zone-title")).toMatchObject({ "font-size": 22.5, "font-weight": 700 });
+    expect(rule("edge")).toMatchObject({ width: 2.25, "line-color": "#888" });
     expect(rules.filter((one) => "line-style" in one.style || "line-dash-pattern" in one.style)).toEqual([]);
-    expect(readFileSync("src/panes/Map.tsx", "utf-8")).not.toMatch(/setInterval|line-dash-offset/);
-    expect(rule('node.device[side = "above"]')["text-margin-y"]).toBe(-7);
   });
 });
 
@@ -851,11 +911,18 @@ describe("rule test counters", () => {
 
 describe("WAF test of the attacker's own requests", () => {
   it("says how many of the attacker's requests the WAF test sent again and how many it refused", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} />);
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} denies />);
     expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
     expect(screen.getByText("720/738")).toBeTruthy();
     expect(screen.getByText(t("rule_test.attacker_requests", { replayed: 738, refused: 720 }))).toBeTruthy();
     expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+  });
+
+  it("says the test does not check a deny whenever the files carry one, replayed requests or not", () => {
+    render(<RuleTestSection engine="waf" stale={false} denies result={{ test: 730, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
+    expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+    expect(deniesAddress({ "defence.conf": "location / {\n  deny 5.188.10.10;\n}" })).toBe(true);
+    expect(deniesAddress({ "defence.conf": "# nothing\nlimit_req zone=one;" })).toBe(false);
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {

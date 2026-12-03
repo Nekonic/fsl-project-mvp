@@ -6,6 +6,7 @@ export { Card, CardHead, CardLead, CardTitle, Section, Group, GroupHead, Stack, 
 export { Hero, type HeroStat, type HeroFact } from "./Hero";
 export { Tiles, Tile, TargetHead, ListRow, type TileTone } from "./Tiles";
 export { Task } from "./Task";
+export { InView } from "./InView";
 export { Table, type Column, type CellKind } from "./Table";
 export { Field, Input, TextArea, Select, Checkbox, Switch, Choices, Form, FormGrid, FormActions, Filters, type Option } from "./Field";
 export { Notice, ErrorNotice, ErrorList, Banner, Fold, type NoticeTone } from "./Notice";

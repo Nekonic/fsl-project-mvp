@@ -51,16 +51,15 @@ export function FormErrorLines({ lines }: { lines: string[] }) {
 }
 
 export interface MapFrameProps {
-  gridRef?: Ref<HTMLDivElement>;
   canvasRef?: Ref<HTMLDivElement>;
   zoomIn?: { label: string; onClick: () => void };
   zoomOut?: { label: string; onClick: () => void };
   message?: ComponentChildren;
 }
 
-export function MapFrame({ gridRef, canvasRef, zoomIn, zoomOut, message }: MapFrameProps) {
+export function MapFrame({ canvasRef, zoomIn, zoomOut, message }: MapFrameProps) {
   return (
-    <div class="map" ref={gridRef}>
+    <div class="map">
       {message !== undefined ? <p class="map-said">{message}</p> : <div class="map-canvas" ref={canvasRef} />}
       {zoomIn && zoomOut && (
         <div class="map-zoom">

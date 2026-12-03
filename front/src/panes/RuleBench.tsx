@@ -206,6 +206,7 @@ export interface RuleTestSectionProps {
   stale: boolean;
   engine: Engine;
   ended?: boolean;
+  denies?: boolean;
 }
 
 export function benignTitles(result: RuleTestResult, names: string[]): string {
@@ -245,13 +246,21 @@ function MistakeCounted({ result }: { result: RuleTestResult }) {
 
 export const MISTAKES_ALLOWED = 3;
 
-function AttackerRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
+const DENY_LINE = /^\s*deny\s+[^;\s]+\s*;/m;
+
+export function deniesAddress(files: Record<string, string>): boolean {
+  return Object.values(files).some((text) => DENY_LINE.test(text));
+}
+
+function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; engine: Engine; denies: boolean }) {
   const sent = result.attacker_requests;
-  if (engine !== "waf" || !result.ok || !sent || sent.replayed === 0) return null;
+  if (engine !== "waf" || !result.ok) return null;
+  const replayed = sent !== undefined && sent.replayed > 0;
+  if (!replayed && !denies) return null;
   return (
     <>
-      <Text>{t("rule_test.attacker_requests", { replayed: sent.replayed, refused: sent.refused })}</Text>
-      <Text tone="muted">{t("rule_test.attacker_requests.deny")}</Text>
+      {replayed && <Text>{t("rule_test.attacker_requests", { replayed: sent.replayed, refused: sent.refused })}</Text>}
+      {denies && <Text tone="muted">{t("rule_test.attacker_requests.deny")}</Text>}
     </>
   );
 }
@@ -270,7 +279,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   );
 }
 
-export function RuleTestSection({ result, stale, engine, ended = false }: RuleTestSectionProps) {
+export function RuleTestSection({ result, stale, engine, ended = false, denies = false }: RuleTestSectionProps) {
   if (!result) return null;
   return (
     <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
@@ -278,7 +287,7 @@ export function RuleTestSection({ result, stale, engine, ended = false }: RuleTe
       {stale && !ended ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} ended={ended} />}
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
-      <AttackerRequests result={result} engine={engine} />
+      <AttackerRequests result={result} engine={engine} denies={denies} />
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={result.cases} />
       <Untested untested={result.untested} />
@@ -541,7 +550,7 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
       {bench.passed && !bench.applied && bench.busy === null && !bench.failure && <Notice tone="ok">{t("rules.check_ok")}</Notice>}
       {bench.applied && (
         <Notice tone="ok" title={t("rules.applied_now", { version: bench.applied.version })}>
-          {t(appliedNote(bench.applied, bench.appliedWithTest))}
+          {!bench.applied.same_as_tested && t(appliedNote(bench.applied, bench.appliedWithTest))}
         </Notice>
       )}
     </>

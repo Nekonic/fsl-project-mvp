@@ -29,11 +29,13 @@ export function Kibana({ round }: PaneProps) {
   const space = useResource("/api/rounds/{round_id}/defence/kibana/", { params: { round_id: round } }, { refreshOn: { round, kinds: ["round.started", "round.ended"] } });
   const shown = space.error ? undefined : space.data;
   if (shown) presetKibana();
+  const closed = space.error?.has("round_closed") === true;
   return (
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : <FrameEmpty title={t("pane.kibana")}>{space.error?.has("round_closed") ? null : space.error ? errorText(space.error) : t("common.loading")}</FrameEmpty>}
+        : closed ? <FrameEmpty />
+        : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : t("common.loading")}</FrameEmpty>}
     </Pane>
   );
 }
