@@ -278,7 +278,9 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   (same for `test/`).
 - No comments or docstrings in code (Python, shell, TS/TSX/JS), in
   `platform/`, `front/src`, `bots/`, `bin/`, `test/`, `deploy/`, `wargames/`
-  and `cases/` alike; name things so the code says what it does.
+  and `cases/` alike; name things so the code says what it does. Why: an
+  AI reading a comment guesses the logic from it or passes over the part
+  that matters, instead of reading the code (the user, 2026-12-04).
   Exceptions: `deploy/suricata/rules/`, where a commented-out rule is how a
   rule is disabled, the header Django writes into generated migrations, and
   a script's shebang. YAML data and config files may carry comments

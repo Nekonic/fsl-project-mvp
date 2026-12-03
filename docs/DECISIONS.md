@@ -116,6 +116,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Process
 
 - Two review gates: a plan before building, and the change with its evidence before `main`. (2026-10-05)
+- Code carries no comments or docstrings, because an AI reading a comment guesses the logic from it or passes over the part that matters; it reads the code. (2026-12-04)
 - Gate 2 passes a live review round with no score finding and no broken finding; wording findings do not hold it. (2026-11-29)
 - v1.0.0 is the version submitted to FSL, tagged at gate 2; the repo then runs for a year. (2026-11-29)
 - A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
@@ -13892,3 +13893,20 @@ parts, three curls, the submission row, case and tool-run requests, kept request
 `platform/tests/training/round/test_read_behind.py` (the answer waits for the spend),
 `platform/tests/training/defence/test_response_proof.py` (denied tool runs), `platform/tests/test_analyst.py` and
 `test/test_defence_shell.py` (the refusal's order).
+
+2026-12-04 Why code carries no comments
+
+The rule (no comments or docstrings in code, since 2026-09-21) had no reason
+written down; the 2026-09-21 commit gave only line counts. The user, asked
+on 2026-12-04: "주석을 쓰면 ai가 대충 로직을 예측하거나 중요한부분을
+지나치는 경우가 많아서 그런거야". An AI that reads a comment takes it for
+the code: it predicts the logic from the comment, or skips the part that
+matters. Without comments it has to read the code itself.
+
+Scope: code in `platform/`, `front/src`, `bots/`, `bin/`, `test/`,
+`deploy/`, `wargames/` and `cases/`, the exceptions as CLAUDE.md lists
+them. When unsure whether something counts as a comment: anything a reader
+could take as a description of the code in place of the code is one; name
+the thing instead. A comment-like token the scan misreads (a regex literal
+such as `/\/x\//` read as `//`) is written another way, not exempted.
+
