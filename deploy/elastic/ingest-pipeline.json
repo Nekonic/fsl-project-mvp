@@ -63,7 +63,14 @@
       "set": {
         "field": "event_type",
         "value": "alert",
-        "if": "ctx.event?.module == 'modsecurity'"
+        "if": "ctx.event?.module == 'modsecurity' && ctx.transaction?.messages instanceof List && !ctx.transaction.messages.isEmpty()"
+      }
+    },
+    {
+      "set": {
+        "field": "event_type",
+        "value": "http",
+        "if": "ctx.event?.module == 'modsecurity' && !(ctx.transaction?.messages instanceof List && !ctx.transaction.messages.isEmpty())"
       }
     },
     {

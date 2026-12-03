@@ -180,5 +180,16 @@ def test_every_waf_log_document_carries_an_event_type_so_event_type_alert_finds_
     typed = {(step["set"]["value"], step["set"]["if"]) for step in processors
              if "set" in step and step["set"]["field"] == "event_type"}
 
-    assert ("alert", "ctx.event?.module == 'modsecurity'") in typed
+    assert {value for value, condition in typed if "'modsecurity'" in condition} == {"alert", "http"}
     assert {value for value, condition in typed if elastic.ACCESS_MODULE in condition} == {"alert", "http"}
+
+
+def test_a_modsecurity_record_with_no_rule_message_is_not_an_alert_in_kibana():
+    processors = json.loads(PIPELINE.read_text())["processors"]
+    typed = {step["set"]["value"]: step["set"]["if"] for step in processors
+             if "set" in step and step["set"]["field"] == "event_type" and "modsecurity" in step["set"]["if"]}
+
+    assert "messages" in typed["alert"] and "isEmpty" in typed["alert"], (
+        "review r22 A7: a 500 answer logged with no rule matched showed as an alert with rule -")
+    assert "http" in typed
+    assert "modsecurity" not in kibana.ALERTS_QUERY

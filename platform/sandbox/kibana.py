@@ -12,17 +12,19 @@ from cr.config import KibanaConfig, build
 BASE_PATH = "/kibana"
 DATA_VIEW = "logs"
 ALERT_SEARCH = "alerts"
-ALERTS_QUERY = 'event_type : "alert" or event.module : "modsecurity" or (event.module : "nginx_access" and refused : true)'
-SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "destination", "status")
-ALERT_COLUMNS = SESSION_COLUMNS
+ALERTS_QUERY = 'event_type : "alert" or (event.module : "nginx_access" and refused : true)'
+SESSION_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "status")
+ALERT_COLUMNS = ("rule_id", "rule", "source_ip", "event_type", "url", "destination", "status")
 SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
 SETTINGS = {
     "defaultRoute": f"/app/discover#/view/{ALERT_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
 }
 SINGLE_LINE_ROWS = 0
+SINGLE_LINE_HEADERS = 1
+DISCOVER_VIEW = "/app/discover#/view/{search}"
 SPACE_SETTINGS = {
-    "defaultRoute": f"/app/discover#/view/{SESSION_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
+    "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "enableESQL": False, "defaultColumns": list(SESSION_COLUMNS), "bfetch:disable": True,
     "dateFormat": "MM-DD HH:mm:ss.SSS", "discover:rowHeightOption": SINGLE_LINE_ROWS,
 }
@@ -36,8 +38,7 @@ SESSION_VIEW_NAME = "logs-*"
 SPACE_NAME = "SOC"
 SPACE_PREFIX = "soc-"
 COLUMN_WIDTHS = {
-    "@timestamp": 150, "rule_id": 80, "rule": 180, "source_ip": 105, "event_type": 100, "destination": 110,
-    "status": 75,
+    "@timestamp": 150, "rule_id": 100, "rule": 200, "source_ip": 115, "event_type": 120, "status": 90,
 }
 HIDDEN_FIELDS = (
     "_index", "event.*", "log.*", "message", "agent.*", "ecs.*", "host", "host.*",
@@ -385,10 +386,19 @@ def session_view(pattern, waf, runtime):
     }
 
 
+def session_search_id(view_id):
+    return f"{SESSION_SEARCH}-{view_id}"
+
+
+def space_settings(view_id):
+    return SPACE_SETTINGS | {"defaultIndex": view_id,
+                             "defaultRoute": DISCOVER_VIEW.format(search=session_search_id(view_id))}
+
+
 def session_search(view):
     return {
         "type": "search",
-        "id": SESSION_SEARCH,
+        "id": session_search_id(view["id"]),
         "attributes": {
             "title": SESSION_SEARCH_TITLE,
             "columns": list(SESSION_COLUMNS),
@@ -396,6 +406,7 @@ def session_search(view):
             "sort": [["@timestamp", "desc"]],
             "hideChart": True,
             "rowHeight": SINGLE_LINE_ROWS,
+            "headerRowHeight": SINGLE_LINE_HEADERS,
             "kibanaSavedObjectMeta": {"searchSourceJSON": json.dumps({
                 "query": {"query": "", "language": "kuery"}, "filter": [],
                 "indexRefName": "kibanaSavedObjectMeta.searchSourceJSON.index",
@@ -419,7 +430,7 @@ def ensure_session_view(pattern, waf, config: KibanaConfig, send=None):
         imported = send(import_request(space_base(config.url, view["id"]), lines))
         if not imported.get("success"):
             raise Refused(f"Kibana refused the data view for {pattern}: {imported.get('errors')}")
-        send(settings_request(space_base(config.url, view["id"]), SPACE_SETTINGS | {"defaultIndex": view["id"]}))
+        send(settings_request(space_base(config.url, view["id"]), space_settings(view["id"])))
         return view["id"]
     except (Refused, OSError, ValueError, KeyError) as exc:
         print(f"kibana: no session data view for {pattern}: {exc}", flush=True)

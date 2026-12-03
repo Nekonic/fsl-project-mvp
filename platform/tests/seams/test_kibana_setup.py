@@ -317,3 +317,33 @@ def test_rows_are_one_line_and_the_histogram_starts_hidden_in_the_space_and_its_
     assert kibana.SPACE_SETTINGS["discover:rowHeightOption"] == SINGLE_LINE
     assert search["rowHeight"] == SINGLE_LINE
     assert search["hideChart"] is True
+
+
+def test_each_space_s_saved_search_has_an_id_no_other_space_holds_so_kibana_keeps_it_on_import():
+    sent = []
+
+    def send(request):
+        sent.append(request)
+        return {"success": True}
+
+    for pattern in ("logs-1-*", "logs-2-*"):
+        kibana.ensure_session_view(pattern, "waf", CONFIG, send)
+    imported = [json.loads(line)["id"] for request in sent if request.full_url.endswith("_import?overwrite=true")
+                for line in request.data.split(b"\r\n\r\n", 1)[1].rsplit(b"\r\n--", 1)[0].splitlines()]
+    searches = [one for one in imported if one.startswith(kibana.SESSION_SEARCH)]
+    routes = [json.loads(request.data)["changes"]["defaultRoute"] for request in sent
+              if request.full_url.endswith("/api/kibana/settings")]
+
+    assert len(set(searches)) == 2, (
+        "review r22 A1: Kibana gives an imported object whose id another space holds a new id, so every space but "
+        "the first answered 404 to the saved search")
+    assert routes == [f"/app/discover#/view/{one}" for one in searches]
+
+
+def test_the_headers_stay_on_one_line_and_the_target_address_column_is_left_out():
+    view = kibana.session_view("logs-1-*", "waf", {"source_ip": {"type": "keyword", "script": {"source": ""}}})
+    search = kibana.session_search(view)["attributes"]
+
+    assert search["headerRowHeight"] == 1, "review r22 A10: Kibana 8.15 wraps a header over three lines by default"
+    assert "destination" not in kibana.SESSION_COLUMNS, "review r22 A10: the target address is the same on every row"
+    assert all(len(name) * 8 + 40 <= kibana.COLUMN_WIDTHS[name] for name in kibana.SESSION_COLUMNS if name != "url")

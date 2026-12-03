@@ -50,7 +50,7 @@ def kibana_space(found: Round) -> dict:
     if not prepare_kibana(found, again=False):
         raise errors.Unavailable(code="kibana_unavailable")
     space = kibana.session_view_id(index_of(found, cfg))
-    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.SESSION_SEARCH)}
+    return {"space_url": DISCOVER.format(base=kibana.BASE_PATH, space=space, search=kibana.session_search_id(space))}
 
 
 def kibana_spaces(user) -> dict[str, str] | None:
