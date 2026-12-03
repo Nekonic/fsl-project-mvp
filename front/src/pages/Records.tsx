@@ -76,7 +76,7 @@ export function RecordPage({ params }: PageProps) {
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
   const lead = record
-    ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record), endReasonText(record)].filter(Boolean).join(" · ")]
+    ? [problemTitle(record), endedAt(record)].filter(Boolean)
     : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: listTitle, href: to.records() }, { label: title }]}>

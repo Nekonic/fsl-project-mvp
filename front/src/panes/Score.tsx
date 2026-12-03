@@ -108,7 +108,7 @@ function FreeActions({ score }: { score: ScoreShown }) {
     { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions + (origin.cases ?? 0)) },
     { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts + (origin.case_alerts ?? 0)) },
     { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused + (origin.case_refused ?? 0)) },
-    ...(anySpent ? [{ key: "spent", label: t("origins.spent"), kind: "end" as const, cell: (origin: OriginActivity) => spentText(origin) }] : []),
+    ...(anySpent ? [{ key: "spent", label: t("r30.score.col.spent"), kind: "end" as const, cell: (origin: OriginActivity) => spentText(origin) }] : []),
   ];
   return (
     <Task title={t("result.free_title")}>

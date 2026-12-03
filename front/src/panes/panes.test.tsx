@@ -270,9 +270,11 @@ function cellsOf(text: string): string[] {
 
 describe("Untested", () => {
   it("says a shared reason once above the cases it covers", () => {
-    const untested = [1, 2, 3].map((n) => ({ case: `board-tool-${n}`, title: `도구 ${n}`, reason: "tool_case" }));
+    const untested = [1, 2, 3].map((n) => ({ case: `board-tool-${n}`, title: `도구 ${n}`, reason: n === 1 ? "tool_case" : "not_recorded" }));
     render(<Untested untested={untested as Parameters<typeof Untested>[0]["untested"]} />);
-    expect(screen.getAllByText(tFor("rule_test.untested", "tool_case"))).toHaveLength(1);
+    expect(screen.getAllByText(tFor("rule_test.untested", "not_recorded"))).toHaveLength(1);
+    expect(screen.queryByText(tFor("rule_test.untested", "tool_case"))).toBeNull();
+    expect(screen.getByText("도구 1")).toBeTruthy();
   });
 });
 
@@ -458,11 +460,23 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={{ ...score, free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" }, { ip: "181.8.0.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0 }] } }} />);
     expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "3", "1", "0", `${clock("2026-01-01T06:30:00Z")} deny`]);
     expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", ""]);
+    expect(screen.getByText(t("r30.score.col.spent"))).toBeTruthy();
+    expect(screen.queryByText(t("origins.spent"))).toBeNull();
   });
 
-  it("says how many of the attacker's tool runs the WAF test does not send again", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0, tool_runs: 3 } } as never} />);
-    expect(screen.getByText(t("r25.rule_test.attacker_requests.tool_runs", { count: 3 }))).toBeTruthy();
+  it("shows a deny row as deny and counts denied rows and the attacker's denied requests", () => {
+    const row = { malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, alerts: [] };
+    render(<RuleTestSection engine="waf" stale={false} result={{
+      test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [],
+      cases: [{ ...row, case: "a", title: "attack a", sent: true, result: "deny" }, { ...row, case: "p", title: "probe p", sent: false, result: "deny" }],
+      attacker_requests: { replayed: 0, refused: 0, tool_runs: 3, origin_denied: 4 },
+    } as never} />);
+    expect(screen.getByText(t("r30.rule_test.deny"))).toBeTruthy();
+    expect(screen.queryByText(t("rule_test.missed"))).toBeNull();
+    expect(screen.getByText(t("r30.rule_test.count.denied"))).toBeTruthy();
+    expect(screen.getByText(t("r30.rule_test.count.denied_value", { count: 6 }))).toBeTruthy();
+    expect(screen.getAllByText("1/1")).toHaveLength(2);
+    expect(document.body.textContent).not.toContain("다시 보내지 않습니다");
   });
 
 
@@ -729,8 +743,8 @@ describe("Waf", () => {
     expect(document.body.textContent).not.toContain(t("waf.file.edited"));
 
     landFresh();
-    expect(await screen.findByText(t("waf.rule_engine.on"))).toBeTruthy();
-    expect(screen.queryByText(t("waf.reading_applied"))).toBeNull();
+    await waitFor(() => expect(screen.queryByText(t("waf.reading_applied"))).toBeNull());
+    expect(document.body.textContent).not.toContain("SecRuleEngine On");
   });
 
   it("does not tell the learner to switch the mode in an ended round", async () => {
@@ -779,7 +793,6 @@ describe("rule test for the learner", () => {
     expect(document.body.textContent).not.toContain("board-path");
     expect(document.body.textContent).not.toContain("board-sqli-orderby-sqlmap");
     expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "sqlmap", runs: "2" }))).toBeTruthy();
-    expect(screen.queryByText(t("r25.rule_test.attacker_requests.tool_runs", { count: 2 }))).toBeNull();
   });
 
   it("counts from the case rows when the result carries no counts", () => {
@@ -874,8 +887,7 @@ describe("time limit", () => {
     expect(lootClosedText(state as never, at(30))).toBeNull();
     expect(lootClosedText(state as never, at(-1))).toBe(t("loot.closed.time_up"));
     expect(lootClosedText({ ...state, remaining: { left: 0, total: 5 } } as never, at(30))).toBe(t("loot.closed.origins_spent"));
-    expect(lootClosedText({ ...state, phase: "ended", end_reason: "time_limit" } as never, at(-1)))
-      .toBe(t("loot.closed.ended", { reason: tFor("end_reason", "time_limit") }));
+    expect(lootClosedText({ ...state, phase: "ended", end_reason: "time_limit" } as never, at(-1))).toBeNull();
     expect(lootClosedText({ ...state, phase: "created" } as never, at(30))).toBe(t("loot.closed.not_started"));
   });
 });
@@ -950,7 +962,6 @@ describe("WAF test of the attacker's own requests", () => {
     expect(screen.getByText("720/738")).toBeTruthy();
     expect(document.body.textContent).not.toContain("738건");
     expect(document.body.textContent).not.toContain("deny");
-    expect(document.body.textContent).not.toContain(t("r25.rule_test.attacker_requests.tool_runs", { count: 0 }));
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {
@@ -1041,12 +1052,10 @@ describe("IdsRules", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       render(<IdsRules round={54} side="defence" placement="main" />);
-      expect(await screen.findByText(t("rules.testing"))).toBeTruthy();
-      expect(screen.getByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
+      expect(await screen.findByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
       expect(screen.queryByText(t("rule_test.title"))).toBeNull();
       await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
       expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
-      expect(screen.queryByText(t("rules.testing"))).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1236,10 +1245,11 @@ describe("r26 console and result fixes", () => {
     expect(screen.queryByText(t("origins.current"))).toBeNull();
   });
 
-  it("says the Kibana pane is closed once the round has ended, instead of a blank frame", async () => {
+  it("shows an empty Kibana pane once the round has ended, with no sentence about it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "ended" })));
     render(<Kibana round={9} side="defence" placement="main" />);
-    expect(await screen.findByText(t("r26.kibana.closed"))).toBeTruthy();
+    await waitFor(() => expect(document.querySelector("iframe")).toBeNull());
+    expect(document.body.textContent).not.toContain("Kibana 접속");
   });
 
   it("asks for no Kibana space and no shell before the round runs", async () => {

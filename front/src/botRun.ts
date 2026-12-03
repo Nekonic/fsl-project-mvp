@@ -9,8 +9,12 @@ export function withStoppedEarly(line: { left_of_round_s?: number | null }, stat
   return typeof line.left_of_round_s === "number" ? `${state} · ${t("bot.stopped_early")}` : state;
 }
 
-export function botRunText(line: BotRunLine): string {
-  return line.bot_run ? withStoppedEarly(line, tFor("bot_run", line.bot_run)) : "";
+export function botRunShown(botRun: string, roundPhase?: string): string {
+  return botRun === "queued" && roundPhase === "running" ? "running" : botRun;
+}
+
+export function botRunText(line: BotRunLine, roundPhase?: string): string {
+  return line.bot_run ? withStoppedEarly(line, tFor("bot_run", botRunShown(line.bot_run, roundPhase))) : "";
 }
 
 export function botExitText(exit: string): string {

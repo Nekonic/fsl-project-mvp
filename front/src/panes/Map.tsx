@@ -279,6 +279,60 @@ function keepReadable(cy: Core, palette: Palette): void {
     .update();
 }
 
+const ADDRESS_PREFIX = "address:";
+const ADDRESS_ROOM = 4;
+
+export function addressEnds(id: string): [string, string] | null {
+  if (!id.startsWith(ADDRESS_PREFIX)) return null;
+  const rest = id.slice(ADDRESS_PREFIX.length);
+  const device = rest.split(":")[0] ?? "";
+  const other = rest.slice(device.length + 1);
+  return device && other ? [device, other] : null;
+}
+
+export interface Span {
+  from: number;
+  to: number;
+}
+
+export function freeSpan(ends: [Span, Span]): Span {
+  const [one, other] = ends[0].from <= ends[1].from ? ends : [ends[1], ends[0]];
+  return { from: one.to + ADDRESS_ROOM, to: other.from - ADDRESS_ROOM };
+}
+
+export function addressX(home: number, side: string, width: number, free: Span): number | null {
+  const label = side === "left" ? { from: home - width, to: home } : { from: home, to: home + width };
+  if (label.from >= free.from && label.to <= free.to) return home;
+  if (free.to - free.from < width) return null;
+  const middle = (free.from + free.to) / 2;
+  return side === "left" ? middle + width / 2 : middle - width / 2;
+}
+
+function keepAddressesClear(cy: Core, symbolSize: number, smallest: number): void {
+  cy.nodes("node.address").forEach((address) => {
+    const ends = addressEnds(address.id());
+    if (!ends) return;
+    const [device, other] = ends.map((id) => cy.getElementById(id));
+    if (!device?.length || !other?.length) return;
+    const home = (address.scratch("homeX") as number | undefined) ?? address.position("x");
+    address.scratch("homeX", home);
+    const y = address.position("y");
+    if (Math.abs(device.position("y") - y) > symbolSize || Math.abs(other.position("y") - y) > symbolSize) return;
+    const span = (node: NodeSingular): Span => ({ from: node.position("x") - symbolSize / 2, to: node.position("x") + symbolSize / 2 });
+    const free = freeSpan([span(device as NodeSingular), span(other as NodeSingular)]);
+    const side = String(address.data("side"));
+    address.removeStyle("font-size");
+    let width = address.boundingBox({ includeLabels: true }).w;
+    if (addressX(home, side, width, free) === null) {
+      const size = parseFloat(String(address.style("font-size")));
+      address.style("font-size", Math.max(smallest, size * ((free.to - free.from) / width)));
+      width = address.boundingBox({ includeLabels: true }).w;
+    }
+    const x = addressX(home, side, width, free) ?? home;
+    if (x !== address.position("x")) address.position("x", x);
+  });
+}
+
 function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HTMLElement, grid: HTMLElement, map: LearnerMap): Core {
   const palette = paletteOf(container, files);
   const cy = cytoscape({
@@ -292,6 +346,7 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
   cy.on("mouseout", "node.device, node.switch", (event) => lit(event.target as NodeSingular, false));
   cy.on("viewport", () => {
     keepReadable(cy, palette);
+    keepAddressesClear(cy, palette.symbolSize, palette.addressText);
     const step = GRID * cy.zoom();
     const pan = cy.pan();
     grid.style.backgroundSize = `${step}px ${step}px`;
@@ -299,6 +354,7 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
   });
   cy.fit(undefined, MARGIN);
   keepReadable(cy, palette);
+  keepAddressesClear(cy, palette.symbolSize, palette.addressText);
   return cy;
 }
 

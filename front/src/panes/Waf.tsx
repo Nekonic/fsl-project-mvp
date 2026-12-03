@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, RULE_TEST_TIMEOUT_MS, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
@@ -72,7 +72,7 @@ export function Waf({ round }: PaneProps) {
   const changed = draft ? changedOf(draft, live) : {};
   const body = JSON.stringify(changed);
   const bench = useRuleBench(body);
-  const resultShown = useResultInView(bench.finished);
+  const resultShown = useResultInView(bench.shownResult ? bench.finished : 0);
   const ended = useRoundEnded(round);
   const rereading = appliedOver !== null && !read.error && (read.data === appliedOver || read.loading);
 
@@ -80,8 +80,13 @@ export function Waf({ round }: PaneProps) {
     if (appliedOver !== null && !rereading) setAppliedOver(null);
   }, [appliedOver, rereading]);
 
+  const liveSeen = useRef<string | null>(null);
+  const { forget } = bench;
   useEffect(() => {
     if (!read.data) return;
+    const liveNow = JSON.stringify([read.data.version, read.data.recorded, contentOf(asMap(read.data.files))]);
+    if (liveSeen.current !== null && liveSeen.current !== liveNow && appliedOver === null) forget();
+    liveSeen.current = liveNow;
     setDraft(keptDraft(round, read.data.version, asMap(read.data.files)));
     setBase(read.data.version);
     setPath((was) => was || read.data?.files[0]?.path || "");
@@ -146,7 +151,7 @@ export function Waf({ round }: PaneProps) {
 }
 
 function RuleEngineNote({ mode, ended }: { mode: WafRead["rule_engine"]; ended: boolean }) {
-  if (mode === "On" && !ended) return <Text small>{t("waf.rule_engine.on")}</Text>;
+  if (mode === "On" && !ended) return null;
   if (ended) return mode ? <Text small>{t("r25.waf.ended_mode", { mode })}</Text> : null;
   if (mode === "Off") return <Notice tone="info">{t("waf.rule_engine.off")}</Notice>;
   return (
