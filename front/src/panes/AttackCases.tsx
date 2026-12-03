@@ -36,7 +36,7 @@ function CaseRow({ entry, round, open, refused, onFired }: { entry: CaseEntry; r
     <>
       <RowLine>
         <span>
-          <Text tiny tone="heading" title={entry.case}>{caseLabel(entry)}</Text>
+          <Text tiny tone="heading">{caseLabel(entry)}</Text>
           {entry.last && <> <FiredBadge fired={entry.last} refused={refused} /></>}
         </span>
         {entry.kind === "tool" && <Badge>{t("cases.kind.tool")}</Badge>}

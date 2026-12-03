@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { t } from "../strings";
 import { Button, type ButtonTone } from "./Button";
 
 export interface ConfirmButtonProps {
@@ -45,6 +46,7 @@ export function ConfirmButton({ tone = "ghost", armedTone = "danger", small, bus
       <Button tone={armed ? armedTone : tone} small={small} busy={busy} disabled={disabled} onClick={press}>
         {armed ? confirm : children}
       </Button>
+      {armed && <Button tone="ghost" small={small} onClick={() => setArmed(false)}>{t("common.cancel")}</Button>}
       {armed && warning && <span class="confirm-warning" role="alert">{warning}</span>}
     </span>
   );

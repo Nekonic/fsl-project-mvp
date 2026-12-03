@@ -6,12 +6,13 @@ const bot = (side: "attack" | "defence", name: string, step = "") => ({
 });
 
 const waiting = { round: 43, wargame: "board", problem: 7 as number | null, problem_title: "Board wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
+const running = { round: 45, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
 const finished = { round: 40, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "ended" as const, ending: false, players: [human("attack", "learner-two"), human("defence", null)] };
 
 interface AllocationShape {
   ready?: boolean;
   closed?: string | null;
-  rounds?: Array<typeof waiting | typeof finished>;
+  rounds?: Array<typeof waiting | typeof finished | typeof running>;
 }
 
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
@@ -23,6 +24,7 @@ export const fixtures = [
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id)),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [finished] }), { variant: "allocation-free" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { ready: false, rounds: [] }), { variant: "allocation-starting" }),
+  reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [running, finished] }), { variant: "allocation-running" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { closed: minutesFromNow(-1) }), { variant: "allocation-closed" }),
   refuse("get", "/api/allocations/{allocation_id}/", 403, [{ path: "", code: "not_operator" }], { variant: "not-operator" }),
   reply("post", "/api/allocations/{allocation_id}/close/", { closed: minutesFromNow(0) }),

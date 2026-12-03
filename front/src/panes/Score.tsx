@@ -1,5 +1,6 @@
 import type { ComponentChild } from "preact";
 import { useEffect } from "preact/hooks";
+import { settleRound } from "../api/follow";
 import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock, count, eul, ga } from "../format";
@@ -77,7 +78,7 @@ function Objectives({ score }: { score: ScoreShown }) {
     },
   ];
   const columns: Column<ObjectiveLine>[] = [
-    { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name, title: (line) => line.key },
+    { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name },
     { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
     ...(anyLost ? marks : []),
   ];
@@ -85,7 +86,6 @@ function Objectives({ score }: { score: ScoreShown }) {
     <Task title={t("result.objectives_title")}>
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
-        {!anyLost && score.objectives.kept.length > 0 && <Text tone="muted" small>{t("r22.result.no_loss_marks")}</Text>}
         <MarkReasons score={score} />
         {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_unjudged")}</Text>}
       </Stack>
@@ -133,51 +133,39 @@ export function unrespondedWhy(objective: Pick<LostShown, "missed" | "window_ori
   return objective.missed.map((missed) => missedText(missed, objective)).join(" · ");
 }
 
-export function groupByWhy(lines: { name: string; why: string }[], key: "result.responded_one" | "result.unresponded_one"): { key: string; text: string }[] {
+export function groupByWhy(lines: { name: string; why: string }[]): { key: string; text: string }[] {
   const names = new Map<string, string[]>();
   for (const line of lines) names.set(line.why, [...(names.get(line.why) ?? []), line.name]);
-  return [...names.entries()].map(([why, named]) => ({ key: why, text: t(key, { names: named.join(", "), why }) }));
+  return [...names.entries()].map(([why, named]) => ({ key: why, text: t("r25.reason.line", { names: named.join(", "), why }) }));
 }
 
-export function detectedByLines(lost: LostShown[]): string[] {
-  const groups = new Map<string, { names: string[]; signature: string; rule: string | null }>();
-  for (const objective of lost) {
-    if (!objective.detected || !objective.detected_by) continue;
+export function detectionWhy(objective: LostShown): string {
+  if (objective.detected) {
+    if (!objective.detected_by) return "";
     const rule = objective.detected_by_rule ?? null;
-    const key = `${rule ?? ""}\n${objective.detected_by}`;
-    const group = groups.get(key) ?? { names: [], signature: objective.detected_by, rule };
-    group.names.push(objective.name);
-    groups.set(key, group);
+    return t(rule ? "r25.reason.detected_by" : "r25.reason.detected_by.no_rule", { signature: objective.detected_by, rule });
   }
-  return [...groups.values()].map((group) => t(group.rule ? "result.detected_by" : "result.detected_by.no_rule", {
-    names: group.names.join(", "), signature: group.signature, rule: group.rule,
+  if (typeof objective.window_actions !== "number") return "";
+  return t(objective.window_actions === 0 ? "r25.reason.undetected_no_action" : "r25.reason.undetected_no_alert");
+}
+
+export function responseWhy(objective: LostShown): string {
+  if (objective.responded) return objective.responded_by ? respondedText(objective.responded_by, objective.responded_before_alert === true) : "";
+  return unrespondedWhy(objective) ?? t("r25.reason.unresponded");
+}
+
+export function reasonLines(lost: LostShown[]): { key: string; text: string }[] {
+  return groupByWhy(lost.filter((objective) => !objective.penalty).flatMap((objective) => {
+    const why = [detectionWhy(objective), responseWhy(objective)].filter(Boolean).join(" · ");
+    return why ? [{ name: objective.name, why }] : [];
   }));
 }
 
 function MarkReasons({ score }: { score: ScoreShown }) {
   if (score.pending) return null;
-  const undetected = score.objectives.lost.filter((objective) => !objective.penalty && !objective.detected && typeof objective.window_actions === "number");
-  const names = (empty: boolean) => undetected.filter((objective) => (objective.window_actions === 0) === empty).map((objective) => objective.name).join(", ");
-  const noAction = names(true);
-  const noAlert = names(false);
-  const answered = score.objectives.lost.filter((objective) => !objective.penalty);
-  const unanswered = answered.filter((objective) => !objective.responded);
-  const unexplained = unanswered.filter((objective) => unrespondedWhy(objective) === null).map((objective) => objective.name).join(", ");
-  const responded = groupByWhy(answered.flatMap((objective) => (objective.responded && objective.responded_by
-    ? [{ name: objective.name, why: respondedText(objective.responded_by, objective.responded_before_alert === true) }]
-    : [])), "result.responded_one");
-  const explained = groupByWhy(unanswered.flatMap((objective) => {
-    const why = unrespondedWhy(objective);
-    return why === null ? [] : [{ name: objective.name, why }];
-  }), "result.unresponded_one");
   return (
     <>
-      {detectedByLines(answered).map((line) => <Text key={line} tone="muted" small>{line}</Text>)}
-      {noAction && <Text tone="muted" small>{t("result.undetected_no_action", { names: noAction })}</Text>}
-      {noAlert && <Text tone="muted" small>{t("result.undetected_no_alert", { names: noAlert })}</Text>}
-      {responded.map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
-      {explained.map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
-      {unexplained && <Text tone="muted" small>{t("result.unresponded", { names: unexplained })}</Text>}
+      {reasonLines(score.objectives.lost).map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
     </>
   );
 }
@@ -231,6 +219,12 @@ export function ScoreReport({ score, side, pendingShownAbove = false }: { score:
   );
 }
 
+export function useSettledWhenJudged(round: number, judged: boolean): void {
+  useEffect(() => {
+    if (judged) settleRound(round);
+  }, [round, judged]);
+}
+
 export function useReadAgainWhilePending(pending: boolean, readAgain: () => void): void {
   useEffect(() => {
     if (!pending) return undefined;
@@ -242,6 +236,7 @@ export function useReadAgainWhilePending(pending: boolean, readAgain: () => void
 export function Score({ round, side }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"] }) {
   const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
+  useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
   if (score.error?.has("round_running")) {
     return (
       <Notice

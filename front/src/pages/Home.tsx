@@ -52,6 +52,11 @@ function openSides(line: RoundLine): Side[] {
   return line.players.filter((player) => player.client === "human" && player.username === null).map((player) => player.side);
 }
 
+export function seatedNames(line: RoundLine): string {
+  return line.players.filter((player) => player.client === "human" && player.username)
+    .map((player) => `${sideLabel(player.side)} ${player.username}`).join(" · ");
+}
+
 function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] }) {
   const username = useSession().me?.user;
   if (!rounds.length && !held.length) return null;
@@ -91,7 +96,7 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
       <Card list>
         {rounds.map((line) => (
           <ListRow key={line.round} id={t("round.name", { round: line.round })}
-            main={<><Text tone="heading">{roundTitle(line)}</Text><Text tone="muted" small>{tFor("matchup", line.matchup)}</Text></>}
+            main={<><Text tone="heading">{roundTitle(line)}</Text><Text tone="muted" small>{tFor("matchup", line.matchup)}</Text>{seatedNames(line) && <Text small>{seatedNames(line)}</Text>}</>}
             side={openSides(line).map((side) => (
               <Button key={side} tone="primary" small busy={join.busy} onClick={() => void take(line.round, side)}>{t("home.join_side", { side: sideLabel(side) })}</Button>
             ))} />

@@ -39,7 +39,7 @@ export function Records(_props: PageProps) {
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: wargameOrNone },
     { key: "problem", label: t("col.problem"), kind: "nowrap", cell: problemOrNone },
     { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
-    { key: "steps", label: t("records.col.steps"), kind: "nowrap", cell: (line) => stepsLine(line.steps) || "—" },
+    { key: "steps", label: t("records.col.steps"), kind: "nowrap", cell: (line) => stepsLine(line.steps) },
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {
       key: "reason", label: t("col.result"), kind: "nowrap",

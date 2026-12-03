@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { waitForAllocation, type Schemas } from "../api/client";
+import { ApiError, discardRound, waitForAllocation, type Schemas } from "../api/client";
 import { holdAllocation } from "../api/follow";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
@@ -38,6 +38,7 @@ const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {
   atk_vs_bot: { attack: "open", defence: "bot" },
 };
 const INLINE_PATHS = ["problem", "matchup", ...SIDES.flatMap((side) => [`players.${side}`, `players.${side}.username`, `players.${side}.bot.name`, `players.${side}.bot.step`, `players.${side}.bot`])];
+const PVP_MISTAKE_RULES = ["r25.lobby.pvp_mistake.waf", "r25.lobby.pvp_mistake.ids", "r25.lobby.pvp_mistake.deny", "r25.lobby.pvp_mistake.end"] as const;
 const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.started", "round.ended"];
 
 function playerOf(line: RoundLine, side: Side): PlayerLine | undefined {
@@ -61,6 +62,12 @@ export function openSeat(line: RoundLine): boolean {
   return line.players.some((player) => player.client === "human" && player.username === null);
 }
 
+export function seatOpenKey(line: RoundLine): "r25.lobby.seat_open.attack" | "r25.lobby.seat_open.defence" | "r25.lobby.seat_open.both" {
+  const open = line.players.filter((player) => player.client === "human" && player.username === null).map((player) => player.side);
+  if (open.length > 1) return "r25.lobby.seat_open.both";
+  return open[0] === "defence" ? "r25.lobby.seat_open.defence" : "r25.lobby.seat_open.attack";
+}
+
 function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
   const player = playerOf(line, side);
   if (!player) return null;
@@ -81,12 +88,8 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
       </Stack>
     );
   }
-  return (
-    <Stack gap="sm">
-      <Text small tone="muted"><Dot tone="warn" /> {t("lobby.player.open")}</Text>
-      {line.phase === "created" && !seated && <Button tone="ghost" small busy={joining} onClick={() => onJoin(line.round, side)}>{t("player.join")}</Button>}
-    </Stack>
-  );
+  if (line.phase !== "created" || seated) return null;
+  return <Button tone="ghost" small busy={joining} onClick={() => onJoin(line.round, side)}>{t("home.join_side", { side: tFor("side", side) })}</Button>;
 }
 
 interface RoundsProps {
@@ -118,6 +121,20 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const endRound = async (round: number) => {
     if (await end.run({ params: { round_id: round } })) onChanged();
   };
+  const [discarding, setDiscarding] = useState<number | null>(null);
+  const [discardError, setDiscardError] = useState<ApiError | undefined>(undefined);
+  const discard = async (round: number) => {
+    setDiscarding(round);
+    setDiscardError(undefined);
+    try {
+      await discardRound(round);
+      onChanged();
+    } catch (failed) {
+      setDiscardError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
+    } finally {
+      setDiscarding(null);
+    }
+  };
   const closed = allocation.closed !== null;
   const shownPhase = (line: RoundLine) => {
     if (closing && line.phase !== "ended") return "ending";
@@ -144,7 +161,8 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
             <Row>
               <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready || openSeat(line)} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>
               {start.busy && startingRound === line.round && <Text small tone="muted">{t("lobby.starting")}</Text>}
-              {!start.busy && openSeat(line) && <Text small tone="muted">{t("error.players_open")}</Text>}
+              {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
+              {!start.busy && openSeat(line) && <Text small tone="muted">{t(seatOpenKey(line))}</Text>}
             </Row>
           );
         }
@@ -164,7 +182,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   ];
 
   const freshShown = fresh !== null && allocation.rounds.some((line) => line.round === fresh) ? fresh : null;
-  const refused = join.error ?? start.error ?? end.error;
+  const refused = join.error ?? start.error ?? end.error ?? discardError;
   return (
     <InView when={freshShown}>
       <Task title={t("lobby.rounds")}>
@@ -379,7 +397,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     }
   };
 
-  const reason = !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
+  const reason = !allocation.ready ? t("lobby.not_ready") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
 
   return (
     <Task title={t("lobby.create")}>
@@ -402,7 +420,9 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           </Stack>
           {pvp
             ? (
-              <Text tone="muted" small>{t("r19.lobby.pvp_mistakes")}</Text>
+              <Stack gap="sm">
+                {PVP_MISTAKE_RULES.map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
+              </Stack>
             )
             : (
               <>
@@ -433,6 +453,10 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   );
 }
 
+export function latestRound(rounds: RoundLine[]): RoundLine | undefined {
+  return rounds.reduce<RoundLine | undefined>((latest, line) => (!latest || line.round > latest.round ? line : latest), undefined);
+}
+
 export function RoundLobby({ params }: PageProps) {
   const allocationId = Number(params.allocation);
   const [liveRound, setLiveRound] = useState<number | null>(null);
@@ -443,8 +467,9 @@ export function RoundLobby({ params }: PageProps) {
   const problems = useResource("/api/problems/", {});
   const steps = useResource("/api/bot-steps/", {});
   const search = usePlace().search;
-  const asked = Number(search.get("problem")) || null;
-  const askedMatchup = MATCHUPS.find((one) => one === search.get("matchup")) ?? null;
+  const lastRound = latestRound(allocation.data?.rounds ?? []);
+  const asked = Number(search.get("problem")) || lastRound?.problem || null;
+  const askedMatchup = MATCHUPS.find((one) => one === (search.get("matchup") ?? lastRound?.matchup)) ?? null;
   const askedStep = search.get("step") ?? "";
   const askedPlayers = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
   useEffect(() => rememberRangeAsk(allocationId, { problem: asked, matchup: askedMatchup ?? undefined }), [allocationId, asked, askedMatchup]);
@@ -498,7 +523,7 @@ export function RoundLobby({ params }: PageProps) {
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
               {shown.closed === null && shown.objective_fallen && <Notice tone="info">{t("error.objective_fallen")}</Notice>}
-              {shown.closed === null && !shown.objective_fallen && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
+              {shown.closed === null && !shown.objective_fallen && !shown.rounds.some((line) => line.phase !== "ended") && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
                 onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>
           )}

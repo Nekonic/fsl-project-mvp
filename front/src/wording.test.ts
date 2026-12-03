@@ -27,12 +27,25 @@ describe("console wording", () => {
     expect(t("rule_test.recorded_run_lead")).toContain("들어가지 않습니다");
   });
 
-  it("states the 1:1 mistake rule once, in one line, with the rule or setting as what refuses or alerts, not the defender", () => {
-    const rule = t("r19.lobby.pvp_mistakes");
-    expect(rule.split("실수 1회").length).toBe(2);
-    expect(rule).not.toContain("방어자가");
-    expect(rule.split(". ").length).toBe(1);
-    expect(rule).not.toMatch(/다\.?$/);
+  it("states the 1:1 mistake rules one per item, each a short item with the rule or setting as what refuses or alerts", () => {
+    const rules = ["r25.lobby.pvp_mistake.waf", "r25.lobby.pvp_mistake.ids", "r25.lobby.pvp_mistake.deny", "r25.lobby.pvp_mistake.end"] as const;
+    for (const key of rules) {
+      const rule = t(key);
+      expect(rule.split("정상 요청").length).toBeLessThanOrEqual(2);
+      expect(rule).not.toContain("방어자가");
+      expect(rule).not.toMatch(/[.]|다$/);
+    }
+  });
+
+  it("names the missing seat when a round cannot start", () => {
+    expect(t("r25.lobby.seat_open.attack")).toContain("공격 플레이어");
+    expect(t("r25.lobby.seat_open.attack")).not.toContain("방어 플레이어");
+    expect(t("r25.lobby.seat_open.defence")).not.toContain("공격 플레이어");
+  });
+
+  it("tells the opener of a round to press start rather than to wait for the range opener", () => {
+    expect(t("r25.round.created_detail.opener")).toContain("시작을 누르면");
+    expect(t("r25.round.created_detail.opener")).not.toContain("연 사람");
   });
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
@@ -114,9 +127,8 @@ const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.n
 const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
-const SHORT_ITEM_KEYS = ["result.undetected_no_action", "result.undetected_no_alert", "result.unresponded", "result.unresponded_one", "result.responded_one",
-  "result.detected_by", "result.detected_by.no_rule"];
+const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by.", "r25.reason.", "r25.lobby.pvp_mistake."];
+const SHORT_ITEM_KEYS: string[] = [];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
 const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
