@@ -40,12 +40,11 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
 
     assert scored["objectives"] == {
         "lost": [{"key": "board-auth-user-admin", "name": "게시판 관리자 계정 탈취", "difficulty": 4, "detected": True,
-                  "responded": True, "response_seconds": 9.0, "attributed_marker": SQLI,
+                  "responded": True, "response_seconds": 10.0, "attributed_marker": SQLI,
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": [],
                   "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
-                                   "ip": None, "by": None, "version": 2, "version_at": None},
-                  "responded_before_alert": False}],
+                                   "ip": None, "by": None, "version": 2, "version_at": None}}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 4,
     }

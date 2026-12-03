@@ -552,8 +552,7 @@ def card_of(found: Round) -> dict[str, Any] | None:
 
 def objective_marks(score: dict) -> list[dict]:
     return [{"key": one["key"], "name": one["name"], "detected": one["detected"], "responded": one["responded"],
-             "response_seconds": one["response_seconds"], "penalty": one["penalty"],
-             "responded_before_alert": one.get("responded_before_alert", False)}
+             "response_seconds": one["response_seconds"], "penalty": one["penalty"]}
             for one in score["objectives"]["lost"]]
 
 

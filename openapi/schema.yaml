@@ -4000,9 +4000,6 @@ components:
           allOf:
           - $ref: '#/components/schemas/ResponseEarned'
           nullable: true
-        responded_before_alert:
-          type: boolean
-          default: false
       required:
       - attributed_marker
       - detected

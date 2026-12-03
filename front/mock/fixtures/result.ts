@@ -4,7 +4,7 @@ export const score = {
   pending: false,
   objectives: {
     lost: [{
-      key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a", penalty: false, responded_before_alert: false,
+      key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a", penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:03:00Z", ip: "5.188.10.10", by: "deny" as const, version: null },
     }],
     kept: [
@@ -28,18 +28,18 @@ export const reasonsScore = {
   objectives: {
     lost: [
       {
-        key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: null,
-        attributed_marker: "m-7f3a", penalty: false, responded_before_alert: true, window_actions: 6, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
+        key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 0,
+        attributed_marker: "m-7f3a", penalty: false, window_actions: 6, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
         window_origins: ["5.188.10.10"], missed: [], responded_by: { kind: "origin_spent" as const, at: at(14), ip: "5.188.10.10", by: "deny" as const, version: null },
       },
       {
         key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null,
-        attributed_marker: "m-8c21", penalty: false, responded_before_alert: false, window_actions: 3, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
+        attributed_marker: "m-8c21", penalty: false, window_actions: 3, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
         window_origins: ["181.8.0.10"], missed: [{ why: "version_did_not_refuse" as const, at: at(9), ip: null, version: 2, by: null, replayed: 1196, passed: 18 }], responded_by: null,
       },
       {
         key: "board-auth-user-full", name: "Board accounts, all", difficulty: 5, detected: false, responded: false, response_seconds: null,
-        attributed_marker: null, penalty: false, responded_before_alert: false, window_actions: 2, detected_by: null, detected_by_rule: null, window_origins: ["181.8.0.10"],
+        attributed_marker: null, penalty: false, window_actions: 2, detected_by: null, detected_by_rule: null, window_origins: ["181.8.0.10"],
         missed: [{ why: "version_did_not_refuse" as const, at: at(9), ip: null, version: 2, by: null, replayed: 1196, passed: 18 }], responded_by: null,
       },
     ],

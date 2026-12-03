@@ -70,7 +70,6 @@ class Breach:
     window_origins: tuple[str, ...] = ()
     missed: tuple[Missed, ...] = ()
     response: ResponseRecord | None = None
-    responded_before_alert: bool = False
 
 
 @dataclass(frozen=True)
@@ -281,6 +280,12 @@ def one_line_per_deny(found: list[Missed], responses: Sequence[ResponseRecord]) 
     return tuple(one for one in found if one.ip is not None or one.version not in folded)
 
 
+def seconds_to_answer(inside: Sequence[Attempt], answered: ResponseRecord | None) -> float | None:
+    if answered is None or not inside:
+        return None
+    return max(0.0, (answered.at - inside[0].started_at).total_seconds())
+
+
 def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt],
              responses: Sequence[ResponseRecord] = ()) -> tuple[Breach, ...]:
     found = []
@@ -293,9 +298,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                                 response_seconds=None, attributed_marker=None, detection_ids=(), penalty=True))
             continue
         inside = attack_actions(objective, its_own(objective, objectives, candidates))
-        alerted = first_alert(inside)
         answered = first_response(objective.achieved_at, inside, responses)
-        early = answered is not None and alerted is not None and answered.at < alerted
         found.append(
             Breach(
                 key=objective.key,
@@ -304,7 +307,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 difficulty=objective.difficulty,
                 detected=any(attempt.detected for attempt in inside),
                 responded=answered is not None,
-                response_seconds=(answered.at - alerted).total_seconds() if alerted and answered and not early else None,
+                response_seconds=seconds_to_answer(inside, answered),
                 attributed_marker=inside[-1].marker if inside else None,
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
                 window_actions=len(inside),
@@ -312,7 +315,6 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 missed=missed_responses(objective.achieved_at, inside, responses,
                                         answered.at if answered is not None else None),
                 response=answered,
-                responded_before_alert=early,
             )
         )
     return tuple(found)

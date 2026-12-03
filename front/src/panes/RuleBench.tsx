@@ -519,9 +519,13 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
   }, [round, engine, wanted, remembered !== null, content === null]);
 }
 
-export function appliedNote(applied: { same_as_tested: boolean }, withTest: boolean): StringKey {
+function noteText(key: StringKey | null): string | null {
+  return key === null ? null : t(key);
+}
+
+export function appliedNote(applied: { same_as_tested: boolean }, withTest: boolean): StringKey | null {
   if (applied.same_as_tested) return "versions.same_as_tested";
-  return withTest ? "versions.not_same_as_tested" : "versions.untested";
+  return withTest ? "versions.not_same_as_tested" : null;
 }
 
 const ENDING_EVENTS = ["round.ended"];
@@ -577,7 +581,7 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
       {bench.passed && !bench.applied && bench.busy === null && !bench.failure && <Notice tone="ok">{t("rules.check_ok")}</Notice>}
       {bench.applied && !ended && (
         <Notice tone="ok" title={t("rules.applied_now", { version: bench.applied.version })}>
-          {!bench.applied.same_as_tested && t(appliedNote(bench.applied, bench.appliedWithTest))}
+          {!bench.applied.same_as_tested && noteText(appliedNote(bench.applied, bench.appliedWithTest))}
         </Notice>
       )}
     </>

@@ -56,20 +56,24 @@ export function useRuleVersions(round: number, engine: Engine) {
   return { versions, head, error: shown.error, loading: shown.loading && !shown.data, reload: shown.reload };
 }
 
-export function versionNoteKey(version: AppliedVersion): StringKey {
-  if (version.tested === null) return version.source === "setup" ? "versions.starting_rules" : "versions.untested";
+export function versionNoteKey(version: AppliedVersion): StringKey | null {
+  if (version.tested === null) return version.source === "setup" ? "versions.starting_rules" : null;
   return version.same_as_tested ? "versions.same_as_tested" : "versions.not_same_as_tested";
 }
 
 const NOTE_TONE: Partial<Record<StringKey, TextTone>> = {
-  "versions.untested": "warn",
   "versions.same_as_tested": "ok",
   "versions.not_same_as_tested": "warn",
 };
 
 export function VersionNote({ version }: { version: AppliedVersion }) {
   const key = versionNoteKey(version);
+  if (key === null) return null;
   return <Text tone={NOTE_TONE[key]}>{t(key)}</Text>;
+}
+
+function noteAfter(key: StringKey | null): string {
+  return key === null ? "" : ` · ${t(key)}`;
 }
 
 export function AppliedMeta({ head, loading }: { head: AppliedVersion | undefined; loading: boolean }) {
@@ -77,7 +81,7 @@ export function AppliedMeta({ head, loading }: { head: AppliedVersion | undefine
   if (!head) return <>{t("versions.initial")}</>;
   return (
     <>
-      {t("versions.applied", { version: head.version })} · <Text mono>{clock(head.applied_at)}</Text> · {t(versionNoteKey(head))}
+      {t("versions.applied", { version: head.version })} · <Text mono>{clock(head.applied_at)}</Text>{noteAfter(versionNoteKey(head))}
     </>
   );
 }

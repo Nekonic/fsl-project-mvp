@@ -36,7 +36,6 @@ class LostObjective:
     window_origins: tuple[str, ...] = ()
     missed: tuple[dict[str, Any], ...] = ()
     responded_by: dict[str, Any] | None = None
-    responded_before_alert: bool = False
 
 
 @dataclass(frozen=True)
@@ -132,8 +131,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
                                  window_origins=breach.window_origins,
                                  missed=tuple(missed_shown(one) for one in breach.missed),
-                                 responded_by=response_shown(breach.response, responses),
-                                 responded_before_alert=breach.responded_before_alert)
+                                 responded_by=response_shown(breach.response, responses))
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
