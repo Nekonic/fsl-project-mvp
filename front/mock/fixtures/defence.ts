@@ -64,6 +64,10 @@ function idsResult(test: number, errors: RuleError[]): RuleTestResult {
     ],
     untested: [],
     against_applied: [{ case: "board-sqli-orderby-sqlmap-detect", was: false, now: true }],
+    attacker_requests: { replayed: 0, refused: 0, tool_runs: 1 },
+    attack_cases: { count: 1, refused: 0, alerted: 1 },
+    probe_cases: { count: 3, refused: 0, alerted: 3 },
+    untested_tools: [{ tool: "sqlmap", runs: 1 }],
   };
 }
 
@@ -88,6 +92,10 @@ function wafResult(test: number, errors: RuleError[]): RuleTestResult {
     ],
     untested: [{ case: "board-sqli-orderby-sqlmap", reason: "tool_case" }],
     against_applied: [],
+    attacker_requests: { replayed: 46, refused: 41, tool_runs: 2 },
+    attack_cases: { count: 1, refused: 1, alerted: 1 },
+    probe_cases: { count: 2, refused: 1, alerted: 1 },
+    untested_tools: [{ tool: "nikto", runs: 1 }, { tool: "sqlmap", runs: 1 }],
   };
 }
 

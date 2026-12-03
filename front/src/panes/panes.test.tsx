@@ -17,7 +17,7 @@ import { asMap, nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
-import { benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { attackCounts, benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { missedText, reasonLines, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -845,6 +845,36 @@ describe("Waf", () => {
   });
 });
 
+describe("rule test for the learner", () => {
+  const row = (name: string, malicious: boolean, sent: boolean, refused: boolean) => ({ case: name, title: `title ${name}`, malicious, alerted: refused, refused, corroborated: null, recorded_run: false, sent, alerts: [] });
+  const result = {
+    test: 41, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [{ case: "board-sqli-orderby-sqlmap", reason: "tool_case" }],
+    against_applied: [{ case: "board-xss", was: false, now: true }],
+    cases: [row("board-sqli-search", true, true, true), row("board-xss", true, false, true), row("board-path", true, false, false), row("board-normal-search", false, false, false)],
+    attacker_requests: { replayed: 0, refused: 0, tool_runs: 2 },
+    attack_cases: { count: 1, refused: 1, alerted: 1 }, probe_cases: { count: 2, refused: 1, alerted: 1 },
+    untested_tools: [{ tool: "sqlmap", runs: 2 }],
+  };
+
+  it("counts the attacker's own attacks apart from probes, lists no probe by name, and names untested work by tool", () => {
+    render(<RuleTestSection engine="waf" stale={false} result={result as never} />);
+    expect(screen.getByText("1/1")).toBeTruthy();
+    expect(screen.getByText(t("r26.rule_test.count.probe_refused"))).toBeTruthy();
+    expect(screen.getByText("1/2")).toBeTruthy();
+    expect(document.body.textContent).toContain("title board-sqli-search");
+    expect(document.body.textContent).not.toContain("board-xss");
+    expect(document.body.textContent).not.toContain("board-path");
+    expect(document.body.textContent).not.toContain("board-sqli-orderby-sqlmap");
+    expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "sqlmap", runs: "2" }))).toBeTruthy();
+    expect(screen.queryByText(t("r25.rule_test.attacker_requests.tool_runs", { count: 2 }))).toBeNull();
+  });
+
+  it("counts from the case rows when the result carries no counts", () => {
+    const { attack_cases: _attacks, probe_cases: _probes, ...older } = result;
+    expect(attackCounts(older as never)).toEqual({ attacks: { count: 1, refused: 1, alerted: 1 }, probes: { count: 2, refused: 1, alerted: 1 } });
+  });
+});
+
 describe("RuleTestTable", () => {
   it("names an attack row the attacker sent as an attack and one replayed only from probes as probes", () => {
     render(<RuleTestTable cases={[
@@ -986,7 +1016,8 @@ describe("rule test counters", () => {
 
   it("names the cases it counts in full, attack cases and benign cases", () => {
     render(<RuleTestSection engine="ids" stale={false} result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
-    expect(screen.getByText(t("rule_test.count.attack_alerted"))).toBeTruthy();
+    expect(screen.getByText(t("r26.rule_test.count.probe_alerted"))).toBeTruthy();
+    expect(screen.queryByText(t("rule_test.count.attack_alerted"))).toBeNull();
     for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격$/);
     for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 요청$/);
     expect(t("rule_test.corroborated_lead")).not.toContain("불일치인");

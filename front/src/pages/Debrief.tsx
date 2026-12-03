@@ -197,15 +197,24 @@ export function intentsOf(row: TimelineRow): IntentLine[] {
   return (row.intents as IntentLine[]).filter((one) => one && typeof one.text === "string" && one.text.trim() !== "");
 }
 
-function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean, endedBy: string) {
+export function takenByLine(row: TimelineRow, rows: TimelineRow[]): string | null {
+  if (row.kind !== "objective.lost" || typeof row.taken_by !== "string" || !row.taken_by) return null;
+  const taker = rows.find((one) => one.id === row.taken_by);
+  if (!taker) return null;
+  return t("r26.debrief.taken_by", { at: clockSeconds(taker.at), action: rowText(taker) });
+}
+
+function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean, endedBy: string, rows: TimelineRow[]) {
   if (row.lane !== lane && row.lane !== "both") return null;
   const said = rowText(row, marks, pending, endedBy);
   const intents = intentsOf(row);
-  if (!intents.length) return laneText(row, said);
+  const taken = takenByLine(row, rows);
+  if (!intents.length && !taken) return laneText(row, said);
   const named = row.lane === "both";
   return (
     <Stack gap="sm">
       {laneText(row, said)}
+      {taken && <Text small tone="muted">{taken}</Text>}
       {intents.map((one) => (
         <Text key={one.side} small tone="muted">{named ? `${tFor("side", one.side)} · ${one.text.trim()}` : one.text.trim()}</Text>
       ))}
@@ -253,7 +262,7 @@ function Timeline({ rows, marks, pending, matchup, endedBy }: TimelineProps) {
   const columns: Column<TimelineRow>[] = [
     { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => clockSeconds(row.at) },
     ...LANES.map((lane): Column<TimelineRow> => ({
-      key: lane, label: t(`side.${lane}.team`), kind: "wrap", cell: (row) => laneCell(row, lane, marks, pending, endedBy),
+      key: lane, label: t(`side.${lane}.team`), kind: "wrap", cell: (row) => laneCell(row, lane, marks, pending, endedBy, rows),
       span: (row) => (row.lane === "both" && lane === LANES[0] ? LANES.length : 1),
     })),
   ];

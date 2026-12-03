@@ -18,8 +18,8 @@ import { rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameHost, wargameName } from "../wargame";
 
-type AllocationObjective = { key: string; name: string };
-type Allocation = Schemas["AllocationDetail"] & { objectives?: AllocationObjective[] };
+type AllocationObjective = Schemas["RangeObjective"];
+type Allocation = Schemas["AllocationDetail"];
 type RoundLine = Schemas["RoundLine"];
 type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];

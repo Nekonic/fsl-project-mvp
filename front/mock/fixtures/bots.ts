@@ -36,7 +36,7 @@ const timeline = [
   { lane: "attack", kind: "origin.spent", at: minutesFromNow(-21), ip: "5.188.10.10", by: "deny" },
   { lane: "attack", kind: "origin.switched", at: minutesFromNow(-21), ip: "181.8.0.10" },
   { lane: "attack", kind: "free_actions", at: minutesFromNow(-15), origin: "181.8.0.10", count: 12, until: minutesFromNow(-12), alerts: 0 },
-  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial" },
+  { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial", taken_by: "c0ffee01" },
 ];
 
 const debrief = {

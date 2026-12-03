@@ -4,7 +4,8 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionsBeforeSummaries, Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
+import { actionsBeforeSummaries, Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, takenByLine, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
+import { clockSeconds } from "../format";
 import { byEndDescending } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -805,6 +806,20 @@ describe("debrief objective marks while the score waits", () => {
     const said = rowText(lost, marks, true);
     expect(said).toBe(t("debrief.row.objective.lost", { name: `Admin taken · ${t("debrief.marks_pending")}` }));
     expect(said).not.toContain(t("debrief.marks", { detected: t("mark.yes"), responded: t("mark.no") }));
+  });
+});
+
+describe("debrief objective taken by", () => {
+  it("names the action the objective is attributed to on the objective's row", () => {
+    const taker = { id: "c0ffee01", lane: "attack", kind: "case", at: "2026-01-01T01:02:03Z", case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2 };
+    const lost = { lane: "both", kind: "objective.lost", at: null, key: "k", name: "Admin taken", taken_by: "c0ffee01" };
+    expect(takenByLine(lost, [taker, lost])).toBe(t("r26.debrief.taken_by", { at: clockSeconds(taker.at), action: rowText(taker) }));
+    expect(takenByLine({ ...lost, taken_by: "gone" }, [taker, lost])).toBeNull();
+    expect(takenByLine(taker, [taker])).toBeNull();
+  });
+
+  it("says a refused loot of blank hashes was blank", () => {
+    expect(rowText({ lane: "attack", kind: "loot.refused", at: null, reason: "blank_hashes", matched: 0 })).toBe(t("debrief.row.loot.refused.blank_hashes"));
   });
 });
 

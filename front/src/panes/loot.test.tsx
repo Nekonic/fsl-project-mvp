@@ -73,6 +73,12 @@ describe("loot result row", () => {
     expect(row.container.textContent).not.toContain(t("objective.lost"));
   });
 
+  it("says the submitted hashes were blank when the platform refused them as blank", () => {
+    const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [], refused: "blank_hashes", blank: 3 }} />);
+    expect(row.container.textContent).toContain(t("r26.loot.blank_hashes", { blank: 3 }));
+    expect(row.container.textContent).not.toContain(t("loot.no_match"));
+  });
+
   it("names what fell beside the lost mark", () => {
     const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: true, objectives: ["Board admin account"] }} />);
     expect(row.container.textContent).toContain("Board admin account");

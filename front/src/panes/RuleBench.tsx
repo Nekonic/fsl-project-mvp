@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
 import { useResource } from "../api/hooks";
-import { caseLabel } from "../format";
+import { caseLabel, count } from "../format";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
 import type { Engine } from "./RuleVersions";
@@ -137,6 +137,10 @@ const CASE_COLUMNS: Column<ReplayedCase>[] = [
   { key: "alerts", label: t("col.alerts"), kind: "wrap", cell: (row) => <CaseAlerts row={row} /> },
 ];
 
+export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
+  return cases.filter((row) => !row.malicious || row.sent);
+}
+
 export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
   const judged = cases.some((row) => row.corroborated !== null && row.alerts.length > 0);
   const replayed = cases.some((row) => row.recorded_run);
@@ -150,12 +154,14 @@ export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
 }
 
 function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {
-  if (!changes.length) return null;
+  const shown = new Set(shownCases(cases).map((row) => row.case));
+  const listed = changes.filter((change) => shown.has(change.case));
+  if (!listed.length) return null;
   const waf = engine === "waf";
   const benign = new Set(cases.filter((row) => !row.malicious).map((row) => row.case));
   return (
     <Stack gap="sm">
-      {changes.map((change) => (
+      {listed.map((change) => (
         <Notice key={change.case}>
           <Text tone="muted">{t("rule_test.against_applied")}</Text>{" "}
           <Text tone="heading">{caseLabel(change)}</Text>{" "}
@@ -177,6 +183,18 @@ export function Untested({ untested }: { untested: RuleTestResult["untested"] })
           {untested.filter((one) => one.reason === reason).map((one) => <Text key={one.case} tone="heading">{caseLabel(one)}</Text>)}
         </Stack>
       ))}
+    </PaneSection>
+  );
+}
+
+export function UntestedTools({ tools }: { tools: NonNullable<RuleTestResult["untested_tools"]> }) {
+  if (!tools.length) return null;
+  return (
+    <PaneSection title={t("rule_test.untested")}>
+      <Stack gap="sm">
+        <Text tone="muted">{t("r26.rule_test.untested_tools")}</Text>
+        {tools.map((one) => <Text key={one.tool} tone="heading">{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
+      </Stack>
     </PaneSection>
   );
 }
@@ -256,7 +274,7 @@ export function deniesAddress(files: Record<string, string>): boolean {
 function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; engine: Engine; denies: boolean }) {
   const sent = result.attacker_requests;
   if (engine !== "waf" || !result.ok) return null;
-  const toolRuns = sent?.tool_runs ?? 0;
+  const toolRuns = result.untested_tools ? 0 : sent?.tool_runs ?? 0;
   if (toolRuns < 1 && !denies) return null;
   return (
     <>
@@ -266,14 +284,30 @@ function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; 
   );
 }
 
+type CaseCount = Schemas["CaseCount"];
+
+function countOf(rows: ReplayedCase[]): CaseCount {
+  return { count: rows.length, refused: rows.filter((row) => row.refused === true).length, alerted: rows.filter((row) => row.alerted).length };
+}
+
+export function attackCounts(result: RuleTestResult): { attacks: CaseCount; probes: CaseCount } {
+  const malicious = result.cases.filter((row) => row.malicious);
+  return {
+    attacks: result.attack_cases ?? countOf(malicious.filter((row) => row.sent)),
+    probes: result.probe_cases ?? countOf(malicious.filter((row) => !row.sent)),
+  };
+}
+
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const waf = engine === "waf";
-  const attacks = result.cases.filter((row) => row.malicious);
+  const { attacks, probes } = attackCounts(result);
   const benign = result.cases.filter((row) => !row.malicious);
   const sent = result.attacker_requests;
+  const caughtOf = (counted: CaseCount) => (waf ? counted.refused : counted.alerted);
   return (
     <Stats>
-      <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${attacks.filter(caught).length}/${attacks.length}`} />
+      {attacks.count > 0 && <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${caughtOf(attacks)}/${attacks.count}`} />}
+      {probes.count > 0 && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={`${caughtOf(probes)}/${probes.count}`} />}
       <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
       {waf && sent && sent.replayed > 0 && <Stat label={t("rule_test.count.attacker_refused")} value={`${sent.refused}/${sent.replayed}`} />}
     </Stats>
@@ -290,8 +324,8 @@ export function RuleTestSection({ result, stale, engine, ended = false, denies =
       {!stale && <MistakeCounted result={result} />}
       <AttackerRequests result={result} engine={engine} denies={denies} />
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
-      <RuleTestTable cases={result.cases} />
-      <Untested untested={result.untested} />
+      <RuleTestTable cases={shownCases(result.cases)} />
+      {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );
 }

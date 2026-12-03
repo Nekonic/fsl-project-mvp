@@ -17,6 +17,8 @@ export interface LootSubmission {
   lost: boolean;
   objectives: string[];
   matched?: number;
+  refused?: string | null;
+  blank?: number;
 }
 
 const submitted = new Map<number, LootSubmission[]>();
@@ -104,6 +106,8 @@ export function fallenNames(said: { objective: { name: string } | null; objectiv
 }
 
 export function noNewObjective(submission: LootSubmission): string {
+  if (submission.refused === "blank_hashes") return t("r26.loot.blank_hashes", { blank: submission.blank ?? 0 });
+  if (submission.refused === "no_match") return t("loot.no_match");
   return submission.matched ? t("loot.already_lost", { matched: submission.matched }) : t("loot.no_match");
 }
 
@@ -153,7 +157,7 @@ function LootForm({ round }: { round: number }) {
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
     setText("");
-    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched });
+    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank });
     if (said.lost) {
       state.reload();
       objectivesChanged(round);

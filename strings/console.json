@@ -830,5 +830,12 @@
   "r26.result.before_first_alert": "첫 알림 전",
   "r26.nav.records.staff": "기록",
   "r26.lobby.objectives": "목표",
-  "r26.kibana.closed": "라운드가 끝나 Kibana 접속을 닫았습니다."
+  "r26.kibana.closed": "라운드가 끝나 Kibana 접속을 닫았습니다.",
+  "debrief.row.loot.refused.blank_hashes": "탈취 데이터 제출 · 제출한 해시가 비어 있음",
+  "r26.debrief.taken_by": "달성한 행동 · {at} {action}",
+  "r26.rule_test.count.probe_refused": "차단한 probes",
+  "r26.rule_test.count.probe_alerted": "알림이 난 probes",
+  "r26.rule_test.untested_tools": "공격자가 실행한 도구는 룰 테스트에서 다시 실행하지 않음",
+  "r26.rule_test.tool_runs": "{tool} · {runs}번 실행",
+  "r26.loot.blank_hashes": "제출한 해시 {blank}개가 비어 있습니다."
 }
