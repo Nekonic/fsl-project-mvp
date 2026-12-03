@@ -7,12 +7,12 @@ import { ATTACK_BOT_MATCHUP, SCORE_EVENTS, ScoreReport, useReadAgainWhilePending
 import type { Side } from "../panes/types";
 import { usePlace } from "../router";
 import { sideIcon } from "./Result";
-import { endedByText } from "./roundText";
+import { endedByText, endedReason } from "./roundText";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringKey, type StringParams } from "../strings";
 import {
-  Button, Card, CardHead, Code, ErrorNotice, Hero, Loading, Notice, PageBody, Prose, Section, Stack, Table, Task, Text, type Column,
+  Button, Card, CardHead, Code, ErrorNotice, Hero, Loading, Notice, PageBody, Section, Stack, Table, Task, Text, type Column,
 } from "../ui";
 
 type DebriefShown = Schemas["Debrief"];
@@ -71,7 +71,7 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   if (row.kind === "tool.started" || row.kind === "tool.ended") params.ran = typeof row.case === "string" && row.case ? params.case : t("debrief.row.tool.run_number", { run: text(row, "run") });
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "origin.switched") params.ro = ro(text(row, "ip"));
-  if (row.kind === "round.ended") params.reason = [tFor("end_reason", text(row, "reason")), endedBy].filter(Boolean).join(" · ");
+  if (row.kind === "round.ended") params.reason = endedReason(text(row, "reason"), endedBy);
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
     params.text = text(row, "text");
@@ -209,11 +209,9 @@ function Bots({ bots }: { bots: BotLine[] }) {
   );
 }
 
-const CARD_NOTICES: Record<string, StringKey> = { "mitre.copyright": "r20.mitre.copyright" };
-
-export function cardNotice(notice: string): string {
-  const key = CARD_NOTICES[notice] ?? notice;
-  return hasString(key) ? t(key as StringKey) : notice;
+export function techniqueName(card: Pick<CardShown, "technique" | "name">): string {
+  const key = `attack_technique.${card.technique}`;
+  return hasString(key) ? t(key) : card.name;
 }
 
 function AttackCard({ card }: { card: CardShown }) {
@@ -223,10 +221,7 @@ function AttackCard({ card }: { card: CardShown }) {
         actions={<Button tone="link" small href={card.url} external>{t("debrief.card_link")}</Button>} />
       <Stack gap="sm">
         <Text tone="muted" small>{t("debrief.card_lead")}</Text>
-        <Text strong tone="heading">{`${card.technique} ${card.name}`}</Text>
-        <Prose>{card.quote}</Prose>
-        <Text tiny tone="faint">{t("debrief.card_version", { release: card.release, version: card.object_version })}</Text>
-        <Text tiny tone="faint">{cardNotice(card.notice)}</Text>
+        <Text strong tone="heading">{techniqueName(card)}</Text>
       </Stack>
     </Card>
   );

@@ -279,6 +279,26 @@ describe("console wording slop", () => {
     expect(t("mistakes.and")).not.toContain("그리고");
   });
 
+  it("says a round ended early once, with who ended it", () => {
+    for (const role of ["staff", "opener", "none"]) expect(t(`ended_by.${role}` as keyof typeof table).match(/끝냄/g)).toHaveLength(1);
+  });
+
+  it("promises no wait time for a range and does not read 1:1 as without trouble", () => {
+    expect(t("home.waiting_range.reason")).not.toMatch(/\d+분/);
+    expect(entries.filter(([, text]) => text.includes("문제 없이")).map(([key]) => key)).toEqual([]);
+  });
+
+  it("calls a finished bot run what the status column calls an ended round", () => {
+    expect(t("bot_run.finished")).toBe(t("phase.ended"));
+  });
+
+  it("names the attack card's technique in Korean, with no ATT&CK object version or MITRE text", () => {
+    const techniques = entries.filter(([key]) => key.startsWith("attack_technique."));
+    expect(techniques.length).toBeGreaterThan(0);
+    expect(techniques.filter(([, text]) => !/[가-힣]/.test(text)).map(([key]) => key)).toEqual([]);
+    expect(entries.filter(([, text]) => /객체 버전|MITRE Corporation/.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
   it("keeps none of the phrases the user quoted as slop", () => {
     expect(entries.filter(([, text]) => QUOTED_SLOP.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
   });
