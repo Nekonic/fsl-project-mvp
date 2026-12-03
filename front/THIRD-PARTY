@@ -8,6 +8,7 @@ cytoscape
   npm package pinned in package.json (MIT), bundled by the front build; draws the learner map.
 
 Map symbols
-  src/panes/map-symbols/node-*.svg, bundled by the front build; drawn on the learner map. Sources and licences
-  (ecceman/affinity and gns3-server's affinity symbols, Unlicense; the Kali dragon with its notice in node-kali.txt)
-  are in src/panes/map-symbols/SOURCES.
+  src/panes/map-symbols/node-*.svg, bundled by the front build; drawn on the learner map. AWS Architecture Icons
+  (c) Amazon.com, Inc. or its affiliates, used under the AWS Architecture Icons terms
+  (https://aws.amazon.com/architecture/icons/), as draw.io v32.7.4 (Apache-2.0, https://github.com/jgraph/drawio)
+  draws its aws4 resource icons. Details are in src/panes/map-symbols/SOURCES.

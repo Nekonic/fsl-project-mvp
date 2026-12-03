@@ -189,7 +189,7 @@ export function elementsOf(map: LearnerMap, palette: Palette): ElementDefinition
   });
   const nodes: ElementDefinition[] = map.nodes.map((node) => ({
     group: "nodes", classes: classOf(node), position: at[node.id],
-    data: { id: node.id, label: nodeLabel(node), name: node.name ?? "", side: node.label ?? "below", symbol: palette.symbols[node.kind] ?? palette.symbols.host },
+    data: { id: node.id, label: nodeLabel(node), name: node.name ?? "", side: node.label ?? "below", symbol: palette.symbols[node.kind] ?? palette.symbols.server },
   }));
   const edges: ElementDefinition[] = map.edges.map((edge) => {
     const from = at[edge.source] ?? { x: 0, y: 0 };
