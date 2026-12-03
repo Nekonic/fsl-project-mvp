@@ -680,7 +680,8 @@ def kept_while_settled(found: Round, what: str, make):
 
 
 def score_over(found: Round, acted, seen, correlation: str | None = None) -> referee.RoundScore:
-    return referee.score(found, acted, seen, correlation, responses(found))
+    return referee.score(found, acted, seen, correlation, responses(found),
+                         [(line.ip, line.spent_at, line.spent_by) for line in origins.lines(origins.rows(found))])
 
 
 def case_titles(found: Round) -> dict[str, str]:

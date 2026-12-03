@@ -4013,6 +4013,12 @@ components:
         refused_attack:
           type: boolean
           nullable: true
+        attacks:
+          type: integer
+          nullable: true
+        attacks_refused:
+          type: integer
+          nullable: true
       required:
       - at
       - ip

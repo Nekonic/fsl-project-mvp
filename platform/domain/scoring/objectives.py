@@ -49,6 +49,8 @@ class Missed:
     version: int | None = None
     by: str | None = None
     refused_attack: bool | None = None
+    attacks: int | None = None
+    attacks_refused: int | None = None
 
 
 @dataclass(frozen=True)
@@ -228,14 +230,21 @@ def missed_origin(response: ResponseRecord, achieved_at: datetime, origins: set[
     return OTHER_ORIGIN_SPENT if response.at < achieved_at else None
 
 
+def attacks_passed(response: ResponseRecord, inside: Sequence[Attempt]) -> dict[str, int]:
+    needed = attack_markers(inside, response.replayed)
+    return {"attacks": len(needed), "attacks_refused": len(needed & response.refused)} if needed else {}
+
+
 def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
-                     responses: Sequence[ResponseRecord]) -> tuple[Missed, ...]:
+                     responses: Sequence[ResponseRecord], answered_at: datetime | None = None) -> tuple[Missed, ...]:
     if not inside:
         return (Missed(NO_ACTIONS),)
     origins = {attempt.source_ip for attempt in inside if attempt.source_ip}
     after = first_alert(inside) or inside[0].started_at
     found: list[Missed] = []
     for response in sorted(responses, key=lambda one: one.at):
+        if answered_at is not None and response.at >= answered_at:
+            break
         if response.kind == RESPONSE_ORIGIN:
             why = missed_origin(response, achieved_at, origins)
         elif response.kind == RESPONSE_VERSION:
@@ -249,7 +258,8 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
         found.append(Missed(why, response.at, response.source_ip if spent else None,
                             denied_by(response, responses) if spent else response.version,
                             response.by if spent else None,
-                            refused_the_attack(response, inside) if why == VERSION_BEFORE_ATTACK else None))
+                            refused_the_attack(response, inside) if why == VERSION_BEFORE_ATTACK else None,
+                            **(attacks_passed(response, inside) if why == VERSION_DID_NOT_REFUSE else {})))
     return one_line_per_deny(found, responses)
 
 
@@ -297,7 +307,8 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
                 window_actions=len(inside),
                 window_origins=window_origins(inside),
-                missed=() if answered is not None else missed_responses(objective.achieved_at, inside, responses),
+                missed=missed_responses(objective.achieved_at, inside, responses,
+                                        answered.at if answered is not None else None),
                 response=answered,
                 responded_before_alert=early,
             )

@@ -177,6 +177,8 @@ class MissedResponse(serializers.Serializer):
     version = serializers.IntegerField(allow_null=True)
     by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True, default=None)
     refused_attack = serializers.BooleanField(allow_null=True, default=None)
+    attacks = serializers.IntegerField(allow_null=True, default=None)
+    attacks_refused = serializers.IntegerField(allow_null=True, default=None)
 
 
 class ResponseEarned(serializers.Serializer):

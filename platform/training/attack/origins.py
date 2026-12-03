@@ -181,7 +181,8 @@ def cut(found: Round, fallen: Sequence[Origin], reached) -> list[errors.Unavaila
         log.append(found.pk, "origins.spent", {}, player_side="attack")
     else:
         box.wear_origin({"source_ip": following.ip}, reached.runner(PROXY))
-        log.append(found.pk, "origin.switched", {"ip": following.ip}, player_side="attack")
+        log.append(found.pk, "origin.switched", {"ip": following.ip, "by": fallen[-1].spent_by or GIVEN_UP},
+                   player_side="attack")
     return refused
 
 

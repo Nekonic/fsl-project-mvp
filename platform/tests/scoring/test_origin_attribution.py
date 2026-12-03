@@ -120,3 +120,17 @@ def test_a_slow_request_s_alert_logged_at_its_start_belongs_to_it_though_the_acc
     [origin] = service.score(found, [slept], alerts).shown()["free_actions"]["by_origin"]
 
     assert origin["alerts"] == 1, "review r23 A2: 9 alerts of SLEEP requests counted on the debrief, not the result"
+
+
+def test_every_origin_worn_is_listed_and_one_the_attacker_dropped_by_hand_says_so():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    denied_at, dropped_at = AT - timedelta(minutes=2), AT - timedelta(minutes=1)
+    actions = [tunnelled("a1", AT - timedelta(minutes=3))]
+    spent = [ResponseRecord(at=denied_at, kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
+    worn = [(ORIGIN, denied_at, "deny"), ("181.8.0.10", dropped_at, "player"), ("1.128.0.10", None, "")]
+
+    by_origin = service.score(found, actions, [], responses=spent, worn=worn).shown()["free_actions"]["by_origin"]
+
+    assert [(one["ip"], one["actions"], one["spent_by"]) for one in by_origin] == [
+        ("181.8.0.10", 0, "player"), (ORIGIN, 1, "deny")], (
+        "review r23 A6: 181.8.0.10, dropped by hand with no request, was missing from the result")

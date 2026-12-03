@@ -4,6 +4,7 @@ import time
 from django.conf import settings
 from django.db import connection
 from django.db.models import Q
+from django.utils import timezone
 
 from training.models import Allocation, Round
 from training.round import allocation as allocations
@@ -14,11 +15,14 @@ _reading_lock = threading.Lock()
 SPEND_EVERY_SECONDS = 1.0
 _spending: set[int] = set()
 _spend_read_at: dict[int, float] = {}
+_judge_timed: set[int] = set()
 
 
 def catch_up(request) -> None:
     found = getattr(request, "round", None)
     held = getattr(request, "allocation", None) or (found.allocation if found is not None else None)
+    if found is not None:
+        judge_on_time(found)
     if settings.READ_IN_BACKGROUND:
         read_behind(found.pk if found is not None else None, held.pk if held is not None else None)
         return
@@ -99,4 +103,31 @@ def spend_apart(round_id: int) -> None:
     finally:
         with _reading_lock:
             _spending.discard(round_id)
+        connection.close()
+
+
+def judge_on_time(found) -> None:
+    if found.phase != lifecycle.ENDED or found.ended is None or found.judged_at is not None:
+        return
+    with _reading_lock:
+        if found.pk in _judge_timed:
+            return
+        _judge_timed.add(found.pk)
+    left = max((found.ended + lifecycle.judge_after() - timezone.now()).total_seconds(), 0.0)
+    timer = threading.Timer(left, judge_apart, args=(found.pk,))
+    timer.daemon = True
+    timer.start()
+
+
+def judge_apart(round_id: int) -> None:
+    try:
+        found = Round.objects.select_related("allocation").filter(pk=round_id).first()
+        if found is not None and lifecycle.judge_late(found):
+            records.keep_when_due(found)
+            records.work_out_ahead(found)
+    except Exception:
+        lifecycle.logger.exception("judging round %s apart failed", round_id)
+    finally:
+        with _reading_lock:
+            _judge_timed.discard(round_id)
         connection.close()

@@ -16,6 +16,7 @@ from training.models import Round
 
 ORIGIN_SPENT = "origin_spent"
 WAF_VERSION = "waf_version"
+ORIGIN_GIVEN_UP = "player"
 RESPONSE_KINDS = (ORIGIN_SPENT, WAF_VERSION)
 
 
@@ -95,7 +96,8 @@ def first_detection(detection_ids: Sequence[str], detections: Sequence[Detection
 
 def missed_shown(missed: Missed) -> dict[str, Any]:
     return {"why": missed.why, "at": missed.at.isoformat() if missed.at else None, "ip": missed.ip,
-            "version": missed.version, "by": missed.by, "refused_attack": missed.refused_attack}
+            "version": missed.version, "by": missed.by, "refused_attack": missed.refused_attack,
+            "attacks": missed.attacks, "attacks_refused": missed.attacks_refused}
 
 
 def response_shown(response: ResponseRecord | None) -> dict[str, Any] | None:
@@ -108,7 +110,8 @@ def response_shown(response: ResponseRecord | None) -> dict[str, Any] | None:
 
 
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-          correlation: str | None = None, responses: Sequence[ResponseRecord] = ()) -> RoundScore:
+          correlation: str | None = None, responses: Sequence[ResponseRecord] = (),
+          worn: Sequence[tuple[str, datetime | None, str]] = ()) -> RoundScore:
     actions, detections = up_to_the_end(found, actions, detections)
     cases = [action.as_case() for action in actions]
     result = correlate(cases, detections, correlation)
@@ -132,7 +135,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
         weighted=tally(lost).damage,
-        free_actions=with_spends(free_actions(result, cases, detections, folded_into_page_loads(actions)), responses),
+        free_actions=with_dropped(with_spends(free_actions(result, cases, detections, folded_into_page_loads(actions)),
+                                              responses), worn),
     )
 
 
@@ -141,6 +145,17 @@ def with_spends(origins: Sequence[OriginActivity], responses: Sequence[ResponseR
              if response.kind == RESPONSE_ORIGIN}
     return tuple(replace(origin, spent_at=spent[origin.ip].at, spent_by=spent[origin.ip].by)
                  if origin.ip in spent else origin for origin in origins)
+
+
+def with_dropped(origins: Sequence[OriginActivity], worn: Sequence[tuple[str, datetime | None, str]]
+                 ) -> tuple[OriginActivity, ...]:
+    dropped = {ip: (at, by) for ip, at, by in worn if at is not None and by == ORIGIN_GIVEN_UP}
+    listed = {origin.ip for origin in origins}
+    kept = [replace(origin, spent_at=dropped[origin.ip][0], spent_by=ORIGIN_GIVEN_UP)
+            if origin.ip in dropped and origin.spent_at is None else origin for origin in origins]
+    unused = [OriginActivity(ip=ip, actions=0, alerts=0, refused=0, spent_at=at, spent_by=by)
+              for ip, at, by in worn if at is not None and ip not in listed]
+    return tuple(sorted(kept + unused, key=lambda origin: origin.ip))
 
 
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],

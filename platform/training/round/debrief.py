@@ -31,6 +31,8 @@ DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
 ROUND_END = "round.ended"
+ORIGIN_SWITCHED = "origin.switched"
+REFUSED_BY = frozenset({"deny", "limit_req"})
 TIMELINE_KINDS = frozenset(ATTACK_KINDS) | frozenset(DEFENCE_KINDS) | SHARED_KINDS | {ROUND_END}
 CAUSES = frozenset({"case", "free_actions", "tool.started", "command.run", "origin.switched", "rule.applied"})
 BOTH_SIDES = log.Viewer(sides=log.SIDES)
@@ -55,6 +57,14 @@ CLOCK_NEAR = timedelta(hours=3)
 DAY = timedelta(days=1)
 ZONE_GLOSS = re.compile(r"\s?\((?:Korean time|KST|UTC\+?9?|UTC\+09:00)\s*[\d:]*\)|(?<=\d)\s?UTC\b", re.IGNORECASE)
 WENT_LIVE = re.compile(r"라이브(?:가|로)?\s?(?=되|된|됨)")
+LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+CLOCK_MINUTE = re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:])")
+OFF_THE_SCREEN = re.compile("케이스|브리프|브리핑")
+SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limit", "kibana", "crs", "debrief",
+                          "forfeit", "signature", "range", "http", "https", "url"})
+SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched")
+TIMED_KEYS = ("at", "until", "spent_at")
+CARD_KEYS = ("id", "technique")
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit"}
 
@@ -225,6 +235,8 @@ def event_rows(found: Round) -> list[dict]:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
             lane = DEFENCE if event["body"].get("penalty") else BOTH
+        if event["kind"] == ORIGIN_SWITCHED and event["body"].get("by") in REFUSED_BY:
+            lane = BOTH
         if lane is None:
             continue
         at = fired_at(event, end, live)
@@ -348,6 +360,57 @@ def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
         elif (text := shown_note(str(row.get("note")), str(row.get("text") or ""), written_at(row.get("at")))) \
                 is not None and text not in closings:
             timeline.append({**row, "text": text})
+    return to_the_rows({**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})})
+
+
+def strings_in(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        return [text for one in value.values() for text in strings_in(one)]
+    if isinstance(value, (list, tuple)):
+        return [text for one in value for text in strings_in(one)]
+    return []
+
+
+def row_words(rows: Sequence[Mapping[str, Any]], card: Mapping[str, Any] | None) -> frozenset[str]:
+    shown = [text for row in rows for key in SHOWN_KEYS for text in strings_in(row.get(key))]
+    shown += [str((card or {}).get(key) or "") for key in CARD_KEYS]
+    return frozenset(word.lower() for text in shown for word in LATIN_WORD.findall(text)) | SCREEN_TERMS
+
+
+def row_clocks(rows: Sequence[Mapping[str, Any]]) -> frozenset[str]:
+    times = (written_at(row.get(key)) for row in rows for key in TIMED_KEYS)
+    return frozenset(at.astimezone(SCREEN_ZONE).strftime("%H:%M:%S") for at in times if at is not None)
+
+
+def on_the_rows(sentence: str, words: frozenset[str], clocks: frozenset[str]) -> bool:
+    minutes = {clock[:5] for clock in clocks}
+    return (not OFF_THE_SCREEN.search(sentence)
+            and all(word.lower() in words for word in LATIN_WORD.findall(NOT_PROSE.sub("", sentence)))
+            and all(found[0] in clocks for found in CLOCK.finditer(sentence))
+            and all(found[0] in minutes for found in CLOCK_MINUTE.finditer(sentence)))
+
+
+def kept_to_the_rows(text: str, words: frozenset[str], clocks: frozenset[str]) -> str:
+    paragraphs = (" ".join(sentence for sentence in SENTENCE_BREAK.split(paragraph.strip())
+                           if on_the_rows(sentence, words, clocks))
+                  for paragraph in PARAGRAPH_BREAK.split(text))
+    return "\n\n".join(paragraph for paragraph in paragraphs if paragraph)
+
+
+def to_the_rows(composed: dict[str, Any]) -> dict[str, Any]:
+    rows = [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]
+    words, clocks = row_words(rows, composed.get("card")), row_clocks(rows)
+    bots = [{**bot, "closing": kept_to_the_rows(str(bot.get("closing") or ""), words, clocks)}
+            for bot in composed.get("bots") or []]
+    closings = {bot["closing"] for bot in bots if bot["closing"]}
+    timeline = []
+    for row in composed.get("timeline") or []:
+        if row.get("kind") != "bot_note":
+            timeline.append(row)
+        elif (text := kept_to_the_rows(str(row.get("text") or ""), words, clocks)) and text not in closings:
+            timeline.append({**row, "text": text})
     return {**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})}
 
 
@@ -393,9 +456,9 @@ def compose(found: Round) -> dict[str, Any]:
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)
     pending = lifecycle.pending(found)
-    return {
+    return to_the_rows({
         "round": found.pk, "matchup": found.matchup, "pending": pending,
         "steps": {player.side: player.step for player in Player.objects.filter(round=found) if player.step},
         "card": card_of(found), "bots": bot_lines(found), "objectives": objective_marks(score),
         "timeline": timeline, "score": {"pending": pending, **score},
-    }
+    })

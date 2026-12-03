@@ -54,7 +54,8 @@ def test_markdown_comes_off_a_note_but_a_payload_s_own_asterisks_stay():
 def test_a_debrief_kept_before_notes_were_filtered_is_shown_filtered():
     kept = {"round": 1, "bots": [{"side": "attack", "closing": CLOSING}], "timeline": [{"lane": "attack", "kind": "bot_note", "at": AT.isoformat(), "note": kind,
                                       "text": text} for kind, text in BOT_NOTES]
-                                    + [{"lane": "attack", "kind": "tool.started", "at": AT.isoformat(), "tool": "sqlmap"}]}
+                                    + [{"lane": "attack", "kind": "tool.started", "at": AT.isoformat(), "tool": "sqlmap",
+                                        "args": ["-p", "sort"]}]}
 
     shown = debrief.cleaned(kept)
 
@@ -375,13 +376,17 @@ def test_a_note_stored_with_utc_clock_times_shows_them_in_utc9_and_leaves_times_
     BotNote.objects.create(run=run, at=NOTED_AT, kind="text", text=STORED_IN_UTC.replace("다시 왔다", "또 왔다"))
     kept = {"round": 1, "bots": [{"side": "defence", "closing": STORED_IN_UTC, "finished": NOTED_AT.isoformat()}],
             "timeline": [{"lane": "defence", "kind": "bot_note", "at": NOTED_AT.isoformat(), "note": "text",
-                          "text": STORED_IN_UTC.replace("다시 왔다", "또 왔다")}]}
+                          "text": STORED_IN_UTC.replace("다시 왔다", "또 왔다")}]
+            + [{"lane": "defence", "kind": "alerts", "signature": "SQL Injection",
+                "at": (NOTED_AT.replace(hour=20, minute=minute, second=second)).isoformat()}
+               for minute, second in ((32, 28), (33, 18), (34, 0))]}
 
     assert [row["text"] for row in debrief.note_rows(found)] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
     assert [line["closing"] for line in debrief.bot_lines(found)] == [SHOWN_IN_UTC9]
     shown = debrief.cleaned(kept)
     assert shown["bots"][0]["closing"] == SHOWN_IN_UTC9
-    assert [row["text"] for row in shown["timeline"]] == [SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
+    assert [row["text"] for row in shown["timeline"] if row["kind"] == "bot_note"] == [
+        SHOWN_IN_UTC9.replace("다시 왔다", "또 왔다")]
 
 
 def test_a_clock_time_far_from_the_note_in_both_zones_is_left_as_written():
@@ -498,3 +503,39 @@ def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked():
 
     assert sorted((row["rule"], row["requests"], row["blocked"]) for row in rows) == [
         ("403", 3, 3), ("913100", 3, 3)], "review r23 A1: 요청 41건 · 차단 0건 beside WAF 접근 차단 41건"
+
+
+def test_a_switch_the_platform_forced_after_a_deny_is_on_the_shared_lane_and_a_hand_switch_on_the_attacker_s():
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    log.append(found.pk, "origin.switched", {"ip": "181.8.0.10", "by": "deny"}, player_side="attack")
+    log.append(found.pk, "origin.switched", {"ip": "1.128.0.10", "by": "player"}, player_side="attack")
+
+    rows = [row for row in debrief.event_rows(found) if row["kind"] == "origin.switched"]
+
+    assert [(row["lane"], row["ip"], row["by"]) for row in rows] == [
+        ("both", "181.8.0.10", "deny"), ("attack", "1.128.0.10", "player")], (
+        "review r23 A5: the switch after a deny read as the attacker's own 바꿈")
+
+
+RECORDED = __import__("json").loads((__import__("pathlib").Path(__file__).parents[2] / "fixtures"
+                                     / "rounds-947-951-closing-and-rows.json").read_text())
+
+
+@pytest.mark.parametrize("round_id, dropped, kept", [
+    ("947", ("Exploitation", "브리프", "Django"),
+     ("16:43:37에 정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프를 출발지 5.188.10.10에서 실행했고, 16:46:47에 실행이 끝났습니다.",)),
+    ("951", ("케이스", "User-Agent", "tamper", "auth_user", "?sort="),
+     ("16:51:29에 정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프를 실행했습니다.", "T1190", "16:52:33에 5.188.10.10 IP를 잃었고")),
+])
+def test_the_bot_s_intent_note_keeps_only_sentences_whose_names_and_times_are_on_its_timeline_rows(
+        round_id, dropped, kept):
+    recorded = RECORDED[round_id]
+    composed = {"card": recorded["card"], "timeline": recorded["timeline"],
+                "bots": [{**bot, "writing": False, "finished": None} for bot in recorded["bots"]]}
+
+    closing = debrief.cleaned(composed)["bots"][0]["closing"]
+
+    assert not [word for word in dropped if word in closing], (
+        "review r23 A4: the note named things no row shows: " + closing)
+    assert all(text in closing for text in kept), closing

@@ -275,7 +275,7 @@ def test_a_loss_without_a_response_names_what_the_defender_did_and_why_none_of_i
     assert found.window_origins == ("198.51.100.7",)
     assert found.missed == (Missed("version_before_alert", at(2), version=2),
                             Missed("other_origin_spent", at(10), ip="203.0.113.9"),
-                            Missed("version_did_not_refuse", at(12), version=3),
+                            Missed("version_did_not_refuse", at(12), version=3, attacks=1, attacks_refused=0),
                             Missed("origin_spent_after_loss", at(40), ip="198.51.100.7"),
                             Missed("version_after_loss", at(45), version=4))
 
@@ -285,6 +285,23 @@ def test_a_loss_with_no_attack_action_before_it_says_so_and_a_responded_loss_nam
 
     assert scored([], []).missed == (Missed("no_actions"),)
     assert scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")]).missed == ()
+
+
+def test_a_responded_loss_still_names_the_earlier_waf_version_that_did_not_count_and_how_many_attacks_passed_it():
+    from domain.scoring.objectives import Missed
+
+    markers = [f"m{n}" for n in range(3)]
+    cases = [sqli(marker, n) for n, marker in enumerate(markers)]
+    alerts = [DetectionRecord(f"d{n}", at(n + 1), None, marker) for n, marker in enumerate(markers)]
+    responses = [ResponseRecord(at(12), RESPONSE_VERSION, replayed=frozenset(markers), refused=frozenset(markers[:2]),
+                                version=2),
+                 ResponseRecord(at(20), RESPONSE_ORIGIN, "198.51.100.7", by="deny")]
+
+    found = scored(cases, alerts, responses)
+
+    assert found.responded is True
+    assert found.missed == (Missed("version_did_not_refuse", at(12), version=2, attacks=3, attacks_refused=2),), (
+        "review r23 A7: WAF 2 went live before the loss, refused 1178 of 1196 alerted attacks, and no line said why")
 
 
 def corp(key, achieved, cases, earliest=None, latest=None):

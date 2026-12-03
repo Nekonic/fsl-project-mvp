@@ -64,7 +64,7 @@ def test_a_spent_origin_is_dropped_at_the_edge_its_runs_stop_and_the_box_moves_o
     block = answer.json()["remaining"]
     assert (block["origin"]["ip"], block["left"], block["total"], block["spent"]) == (BR, 2, 3, [RU])
     assert (answer["X-Origin"], answer["X-Origins-Left"]) == (BR, "2")
-    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR})]
+    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR, "by": "deny"})]
 
 
 def test_the_defence_is_told_which_origin_its_deny_refused_and_the_attacker_is_not(frail):
@@ -74,6 +74,13 @@ def test_the_defence_is_told_which_origin_its_deny_refused_and_the_attacker_is_n
             if event["kind"].startswith("origin")]
     assert told == [("origin.refused", {"ip": RU, "by": "deny"})]
     assert "origin.refused" not in [kind for kind, _ in kinds(frail)]
+
+
+def test_an_origin_given_up_by_hand_says_the_attacker_switched_it(frail, browser):
+    browser.post(url(frail, "origins/next/"))
+
+    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "player"}),
+                                 ("origin.switched", {"ip": BR, "by": "player"})]
 
 
 def test_an_origin_given_up_is_not_told_to_the_defence(frail, browser):
@@ -94,7 +101,7 @@ def test_an_edge_that_refuses_the_spend_still_leaves_the_box_on_the_next_origin(
     assert origins.remaining(frail).origin.ip == BR
     assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_spent"
     assert cloud.worn() == [RU, BR]
-    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR})]
+    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR, "by": "deny"})]
 
 
 def test_the_next_request_goes_out_from_the_new_origin(frail, browser, cloud):

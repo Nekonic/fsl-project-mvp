@@ -76,7 +76,8 @@ def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_
     [lost] = service.score(found, actions, alerts, responses=let_through).shown()["objectives"]["lost"]
 
     assert lost["missed"] == [{"why": "version_did_not_refuse", "at": (AT - timedelta(seconds=10)).isoformat(),
-                               "ip": None, "version": 2, "by": None, "refused_attack": None}]
+                               "ip": None, "version": 2, "by": None, "refused_attack": None,
+                               "attacks": 1, "attacks_refused": 0}]
 
 
 def test_an_objective_lost_unseen_and_unanswered_counts_its_difficulty_once(board_target):
@@ -218,5 +219,6 @@ def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_sto
     [lost] = service.score(found, actions, alerts, responses=earlier).shown()["objectives"]["lost"]
 
     assert lost["missed"] == [{"why": "version_before_attack", "at": (AT - timedelta(seconds=40)).isoformat(),
-                               "ip": None, "version": 2, "by": None, "refused_attack": False}], (
+                               "ip": None, "version": 2, "by": None, "refused_attack": False,
+                               "attacks": None, "attacks_refused": None}], (
         "review r22 A3: round 946 said only that version 2 came before the attack")

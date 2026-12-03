@@ -54,7 +54,7 @@ KINDS: dict[str, Kind] = {
     "commands.stopped": Kind({"since": TEXT, "until": MAYBE_TEXT}, ATTACK_SIDE),
     "commands.unmarked": Kind({"since": TEXT, "session": TEXT}, ATTACK_SIDE),
     "origin.spent": Kind({"ip": TEXT, "by": TEXT, "spent_at": MAYBE_TEXT}, ATTACK_SIDE),
-    "origin.switched": Kind({"ip": TEXT}, ATTACK_SIDE),
+    "origin.switched": Kind({"ip": TEXT}, ATTACK_SIDE, optional={"by": TEXT}),
     "origin.refused": Kind({"ip": TEXT, "by": TEXT}, DEFENCE_SIDE),
     "origins.spent": Kind({}, ATTACK_SIDE),
     "loot.refused": Kind({"reason": TEXT, "matched": NUMBER}, ATTACK_SIDE),
