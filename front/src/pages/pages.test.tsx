@@ -69,17 +69,6 @@ describe("RoundLobby", () => {
     expect(beats.length).toBe(2);
   });
 
-  it("says beside the return deadline that it moves while the range is open and what happens when it passes", async () => {
-    allocationAnswering(66, null);
-    const page = render(<RoundLobby params={{ allocation: "66" }} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("lobby.expires")));
-    expect(page.container.textContent).toContain(t("r18.lobby.expires_note"));
-    cleanup();
-    allocationAnswering(67, "2026-01-01T00:10:00Z");
-    const closed = render(<RoundLobby params={{ allocation: "67" }} />);
-    await vi.waitFor(() => expect(closed.container.textContent).toContain("67"));
-    expect(closed.container.textContent).not.toContain(t("r18.lobby.expires_note"));
-  });
 
   it("never beats for a closed allocation", async () => {
     const beats = allocationAnswering(62, "2026-01-01T00:10:00Z");

@@ -92,7 +92,7 @@ def test_a_case_the_wargame_does_not_declare_is_not_found(as_defender, board_rou
     assert answer.json()["errors"] == [{"path": "cases", "code": "unknown_case"}]
 
 
-def test_a_waf_test_lists_tool_cases_untested_and_replays_http_probes_against_the_scratch_instance(
+def test_a_waf_test_names_no_unsent_tool_case_to_a_learner_and_replays_http_probes_against_the_scratch_instance(
         as_defender, board_round, cyber_range):
     cyber_range.gateway.blocks = {"probe-board-sqli-search": "SQL Injection Attack Detected via libinjection"}
 
@@ -100,8 +100,7 @@ def test_a_waf_test_lists_tool_cases_untested_and_replays_http_probes_against_th
 
     result = answer.json()
     assert result["ok"] is True
-    assert {"case": "board-sqli-orderby-sqlmap", "reason": "tool_case"} in [
-        {"case": row["case"], "reason": row["reason"]} for row in result["untested"]]
+    assert "board-sqli-orderby-sqlmap" not in [row["case"] for row in result["untested"]]
     cases = {row["case"]: row for row in result["cases"]}
     assert (cases["board-sqli-search"]["alerted"], cases["board-sqli-search"]["refused"]) == (True, True)
     assert (cases["board-sqli-login-bypass"]["alerted"], cases["board-sqli-login-bypass"]["refused"]) == (False, False)

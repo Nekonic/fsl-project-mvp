@@ -537,7 +537,7 @@ export function RoundLobby({ params }: PageProps) {
   return (
     <AppPage title={name} crumbs={[{ label: name }]}>
       <Hero icon="swords" title={name} badge={state}
-        lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · "), ...(shown.closed === null ? [t("r18.lobby.expires_note")] : [])] : []}
+        lead={shown ? [[wargameName(shown.wargame), host].filter(Boolean).join(" · ")] : []}
         facts={facts}
         actions={shown && shown.closed === null
           ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarning} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>

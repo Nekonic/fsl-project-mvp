@@ -43,10 +43,6 @@ describe("console wording", () => {
     expect(t("r25.lobby.seat_open.defence")).not.toContain("공격 플레이어");
   });
 
-  it("tells the opener of a round to press start rather than to wait for the range opener", () => {
-    expect(t("r25.round.created_detail.opener")).toContain("시작을 누르면");
-    expect(t("r25.round.created_detail.opener")).not.toContain("연 사람");
-  });
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
     for (const key of ["round.starting_detail", "lobby.starting", "lobby.closing"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
@@ -67,6 +63,12 @@ describe("console wording", () => {
     expect(allEntries().filter(([, text]) => text.includes("막았거나")).map(([key]) => key)).toEqual([]);
     expect(t("missed.origin_spent_after_loss")).not.toContain("deny나 limit_req");
     expect(t("missed.other_origin_spent")).not.toContain("deny나 limit_req");
+  });
+
+  it("explains no mechanism and points no sentence back at the screen being read", () => {
+    const keys = Object.keys(allEntries().reduce((all, [key]) => ({ ...all, [key]: true }), {} as Record<string, boolean>));
+    expect(keys.filter((key) => ["r18.lobby.expires_note", "round.created_detail", "r25.round.created_detail.opener"].includes(key))).toEqual([]);
+    expect(t("lobby.rounds")).toBe("라운드");
   });
 
   it("names the attacker's case columns plainly, not with the invented 정해진 공격", () => {
@@ -109,10 +111,6 @@ describe("console wording", () => {
     }
   });
 
-  it("says the learner who opened the range starts a round that has not started, as the start permission does", () => {
-    expect(t("round.created_detail")).toContain("range를 연 사람");
-    expect(t("round.created_detail")).not.toContain("운영자");
-  });
 
   it("says what the attack bot's card is for: the technique it tries first and that it may move on, without pointing at the bot output", () => {
     const lead = t("debrief.card_lead");
