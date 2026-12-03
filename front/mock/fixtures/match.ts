@@ -13,7 +13,7 @@ const runningRound = {
     { side: "attack" as const, client: "human", username: "learner-two", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
     { side: "defence" as const, client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
   ],
-  started, ends_at: endsAt, ended: null, end_reason: "", ended_by: "", ended_by_role: "" as "" | "opener" | "staff", operated: true,
+  started, ends_at: endsAt, ended: null, end_reason: "", ended_by: "", ended_by_role: "" as "" | "opener" | "staff", operated: true, judge_at: null as string | null,
 };
 
 export const fixtures = [
