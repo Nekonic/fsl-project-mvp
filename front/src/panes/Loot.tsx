@@ -4,11 +4,13 @@ import { useAction } from "../api/hooks";
 import { clock } from "../format";
 import { setHash } from "../router";
 import { t, tFor } from "../strings";
-import { AsideCard, Badge, Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Text, TextArea, PaneColumn } from "../ui";
+import { AsideCard, Badge, Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Stack, Text, TextArea, PaneColumn } from "../ui";
 import { objectivesChanged } from "./Objectives";
 import { PAST_LIMIT_CHECK_EVERY_MS } from "../console/RoundHeader";
 import { attackWritesOpen, useAttackState, type AttackState } from "./Origins";
 import type { PaneProps } from "./types";
+
+const JSON_FORMATS = ["r23.loot.json.map", "r23.loot.json.pairs", "r23.loot.json.records"] as const;
 
 export interface LootSubmission {
   at: string;
@@ -193,6 +195,10 @@ export function Loot({ round, placement }: PaneProps) {
       <PaneColumn>
         <PaneSection title={t("loot.title")}>
           <Text small tone="muted">{t("loot.lead")}</Text>
+          <Stack gap="sm">
+            <Text small tone="muted">{t("r23.loot.json_lead")}</Text>
+            {JSON_FORMATS.map((key) => <Text key={key} small mono>{t(key)}</Text>)}
+          </Stack>
           <LootForm round={round} />
         </PaneSection>
         {submissions.length > 0 && (

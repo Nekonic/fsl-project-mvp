@@ -75,6 +75,17 @@ export function navigate(to: string, replace = false): void {
   told();
 }
 
+export function setSearch(changes: Record<string, string | null>): void {
+  const search = new URLSearchParams(location.search);
+  for (const [name, value] of Object.entries(changes)) {
+    if (value) search.set(name, value);
+    else search.delete(name);
+  }
+  const text = search.toString();
+  history.replaceState(null, "", `${location.pathname}${text ? `?${text}` : ""}${location.hash}`);
+  told();
+}
+
 export function setHash(hash: string): void {
   history.replaceState(null, "", `${location.pathname}${location.search}${hash ? `#${hash}` : ""}`);
   told();

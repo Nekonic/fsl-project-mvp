@@ -80,11 +80,11 @@ describe("console wording", () => {
     expect(t("round.created_detail")).not.toContain("운영자");
   });
 
-  it("says what the attack bot's card is for: the technique it tries first, and that it may move on and says why", () => {
+  it("says what the attack bot's card is for: the technique it tries first and that it may move on, without pointing at the bot output", () => {
     const lead = t("debrief.card_lead");
     expect(lead).toContain("먼저");
     expect(lead).toContain("다른 기법");
-    expect(lead).toContain("이유");
+    expect(lead).not.toContain("봇 출력");
     expect(lead).not.toContain("까닭");
   });
 

@@ -4,7 +4,7 @@ import { holdAllocation } from "../api/follow";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
-import { navigate, usePlace } from "../router";
+import { navigate, setSearch, usePlace } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { botRunText } from "../botRun";
 import { clock } from "../format";
@@ -337,10 +337,15 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
 
   const pickMatchup = (next: Matchup) => {
     setMatchup(next);
+    setSearch({ matchup: next });
     setPlayers((was) => ({
       attack: { ...was.attack, kind: PLAYERS_FOR[next].attack },
       defence: { ...was.defence, kind: PLAYERS_FOR[next].defence },
     }));
+  };
+  const pickProblem = (next: string) => {
+    setProblem(next);
+    setSearch({ problem: next || null });
   };
   const pickSeat = (side: Side, choice: PlayerChoice) => {
     if (choice.kind === "self") setMine(side);
@@ -402,7 +407,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
             : (
               <>
                 <Field label={t("col.problem")} error={errors.problem}>
-                  <Select value={chosen} onValue={setProblem} disabled={!forMatchup.length}
+                  <Select value={chosen} onValue={pickProblem} disabled={!forMatchup.length}
                     options={forMatchup.map((one) => ({ value: String(one.id), label: one.title }))} />
                 </Field>
                 <ProblemBody problem={chosen} />

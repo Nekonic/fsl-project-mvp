@@ -200,7 +200,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .cell-num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .cell-end { text-align: right; }
 .cell-mono { font-family: var(--font-mono); white-space: nowrap; }
-.spent-part { white-space: nowrap; }
+.spent-part, .spent-line { white-space: nowrap; }
 .cell-key { font-family: var(--font-mono); color: var(--heading); overflow-wrap: anywhere; word-break: normal; }
 .cell-strong { font-weight: 600; color: var(--heading); }
 .cell-wrap { white-space: normal; min-width: 140px; }

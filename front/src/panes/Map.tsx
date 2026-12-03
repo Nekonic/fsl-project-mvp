@@ -259,8 +259,128 @@ export function stretched(map: LearnerMap, band: number): LearnerMap {
   };
 }
 
+function lowerTopOf(map: LearnerMap): number {
+  const top = Math.min(...map.zones.map((zone) => zone.box[1]));
+  const lower = map.zones.filter((zone) => zone.box[1] > top).map((zone) => zone.box[1]);
+  return lower.length ? Math.min(...lower) : Number.POSITIVE_INFINITY;
+}
+
+function dropsOf(map: LearnerMap): MapEdge[] {
+  const lowerTop = lowerTopOf(map);
+  const at = new Map(map.nodes.map((node) => [node.id, node]));
+  return map.edges.filter((edge) => edge.route && (at.get(edge.source)?.y ?? 0) < lowerTop && (at.get(edge.target)?.y ?? 0) >= lowerTop);
+}
+
+function movedAcross(map: LearnerMap, zones: Set<string>, dx: number): LearnerMap {
+  if (!dx || !zones.size) return map;
+  const held = (node: MapNode) => {
+    const zone = node.kind === "address" ? node.zone ?? undefined : zoneOf(map, node)?.id;
+    return zone !== undefined && zones.has(zone);
+  };
+  const moved = new Set(map.nodes.filter(held).map((node) => node.id));
+  const drops = new Set(dropsOf(map).map((edge) => edge.id));
+  return {
+    zones: map.zones.map((zone) => (zones.has(zone.id) ? { ...zone, box: [zone.box[0] + dx, zone.box[1], zone.box[2] + dx, zone.box[3]] } : zone)),
+    nodes: map.nodes.map((node) => (moved.has(node.id) ? { ...node, x: (node.x ?? 0) + dx } : node)),
+    edges: map.edges.map((edge) => (edge.route && !drops.has(edge.id) && moved.has(edge.source)
+      ? { ...edge, route: edge.route.map(([x, y]) => [x + dx, y] as [number, number]) }
+      : edge)),
+  };
+}
+
+function anchorDrop(map: LearnerMap): MapEdge | undefined {
+  const drops = dropsOf(map);
+  const kinds = new Map(map.nodes.map((node) => [node.id, node.kind]));
+  return drops.find((edge) => kinds.get(edge.target) === "sensor") ?? drops[0];
+}
+
+function alignedUnder(map: LearnerMap, scale: number): LearnerMap {
+  const anchor = anchorDrop(map);
+  if (!anchor) return map;
+  const at = new Map(map.nodes.map((node) => [node.id, node]));
+  const source = at.get(anchor.source);
+  const target = at.get(anchor.target);
+  if (!source || !target) return map;
+  const dx = (source.x ?? 0) + (anchor.start?.[0] ?? 0) * scale - (target.x ?? 0);
+  const lowerTop = lowerTopOf(map);
+  return movedAcross(map, new Set(map.zones.filter((zone) => zone.box[1] >= lowerTop).map((zone) => zone.id)), dx);
+}
+
+function overlapsDown(one: Box, other: Box): boolean {
+  return one[1] < other[3] && other[1] < one[3];
+}
+
+function spreadApart(map: LearnerMap, palette: Palette, scale: number): LearnerMap {
+  const lowerTop = lowerTopOf(map);
+  const anchor = anchorDrop(map);
+  const anchorZone = anchor ? zoneOf(map, map.nodes.find((node) => node.id === anchor.target) ?? { id: "", kind: "" })?.id : undefined;
+  const gap = palette.zonePad * 2 * scale;
+  let shown = map;
+  const boxesNow = () => zoneBoxes(shown, devicesOf(shown, palette, scale), palette, scale);
+  const lower = map.zones.filter((zone) => zone.box[1] >= lowerTop);
+  if (lower.length < 2) return map;
+  const ordered = [...lower].sort((one, other) => one.box[0] - other.box[0]);
+  const start = Math.max(0, ordered.findIndex((zone) => zone.id === anchorZone));
+  for (let at = start + 1; at < ordered.length; at += 1) {
+    const boxes = boxesNow();
+    const box = boxes.get(ordered[at]?.id ?? "") as Box;
+    const wall = Math.max(...ordered.slice(0, at).map((zone) => boxes.get(zone.id) as Box).filter((other) => overlapsDown(box, other)).map((other) => other[2] + gap));
+    if (box[0] < wall) shown = movedAcross(shown, new Set(ordered.slice(at).map((zone) => zone.id)), wall - box[0]);
+  }
+  for (let at = start - 1; at >= 0; at -= 1) {
+    const boxes = boxesNow();
+    const box = boxes.get(ordered[at]?.id ?? "") as Box;
+    const wall = Math.min(...ordered.slice(at + 1).map((zone) => boxes.get(zone.id) as Box).filter((other) => overlapsDown(box, other)).map((other) => other[0] - gap));
+    if (box[2] > wall) shown = movedAcross(shown, new Set(ordered.slice(0, at + 1).map((zone) => zone.id)), wall - box[2]);
+  }
+  return shown;
+}
+
+export function arranged(given: LearnerMap, palette: Palette, scale = 1): LearnerMap {
+  return spreadApart(alignedUnder(stretched(given, bandOf(palette, scale)), scale), palette, scale);
+}
+
+interface DropLine {
+  route: Array<[number, number]>;
+  start: string;
+  end: string;
+}
+
+function dropLines(map: LearnerMap, devices: Device[], boxes: Map<string, Box>, scale: number): Map<string, DropLine> {
+  const drops = dropsOf(map).sort((one, other) => (one.route?.[0]?.[1] ?? 0) - (other.route?.[0]?.[1] ?? 0));
+  if (!drops.length) return new Map();
+  const lowerTop = lowerTopOf(map);
+  const zoneBox = (zone: MapZone) => boxes.get(zone.id) as Box;
+  const upperZones = map.zones.filter((zone) => zone.box[1] < lowerTop).map(zoneBox);
+  const lowerZones = map.zones.filter((zone) => zone.box[1] >= lowerTop).map(zoneBox);
+  const ceiling = Math.max(...upperZones.map((box) => box[3]));
+  const floor = Math.min(...lowerZones.map((box) => box[1]));
+  const at = new Map(map.nodes.map((node) => [node.id, node]));
+  const boxOf = new Map(devices.map((device) => [device.node.id, device.box]));
+  const bent = drops.filter((edge) => {
+    const source = at.get(edge.source);
+    const target = at.get(edge.target);
+    return Math.abs((source?.x ?? 0) + (edge.start?.[0] ?? 0) * scale - (target?.x ?? 0)) >= 0.5;
+  });
+  return new Map(drops.map((edge) => {
+    const source = at.get(edge.source) as MapNode;
+    const target = at.get(edge.target) as MapNode;
+    const sx = (source.x ?? 0) + (edge.start?.[0] ?? 0) * scale;
+    const tx = target.x ?? 0;
+    const level = ceiling + ((floor - ceiling) * (bent.indexOf(edge) + 1)) / (bent.length + 1);
+    const sourceBox = boxOf.get(source.id);
+    const targetBox = boxOf.get(target.id);
+    const route: Array<[number, number]> = bent.includes(edge) ? [[sx, level], [tx, level]] : [];
+    return [edge.id, {
+      route,
+      start: sourceBox ? `${sx - (source.x ?? 0)}px ${sourceBox[3] - (source.y ?? 0)}px` : "outside-to-node",
+      end: targetBox ? `0px ${targetBox[1] - (target.y ?? 0)}px` : "outside-to-node",
+    }];
+  }));
+}
+
 export function elementsOf(given: LearnerMap, palette: Palette, scale = 1): ElementDefinition[] {
-  const map = stretched(given, bandOf(palette, scale));
+  const map = arranged(given, palette, scale);
   const at = Object.fromEntries(map.nodes.map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
   const kinds = Object.fromEntries(map.nodes.map((node) => [node.id, node.kind]));
   const devices = devicesOf(map, palette, scale);
@@ -302,16 +422,19 @@ export function elementsOf(given: LearnerMap, palette: Palette, scale = 1): Elem
   }));
   const endpoint = (id: string, offset: [number, number] | undefined) =>
     offset && kinds[id] !== "switch" ? `${offset[0] * scale}px ${offset[1] * scale}px` : "outside-to-node";
+  const drops = dropLines(map, devices, boxes, scale);
   const edges: ElementDefinition[] = map.edges.map((edge) => {
     const from = at[edge.source] ?? { x: 0, y: 0 };
     const to = at[edge.target] ?? { x: 0, y: 0 };
-    const route = edge.route ? bends(edge.route, from, to) : [];
+    const drop = drops.get(edge.id);
+    const given = drop ? drop.route : edge.route ?? [];
+    const route = given.length ? bends(given, from, to) : [];
     return {
-      group: "edges", classes: edge.route ? `${edge.kind} routed` : edge.kind,
+      group: "edges", classes: route.length ? `${edge.kind} routed` : edge.kind,
       data: {
         id: edge.id, source: edge.source, target: edge.target,
         weights: route.map((bend) => bend.weight), distances: route.map((bend) => bend.distance),
-        start: endpoint(edge.source, edge.start), end: endpoint(edge.target, edge.end),
+        start: drop ? drop.start : endpoint(edge.source, edge.start), end: drop ? drop.end : endpoint(edge.target, edge.end),
       },
     };
   });
@@ -351,14 +474,17 @@ export function stylesOf(palette: Palette, scale = 1): StylesheetJson {
   ] as unknown as StylesheetJson;
 }
 
-function asMap(said: unknown): LearnerMap | null {
+const ATTACKER_ADDRESS = "address:kali:";
+
+export function asMap(said: unknown, side: PaneProps["side"]): LearnerMap | null {
   const map = said as Partial<LearnerMap> | undefined;
   if (!map || !Array.isArray(map.nodes) || !Array.isArray(map.zones) || !Array.isArray(map.edges) || !map.nodes.length) return null;
-  return map as LearnerMap;
+  const whole = map as LearnerMap;
+  return side === "attack" ? whole : { ...whole, nodes: whole.nodes.filter((node) => !node.id.startsWith(ATTACKER_ADDRESS)) };
 }
 
 export function zonesApart(given: LearnerMap, palette: Palette, scale: number): boolean {
-  const map = stretched(given, bandOf(palette, scale));
+  const map = arranged(given, palette, scale);
   const boxes = [...zoneBoxes(map, devicesOf(map, palette, scale), palette, scale).values()];
   const gap = palette.zonePad * scale;
   return boxes.every((one, at) => boxes.slice(at + 1).every((other) =>
@@ -375,25 +501,63 @@ export function readableScale(fitZoom: number): number {
   return Math.min(MAX_SCALE, Math.max(1, 1 / fitZoom));
 }
 
-function laidOut(cy: Core, map: LearnerMap, palette: Palette): void {
-  const place = (scale: number) => {
-    cy.batch(() => {
-      cy.elements().remove();
-      cy.add(elementsOf(map, palette, scale));
-      cy.style(stylesOf(palette, scale));
-    });
-    cy.fit(undefined, MARGIN);
+const SQUEEZES = [1, 0.9, 0.8, 0.7, 0.6, 0.5];
+
+export function squeezed(map: LearnerMap, across: number, down = across): LearnerMap {
+  if (across === 1 && down === 1) return map;
+  const x = (value: number) => value * across;
+  const y = (value: number) => value * down;
+  return {
+    zones: map.zones.map((zone) => ({ ...zone, box: [x(zone.box[0]), y(zone.box[1]), x(zone.box[2]), y(zone.box[3])], shift: zone.shift === undefined ? undefined : x(zone.shift) })),
+    nodes: map.nodes.map((node) => ({ ...node, x: node.x === undefined ? undefined : x(node.x), y: node.y === undefined ? undefined : y(node.y) })),
+    edges: map.edges.map((edge) => (edge.route ? { ...edge, route: edge.route.map(([one, two]) => [x(one), y(two)] as [number, number]) } : edge)),
   };
-  let scale = 1;
-  place(scale);
-  for (let step = 0; step < 3; step += 1) {
-    const next = readableScale(cy.zoom() * scale) * scale;
-    if (Math.abs(next - scale) < 0.02) break;
-    const fitting = fittingScale(map, palette, Math.min(MAX_SCALE, next));
-    if (Math.abs(fitting - scale) < 0.02) break;
-    scale = fitting;
-    place(scale);
+}
+
+export function fitZoom(elements: ElementDefinition[], width: number, height: number): number {
+  const boxes = elements.filter((one) => one.classes === "zone" || one.classes === "device").map((one) => {
+    const x = one.position?.x ?? 0;
+    const y = one.position?.y ?? 0;
+    const halfWidth = Number(one.data.width) / 2;
+    const halfHeight = Number(one.data.height) / 2;
+    return [x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight];
+  });
+  if (!boxes.length) return 1;
+  const wide = Math.max(...boxes.map((box) => box[2] ?? 0)) - Math.min(...boxes.map((box) => box[0] ?? 0));
+  const tall = Math.max(...boxes.map((box) => box[3] ?? 0)) - Math.min(...boxes.map((box) => box[1] ?? 0));
+  return Math.min((width - 2 * MARGIN) / Math.max(wide, 1), (height - 2 * MARGIN) / Math.max(tall, 1));
+}
+
+export interface Fitted {
+  map: LearnerMap;
+  scale: number;
+}
+
+export function fitted(map: LearnerMap, palette: Palette, width: number, height: number): Fitted {
+  let best: Fitted & { shown: number } = { map, scale: 1, shown: 0 };
+  for (const tried of SQUEEZES.flatMap((across) => SQUEEZES.map((down) => squeezed(map, across, down)))) {
+    if (!zonesApart(tried, palette, 1)) continue;
+    let scale = 1;
+    for (let step = 0; step < 4; step += 1) {
+      const zoom = fitZoom(elementsOf(tried, palette, scale), width, height);
+      const next = fittingScale(tried, palette, Math.min(MAX_SCALE, readableScale(zoom * scale) * scale));
+      if (Math.abs(next - scale) < 0.02) break;
+      scale = next;
+    }
+    const shown = Math.min(1, scale * fitZoom(elementsOf(tried, palette, scale), width, height));
+    if (shown > best.shown + 0.02) best = { map: tried, scale, shown };
   }
+  return { map: best.map, scale: best.scale };
+}
+
+function laidOut(cy: Core, map: LearnerMap, palette: Palette): void {
+  const chosen = fitted(map, palette, cy.width(), cy.height());
+  cy.batch(() => {
+    cy.elements().remove();
+    cy.add(elementsOf(chosen.map, palette, chosen.scale));
+    cy.style(stylesOf(palette, chosen.scale));
+  });
+  cy.fit(undefined, MARGIN);
 }
 
 function drawn(cytoscape: typeof cytoscapeFactory, container: HTMLElement, map: LearnerMap): Core {
@@ -467,11 +631,11 @@ export function TopologyView({ map }: { map: LearnerMap }) {
   );
 }
 
-export function MapPane({ round }: PaneProps) {
+export function MapPane({ round, side }: PaneProps) {
   const topology = useResource("/api/rounds/{round_id}/topology/", { params: { round_id: round } });
   usePaneShownAgain("map", topology.reload);
   const [map, setMap] = useState<LearnerMap | null>(null);
-  useEffect(() => setMap(asMap(topology.data)), [topology.data]);
+  useEffect(() => setMap(asMap(topology.data, side)), [topology.data, side]);
   return (
     <Pane scroll={false}>
       {map

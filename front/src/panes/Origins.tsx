@@ -45,7 +45,7 @@ function SpentLine({ origin }: { origin: OriginLine }) {
   const parts = spentParts(origin);
   return (
     <Text mono>
-      {parts.map((part, index) => <span key={index} class="spent-part">{index ? ` · ${part}` : part}</span>)}
+      <span class="spent-line">{parts.map((part, index) => <span key={index} class="spent-part">{index ? ` · ${part}` : part}</span>)}</span>
     </Text>
   );
 }
@@ -68,7 +68,12 @@ function OriginsCard({ state, round, onChanged }: { state: AttackState; round: n
   if (!anySpent && !attackWritesOpen(state) && !next.error) return null;
   return (
     <AsideCard>
-      {anySpent && <KeyValue items={[[t("origins.spent"), <SpentList state={state} />]]} />}
+      {anySpent && (
+        <Stack gap="sm">
+          <Text tone="muted">{t("origins.spent")}</Text>
+          <SpentList state={state} />
+        </Stack>
+      )}
       {attackWritesOpen(state) && (
         <span>
           <ConfirmButton small busy={next.busy} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>

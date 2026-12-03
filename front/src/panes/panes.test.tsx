@@ -12,13 +12,13 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { elementsOf, fittingScale, nodeLabel, readableScale, stylesOf, zoneCaption, type Palette } from "./Map";
+import { asMap, elementsOf, fitted, fittingScale, nodeLabel, readableScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { presetKibana } from "./Kibana";
 import { benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { detectedByLines, missedText, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport } from "./Score";
+import { detectedByLines, missedText, respondedText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { Waf } from "./Waf";
@@ -56,6 +56,22 @@ describe("Origins", () => {
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
     expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/), " · deny"]);
     expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
+  });
+});
+
+describe("Brief", () => {
+  it("names the target site's address on the attack side", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes("/events/") ? { events: [], next: 0 } : {
+        round: 8, phase: "running", matchup: "def_vs_bot", objectives: [], takes_loot: true, origins: [], remaining: { left: 1, total: 2, current: null },
+        brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] },
+      };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Brief round={8} side="attack" placement="aside" />);
+    expect(await screen.findByText("http://board.com/")).toBeTruthy();
+    expect(screen.getByText(t("home.target"))).toBeTruthy();
   });
 });
 
@@ -340,7 +356,7 @@ describe("ScoreReport", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
-    expect(screen.getByText(t("result.responded_one", { name: "Board accounts, partial", why: `${clock("2026-01-01T03:03:00Z")}에 출발지 IP 5.188.10.10 deny` }))).toBeTruthy();
+    expect(screen.getByText(t("result.responded_one", { name: "Board accounts, partial", why: `${clock("2026-01-01T03:03:00Z")}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음` }))).toBeTruthy();
     expect(document.body.textContent).not.toContain("막았거나");
     expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
@@ -414,6 +430,27 @@ describe("ScoreReport", () => {
     }
   });
 
+  it("says a WAF version applied too early did not stop this attack when its rule test did not refuse it", () => {
+    const missed = (refused: boolean | undefined) => missedText({ why: "version_before_attack", at: "2026-01-01T03:04:00Z", ip: null, version: 2, refused_this_attack: refused } as never, { window_origins: [] });
+    expect(missed(false)).toContain("WAF 버전 2를 적용했지만 이 공격을 막지 못함");
+    expect(missed(true)).toBe(t("missed.version_before_attack", { at: clock("2026-01-01T03:04:00Z"), version: 2, eul: "를" }));
+    expect(missed(undefined)).not.toContain("막지 못함");
+  });
+
+  it("names when and how each origin was lost in the origin table, and a hand-made switch as such", () => {
+    expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" })).toBe(`${clock("2026-01-01T06:30:00Z")} deny`);
+    expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "player" })).toBe(`${clock("2026-01-01T06:30:00Z")} ${t("r23.result.spent_by.player")}`);
+    expect(spentText({ spent_at: null, spent_by: null })).toBe("");
+    render(<ScoreReport score={{ ...score, free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" }, { ip: "181.8.0.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0 }] } }} />);
+    expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "3", "1", "0", `${clock("2026-01-01T06:30:00Z")} deny`]);
+    expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", ""]);
+  });
+
+  it("says beside the attacker's replayed requests that tool attacks are not sent again", () => {
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [{ case: "board-sqlmap", reason: "tool_case" }], against_applied: [], attacker_requests: { replayed: 5, refused: 0 } } as never} />);
+    expect(screen.getByText(t("r23.rule_test.attacker_requests.tools"))).toBeTruthy();
+  });
+
   it("names the deny or limit_req a missed spend used, and both only when the score does not say which", () => {
     const missed = (by: "deny" | "limit_req" | null) => missedText({ why: "origin_spent_after_loss", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: null, by }, { window_origins: [] });
     expect(missed("limit_req")).toContain("5.188.10.10에 limit_req를 걸었지만");
@@ -423,7 +460,8 @@ describe("ScoreReport", () => {
 
   it("says what earned each response O, one fact per line: the spent origin or the WAF version whose rule test refused the attack", () => {
     const at = "2026-01-01T03:05:00Z";
-    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "limit_req", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10 limit_req`);
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "limit_req", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10에 limit_req를 걸어 이 공격을 막음`);
+    expect(respondedText({ kind: "origin_spent", at, ip: "5.188.10.10", by: "deny", version: null })).toBe(`${clock(at)}에 출발지 IP 5.188.10.10을 deny해 이 공격을 막음`);
     expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 2 })).toBe(`${clock(at)}에 적용한 WAF 버전 2가 룰 테스트에서 이 공격을 막음`);
     expect(respondedText({ kind: "waf_version", at, ip: null, by: null, version: 3 })).toContain("버전 3이 ");
   });
@@ -570,6 +608,45 @@ describe("Map drawing", () => {
     };
     expect(fittingScale(two, palette, 1.5)).toBeLessThan(1.5);
     expect(fittingScale(map, palette, 1.5)).toBe(1.5);
+  });
+
+  const twoRows = {
+    zones: [
+      { id: "dmz", caption: "dmz", subnet: "", box: [100, -50, 300, 80] as [number, number, number, number] },
+      { id: "web", caption: "web", subnet: "", box: [-400, 200, -100, 500] as [number, number, number, number] },
+      { id: "mgmt", caption: "mgmt", subnet: "", box: [-700, 300, -450, 500] as [number, number, number, number] },
+    ],
+    nodes: [
+      { id: "waf", kind: "waf", name: "waf", zone: "dmz", x: 200, y: 0 },
+      { id: "sensor:ids", kind: "sensor", zone: "web", x: -300, y: 250 },
+      { id: "switch:mgmt", kind: "switch", zone: "mgmt", x: -500, y: 400 },
+      { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10", x: 0, y: 0 },
+    ],
+    edges: [
+      { id: "link:waf:sensor:ids", kind: "link", source: "waf", target: "sensor:ids", start: [22, 26] as [number, number], end: [0, -26] as [number, number], route: [[222, 150], [-300, 150]] as Array<[number, number]> },
+      { id: "link:waf:switch:mgmt", kind: "link", source: "waf", target: "switch:mgmt", start: [-22, 26] as [number, number], end: [0, -26] as [number, number], route: [[178, 120], [-500, 120]] as Array<[number, number]> },
+    ],
+  };
+
+  it("puts the lower zones under the WAF so its link to the IDS drops straight, and bends the other link once between the rows", () => {
+    const drawn = elementsOf(twoRows, palette);
+    const byId = (id: string) => drawn.find((one) => one.data.id === id)!;
+    expect(byId("sensor:ids").position!.x).toBe(222);
+    expect(byId("link:waf:sensor:ids").classes).toBe("link");
+    const bent = byId("link:waf:switch:mgmt");
+    expect(bent.classes).toBe("link routed");
+    expect(bent.data.weights).toHaveLength(2);
+    expect(byId("zone:mgmt").position!.x).toBeLessThan(byId("zone:web").position!.x);
+  });
+
+  it("never draws the map text smaller than its set size when it fits the map", () => {
+    const chosen = fitted(twoRows, palette, 958, 615);
+    expect(chosen.scale).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows Kali's address only to the attacker", () => {
+    expect(asMap(twoRows, "defence")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(false);
+    expect(asMap(twoRows, "attack")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(true);
   });
 
   it("scales boxes and text up when the fit would shrink them, up to one and a half", () => {
@@ -916,6 +993,7 @@ describe("WAF test of the attacker's own requests", () => {
     expect(screen.getByText("720/738")).toBeTruthy();
     expect(screen.getByText(t("rule_test.attacker_requests", { replayed: 738, refused: 720 }))).toBeTruthy();
     expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+    expect(screen.queryByText(t("r23.rule_test.attacker_requests.tools"))).toBeNull();
   });
 
   it("says the test does not check a deny whenever the files carry one, replayed requests or not", () => {

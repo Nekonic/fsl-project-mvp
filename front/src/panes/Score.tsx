@@ -93,16 +93,32 @@ function Objectives({ score }: { score: ScoreShown }) {
   );
 }
 
-export function missedText(missed: MissedShown, objective: Pick<LostShown, "window_origins">): string {
-  return tFor("missed", missed.why, {
+const VERSION_TOO_EARLY = new Set(["version_before_alert", "version_before_attack"]);
+
+type MissedWithRefusal = MissedShown & { refused_this_attack?: boolean | null };
+
+function missedKey(missed: MissedWithRefusal): string {
+  return VERSION_TOO_EARLY.has(missed.why) && missed.refused_this_attack === false ? "r23.missed.version_not_refused" : `missed.${missed.why}`;
+}
+
+export function missedText(missed: MissedWithRefusal, objective: Pick<LostShown, "window_origins">): string {
+  const [prefix, code] = splitKey(missedKey(missed));
+  return tFor(prefix, code, {
     at: clock(missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
     by: missed.by ?? t("missed.by_either"),
   });
 }
 
+function splitKey(key: string): [string, string] {
+  const cut = key.lastIndexOf(".");
+  return [key.slice(0, cut), key.slice(cut + 1)];
+}
+
 export function respondedText(responded: RespondedShown): string {
   const version = String(responded.version ?? "");
-  return tFor("responded_by", responded.kind, { at: clock(responded.at), ip: responded.ip ?? "", by: responded.by ?? t("missed.by_either"), version, ga: ga(version) });
+  const ip = responded.ip ?? "";
+  if (responded.kind === "origin_spent") return tFor("r23.responded_by.origin_spent", responded.by ?? "either", { at: clock(responded.at), ip, eul: eul(ip) });
+  return tFor("responded_by", responded.kind, { at: clock(responded.at), ip, by: responded.by ?? t("missed.by_either"), version, ga: ga(version) });
 }
 
 export function unrespondedWhy(objective: Pick<LostShown, "missed" | "window_origins">): string | null {
@@ -156,13 +172,21 @@ function MarkReasons({ score }: { score: ScoreShown }) {
 
 export const ATTACK_BOT_MATCHUP = "def_vs_bot";
 
+export function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">): string {
+  if (!origin.spent_at) return "";
+  const by = origin.spent_by === "player" ? t("r23.result.spent_by.player") : origin.spent_by ?? "";
+  return [clock(origin.spent_at), by].filter(Boolean).join(" ");
+}
+
 function FreeActions({ score }: { score: ScoreShown }) {
   const origins = score.free_actions.by_origin;
+  const anySpent = origins.some((origin) => origin.spent_at);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions + (origin.cases ?? 0)) },
     { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts + (origin.case_alerts ?? 0)) },
     { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused + (origin.case_refused ?? 0)) },
+    ...(anySpent ? [{ key: "spent", label: t("origins.spent"), kind: "end" as const, cell: (origin: OriginActivity) => spentText(origin) }] : []),
   ];
   return (
     <Task title={t("result.free_title")}>
