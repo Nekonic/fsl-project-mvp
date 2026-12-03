@@ -63,7 +63,7 @@ function CaseKind({ row }: { row: ReplayedCase }) {
 }
 
 function Corroboration({ row }: { row: ReplayedCase }) {
-  if (row.corroborated === null || !row.alerts.length) return <Text>—</Text>;
+  if (row.corroborated === null || !row.alerts.length) return null;
   if (row.corroborated) return <Text tone="ok">{t("corroborated.yes")}</Text>;
   return (
     <Stack gap="sm">
@@ -91,7 +91,7 @@ export function alertGroups(alerts: ReplayedCase["alerts"]): AlertGroup[] {
 }
 
 function CaseAlerts({ row }: { row: ReplayedCase }) {
-  if (!row.alerts.length) return <Text>—</Text>;
+  if (!row.alerts.length) return null;
   return (
     <Stack gap="sm">
       {alertGroups(row.alerts).map((group) => (

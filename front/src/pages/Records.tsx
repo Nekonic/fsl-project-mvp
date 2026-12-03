@@ -16,15 +16,15 @@ type DebriefShown = Schemas["Debrief"];
 type ScoreShown = Schemas["Score"];
 
 function problemTitle(line: { problem_title: string | null; wargame: string | null }): string {
-  return line.problem_title ?? (line.wargame ? wargameName(line.wargame) : "—");
+  return line.problem_title ?? (line.wargame ? wargameName(line.wargame) : "");
 }
 
 function wargameOrNone(line: { wargame: string | null }): string {
-  return line.wargame ? wargameName(line.wargame) : "—";
+  return line.wargame ? wargameName(line.wargame) : "";
 }
 
 function endedAt(line: RecordLine): string {
-  return line.ended ? `${day(line.ended)} ${clock(line.ended)}` : "—";
+  return line.ended ? `${day(line.ended)} ${clock(line.ended)}` : "";
 }
 
 export function byEndDescending(lines: RecordLine[]): RecordLine[] {

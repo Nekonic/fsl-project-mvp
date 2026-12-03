@@ -44,7 +44,7 @@ function WargameName({ id, wargames }: { id: string; wargames: Map<string, Warga
 
 function Servers({ standing, reading }: { standing: SlotStanding | undefined; reading: boolean }) {
   if (!standing && reading) return <Text small>{t("range.servers_reading")}</Text>;
-  if (!standing) return <Text>—</Text>;
+  if (!standing) return null;
   const byHost = new Map(standing.servers.map((server) => [server.host, server]));
   const hosts = [...HOSTS.filter((host) => byHost.has(host)), ...standing.servers.map((server) => server.host).filter((host) => !HOSTS.includes(host))];
   const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
@@ -90,7 +90,7 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
     {
       key: "allocation", label: t("range.col.allocation"), kind: "nowrap",
       cell: (slot) => slot.allocation === null
-        ? <Text>—</Text>
+        ? null
         : <Button tone="link" small href={to.allocation(slot.allocation)}>
           {t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation })}
         </Button>,
@@ -176,7 +176,7 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
       {fabric && (
         <OpRow>
           <Badge tone={fabric.clean ? "ok" : "warn"}>{t(fabric.clean ? "range.fabric_clean" : "range.fabric_dirty")}</Badge>
-          <Text small>{t("range.fabric_present", { names: fabric.present.join(" · ") || "—" })}</Text>
+          <Text small>{t("range.fabric_present", { names: fabric.present.join(" · ") || "" })}</Text>
           {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
         </OpRow>
       )}
@@ -228,7 +228,7 @@ function ProbeState({ progress, probes }: { progress: ProbeProgress | undefined;
 }
 
 function ProbeCases({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
-  if (!progress) return probes ? <Text mono>{`${count(probes.recorded)}/${count(probes.total)}`}</Text> : <Text>—</Text>;
+  if (!progress) return probes ? <Text mono>{`${count(probes.recorded)}/${count(probes.total)}`}</Text> : null;
   const finished = progress.done.length + progress.failed.length;
   return (
     <Stack gap="sm">

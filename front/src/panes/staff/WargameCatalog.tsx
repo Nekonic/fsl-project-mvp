@@ -15,7 +15,7 @@ const CASE_COLUMNS: Column<CaseLine>[] = [
   { key: "title", label: t("col.case"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.title}</span><Text mono small>{line.name}</Text></Stack> },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (line) => caseKind(line) },
   { key: "recorded", label: t("staff.catalog.recorded"), kind: "nowrap", cell: (line) => line.recorded ? <Badge tone="ok">{t("staff.catalog.recorded_yes")}</Badge> : <Badge tone="warn">{t("staff.catalog.recorded_no")}</Badge> },
-  { key: "expect", label: t("staff.catalog.expect"), kind: "wrap", cell: (line) => line.expect ? <Text mono small>{line.expect}</Text> : <Text>—</Text> },
+  { key: "expect", label: t("staff.catalog.expect"), kind: "wrap", cell: (line) => line.expect ? <Text mono small>{line.expect}</Text> : null },
 ];
 
 const OBJECTIVE_COLUMNS: Column<ObjectiveLine>[] = [

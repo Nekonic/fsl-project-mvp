@@ -234,7 +234,7 @@ export function latestFirst(records: RecordLine[]): RecordLine[] {
 function Past({ records }: { records: RecordLine[] }) {
   const columns: Column<RecordLine>[] = [
     { key: "name", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round_number }) },
-    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (line) => (line.wargame ? wargameName(line.wargame) : "—") },
+    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (line) => (line.wargame ? wargameName(line.wargame) : "") },
     { key: "problem", label: t("col.problem"), kind: "wrap", cell: problemOrNone },
     {
       key: "result", label: t("col.result"), kind: "nowrap",

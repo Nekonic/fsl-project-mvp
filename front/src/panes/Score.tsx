@@ -52,7 +52,7 @@ function Undecided() {
 }
 
 function Dash() {
-  return <Text>—</Text>;
+  return null;
 }
 
 function responseTimeCell(line: ObjectiveLine, pending: boolean): ComponentChild {

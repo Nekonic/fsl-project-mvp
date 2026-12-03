@@ -48,7 +48,7 @@ interface ObjectiveMark {
 const LANES = ["attack", "defence"] as const;
 function text(row: TimelineRow, field: string): string {
   const value = row[field];
-  return value === null || value === undefined || value === "" ? "—" : String(value);
+  return value === null || value === undefined || value === "" ? "" : String(value);
 }
 
 function engineOf(row: TimelineRow): string {

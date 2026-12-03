@@ -403,14 +403,14 @@ describe("ScoreReport", () => {
   it("shows a pending mark instead of detection and response until the judge", () => {
     render(<ScoreReport score={{ ...score, pending: true }} />);
     const pending = t("mark.pending");
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), pending, pending, "—"]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), pending, pending, ""]);
   });
 
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
     const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true, responded_before_alert: false }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
-    expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), "—"]);
+    expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), ""]);
   });
 
 
