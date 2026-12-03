@@ -44,7 +44,7 @@ and the number left in the `X-Origin` and `X-Origins-Left` headers. Read them af
 
 When an origin is spent, the range's edge router drops it (open connections included), tool runs from it stop,
 and the platform moves you to the next unspent one. Move with `attack_next_origin` (`POST origins/next/`) when
-the current address no longer reaches the target. Every move shows in the defender's traffic view: the requests
+the current address no longer reaches the target. Every move shows in the defender's logs: the requests
 from the next address appear there as a new source address. A spent origin never comes back. When `left` is 0,
 every write answers `409 origins_spent` and the round ends.
 

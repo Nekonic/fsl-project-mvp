@@ -21,10 +21,8 @@ describe("console wording", () => {
     expect(t("loot.closed.ended", { reason: t("end_reason.forfeit_defence") })).not.toMatch(/[()]/);
   });
 
-  it("says plainly that the IDS test reads recorded probes and not this round's traffic", () => {
-    const testing = t("rules.testing");
-    expect(testing).toContain("probes");
-    expect(testing).toContain("IDS 테스트는 이번 라운드에 들어온 트래픽은 보지 않고");
+  it("says only that the rule test is running and how long it takes, leaving the rules to the problem text", () => {
+    expect(t("rules.testing")).toBe("룰 테스트를 돌리는 중입니다. 1~3분쯤 걸립니다.");
     expect(t("rule_test.recorded_run_lead")).toContain("들어가지 않습니다");
   });
 
@@ -106,7 +104,7 @@ describe("console wording per side and per row", () => {
   });
 
   it("names the customers' side one way: 정상 고객 for the people, 정상 요청 for their recorded requests", () => {
-    expect(t("rules.testing")).toContain("정상 고객 요청");
+    expect(t("rule_test.denied_customers", { addresses: "x" })).toContain("정상 고객 IP");
     expect(t("rule_test.failed_benign.waf", { cases: "x" })).toContain("정상 요청");
   });
 });
@@ -227,6 +225,18 @@ describe("console wording slop", () => {
 
   it("points no learner to the blue console's alerts tab, which is gone", () => {
     expect(allEntries().filter(([key, text]) => !STAFF_ONLY(key) && text.includes("알림 탭")).map(([key]) => key)).toEqual([]);
+  });
+
+  it("ends no line on a one-word sentence such as 통과. or 실패.", () => {
+    expect(entries.filter(([, text]) => /(^|\. )[가-힣]+(?<!니다)\.( |$)/.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("leaves an empty table or list blank instead of filling it with a dash", () => {
+    expect(entries.filter(([key, text]) => /(_none|\.none|\.empty|^result\.no_)/.test(key) && text.trim() === "—").map(([key]) => key)).toEqual([]);
+  });
+
+  it("joins two mistakes of one change without 그리고", () => {
+    expect(t("mistakes.and")).not.toContain("그리고");
   });
 
   it("keeps none of the phrases the user quoted as slop", () => {

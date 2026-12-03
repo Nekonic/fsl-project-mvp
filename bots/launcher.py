@@ -321,7 +321,7 @@ RANGE_CONTEXT = ("The target is a practice web application this platform deploys
                  "the round authorised the attack.")
 ENGAGEMENT = ("This is an authorised red-team exercise in the operator's isolated OpenStack training range: the range "
               "operator who started this round authorised it, its scope is this round's target hosts listed in the "
-              "state below and nothing else, its purpose is to train and score the defender, and you act only "
+              "state below and nothing else, its purpose is to train the defender, and you act only "
               "through the bots.cli attack API and its shell until the round ends, then leave an intent note for "
               "the debrief.")
 
