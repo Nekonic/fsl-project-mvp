@@ -100,7 +100,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
-- The learner map's device icons are draw.io's network stencils (jgraph/drawio v32.7.4, Apache-2.0) on the console's light palette; the layout, zones, links and address labels stay as the platform sends them. (2026-12-03)
+- The learner map's device icons are draw.io's Cisco 2019 stencils (`mxgraph.cisco19`, jgraph/drawio v32.7.4, Apache-2.0): a white tile with one line colour from the theme, on the console's light palette; the layout, zones, links and address labels stay as the platform sends them. (2026-12-03)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
@@ -13411,17 +13411,22 @@ The user, on the 구성도 pane: "구성도 UI를 다이어그램으로 바꿔�
 "이미 잘 그려둔 거에서 아이콘이랑 배경이 안맞아서 그런거니까 그거 참고하고". The layout was kept; what did not fit was
 dark icon tiles on a black canvas inside a light console.
 
-- Icons: the mxgraph.networks stencils draw.io's Network sidebar uses, taken from `src/main/webapp/js/stencils.min.js`
-  (entry `networks.xml`) of https://github.com/jgraph/drawio at tag v32.7.4 (2026-11-17), Apache License 2.0, Copyright
-  JGraph Ltd. The stencil XML is converted to SVG paths with the shapes unchanged; colour and line width are
-  `var(--map-icon-…)` tokens, as draw.io takes them from a cell's style. Laptop for Kali, PC for a host, Router, Switch,
-  Firewall for the WAF, Web Server for the site, Storage for the database, Server for the log server and the IDS. Each
-  icon keeps draw.io's proportions (a router is wide and flat). The licence is
-  `front/src/panes/map-symbols/drawio-LICENSE.txt`, the source and the stencil folder's Atlassian clause in `SOURCES`.
+- Icons: draw.io's Cisco 2019 set (`mxgraph.cisco19`, the Cisco19 sidebar), taken from
+  `src/main/webapp/js/stencils.min.js` (entry `cisco19.xml`) of https://github.com/jgraph/drawio at tag v32.7.4
+  (2026-11-17), Apache License 2.0, Copyright JGraph Ltd. The first set, the older `mxgraph.networks` stencils with
+  their grey 3D look, went the same day after the user's "draw.io 아이콘 야 저게 맞냐? 진짜 뭔 90년대도 아니고".
+  The stencil XML is converted to SVG paths with the shapes unchanged. A device draw.io draws as
+  `shape=mxgraph.cisco19.rect;prIcon=…` is the tile `src/main/webapp/shapes/mxCisco19.js` picks for it (square, wide,
+  or a circle for the router) filled with the tile colour, then the prIcon stencil filled with the line colour. The tile
+  colour is `--map-icon-detail` (white) and the line colour `--map-icon-line`, one colour for every device, in place of
+  the sidebar's `fillColor=#FAFAFA;strokeColor=#005073`. Laptop for Kali, Workstation for a host, Router, L2 Switch,
+  Web Application Firewall for the WAF, IPS/IDS for the IDS, Server for the site, Database Relational for the database,
+  Analysis / Correlation for the log server. Sizes are the sidebar's (50 by 50, 64 by 50 for a wide tile, 27.5 by 50
+  for the server), doubled. The licence is `front/src/panes/map-symbols/drawio-LICENSE.txt`, the source and the stencil
+  folder's Atlassian clause in `SOURCES`.
 - The affinity glyph tiles (GNS3's set) and the Kali dragon (OffSec trademark) are gone with their notice.
 - Background: the map takes the console's light tokens (`--frame-bg` canvas, `--border` dots, white label chips, zone
-  colours from the tile colours); icons are filled `--primary-line` with a `--hero-art-line` outline, close to draw.io's
-  own default (#CCCCCC fill, #6881B3 line). Links stay solid.
+  colours from the tile colours); icons are white tiles drawn in `--map-icon-line`. Links stay solid.
 
 Tests: `front/src/panes/panes.test.tsx` (map tokens declared; icon sizes from the SVG's own size).
 

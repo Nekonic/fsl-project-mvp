@@ -1,11 +1,16 @@
 node-*.svg
-  draw.io's network stencils (the mxgraph.networks set of its Network sidebar), from
-  src/main/webapp/js/stencils.min.js (entry networks.xml) of https://github.com/jgraph/drawio at tag v32.7.4,
+  draw.io's Cisco 2019 stencils (mxgraph.cisco19, its Cisco19 sidebar), from
+  src/main/webapp/js/stencils.min.js (entry cisco19.xml) of https://github.com/jgraph/drawio at tag v32.7.4,
   Copyright JGraph Ltd, Apache License 2.0 (drawio-LICENSE.txt). The stencil XML was converted to SVG paths
-  unchanged in shape; fill, line, detail colour and line width were turned into var(--map-icon-…) tokens, the
-  way draw.io sets them from a cell's style (its sidebar defaults are fillColor #CCCCCC, strokeColor #6881B3,
-  strokeWidth 2). Stencils used: Laptop (node-kali), PC (node-host), Router, Switch, Firewall (node-waf),
-  Web Server (node-server), Storage (node-database), Server (node-logs, node-sensor).
+  unchanged in shape. A device drawn with shape=mxgraph.cisco19.rect is the tile stencil the shape picks
+  (src/main/webapp/shapes/mxCisco19.js: bg1 square, bg6 wide, a circle for the router) filled with the tile
+  colour, then the prIcon stencil filled with the line colour, as draw.io does. The tile colour is
+  var(--map-icon-detail) and the line colour var(--map-icon-line), in place of the sidebar's fillColor #FAFAFA
+  and strokeColor #005073. Sizes follow the sidebar entries (50 by 50, 64 by 50 for wide tiles), doubled.
+  Stencils used: Laptop (laptop2, node-kali), Workstation (workstation2, node-host), Router (prIcon=router),
+  L2 Switch (prIcon=l2_switch, node-switch), Web Application Firewall (prIcon=web_application_firewall,
+  node-waf), IPS/IDS (prIcon=ips_ids, node-sensor), Server (server2, node-server), Database Relational
+  (prIcon=database_relational, node-database), Analysis / Correlation (prIcon=analysis_correlation, node-logs).
   src/main/webapp/stencils/LICENSE adds: the stencils may not be used as assets in Atlassian products or
   products distributed through the Atlassian marketplace without written permission.
 
