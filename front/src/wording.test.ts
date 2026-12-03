@@ -347,3 +347,34 @@ describe("grey text", () => {
     expect(grey).toEqual([]);
   });
 });
+
+const BUTTON_KEYS = [
+  "access.vpn.download", "access.vpn.issue", "access.vpn.reissue", "access.vpn.reissue_confirm", "access.vpn.revoke", "access.vpn.revoke_confirm",
+  "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out",
+  "cases.fire", "common.cancel", "common.reload", "common.to_home", "common.validate", "debrief.card_link",
+  "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
+  "lobby.close", "lobby.close_confirm", "lobby.closing", "lobby.copied", "lobby.copy", "lobby.create_submit",
+  "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
+  "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
+  "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
+  "records.open", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "rules.apply", "rules.check", "rules.test", "signup.submit", "signup.to_login", "site.reload",
+  "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.problems.new",
+  "staff.remove", "staff.round.case_add", "staff.round.objective_add", "staff.save",
+  "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
+  "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.unblock",
+  "waf.version.close", "waf.version.open",
+] as const;
+
+describe("button labels", () => {
+  it("are one verb or noun-verb a person would put on a button, with no place or object the screen already shows", () => {
+    const tooLong = BUTTON_KEYS.map((key) => [key, t(key, { side: t("side.defence") })] as const)
+      .filter(([, label]) => (label.match(/[가-힣]/g) ?? []).length > 6 || label.trim().split(/\s+/).length > 2)
+      .map(([key, label]) => `${key}: ${label}`);
+    expect(tooLong).toEqual([]);
+  });
+
+  it("says 다시하기 for the next round on the same range", () => {
+    expect(t("result.next_round")).toBe("다시하기");
+  });
+});
