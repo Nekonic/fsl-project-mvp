@@ -31,6 +31,20 @@ describe("console wording", () => {
     const rule = t("r19.lobby.pvp_mistakes");
     expect(rule.split("실수 1회").length).toBe(2);
     expect(rule).not.toContain("방어자가");
+    expect(rule.split(". ").length).toBe(3);
+  });
+
+  it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
+    for (const key of ["round.starting_detail", "lobby.starting", "lobby.closing_notice"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
+    expect(t("lobby.closing_notice")).not.toContain("진행 중인 라운드");
+  });
+
+  it("says the WAF rule test leaves an origin deny unchecked, in one sentence with no log mechanism", () => {
+    const said = t("rule_test.attacker_requests.deny");
+    expect(said).toContain("deny");
+    expect(said).not.toContain("에러 로그");
+    expect(said.split(". ").length).toBe(1);
+    expect(t("rule_test.attacker_requests", { replayed: 1, refused: 1 })).not.toContain("요청 ID");
   });
 
   it("gives a missed response only what happened, with no rule clause about another case", () => {
