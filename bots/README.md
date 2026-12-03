@@ -152,10 +152,13 @@ one user message. An attack run stays open until the round ends too: at the same
 names none) the launcher reads `attack_state`; when a turn has ended while the phase is `running` it sends one
 message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
 for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
-debrief's timeline rows of the bot's own lane (at most 60, read by the launcher), each with its `id`, `screen_time`
+debrief's timeline rows of the bot's own actions (at most 60, read by the launcher; for attack its runs, requests,
+commands, hand switches of origin and refused loot, for defence its rule tests, applies and refusals; never an
+objective, the round's end, an alert line or the other side's row), each with its `id`, `screen_time`
 (and `until`) cut to the second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert
 counts left out. The intent note is no free text: it is one line per row the bot acted in, `<row id>: <item>`, a
-short Korean item ending in ~함, ~음 or ~됨 that names no time, count or status code. A defence
+short Korean item ending in ~함, ~음 or ~됨 on what the bot meant that action to do, never what came of it, naming no
+time, number, counted word or status code. A defence
 run stays open until the round ends: every `watch_s` seconds of its step (75, 30 and 10 at steps 1 to 3), while
 the model is between turns, the launcher reads `defence_state`, `defence_alerts` and `defence_traffic` with the
 player token and its own cursors and, when there is a new alert, a refusal, a source address not fed before or a
@@ -211,8 +214,9 @@ answer, it asks once more for the intent note in Korean before closing its input
 sent empty. Before `bot_run_finish` the launcher reads the debrief again and sends as `intents` only the lines that
 name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store
 and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
-and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row or the card shows, a
-number its own row does not show, or the bot's working talk; it never shows the closing as text, and a bot text
+and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row or the card shows, holds
+any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
+is not one of that bot's own actions, or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
 within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end; the debrief applies the same paragraph test
 to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and

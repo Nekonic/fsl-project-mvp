@@ -710,6 +710,10 @@ def score_over(found: Round, acted, seen, correlation: str | None = None) -> ref
                          used_origins(found, held))
 
 
+def wargame_objectives(held: Allocation) -> list[dict[str, str]]:
+    return content.wargame_objectives(held.wargame_id)
+
+
 def case_titles(found: Round) -> dict[str, str]:
     return content.case_titles(found.snapshot["wargame"]["id"])
 

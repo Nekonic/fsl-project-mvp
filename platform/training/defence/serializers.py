@@ -190,6 +190,17 @@ class AttackerRequests(serializers.Serializer):
     tool_runs = serializers.IntegerField(default=0)
 
 
+class CaseCount(serializers.Serializer):
+    count = serializers.IntegerField()
+    refused = serializers.IntegerField()
+    alerted = serializers.IntegerField()
+
+
+class ToolRuns(serializers.Serializer):
+    tool = serializers.CharField()
+    runs = serializers.IntegerField()
+
+
 class RuleTestResult(serializers.Serializer):
     test = serializers.IntegerField()
     running = serializers.BooleanField()
@@ -205,6 +216,9 @@ class RuleTestResult(serializers.Serializer):
     untested = UntestedCase(many=True)
     against_applied = Change(many=True)
     attacker_requests = AttackerRequests(required=False)
+    attack_cases = CaseCount(required=False)
+    probe_cases = CaseCount(required=False)
+    untested_tools = ToolRuns(many=True, required=False)
 
 
 class WafApplied(serializers.Serializer):

@@ -178,3 +178,16 @@ def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attack
                         {"reason": "format", "matched": 0}]
     assert not [event for event in log.after(found.pk, 0, Viewer(sides=frozenset({"defence"}))).events
                 if event["kind"] == "loot.refused"]
+
+
+def test_a_submission_whose_hashes_are_blank_is_refused_as_blank_not_as_another_round_s(board_target):
+    found = started(board_target)
+
+    verdict = losses.submit_loot(found, [["admin", "<blank>"], ["jiwoo", ""], ["minsu", " NULL "]], at=AT)
+
+    assert (verdict.lost, verdict.refused, verdict.blank) == (False, "blank_hashes", 3)
+    refusals = [event["body"] for event in log.after(found.pk, 0, Viewer(sides=frozenset({"attack"}))).events
+                if event["kind"] == "loot.refused"]
+    assert refusals == [{"reason": "blank_hashes", "matched": 0}], (
+        "review r25 A6: sqlmap's <blank> hashes were answered with 비밀번호는 라운드마다 바뀌므로")
+    assert losses.submit_loot(found, {"admin": "x" * 20}, at=AT).refused == "no_match"

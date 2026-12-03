@@ -360,6 +360,26 @@ def test_a_deny_refusal_logged_before_a_version_went_live_stays_before_it():
     assert row["at"] == AT.isoformat()
 
 
+def test_a_deny_logged_in_the_second_its_version_went_live_takes_its_request_s_alerts_to_that_version():
+    detection_only, deny = AT - timedelta(minutes=3), AT + timedelta(milliseconds=676)
+    before = [DetectionRecord(detection_id=f"o{n}", timestamp=AT - timedelta(minutes=2, seconds=n), src_ip=ORIGIN,
+                              marker=None, engine="waf", rule="942100", signature="SQL Injection", uri=f"/?o={n}")
+              for n in range(3)]
+    denied = [one for n in range(4) for one in (
+        DetectionRecord(detection_id=f"c{n}", timestamp=AT, src_ip=ORIGIN, marker=None, engine="waf", rule="942100",
+                        signature="SQL Injection", uri=f"/?d={n}"),
+        DetectionRecord(detection_id=f"r{n}", timestamp=AT, src_ip=ORIGIN, marker=None, engine="waf", rule="403",
+                        signature=f"403 GET /?d={n} HTTP/1.1", uri=f"/?d={n}", blocked=True))]
+
+    rows = debrief.alert_rows(before + denied, frozenset(), {"waf": [detection_only, deny]},
+                              {detection_only: False, deny: False},
+                              {detection_only: (frozenset(), False), deny: (frozenset({ORIGIN}), False)})
+
+    assert sorted((row["at"] >= deny.isoformat(), row["rule"], row["requests"], row["blocked"]) for row in rows) == [
+        (False, "942100", 3, 0), (True, "403", 4, 4), (True, "942100", 4, 4)], (
+        "review r25 A2: round 965's DetectionOnly line showed 차단 20건 the deny of WAF 2 refused at 20:03:06")
+
+
 def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
     seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker="case-1",
                             engine="waf", rule="942100", signature="SQL Injection", blocked=False) for n in range(4)]
@@ -553,10 +573,32 @@ def test_each_intent_line_of_the_bot_sits_on_the_row_it_names_and_a_line_naming_
 
     noted = {row["id"]: row.get("intents") for row in shown["timeline"] if row.get("intents")}
     assert noted == {union["id"]: [{"side": "attack", "text": "검색창 UNION 요청으로 계정 테이블 구조를 먼저 살핌"}],
-                     sqlmap["id"]: [{"side": "attack", "text": "정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림"}],
-                     taken["id"]: [{"side": "attack", "text": "덤프한 관리자 해시를 탈취 데이터로 제출함"}]}, (
+                     sqlmap["id"]: [{"side": "attack", "text": "정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림"}]}, (
         "review r24 A1: an orphan 그래서 sentence and an invented 500 응답 reached the debrief")
+    assert taken["id"] not in noted, "review r25 A4: an intent on an objective row repeated the row"
     assert all(set(bot) & {"closing", "intents"} == set() for bot in shown["bots"])
+
+
+def test_an_intent_line_sits_only_on_the_bot_s_own_action_row_and_never_claims_a_count_or_a_result():
+    recorded = RECORDED["951"]
+    rows = debrief.with_intents({"timeline": recorded["timeline"]})["timeline"]
+    union = row_of(rows, "case", case="board-sqli-union-search")
+    sqlmap = row_of(rows, "case", case="board-sqli-orderby-sqlmap")
+    switched = row_of(rows, "origin.switched")
+    ended = row_of(rows, "round.ended")
+    spent = row_of(rows, "origin.spent")
+    lines = {union["id"]: "세 번째 행까지 다시 덤프함", sqlmap["id"]: "세 계정의 전체 해시를 노림",
+             switched["id"]: "목표를 잡음", ended["id"]: "라운드를 마무리함", spent["id"]: "알림을 피하려고 바꿈"}
+    composed = {"card": recorded["card"], "timeline": recorded["timeline"],
+                "bots": [{"side": "attack", "writing": False, "finished": None,
+                          "intents": [{"row": row, "text": text} for row, text in lines.items()]},
+                         {"side": "defence", "writing": False, "finished": None,
+                          "intents": [{"row": spent["id"], "text": "알림을 보고 deny를 걸려고 함"}]}]}
+
+    shown = debrief.cleaned(composed)
+
+    assert [row["id"] for row in shown["timeline"] if row.get("intents")] == [], (
+        "review r25 A4: 세 번째 행까지 다시 덤프함, 세 계정의 전체 해시, 목표를 잡음 and lines on end rows reached the debrief")
 
 
 def test_a_row_keeps_the_same_id_when_the_debrief_is_composed_again():
@@ -577,3 +619,28 @@ def test_the_bot_s_final_lines_written_as_a_note_are_not_shown_again_as_a_timeli
     BotNote.objects.create(run=run, at=AT, kind="text", text="3f9a2c1e: 관리자 계정을 노림\n0badc0de: 다시 보냄")
 
     assert debrief.note_rows(found) == []
+
+
+def test_an_objective_row_names_the_row_of_the_action_that_took_it():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="case", case_id="board-sqli-orderby-sqlmap",
+                          malicious=True, marker="m-dump", correlation="marker", source_ip=ORIGIN, started=AT, ended=AT)
+    Action.objects.create(round=found, player=attacker, kind="request", malicious=None, marker="m-free",
+                          correlation="marker", source_ip="181.8.0.10", started=AT, ended=AT)
+    timeline = [*debrief.action_rows(found, {}, {}, ()),
+                {"lane": "both", "kind": "objective.lost", "at": (AT + timedelta(minutes=3)).isoformat(),
+                 "key": "admin", "name": "관리자 계정 탈취"},
+                {"lane": "both", "kind": "objective.lost", "at": (AT + timedelta(minutes=4)).isoformat(),
+                 "key": "users", "name": "전체 계정 탈취"}]
+    score = {"objectives": {"lost": [{"key": "admin", "attributed_marker": "m-dump"},
+                                     {"key": "users", "attributed_marker": "m-free"}]}}
+
+    shown = debrief.with_taking_rows(timeline, debrief.marker_rows(found, ()), score)
+
+    dump = row_of(shown, "case", case="board-sqli-orderby-sqlmap")
+    free = row_of(shown, "free_actions", origin="181.8.0.10")
+    assert {row["key"]: row["taken_by"] for row in shown if row["kind"] == "objective.lost"} == {
+        "admin": debrief.row_id(dump), "users": debrief.row_id(free)}, (
+        "review r25 A5: round 965's objective rows at 20:03:43 named no action that took them")

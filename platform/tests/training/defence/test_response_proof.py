@@ -3,7 +3,7 @@ import json
 from django.utils import timezone
 
 from training.defence import rules as service
-from training.models import Action, Origin, RuleSet, RuleTest
+from training.models import Action, Origin, RuleSet, RuleTest, ToolRun
 
 BASE = "/api/rounds/{round}/defence/"
 HTTP = "/etc/nginx/defence/http.conf"
@@ -115,3 +115,22 @@ def test_the_waf_test_result_marks_the_attacks_the_attacker_sent_apart_from_prob
     assert not any(row["sent"] for row in shown["cases"] if not row["malicious"])
     assert shown["attacker_requests"]["tool_runs"] == 1, (
         "review r24 A6: the note on tool runs not replayed stood beside numbers that held no tool run")
+
+
+def test_the_learner_s_test_summary_counts_only_sent_attacks_names_no_unsent_case_and_lists_tool_runs_by_tool(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    tool = sent(board_round, defender, "m-tool", "tool", meta={"tool": "sqlmap", "args": []})
+    ToolRun.objects.create(action=tool, tool="sqlmap", started=tool.started, output_path="out")
+    cyber_range.gateway.refused_paths = ("/search/",)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    malicious = [row for row in shown["cases"] if row["malicious"]]
+    assert shown["attack_cases"] == {"count": 1, "refused": sum(1 for row in malicious if row["sent"] and row["refused"]),
+                                     "alerted": sum(1 for row in malicious if row["sent"] and row["alerted"])}
+    assert shown["probe_cases"]["count"] == len(malicious) - 1, "review r25 A3: 차단한 공격 6/6 counted probes"
+    assert RuleTest.objects.get(pk=shown["test"]).result["untested"]
+    assert all(row["case"] == "board-sqli-search" for row in shown["untested"]), (
+        "review r25 A3: 테스트하지 못한 항목 named cases the attacker never sent")
+    assert shown["untested_tools"] == [{"tool": "sqlmap", "runs": 1}]

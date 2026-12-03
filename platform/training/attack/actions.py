@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -191,6 +193,8 @@ class Looted:
     objective: LostObjective | None
     objectives: tuple[LostObjective, ...] = ()
     matched: int = 0
+    refused: str | None = None
+    blank: int = 0
 
 
 @dataclass(frozen=True)
@@ -575,7 +579,19 @@ def submit_loot(found: Round, player: Player, value: Any) -> Looted:
     chosen = verdict.objective
     fell = sorted(verdict.fell, key=lambda fallen: fallen.difficulty, reverse=True)
     return Looted(lost=verdict.lost, objective=LostObjective(key=chosen.key, name=chosen.name) if chosen else None,
-                  objectives=tuple(LostObjective(key=one.key, name=one.name) for one in fell), matched=verdict.matched)
+                  objectives=tuple(LostObjective(key=one.key, name=one.name) for one in fell), matched=verdict.matched,
+                  refused=verdict.refused, blank=verdict.blank)
+
+
+logger = logging.getLogger(__name__)
+
+
+def timed(found: Round, step: str, work: Callable[[], Any]) -> Any:
+    began = time.monotonic()
+    try:
+        return work()
+    finally:
+        logger.info("round %s: attack terminal: %s took %.2f s", found.pk, step, time.monotonic() - began)
 
 
 def terminal(found: Round, player: Player) -> Terminal:
@@ -583,10 +599,12 @@ def terminal(found: Round, player: Player) -> Terminal:
         return Terminal(ws_url=None, ssh=None)
     phase_allows_writes(found)
     if not origins.rows(found):
-        origins.fill_pool(found)
+        timed(found, "filling the origin pool", lambda: origins.fill_pool(found))
     settings, reached = configured(), range_of(found)
-    access = jump.open_access(player.pk, box.kali_address(reached), reached.runner(ATTACKER), box.LEARNER_ACCOUNT,
-                              settings.jump)
+    kali = timed(found, "reaching kali", lambda: box.kali_address(reached))
+    access = timed(found, "granting the jump key",
+                   lambda: jump.open_access(player.pk, kali, reached.runner(ATTACKER), box.LEARNER_ACCOUNT,
+                                            settings.jump))
     return Terminal(ws_url=f"/vm-terminal/attack/{found.pk}/",
                     ssh=Ssh(host=access.host, port=access.port, user=access.user, private_key=access.private_key,
                             expires_at=found.ends_at or found.allocation.expires_at, target_host=access.target_host,

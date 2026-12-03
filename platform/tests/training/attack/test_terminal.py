@@ -83,3 +83,14 @@ def test_an_attack_player_opens_no_shell_on_the_defence_side(as_attacker, attack
 
     with pytest.raises(errors.NotAPlayer):
         match.terminal_shell(attacker.round_id, "defence")
+
+
+def test_opening_the_attack_terminal_logs_how_long_each_step_took(as_attacker, attacker, cloud, caplog):
+    caplog.set_level("INFO", logger="training.attack.actions")
+
+    as_attacker.get(url(attacker.round, "terminal/"))
+
+    said = [record.getMessage() for record in caplog.records if record.name == "training.attack.actions"]
+    assert [line.split(": ", 1)[1].rsplit(" took ", 1)[0] for line in said][-2:] == [
+        "attack terminal: reaching kali", "attack terminal: granting the jump key"], (
+        "review r25 A8: round 959's 90 s wait could not be traced")

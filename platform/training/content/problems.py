@@ -51,6 +51,10 @@ def case_titles(wargame_id: str) -> dict[str, str]:
     return {case.name: case.title or case.name for case in catalog.read(source(), wargame_id).cases}
 
 
+def wargame_objectives(wargame_id: str) -> list[dict[str, str]]:
+    return [{"key": tier.key, "name": tier.name} for tier in catalog.read(source(), wargame_id).objectives]
+
+
 def case_expects(wargame_id: str) -> dict[str, str | None]:
     return {case.name: case.expect for case in catalog.read(source(), wargame_id).cases}
 

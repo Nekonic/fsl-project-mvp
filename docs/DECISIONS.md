@@ -54,7 +54,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
 - A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
-- A bot's intent note is no free text: one line per debrief row it acted in, named by the row's id; the launcher keeps only lines naming a row it handed the bot, and the debrief shows each beside its row, dropping one that names a number its row does not show or a word no row shows. (2026-12-03)
+- A bot's intent note is no free text: one line per debrief row of its own actions, named by the row's id, on what it meant that action to do; the launcher hands and keeps only its own action rows (never an objective, the round's end or an alert line), and the debrief shows each line beside its row, dropping one that holds a digit, a counted word, a result word or a word no row shows. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
 - A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
 - At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
@@ -13530,3 +13530,36 @@ result reads.
 | A6 | The test's case rows are the wargame's recorded probes, attacker or not, and the front called every malicious one 공격; the tool-run note showed whenever the wargame had a tool case. | Each case row has `sent` (the attacker sent that case before the test); `attacker_requests.tool_runs` counts the attacker's tool runs before the test, which the WAF test does not replay. | `tests/training/defence/test_response_proof.py` |
 | A7 | The result page reads events with `tail`, which skips the backlog, so it never saw `round.judged` and polled on. The heartbeat after a return is the front holding the allocation. | The events page says `judged` once the final judge ran. Stopping the heartbeat when the range is returned is the front's. | `tests/telemetry/test_cursor_view.py` |
 | A8 | Only ending or returning the range removed a round that never started. | `POST /api/rounds/{id}/discard/` (`round_discard`): the range's opener or staff deletes a round still `created` (409 `round_started` otherwise), its events with it. | `tests/training/round/test_lifecycle.py` |
+
+## 2026-12-03 — Review r25 A1-A8: each WAF version on its own reason line, a deny's refusals on the deny's version, intents on own action rows
+
+Rounds 963 (corp), 965 and 960 (defence vs AI), 959 (board 1:1), 964 (newcomer). No score rule changed: the marks,
+the attack actions and what counts as a response are as before.
+
+- A1: a WAF version applied after the loss is no longer folded into the first such line; each version has its own
+  `version_after_loss` line with its `attacks` and `attacks_refused` (round 963 showed WAF 2, which let the content
+  write through, and dropped WAF 3, which refused it).
+- A2: why r25's fix missed round 965. It moved only ModSecurity refusals (`blocked` CRS alerts) and only to a
+  version with `SecRuleEngine On`. Round 965's refusals were nginx `deny` 403s of WAF 2, still `DetectionOnly`,
+  logged at 20:03:06 with the log's one-second precision, before WAF 2's live time 20:03:06.676; the CRS alerts of
+  those same requests were not `blocked`, so they stayed on the `DetectionOnly` line, and the line counted them as
+  refused because the refused set was the whole round's. Now a refused request takes all its alerts to the span of
+  the version that refused it: a deny's 403 to a version, live in that logged second or before, whose files deny
+  the address (`sandbox/crs.denied_addresses`), a `limit_req` refusal to one with a limit zone. Round 965 reads
+  0 on the `DetectionOnly` line and 41 on WAF 2's, as the result does.
+- A3: the rule test result adds `attack_cases` and `probe_cases` (`count`, `refused`, `alerted`), lists in
+  `untested` only cases the attacker sent, and adds `untested_tools` (`tool`, `runs`).
+- A4: intent lines sit only on the bot's own action rows and drop any digit, counted word or result word.
+- A5: an `objective.lost` row carries `taken_by`, the id of the row holding the action the objective is
+  attributed to.
+- A6: a loot submission whose hashes are blank (`<blank>`, empty, `NULL`) that matches nothing is refused as
+  `blank_hashes`; `attack_loot` answers `refused` and `blank`.
+- A7: `rule_id` reads a ModSecurity record's rule ids from doc values. Reading `params['_source']` in the query
+  phase failed with `index_out_of_bounds_exception` on Elasticsearch 8.15.0 (reproduced on the live index with
+  `rule_id : *`, a date histogram and highlighting); the `rule` field still reads `_source` and fails the same way
+  on `rule : *`.
+- A8: on a ready slot the attack terminal's path measured 3.4 s for the first OpenStack address lookup, 0.6 s for
+  ssh and 0.4 s for the login shell; the 90 s of round 959 is not in that path and the platform kept no access
+  log to trace it. Opening the attack terminal now logs each step's time.
+- The allocation read (`AllocationDetail.objectives`) names its wargame's objectives, `key` and `name` only, for the
+  1:1 create form.

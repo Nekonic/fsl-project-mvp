@@ -2840,11 +2840,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RoundLine'
+        objectives:
+          type: array
+          items:
+            $ref: '#/components/schemas/RangeObjective'
       required:
       - allocation
       - closed
       - expires_at
       - objective_fallen
+      - objectives
       - ready
       - rounds
       - slot
@@ -3171,6 +3176,19 @@ components:
       - release
       - technique
       - url
+    CaseCount:
+      type: object
+      properties:
+        count:
+          type: integer
+        refused:
+          type: integer
+        alerted:
+          type: integer
+      required:
+      - alerted
+      - count
+      - refused
     CaseEntry:
       type: object
       properties:
@@ -3916,6 +3934,13 @@ components:
             $ref: '#/components/schemas/LootedObjective'
         matched:
           type: integer
+        refused:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/RefusedEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        blank:
+          type: integer
         remaining:
           $ref: '#/components/schemas/Remaining'
       required:
@@ -4658,6 +4683,16 @@ components:
             $ref: '#/components/schemas/SlotLine'
       required:
       - slots
+    RangeObjective:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+      required:
+      - key
+      - name
     RecordLine:
       type: object
       properties:
@@ -4810,6 +4845,16 @@ components:
       required:
       - reason
       - state
+    RefusedEnum:
+      enum:
+      - no_match
+      - blank_hashes
+      - already_lost
+      type: string
+      description: |-
+        * `no_match` - no_match
+        * `blank_hashes` - blank_hashes
+        * `already_lost` - already_lost
     RefusedRequest:
       type: object
       properties:
@@ -5213,6 +5258,14 @@ components:
             $ref: '#/components/schemas/Change'
         attacker_requests:
           $ref: '#/components/schemas/AttackerRequests'
+        attack_cases:
+          $ref: '#/components/schemas/CaseCount'
+        probe_cases:
+          $ref: '#/components/schemas/CaseCount'
+        untested_tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolRuns'
       required:
       - against_applied
       - cases
@@ -5742,6 +5795,16 @@ components:
       - counted
       - kinds
       - left
+    ToolRuns:
+      type: object
+      properties:
+        tool:
+          type: string
+        runs:
+          type: integer
+      required:
+      - runs
+      - tool
     ToolSpec:
       type: object
       properties:

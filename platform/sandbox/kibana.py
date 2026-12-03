@@ -323,11 +323,22 @@ def error_source_ip_script(shared):
     )
 
 
+WAF_RULE_IDS = "transaction.messages.details.ruleId"
+
+
+def _each_waf_rule_id():
+    return (
+        f"if (doc.containsKey({_literal(WAF_RULE_IDS)}) && doc[{_literal(WAF_RULE_IDS)}].size() > 0) {{ "
+        f"for (def id : doc[{_literal(WAF_RULE_IDS)}]) {{ emit(String.valueOf(id)); }} }} "
+        f"else {{ emit({_literal(NO_RULE)}); }}"
+    )
+
+
 def rule_id_script():
     return (
         f"String module = {_value('event.module')}; "
         f"if (module == {_literal(ERROR_MODULE)}) {{ {_error_rule_id()} }} "
-        f"else if (module == 'modsecurity') {{ {_each_waf_message('id')} }} "
+        f"else if (module == 'modsecurity') {{ {_each_waf_rule_id()} }} "
         f"else if (doc.containsKey('alert.signature_id') && doc['alert.signature_id'].size() > 0) {{ "
         "emit(String.valueOf(doc['alert.signature_id'].value)); }"
     )

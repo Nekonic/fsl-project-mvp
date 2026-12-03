@@ -277,8 +277,24 @@ def test_a_loss_without_a_response_names_what_the_defender_did_and_why_none_of_i
                             Missed("other_origin_spent", at(10), ip="203.0.113.9"),
                             Missed("version_did_not_refuse", at(12), version=3, attacks=1, attacks_refused=0),
                             Missed("origin_spent_after_loss", at(40), ip="198.51.100.7"),
-                            Missed("version_after_loss", at(45), version=4, attacks=1, attacks_refused=1)), (
+                            Missed("version_after_loss", at(45), version=4, attacks=1, attacks_refused=1),
+                            Missed("version_after_loss", at(50), version=5, attacks=1, attacks_refused=1)), (
         "review r24 A5: every WAF version line carries how many of the attack its test replayed and refused")
+
+
+def test_every_waf_version_after_the_loss_is_its_own_line_with_how_many_attacks_it_refused():
+    from domain.scoring.objectives import Missed
+
+    alerts = [DetectionRecord("d1", at(1), None, "m-attack")]
+    responses = [ResponseRecord(at(40), RESPONSE_VERSION, replayed=frozenset({"m-attack"}), version=2),
+                 ResponseRecord(at(50), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
+                                refused=frozenset({"m-attack"}), version=3)]
+
+    found = scored([sqli("m-attack", 0)], alerts, responses)
+
+    assert found.missed == (Missed("version_after_loss", at(40), version=2, attacks=1, attacks_refused=0),
+                            Missed("version_after_loss", at(50), version=3, attacks=1, attacks_refused=1)), (
+        "review r25 A1: round 963 showed WAF 2 that let the attack through and dropped WAF 3 that refused it")
 
 
 def test_a_loss_with_no_attack_action_before_it_says_so_and_a_responded_loss_names_nothing_missed():

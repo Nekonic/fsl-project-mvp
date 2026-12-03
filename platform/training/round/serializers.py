@@ -60,8 +60,14 @@ class AllocationShown(serializers.Serializer):
     closed = serializers.DateTimeField(allow_null=True)
 
 
+class RangeObjective(serializers.Serializer):
+    key = serializers.CharField()
+    name = serializers.CharField()
+
+
 class AllocationDetail(AllocationShown):
     rounds = RoundLine(many=True, source="rounds.all")
+    objectives = RangeObjective(many=True)
 
 
 class Expiry(serializers.Serializer):

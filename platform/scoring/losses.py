@@ -40,6 +40,8 @@ class Fallen:
 class LootVerdict:
     fell: tuple[Fallen, ...]
     matched: int = 0
+    refused: str | None = None
+    blank: int = 0
 
     @property
     def lost(self) -> bool:
@@ -101,12 +103,13 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     matched = loot.matched(value, truth)
     fired, _ = loot.tiers_fired(tiers(found), matched, truth)
     credited = attribute(at, [attempt_of(action) for action in actions])
-    verdict = LootVerdict(fell=lose(found, fired, at, None, None, credited.marker if credited else None),
-                          matched=len(matched))
-    if not verdict.lost:
-        log.append(found.pk, "loot.refused", {"reason": "already_lost" if matched else "no_match",
-                                              "matched": len(matched)}, player_side="attack")
-    return verdict
+    fell = lose(found, fired, at, None, None, credited.marker if credited else None)
+    blank = loot.blank_hashes(value)
+    if fell:
+        return LootVerdict(fell=fell, matched=len(matched), blank=blank)
+    reason = "already_lost" if matched else "blank_hashes" if blank else "no_match"
+    log.append(found.pk, "loot.refused", {"reason": reason, "matched": len(matched)}, player_side="attack")
+    return LootVerdict(fell=fell, matched=len(matched), refused=reason, blank=blank)
 
 
 def window_of(at: datetime, actions: Sequence[ActionRecord]) -> tuple[ActionRecord, ...]:

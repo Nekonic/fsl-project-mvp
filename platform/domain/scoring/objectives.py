@@ -252,8 +252,7 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
             why = missed_version(response, achieved_at, after, inside)
         else:
             why = None
-        late = why in (ORIGIN_SPENT_AFTER_LOSS, VERSION_AFTER_LOSS)
-        if why is None or (late and any(one.why == why for one in found)):
+        if why is None or (why == ORIGIN_SPENT_AFTER_LOSS and any(one.why == why for one in found)):
             continue
         spent = response.kind == RESPONSE_ORIGIN
         deny = deny_of(response, responses) if spent else None

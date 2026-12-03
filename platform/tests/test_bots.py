@@ -911,10 +911,10 @@ def test_the_end_hands_the_attack_bot_its_own_timeline_rows_with_the_screen_s_se
     assert '"screen_time": "13:52:39"' in told and "MySQL 버전 주석 우회" in told, (
         "review r21 A8: round 939's note wrote 13:57:40 for a row the timeline shows at 13:57:39 and called the "
         "versioned run tamper")
-    assert '"until": "13:55:01"' in told and '"screen_time": "13:48:56"' in told
+    assert '"until": "13:55:01"' in told and '"screen_time": "13:48:56"' not in told
     assert "board-sqli-orderby-sqlmap-versioned" not in told and "rule.applied" not in told
     assert "bot_note" not in told and "7970" not in told
-    assert told.index("13:48:56") < told.index("13:52:39") < told.index("13:54:48")
+    assert told.index("13:52:39") < told.index("13:54:48")
     assert '"id": "c45e9a01"' in told and told.index('"id": "c45e9a01"') < told.index('"screen_time": "13:52:39"')
 
 
@@ -1537,6 +1537,25 @@ def test_the_timeline_handed_at_the_end_keeps_the_note_to_its_rows_and_says_each
 
     assert "id names the row" in watch.TIMELINE_HEAD and "Your intent lines go beside these rows" in (
         watch.TIMELINE_HEAD)
-    assert "names no time, no count and no status code" in watch.INTENT_LINES, (
+    assert "names no time, no count, no number" in watch.INTENT_LINES, (
         "review r22 A9: the note wrote 15:36:39 and a 500 answer that no row carries")
     assert "give a row at most one line" in watch.INTENT_LINES
+
+
+def test_the_rows_handed_for_intent_lines_are_the_bot_s_own_actions_only():
+    from bots import watch
+
+    at = "2026-12-03T11:00:00+00:00"
+    rows = [{"id": "a0000001", "lane": "attack", "kind": "case", "at": at},
+            {"id": "a0000002", "lane": "attack", "kind": "origin.spent", "at": at},
+            {"id": "b0000003", "lane": "both", "kind": "objective.lost", "at": at},
+            {"id": "b0000004", "lane": "both", "kind": "round.ended", "at": at},
+            {"id": "b0000005", "lane": "both", "kind": "origin.switched", "by": "deny", "at": at},
+            {"id": "d0000006", "lane": "defence", "kind": "alerts", "at": at},
+            {"id": "d0000007", "lane": "defence", "kind": "rule.applied", "at": at},
+            {"id": "d0000008", "lane": "defence", "kind": "objective.lost", "penalty": True, "at": at}]
+
+    assert [row["id"] for row in watch.own_rows(rows, "attack")] == ["a0000001"], (
+        "review r25 A4: intent lines on objective and round-end rows repeated the row")
+    assert [row["id"] for row in watch.own_rows(rows, "defence")] == ["d0000007"]
+    assert "never what came of it" in watch.INTENT_LINES and "세 번째" in watch.INTENT_LINES

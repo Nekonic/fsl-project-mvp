@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -151,12 +152,32 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     if tested_at is not None:
         sent = sent.filter(started__lte=tested_at)
     fired = set(sent.filter(kind=ACTION_CASE).values_list("case_id", flat=True))
-    tool_runs = sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().count()
+    ran = list(sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().select_related("run"))
     titled["cases"] = [{**row, "sent": bool(row.get("malicious")) and row.get("case") in fired}
                        for row in titled["cases"]]
+    titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
     return {**result, **titled, "attacker_requests": {"replayed": len(actions),
                                                      "refused": sum(1 for one in actions if one["refused"]),
-                                                     "tool_runs": tool_runs}}
+                                                     "tool_runs": len(ran)},
+            "attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
+            "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
+            "untested_tools": runs_by_tool(ran)}
+
+
+def case_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+    held = list(rows)
+    return {"count": len(held), "refused": sum(1 for row in held if row.get("refused")),
+            "alerted": sum(1 for row in held if row.get("alerted"))}
+
+
+def tool_of(action: Action) -> str:
+    run = getattr(action, "run", None)
+    return run.tool if run is not None else str((action.meta or {}).get("tool") or "")
+
+
+def runs_by_tool(ran: Sequence[Action]) -> list[dict]:
+    counted = Counter(tool for tool in (tool_of(action) for action in ran) if tool)
+    return [{"tool": tool, "runs": runs} for tool, runs in sorted(counted.items())]
 
 
 def probes(found: Round) -> list[dict]:

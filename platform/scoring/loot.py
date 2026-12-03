@@ -79,6 +79,13 @@ def _row(row: Any):
     return None, None
 
 
+BLANK_HASHES = frozenset({"", "<blank>", "null", "none"})
+
+
+def blank_hashes(submitted: Any) -> int:
+    return sum(1 for _, digest in canonicalize(submitted) if digest.strip().lower() in BLANK_HASHES)
+
+
 def matched(submitted: Any, truth: dict[str, str]) -> set[str]:
     return {name for name, digest in canonicalize(submitted) if truth.get(name) == digest}
 

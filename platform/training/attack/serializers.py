@@ -161,6 +161,9 @@ class Loot(serializers.Serializer):
     value = serializers.JSONField()
 
 
+LOOT_REFUSALS = [(reason, reason) for reason in ("no_match", "blank_hashes", "already_lost")]
+
+
 class LootedObjective(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
@@ -171,6 +174,8 @@ class Looted(serializers.Serializer):
     objective = LootedObjective(allow_null=True)
     objectives = LootedObjective(many=True, required=False)
     matched = serializers.IntegerField(required=False)
+    refused = serializers.ChoiceField(choices=LOOT_REFUSALS, allow_null=True, required=False)
+    blank = serializers.IntegerField(required=False)
     remaining = Remaining()
 
 

@@ -347,3 +347,11 @@ def test_the_headers_stay_on_one_line_and_the_target_address_column_is_left_out(
     assert search["headerRowHeight"] == 1, "review r22 A10: Kibana 8.15 wraps a header over three lines by default"
     assert "destination" not in kibana.SESSION_COLUMNS, "review r22 A10: the target address is the same on every row"
     assert all(len(name) * 8 + 40 <= kibana.COLUMN_WIDTHS[name] for name in kibana.SESSION_COLUMNS if name != "url")
+
+
+def test_a_waf_record_s_rule_id_comes_from_doc_values_so_a_rule_id_query_never_reads_its_source():
+    source = json.loads(a_session_view()["attributes"]["runtimeFieldMap"])["rule_id"]["script"]["source"]
+    waf_branch = source[source.index("module == 'modsecurity'"):source.index("alert.signature_id")]
+
+    assert "params['_source']" not in waf_branch and "doc[\"transaction.messages.details.ruleId\"]" in waf_branch, (
+        "review r25 A7: rule_id : * failed with index_out_of_bounds_exception reading _source in round 965")

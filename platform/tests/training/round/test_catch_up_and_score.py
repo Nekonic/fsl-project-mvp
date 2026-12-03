@@ -762,3 +762,12 @@ def test_the_judge_logs_how_long_each_of_its_reads_took(monkeypatch, running, se
     assert [line.split(": ", 1)[1].split(" took ")[0] for line in timed] == [
         "judging: ingesting alerts", "judging: settling the objectives", "judging: keeping the origins' requests",
         "judging: reading commands"], "review r22 A8: the first result read took 16 s and no log said where"
+
+
+def test_the_allocation_names_its_wargame_s_objectives_without_their_difficulty(as_operator, running):
+    from training.content import problems
+
+    shown = as_operator.get(f"/api/allocations/{running.allocation_id}/").json()
+
+    declared = problems.catalog.read(problems.source(), running.allocation.wargame_id).objectives
+    assert shown["objectives"] == [{"key": tier.key, "name": tier.name} for tier in declared] != []
