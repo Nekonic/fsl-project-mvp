@@ -1657,3 +1657,10 @@ def test_a_bot_refused_in_every_session_is_restarted_at_most_three_times_and_the
         "review r27 A1: round 970's refused bot was told to carry on every 30 s and wrote 45 notes asking the operator")
     finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
     assert finished and finished[0]["closing"] == "" and finished[0]["refusals"] == 1 + launcher.RESTARTS_MAX
+
+
+def test_the_intent_prompt_keeps_case_and_table_names_out_of_a_line():
+    from bots import watch
+
+    assert "never 케이스" in watch.INTENT_LINES and "table or column name" in watch.INTENT_LINES, (
+        "review r32 A2: round 997's lines on its sqlmap and case rows named auth_user and 케이스 and were dropped")

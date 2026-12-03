@@ -32,6 +32,7 @@ class OriginRequest:
     host: str | None
     path: str
     took: float = 0.0
+    status: int = 0
 
     @property
     def started(self) -> datetime:
@@ -141,12 +142,13 @@ def logged_rows(found: Round):
 
 def kept(request: OriginRequest) -> dict:
     return {"id": request.id, "at": request.at.isoformat(), "ip": request.ip, "method": request.method,
-            "host": request.host, "path": request.path, "took": request.took}
+            "host": request.host, "path": request.path, "took": request.took, "status": request.status}
 
 
 def from_kept(row: Mapping[str, Any]) -> OriginRequest:
     return OriginRequest(id=row["id"], at=datetime.fromisoformat(row["at"]), ip=row["ip"], method=row["method"],
-                         host=row.get("host"), path=row["path"], took=float(row.get("took") or 0))
+                         host=row.get("host"), path=row["path"], took=float(row.get("took") or 0),
+                         status=int(row.get("status") or 0))
 
 
 def keep_requests(found: Round) -> None:
@@ -186,5 +188,5 @@ def logged_origin_requests(found: Round) -> tuple[OriginRequest, ...]:
         if line is None:
             continue
         made.append(OriginRequest(id=row["id"], at=at, ip=row["source_ip"], method=line[0], host=row.get("host"),
-                                  path=line[1], took=row.get("took") or 0.0))
+                                  path=line[1], took=row.get("took") or 0.0, status=row.get("status") or 0))
     return tuple(made)

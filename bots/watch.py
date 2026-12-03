@@ -19,7 +19,8 @@ INTENT_LINES = ("Your intent note is one line per timeline row you acted in and 
                 "막힘, since the rows and the objectives show the outcome. An item names no time, no count, no "
                 "number and no counted word (세 번째, 세 계정, 전체), since its row shows them, and never quotes the "
                 "row's title. Any English word in an item is one the rows below show (sqlmap, tamper), never a "
-                "parameter, path or header name. A line containing any of these is dropped. Write no heading, "
+                "parameter, path, header, table or column name; say what the requests did, never 케이스 or a case "
+                "id. A line containing any of these is dropped. Write no heading, "
                 "lead-in or closing line around the lines.")
 OWN_DOINGS = ("Read round_events from the start before you write: say you tested, applied or fired only what its "
               "events show, and call an address the attacker's only when an alert you read names it.")

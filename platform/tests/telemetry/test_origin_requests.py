@@ -40,9 +40,9 @@ def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothi
 
     assert found_requests == (
         waf_log.OriginRequest(id="tunnelled", at=START + timedelta(seconds=10), ip=CURRENT, method="GET",
-                             host="board.com", path="/search/?q=x"),
+                             host="board.com", path="/search/?q=x", status=200),
         waf_log.OriginRequest(id="from-spent", at=START + timedelta(seconds=20), ip=SPENT, method="POST",
-                             host="board.com", path="/accounts/login/"))
+                             host="board.com", path="/accounts/login/", status=200))
     assert [one.marker for one in found_requests] == ["log:tunnelled", "log:from-spent"]
 
 

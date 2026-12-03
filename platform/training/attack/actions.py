@@ -554,7 +554,8 @@ def record_of(action: Action) -> ActionRecord:
 def origin_record(request: waf_log.OriginRequest) -> ActionRecord:
     return ActionRecord(action_id=request.marker, kind=ACTION_ORIGIN_REQUEST, marker=request.marker,
                         correlation=CORRELATION_WINDOW, source_ip=request.ip, started_at=request.started,
-                        ended_at=request.at, method=request.method, path=request.path)
+                        ended_at=request.at, method=request.method, path=request.path,
+                        status=request.status or None)
 
 
 def logged_actions(found: Round) -> tuple[ActionRecord, ...]:

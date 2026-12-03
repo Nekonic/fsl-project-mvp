@@ -52,6 +52,7 @@ class ActionRecord:
     expect: str | None = None
     method: str | None = None
     path: str | None = None
+    status: int | None = None
 
     def as_case(self) -> CaseRecord:
         return CaseRecord(

@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from datetime import timezone as fixed_offset
 from typing import Any
+from urllib.parse import urlencode, urlsplit
 
 from django.utils import timezone
 
@@ -76,7 +77,10 @@ ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "
 ROW_ID_LENGTH = 8
 MATCHED_SHOWN = 5
 ACTIONS_SHOWN = 20
-ACTION_DETAIL = ("method", "path", "status", "tool")
+ACTION_DETAIL = ("method", "path", "status", "tool", "command")
+COMMAND_RUN = "command.run"
+COMMAND_CLOCK_SKEW = timedelta(seconds=2)
+COMMAND_QUIET = timedelta(seconds=10)
 INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
 INTENT_TEXT_MAX = 160
 NUMBER = re.compile(r"\d")
@@ -91,6 +95,8 @@ OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit",
                     "로봇 배제 파일": "robots.txt"}
+INTENT_SPELLINGS = {"케이스를": "공격을", "케이스가": "공격이", "케이스는": "공격은", "케이스와": "공격과",
+                    "케이스로": "공격으로", "케이스": "공격"}
 
 
 def when(at: datetime | None) -> str | None:
@@ -128,9 +134,50 @@ def action_detail(at: datetime, given: Mapping[str, Any]) -> dict:
     return {"at": when(at), **{key: given[key] for key in ACTION_DETAIL if given.get(key)}}
 
 
+def with_query(meta: Mapping[str, Any]) -> dict:
+    path, query = meta.get("path"), meta.get("query")
+    if not path or not query:
+        return dict(meta)
+    return {**meta, "path": path + ("&" if "?" in path else "?") + urlencode(dict(query))}
+
+
+def target_names(found: Round) -> tuple[str, ...]:
+    hosts = list((found.snapshot.get("wargame") or {}).get("hosts") or ())
+    target = urlsplit(configured().box.target_url).hostname
+    return tuple(name for name in {*hosts, *([target] if target else [])} if name)
+
+
+def command_times(found: Round) -> list[tuple[datetime, str, str]]:
+    return sorted((fired_at(event, None), event["body"]["command"], str(event["body"].get("session") or ""))
+                  for event in log.every(found.pk, BOTH_SIDES, frozenset({COMMAND_RUN})))
+
+
+def sent_by_commands(found: Round, requests: Sequence[ActionRecord]) -> tuple[dict[str, str], set[tuple]]:
+    names = target_names(found)
+    reaching = [one for one in command_times(found) if any(name in one[1] for name in names)]
+    sent, used = {}, set()
+    for index, (ran_at, command, session) in enumerate(reaching):
+        until = reaching[index + 1][0] - COMMAND_CLOCK_SKEW if index + 1 < len(reaching) else None
+        last = ran_at
+        for request in sorted(requests, key=lambda one: one.started_at):
+            if request.marker in sent or request.started_at < ran_at - COMMAND_CLOCK_SKEW:
+                continue
+            if (until is not None and request.started_at >= until) or request.started_at > last + COMMAND_QUIET:
+                break
+            sent[request.marker] = command
+            used.add((when(ran_at), command, session))
+            last = max(last, request.started_at)
+    return sent, used
+
+
+def without_sending_commands(rows: Sequence[dict], used: set[tuple]) -> list[dict]:
+    return [row for row in rows if row.get("kind") != COMMAND_RUN
+            or (row.get("at"), row.get("command"), str(row.get("session") or "")) not in used]
+
+
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
                 requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset(),
-                refused: dict[str, int] | None = None) -> list[dict]:
+                refused: dict[str, int] | None = None, sent_by: Mapping[str, str] | None = None) -> list[dict]:
     rows, free = [], defaultdict(list)
     for action in Action.objects.filter(round=found).order_by("started", "id"):
         if str(action.pk) in folded:
@@ -140,10 +187,12 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                          "tool": action.meta.get("tool"), "origin": action.source_ip,
                          "alerts": alerted.get(action.marker, 0), "blocked": (refused or {}).get(action.marker, 0)})
         else:
-            free[action.source_ip or ""].append((action.started, action.ended, action.meta))
+            free[action.source_ip or ""].append((action.started, action.ended, with_query(action.meta)))
     for request in sorted(requests, key=lambda record: record.started_at):
         free[request.source_ip or ""].append((request.started_at, request.ended_at,
-                                              {"method": request.method, "path": request.path}))
+                                              {"method": request.method, "path": request.path,
+                                               "status": request.status,
+                                               "command": (sent_by or {}).get(request.marker)}))
     for origin, actions in free.items():
         actions.sort(key=lambda action: action[0])
         rows.append({"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
@@ -520,8 +569,14 @@ def row_id(row: Mapping[str, Any]) -> str:
     return hashlib.sha1(json.dumps(named, sort_keys=True, default=str).encode()).hexdigest()[:ROW_ID_LENGTH]
 
 
+def in_screen_words(text: str) -> str:
+    for spelled, shown in INTENT_SPELLINGS.items():
+        text = text.replace(spelled, shown)
+    return text
+
+
 def intent_line(text: str, words: frozenset[str]) -> str | None:
-    lines = in_practitioners_words(plain(text)).strip().splitlines()
+    lines = in_screen_words(in_practitioners_words(plain(text))).strip().splitlines()
     line = lines[0].strip() if lines else ""
     prose = NOT_PROSE.sub("", line)
     if (not line or len(line) > INTENT_TEXT_MAX or not written_in_korean(line) or WORKING_TALK.search(line)
@@ -604,9 +659,11 @@ def compose(found: Round) -> dict[str, Any]:
     requests = [one for one in acted if one.kind == ACTION_ORIGIN_REQUEST]
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
-    timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused)
+    sent_by, sending = sent_by_commands(found, requests)
+    timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused,
+                            sent_by)
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen))
-                + event_rows(found) + note_rows(found))
+                + without_sending_commands(event_rows(found), sending) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)
     timeline = with_taking_rows(timeline, marker_rows(found, requests), score)

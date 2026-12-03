@@ -98,6 +98,7 @@ def spend_apart(round_id: int) -> None:
         found = Round.objects.select_related("allocation").filter(pk=round_id).first()
         if found is not None:
             lifecycle.spend_now(found)
+            lifecycle.reload_now(found)
     except Exception:
         lifecycle.logger.exception("spending the origins of round %s apart failed", round_id)
     finally:

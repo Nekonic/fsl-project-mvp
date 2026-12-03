@@ -13804,3 +13804,35 @@ Tests: `platform/tests/training/round/test_lifecycle.py` (every held range with 
 `platform/tests/seams/test_kibana_setup.py` (no highlighting), `platform/tests/training/round/test_debrief.py`
 (one WAF row per origin and version, the case row's fields, the free-actions row's actions, robots.txt in an
 intent line).
+
+## 2026-12-04 — Review r32, backend: the request with its query, one row per shell command, intent lines on the bot's case rows, a terminal reload read within a second
+
+A1. Round 997's bot row showed `GET / 500` three times: a request sent through the attack API keeps its query in
+`meta.query`, apart from `path`, and the debrief listed only `path`. Each free action's `path` now carries its query.
+A request logged by the WAF already had its query in the request line; it now carries the access log's `status`
+too (`OriginRequest.status`, kept with the round's requests; a request kept before this has none).
+
+A2. Round 997's bot wrote a line for its sqlmap row and its case row, with the right row ids; the debrief dropped
+both, one for `auth_user` (an English word no row shows), one for 케이스 (a word the screen does not use). An intent
+line now has 케이스 written as 공격 (with its particle), and the intent prompt says no table or column name and
+never 케이스. A line naming an English word no row shows is still dropped.
+
+A3. Round 999's `curl -s 'http://board.com/search/?q=1%27'` showed as "공격 행동 2건" holding `GET /search/?q=1%27`
+and a second row "curl … 실행함". A request logged by the WAF from an attacker origin, with no action of its own,
+now belongs to the shell command that names one of the round's hosts and ran last before it (2 s allowed for the
+clocks of kali and the WAF; round 999's request was logged 0.4 s before the command), as long as no later such command ran and
+the requests keep coming within 10 s of each other. Its line in `actions` carries `command`, and that command's own
+row is left out. A command that sent nothing keeps its row. Display only: the score reads the same actions.
+
+A4. A version reloaded in the defence terminal showed 7.3 s later: its time was already the reload's
+(`RuleSet.reloaded`), but the platform noticed it only on the whole read, every 5 s after the alerts, the effects,
+the commands and the tool runs. The terminal reload is now also read on the quick read beside the origin spend,
+at most once a second while the round is being read.
+
+A5. Not changed on the platform: the score already carries `pending: true` until the final judge, and `round_read`
+`judge_at`; the result page shows the achieved column as X for an objective not lost while `pending` is true.
+
+Tests: `platform/tests/training/round/test_debrief.py` (the query and the status on a free action, one row per
+shell command, round 997's intent lines on its sqlmap and case rows),
+`platform/tests/training/round/test_catch_up_and_score.py` (the terminal reload on the quick read),
+`platform/tests/test_bots.py` (the intent prompt).

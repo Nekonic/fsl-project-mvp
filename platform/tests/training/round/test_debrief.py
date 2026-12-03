@@ -787,3 +787,76 @@ def test_an_intent_line_names_a_file_by_its_own_name_not_a_korean_rendering_of_i
 
     assert debrief.intent_line("로봇 배제 파일에서 숨긴 경로를 찾으려 했습니다", words) == (
         "robots.txt에서 숨긴 경로를 찾으려 했습니다"), "review r31, round 992: the bot wrote 로봇 배제 파일 for robots.txt"
+
+
+def composed_with(monkeypatch, found, tunnelled=()):
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: tuple(tunnelled))
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [])
+    return debrief.compose(found)
+
+
+def test_a_free_action_s_path_carries_its_query_and_a_logged_request_its_status(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="request", marker="r-1", correlation="marker",
+                          source_ip=ORIGIN, started=AT, ended=AT,
+                          meta={"method": "GET", "path": "/", "query": {"sort": "(select 1)"}, "status": 500})
+    Action.objects.create(round=found, player=attacker, kind="request", marker="r-2", correlation="marker",
+                          source_ip=ORIGIN, started=AT + timedelta(seconds=1), ended=AT + timedelta(seconds=1),
+                          meta={"method": "GET", "path": "/search/?q=a", "query": {"sort": "id"}, "status": 200})
+    logged = origin_record(OriginRequest(id="a1", at=AT + timedelta(seconds=5), ip=ORIGIN, method="GET",
+                                         host="board.com", path="/search/?q=1%27", status=500))
+
+    composed = composed_with(monkeypatch, found, (logged,))
+
+    [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
+    assert [(one["path"], one.get("status")) for one in row["actions"]] == [
+        ("/?sort=%28select+1%29", 500), ("/search/?q=a&sort=id", 200), ("/search/?q=1%27", 500)], (
+        "review r32 A1: round 997's bot row showed GET / 500 three times, the SQL injection in the query left out")
+
+
+def test_a_kept_origin_request_keeps_its_status():
+    from telemetry import waf_log
+
+    request = OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host=None, path="/", status=403)
+
+    assert waf_log.from_kept(waf_log.kept(request)).status == 403
+    assert waf_log.from_kept({**waf_log.kept(request), "status": None}).status == 0
+
+
+def test_a_shell_command_and_the_request_it_sent_are_one_row(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    curl = "curl -s 'http://board.com/search/?q=1%27' | head -c 300"
+    for at, command in ((AT, curl), (AT + timedelta(seconds=40), "ls -la")):
+        log.append(found.pk, "command.run", {"command": command, "ran_at": at.isoformat(), "session": "10"},
+                   player_side="attack")
+    sent = origin_record(OriginRequest(id="a1", at=AT - timedelta(milliseconds=400), ip=ORIGIN, method="GET",
+                                       host="board.com", path="/search/?q=1%27", status=500, took=0.01))
+    later = origin_record(OriginRequest(id="a2", at=AT + timedelta(seconds=90), ip=ORIGIN, method="GET",
+                                        host="board.com", path="/", status=200))
+
+    timeline = composed_with(monkeypatch, found, (sent, later))["timeline"]
+
+    assert [row["command"] for row in timeline if row["kind"] == "command.run"] == ["ls -la"], (
+        "review r32 A3: one curl showed as 공격 행동 2건 and a second row 'curl … 실행함'")
+    [row] = [row for row in timeline if row["kind"] == "free_actions"]
+    assert [(one["path"], one.get("command")) for one in row["actions"]] == [
+        ("/search/?q=1%27", curl), ("/", None)]
+
+
+def test_the_intent_lines_round_997_s_bot_wrote_on_its_sqlmap_and_case_rows_are_shown_on_them():
+    timeline = [{"lane": "attack", "kind": "case", "at": AT.isoformat(), "case": "board-sqli-orderby-sqlmap",
+                 "tool": "sqlmap", "origin": ORIGIN, "title": "정렬 파라미터 SQL 인젝션"},
+                {"lane": "attack", "kind": "case", "at": (AT + timedelta(minutes=3)).isoformat(),
+                 "case": "board-sqli-union-search", "tool": None, "origin": ORIGIN, "title": "검색창 SQL 인젝션"}]
+    ids = [debrief.row_id(row) for row in timeline]
+    bots = [{"side": "attack", "intents": [
+        {"row": ids[0], "text": "정렬 파라미터에 sqlmap을 돌려 계정 테이블 덤프를 노림"},
+        {"row": ids[1], "text": "검색창 SQL 인젝션 케이스를 실행해 계정 테이블을 노림"}]}]
+
+    shown = debrief.with_intents({"timeline": timeline, "bots": bots})["timeline"]
+
+    assert [[one["text"] for one in row.get("intents") or []] for row in shown] == [
+        ["정렬 파라미터에 sqlmap을 돌려 계정 테이블 덤프를 노림"], ["검색창 SQL 인젝션 공격을 실행해 계정 테이블을 노림"]], (
+        "review r32 A2: round 997's intent lines sat only on the free-actions row")

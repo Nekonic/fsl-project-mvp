@@ -522,6 +522,7 @@ def observe(found: Round) -> None:
 
 
 ALERTS_READ = "ingesting alerts"
+TERMINAL_RELOAD = "recording a reload done in a defence terminal"
 EDGE_KEPT = "keeping the edge's address sets"
 SPENDING = "spending origins from the WAF error log"
 spend_locks: dict[int, threading.Lock] = {}
@@ -545,7 +546,7 @@ READS = (
     ("observing effects", observe),
     ("reading commands", lambda found: attack.read_commands(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
-    ("recording a reload done in a defence terminal", lambda found: defence.record_terminal_reload(found)),
+    (TERMINAL_RELOAD, lambda found: defence.record_terminal_reload(found)),
     ("the customers", lambda found: customers.catch_up(found)),
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),
@@ -557,6 +558,11 @@ FINAL_READS = tuple((what, lambda found: spend_alone(found, wait=True)) if what 
 def spend_now(found: Round) -> None:
     if found.phase == RUNNING and not is_ending(found):
         stepped(found, SPENDING, spend_alone)
+
+
+def reload_now(found: Round) -> None:
+    if found.phase == RUNNING and not is_ending(found):
+        stepped(found, TERMINAL_RELOAD, lambda one: defence.record_terminal_reload(one))
 
 
 def state_of(found: Round, at: datetime) -> RoundState:

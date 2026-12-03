@@ -806,3 +806,18 @@ def test_a_forfeited_round_s_result_reads_the_forfeit_as_its_end_reason(browser,
 
     assert (shown["phase"], shown["end_reason"]) == ("ended", "forfeit_defence"), (
         "review r28 A4: the result page reads the round, which must name the forfeit")
+
+
+def test_a_reload_in_a_defence_terminal_is_recorded_on_the_quick_read_beside_the_spend_not_on_the_whole_read(
+        monkeypatch, running):
+    from training.defence import rules as defence
+    from training.round import reading
+
+    recorded = []
+    monkeypatch.setattr(attack, "spend_from_log", lambda found: None)
+    monkeypatch.setattr(defence, "record_terminal_reload", lambda found: recorded.append(found.pk))
+
+    reading.spend_apart(running.pk)
+
+    assert recorded == [running.pk], (
+        "review r32 A4: the version reloaded in the terminal showed 7.3 s later, after the whole read came round")
