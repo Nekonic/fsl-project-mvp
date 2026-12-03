@@ -16,7 +16,7 @@ measured() {
 
 refuse_measured() {
   if measured "$@"; then
-    echo "플랫폼 로그 설정을 바꾸거나 다른 파일을 include하는 방어 파일이 있어 반영하지 않았습니다." >&2
+    echo "적용하지 않음. 플랫폼 로그 설정을 바꾸거나 다른 파일을 include하는 방어 파일이 있음." >&2
     exit 1
   fi
 }
@@ -29,7 +29,7 @@ loaded_sha() {
 
 refuse_untested() {
   if ! grep -qxF "$(loaded_sha "$1")" "$PASSED" 2>/dev/null; then
-    echo "이번 라운드에서 테스트를 통과한 파일과 다릅니다. 콘솔에서 먼저 테스트하세요. 반영하지 않았습니다." >&2
+    echo "적용하지 않음. 이번 라운드에서 테스트를 통과한 파일과 다름. 콘솔에서 먼저 테스트하세요." >&2
     exit 1
   fi
 }

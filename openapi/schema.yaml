@@ -5856,6 +5856,9 @@ components:
           type: string
         runs:
           type: integer
+        denied:
+          type: integer
+          default: 0
       required:
       - runs
       - tool

@@ -141,7 +141,8 @@ def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletes
     return made
 
 
-def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime | None = None) -> dict:
+def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime | None = None,
+                  denying: Mapping[str, str] | None = None) -> dict:
     declared = wargame_of(found).cases
     titles = {case.name: case.title or case.name for case in declared}
     titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
@@ -167,7 +168,7 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
                                                      "origin_denied": len(replayed) - len(actions)},
             "attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
             "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
-            "untested_tools": runs_by_tool(ran)}
+            "untested_tools": runs_by_tool(ran, denying)}
 
 
 def case_markers_of(sent) -> dict[str, set[str]]:
@@ -193,9 +194,12 @@ def tool_of(action: Action) -> str:
     return run.tool if run is not None else str((action.meta or {}).get("tool") or "")
 
 
-def runs_by_tool(ran: Sequence[Action]) -> list[dict]:
+def runs_by_tool(ran: Sequence[Action], denying: Mapping[str, str] | None = None) -> list[dict]:
+    sources = sorted({action.source_ip for action in ran if action.source_ip})
+    denied = set(crs.denied_addresses(denying, sources, configured().waf)) if denying and sources else set()
     counted = Counter(tool for tool in (tool_of(action) for action in ran) if tool)
-    return [{"tool": tool, "runs": runs} for tool, runs in sorted(counted.items())]
+    refused = Counter(tool_of(action) for action in ran if action.source_ip in denied)
+    return [{"tool": tool, "runs": runs, "denied": refused[tool]} for tool, runs in sorted(counted.items())]
 
 
 def probes(found: Round) -> list[dict]:

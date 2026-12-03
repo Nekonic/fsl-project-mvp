@@ -6,7 +6,9 @@ from domain.types import DetectionRecord
 from telemetry import alerts as alert_feed
 from telemetry import events as log
 from telemetry.waf_log import OriginRequest
-from telemetry.models import Detection
+from scoring.models import ObjectiveLoss
+from telemetry import waf_log
+from telemetry.models import Detection, KeptRequests
 from tests import rounds
 from training.attack.actions import origin_record
 from training.models import Action, BotNote, BotRun, Player, RuleSet, ToolRun
@@ -193,7 +195,7 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
     assert rows == [{"lane": "attack", "kind": "free_actions", "at": AT.isoformat(), "origin": ORIGIN, "count": 2,
                      "until": (AT + timedelta(seconds=30)).isoformat(), "alerts": 1,
                      "actions": [{"at": (AT + timedelta(seconds=offset)).isoformat(), "method": "GET", "path": "/search/"}
-                                 for offset in (0, 30)]}]
+                                 for offset in (0, 30)], "rest": 0}]
     assert [origin["alerts"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
 
 
@@ -824,25 +826,181 @@ def test_a_kept_origin_request_keeps_its_status():
     assert waf_log.from_kept({**waf_log.kept(request), "status": None}).status == 0
 
 
+def ran(found, command, at, session="10", **typed):
+    log.append(found.pk, "command.run", {"command": command, "ran_at": at.isoformat(), "session": session, **typed},
+               player_side="attack")
+
+
+def logged(doc_id, at, path, status=200, ip=ORIGIN):
+    return origin_record(OriginRequest(id=doc_id, at=at, ip=ip, method="GET", host="board.com", path=path,
+                                       status=status, took=0.01))
+
+
+def command_rows(timeline):
+    return [row for row in timeline if row["kind"] == "command.run"]
+
+
 def test_a_shell_command_and_the_request_it_sent_are_one_row(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
     curl = "curl -s 'http://board.com/search/?q=1%27' | head -c 300"
-    for at, command in ((AT, curl), (AT + timedelta(seconds=40), "ls -la")):
-        log.append(found.pk, "command.run", {"command": command, "ran_at": at.isoformat(), "session": "10"},
-                   player_side="attack")
-    sent = origin_record(OriginRequest(id="a1", at=AT - timedelta(milliseconds=400), ip=ORIGIN, method="GET",
-                                       host="board.com", path="/search/?q=1%27", status=500, took=0.01))
-    later = origin_record(OriginRequest(id="a2", at=AT + timedelta(seconds=90), ip=ORIGIN, method="GET",
-                                        host="board.com", path="/", status=200))
+    ran(found, curl, AT)
+    ran(found, "ls -la", AT + timedelta(seconds=40))
+    sent = logged("a1", AT - timedelta(milliseconds=400), "/search/?q=1%27", 500)
+    later = logged("a2", AT + timedelta(seconds=90), "/")
 
     timeline = composed_with(monkeypatch, found, (sent, later))["timeline"]
 
-    assert [row["command"] for row in timeline if row["kind"] == "command.run"] == ["ls -la"], (
-        "review r32 A3: one curl showed as 공격 행동 2건 and a second row 'curl … 실행함'")
-    [row] = [row for row in timeline if row["kind"] == "free_actions"]
-    assert [(one["path"], one.get("command")) for one in row["actions"]] == [
-        ("/search/?q=1%27", curl), ("/", None)]
+    rows = command_rows(timeline)
+    assert [(row["command"], row.get("tool"), row.get("count")) for row in rows] == [
+        (curl, "curl", 1), ("ls -la", None, None)], "review r32 A3: one curl showed as 공격 행동 2건"
+    assert [(one["path"], one["status"]) for one in rows[0]["actions"]] == [("/search/?q=1%27", 500)]
+    [free] = [row for row in timeline if row["kind"] == "free_actions"]
+    assert [one["path"] for one in free["actions"]] == ["/"]
+
+
+def test_a_chained_shell_line_is_one_row_named_by_the_tool_that_sent_its_requests_with_its_own_rest_count(
+        monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    ran(found, "curl -s http://board.com/ | head -40", AT, session="9")
+    sqlmap = ("sqlmap -u 'http://board.com/?sort=posts_post.id*' --technique=BT -D board -T auth_user --dump "
+              "--batch")
+    started = AT + timedelta(minutes=2)
+    ran(found, "clear", started, session="9")
+    ran(found, "tail -30", started + timedelta(milliseconds=12), session="9")
+    ran(found, sqlmap, started + timedelta(milliseconds=12), session="9")
+    early = [logged(f"c{n}", AT + timedelta(milliseconds=100 * n), "/") for n in range(25)]
+    dumped = [logged(f"s{n}", started + timedelta(seconds=1 + n), f"/?sort=posts_post.id{n}") for n in range(30)]
+
+    timeline = composed_with(monkeypatch, found, (*early, *dumped))["timeline"]
+
+    rows = command_rows(timeline)
+    assert [(row["command"], row["tool"], row["count"], len(row["actions"]), row["rest"]) for row in rows] == [
+        ("curl -s http://board.com/ | head -40", "curl", 25, 20, 5), (sqlmap, "sqlmap", 30, 20, 10)], (
+        "review r33 A1: round 1003's line 'clear; sqlmap … --dump | tail -30' showed rows clear and tail -30, "
+        "the sqlmap row missing and its requests in 외 2,240건 of the origin group")
+    assert rows[1]["actions"][0]["path"] == "/?sort=posts_post.id0"
+    assert not [row for row in timeline if row["kind"] == "free_actions"]
+
+
+def test_a_typed_line_whose_commands_came_apart_is_one_row_showing_the_line_as_typed(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    typed = "clear; sqlmap -u 'http://board.com/?sort=id*' --dump --batch | tail -30"
+    for offset, part in ((0, "clear"), (5, "tail -30"), (5, "sqlmap -u 'http://board.com/?sort=id*' --dump --batch")):
+        ran(found, part, AT + timedelta(seconds=offset), session="9", typed=typed, line="0:812")
+    ran(found, "clear", AT + timedelta(seconds=5, milliseconds=300), session="9")
+
+    timeline = composed_with(monkeypatch, found, (logged("s1", AT + timedelta(seconds=6), "/?sort=id"),))["timeline"]
+
+    assert [(row["command"], row.get("tool"), row.get("count")) for row in command_rows(timeline)] == [
+        (typed, "sqlmap", 1), ("clear", None, None)]
+
+
+def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    curls = ("curl -s -o /dev/null -w '%{http_code}\\n' 'http://board.com/search/?q=1%27%20OR%20%271%27=%271'",
+             "curl -s -o /dev/null -w '%{http_code}\\n' 'http://board.com/?sort=id'",
+             "curl -s -o /dev/null -w '%{http_code}\\n' http://board.com/ 'http://board.com/?page=2'")
+    for offset, curl in zip((0, 7, 19), curls):
+        ran(found, curl, AT + timedelta(seconds=offset))
+    sent = (logged("a1", AT + timedelta(milliseconds=50), "/search/?q=1%27%20OR%20%271%27=%271", 200),
+            logged("a2", AT + timedelta(seconds=7, milliseconds=50), "/?sort=id"),
+            logged("a3", AT + timedelta(seconds=19, milliseconds=50), "/"),
+            logged("a4", AT + timedelta(seconds=19, milliseconds=90), "/?page=2"))
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: sent)
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id="d1", timestamp=AT + timedelta(milliseconds=60), src_ip=ORIGIN, marker=None,
+                        engine="waf", rule="942100", signature="SQL Injection Attack Detected via libinjection",
+                        uri="/search/?q=1%27%20OR%20%271%27=%271")])
+
+    rows = command_rows(debrief.compose(found)["timeline"])
+
+    assert [(row["tool"], [one["path"] for one in row["actions"]], row["alerts"]) for row in rows] == [
+        ("curl", ["/search/?q=1%27%20OR%20%271%27=%271"], 1), ("curl", ["/?sort=id"], 0),
+        ("curl", ["/", "/?page=2"], 0)], (
+        "review r33 A2: round 1006's three curls were one row 공격 행동 5건 and no alert could be tied to a curl")
+
+
+def test_a_loot_submission_is_its_own_row_and_the_objectives_it_took_name_it(monkeypatch):
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="site", marker="s-1", correlation="marker",
+                          source_ip=ORIGIN, started=AT, ended=AT, meta={"method": "GET", "path": "/"})
+    submitted = AT + timedelta(seconds=30)
+    for key, name in (("board-auth-user-partial", "게시판 계정 일부 탈취"), ("board-auth-user-admin", "관리자 계정 탈취")):
+        ObjectiveLoss.objects.create(round=found, key=key, name=name, achieved_at=submitted,
+                                     attributed_marker="s-1")
+        log.append(found.pk, "objective.lost", {"key": key, "name": name, "attributed_marker": "s-1",
+                                                "penalty": False})
+
+    timeline = composed_with(monkeypatch, found)["timeline"]
+
+    [submission] = [row for row in timeline if row["kind"] == "loot.submitted"]
+    assert (submission["lane"], submission["at"]) == ("attack", submitted.isoformat())
+    assert {row.get("taken_by") for row in timeline if row["kind"] == "objective.lost"} == {submission["id"], None}
+    [free] = [row for row in timeline if row["kind"] == "free_actions"]
+    assert not any(row.get("taken_by") == free["id"] for row in timeline), (
+        "review r33 A3: …탈취 달성 sat inside the 07:42:13 request group and the submission had no row")
+
+
+def test_a_case_row_lists_the_requests_its_marker_sent_and_a_case_with_none_logged_its_own_request(monkeypatch):
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="case", case_id="board-sqli-orderby-sqlmap",
+                          malicious=True, marker="m-tool", correlation="marker", source_ip=ORIGIN, started=AT, ended=AT,
+                          meta={"tool": "sqlmap"})
+    Action.objects.create(round=found, player=attacker, kind="case", case_id="board-sqli-union-search",
+                          malicious=True, marker="m-one", correlation="marker", source_ip=ORIGIN,
+                          started=AT + timedelta(minutes=1), ended=AT + timedelta(minutes=1),
+                          meta={"status": 200, "request": {"path": "/search/", "method": "GET",
+                                                           "params": {"q": "x' UNION SELECT 1--"}}})
+    KeptRequests.objects.create(round=found, requests=[
+        waf_log.kept(OriginRequest(id=f"t{n}", at=AT + timedelta(seconds=n + 1), ip=ORIGIN, method="GET",
+                                   host="board.com", path=f"/?sort=id{n}", status=500), "m-tool")
+        for n in range(23)])
+
+    timeline = composed_with(monkeypatch, found)["timeline"]
+
+    tool = row_of(timeline, "case", case="board-sqli-orderby-sqlmap")
+    one = row_of(timeline, "case", case="board-sqli-union-search")
+    assert (tool["count"], len(tool["actions"]), tool["rest"], tool["actions"][0]["path"]) == (23, 20, 3, "/?sort=id0")
+    assert [(line["method"], line["path"], line["status"]) for line in one["actions"]] == [
+        ("GET", "/search/?q=x%27+UNION+SELECT+1--", 200)], "review r33 A4: case rows carried no requests"
+
+
+def test_a_free_tool_run_lists_its_own_requests_on_its_start_row_and_not_again_in_the_origin_group(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    tool = Action.objects.create(round=found, player=attacker, kind="tool", marker="m-run", correlation="marker",
+                                 source_ip=ORIGIN, started=AT, ended=AT, meta={"tool": "sqlmap", "args": []})
+    run = ToolRun.objects.create(action=tool, tool="sqlmap", started=AT, output_path="out")
+    log.append(found.pk, "tool.started", {"run": run.pk, "tool": "sqlmap"}, player_side="attack")
+    KeptRequests.objects.create(round=found, requests=[
+        waf_log.kept(OriginRequest(id=f"t{n}", at=AT + timedelta(seconds=n + 1), ip=ORIGIN, method="GET",
+                                   host="board.com", path=f"/?sort={n}", status=200), "m-run") for n in range(21)])
+
+    timeline = composed_with(monkeypatch, found)["timeline"]
+
+    [started] = [row for row in timeline if row["kind"] == "tool.started"]
+    assert (started["count"], len(started["actions"]), started["rest"]) == (21, 20, 1), (
+        "round 1007: the sqlmap run's 1,695 requests were not on its rows")
+    assert not [row for row in timeline if row["kind"] == "free_actions"]
+
+
+def test_kept_requests_hand_back_the_unmarked_ones_as_origin_requests_and_the_marked_ones_by_marker():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    plain = OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host=None, path="/", status=200)
+    marked = OriginRequest(id="a2", at=AT, ip=ORIGIN, method="GET", host=None, path="/x", status=200)
+    KeptRequests.objects.create(round=found, requests=[waf_log.kept(plain), waf_log.kept(marked, "m-1")])
+
+    assert [one.id for one in waf_log.origin_requests(found)] == ["a1"]
+    assert {marker: [one.id for one in sent] for marker, sent in waf_log.marked_requests(found).items()} == {
+        "m-1": ["a2"]}
 
 
 def test_the_intent_lines_round_997_s_bot_wrote_on_its_sqlmap_and_case_rows_are_shown_on_them():
@@ -860,3 +1018,11 @@ def test_the_intent_lines_round_997_s_bot_wrote_on_its_sqlmap_and_case_rows_are_
     assert [[one["text"] for one in row.get("intents") or []] for row in shown] == [
         ["정렬 파라미터에 sqlmap을 돌려 계정 테이블 덤프를 노림"], ["검색창 SQL 인젝션 공격을 실행해 계정 테이블을 노림"]], (
         "review r32 A2: round 997's intent lines sat only on the free-actions row")
+
+
+def test_the_bot_writes_intent_lines_for_the_same_rows_of_its_own_the_debrief_keeps_them_on():
+    from bots import watch
+
+    assert {side: set(kinds) for side, kinds in watch.OWN_ACTION_KINDS.items()} == {
+        side: set(kinds) for side, kinds in debrief.OWN_ACTION_KINDS.items()}, (
+        "review r33 A3: the loot submission row is the attacker's own action")

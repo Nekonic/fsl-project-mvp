@@ -134,7 +134,22 @@ def test_the_learner_s_test_summary_counts_only_sent_attacks_names_no_unsent_cas
     assert RuleTest.objects.get(pk=shown["test"]).result["untested"]
     assert all(row["case"] == "board-sqli-search" for row in shown["untested"]), (
         "review r25 A3: 테스트하지 못한 항목 named cases the attacker never sent")
-    assert shown["untested_tools"] == [{"tool": "sqlmap", "runs": 1}]
+    assert shown["untested_tools"] == [{"tool": "sqlmap", "runs": 1, "denied": 0}]
+
+
+def test_a_waf_test_whose_files_deny_a_tool_run_s_origin_counts_that_run_as_denied(
+        as_defender, board_round, defender, cyber_range):
+    tool = sent(board_round, defender, "m-tool", "tool", meta={"tool": "sqlmap", "args": []})
+    ToolRun.objects.create(action=tool, tool="sqlmap", started=tool.started, output_path="out")
+    other = sent(board_round, defender, "m-tool-2", "tool", meta={"tool": "sqlmap", "args": []})
+    Action.objects.filter(pk=other.pk).update(source_ip="198.51.100.8")
+    ToolRun.objects.create(action=other, tool="sqlmap", started=other.started, output_path="out")
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
+                             format="json").json()
+
+    assert shown["untested_tools"] == [{"tool": "sqlmap", "runs": 2, "denied": 1}], (
+        "round 1007: after a deny of the tool's origin the test still listed sqlmap 1회 under 테스트하지 못함")
 
 
 def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_attacker_requests_count(

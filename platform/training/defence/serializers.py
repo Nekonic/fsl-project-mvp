@@ -204,6 +204,7 @@ class CaseCount(serializers.Serializer):
 class ToolRuns(serializers.Serializer):
     tool = serializers.CharField()
     runs = serializers.IntegerField()
+    denied = serializers.IntegerField(default=0)
 
 
 class RuleTestResult(serializers.Serializer):

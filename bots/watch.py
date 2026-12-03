@@ -37,7 +37,7 @@ SCREEN_CLOCK = "%H:%M:%S"
 TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "run", "spent_at", "intents"})
 BY_THE_PLAYER = "player"
 OWN_ACTION_KINDS = {"attack": frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
-                                         "commands.unmarked", "origin.switched", "loot.refused"}),
+                                         "commands.unmarked", "origin.switched", "loot.refused", "loot.submitted"}),
                     "defence": frozenset({"rule.tested", "rule.applied", "rule.refused"})}
 KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
                 "and carry on with your next action; the launcher tells you when the round has ended.")

@@ -23,6 +23,7 @@ def held_threads(monkeypatch, settings):
     monkeypatch.setattr(reading.threading, "Thread", HeldThread)
     monkeypatch.setattr(reading, "_spending", set())
     monkeypatch.setattr(reading, "_spend_read_at", {})
+    monkeypatch.setattr(reading, "SPEND_WAIT_SECONDS", 0)
 
 
 def test_a_request_reads_the_logs_apart_once_per_round_and_does_not_wait_for_the_read(monkeypatch, settings):
@@ -74,6 +75,37 @@ def test_a_spend_still_running_is_not_started_again(monkeypatch, settings):
 
     assert len(started_for(reading.spend_apart)) == 1
     reading._reading.discard((9, 5))
+
+
+def test_a_request_answers_after_the_spend_it_started_so_a_deny_seen_moves_the_origin_in_that_answer(
+        monkeypatch, settings):
+    settings.READ_IN_BACKGROUND = True
+    monkeypatch.setattr(reading, "_spending", set())
+    monkeypatch.setattr(reading, "_spend_read_at", {})
+    monkeypatch.setattr(reading, "read_apart", lambda key: reading._reading.discard(key))
+    spent = []
+
+    def spend_slowly(found):
+        reading.time.sleep(0.3)
+        spent.append(found.pk)
+
+    def reload_slowly(found):
+        reading.time.sleep(2.5)
+
+    monkeypatch.setattr(reading.Round.objects, "select_related", lambda *names: SimpleNamespace(
+        filter=lambda pk: SimpleNamespace(first=lambda: SimpleNamespace(pk=pk))))
+    monkeypatch.setattr(reading.lifecycle, "spend_now", spend_slowly)
+    monkeypatch.setattr(reading.lifecycle, "reload_now", reload_slowly)
+    monkeypatch.setattr(reading.connection, "close", lambda: None)
+    began = reading.time.monotonic()
+    request = SimpleNamespace(round=SimpleNamespace(pk=11, phase="running", allocation=SimpleNamespace(pk=6)),
+                              allocation=None)
+
+    reading.catch_up(request)
+
+    assert spent == [11] and reading.time.monotonic() - began < 2, (
+        "review r33 A5: the attack console showed the denied origin for about 10 s after the 403 because the "
+        "answer went out before the spend it had started")
 
 
 class HeldTimer:

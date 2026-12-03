@@ -111,6 +111,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
+- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed; case and tool-run rows list their requests the same way; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 
 ### Process
 
@@ -13836,3 +13837,58 @@ Tests: `platform/tests/training/round/test_debrief.py` (the query and the status
 shell command, round 997's intent lines on its sqlmap and case rows),
 `platform/tests/training/round/test_catch_up_and_score.py` (the terminal reload on the quick read),
 `platform/tests/test_bots.py` (the intent prompt).
+
+
+## 2026-12-04 — Review r33, backend: one debrief row per typed line, requests on case and tool rows, the loot submission row, the origin moved in the answer that saw the deny, the reload refusal's order
+
+Replaces: `반영하지 않았습니다` in `deploy/`, `platform/`, `test/`
+Replaces: `sent_by_commands|without_sending_commands` in `platform/`
+
+A1. Round 1003's line `clear; sqlmap … --dump | tail -30` was read while sqlmap still ran, so the command parser
+emitted it as three commands (`clear`, `tail -30`, `sqlmap …`); the debrief showed rows `clear` and `tail -30`, and
+sqlmap's requests sat in the origin's row past its first 20 ("외 2,240건"). A command the parser reads from a typed
+line now carries the line as typed (`typed`) and that line's mark (`line`) in its `command.run` event, and the
+debrief joins the commands of one line into one row (a line recorded before this, with no mark, joins the commands of
+one session that started within 1 s of each other). The row shows the typed line, or for an old line the command that
+reached the target, and `tool` names the program of the part that names one of the round's hosts as a host (not as
+part of a file path, so `cat …/output/board.com/dump/…` sends nothing). The requests the WAF logged from an attacker
+origin go to the line that reached the target and ran last before them, as in r32 A3, but onto that line's row:
+`count`, the first 20 in `actions` (method, path, status), `rest` (the ones not listed), `alerts` (distinct alerts
+on those requests) and `blocked`. A line that sent nothing keeps a plain row. The origin's `free_actions` row holds
+only what no line sent, with the same `rest`, and its `alerts` now counts the alerts on its own requests instead of
+the score's per-origin count. Display only: the score reads the same actions.
+
+A2. Round 1006's three curls were one row "공격 행동 5건"; each is now its own row with its own requests and alerts.
+
+A3. Round 1003's "…탈취 달성" sat in the 22:42:13 request row (the last action before the submission) and again
+on the objective rows, and the submission had no row. In a loot wargame each submission that took an objective is
+now a row of its own (`loot.submitted`, the attacker's lane, at the time the objectives fell, before them in the
+same second), and the objectives it took name that row in `taken_by`. The front shows the achieved objectives on
+the objective rows only. A submission that took nothing keeps its `loot.refused` row. The bot may write an intent
+line on the submission row.
+
+A4. Case rows had no requests. The WAF access log's requests that carry an action's marker are now kept with the
+round's requests at the judge (`KeptRequests`, each with its `marker`; the unmarked ones are the origin requests as
+before), and a case row lists them like a line row; a case none were logged for lists the request its definition
+sent. A round judged before this reads them from Elasticsearch while its index holds them. Round 1007: a free tool
+run's `tool.started` row lists its requests the same way (1,695 sqlmap requests were nowhere), and the run is no
+longer also an entry of its origin's `free_actions` row.
+
+A5. Round 1003's attack console showed the denied origin for about 10 s. The spend check ran every second, but in a
+thread the request did not wait for, so the answer that started the check went out with the old origin and the
+next poll came 3 s later. A request now waits up to 2 s for the spend it started (not for the terminal reload read
+after it).
+
+Round 1007, rule test: after a deny of the tool's origin, "테스트하지 못함" still listed sqlmap 1회. Each
+`untested_tools` entry now carries `denied`, the runs of that tool sent from an origin the tested WAF files deny.
+
+C1. The terminal reload refusals now start with the verdict and use 적용, the word the console uses:
+"적용하지 않음. 이번 라운드에서 테스트를 통과한 파일과 다름. 콘솔에서 먼저 테스트하세요." (and the same for the IDS
+rule and the two other refusals).
+
+Tests: `platform/tests/training/round/test_debrief.py` (one row per typed line with its rest count, joined line
+parts, three curls, the submission row, case and tool-run requests, kept requests by marker, the bot's own-row kinds),
+`platform/tests/seams/test_box.py` (the typed line and mark on each command of a line still running),
+`platform/tests/training/round/test_read_behind.py` (the answer waits for the spend),
+`platform/tests/training/defence/test_response_proof.py` (denied tool runs), `platform/tests/test_analyst.py` and
+`test/test_defence_shell.py` (the refusal's order).
