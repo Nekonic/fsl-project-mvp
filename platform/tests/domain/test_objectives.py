@@ -341,3 +341,43 @@ def test_a_version_whose_test_never_replayed_the_alerted_attack_says_so_rather_t
     assert not lost.responded
     assert [one.why for one in lost.missed] == ["version_not_replayed"], (
         "round 930: the sqlmap run was still going when version 2 was tested, so its requests were never replayed")
+
+
+def test_a_detected_objective_names_only_alerts_that_survive_expect():
+    cases = [sqli("m-attack", 0, expect="SQL")]
+    alerts = [DetectionRecord("scanner", at(0.5), None, "m-attack", rule="913100",
+                              signature="Found User-Agent associated with security scanner"),
+              DetectionRecord("sqli", at(1), None, "m-attack", rule="9000001", signature="SQLi attempt - URI")]
+
+    lost = scored(cases, alerts)
+
+    assert lost.detected is True
+    assert lost.detection_ids == ("sqli",)
+
+
+def test_a_spent_origin_names_how_it_was_spent_whether_it_answered_the_loss_or_came_too_late():
+    from domain.scoring.objectives import Missed
+
+    alerts = [DetectionRecord("d1", at(1), None, "m-attack")]
+    denied = ResponseRecord(at(40), RESPONSE_ORIGIN, "198.51.100.7", by="deny")
+
+    late = scored([sqli("m-attack", 0)], alerts, [denied])
+    answered = scored([sqli("m-attack", 0)], alerts, [denied], taken=60)
+
+    assert late.missed == (Missed("origin_spent_after_loss", at(40), ip="198.51.100.7", by="deny"),)
+    assert answered.response == denied, "review r20: the result could only restate the rule for 대응 O"
+
+
+def test_a_version_that_answered_the_loss_is_named_with_its_number_and_time():
+    version = ResponseRecord(at(10), RESPONSE_VERSION, replayed=frozenset({"m-attack"}),
+                             refused=frozenset({"m-attack"}), version=2)
+
+    assert scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")], [version]).response == version
+
+
+def test_a_version_live_before_the_first_action_of_a_loss_no_alert_saw_has_a_reason_of_its_own():
+    from domain.scoring.objectives import Missed
+
+    found = scored([sqli("m-attack", 5)], [], [refusing(2, "m-attack")])
+
+    assert found.missed == (Missed("version_before_attack", at(2)),)

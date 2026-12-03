@@ -370,6 +370,18 @@ def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about
     assert "Never write that you checked, saw or confirmed the score" in prompt
 
 
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_the_bot_note_takes_its_runs_from_the_events_and_says_what_it_cannot_see(side):
+    from bots import watch
+
+    prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
+
+    assert "`args` of its `tool.started` event" in prompt, "review r20: the note matched options to the wrong times"
+    assert "제 쪽 기록에 없어서 알 수 없습니다" in prompt
+    assert "never 공격 측" in prompt and "레드팀" in prompt
+    assert "add nine hours" not in watch.SCREEN_TIMES and "screen_time" in watch.SCREEN_TIMES
+
+
 def test_the_claude_code_prompt_adds_the_cli_and_the_loop_prompt_leaves_it_out():
     assert "python -m bots.cli" in play.system_prompt("defence", driving_the_cli=True)
     assert "python -m bots.cli" not in play.system_prompt("defence")
@@ -863,7 +875,7 @@ def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_t
     watching.tick()
 
     assert said[0] == watch.KEEP_PLAYING and len(said) == 2 and "The round has ended (end_reason time)" in said[1]
-    assert "UTC+9" in said[1] and watching.announced and closed == [True]
+    assert "screen_time" in said[1] and watching.announced and closed == [True]
 
 
 class Ticking:

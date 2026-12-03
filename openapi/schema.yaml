@@ -3032,6 +3032,9 @@ components:
       required:
       - refused
       - replayed
+    BlankEnum:
+      enum:
+      - ''
     Block:
       type: object
       properties:
@@ -3093,6 +3096,14 @@ components:
         * `running` - running
         * `finished` - finished
         * `failed` - failed
+    ByEnum:
+      enum:
+      - deny
+      - limit_req
+      type: string
+      description: |-
+        * `deny` - deny
+        * `limit_req` - limit_req
     CardLine:
       type: object
       properties:
@@ -3482,6 +3493,14 @@ components:
       required:
       - ended
       - reason
+    EndedByRoleEnum:
+      enum:
+      - opener
+      - staff
+      type: string
+      description: |-
+        * `opener` - opener
+        * `staff` - staff
     EndedReasonEnum:
       enum:
       - time_limit
@@ -3908,6 +3927,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MissedResponse'
+        responded_by:
+          allOf:
+          - $ref: '#/components/schemas/ResponseEarned'
+          nullable: true
       required:
       - attributed_marker
       - detected
@@ -3979,6 +4002,11 @@ components:
         version:
           type: integer
           nullable: true
+        by:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ByEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - at
       - ip
@@ -3990,6 +4018,7 @@ components:
       - origin_spent_after_loss
       - other_origin_spent
       - version_before_alert
+      - version_before_attack
       - version_did_not_refuse
       - version_not_replayed
       - version_after_loss
@@ -3999,6 +4028,7 @@ components:
         * `origin_spent_after_loss` - origin_spent_after_loss
         * `other_origin_spent` - other_origin_spent
         * `version_before_alert` - version_before_alert
+        * `version_before_attack` - version_before_attack
         * `version_did_not_refuse` - version_did_not_refuse
         * `version_not_replayed` - version_not_replayed
         * `version_after_loss` - version_after_loss
@@ -4590,11 +4620,19 @@ components:
           nullable: true
         end_reason:
           type: string
+        ended_by:
+          type: string
+        ended_by_role:
+          oneOf:
+          - $ref: '#/components/schemas/EndedByRoleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         incomplete:
           type: boolean
       required:
       - end_reason
       - ended
+      - ended_by
+      - ended_by_role
       - incomplete
       - matchup
       - problem
@@ -4636,6 +4674,12 @@ components:
           nullable: true
         end_reason:
           type: string
+        ended_by:
+          type: string
+        ended_by_role:
+          oneOf:
+          - $ref: '#/components/schemas/EndedByRoleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         incomplete:
           type: boolean
         card:
@@ -4650,6 +4694,8 @@ components:
       - debrief
       - end_reason
       - ended
+      - ended_by
+      - ended_by_role
       - incomplete
       - matchup
       - problem
@@ -4768,6 +4814,39 @@ components:
       - malicious
       - recorded_run
       - refused
+    ResponseEarned:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/ResponseEarnedKindEnum'
+        at:
+          type: string
+          format: date-time
+        ip:
+          type: string
+          nullable: true
+        by:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ByEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        version:
+          type: integer
+          nullable: true
+      required:
+      - at
+      - by
+      - ip
+      - kind
+      - version
+    ResponseEarnedKindEnum:
+      enum:
+      - origin_spent
+      - waf_version
+      type: string
+      description: |-
+        * `origin_spent` - origin_spent
+        * `waf_version` - waf_version
     RevisedDocumentRequest:
       type: object
       properties:
@@ -4946,6 +5025,12 @@ components:
           nullable: true
         end_reason:
           type: string
+        ended_by:
+          type: string
+        ended_by_role:
+          oneOf:
+          - $ref: '#/components/schemas/EndedByRoleEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         operated:
           type: boolean
           readOnly: true
@@ -4953,6 +5038,8 @@ components:
       - allocation
       - end_reason
       - ended
+      - ended_by
+      - ended_by_role
       - ending
       - ends_at
       - matchup
@@ -6023,6 +6110,7 @@ components:
       - blank
       - cards_missing
       - conflict
+      - creator_unseated
       - crs_refused
       - csrf_failed
       - does_not_exist
@@ -6085,6 +6173,7 @@ components:
       - round_open
       - round_running
       - round_started
+      - same_account
       - sensor_unavailable
       - server_error
       - sign_in_blocked

@@ -236,7 +236,7 @@ def test_each_player_reads_the_learner_map_for_its_own_side(browser, running, ot
 
     drawn = {"zones": [], "nodes": [{"id": "ids", "kind": "sensor"}, {"id": "web", "kind": "server"}],
              "edges": [{"id": "e", "source": "web", "target": "ids"}]}
-    monkeypatch.setattr(topology, "graph", lambda learner, wiring: drawn)
+    monkeypatch.setattr(topology, "graph", lambda learner, wiring, attacker=None: drawn)
     browser.force_authenticate(other)
     attack_map = browser.get(url(running, "topology/")).json()
     browser.force_authenticate(learner)
@@ -244,6 +244,24 @@ def test_each_player_reads_the_learner_map_for_its_own_side(browser, running, ot
 
     assert attack_map == topology.for_side(drawn, "attack")
     assert defence_map == drawn
+
+
+def test_kali_s_address_on_the_map_is_its_current_origin_for_the_attacker_and_none_for_the_defender(
+        browser, running, other, learner, monkeypatch):
+    from sandbox import topology
+    from training.attack import origins
+
+    asked = []
+    monkeypatch.setattr(topology, "graph", lambda learner, wiring, attacker=None: asked.append(attacker) or
+                        {"zones": [], "nodes": [], "edges": []})
+    browser.force_authenticate(other)
+    browser.get(url(running, "topology/"))
+    browser.force_authenticate(learner)
+    browser.get(url(running, "topology/"))
+    held = origins.remaining(running)
+
+    assert asked == [(held.origin.ip, held.left - 1), ("", 0)], (
+        "review r20: the map said 외 20개 while the console said 남은 IP 30/30, and the defender's map named the attacker's IP")
 
 
 def test_recording_is_for_staff(as_learner, cloud):

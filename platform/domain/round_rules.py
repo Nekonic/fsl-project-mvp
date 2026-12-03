@@ -55,11 +55,6 @@ def plays_a_problem(matchup: str) -> bool:
     return Matchup(matchup) != Matchup.PVP
 
 
-def human_side(matchup: str) -> str | None:
-    humans = [side.value for side, client in PLAYERS[Matchup(matchup)].items() if client == HUMAN]
-    return humans[0] if len(humans) == 1 else None
-
-
 @dataclass(frozen=True)
 class RoundState:
     phase: Phase

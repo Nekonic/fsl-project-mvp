@@ -96,7 +96,7 @@ class CloseAllocation(MatchView):
 
     @extend_schema(tags=TAGS, request=None, responses=serializers.Closed, operation_id="allocation_close")
     def post(self, request, allocation_id: int):
-        return Response(serializers.Closed(allocations.close_allocation(request.allocation)).data)
+        return Response(serializers.Closed(allocations.close_allocation(request.allocation, by=request.user)).data)
 
 
 class AllocationRounds(MatchView):
@@ -144,7 +144,7 @@ class End(MatchView):
 
     @extend_schema(tags=TAGS, request=None, responses=serializers.Ended, operation_id="round_end")
     def post(self, request, round_id: int):
-        return Response(serializers.Ended(service.end_round(service.round_of(round_id), "ended_by_operator")).data)
+        return Response(serializers.Ended(service.end_round(service.round_of(round_id), "ended_by_operator", request.user)).data)
 
 
 class RoundDetail(MatchView):

@@ -73,7 +73,8 @@ def lines(held: Sequence[Origin]) -> tuple[OriginLine, ...]:
 
 
 def spends(found: Round) -> list[ResponseRecord]:
-    return [ResponseRecord(at=row.spent_at, kind=RESPONSE_ORIGIN, source_ip=row.ip) for row in rows(found)
+    return [ResponseRecord(at=row.spent_at, kind=RESPONSE_ORIGIN, source_ip=row.ip, by=row.spent_by or None)
+            for row in rows(found)
             if row.spent_at is not None and row.spent_by != GIVEN_UP]
 
 

@@ -58,6 +58,8 @@ END_ABANDONED = timedelta(minutes=5)
 READER_POLL_SECONDS = 0.5
 
 logger = logging.getLogger(__name__)
+RESPONSE_KINDS = referee.RESPONSE_KINDS
+SPENT_BY = (waf_log.DENY, waf_log.LIMIT_REQ)
 CARD_DRAW = secrets.SystemRandom()
 
 
@@ -134,13 +136,31 @@ def users_of(players: dict[str, dict]) -> list[str]:
     return [asked.get("username") for asked in players.values() if isinstance(asked, dict) and asked.get("username")]
 
 
+def open_human_sides(players: dict[str, dict], matchup: str) -> list[str]:
+    return [side.value for side, client in round_rules.PLAYERS[Matchup(matchup)].items()
+            if client == HUMAN and (players.get(side.value) or {}).get("open") is True]
+
+
 def seated_creator(players: dict[str, dict], matchup: str, users: list[str], by=None) -> dict[str, dict]:
-    side = round_rules.human_side(matchup)
-    if by is None or by.is_staff or side is None or by.username in users:
+    if by is None or by.is_staff or by.username in users:
         return players
-    if (players.get(side) or {}).get("open") is not True:
+    open_sides = open_human_sides(players, matchup)
+    if len(open_sides) > 1:
+        raise errors.Invalid(code="creator_unseated", path="players")
+    if not open_sides:
         return players
-    return {**players, side: {"username": by.username}}
+    return {**players, open_sides[0]: {"username": by.username}}
+
+
+def refuse_one_account_twice(players: dict[str, dict]) -> None:
+    named: set[str] = set()
+    for side in (round_rules.Side.ATTACK.value, round_rules.Side.DEFENCE.value):
+        asked = players.get(side)
+        username = asked.get("username") if isinstance(asked, dict) else None
+        if username and username in named:
+            raise errors.Invalid(code="same_account", path=f"players.{side}.username")
+        if username:
+            named.add(username)
 
 
 def create_round(held: Allocation, problem_id: int | None, matchup: str, players: dict[str, dict], by=None) -> Created:
@@ -153,10 +173,8 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
         raise errors.Conflict(code="round_open")
     refuse_fallen(held)
+    refuse_one_account_twice(players)
     players = seated_creator(players, matchup, users_of(players), by)
-    users = users_of(players)
-    if len(users) != len(set(users)):
-        raise errors.Conflict(code="already_playing")
     tokens: dict[str, str] = {}
     with transaction.atomic():
         found = Round.objects.create(allocation=held, problem=problem, matchup=matchup)
@@ -321,21 +339,28 @@ def end_time(found: Round) -> datetime:
     return min(now, found.ends_at) if found.ends_at else now
 
 
-def end_round(found: Round, reason: str) -> Round:
-    ended = close_round(found, reason)
+def end_round(found: Round, reason: str, by=None) -> Round:
+    ended = close_round(found, reason, by)
     end_reads(ended, wait=True)
     ended.refresh_from_db()
     return ended
 
 
-def close_round(found: Round, reason: str) -> Round:
+def close_round(found: Round, reason: str, by=None) -> Round:
     if reason not in round_rules.END_REASONS:
         raise ValueError(f"no end reason {reason!r}")
     if found.phase != RUNNING:
-        return finish(found, reason)
+        return finish(found, reason, by=by)
     mark_ending(found)
     timed(found, "cutting the attacker off", cut_attacker)
-    return timed(found, "setting the round ended", lambda one: finish(one, reason, ending=True))
+    return timed(found, "setting the round ended", lambda one: finish(one, reason, ending=True, by=by))
+
+
+def ended_by(found: Round, by) -> dict[str, str]:
+    if by is None or getattr(by, "pk", None) is None:
+        return {}
+    role = "opener" if by.pk == found.allocation.opened_by_id else "staff" if by.is_staff else ""
+    return {"ended_by": by.username, "ended_by_role": role}
 
 
 def timed(found: Round, what: str, work):
@@ -375,10 +400,10 @@ def close_sides(found: Round) -> None:
     guarded(found, "closing the defence side", defence.close)
 
 
-def finish(found: Round, reason: str, ending: bool = False) -> Round:
+def finish(found: Round, reason: str, ending: bool = False, by=None) -> Round:
     was = found.phase
     if not Round.objects.filter(pk=found.pk).exclude(phase=ENDED).update(phase=ENDED, ended=end_time(found),
-                                                                          end_reason=reason):
+                                                                          end_reason=reason, **ended_by(found, by)):
         found.refresh_from_db()
         return found
     found.refresh_from_db()
@@ -620,7 +645,11 @@ def logged_actions(found: Round):
 def score(found: Round, correlation: str | None = None) -> referee.RoundScore:
     if correlation:
         return score_over(found, actions(found), alert_feed.detections(found), correlation)
-    return kept_while_settled(found, "score", lambda: score_over(found, actions(found), alert_feed.detections(found)))
+    return kept_while_settled(found, "score", lambda: score_over(found, *settled_reads(found)))
+
+
+def settled_reads(found: Round) -> tuple[tuple, list]:
+    return kept_while_settled(found, "reads", lambda: (tuple(actions(found)), alert_feed.detections(found)))
 
 
 settled: dict[tuple, Any] = {}
@@ -629,7 +658,7 @@ SETTLED_KEPT = 32
 
 
 def settled_key(found: Round, what: str) -> tuple | None:
-    if found.phase != ENDED or found.ending_since is not None or found.reading_since is not None:
+    if found.phase != ENDED or found.ending_since is not None:
         return None
     return found.pk, what, found.ended, found.read_at, found.judged_at
 
@@ -710,7 +739,15 @@ def map_of(found: Round, side: str) -> dict:
     declared = read_declaration(Path(cfg.declaration), Path(cfg.source))
     wargame = found.allocation.wargame_id
     learner = topology.learner(declared, wargame)
-    return topology.for_side(topology.graph(learner, slot_range(found.allocation.slot).wiring()), side)
+    drawn = topology.graph(learner, slot_range(found.allocation.slot).wiring(), attacker_label(found, side))
+    return topology.for_side(drawn, side)
+
+
+def attacker_label(found: Round, side: str) -> tuple[str, int]:
+    held = origins.remaining(found)
+    if side != "attack" or held.origin is None:
+        return "", 0
+    return held.origin.ip, held.left - 1
 
 
 def shown_side(playing: list[Player], operator: bool) -> str:

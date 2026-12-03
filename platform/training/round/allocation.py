@@ -101,9 +101,9 @@ def keeping_open(held: Allocation):
         kept_open.discard(held.pk)
 
 
-def close_allocation(held: Allocation, reason: str = "ended_by_operator") -> Allocation:
+def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None) -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
-        lifecycle.end_round(found, reason)
+        lifecycle.end_round(found, reason, by)
     for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
         lifecycle.end_reads(found, wait=True)
     holding = sandbox.hold_for_refill(held.slot)

@@ -440,6 +440,49 @@ def test_the_background_read_works_the_pending_score_and_debrief_out_before_the_
     assert ended.judged_at is None and worked == []
 
 
+def test_a_score_asked_while_the_judge_reads_is_worked_out_once(monkeypatch, running):
+    service.end_round(running, "ended_by_operator")
+    worked = []
+    real = service.score_over
+    monkeypatch.setattr(service, "score_over", lambda *given, **named: worked.append(1) or real(*given, **named))
+    Round.objects.filter(pk=running.pk).update(reading_since=timezone.now())
+
+    service.score(Round.objects.get(pk=running.pk))
+    service.score(Round.objects.get(pk=running.pk))
+
+    assert len(worked) == 1, "review r20: every poll during the judge's read worked the score out again"
+
+
+def test_the_background_read_works_the_judged_score_out_before_the_result_page_asks(monkeypatch, running):
+    from training.round import debrief, records
+
+    service.end_round(running, "ended_by_operator")
+    Round.objects.filter(pk=running.pk).update(judged_at=timezone.now())
+    records.work_out_ahead(Round.objects.get(pk=running.pk))
+    worked = []
+    monkeypatch.setattr(service, "score_over", lambda *given, **named: worked.append(1))
+
+    service.score(Round.objects.get(pk=running.pk))
+    debrief.compose(Round.objects.get(pk=running.pk))
+
+    assert worked == [], "review r20: the first result open after the judge took 9.9 s"
+
+
+def test_the_score_and_the_debrief_read_the_alerts_once(monkeypatch, running):
+    from telemetry import alerts as alert_feed
+    from training.round import debrief
+
+    service.end_round(running, "ended_by_operator")
+    read = []
+    real = alert_feed.detections
+    monkeypatch.setattr(alert_feed, "detections", lambda found: read.append(1) or real(found))
+
+    service.score(Round.objects.get(pk=running.pk))
+    debrief.compose(Round.objects.get(pk=running.pk))
+
+    assert len(read) == 1
+
+
 def test_a_read_that_outlived_its_claim_leaves_the_next_reader_s_claim_alone(monkeypatch, running):
     from telemetry import alerts as alert_feed
 

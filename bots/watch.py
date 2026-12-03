@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 DEFAULT_WATCH_S = 30.0
 ENDED = "ended"
 RUNNING = "running"
-SCREEN_TIMES = ("Every time you write in the note is a time on the learner's screen, UTC+9: add nine hours to the "
-                "API's UTC time, so an event at 2026-11-27T02:57:37Z is written 11:57:37.")
+SCREEN_TIMES = ("Every time you write in the note is the screen_time of an event you read, copied as it is, and "
+                "which run used which options is the args of its tool.started event.")
 OWN_DOINGS = ("Read round_events from the start before you write: say you tested, applied or fired only what its "
               "events show, and call an address the attacker's only when an alert you read names it.")
 ATTACK_ENDED = ("The round has ended (end_reason {reason}). Read round_score until pending is false, then write your "

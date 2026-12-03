@@ -148,6 +148,34 @@ def test_round_792_read_split_at_any_record_gives_the_rows_of_one_read_after_the
     assert [moment for moment in splits if read_at(moment, after_round) != whole] == []
 
 
+ROUND_936 = Path(__file__).parents[2] / "fixtures" / "round-936-kali-audit.jsonl"
+ROUND_936_PIPELINE = ("sqlmap -u 'http://board.com/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 "
+                      "--dbms=mysql -D board -T auth_user -C username,password --dump --batch --answers=crack=N "
+                      "--flush-session | grep --color=auto -vE 'INFO\\] (testing|checking)' | tail -30")
+
+
+def test_round_936_a_pipeline_read_while_it_still_runs_is_one_line(attacker, monkeypatch):
+    found = attacker.round
+    found.started = datetime(2026, 12, 3, 2, 46, 42, 644474, tzinfo=dt_timezone.utc)
+    found.ended = datetime(2026, 12, 3, 2, 57, 0, 281208, tzinfo=dt_timezone.utc)
+    found.save(update_fields=["started", "ended"])
+    shipped = [(datetime.fromisoformat(line["received"].replace("Z", "+00:00")), line["record"])
+               for line in map(json.loads, ROUND_936.read_text().splitlines())]
+    clock = [datetime(2026, 12, 3, 2, 47, 34, 200000, tzinfo=dt_timezone.utc)]
+    monkeypatch.setattr(service.timezone, "now", lambda: clock[0])
+    monkeypatch.setattr(service.command_log, "records", lambda slot, since, until: [
+        record for received, record in shipped if since - service.command_log.LOOKBACK <= received < until])
+
+    service.read_commands(found)
+    clock[0] = found.ended + service.command_log.SETTLE + timedelta(seconds=1)
+    service.read_commands(found)
+
+    rows, _ = round_792_rows(found)
+    assert [command for _, _, command in rows] == [ROUND_936_PIPELINE,
+                                                   "clear; cat /home/kali/.local/share/sqlmap/output/board.com/dump/"
+                                                   "board/auth_user.csv"], "review r20: one typed line showed as three"
+
+
 def test_the_answer_parser_splits_status_headers_and_body():
     parsed = tools.answered(b"HTTP/1.1 302 Found\r\nLocation: /next/\r\nX-Empty:\r\n\r\nline one\r\n\r\nline two"
                             b"\ncr.status=302\n")

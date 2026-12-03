@@ -455,7 +455,8 @@ def start_run(found: Round, player: Player, worn: Origin, marker: str, kind: str
     except errors.Unavailable:
         finish(run, None, None)
         raise
-    log.append(found.pk, "tool.started", {"run": run.pk, "tool": tool}, player_side="attack")
+    log.append(found.pk, "tool.started", {"run": run.pk, "tool": tool, "args": tools.shown_args(argv)},
+               player_side="attack")
     return Started(run=run.pk, action=action.pk)
 
 

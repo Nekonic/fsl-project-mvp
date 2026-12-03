@@ -8,11 +8,15 @@ from typing import Any
 from domain.scoring.correlate import correlate
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
 from domain.scoring.objectives import Missed, attempts, breaches, tally
-from domain.types import ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import LOOT_VERIFIED, declared, objective_model
 from scoring.losses import losses
 from scoring.models import ObjectiveLoss
 from training.models import Round
+
+ORIGIN_SPENT = "origin_spent"
+WAF_VERSION = "waf_version"
+RESPONSE_KINDS = (ORIGIN_SPENT, WAF_VERSION)
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,7 @@ class LostObjective:
     detected_by_rule: str | None = None
     window_origins: tuple[str, ...] = ()
     missed: tuple[dict[str, Any], ...] = ()
+    responded_by: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +93,16 @@ def first_detection(detection_ids: Sequence[str], detections: Sequence[Detection
 
 def missed_shown(missed: Missed) -> dict[str, Any]:
     return {"why": missed.why, "at": missed.at.isoformat() if missed.at else None, "ip": missed.ip,
-            "version": missed.version}
+            "version": missed.version, "by": missed.by}
+
+
+def response_shown(response: ResponseRecord | None) -> dict[str, Any] | None:
+    if response is None:
+        return None
+    spent = response.kind == RESPONSE_ORIGIN
+    return {"kind": ORIGIN_SPENT if spent else WAF_VERSION, "at": response.at.isoformat(),
+            "ip": response.source_ip if spent else None, "by": response.by if spent else None,
+            "version": None if spent else response.version}
 
 
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
@@ -109,7 +123,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  detected_by=firsts[breach.key].signature if firsts[breach.key] else None,
                                  detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
                                  window_origins=breach.window_origins,
-                                 missed=tuple(missed_shown(one) for one in breach.missed))
+                                 missed=tuple(missed_shown(one) for one in breach.missed),
+                                 responded_by=response_shown(breach.response))
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),

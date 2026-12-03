@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from domain.types import DetectionRecord
+from telemetry import alerts as alert_feed
 from telemetry import events as log
 from telemetry.waf_log import OriginRequest
 from telemetry.models import Detection
@@ -191,7 +192,7 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
                       for doc_id, offset in (("a1", 0), ("a2", 30)))
     between = rounds.detection("d2", AT + timedelta(seconds=15), marker=None, src_ip=ORIGIN)
     monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: tunnelled)
-    monkeypatch.setattr(debrief.alert_feed, "detections",
+    monkeypatch.setattr(alert_feed, "detections",
                         lambda round_: [rounds.detection("d1", AT + timedelta(seconds=31), marker=None, src_ip=ORIGIN), between])
 
     composed = debrief.compose(found)
@@ -217,7 +218,7 @@ def test_the_debrief_reads_the_round_s_alerts_and_actions_once_however_many_part
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
                           ended=AT + timedelta(minutes=10))
     reads = []
-    monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: reads.append("alerts") or [])
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: reads.append("alerts") or [])
     monkeypatch.setattr(debrief.lifecycle, "actions", lambda round_: reads.append("actions") or ())
 
     debrief.compose(found)
@@ -231,7 +232,7 @@ def test_the_alert_records_carry_every_field_the_score_reads_but_not_the_raw_doc
                              timestamp=AT, src_ip=ORIGIN, marker="m1", uri="/search/", blocked=True,
                              raw={"details": {"ruleId": "942100"}})
 
-    assert debrief.alert_feed.detections(found) == (DetectionRecord(
+    assert alert_feed.detections(found) == (DetectionRecord(
         detection_id="d1", timestamp=AT, src_ip=ORIGIN, marker="m1", engine="waf", rule="942100",
         signature="SQL Injection", uri="/search/", blocked=True),)
 
@@ -285,7 +286,7 @@ def test_every_case_line_the_console_shows_carries_the_case_s_korean_title(monke
     monkeypatch.setattr(debrief.lifecycle, "actions", lambda round_: fired)
     monkeypatch.setattr(debrief.lifecycle.attack, "running", lambda round_: set())
     monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
-    monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: [])
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [])
     title = debrief.lifecycle.case_titles(found)["board-sqli-search"]
 
     composed = debrief.compose(found)
@@ -301,7 +302,7 @@ def test_the_debrief_s_score_reads_the_same_judged_flag_as_the_debrief_and_the_r
                           ended=AT + timedelta(minutes=10))
     found.judged_at = judged_at
     found.save(update_fields=["judged_at"])
-    monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: [])
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [])
     monkeypatch.setattr(debrief.lifecycle, "actions", lambda round_: ())
 
     shown = debrief.compose(found)
@@ -416,7 +417,7 @@ def test_a_site_pane_page_load_is_one_action_in_the_attack_lane_however_many_ass
                               source_ip=ORIGIN, started=AT + timedelta(milliseconds=100 * n),
                               ended=AT + timedelta(milliseconds=100 * n), meta={"method": "GET", "path": path})
     monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
-    monkeypatch.setattr(debrief.alert_feed, "detections", lambda round_: [])
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [])
 
     composed = debrief.compose(found)
 

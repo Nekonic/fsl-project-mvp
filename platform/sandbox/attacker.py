@@ -266,17 +266,35 @@ class _Lineage:
                 if self._counts((scope, pid), order, orders[index - 1] if index else None):
                     found.append(order)
         lines: dict[tuple[tuple[str, str], int], list[tuple[int, tuple[str, str], int]]] = {}
+        still_typing: set[tuple[tuple[str, str], int]] = set()
         rows = []
         for order in found:
             line = self._typed_line(order)
             if line is None:
                 rows.append([(order, ("", ""), order)])
-            else:
-                lines.setdefault(line[:2], []).append((line[2], line[3], order))
-        rows.extend(sorted(members) for members in lines.values())
+                continue
+            lines.setdefault(line[:2], []).append((line[2], line[3], order))
+            if line[4]:
+                still_typing.add(line[:2])
+        for key, members in lines.items():
+            members.sort()
+            rows.extend(self._first_pipeline(members) if key in still_typing else [members])
         return [self._row(members) for members in sorted(rows, key=lambda members: min(m[2] for m in members))]
 
-    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int, tuple[str, str]] | None:
+    def _first_pipeline(self, members: list[tuple[int, tuple[str, str], int]]
+                        ) -> list[list[tuple[int, tuple[str, str], int]]]:
+        joined = 1
+        while joined < len(members) and self._piped(members[joined - 1], members[joined]):
+            joined += 1
+        return [members[:joined], *([member] for member in members[joined:])]
+
+    def _piped(self, earlier: tuple[int, tuple[str, str], int], later: tuple[int, tuple[str, str], int]) -> bool:
+        jobs = (self._job(earlier[0]), self._job(later[0]))
+        if None in jobs:
+            return later[0] < earlier[2] and later[1] == earlier[1]
+        return jobs[0] == jobs[1]
+
+    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int, tuple[str, str], bool] | None:
         one = self.ran[order]
         process = (one.scope, one.pid)
         if self.execs[process][0] != order:
@@ -291,9 +309,9 @@ class _Lineage:
             if node in self.marks:
                 marks = self.marks[node]
                 before = bisect_right(marks, at)
-                if not before or before == len(marks) or self.ran[marks[before - 1]].argv[-2] != TYPED:
+                if not before or self.ran[marks[before - 1]].argv[-2] != TYPED:
                     return None
-                return node, marks[before - 1], forked, forked_by
+                return node, marks[before - 1], forked, forked_by, before == len(marks)
             if bisect_right(self.execs.get(node, []), at):
                 return None
             link = self._parent(node, at)
@@ -316,13 +334,8 @@ class _Lineage:
     def _row(self, members: list[tuple[int, tuple[str, str], int]]) -> Command:
         first = self.ran[min(member[2] for member in members)]
         text = _shown(self.ran[members[0][2]])
-        for (earlier_fork, earlier_by, earlier), (forked, forked_by, later) in zip(members, members[1:]):
-            jobs = (self._job(earlier_fork), self._job(forked))
-            if None in jobs:
-                piped = forked < earlier and forked_by == earlier_by
-            else:
-                piped = jobs[0] == jobs[1]
-            text += (" | " if piped else "; ") + _shown(self.ran[later])
+        for earlier, later in zip(members, members[1:]):
+            text += (" | " if self._piped(earlier, later) else "; ") + _shown(self.ran[later[2]])
         return Command(at=first.at, session=first.session, boot=first.boot, text=text)
 
     def unmarked(self) -> list[Unmarked]:

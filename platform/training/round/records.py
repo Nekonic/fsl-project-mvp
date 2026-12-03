@@ -52,7 +52,8 @@ def keep(found: Round) -> RoundRecord | None:
                 defence_user=getattr(players.get("defence"), "user", None),
                 steps={side: player.step for side, player in players.items() if player.step},
                 card=getattr(players.get("attack"), "card", ""), started=found.started,
-                ended=found.ended, end_reason=found.end_reason, score=score,
+                ended=found.ended, end_reason=found.end_reason, ended_by=found.ended_by,
+                ended_by_role=found.ended_by_role, score=score,
                 debrief=frozen(found, "the debrief", debrief.compose) or {}, bot=bot_summary(found),
                 incomplete=incomplete)
     except IntegrityError:
@@ -65,7 +66,7 @@ def keep_when_due(found: Round) -> RoundRecord | None:
 
 
 def work_out_ahead(found: Round) -> None:
-    if lifecycle.settled_key(found, "score") is None or found.judged_at is not None:
+    if lifecycle.settled_key(found, "score") is None:
         return
     frozen(found, "the score worked out ahead", lifecycle.score)
     frozen(found, "the debrief worked out ahead",

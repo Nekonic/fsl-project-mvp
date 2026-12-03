@@ -144,6 +144,15 @@ def tool_argv(case: dict[str, Any], target_url: str, runs: str | None = None) ->
     return [case["tool"], *args]
 
 
+def shown_args(argv: list[str]) -> list[str]:
+    given = argv[1:]
+    marker = {index for index, arg in enumerate(given)
+              if arg == "-H" and index + 1 < len(given) and given[index + 1].startswith(f"{MARKER_HEADER}:")}
+    return [arg for index, arg in enumerate(given)
+            if index not in marker and index - 1 not in marker
+            and not arg.startswith((f"--headers={MARKER_HEADER}:", "--output-dir="))]
+
+
 def free_argv(tool: str, args: list[str], marker: str | None = None) -> list[str]:
     if tool not in FREE_TOOLS:
         raise UnknownTool(f"no tool {tool!r}; the box offers {list(FREE_TOOLS)}")

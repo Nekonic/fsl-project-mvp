@@ -88,6 +88,7 @@ class ResponseRecord:
     replayed: frozenset[str] = frozenset()
     refused: frozenset[str] = frozenset()
     version: int | None = None
+    by: str | None = None
 
 
 @dataclass(frozen=True)

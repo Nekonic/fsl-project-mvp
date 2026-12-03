@@ -27,7 +27,17 @@ def test_a_free_tool_starts_asynchronously_on_the_box_carrying_the_action_s_mark
     assert (action.kind, action.correlation, action.malicious) == ("tool", "marker", None)
     [launched] = cloud.box.matching("setsid nohup")
     assert f"/var/lib/cr-runs/{run.pk}" in launched.text
-    assert tool_events(attacker.round) == [("tool.started", {"run": run.pk, "tool": "curl"})]
+    assert tool_events(attacker.round) == [("tool.started", {"run": run.pk, "tool": "curl",
+                                                             "args": ["-s", "http://board.com/"]})]
+
+
+def test_a_case_run_names_its_options_without_the_marker_so_a_bot_note_can_tell_its_runs_apart():
+    from training.attack import tools
+
+    argv = tools.tool_argv({"tool": "sqlmap", "args": ["-u", "{target}/?sort=id*", "--tamper=space2comment"],
+                            "correlation": "marker", "case_id": "m-1"}, "http://board.com", "/var/lib/cr-runs")
+
+    assert tools.shown_args(argv) == ["-u", "http://board.com/?sort=id*", "--tamper=space2comment"]
 
 
 def test_a_tool_that_cannot_carry_a_marker_correlates_by_window(as_attacker, attacker):

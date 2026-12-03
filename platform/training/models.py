@@ -70,6 +70,7 @@ PHASES = [(phase.value, phase.value) for phase in Phase]
 PLAYER_SIDES = [(side, side) for side in ("attack", "defence")]
 CLIENTS = [(client, client) for client in (HUMAN, BOT)]
 REASONS = [(reason, reason) for reason in END_REASONS]
+ENDED_BY_ROLES = [(role, role) for role in ("opener", "staff")]
 
 
 class Allocation(models.Model):
@@ -100,6 +101,8 @@ class Round(models.Model):
     ends_at = models.DateTimeField(null=True, blank=True)
     ended = models.DateTimeField(null=True, blank=True)
     end_reason = models.CharField(max_length=24, choices=REASONS, blank=True, default="")
+    ended_by = models.CharField(max_length=150, blank=True, default="")
+    ended_by_role = models.CharField(max_length=8, choices=ENDED_BY_ROLES, blank=True, default="")
     reading_since = models.DateTimeField(null=True, blank=True)
     ending_since = models.DateTimeField(null=True, blank=True)
     read_at = models.DateTimeField(null=True, blank=True)
@@ -178,6 +181,8 @@ class RoundRecord(models.Model):
     started = models.DateTimeField(null=True, blank=True)
     ended = models.DateTimeField(null=True, blank=True)
     end_reason = models.CharField(max_length=24, choices=REASONS, blank=True, default="")
+    ended_by = models.CharField(max_length=150, blank=True, default="")
+    ended_by_role = models.CharField(max_length=8, choices=ENDED_BY_ROLES, blank=True, default="")
     score = models.JSONField(null=True, blank=True)
     debrief = models.JSONField(default=dict)
     bot = models.JSONField(default=dict)

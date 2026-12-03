@@ -209,6 +209,17 @@ def test_an_interface_with_more_addresses_than_the_one_drawn_says_how_many_more(
     assert "more" not in labels["address:router:switch:internet"]
 
 
+def test_the_map_draws_kali_s_link_with_the_address_and_count_it_is_given():
+    shown = topology.graph(learner(), wired(), attacker=("181.8.0.10", 29))
+    hidden = topology.graph(learner(), wired(), attacker=("", 0))
+    labels = {node["id"]: node for node in shown["nodes"] if node["kind"] == "address"}
+
+    assert (labels["address:kali:switch:internet"]["text"], labels["address:kali:switch:internet"]["more"]) == (
+        "181.8.0.10", 29)
+    assert "address:kali:switch:internet" not in {node["id"] for node in hidden["nodes"]}
+    assert "5.188.10.10" not in repr(hidden)
+
+
 def test_customer_addresses_are_not_drawn_as_a_device_or_a_label():
     customers = {address for held in stack_plan.customer_addresses(DECLARED.origins, DECLARED.default_origin).values()
                  for address in held}

@@ -244,7 +244,22 @@ def test_one_user_cannot_take_both_players_of_a_round(as_operator, allocation, l
     refused(as_operator.post(f"/api/allocations/{allocation.pk}/rounds/", {
         "matchup": "pvp",
         "players": {"attack": {"username": learner.username}, "defence": {"username": learner.username}}}, format="json"),
-        409, "already_playing")
+        400, "same_account", path="players.defence.username")
+
+
+def test_a_learner_who_opens_a_pvp_round_with_one_seat_open_takes_it(as_operator, allocation, learner, other):
+    answer = as_operator.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "matchup": "pvp", "players": {"attack": {"open": True}, "defence": {"username": other.username}}}, format="json")
+
+    assert answer.status_code == 201, answer.content
+    seat = Player.objects.get(round_id=answer.json()["round"], side="attack")
+    assert seat.user == learner, "review r20: the learner who made round 914 was not seated"
+
+
+def test_a_learner_who_opens_a_pvp_round_names_their_own_seat(as_operator, allocation, learner):
+    refused(as_operator.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "matchup": "pvp", "players": {"attack": {"open": True}, "defence": {"open": True}}}, format="json"),
+        400, "creator_unseated", path="players")
 
 
 def test_a_second_open_round_on_one_allocation_is_refused(allocation, learner, other):
@@ -438,6 +453,30 @@ def test_the_operator_ends_a_round_once(as_operator, allocation, learner, other)
 
     assert first == second and first["reason"] == "ended_by_operator"
     assert kinds(found).count("round.ended") == 1
+
+
+def test_a_round_ended_by_hand_names_the_account_and_whether_it_opened_the_range_or_is_staff(
+        browser, allocation, learner, other, staff):
+    from training.models import RoundRecord
+    from training.round import records
+
+    by_staff = pvp(allocation, other, learner)
+    service.start_round(by_staff)
+    browser.force_authenticate(staff)
+    browser.post(url(by_staff, "end/"))
+    shown = browser.get(url(by_staff)).json()
+    by_opener = pvp(allocation, other, learner)
+    service.start_round(by_opener)
+    browser.force_authenticate(learner)
+    browser.post(f"/api/allocations/{allocation.pk}/close/")
+    Round.objects.filter(pk=by_staff.pk).update(judged_at=timezone.now())
+    records.keep(Round.objects.get(pk=by_staff.pk))
+
+    assert (shown["ended_by"], shown["ended_by_role"]) == (staff.username, "staff")
+    assert (Round.objects.get(pk=by_opener.pk).ended_by, Round.objects.get(pk=by_opener.pk).ended_by_role) == (
+        learner.username, "opener")
+    kept = RoundRecord.objects.get(round_number=by_staff.pk)
+    assert (kept.ended_by, kept.ended_by_role) == (staff.username, "staff")
 
 
 def test_a_round_reads_as_ending_from_the_end_request_until_it_has_ended(monkeypatch, as_operator, allocation,

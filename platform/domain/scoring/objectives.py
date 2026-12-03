@@ -19,11 +19,12 @@ NO_ACTIONS = "no_actions"
 ORIGIN_SPENT_AFTER_LOSS = "origin_spent_after_loss"
 OTHER_ORIGIN_SPENT = "other_origin_spent"
 VERSION_BEFORE_ALERT = "version_before_alert"
+VERSION_BEFORE_ATTACK = "version_before_attack"
 VERSION_DID_NOT_REFUSE = "version_did_not_refuse"
 VERSION_NOT_REPLAYED = "version_not_replayed"
 VERSION_AFTER_LOSS = "version_after_loss"
-MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_DID_NOT_REFUSE,
-                  VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
+MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_BEFORE_ATTACK,
+                  VERSION_DID_NOT_REFUSE, VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
 CLOCK_SKEW = timedelta(milliseconds=100)
 
 
@@ -46,6 +47,7 @@ class Missed:
     at: datetime | None = None
     ip: str | None = None
     version: int | None = None
+    by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,7 @@ class Breach:
     window_actions: int = 0
     window_origins: tuple[str, ...] = ()
     missed: tuple[Missed, ...] = ()
+    response: ResponseRecord | None = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +87,8 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
     for case, match in zip(cases, result.matches, strict=True):
         shown = [signatures[one] for one in match.detection_ids if one in signatures]
         detected = match.detected and corroborated(case.expect, shown, noise) is not False
+        surviving = tuple(one for one in match.detection_ids
+                          if one in signatures and corroborated(case.expect, [signatures[one]], noise) is not False)
         made.append(Attempt(
             case_id=case.case_id,
             marker=case.marker,
@@ -91,7 +96,7 @@ def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
             ended_at=case.ended_at,
             malicious=case.malicious,
             detected=detected,
-            detection_ids=match.detection_ids if detected else (),
+            detection_ids=surviving if detected else (),
             source_ip=case.source_ip,
             first_alert_at=min((stamps[one] for one in match.detection_ids if one in stamps), default=None)
             if detected else None,
@@ -175,15 +180,15 @@ def refused_the_attack(response: ResponseRecord, inside: Sequence[Attempt]) -> b
 
 
 def first_response(achieved_at: datetime, inside: Sequence[Attempt],
-                   responses: Sequence[ResponseRecord]) -> datetime | None:
+                   responses: Sequence[ResponseRecord]) -> ResponseRecord | None:
     if not inside:
         return None
     origins = {attempt.source_ip for attempt in inside if attempt.source_ip}
     after = first_alert(inside) or inside[0].started_at
-    taken = [response.at for response in responses if response.at < achieved_at and (
+    taken = [response for response in responses if response.at < achieved_at and (
         (response.kind == RESPONSE_ORIGIN and response.source_ip in origins)
         or (response.kind == RESPONSE_VERSION and after <= response.at and refused_the_attack(response, inside)))]
-    return min(taken, default=None)
+    return min(taken, key=lambda response: response.at, default=None)
 
 
 def window_origins(inside: Sequence[Attempt]) -> tuple[str, ...]:
@@ -195,7 +200,7 @@ def missed_version(response: ResponseRecord, achieved_at: datetime, after: datet
     if response.at >= achieved_at:
         return VERSION_AFTER_LOSS
     if response.at < after:
-        return VERSION_BEFORE_ALERT
+        return VERSION_BEFORE_ALERT if first_alert(inside) else VERSION_BEFORE_ATTACK
     if refused_the_attack(response, inside):
         return None
     attack = the_attack(inside)
@@ -225,8 +230,9 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
         late = why in (ORIGIN_SPENT_AFTER_LOSS, VERSION_AFTER_LOSS)
         if why is None or (late and any(one.why == why for one in found)):
             continue
-        found.append(Missed(why, response.at, response.source_ip if response.kind == RESPONSE_ORIGIN else None,
-                            response.version))
+        spent = response.kind == RESPONSE_ORIGIN
+        found.append(Missed(why, response.at, response.source_ip if spent else None, response.version,
+                            response.by if spent else None))
     return tuple(found)
 
 
@@ -252,12 +258,13 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 difficulty=objective.difficulty,
                 detected=any(attempt.detected for attempt in inside),
                 responded=answered is not None,
-                response_seconds=max(0.0, (answered - alerted).total_seconds()) if alerted and answered else None,
+                response_seconds=max(0.0, (answered.at - alerted).total_seconds()) if alerted and answered else None,
                 attributed_marker=inside[-1].marker if inside else None,
                 detection_ids=tuple(one for attempt in inside for one in attempt.detection_ids),
                 window_actions=len(inside),
                 window_origins=window_origins(inside),
                 missed=() if answered is not None else missed_responses(objective.achieved_at, inside, responses),
+                response=answered,
             )
         )
     return tuple(found)

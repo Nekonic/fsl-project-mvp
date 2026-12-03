@@ -236,7 +236,7 @@ def _sensed(learner, wiring) -> tuple[dict[str, list[str]], dict[str, str]]:
                 wires[network] = sensor
     return sensors, wires
 
-def graph(learner, wiring) -> dict:
+def graph(learner, wiring, attacker: tuple[str, int] | None = None) -> dict:
     found = wiring.interfaces()
     heads = link_heads(learner, found)
     captioned = captions(learner, found)
@@ -262,8 +262,12 @@ def graph(learner, wiring) -> dict:
         held = {zone: heads.get((name, zone)) for zone in on + through}
         nodes.append({"id": name, "kind": learner.kinds.get(name, "host"), "name": name, "zones": on})
         for zone, head in held.items():
-            edge = (_link(name, zone, head.address.partition("/")[0], extra_addresses(found, head)) if head
-                    else _link(name, zone, ""))
+            if name == ATTACKER and attacker is not None:
+                edge = _link(name, zone, *attacker)
+            elif head:
+                edge = _link(name, zone, head.address.partition("/")[0], extra_addresses(found, head))
+            else:
+                edge = _link(name, zone, "")
             edges.append({**edge, "target": wires[zone]} if zone in through else edge)
     drawn_zones = [{"id": zone, "caption": captioned[zone],
                     "subnet": "" if captioned[zone] == "internet" else next(iter(wiring.network(zone).subnets), ""),

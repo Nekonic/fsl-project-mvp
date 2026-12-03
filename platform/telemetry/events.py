@@ -48,7 +48,7 @@ KINDS: dict[str, Kind] = {
     "round.judged": Kind({}, BOTH),
     "player.joined": Kind({"side": TEXT, "client": TEXT}, BOTH),
     "action.sent": Kind({"action": NUMBER, "kind": TEXT, "status": MAYBE_NUMBER}, ATTACK_SIDE),
-    "tool.started": Kind({"run": NUMBER, "tool": TEXT}, ATTACK_SIDE),
+    "tool.started": Kind({"run": NUMBER, "tool": TEXT}, ATTACK_SIDE, optional={"args": TEXTS}),
     "tool.ended": Kind({"run": NUMBER, "exit_code": MAYBE_NUMBER, "stopped_by": MAYBE_TEXT}, ATTACK_SIDE),
     "command.run": Kind({"command": TEXT}, ATTACK_SIDE, optional={"ran_at": TEXT, "session": TEXT}),
     "commands.stopped": Kind({"since": TEXT, "until": MAYBE_TEXT}, ATTACK_SIDE),

@@ -1,11 +1,13 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from training.models import MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS, RUN_STATES
+from training.models import ENDED_BY_ROLES, MATCHUPS, MISTAKE_KINDS, NOTE_KINDS, PHASES, PLAYER_SIDES, REASONS, RUN_STATES
 from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
 MISSED_REASONS = [(why, why) for why in lifecycle.MISSED_REASONS]
+RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
+SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
 CORRELATIONS = [("marker", "marker"), ("window", "window")]
 
 
@@ -151,6 +153,8 @@ class RoundShown(serializers.Serializer):
     ends_at = serializers.DateTimeField(allow_null=True)
     ended = serializers.DateTimeField(allow_null=True)
     end_reason = serializers.CharField()
+    ended_by = serializers.CharField()
+    ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     operated = serializers.SerializerMethodField()
 
     @extend_schema_field(serializers.BooleanField())
@@ -171,6 +175,15 @@ class MissedResponse(serializers.Serializer):
     at = serializers.DateTimeField(allow_null=True)
     ip = serializers.CharField(allow_null=True)
     version = serializers.IntegerField(allow_null=True)
+    by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True, default=None)
+
+
+class ResponseEarned(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=RESPONSE_KINDS)
+    at = serializers.DateTimeField()
+    ip = serializers.CharField(allow_null=True)
+    by = serializers.ChoiceField(choices=SPENT_BY, allow_null=True)
+    version = serializers.IntegerField(allow_null=True)
 
 
 class LostObjective(serializers.Serializer):
@@ -187,6 +200,7 @@ class LostObjective(serializers.Serializer):
     detected_by_rule = serializers.CharField(allow_null=True, default=None)
     window_origins = serializers.ListField(child=serializers.CharField(), default=list)
     missed = MissedResponse(many=True, default=list)
+    responded_by = ResponseEarned(allow_null=True, default=None)
 
 
 class KeptObjective(serializers.Serializer):
@@ -442,6 +456,8 @@ class RecordLine(serializers.Serializer):
     started = serializers.DateTimeField(allow_null=True)
     ended = serializers.DateTimeField(allow_null=True)
     end_reason = serializers.CharField()
+    ended_by = serializers.CharField()
+    ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     incomplete = serializers.BooleanField()
 
 

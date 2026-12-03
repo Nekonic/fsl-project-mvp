@@ -16,7 +16,6 @@ from domain.scoring.metrics import folded_into_page_loads
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
 from sandbox import crs
 from scoring import score as referee
-from telemetry import alerts as alert_feed
 from telemetry import events as log
 from training.content import bot_catalog
 from training.models import Action, Player, Round, RuleSet, ToolRun
@@ -338,8 +337,7 @@ def objective_marks(score: dict) -> list[dict]:
 
 
 def scored_reads(found: Round) -> tuple:
-    seen = alert_feed.detections(found)
-    acted = tuple(lifecycle.actions(found))
+    acted, seen = lifecycle.settled_reads(found)
     score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
     return seen, acted, score, scored_alerts(found, acted, seen)
 
