@@ -20,27 +20,25 @@ def test_a_player_reads_no_score_while_the_round_runs_and_reads_it_once_ended(bo
 
 @pytest.mark.parametrize("shared, wargame, detected_in_round, responded_in_round", [
     ("board_round", "board", True, True), ("rogue_admin_round", "corp", True, False)])
-def test_an_unanswered_loss_counts_double_an_answered_one_whatever_detection_says(shared, wargame,
-                                                                                   detected_in_round,
-                                                                                   responded_in_round, request):
+def test_the_score_is_the_difficulty_of_each_lost_objective_once_whether_or_not_it_was_answered(
+        shared, wargame, detected_in_round, responded_in_round, request):
     seen = request.getfixturevalue(shared)
     if "response" in seen:
         assert seen["response"].ok, f"the tested WAF rule refusing the attack did not go live: {seen['response'].text}"
     objectives = (seen["scored"] if "scored" in seen else seen["score"])["objectives"]
     difficulty = plays.objective_difficulties(wargame)
-    expected = sum(difficulty[breach["key"]] * (0.5 if breach["responded"] else 1) for breach in objectives["lost"])
+    expected = sum(difficulty[breach["key"]] for breach in objectives["lost"])
 
-    assert objectives["lost"], f"no objective was lost in {shared}, so the weighting proves nothing"
+    assert objectives["lost"], f"no objective was lost in {shared}, so the sum proves nothing"
     assert any(breach["responded"] is responded_in_round for breach in objectives["lost"]), (
-        f"{shared} lost no objective with responded {responded_in_round}, so that weight goes unchecked: "
+        f"{shared} lost no objective with responded {responded_in_round}, so that case goes unchecked: "
         f"{objectives['lost']}")
     assert objectives["weighted"] == expected, (
-        f"lost objectives weigh their difficulty, halved when the defence responded before they fell, and kept "
-        f"ones nothing: {objectives}")
+        f"lost objectives add their difficulty once, answered or not, and kept ones nothing: {objectives}")
 
 
 @pytest.mark.parametrize("shared, detected_in_round", [("board_round", True), ("rogue_admin_round", True)])
-def test_a_lost_objective_carries_its_detection_mark_beside_the_weight(shared, detected_in_round, request):
+def test_a_lost_objective_carries_its_detection_mark_beside_the_score(shared, detected_in_round, request):
     seen = request.getfixturevalue(shared)
     lost = (seen["scored"] if "scored" in seen else seen["score"])["objectives"]["lost"]
 

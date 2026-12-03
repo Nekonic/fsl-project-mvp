@@ -108,19 +108,25 @@ National Institute of Korean Language's norms.
 
 The score is what the red team took: the target flips its own ground truth when an objective
 falls — for the board, loot that exactly matches the round-start snapshot of
-its secret. Which objectives were lost, and for each one two
-marks, detection and response, each O or X. Detection is O when any attack
-action in the objective's attribution window drew an alert that survives
-`expect`. Response is O when, before the objective fell, an origin those actions
-came from was spent (deny or `limit_req` in the WAF error log), or a WAF version
-went live after the first alert of those actions (after the first action when
-none alerted) whose required rule test replayed those actions' own requests
-under fresh markers and the WAF refused the attack among them: every replayed
-action that alerted, or every replayed case attack when none alerted, or any
-one when only free requests were replayed. An IDS version never counts: the IDS only
-alerts. One lost without a response counts double, whatever detection says;
-detection and the time from the first alert to the first response are reported
-beside it. The platform never decides whether an attack succeeded — the
+its secret — and the score is the sum of the difficulty of the objectives
+lost, each counted once (2026-12-03, the user's ruling). Each lost objective
+also carries two marks, detection and response, each O or X, shown on the
+result and the debrief and never in the score. An objective's attack actions
+are every action, before it fell, from each attacker origin that sent an
+attack before it fell: a declared attack case, or an action whose alert
+survives `expect`; when no origin did, every attacker origin that sent
+anything before it fell (2026-12-03). A corp objective whose change overlaps
+an action keeps that action's span instead. Detection is O when any of those
+actions drew an alert that survives `expect`. Response is O when, before the
+objective fell, an origin those actions came from was spent (deny or
+`limit_req` in the WAF error log), or a WAF version went live after the first
+alert of those actions (after the first action when none alerted) whose
+required rule test replayed those actions' own requests under fresh markers
+and the WAF refused the attack among them: every replayed action that
+alerted, or every replayed case attack when none alerted, or any one when
+only free requests were replayed. An IDS version never counts: the IDS only
+alerts. The time from the first alert to the first response is reported
+beside the marks. The platform never decides whether an attack succeeded — the
 target's own stored data does. The final judge runs on the first read once
 `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is
 `pending`.
@@ -130,7 +136,7 @@ match and the alert mentions it; an alert whose signature also fires on benign
 traffic does not survive it. A free action (a request, tool run, command or
 site-pane request with no declared case, or a request in the WAF access log
 from one of the round's attacker origins, current or spent, that no marker of
-an action sent from that same origin names) is attributed to objectives by source and time like a case, and
+an action sent from that same origin names) is attributed to objectives by its origin like a case, and
 the result page counts it apart under `free_actions`.
 
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
@@ -150,8 +156,9 @@ change whose rule test refuses (WAF) or alerts on (IDS) a benign case counts
 one, and a WAF change that denies an address a normal customer of the round
 uses is refused and counts one; one change counts once. The third mistake ends
 the round as `defender_failed` (방어 실패), and `scoring/` records every
-objective not yet lost as lost without a response, marked `penalty`. A penalty
-loss is the platform's rule, not the target's ground truth, and the score and
+objective not yet lost as lost without a response, marked `penalty`, each
+counted at its difficulty once. A penalty loss is the platform's rule, not
+the target's ground truth, and the score and
 debrief say so. An AI defender gets the same refusals and is never counted.
 
 ## What must not break

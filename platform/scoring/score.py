@@ -43,7 +43,7 @@ class KeptObjective:
 class RoundScore:
     lost: tuple[LostObjective, ...]
     kept: tuple[KeptObjective, ...]
-    weighted: float
+    weighted: int
     free_actions: tuple[OriginActivity, ...]
 
     def shown(self) -> dict[str, Any]:

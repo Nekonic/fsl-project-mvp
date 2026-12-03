@@ -101,21 +101,21 @@ def test_a_loss_is_announced_to_both_sides_and_its_attribution_only_to_staff(boa
     assert lost_events(found, Viewer(staff=True))[-1]["attributed_marker"] == "act-7"
 
 
-def test_the_loss_is_attributed_to_the_latest_attack_action_inside_the_window_and_never_to_a_benign_case(
-        board_target):
+def test_the_loss_is_attributed_to_the_latest_attack_action_before_it_and_never_to_a_benign_case(board_target):
     found = started(board_target)
-    actions = [rounds.action("too-early", AT - timedelta(minutes=10)),
+    actions = [rounds.action("long-before", AT - timedelta(minutes=10)),
                rounds.action("earlier", AT - timedelta(seconds=90)),
-               rounds.case("customer", AT - timedelta(seconds=5), malicious=False)]
+               rounds.case("customer", AT - timedelta(seconds=5), malicious=False),
+               rounds.action("after", AT + timedelta(seconds=5))]
 
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=actions, at=AT)
 
     stored = ObjectiveLoss.objects.get(round=found, key="board-auth-user-admin")
     assert stored.attributed_marker == "earlier"
-    assert stored.earliest == AT - timedelta(minutes=2) and stored.achieved_at == AT
+    assert (stored.earliest, stored.latest, stored.achieved_at) == (None, None, AT)
 
 
-def test_loot_with_no_attack_action_in_the_window_still_loses_the_objective_unattributed(board_target):
+def test_loot_with_no_attack_action_before_it_still_loses_the_objective_unattributed(board_target):
     found = started(board_target)
 
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, at=AT)

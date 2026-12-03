@@ -511,31 +511,36 @@ sequenceDiagram
 
 - `penalty: true`인 잃은 목표는 대상의 정답 데이터가 아니라 규칙으로 잃은 것입니다. 방어 실패(`defender_failed`)로
   끝난 라운드에서 남은 목표를 모두 대응 없이 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
-  없고 2배로 셉니다.
+  없고 난이도만큼 한 번 셉니다.
 - `objectives`: 대상의 정답 데이터로만 정합니다(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
   라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것입니다. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씁니다. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
-  정상 케이스는 `attributed_marker`가 되지 않습니다. `detected`는 귀속 구간의 공격 행동 가운데 하나라도 `expect`를
+  정상 케이스는 `attributed_marker`가 되지 않습니다. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
+  목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동입니다(`by_origin`). 공격을 보낸 출발지는 선언된 공격
+  케이스나 `expect`를 통과한 알림을 받은 행동이 있는 출발지이고, 하나도 없으면 그 전에 행동이 있는 공격자 출발지
+  모두입니다. corp 손실에 그 시각에 겹친 행동이 있으면 저장된 `earliest`·`latest` 구간의 행동만 봅니다. board 손실과
+  겹친 행동이 없는 corp 손실은 `earliest`·`latest`를 비워 둡니다(2026-12-03 전에 저장한 행은 2분 구간이 남아 있어 corp는 그 구간을 쓰고, board는
+  그 값을 보지 않습니다). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지, `responded`는 목표를 잃기 전에 그 행동들의 출발지가 소진됐거나(`Origin.spent_by`가
   `deny`·`limit_req`) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 콘솔이나 터미널로 올라간 WAF 버전(`RuleSet`, `setup`
   제외) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지입니다
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`·`refused`). 공격 요청은 다시 보낸 행동
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부입니다. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됩니다. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않습니다. IDS 버전은 알리기만 하므로
-  대응이 아닙니다. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모읍니다. `weighted`는 대응한 목표를 난이도(`difficulty`)의
-  절반, 대응하지 못한 목표를 난이도 그대로 셉니다. 대응 없이 잃은 목표가 대응한 목표의 두 배인 셈이고, 결과 페이지도 그렇게 씁니다. 점수 화면은 목표마다 난이도와 더해진 점수를 보여 줘서 학습자가 합을 맞춰 볼 수 있습니다. `response_seconds`는 첫 알림부터 첫 대응까지 초이고, 둘 중 하나라도
+  대응이 아닙니다. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모읍니다. `weighted`는 잃은 목표의 난이도(`difficulty`) 합입니다.
+  대응과 탐지는 점수에 들어가지 않습니다(2026-12-03). 점수 화면은 목표마다 난이도를 보여 줘서 학습자가 합을 맞춰 볼 수 있습니다. `response_seconds`는 첫 알림부터 첫 대응까지 초이고, 둘 중 하나라도
   없으면 비어 있습니다. `Objective.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담습니다.
-- `window_actions`: 귀속 구간에 든 공격 행동 수(`penalty` 손실은 0, 이 값이 생기기 전에 저장된 점수는 null). 결과
-  페이지는 탐지 X인 목표에 이 값이 0이면 "그 시각 전 2분 안에 공격 행동이 없었다", 1 이상이면 "묶인 행동이 알림을
-  받지 못했다"는 문장을 붙입니다. 복기 타임라인은 판정 대기 동안 목표 행에 탐지·대응 O/X 대신 판정 대기라고 씁니다.
+- `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
+  생기기 전에 저장된 점수는 null). 결과 페이지는 탐지 X인 목표에 이 값이 0이면 "그 시각 전에 공격 행동이 없었다",
+  1 이상이면 "묶인 행동이 알림을 받지 못했다"는 문장을 붙입니다. 복기 타임라인은 판정 대기 동안 목표 행에 탐지·대응 O/X 대신 판정 대기라고 씁니다.
 - `free_actions`: 자유 행동을 출발지별로.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없습니다(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씁니다.
 - 출발지 요청: WAF 접근 로그에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재·소진 모두, `Origin` 행)에서 온
   요청 가운데 플랫폼이 보낸 행동의 마커가 없는 줄은 그 공격자의 행동입니다(`telemetry/waf_log.origin_requests`,
   `elastic.access_record`의 `host`는 nginx `vhost`). SOCKS·VPN 터널로 보낸 요청과 kali 셸의 `curl`이 여기에 들어갑니다.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
-  선언된 케이스가 아니므로 `free_actions`로만 셉니다. board의 귀속 구간(loot 전 2분)에 들어가고, corp도 그 시각에 겹친
-  행동이 없으면 귀속 구간을 board와 같은 2분으로 저장합니다. 그 출발지를 소진하면 대응 O입니다. 점수는 판정 때 접근
+  선언된 케이스가 아니므로 `free_actions`로만 셉니다. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
+  그 출발지를 목표를 잃기 전에 소진하면 대응 O입니다. 점수는 판정 때 접근
   로그를 읽으므로 로그가 늦게 들어와도 됩니다. loot 제출과 corp 변경 관찰은 DB의 행동만 봅니다.
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냅니다. 같은
   `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙입니다. 접근 로그에는 헤더와 본문이 없으므로

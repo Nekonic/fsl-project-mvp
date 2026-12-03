@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from cr import errors
-from domain.scoring.objectives import ATTRIBUTION_WINDOW, CLOCK_SKEW, Attempt, attribute
+from domain.scoring.objectives import CLOCK_SKEW, Attempt, attribute
 from domain.types import ActionRecord
 from scoring import effect, loot
 from scoring.baseline import EFFECT_OBSERVED, LOOT_VERIFIED, Reach, declared, objective_model, secret, tiers
@@ -100,9 +100,8 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     at = at or timezone.now()
     matched = loot.matched(value, truth)
     fired, _ = loot.tiers_fired(tiers(found), matched, truth)
-    earliest, latest = at - ATTRIBUTION_WINDOW, at + CLOCK_SKEW
-    credited = attribute(at, [attempt_of(action) for action in actions], earliest, latest)
-    verdict = LootVerdict(fell=lose(found, fired, at, earliest, latest, credited.marker if credited else None),
+    credited = attribute(at, [attempt_of(action) for action in actions])
+    verdict = LootVerdict(fell=lose(found, fired, at, None, None, credited.marker if credited else None),
                           matched=len(matched))
     if not verdict.lost:
         log.append(found.pk, "loot.refused", {"reason": "already_lost" if matched else "no_match",
@@ -127,7 +126,7 @@ def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] 
             continue
         window = window_of(at, actions)
         if not window:
-            fell += lose(found, [tier], at, at - ATTRIBUTION_WINDOW, at + CLOCK_SKEW, None)
+            fell += lose(found, [tier], at, None, None, None)
             continue
         fell += lose(found, [tier], at, window[0].started_at - CLOCK_SKEW,
                      max(action.ended_at for action in window) + CLOCK_SKEW, window[-1].marker)

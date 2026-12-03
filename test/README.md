@@ -88,7 +88,7 @@ pass in any order.
 | `rules_round` | three rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the noisy rule fails its rule test; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then rule tests of it and of a `generic probe` rule that catches the SQLi without naming it |
 | `terminal_round` | the attacker box, the command feed and the front door |
 | `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
-| `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the weighted objective number, a detected but unanswered loss) |
+| `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |
 
 The red-team run fires every malicious case in `cases/board.yaml`
 except the sqlmap variants other than `board-sqli-orderby-sqlmap`.

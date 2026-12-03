@@ -2,7 +2,6 @@ from datetime import datetime, timedelta, timezone
 
 from domain.scoring.correlate import correlate
 from domain.scoring.objectives import (
-    ATTRIBUTION_WINDOW,
     Attempt,
     Breach,
     attempts,
@@ -48,25 +47,24 @@ def test_an_untouched_round_has_no_coverage_and_no_damage():
     assert (board.objectives, board.coverage, board.damage) == (0, None, 0)
 
 
-def test_an_objective_lost_without_a_response_counts_double_whatever_detection_says():
-    assert tally([breach("a", 3, False, detected=True)]).damage == 2 * tally([breach("a", 3, True)]).damage
-    assert tally([breach("a", 3, False, detected=True)]).damage == tally([breach("a", 3, False, False)]).damage
+def test_a_lost_objective_counts_its_difficulty_once_whatever_detection_and_response_say():
+    assert {tally([breach("a", 3, responded, detected)]).damage
+            for responded in (True, False) for detected in (True, False)} == {3}
 
 
-def test_tier_difficulty_is_the_weight():
+def test_the_score_is_the_sum_of_the_difficulty_of_the_objectives_taken():
     board = tally([breach("easy", 1, True), breach("hard", 4, False, detected=False)])
 
     assert board.coverage == 1 / 5
-    assert board.damage == 4 + 0.5 * 1
+    assert board.damage == 5
 
 
 def test_an_objective_is_credited_to_the_last_attempt_before_it():
     assert attribute(T0 + timedelta(seconds=12), [attempt(0, "first"), attempt(10, "second")]).case_id == "second"
 
 
-def test_attribution_reaches_back_two_minutes_and_no_further():
-    assert attribute(T0 + timedelta(seconds=5), [attempt(0)]) is not None
-    assert attribute(T0 + ATTRIBUTION_WINDOW + timedelta(seconds=2), [attempt(0)]) is None
+def test_an_attack_long_before_the_loss_still_belongs_to_it_and_one_after_it_does_not():
+    assert attribute(T0 + timedelta(minutes=40), [attempt(0)]) is not None
     assert attribute(T0 - timedelta(seconds=1), [attempt(0)]) is None
 
 
@@ -152,7 +150,7 @@ def test_a_version_applied_after_the_first_action_answers_a_loss_no_alert_saw():
     found = scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")])
 
     assert (found.detected, found.responded, found.response_seconds) == (False, True, None)
-    assert tally([found]).damage == 1.5
+    assert tally([found]).damage == 3
 
 
 def test_a_version_answers_a_loss_only_when_its_test_replayed_the_attack_s_requests_and_refused_them():
@@ -202,13 +200,58 @@ def test_benign_traffic_is_never_part_of_a_loss():
     assert (found.detected, found.responded, found.attributed_marker) == (False, False, None)
 
 
-def test_a_loss_says_how_many_attack_actions_its_window_held_so_an_x_can_say_why():
+def test_a_loss_says_how_many_attack_actions_it_holds_so_an_x_can_say_why():
     alerted = DetectionRecord("d1", at(1), "198.51.100.7", "m0", "waf", "942100", "SQL Injection")
     long_before = scored([sqli("m0", 0)], [alerted], taken=300)
-    inside = scored([sqli("m1", 0), sqli("m2", 10)], [], taken=30)
+    unalerted = scored([sqli("m1", 0), sqli("m2", 10)], [], taken=30)
+    after = scored([sqli("m3", 40)], [], taken=30)
 
-    assert (long_before.detected, long_before.window_actions) == (False, 0)
-    assert (inside.detected, inside.window_actions) == (False, 2)
+    assert (long_before.detected, long_before.window_actions) == (True, 1)
+    assert (unalerted.detected, unalerted.window_actions) == (False, 2)
+    assert (after.detected, after.window_actions) == (False, 0)
+
+
+ORIGIN_A, ORIGIN_B = "5.188.10.10", "181.8.0.10"
+
+
+def free(marker, start, source_ip):
+    return sqli(marker, start, source_ip=source_ip, malicious=None)
+
+
+def test_spending_the_origin_that_dumped_the_table_answers_loot_submitted_minutes_later_from_another():
+    cases = [free("dump", 0, ORIGIN_A), free("browse", 280, ORIGIN_B)]
+    alerts = [DetectionRecord("d1", at(1), ORIGIN_A, "dump", "waf", "942100", "SQL Injection")]
+    spent = [ResponseRecord(at(60), RESPONSE_ORIGIN, ORIGIN_A)]
+
+    found = scored(cases, alerts, spent, taken=300)
+
+    assert (found.detected, found.responded, found.response_seconds) == (True, True, 59.0)
+    assert found.window_origins == (ORIGIN_A,)
+
+
+def test_an_origin_that_sent_no_attack_is_not_the_objective_s_while_another_origin_s_attack_alerted():
+    cases = [free("dump", 0, ORIGIN_A), free("browse", 20, ORIGIN_B)]
+    alerts = [DetectionRecord("d1", at(1), ORIGIN_A, "dump", "waf", "942100", "SQL Injection")]
+
+    found = scored(cases, alerts, [ResponseRecord(at(25), RESPONSE_ORIGIN, ORIGIN_B)], taken=300)
+
+    assert (found.responded, found.window_origins, found.window_actions) == (False, (ORIGIN_A,), 1)
+
+
+def test_a_declared_attack_case_makes_its_origin_the_objective_s_without_an_alert():
+    cases = [sqli("case", 0, source_ip=ORIGIN_A), free("browse", 20, ORIGIN_B)]
+
+    found = scored(cases, [], [ResponseRecord(at(10), RESPONSE_ORIGIN, ORIGIN_A)], taken=300)
+
+    assert (found.responded, found.window_origins) == (True, (ORIGIN_A,))
+
+
+def test_with_no_alert_and_no_attack_case_every_attacker_origin_before_the_loss_is_the_objective_s():
+    cases = [free("a1", 0, ORIGIN_A), free("b1", 100, ORIGIN_B), free("b2", 400, ORIGIN_B)]
+
+    found = scored(cases, [], [ResponseRecord(at(200), RESPONSE_ORIGIN, ORIGIN_B)], taken=300)
+
+    assert (found.responded, found.window_origins, found.window_actions) == (True, (ORIGIN_B, ORIGIN_A), 2)
 
 
 def test_a_loss_without_a_response_names_what_the_defender_did_and_why_none_of_it_counted():

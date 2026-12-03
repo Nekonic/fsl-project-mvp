@@ -2,7 +2,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from domain.scoring.objectives import RESPONDED_WEIGHT
 from domain.types import RESPONSE_VERSION, ResponseRecord
 from scoring import baseline as baselines
 from scoring import losses
@@ -45,14 +44,14 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": []}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
-        "weighted": 2.0,
+        "weighted": 4,
     }
     assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
                                                      "cases": 1, "case_alerts": 1, "case_refused": 0}]}
     assert set(scored) == {"objectives", "free_actions"}
 
 
-def test_an_objective_lost_with_no_response_counts_double_even_when_detected(board_target):
+def test_an_objective_lost_with_no_response_counts_its_difficulty_once_even_when_detected(board_target):
     actions = attack_and_customer()
     found = lost_admin(board_target, actions)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
@@ -60,7 +59,7 @@ def test_an_objective_lost_with_no_response_counts_double_even_when_detected(boa
     unanswered = service.score(found, actions, alerts)
 
     assert (unanswered.lost[0].detected, unanswered.lost[0].responded) == (True, False)
-    assert unanswered.weighted == 4.0
+    assert unanswered.weighted == 4
 
 
 def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_attack(board_target):
@@ -76,17 +75,17 @@ def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_
                                "ip": None, "version": 2}]
 
 
-def test_an_objective_lost_unseen_and_unanswered_counts_double(board_target):
+def test_an_objective_lost_unseen_and_unanswered_counts_its_difficulty_once(board_target):
     actions = attack_and_customer()
     found = lost_admin(board_target, actions)
 
     unseen = service.score(found, actions, [])
 
     assert (unseen.lost[0].detected, unseen.lost[0].responded) == (False, False)
-    assert unseen.weighted == 4.0
+    assert unseen.weighted == 4
 
 
-def test_each_lost_objective_carries_its_difficulty_so_the_weighted_score_adds_up_from_it(board_target):
+def test_the_score_adds_up_the_difficulty_of_each_lost_objective_whether_or_not_it_was_answered(board_target):
     actions = attack_and_customer()
     found = lost_admin(board_target, actions)
     reloaded = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
@@ -95,8 +94,7 @@ def test_each_lost_objective_carries_its_difficulty_so_the_weighted_score_adds_u
     for responses, responded in (((), False), (reloaded, True)):
         scored = service.score(found, actions, [], responses=responses)
         assert [(one.difficulty, one.responded) for one in scored.lost] == [(4, responded)]
-        assert scored.weighted == sum(one.difficulty * (RESPONDED_WEIGHT if one.responded else 1.0)
-                                      for one in scored.lost)
+        assert scored.weighted == sum(one.difficulty for one in scored.lost) == 4
 
 
 def test_free_actions_are_reported_by_origin(board_target):
