@@ -4,6 +4,7 @@ import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
 import { navigate } from "../router";
+import { ro } from "../format";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
@@ -98,7 +99,7 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
           <ListRow key={line.round} id={t("round.name", { round: line.round })}
             main={<><Text tone="heading">{roundTitle(line)}</Text><Text small>{tFor("matchup", line.matchup)}</Text>{seatedNames(line) && <Text small>{seatedNames(line)}</Text>}</>}
             side={openSides(line).map((side) => (
-              <Button key={side} tone="primary" small busy={join.busy} onClick={() => void take(line.round, side)}>{t("home.join_side", { side: sideLabel(side) })}</Button>
+              <Button key={side} tone="primary" small busy={join.busy} onClick={() => void take(line.round, side)}>{t("home.join_side", { side: sideLabel(side), ro: ro(sideLabel(side)) })}</Button>
             ))} />
         ))}
       </Card>

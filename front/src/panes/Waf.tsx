@@ -1,12 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, RULE_TEST_TIMEOUT_MS, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
-import { clock } from "../format";
 import { usePaneShownAgain } from "../router";
-import { t, tFor } from "../strings";
-import { Badge, Banner, Button, Code, CodeEditor, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Select, Table, Text, type Column } from "../ui";
-import { AppliedMeta, VersionNote, reloadRuleVersions, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchButtons, BenchOutcome, RuleTestSection, deniesAddress, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
+import { t } from "../strings";
+import { Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Select, Text } from "../ui";
+import { reloadRuleVersions, useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
+import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 type WafFile = Schemas["WafFile"];
@@ -62,29 +61,12 @@ export function includedWhere(path: string): string | null {
   return site ? t("waf.file.server_block", { host: site[1] }) : null;
 }
 
-function StoredVersion({ round, version }: { round: number; version: number }) {
-  const shown = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/", { params: { round_id: round, version } });
-  const [path, setPath] = useState<string | null>(null);
-  if (shown.error) return <ErrorNotice error={shown.error} />;
-  if (!shown.data) return <Loading>{t("common.loading")}</Loading>;
-  const files = shown.data.files;
-  const chosen = files.find((one) => one.path === path) ?? files[0];
-  return (
-    <PaneSection title={t("waf.version.title", { version })} meta={<Text mono small>{shown.data.sha.slice(0, 12)}</Text>}>
-      <Select mono value={chosen?.path ?? ""} label={t("waf.file")} onValue={setPath}
-        options={files.map((one) => ({ value: one.path, label: fileName(one.path) }))} />
-      {chosen && <Code>{chosen.text}</Code>}
-    </PaneSection>
-  );
-}
-
 export function Waf({ round }: PaneProps) {
   const read = useResource("/api/rounds/{round_id}/defence/waf/", { params: { round_id: round } }, { refreshOn: { round, kinds: ["rule.applied", "rule.refused"] } });
   const versions = useRuleVersions(round, "waf");
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   const [path, setPath] = useState<string>("");
   const [base, setBase] = useState(0);
-  const [opened, setOpened] = useState<number | null>(null);
   const [appliedOver, setAppliedOver] = useState<WafRead | null>(null);
   const live = read.data ? asMap(read.data.files) : {};
   const changed = draft ? changedOf(draft, live) : {};
@@ -135,17 +117,8 @@ export function Waf({ round }: PaneProps) {
     label: `${fileName(one.path)}${changed[one.path] !== undefined ? ` · ${t("waf.file.edited")}` : ""}`,
   }));
 
-  const versionColumns: Column<AppliedVersion>[] = [
-    { key: "version", label: t("versions.col.version"), kind: "num", cell: (row) => row.version },
-    { key: "at", label: t("versions.col.applied_at"), kind: "mono", cell: (row) => clock(row.applied_at) },
-    { key: "source", label: t("versions.col.source"), cell: (row) => <Badge>{tFor("versions.source", row.source)}</Badge> },
-    { key: "sha", label: t("versions.col.sha"), kind: "mono", cell: (row) => row.sha.slice(0, 12) },
-    { key: "note", label: t("versions.col.tested"), cell: (row) => <VersionNote version={row} /> },
-    { key: "open", label: "", kind: "end", cell: (row) => <Button small onClick={() => setOpened(opened === row.version ? null : row.version)}>{t(opened === row.version ? "waf.version.close" : "waf.version.open")}</Button> },
-  ];
-
   return (
-    <Pane title={t("pane.waf")} meta={<AppliedMeta head={versions.head} loading={versions.loading} />}
+    <Pane title={t("pane.waf")}
       actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || !Object.keys(changed).length} />}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {read.error && <ErrorNotice error={read.error} />}
@@ -163,18 +136,11 @@ export function Waf({ round }: PaneProps) {
               setDraft(edited);
               keepDraft(round, base, changedOf(edited, live));
             }} />
-          {!ended && <Text small>{t("waf.terminal_note")}</Text>}
-          {!ended && <Fold lines={[t("waf.terminal_note.check"), t("waf.terminal_note.logging")]} />}
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} engine="waf" ended={ended} denies={deniesAddress(draft ?? live)} />
+        <RuleTestSection result={bench.result} stale={bench.stale && !bench.applied} engine="waf" ended={ended} />
       </div>
-      <PaneSection title={t("versions.title")} ruled>
-        {versions.error ? <ErrorNotice error={versions.error} />
-          : <Table columns={versionColumns} rows={[...versions.versions].reverse()} rowKey={(row) => row.version} variant="grid" />}
-      </PaneSection>
-      {opened !== null && <StoredVersion round={round} version={opened} />}
     </Pane>
   );
 }

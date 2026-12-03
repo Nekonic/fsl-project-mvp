@@ -7,7 +7,7 @@ import type { PageProps } from "../routes";
 import { navigate, setSearch, usePlace } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { botRunText } from "../botRun";
-import { clock } from "../format";
+import { clock, ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
@@ -39,7 +39,6 @@ const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {
   atk_vs_bot: { attack: "open", defence: "bot" },
 };
 const INLINE_PATHS = ["problem", "matchup", ...SIDES.flatMap((side) => [`players.${side}`, `players.${side}.username`, `players.${side}.bot.name`, `players.${side}.bot.step`, `players.${side}.bot`])];
-const PVP_MISTAKE_RULES = ["r25.lobby.pvp_mistake.waf", "r25.lobby.pvp_mistake.ids", "r25.lobby.pvp_mistake.deny", "r25.lobby.pvp_mistake.end"] as const;
 export const BOT_QUEUED_READ_EVERY_MS = 3_000;
 const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.started", "round.ended"];
 
@@ -88,7 +87,7 @@ function PlayerCell({ line, side, seated, joining, onJoin }: PlayerCellProps) {
     );
   }
   if (line.phase !== "created" || seated) return null;
-  return <Button tone="ghost" small busy={joining} onClick={() => onJoin(line.round, side)}>{t("home.join_side", { side: tFor("side", side) })}</Button>;
+  return <Button tone="ghost" small busy={joining} onClick={() => onJoin(line.round, side)}>{t("home.join_side", { side: tFor("side", side), ro: ro(tFor("side", side)) })}</Button>;
 }
 
 interface RoundsProps {
@@ -387,12 +386,14 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     setProblem(next);
     setSearch({ problem: next || null });
   };
+  const seats = { attack: seatOf("attack"), defence: seatOf("defence") };
   const pickSeat = (side: Side, choice: PlayerChoice) => {
     if (choice.kind === "self") setMine(side);
     else if (creatorPicks && side === mine) setMine(SIDES.find((other) => other !== side) ?? side);
-    setPlayers((was) => ({ ...was, [side]: choice.kind === "self" ? was[side] : choice }));
+    const leftSelf = seats[side].kind === "self" && choice.kind !== "self";
+    const next = leftSelf ? { ...choice, username: "", edited: true } : choice;
+    setPlayers((was) => ({ ...was, [side]: choice.kind === "self" ? was[side] : next }));
   };
-  const seats = { attack: seatOf("attack"), defence: seatOf("defence") };
   const stepless = SIDES.some((side) => seats[side].kind === "bot" && !seats[side].step);
   const fallen = allocation.objective_fallen;
   const blocked = closed || !allocation.ready || unended || fallen || (!pvp && !chosen) || stepless;
@@ -444,9 +445,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
             ? (
               <>
                 <WargameObjectives objectives={allocation.objectives ?? []} />
-                <Stack gap="sm">
-                  {PVP_MISTAKE_RULES.map((key) => <Text key={key} small>{t(key)}</Text>)}
-                </Stack>
+                <Text>{t("r28.lobby.pvp_mistakes")}</Text>
               </>
             )
             : (
@@ -516,8 +515,14 @@ export function RoundLobby({ params }: PageProps) {
     return () => abort.abort();
   }, [allocationId, shown?.ready, shown?.closed]);
 
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (returning && shown?.closed) navigate(to.home());
+  }, [returning, shown?.closed]);
   const giveBack = async () => {
+    setReturning(true);
     if (await close.run({ params: { allocation_id: allocationId } })) navigate(to.home());
+    else allocation.reload();
   };
 
   const name = t("allocation.name", { allocation: allocationId });

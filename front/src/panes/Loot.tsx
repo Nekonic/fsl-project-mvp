@@ -19,6 +19,12 @@ export interface LootSubmission {
   matched?: number;
   refused?: string | null;
   blank?: number;
+  rows?: LootRow[];
+}
+
+export interface LootRow {
+  username: string;
+  hash: string;
 }
 
 const submitted = new Map<number, LootSubmission[]>();
@@ -100,6 +106,42 @@ export function lootOf(text: string): unknown {
   return undefined;
 }
 
+function rowOf(row: unknown): LootRow | null {
+  if (Array.isArray(row)) return row.length === 2 && typeof row[0] === "string" && typeof row[1] === "string" ? { username: row[0], hash: row[1] } : null;
+  if (!row || typeof row !== "object") return null;
+  const { username, hash, password } = row as Record<string, unknown>;
+  const digest = hash ?? password;
+  return typeof username === "string" && typeof digest === "string" ? { username, hash: digest } : null;
+}
+
+export function lootRows(value: unknown): LootRow[] {
+  if (Array.isArray(value)) return value.map(rowOf).filter((row): row is LootRow => row !== null);
+  if (value && typeof value === "object") {
+    return Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([username, hash]) => ({ username, hash }));
+  }
+  return [];
+}
+
+const BLANK_HASHES = new Set(["", "<blank>", "null", "none"]);
+
+export function isBlankHash(hash: string): boolean {
+  return BLANK_HASHES.has(hash.trim().toLowerCase());
+}
+
+export function submissionLines(submission: LootSubmission): string[] {
+  const rows = submission.rows ?? [];
+  if (!rows.length) return [noNewObjective(submission)];
+  const matched = submission.matched ?? 0;
+  const blank = rows.filter((row) => isBlankHash(row.hash));
+  const filled = rows.filter((row) => !isBlankHash(row.hash));
+  const wrong = filled.length - matched;
+  const lines: string[] = [];
+  if (blank.length) lines.push(t("r28.loot.blank_rows", { names: blank.map((row) => row.username).join(", ") }));
+  if (wrong > 0) lines.push(matched ? t("r28.loot.wrong_count", { count: wrong }) : t("r28.loot.wrong_rows", { names: filled.map((row) => row.username).join(", ") }));
+  if (matched) lines.push(t("loot.already_lost", { matched }));
+  return lines.length ? lines : [noNewObjective(submission)];
+}
+
 export function fallenNames(said: { objective: { name: string } | null; objectives?: Array<{ name: string }> }): string[] {
   if (said.objectives?.length) return said.objectives.map((objective) => objective.name);
   return said.objective ? [said.objective.name] : [];
@@ -115,7 +157,7 @@ export function SubmissionRow({ submission }: { submission: LootSubmission }) {
   return (
     <ListRow
       id={<Text mono>{clock(submission.at)}</Text>}
-      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Text>{noNewObjective(submission)}</Text>}
+      main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Stack gap="sm">{submissionLines(submission).map((line) => <Text key={line}>{line}</Text>)}</Stack>}
       side={submission.lost ? <Badge tone="danger">{t("objective.lost")}</Badge> : undefined}
     />
   );
@@ -157,7 +199,7 @@ function LootForm({ round }: { round: number }) {
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
     setText("");
-    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank });
+    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, rows: lootRows(value) });
     if (said.lost) {
       state.reload();
       objectivesChanged(round);

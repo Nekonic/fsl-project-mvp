@@ -61,7 +61,6 @@ export interface Palette {
   ink: string;
   chip: string;
   chipLine: string;
-  address: string;
   background: string;
   sans: string;
   mono: string;
@@ -123,7 +122,6 @@ function paletteOf(element: Element, files: Symbols): Palette {
     ink: token(style, "--map-ink"),
     chip: token(style, "--map-chip"),
     chipLine: token(style, "--map-chip-line"),
-    address: token(style, "--map-address"),
     background: token(style, "--map-bg"),
     sans: token(style, "--font-sans"),
     mono: token(style, "--font-mono"),
@@ -243,7 +241,7 @@ export function stylesOf(palette: Palette): StylesheetJson {
       "curve-style": "segments", "edge-distances": "node-position", "segment-weights": "data(weights)",
       "segment-distances": "data(distances)", "segment-radii": palette.routeRadius, "radius-type": "arc-radius" } },
     { selector: "node.address", style: { width: 1, height: 1, "background-opacity": 0, "border-width": 0,
-      label: "data(label)", "text-valign": "center", color: palette.address, "font-size": palette.addressText, "font-family": palette.mono,
+      label: "data(label)", "text-valign": "center", color: palette.ink, "font-size": palette.addressText, "font-family": palette.mono,
       "text-background-color": palette.background, "text-background-shape": "round-rectangle", "text-background-opacity": 1,
       "text-background-padding": palette.labelPad, "text-border-width": palette.chipLineWidth, "text-border-color": palette.chipLine, "text-border-opacity": 1, events: "no" } },
     { selector: 'node.address[side = "right"]', style: { "text-halign": "right" } },
@@ -252,12 +250,33 @@ export function stylesOf(palette: Palette): StylesheetJson {
 }
 
 const ATTACKER_ADDRESS = "address:kali:";
+const INTERNET_SIDE = ":switch:internet";
 
-export function asMap(said: unknown, side: PaneProps["side"]): LearnerMap | null {
+function onInternetSide(node: MapNode): boolean {
+  return node.kind === "address" && (node.id.startsWith(ATTACKER_ADDRESS) || node.id.endsWith(INTERNET_SIDE));
+}
+
+export function asMap(said: unknown): LearnerMap | null {
   const map = said as Partial<LearnerMap> | undefined;
   if (!map || !Array.isArray(map.nodes) || !Array.isArray(map.zones) || !Array.isArray(map.edges) || !map.nodes.length) return null;
   const whole = map as LearnerMap;
-  return side === "attack" ? whole : { ...whole, nodes: whole.nodes.filter((node) => !node.id.startsWith(ATTACKER_ADDRESS)) };
+  return { ...whole, nodes: whole.nodes.filter((node) => !onInternetSide(node)) };
+}
+
+export const READABLE_TEXT_PX = 12;
+
+export function readableSizes(palette: Pick<Palette, "text" | "zoneText" | "addressText">, zoom: number): { text: number; zoneText: number; addressText: number } {
+  const atLeast = (size: number) => Math.max(size, READABLE_TEXT_PX / zoom);
+  return { text: atLeast(palette.text), zoneText: atLeast(palette.zoneText), addressText: atLeast(palette.addressText) };
+}
+
+function keepReadable(cy: Core, palette: Palette): void {
+  const sizes = readableSizes(palette, cy.zoom());
+  cy.style()
+    .selector("node").style("font-size", sizes.text)
+    .selector("node.zone").style("font-size", sizes.zoneText)
+    .selector("node.address").style("font-size", sizes.addressText)
+    .update();
 }
 
 function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HTMLElement, grid: HTMLElement, map: LearnerMap): Core {
@@ -272,12 +291,14 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
   cy.on("mouseover", "node.device, node.switch", (event) => lit(event.target as NodeSingular, true));
   cy.on("mouseout", "node.device, node.switch", (event) => lit(event.target as NodeSingular, false));
   cy.on("viewport", () => {
+    keepReadable(cy, palette);
     const step = GRID * cy.zoom();
     const pan = cy.pan();
     grid.style.backgroundSize = `${step}px ${step}px`;
     grid.style.backgroundPosition = `${pan.x}px ${pan.y}px`;
   });
   cy.fit(undefined, MARGIN);
+  keepReadable(cy, palette);
   return cy;
 }
 
@@ -325,11 +346,11 @@ export function TopologyView({ map }: { map: LearnerMap }) {
   );
 }
 
-export function MapPane({ round, side }: PaneProps) {
+export function MapPane({ round }: PaneProps) {
   const topology = useResource("/api/rounds/{round_id}/topology/", { params: { round_id: round } });
   usePaneShownAgain("map", topology.reload);
   const [map, setMap] = useState<LearnerMap | null>(null);
-  useEffect(() => setMap(asMap(topology.data, side)), [topology.data, side]);
+  useEffect(() => setMap(asMap(topology.data)), [topology.data]);
   return (
     <Pane scroll={false}>
       {map

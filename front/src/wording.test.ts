@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
 import { t } from "./strings";
@@ -26,14 +27,12 @@ describe("console wording", () => {
     expect(allEntries().filter(([, text]) => /\d+~\d+분쯤/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
-  it("states the 1:1 mistake rules one per item, each a short item with the rule or setting as what refuses or alerts", () => {
-    const rules = ["r25.lobby.pvp_mistake.waf", "r25.lobby.pvp_mistake.ids", "r25.lobby.pvp_mistake.deny", "r25.lobby.pvp_mistake.end"] as const;
-    for (const key of rules) {
-      const rule = t(key);
-      expect(rule.split("정상 요청").length).toBeLessThanOrEqual(2);
-      expect(rule).not.toContain("방어자가");
-      expect(rule).not.toMatch(/[.]|다$/);
-    }
+  it("states the 1:1 mistake rules in one short line on the round create form", () => {
+    const rule = t("r28.lobby.pvp_mistakes");
+    expect(rule.split("정상 요청").length).toBe(2);
+    expect(rule).not.toContain("방어자가");
+    expect(rule).not.toMatch(/[.]|다$/);
+    expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
   });
 
   it("names the missing seat when a round cannot start", () => {
@@ -47,11 +46,8 @@ describe("console wording", () => {
     for (const key of ["lobby.starting", "lobby.closing"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
   });
 
-  it("says the WAF rule test leaves an origin deny unchecked, in one sentence with no log mechanism", () => {
-    const said = t("rule_test.attacker_requests.deny");
-    expect(said).toContain("deny");
-    expect(said).not.toContain("에러 로그");
-    expect(said.split(". ").length).toBe(1);
+  it("keeps none of the WAF pane's mechanism sentences: what a terminal reload needs, what the rule test leaves unchecked", () => {
+    expect(allEntries().filter(([, text]) => text.includes("확인하지 않습니다") || text.includes("reload할 수 있습니다") || text.includes("reload로 적용")).map(([key]) => key)).toEqual([]);
   });
 
   it("gives a missed response only what happened, with no rule clause about another case", () => {
@@ -154,7 +150,7 @@ const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.n
 const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by.", "r25.reason.", "r25.lobby.pvp_mistake."];
+const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by.", "r25.reason.", "r28.lobby.pvp_mistakes", "r28.loot."];
 const SHORT_ITEM_KEYS: string[] = [];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
@@ -343,6 +339,7 @@ describe("console wording slop", () => {
 });
 
 const SOURCES = import.meta.glob(["./**/*.{ts,tsx,css}", "!./**/*.test.{ts,tsx}", "!./api/schema.d.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const STYLE_FILES = ["src/theme/tokens.css", "src/theme/components.css"].map((path) => [path, readFileSync(path, "utf-8")] as const);
 const GREY_TEXT = /tone=["{]?["']?(muted|faint)\b|tone-(muted|faint)\b|is-muted\b|--text-muted\b|--frame-text\b|--terminal-dim\b|--text-faint\b|\bmuted\??:/;
 
 describe("grey text", () => {
@@ -351,6 +348,40 @@ describe("grey text", () => {
     const grey = Object.entries(SOURCES).flatMap(([path, text]) =>
       text.split("\n").map((line, index) => [path, index + 1, line] as const).filter(([, , line]) => GREY_TEXT.test(line)).map(([file, at, line]) => `${file}:${at} ${line.trim()}`));
     expect(grey).toEqual([]);
+  });
+
+  it("sets no grey colour on text in the style files: text is the one text colour or white on a dark surface, never a lighter grey", () => {
+    const tokens = Object.fromEntries([...(STYLE_FILES[0]![1]).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((found) => [found[1], found[2]!.trim()]));
+    const resolved = (value: string, depth = 0): string => {
+      const named = /^var\((--[\w-]+)\)$/.exec(value.trim());
+      return named && depth < 8 ? resolved(tokens[named[1]!] ?? "", depth + 1) : value.trim();
+    };
+    const grey = (value: string): boolean => {
+      const hex = /^#([0-9a-f]{6})$/i.exec(value);
+      if (!hex) return false;
+      const [red, green, blue] = [0, 2, 4].map((at) => Number.parseInt(hex[1]!.slice(at, at + 2), 16));
+      const spread = Math.max(red!, green!, blue!) - Math.min(red!, green!, blue!);
+      const lightness = (red! + green! + blue!) / 3;
+      return spread <= 48 && lightness > 48 && lightness < 250;
+    };
+    const declarations = STYLE_FILES.flatMap(([path, text]) =>
+      [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((block) => block[2]!.split(";").map((one) => one.trim())
+        .filter((one) => /^color\s*:/.test(one)).map((one) => ({ where: `${path} ${block[1]!.trim()}`, value: one.replace(/^color\s*:/, "").trim() }))));
+    expect(declarations.length).toBeGreaterThan(40);
+    const greyText = declarations.filter((one) => !one.where.includes("::placeholder") && grey(resolved(one.value))).map((one) => `${one.where}: ${one.value}`);
+    expect(greyText).toEqual([]);
+    expect(Object.keys(tokens).filter((name) => /muted|faint|subtle|dim|^--heading$|^--nav-text$|^--map-address$|^--hero-lead$/.test(name))).toEqual([]);
+  });
+
+  it("dims no text by opacity, outside a disabled control", () => {
+    const dimmed = STYLE_FILES.flatMap(([path, text]) =>
+      [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((block) => /(^|;)\s*opacity\s*:\s*0?\.\d/.test(block[2]!) && !/disabled/.test(block[1]!)).map((block) => `${path} ${block[1]!.trim()}`));
+    expect(dimmed).toEqual([]);
+  });
+
+  it("draws the map's labels and addresses in the map's one ink colour", () => {
+    const map = SOURCES["./panes/Map.tsx"] ?? "";
+    expect([...map.matchAll(/\bcolor: (palette\.\w+|"[^"]+")/g)].map((found) => found[1])).toEqual(["palette.ink", "\"data(colour)\"", "palette.ink"]);
   });
 });
 
@@ -369,12 +400,11 @@ const BUTTON_KEYS = [
   "staff.remove", "staff.round.case_add", "staff.round.objective_add", "staff.save",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.unblock",
-  "waf.version.close", "waf.version.open",
 ] as const;
 
 describe("button labels", () => {
   it("are one verb or noun-verb a person would put on a button, with no place or object the screen already shows", () => {
-    const tooLong = BUTTON_KEYS.map((key) => [key, t(key, { side: t("side.defence") })] as const)
+    const tooLong = BUTTON_KEYS.map((key) => [key, t(key, { side: t("side.attack"), ro: "으로" })] as const)
       .filter(([, label]) => (label.match(/[가-힣]/g) ?? []).length > 6 || label.trim().split(/\s+/).length > 2)
       .map(([key, label]) => `${key}: ${label}`);
     expect(tooLong).toEqual([]);

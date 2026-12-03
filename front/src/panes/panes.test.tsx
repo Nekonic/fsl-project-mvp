@@ -13,11 +13,11 @@ import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
 import { mistakeText } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
-import { asMap, nodeLabel, stylesOf, zoneCaption, type Palette } from "./Map";
+import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
-import { attackCounts, benignTitles, deniesAddress, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { attackCounts, benignTitles, caseColumns, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -78,7 +78,7 @@ describe("Brief", () => {
 });
 
 describe("IdsRules buttons", () => {
-  it("gives every button on the tab a name, with versions and a test result shown", async () => {
+  it("gives every button on the tab a name and shows no applied-versions table or 자세히 fold, which the side card and the problem text already cover", async () => {
     const versions = [1, 2, 3].map((version) => ({ version, applied_at: "2026-11-21T10:00:00Z", tested: version, same_as_tested: true, sha: `9be1c04f7a3d2e58a${version}`, source: "terminal" }));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -90,8 +90,10 @@ describe("IdsRules buttons", () => {
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", path: "/var/lib/suricata/rules/local.rules", version: 3, recorded: true, tested: 3 });
     }));
     render(<IdsRules round={57} side="defence" placement="main" />);
-    await screen.findByText(t("rule_test.numbered", { test: 3 }));
-    await waitFor(() => expect(document.querySelectorAll("td button").length).toBe(3));
+    await screen.findByText(t("rule_test.passed.ids"));
+    expect(document.querySelectorAll("td button").length).toBe(0);
+    expect(document.body.textContent).not.toContain(t("versions.title"));
+    expect(document.querySelector("summary")).toBeNull();
     const nameless = [...document.querySelectorAll("button, summary")].filter((one) => !(one.textContent ?? "").trim() && !one.getAttribute("aria-label"));
     expect(nameless.map((one) => one.outerHTML)).toEqual([]);
   });
@@ -539,10 +541,18 @@ describe("Map sizes", () => {
     expect(rule('node.device[side = "above"]')["text-margin-y"]).toBe(-7);
   });
 
-  it("shows Kali's address only to the attacker", () => {
-    const map = { zones: [], edges: [], nodes: [{ id: "kali", kind: "kali", name: "kali" }, { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10" }] };
-    expect(asMap(map, "defence")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(false);
-    expect(asMap(map, "attack")!.nodes.some((node) => node.id.startsWith("address:kali:"))).toBe(true);
+  it("shows no address between Kali and the router, so no address there is read as the attacker's origin", () => {
+    const map = { zones: [], edges: [], nodes: [{ id: "kali", kind: "kali", name: "kali" }, { id: "address:kali:switch:internet", kind: "address", text: "5.188.10.10" },
+      { id: "address:router:switch:internet", kind: "address", text: "121.134.88.42" }, { id: "address:router:switch:dmz", kind: "address", text: "10.30.0.1" }] };
+    expect(asMap(map)!.nodes.map((node) => node.id)).toEqual(["kali", "address:router:switch:dmz"]);
+  });
+
+  it("keeps every map label at least 12px on screen however far the map is zoomed out", () => {
+    const palette = { text: 14, zoneText: 13, addressText: 12 };
+    expect(readableSizes(palette, 1)).toEqual(palette);
+    const far = readableSizes(palette, 0.5);
+    for (const size of Object.values(far)) expect(size * 0.5).toBeGreaterThanOrEqual(READABLE_TEXT_PX);
+    expect(READABLE_TEXT_PX).toBeGreaterThanOrEqual(12);
   });
 });
 
@@ -600,15 +610,16 @@ describe("Waf", () => {
     return sent;
   }
 
-  it("shows the current text of each file, the version history with where it came from, and checks only the changed file", async () => {
+  it("shows the current text of each file with no applied-versions table, and checks only the changed file", async () => {
     document.cookie = "cr_csrf=token";
     const sent = wafAnswering(true);
     render(<Waf round={7} side="defence" placement="main" />);
 
     const editor = await screen.findByLabelText("crs-setup.conf");
     expect((editor as HTMLTextAreaElement).value).toBe("deny all;\n");
-    expect(await screen.findByText(t("versions.source.terminal"))).toBeTruthy();
-    expect(screen.getByText("9be1c04f7a3d")).toBeTruthy();
+    expect(screen.queryByText(t("versions.source.terminal"))).toBeNull();
+    expect(screen.queryByText(t("versions.title"))).toBeNull();
+    expect(document.querySelector(".pane-meta")).toBeNull();
     expect(screen.queryByText(t("waf.not_running"))).toBeNull();
 
     fireEvent.input(editor, { target: { value: "deny 203.0.113.9;\n" } });
@@ -678,7 +689,7 @@ describe("Waf", () => {
     }));
     render(<Waf round={10} side="defence" placement="main" />);
 
-    expect(await screen.findByText(t("rule_test.numbered", { test: 11 }))).toBeTruthy();
+    expect(await screen.findByText(t("rule_test.passed.waf"))).toBeTruthy();
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
   });
 
@@ -813,6 +824,13 @@ describe("RuleTestTable", () => {
     expect(screen.getByText(t("corroborated.expect", { expect: "[administrator]" }))).toBeTruthy();
   });
 
+  it("hides the signature match and alert columns when no row drew an alert", () => {
+    const quiet = [{ case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, alerts: [] }];
+    expect(caseColumns(quiet).map((column) => column.key)).toEqual(["case", "kind", "result"]);
+    const loud = [...quiet, { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, alerts: [{ rule: "942100", signature: "SQL Injection" }] }];
+    expect(caseColumns(loud).map((column) => column.key)).toEqual(["case", "kind", "result", "corroborated", "alerts"]);
+  });
+
   it("leaves the signature match blank for a row that drew no alert, whatever the API says", () => {
     render(<RuleTestTable cases={[
       { case: "board-sqli-orderby", malicious: true, alerted: false, refused: null, corroborated: false, recorded_run: false, sent: false, alerts: [] },
@@ -897,7 +915,7 @@ describe("rule panes of an ended round", () => {
     const editor = await screen.findByLabelText("crs-setup.conf");
     fireEvent.input(editor, { target: { value: "deny 203.0.113.9;\n" } });
     const text = document.body.textContent ?? "";
-    for (const key of ["waf.not_running", "rules.apply_needs_test", "waf.terminal_note"] as const) {
+    for (const key of ["waf.not_running", "rules.apply_needs_test"] as const) {
       expect(text).not.toContain(t(key));
     }
   });
@@ -927,30 +945,22 @@ describe("rule test counters", () => {
 
 describe("WAF test of the attacker's own requests", () => {
   it("says how many of the attacker's requests the WAF test sent again and how many it refused", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} denies />);
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} />);
     expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
     expect(screen.getByText("720/738")).toBeTruthy();
     expect(document.body.textContent).not.toContain("738건");
-    expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
+    expect(document.body.textContent).not.toContain("deny");
     expect(document.body.textContent).not.toContain(t("r25.rule_test.attacker_requests.tool_runs", { count: 0 }));
-  });
-
-  it("says the test does not check a deny whenever the files carry one, replayed requests or not", () => {
-    render(<RuleTestSection engine="waf" stale={false} denies result={{ test: 730, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
-    expect(deniesAddress({ "defence.conf": "location / {\n  deny 5.188.10.10;\n}" })).toBe(true);
-    expect(deniesAddress({ "defence.conf": "# nothing\nlimit_req zone=one;" })).toBe(false);
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 728, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.queryByText(t("rule_test.attacker_requests.deny"))).toBeNull();
     expect(screen.queryByText(t("rule_test.count.attacker_refused"))).toBeNull();
   });
 
   it("shows nothing about the attacker's requests on an IDS test", () => {
     render(<RuleTestSection engine="ids" stale={false} result={{ test: 729, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.queryByText(t("rule_test.attacker_requests.deny"))).toBeNull();
+    expect(screen.queryByText(t("rule_test.count.attacker_refused"))).toBeNull();
   });
 });
 
@@ -1008,7 +1018,7 @@ describe("IdsRules", () => {
     }));
     render(<IdsRules round={51} side="defence" placement="main" />);
 
-    expect(await screen.findByText(t("rule_test.numbered", { test: 9 }))).toBeTruthy();
+    expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
     expect(screen.getByText(t("rule_test.passed.ids"))).toBeTruthy();
   });
 
@@ -1033,9 +1043,9 @@ describe("IdsRules", () => {
       render(<IdsRules round={54} side="defence" placement="main" />);
       expect(await screen.findByText(t("rules.testing"))).toBeTruthy();
       expect(screen.getByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
-      expect(screen.queryByText(t("rule_test.numbered", { test: 12 }))).toBeNull();
+      expect(screen.queryByText(t("rule_test.title"))).toBeNull();
       await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
-      expect(await screen.findByText(t("rule_test.numbered", { test: 12 }))).toBeTruthy();
+      expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
       expect(screen.queryByText(t("rules.testing"))).toBeNull();
     } finally {
       vi.useRealTimers();

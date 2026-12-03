@@ -9,7 +9,7 @@ export { Task } from "./Task";
 export { InView } from "./InView";
 export { Table, type Column, type CellKind } from "./Table";
 export { Field, Input, TextArea, Select, Checkbox, Switch, Choices, Form, FormGrid, FormActions, Filters, type Option } from "./Field";
-export { Notice, ErrorNotice, ErrorList, Banner, Fold, type NoticeTone } from "./Notice";
+export { Notice, ErrorNotice, ErrorList, Banner, type NoticeTone } from "./Notice";
 export { Text, Prose, Linked, Label, Subhead, Code, Progress, Stat, Stats, KeyValue, Loading, type TextTone } from "./Text";
 export { TopNav, PageShell, PageBody, type Crumb, type NavLink } from "./Shell";
 export {

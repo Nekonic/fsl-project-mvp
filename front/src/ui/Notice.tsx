@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { errorLines, t, type ErrorShape } from "../strings";
+import { errorLines, type ErrorShape } from "../strings";
 import { cx } from "./classes";
 
 export type NoticeTone = "plain" | "danger" | "warn" | "ok" | "info";
@@ -70,14 +70,5 @@ export function Banner({ tone = "plain", title, detail, action, more, oneLine }:
       {action && <span class="banner-action">{action}</span>}
       {more}
     </div>
-  );
-}
-
-export function Fold({ lines }: { lines: string[] }) {
-  return (
-    <details class="case-request">
-      <summary>{t("fold.more")}</summary>
-      <ul class="fold-lines">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
-    </details>
   );
 }
