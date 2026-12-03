@@ -65,7 +65,7 @@ describe("Brief", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const body = url.includes("/events/") ? { events: [], next: 0 } : {
-        round: 8, phase: "running", matchup: "def_vs_bot", objectives: [], takes_loot: true, origins: [], remaining: { left: 1, total: 2, current: null },
+        round: 8, phase: "running", matchup: "def_vs_bot", objectives: [], takes_loot: true, origins: [], remaining: { left: 1, total: 2, origin: { ip: "5.188.10.10", label: "RU" } },
         brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] }, players: [],
       };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -103,7 +103,7 @@ describe("TerminalDefence", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       asked.push(url);
-      const body = url.includes("/events/") ? { events: [], next: 0 } : { ws_url: url.includes("/ids/") ? "about:blank#ids" : "about:blank#waf" };
+      const body = url.includes("/events/") ? { events: [], next: 0 } : { phase: "running", ws_url: url.includes("/ids/") ? "about:blank#ids" : "about:blank#waf" };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     render(<TerminalDefence round={7} side="defence" placement="main" />);
@@ -124,7 +124,7 @@ describe("TerminalDefence", () => {
 
   it("says the shell is closed when an ended round answers with no ws_url, and opens no frame", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { ws_url: null, ssh: null };
+      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "ended", ws_url: null, ssh: null };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     render(<TerminalDefence round={7} side="defence" placement="main" />);
@@ -1365,5 +1365,52 @@ describe("Site pane", () => {
     expect(framedPath(at("/site/12/board.com/posts/2/", "?page=3"))).toBe("/site/12/board.com/posts/2/?page=3");
     expect(framedPath(at("/login/", ""))).toBeNull();
     expect(framedPath(null)).toBeNull();
+  });
+});
+
+describe("r26 console and result fixes", () => {
+  const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  it("puts 첫 알림 전 in the response time cell when the response came before the first alert", () => {
+    const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: true,
+      responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny" as const, version: null } }];
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
+    expect(screen.getByText(t("r26.result.before_first_alert"))).toBeTruthy();
+  });
+
+  it("makes every web address in a problem text a link that opens a new tab", () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
+      : { phase: "running", matchup: "def_vs_bot", brief: { title: "P", summary: "", body: "- OWASP WSTG (https://owasp.org/www-project-web-security-testing-guide/)" } })));
+    render(<Brief round={1} side="attack" placement="main" />);
+    return waitFor(() => {
+      const link = document.querySelector("a[href='https://owasp.org/www-project-web-security-testing-guide/']");
+      expect(link?.getAttribute("target")).toBe("_blank");
+    });
+  });
+
+  it("shows no current IP before the round has given one", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
+      : { phase: "created", origins: [], remaining: { left: 0, total: 0, origin: null } })));
+    render(<Origins round={9} side="attack" placement="aside" />);
+    await screen.findByText(t("origins.before_start"));
+    expect(screen.queryByText(t("origins.current"))).toBeNull();
+  });
+
+  it("says the Kibana pane is closed once the round has ended, instead of a blank frame", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "ended" })));
+    render(<Kibana round={9} side="defence" placement="main" />);
+    expect(await screen.findByText(t("r26.kibana.closed"))).toBeTruthy();
+  });
+
+  it("asks for no Kibana space and no shell before the round runs", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "created" });
+    }));
+    render(<><Kibana round={9} side="defence" placement="main" /><TerminalDefence round={9} side="defence" placement="main" /></>);
+    await waitFor(() => expect(asked.some((url) => url.endsWith("/api/rounds/9/"))).toBe(true));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(asked.filter((url) => url.includes("/kibana/") || url.includes("/terminal/"))).toEqual([]);
   });
 });

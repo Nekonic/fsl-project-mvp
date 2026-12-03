@@ -59,7 +59,8 @@ export function useRound(round: number) {
   const problemId = shown.data?.problem;
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   useEffect(() => holdAllocation(round, shown.data?.allocation), [round, shown.data?.allocation]);
-  const botUnsettled = Boolean(shown.data?.players.some((player) => player.bot_run !== null && BOT_RUN_UNSETTLED.has(player.bot_run)));
+  const gone = shown.error?.has("unknown_round") === true;
+  const botUnsettled = !gone && Boolean(shown.data?.players.some((player) => player.bot_run !== null && BOT_RUN_UNSETTLED.has(player.bot_run)));
   const reloadRound = shown.reload;
   useEffect(() => {
     if (!botUnsettled) return undefined;
@@ -68,7 +69,7 @@ export function useRound(round: number) {
   }, [botUnsettled, reloadRound]);
   const now = useNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at));
   const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, now) === "ending"));
-  const notStarted = Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
+  const notStarted = !gone && Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
   useEffect(() => {
     if (!notStarted) return undefined;
     const timer = setInterval(reloadRound, NOT_STARTED_READ_EVERY_MS);

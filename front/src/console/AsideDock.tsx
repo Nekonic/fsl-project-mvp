@@ -140,7 +140,7 @@ function DockCard({ label, place, floating, slot, overColumn, onDragging, onChan
 
   return (
     <section class={`dock-card${collapsed ? " is-collapsed" : ""}${floating ? " is-floating" : ""}`} aria-label={shownLabel}
-      style={floating ? floatStyle(place, slot) : undefined}>
+      hidden={named?.empty === true} style={floating ? floatStyle(place, slot) : undefined}>
       <Card>
         <div class="dock-handle" role="button" tabIndex={0} aria-expanded={!collapsed}
           aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel })}

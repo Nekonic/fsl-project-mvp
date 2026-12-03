@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
@@ -104,13 +105,14 @@ export function Origins({ round, placement }: PaneProps) {
   }
 
   const remaining = shown.remaining;
-  const current = <KeyValue items={[[t("origins.current"), <Text mono>{originName(remaining)}</Text>], [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
+  const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin ? [t("origins.current"), <Text mono>{originName(remaining)}</Text>] : null;
+  const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
   const origins = <OriginsCard state={shown} round={round} onChanged={state.reload} />;
 
   if (placement === "aside-lead") {
     return (
       <>
-        <KeyValue items={[[t("origins.current"), <Text mono>{originName(remaining)}</Text>]]} />
+        {currentLine && <KeyValue items={[currentLine]} />}
         {origins}
       </>
     );

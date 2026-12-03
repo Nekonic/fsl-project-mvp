@@ -4,11 +4,12 @@ import type { StringKey } from "./strings";
 export interface NavEntry {
   href: string;
   label: StringKey;
+  staffLabel?: StringKey;
   staff: boolean;
 }
 
 export const topNav: NavEntry[] = [
-  { href: to.records(), label: "nav.records", staff: false },
+  { href: to.records(), label: "nav.records", staffLabel: "r26.nav.records.staff", staff: false },
   { href: to.access(), label: "nav.access", staff: false },
   { href: to.staffProblems(), label: "nav.staff.problems", staff: true },
   { href: to.staffPostures(), label: "nav.staff.postures", staff: true },

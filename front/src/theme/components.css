@@ -174,6 +174,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .tone-defence { color: var(--primary-text); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prose { line-height: 1.625; white-space: pre-line; }
+.prose a { color: var(--primary-text); text-decoration: underline; overflow-wrap: anywhere; }
 .empty { color: var(--text-muted); font-size: var(--text-md); }
 .card > .empty { padding: 12px 16px; }
 .loading { color: var(--text-faint); font-size: var(--text-md); padding: 16px; }
@@ -335,7 +336,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .pane-section > .case-request { flex: none; }
 .case-request > summary { cursor: pointer; color: var(--text-muted); }
 .fold-lines { margin: 6px 0 0; padding-left: 18px; color: var(--text-muted); font-family: var(--font-sans); font-size: var(--text-sm); }
-.confirm-held { display: contents; }
+.confirm-held { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
 .row-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border-subdued); }
 .row-line:first-child { border-top: 0; }
@@ -396,6 +397,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .case-line { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); font-family: var(--font-mono); font-size: var(--text-code); color: var(--heading); min-width: 0; }
 .case-line + .case-line { margin-top: 6px; }
 .case-line .case-line-end { margin-left: auto; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--text-sm); }
+.case-line-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .case-line.is-auto { background: var(--subdued); color: var(--text-muted); }
 .avatar { width: 28px; height: 28px; border-radius: var(--radius-pill); display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-sm); font-weight: 700; flex-shrink: 0; background: var(--primary-soft); color: var(--heading); }
 .op-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; }

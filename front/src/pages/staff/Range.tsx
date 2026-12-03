@@ -50,7 +50,7 @@ function Servers({ standing, reading }: { standing: SlotStanding | undefined; re
   const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
   return (
     <ServerDots servers={shown.map(([host, server]) => ({
-      host, title: server ? `${server.server} ${server.status}` : undefined, tone: server ? SERVER_TONE[server.status] ?? "off" : "off",
+      host, tone: server ? SERVER_TONE[server.status] ?? "off" : "off",
     }))} />
   );
 }

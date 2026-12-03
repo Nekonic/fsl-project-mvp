@@ -10,7 +10,7 @@ export { InView } from "./InView";
 export { Table, type Column, type CellKind } from "./Table";
 export { Field, Input, TextArea, Select, Checkbox, Switch, Choices, Form, FormGrid, FormActions, Filters, type Option } from "./Field";
 export { Notice, ErrorNotice, ErrorList, Banner, Fold, type NoticeTone } from "./Notice";
-export { Text, Prose, Label, Subhead, Code, Progress, Stat, Stats, KeyValue, Empty, Loading, type TextTone } from "./Text";
+export { Text, Prose, Linked, Label, Subhead, Code, Progress, Stat, Stats, KeyValue, Empty, Loading, type TextTone } from "./Text";
 export { TopNav, PageShell, PageBody, type Crumb, type NavLink } from "./Shell";
 export {
   RoundBar, Rail, ConsoleLayout, KeptPane, usePaneShown, Pane, PaneHeader, PaneSection, Aside, AsideCard, RowLine, Frame, FrameEmpty,

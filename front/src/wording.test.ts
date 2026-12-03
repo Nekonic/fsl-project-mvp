@@ -84,7 +84,29 @@ describe("console wording", () => {
   });
 
   it("names deny as what the origin hit in the debrief", () => {
-    expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny에 걸림");
+    expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny로 잃음");
+  });
+
+  it("writes an origin change one way in the debrief: handed over or lost, then the next IP", () => {
+    expect(t("debrief.row.origin.given_up", { ip: "x" })).toContain("다음 IP로 넘김");
+    expect(t("debrief.row.origin.switched", { ip: "x" })).toBe("다음 IP x");
+    expect(allEntries().filter(([key, text]) => key.includes("debrief.row.origin") && /배정$/.test(text)).map(([key]) => key)).toEqual([]);
+  });
+
+  it("names the bot speed 봇 단계 on the create form, the problem editor and the records alike", () => {
+    expect(t("lobby.step")).toBe("봇 단계");
+    expect(t("staff.round.bot_steps")).toBe(t("lobby.step"));
+    expect(t("records.col.steps")).toBe(t("lobby.step"));
+  });
+
+  it("refuses a late submission with one sentence whether the time ran out or the round ended", () => {
+    expect(t("loot.closed.time_up")).toBe(t("loot.closed.ended"));
+  });
+
+  it("writes the range table's state cells as 개조식", () => {
+    for (const key of ["lobby.starting", "lobby.ending", "r25.lobby.seat_open.attack", "r25.lobby.seat_open.defence", "r25.lobby.seat_open.both"] as const) {
+      expect(t(key)).not.toMatch(POLITE);
+    }
   });
 
   it("says the learner who opened the range starts a round that has not started, as the start permission does", () => {
@@ -169,6 +191,7 @@ const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "기업 사이트", dropped: /홈페이지/ },
   { kept: "출발지 IP", dropped: /출발지(?! IP)(?!IP)/ },
   { kept: "참여", dropped: /참가/ },
+  { kept: "봇 단계", dropped: /봇 난이도|AI 방어자|AI 공격자/ },
 ];
 
 describe("one name for each thing", () => {

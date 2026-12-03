@@ -186,7 +186,7 @@ export function LineList({ lines, removeLabel, onRemove, addLabel, placeholder, 
     <div>
       {lines.map((line, index) => [
         <div key={`l${index}`} class={cx("case-line", line.bad && "is-bad")}>
-          <span class="ellipsis">{line.text}</span>
+          <span class="case-line-text">{line.text}</span>
           {line.tag}
           <button type="button" class="case-line-end" onClick={() => onRemove(index)}>{removeLabel}</button>
         </div>,

@@ -28,8 +28,8 @@ export const reasonsScore = {
   objectives: {
     lost: [
       {
-        key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4,
-        attributed_marker: "m-7f3a", penalty: false, responded_before_alert: false, window_actions: 6, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
+        key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: null,
+        attributed_marker: "m-7f3a", penalty: false, responded_before_alert: true, window_actions: 6, detected_by: "ET WEB_SERVER SQL Injection", detected_by_rule: "2006446",
         window_origins: ["5.188.10.10"], missed: [], responded_by: { kind: "origin_spent" as const, at: at(14), ip: "5.188.10.10", by: "deny" as const, version: null },
       },
       {
