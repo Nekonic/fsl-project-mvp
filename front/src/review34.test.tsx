@@ -137,7 +137,7 @@ describe("debrief rows (r33 B4, B5)", () => {
 });
 
 const LEARNER_DIRS = ["pages", "panes", "console", "shell", "ui"];
-const STAFF_PATH = /\/staff\//;
+const STAFF_PATH = new RegExp("[/]staff[/]");
 
 function sourcesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
