@@ -119,7 +119,7 @@ export function Waf({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.waf")}
-      actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || !Object.keys(changed).length} />}>
+      actions={<BenchButtons bench={bench} calls={calls} disabled={ended || draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {read.error && <ErrorNotice error={read.error} />}
       <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />

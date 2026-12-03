@@ -196,7 +196,6 @@ export function UntestedTools({ tools }: { tools: NonNullable<RuleTestResult["un
   return (
     <PaneSection title={t("rule_test.untested")}>
       <Stack gap="sm">
-        <Text>{t("r26.rule_test.untested_tools")}</Text>
         {tools.map((one) => <Text key={one.tool} tone="heading">{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
       </Stack>
     </PaneSection>
