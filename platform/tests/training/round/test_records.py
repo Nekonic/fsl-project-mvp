@@ -116,7 +116,7 @@ def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, le
     service.end_round(found, "ended_by_operator")
     records.keep(Round.objects.get(pk=found.pk))
 
-    [line] = records.mine(learner)
+    [line] = records.listed_for(learner)
 
     assert {"score", "debrief", "bot"} <= line.get_deferred_fields()
 
@@ -139,14 +139,19 @@ def test_a_detection_stored_while_its_round_is_deleted_goes_with_it(allocation, 
     assert not Detection.objects.filter(round_id=found.pk).exists()
 
 
-def test_the_records_list_holds_only_the_users_own_rounds_of_published_problems(as_learner, learner, staff, problem):
+def test_the_records_list_holds_only_the_learner_s_own_rounds_of_published_problems_and_every_round_for_staff(
+        as_learner, learner, staff, problem, make_user):
     RoundRecord.objects.create(round_number=1, matchup="def_vs_bot", problem=problem, defence_user=learner)
-    RoundRecord.objects.create(round_number=2, matchup="pvp", defence_user=learner)
+    RoundRecord.objects.create(round_number=2, matchup="pvp", defence_user=learner,
+                               attack_user=make_user("rival"))
     RoundRecord.objects.create(round_number=3, matchup="pvp", defence_user=staff)
 
     assert [line["round_number"] for line in as_learner.get("/api/records/").json()] == [2]
     as_learner.force_authenticate(staff)
-    assert [line["round_number"] for line in as_learner.get("/api/records/").json()] == [3]
+    every = as_learner.get("/api/records/").json()
+    assert [line["round_number"] for line in every] == [3, 2, 1], "review r30 A1: staff saw only the admin's own rounds"
+    assert [(line["attack_player"], line["defence_player"]) for line in every] == [
+        (None, "operator"), ("rival", "learner"), (None, "learner")]
     problem.published = True
     problem.save()
     as_learner.force_authenticate(learner)

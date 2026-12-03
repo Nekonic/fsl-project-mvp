@@ -4718,6 +4718,12 @@ components:
           nullable: true
         matchup:
           type: string
+        attack_player:
+          type: string
+          nullable: true
+        defence_player:
+          type: string
+          nullable: true
         steps:
           type: object
           additionalProperties:
@@ -4772,6 +4778,12 @@ components:
           nullable: true
         matchup:
           type: string
+        attack_player:
+          type: string
+          nullable: true
+        defence_player:
+          type: string
+          nullable: true
         steps:
           type: object
           additionalProperties:

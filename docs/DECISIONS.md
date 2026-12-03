@@ -102,6 +102,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
 - No learner screen shows a score, points or an objective's difficulty: each objective shows whether the attacker achieved it, with its detection and response marks; the weighting stays inside the platform. (2026-12-03)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
+- Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
@@ -13736,3 +13737,33 @@ one sent also from another origin is not), `platform/tests/training/defence/test
 `platform/tests/training/round/test_lifecycle.py` (`ended_rounds`), `platform/tests/training/round/test_range_ops.py`
 (server `state`), `platform/tests/test_slow_requests.py`, `platform/tests/domain/test_bots.py`,
 `platform/tests/contract/test_card_names.py`, `platform/tests/training/round/test_bot_runs.py` (the claimed stance).
+
+## 2026-12-04 — Review r30, backend: staff read every record, aim words in intent lines, alert rows per origin, one taking link per action
+
+A1. The staff 기록 page listed only the rounds the admin played (`records.mine`). `records_list` now gives staff
+every kept round, of published or unpublished problems; a learner still sees only their own rounds of published
+problems. Each line carries `attack_player` and `defence_player`, the usernames of the seats (null for a bot or an
+empty seat), so a staff list can say whose round it was.
+
+A2. Round 986's first action had no intent line although the bot wrote one: the debrief dropped
+"계정 정보 획득을 위한 … 노림" because 획득 is in the result words. The session restart after the refusal was not
+the cause; the line came from the restarted session with the right row id. A result word written as the aim
+(획득을 위한, 탈취를 노림, 확보하려, 달성하기 위해) now passes; written as the outcome (획득함) it is still dropped.
+
+A3. Round 991's WAF alerts of 181.8.0.10 (19:00:40–19:02:32 UTC) sat on the row of 5.188.10.10 at the deny's live
+time, because alert rows were grouped by rule set and WAF version only. Rows are now also grouped by the source
+address, and each alert row carries `origin`.
+
+A4. When one action took several objectives, each objective row named the action again. Only the first objective
+row of an action carries `taken_by`, with `taken_with`, the objectives (key, name) that action took; the later
+rows carry neither.
+
+A5. Not changed on the platform: the rule test's `cases` already holds the probe rows (malicious, `sent: false`,
+with title, `refused` and `alerted`); the console filters them out.
+
+A6. Not found on the platform: round 987 logged 25 events in all, the rule test read polls every 5 s and the
+event feed every 3 s, so the 111 requests need a browser request log to attribute.
+
+Tests: `platform/tests/training/round/test_records.py` (staff see every record, with the seat names),
+`platform/tests/training/round/test_debrief.py` (an aim-phrased result word stays, alert rows per origin, one
+taking link per action).

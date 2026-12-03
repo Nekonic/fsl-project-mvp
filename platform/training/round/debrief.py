@@ -78,7 +78,8 @@ INTENT_TEXT_MAX = 160
 NUMBER = re.compile(r"\d")
 COUNTED = re.compile(r"(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|첫|몇|여러)\s?"
                      r"(?:번째|번|개|건|명|줄|행|차례|가지|계정|곳)|전체|모든|모두")
-RESULT_WORDS = re.compile(r"확보|획득|탈취|달성|성공|실패|잡음|잡았|얻음|얻었|알아냄|알아냈|찾아냄|찾아냈|"
+RESULT_WORDS = re.compile(r"(?:확보|획득|탈취|달성|성공|실패)(?!\s?(?:을|를)\s?(?:위한|위해|노림|노려|노리고|목표로)|하려|하기\s?위)|"
+                          r"잡음|잡았|얻음|얻었|알아냄|알아냈|찾아냄|찾아냈|"
                           r"덤프함|덤프했|덤프됨|뚫음|뚫었|뚫림|우회함|우회했|우회됨|막힘|막혔|차단됨|차단당")
 OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
                                        "commands.unmarked", "origin.switched", "loot.refused"}),
@@ -164,8 +165,18 @@ def with_taking_rows(timeline: Sequence[dict], markers: Mapping[str, Mapping[str
         row = taking_row(timeline, held) if held else None
         if row is not None:
             taken[lost["key"]] = row_id(row)
-    return [{**row, "taken_by": taken[row["key"]]} if row.get("key") in taken and row.get("lane") in LOST_LANES
-            else row for row in timeline]
+    lost_rows = [row for row in timeline if row.get("key") in taken and row.get("lane") in LOST_LANES]
+    together: dict[str, list[dict]] = defaultdict(list)
+    for row in lost_rows:
+        together[taken[row["key"]]].append({"key": row["key"], "name": row.get("name")})
+    named, shown = set(), []
+    for row in timeline:
+        action = taken.get(row.get("key")) if row.get("lane") in LOST_LANES else None
+        if action is not None and action not in named:
+            named.add(action)
+            row = {**row, "taken_by": action, "taken_with": together[action]}
+        shown.append(row)
+    return shown
 
 
 def free_alerts_of(score: dict) -> dict[str, int]:
@@ -247,14 +258,14 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         span = spans.get(request_of(detection)) if detection.engine == ENGINE_WAF else None
         if span is None:
             span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
-        grouped[(*alert_group(detection, owners, matched), span)].append(detection)
+        grouped[(*alert_group(detection, owners, matched), span, detection.src_ip or None)].append(detection)
     rows = []
-    for (_, engine, _, span), held in grouped.items():
+    for (_, engine, _, span, origin), held in grouped.items():
         first = min(held, key=lambda one: one.timestamp)
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
-        rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine,
+        rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
                      "requests": len({request_of(one) for one in held}),
                      "blocked": len({request_of(one) for one in held} & refused),

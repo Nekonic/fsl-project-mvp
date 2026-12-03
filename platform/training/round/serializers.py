@@ -478,6 +478,8 @@ class RecordLine(serializers.Serializer):
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
     problem_title = serializers.CharField(source="problem.title", allow_null=True)
     matchup = serializers.CharField()
+    attack_player = serializers.CharField(source="attack_user.username", allow_null=True, default=None)
+    defence_player = serializers.CharField(source="defence_user.username", allow_null=True, default=None)
     steps = serializers.DictField(child=serializers.CharField())
     started = serializers.DateTimeField(allow_null=True)
     ended = serializers.DateTimeField(allow_null=True)

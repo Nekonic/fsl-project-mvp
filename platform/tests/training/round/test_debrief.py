@@ -237,7 +237,8 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
 
     rows = debrief.alert_rows(refusals)
 
-    assert rows == [{"lane": "defence", "kind": "alerts", "at": AT.isoformat(), "engine": "waf", "rule": "403",
+    assert rows == [{"lane": "defence", "kind": "alerts", "at": AT.isoformat(), "engine": "waf", "origin": ORIGIN,
+                     "rule": "403",
                      "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 3, "rules": 1,
                      "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1"}],
                      "until": (AT + timedelta(seconds=2)).isoformat()}]
@@ -379,6 +380,22 @@ def test_a_deny_logged_in_the_second_its_version_went_live_takes_its_request_s_a
         (False, "942100", 3, 0), (True, "942100", 4, 4)], (
         "review r25 A2: round 965's DetectionOnly line showed 차단 20건 the deny of WAF 2 refused at 20:03:06; "
         "review r27 A4: the deny's own row counted the same four requests again")
+
+
+def test_the_alerts_of_a_second_origin_after_a_deny_sit_on_their_own_row_at_their_own_time():
+    deny = AT + timedelta(milliseconds=919)
+
+    def alert(n: int, ip: str, seconds: int) -> DetectionRecord:
+        return DetectionRecord(detection_id=f"{ip}-{n}", timestamp=AT + timedelta(seconds=seconds), src_ip=ip,
+                               marker=None, engine="waf", rule="942100", signature="SQL Injection", uri=f"/?q={n}")
+    seen = [alert(n, ORIGIN, 1) for n in range(3)] + [alert(n, "181.8.0.10", 25 + n) for n in range(5)]
+
+    rows = debrief.alert_rows(seen, frozenset(), {"waf": [deny]}, {deny: False},
+                              {deny: (frozenset({ORIGIN}), False)})
+
+    assert sorted((row["origin"], row["at"], row["requests"]) for row in rows) == [
+        ("181.8.0.10", (AT + timedelta(seconds=25)).isoformat(), 5), (ORIGIN, (AT + timedelta(seconds=1)).isoformat(), 3)], (
+        "review r30 A3: round 991's 13,272 alerts of 181.8.0.10 from 04:00:39 sat on the 04:00:15 row of the deny")
 
 
 def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
@@ -604,6 +621,24 @@ def test_an_intent_line_sits_only_on_the_bot_s_own_action_row_and_never_claims_a
         "review r25 A4: 세 번째 행까지 다시 덤프함, 세 계정의 전체 해시, 목표를 잡음 and lines on end rows reached the debrief")
 
 
+def test_an_intent_line_that_names_a_result_word_as_its_aim_stays_and_one_that_claims_the_result_is_dropped():
+    recorded = RECORDED["951"]
+    rows = debrief.with_intents({"timeline": recorded["timeline"]})["timeline"]
+    union = row_of(rows, "case", case="board-sqli-union-search")
+    sqlmap = row_of(rows, "case", case="board-sqli-orderby-sqlmap")
+    aimed = "계정 정보 획득을 위한 취약점 악용으로 정렬 파라미터에 sqlmap을 걸어 계정 테이블 조회를 노림"
+    composed = {"card": recorded["card"], "timeline": recorded["timeline"],
+                "bots": [{"side": "attack", "writing": False, "finished": None,
+                          "intents": [{"row": sqlmap["id"], "text": aimed},
+                                      {"row": union["id"], "text": "검색창 UNION 요청으로 계정 정보를 획득함"}]}]}
+
+    shown = debrief.cleaned(composed)
+
+    assert {row["id"]: row.get("intents") for row in shown["timeline"] if row.get("intents")} == {
+        sqlmap["id"]: [{"side": "attack", "text": aimed}]}, (
+        "review r30 A2: round 986's first action lost its line to 획득 written as the aim")
+
+
 def test_a_row_keeps_the_same_id_when_the_debrief_is_composed_again():
     recorded = RECORDED["947"]
 
@@ -622,6 +657,28 @@ def test_the_bot_s_final_lines_written_as_a_note_are_not_shown_again_as_a_timeli
     BotNote.objects.create(run=run, at=AT, kind="text", text="3f9a2c1e: 관리자 계정을 노림\n0badc0de: 다시 보냄")
 
     assert debrief.note_rows(found) == []
+
+
+def test_objectives_one_action_took_name_it_once_on_the_first_of_their_rows_which_lists_them_all():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended",
+                          ended=AT + timedelta(minutes=10))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="case", case_id="board-sqli-orderby-sqlmap",
+                          malicious=True, marker="m-dump", correlation="marker", source_ip=ORIGIN, started=AT, ended=AT)
+    lost = [{"lane": "both", "kind": "objective.lost", "at": (AT + timedelta(minutes=3)).isoformat(), "key": key,
+             "name": name} for key, name in (("admin", "관리자 계정 탈취"), ("users", "계정 일부 탈취"),
+                                             ("posts", "비공개 글 탈취"))]
+    score = {"objectives": {"lost": [{"key": key, "attributed_marker": "m-dump"} for key in ("admin", "users", "posts")]}}
+
+    shown = debrief.with_taking_rows([*debrief.action_rows(found, {}, {}, ()), *lost],
+                                     debrief.marker_rows(found, ()), score)
+
+    dump = row_of(shown, "case", case="board-sqli-orderby-sqlmap")
+    rows = [row for row in shown if row["kind"] == "objective.lost"]
+    assert [(row.get("taken_by"), row.get("taken_with")) for row in rows] == [
+        (debrief.row_id(dump), [{"key": "admin", "name": "관리자 계정 탈취"}, {"key": "users", "name": "계정 일부 탈취"},
+                                {"key": "posts", "name": "비공개 글 탈취"}]),
+        (None, None), (None, None)], "review r30 A4: 달성한 행동 repeated the same action under each of three objectives"
 
 
 def test_an_objective_row_names_the_row_of_the_action_that_took_it():
