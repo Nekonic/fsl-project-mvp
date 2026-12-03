@@ -13658,3 +13658,36 @@ request), `platform/tests/domain/test_objectives.py` (rounded up, at least 1),
 `platform/tests/training/defence/test_waf_terminal_reload.py` (on-disk test and `tested`).
 
 Replaces: `먼저면 0|0 when the response came first` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`
+
+## 2026-12-04 — Review r28, backend: difficulty kept from learners, the deny count, the intent rows
+
+A1. A learner's `round_score` carried each objective's `difficulty` and their sum `weighted`, which stay inside the
+platform (2026-12-03). The score, the debrief's `score` and `record_read`'s `score` now leave out `difficulty` and
+`weighted` for anyone but staff; staff still read both. The score rule is unchanged.
+
+A2. Round 973's rule test showed "차단한 공격자 요청 0/1" for files that deny the attacker's origin. The replay comes
+from the scratch WAF on the loopback, so an nginx `deny` or a ModSecurity address rule never matches it. The count
+`attacker_requests` now leaves out the requests whose origin the tested files deny and counts them apart as
+`attacker_requests.origin_denied`. The stored `actions`, which the response mark reads, are unchanged, so no score
+changes.
+
+A3. Not changed. The two documents per request in Kibana are two sensors: Suricata's `http` event (milliseconds) and
+the WAF's access line (whole seconds, `.000`). In the last 12 hours there were 65,083 of the first and 65,033 of the
+second, one each per request; the ingest makes no copy. Suricata's `http` event is the only record of the request
+headers that ties an IDS alert to its marker, and lessons read the edge's http events, so dropping either changes
+what the product shows. Left for a product decision.
+
+A4. Not changed on the platform. `round_read` already names a forfeit (`end_reason: forfeit_defence` for rounds 973
+and 977); the result page does not show it.
+
+A5. Rounds 975 and 978 showed no intent line. The bots log has the cause: the attack bot's end check read
+`round_debrief` with a 5 s timeout while the platform was still composing it, timed out, and the end was announced
+with no row ids. Run 153 (975) then wrote that it had no row ids; run 155 (978) wrote a made-up id the launcher
+dropped. Run 156 (979) read the debrief and its two lines were kept; the debrief showed one, since the other named
+`sort`, an English word no row shows. The end check now holds the end back for up to four checks while the debrief
+is unread, and reads `round_debrief` with a 20 s timeout. The intent prompt says an English word must be one the rows
+show.
+
+Tests: `platform/tests/training/round/test_catch_up_and_score.py` (no difficulty for a learner, staff still read it;
+the forfeit named on the round), `platform/tests/training/defence/test_response_proof.py` (a denied origin left out
+of the count), `platform/tests/test_bots.py` (the end waits a check for the rows, for either side).

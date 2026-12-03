@@ -106,7 +106,9 @@ def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_a
 
     shown = as_learner.get(f"/api/rounds/{found.pk}/score/").json()
 
-    assert shown["objectives"] == kept.score["objectives"]
+    assert shown["objectives"]["lost"] == kept.score["objectives"]["lost"] == []
+    assert shown["objectives"]["kept"] == [{"key": one["key"], "name": one["name"]}
+                                           for one in kept.score["objectives"]["kept"]] != []
 
 
 def test_the_record_list_leaves_the_kept_score_and_debrief_unread(allocation, learner, other):

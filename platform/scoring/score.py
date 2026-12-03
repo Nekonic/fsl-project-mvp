@@ -62,6 +62,20 @@ class RoundScore:
         }
 
 
+KEPT_INSIDE = "difficulty"
+SUM_KEPT_INSIDE = "weighted"
+
+
+def seen_by(shown: Mapping[str, Any], staff: bool) -> dict[str, Any]:
+    objectives = shown.get("objectives")
+    if staff or not isinstance(objectives, Mapping):
+        return dict(shown)
+    without = {part: [{name: value for name, value in row.items() if name != KEPT_INSIDE} for row in rows]
+               if part in ("lost", "kept") else rows
+               for part, rows in objectives.items() if part != SUM_KEPT_INSIDE}
+    return {**shown, "objectives": without}
+
+
 def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool) -> ObjectiveRecord:
     return ObjectiveRecord(key=tier["key"], name=tier["name"], category=tier.get("category") or "",
                            difficulty=int(tier["difficulty"]), achieved_at=row.achieved_at if row else None,

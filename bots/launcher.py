@@ -66,6 +66,7 @@ NOTE_TEXT_MAX = 2000
 CLOSING_MAX = 10000
 FLUSH_SECONDS = 5.0
 WATCH_READ_TIMEOUT_S = 5.0
+DEBRIEF_READ_TIMEOUT_S = 20.0
 CHECK_SHARE = 0.8
 REFUSAL_SUBTYPES = frozenset({"model_refusal_fallback", "model_refusal_no_fallback"})
 SAFEGUARD_NOTICE = "safeguards stopped"
@@ -426,7 +427,7 @@ class CheckReader:
         left = self.deadline - time.monotonic()
         if left <= 0:
             return self.failed(operation, "not sent, the check's time is spent")
-        self.session.timeout = min(self.read_timeout_s, left)
+        self.session.timeout = min(DEBRIEF_READ_TIMEOUT_S if operation == "round_debrief" else self.read_timeout_s, left)
         try:
             answer = rest.request(self.session, operation, round_id=self.claimed["round"], **params)
         except requests.RequestException as unreachable:

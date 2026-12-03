@@ -200,7 +200,7 @@ class ResponseEarned(serializers.Serializer):
 class LostObjective(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
-    difficulty = serializers.IntegerField()
+    difficulty = serializers.IntegerField(required=False)
     detected = serializers.BooleanField()
     responded = serializers.BooleanField()
     response_seconds = serializers.IntegerField(allow_null=True)
@@ -217,13 +217,13 @@ class LostObjective(serializers.Serializer):
 class KeptObjective(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
-    difficulty = serializers.IntegerField()
+    difficulty = serializers.IntegerField(required=False)
 
 
 class Objectives(serializers.Serializer):
     lost = LostObjective(many=True)
     kept = KeptObjective(many=True)
-    weighted = serializers.FloatField()
+    weighted = serializers.FloatField(required=False)
 
 
 class OriginActivity(serializers.Serializer):

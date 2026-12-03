@@ -3060,6 +3060,9 @@ components:
         tool_runs:
           type: integer
           default: 0
+        origin_denied:
+          type: integer
+          default: 0
       required:
       - refused
       - replayed
@@ -3801,7 +3804,6 @@ components:
         difficulty:
           type: integer
       required:
-      - difficulty
       - key
       - name
     KibanaSpace:
@@ -4002,7 +4004,6 @@ components:
       required:
       - attributed_marker
       - detected
-      - difficulty
       - key
       - name
       - penalty
@@ -4307,7 +4308,6 @@ components:
       required:
       - kept
       - lost
-      - weighted
     OpenAllocationRequest:
       type: object
       properties:

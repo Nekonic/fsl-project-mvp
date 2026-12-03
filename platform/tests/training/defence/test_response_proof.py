@@ -98,7 +98,7 @@ def test_the_waf_test_result_counts_the_attackers_own_requests_apart_from_the_ca
 
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
-    assert shown["attacker_requests"] == {"replayed": 1, "refused": 1, "tool_runs": 0}
+    assert shown["attacker_requests"] == {"replayed": 1, "refused": 1, "tool_runs": 0, "origin_denied": 0}
     assert {one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]} == {"m-case", "m-free"}
 
 
@@ -134,3 +134,16 @@ def test_the_learner_s_test_summary_counts_only_sent_attacks_names_no_unsent_cas
     assert all(row["case"] == "board-sqli-search" for row in shown["untested"]), (
         "review r25 A3: 테스트하지 못한 항목 named cases the attacker never sent")
     assert shown["untested_tools"] == [{"tool": "sqlmap", "runs": 1}]
+
+
+def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_attacker_requests_count(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-free", "request", meta=FREE)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
+                             format="json").json()
+
+    assert shown["attacker_requests"] == {"replayed": 0, "refused": 0, "tool_runs": 0, "origin_denied": 1}, (
+        "review r28 A2: the replay comes from the scratch instance, so a deny of the attacker's origin refused none "
+        "of its replayed requests and the console showed 0/1")
+    assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-free", "refused": False}]

@@ -188,6 +188,7 @@ class AttackerRequests(serializers.Serializer):
     replayed = serializers.IntegerField()
     refused = serializers.IntegerField()
     tool_runs = serializers.IntegerField(default=0)
+    origin_denied = serializers.IntegerField(default=0)
 
 
 class CaseCount(serializers.Serializer):

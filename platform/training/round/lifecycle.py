@@ -722,6 +722,10 @@ def shown_score(found: Round, scored: referee.RoundScore) -> dict:
     return scored.shown()
 
 
+def score_seen_by(shown: dict, staff: bool) -> dict:
+    return referee.seen_by(shown, staff)
+
+
 def defence_mistakes(found: Round) -> list[dict]:
     return defence.mistakes_made(found)
 

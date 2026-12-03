@@ -147,7 +147,9 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
     titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
     case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
-    actions = [one for one in result.get("actions") or [] if one["marker"] not in case_runs]
+    origin_denied = set(result.get("origin_denied") or ())
+    replayed = [one for one in result.get("actions") or [] if one["marker"] not in case_runs]
+    actions = [one for one in replayed if one["marker"] not in origin_denied]
     sent = Action.objects.filter(round=found).exclude(malicious=False)
     if tested_at is not None:
         sent = sent.filter(started__lte=tested_at)
@@ -158,7 +160,8 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
     return {**result, **titled, "attacker_requests": {"replayed": len(actions),
                                                      "refused": sum(1 for one in actions if one["refused"]),
-                                                     "tool_runs": len(ran)},
+                                                     "tool_runs": len(ran),
+                                                     "origin_denied": len(replayed) - len(actions)},
             "attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
             "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
             "untested_tools": runs_by_tool(ran)}
@@ -283,9 +286,10 @@ def attack_requests(found: Round) -> list[dict]:
     made = []
     for action in sent:
         if action.kind == ACTION_CASE and action.case_id in recorded:
-            made.append({**ruletest.probe_request(recorded[action.case_id]), "marker": action.marker})
+            made.append({**ruletest.probe_request(recorded[action.case_id]), "marker": action.marker,
+                         "sources": [action.source_ip]})
         elif action.kind != ACTION_CASE and "method" in action.meta and "path" in action.meta:
-            made.append(ruletest.sent_request(action.marker, action.meta))
+            made.append({**ruletest.sent_request(action.marker, action.meta), "sources": [action.source_ip]})
     return made + origin_lines(found)
 
 
@@ -298,10 +302,12 @@ def origin_lines(found: Round) -> list[dict]:
         line = (request.method, host, request.path)
         if line in lines:
             lines[line]["markers"].append(request.marker)
+            lines[line]["sources"].append(request.ip)
             continue
         sent = ruletest.sent_request(request.marker, {"method": request.method, "host": host,
                                                       "path": request.path})
-        lines[line] = {**sent, "markers": [request.marker], "body_missing": request.method in BODY_METHODS}
+        lines[line] = {**sent, "markers": [request.marker], "sources": [request.ip],
+                       "body_missing": request.method in BODY_METHODS}
     return list(lines.values())
 
 

@@ -43,7 +43,7 @@ def test_a_silent_attacker_still_ends_with_the_benign_schedule_fired_and_nothing
     score = as_operator.get(url(running, "score/")).json()
 
     assert len(customers.benign_cases(running)) > 0
-    assert score["objectives"]["lost"] == [] and score["objectives"]["weighted"] == 0
+    assert score["objectives"]["lost"] == []
 
 
 def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_address_never_an_attack_origin(cloud,
@@ -771,3 +771,38 @@ def test_the_allocation_names_its_wargame_s_objectives_without_their_difficulty(
 
     declared = problems.catalog.read(problems.source(), running.allocation.wargame_id).objectives
     assert shown["objectives"] == [{"key": tier.key, "name": tier.name} for tier in declared] != []
+
+
+def difficulty_shown(score):
+    objectives = score["objectives"]
+    return "weighted" in objectives or any("difficulty" in one for part in ("lost", "kept") for one in objectives[part])
+
+
+def test_a_player_reads_the_score_the_debrief_and_the_record_without_any_difficulty_and_staff_still_do(
+        browser, running, learner, staff):
+    from training.round import records
+
+    service.end_round(running, "ended_by_operator")
+    browser.force_authenticate(learner)
+    live = [browser.get(url(running, "score/")).json(), browser.get(url(running, "debrief/")).json()["score"]]
+    kept = records.keep(Round.objects.get(pk=running.pk))
+    read = [browser.get(url(running, "score/")).json(), browser.get(url(running, "debrief/")).json()["score"],
+            browser.get(f"/api/records/{kept.pk}/").json()["score"]]
+    browser.force_authenticate(staff)
+    for_staff = [browser.get(url(running, "score/")).json(), browser.get(url(running, "debrief/")).json()["score"],
+                 browser.get(f"/api/records/{kept.pk}/").json()["score"]]
+
+    assert all(score["objectives"]["kept"] for score in live + read)
+    assert not any(difficulty_shown(score) for score in live + read), (
+        "review r28 A1: a learner read the objectives' difficulty and their sum, which stay inside the platform")
+    assert all(difficulty_shown(score) for score in for_staff)
+
+
+def test_a_forfeited_round_s_result_reads_the_forfeit_as_its_end_reason(browser, running, learner):
+    browser.force_authenticate(learner)
+
+    assert browser.post(url(running, "defence/forfeit/")).status_code == 200
+    shown = browser.get(url(running)).json()
+
+    assert (shown["phase"], shown["end_reason"]) == ("ended", "forfeit_defence"), (
+        "review r28 A4: the result page reads the round, which must name the forfeit")

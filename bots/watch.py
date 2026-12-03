@@ -18,8 +18,9 @@ INTENT_LINES = ("Your intent note is one line per timeline row you acted in and 
                 "only what you meant that action to do, never what came of it: no 확보, 탈취, 달성, 덤프함, 잡음 or "
                 "막힘, since the rows and the objectives show the outcome. An item names no time, no count, no "
                 "number and no counted word (세 번째, 세 계정, 전체), since its row shows them, and never quotes the "
-                "row's title. A line containing any of these is dropped. Write no heading, lead-in or closing line "
-                "around the lines.")
+                "row's title. Any English word in an item is one the rows below show (sqlmap, tamper), never a "
+                "parameter, path or header name. A line containing any of these is dropped. Write no heading, "
+                "lead-in or closing line around the lines.")
 OWN_DOINGS = ("Read round_events from the start before you write: say you tested, applied or fired only what its "
               "events show, and call an address the attacker's only when an alert you read names it.")
 ATTACK_ENDED = ("The round has ended (end_reason {reason}). Read round_score until pending is false, then write your "
@@ -29,6 +30,7 @@ TIMELINE_HEAD = ("These are the debrief timeline's rows of your player, as the l
                  "id names the row, screen_time is the time the timeline shows for the row, until the time it shows "
                  "for the row's end, and title the name it shows for a run. Your intent lines go beside these rows:")
 TIMELINE_ROWS_MAX = 60
+TIMELINE_TRIES = 4
 SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"
 TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "run", "spent_at", "intents"})
@@ -161,11 +163,13 @@ def own_rows(rows, side: str) -> list[Mapping]:
     return own
 
 
-def timeline_text(read: Read, side: str) -> str:
+def timeline_text(read: Read, side: str) -> str | None:
     try:
         rows = read("round_debrief", {}).get("timeline") or []
-    except Unread:
+    except SeatGone:
         return ""
+    except Unread:
+        return None
     own = own_rows(rows, side)
     if not own:
         return ""
@@ -175,9 +179,20 @@ def timeline_text(read: Read, side: str) -> str:
     return "\n".join([TIMELINE_HEAD, *lines])
 
 
-def with_timeline(text: str, read: Read, side: str) -> str:
-    rows = timeline_text(read, side)
+def with_rows(text: str, rows: str | None) -> str:
     return f"{text}\n{rows}" if rows else text
+
+
+class TimelineWait:
+    def __init__(self):
+        self.tries = 0
+
+    def rows(self, read: Read, side: str) -> tuple[bool, str | None]:
+        rows = timeline_text(read, side)
+        if rows is None and self.tries < TIMELINE_TRIES:
+            self.tries += 1
+            return False, None
+        return True, rows
 
 
 def feed_text(feed: Feed, seen: Seen) -> str:
@@ -211,6 +226,7 @@ class Watch:
         self.idle = False
         self.closed = False
         self.announced = False
+        self.timeline = TimelineWait()
         self.lock = threading.Lock()
 
     def turn_ended(self) -> None:
@@ -238,11 +254,10 @@ class Watch:
                     alerts=tuple(alerts), origins=tuple(seen.origins.values()),
                     new_addresses=frozenset(seen.origins) - seen.addresses)
 
-    def sent(self, feed: Feed, with_rows: bool = False) -> None:
+    def sent(self, feed: Feed, rows: str | None = None) -> None:
         with self.lock:
             self.idle = False
-        text = feed_text(feed, self.seen)
-        self.say(with_timeline(text, self.read, "defence") if with_rows else text)
+        self.say(with_rows(feed_text(feed, self.seen), rows))
         self.seen.addresses |= set(self.seen.origins)
         self.seen.origins = {}
 
@@ -271,7 +286,10 @@ class Watch:
         if "phase" not in state:
             return
         if state.get("phase") == ENDED:
-            self.sent(self.ending(state), with_rows=True)
+            ready, rows = self.timeline.rows(self.read, "defence")
+            if not ready:
+                return
+            self.sent(self.ending(state), rows=rows)
             self.announced = True
             self.stop()
             return
@@ -294,6 +312,7 @@ class EndWatch:
         self.idle = False
         self.closed = False
         self.announced = False
+        self.timeline = TimelineWait()
         self.lock = threading.Lock()
 
     def turn_ended(self) -> None:
@@ -319,8 +338,10 @@ class EndWatch:
             return
         self.phase = state.get("phase", self.phase)
         if self.phase == ENDED:
-            self.say(with_timeline(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"), self.read,
-                                   self.side))
+            ready, rows = self.timeline.rows(self.read, self.side)
+            if not ready:
+                return
+            self.say(with_rows(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"), rows))
             self.announced = True
             self.stop()
             return

@@ -918,7 +918,7 @@ def test_the_end_hands_the_attack_bot_its_own_timeline_rows_with_the_screen_s_se
     assert '"id": "c45e9a01"' in told and told.index('"id": "c45e9a01"') < told.index('"screen_time": "13:52:39"')
 
 
-def test_the_end_still_reaches_the_bot_when_the_debrief_is_unread():
+def test_the_end_still_reaches_the_bot_when_the_debrief_stays_unread():
     said = []
 
     def read(operation, params):
@@ -926,9 +926,37 @@ def test_the_end_still_reaches_the_bot_when_the_debrief_is_unread():
             raise watch.Unread(operation)
         return {"phase": "ended", "end_reason": "time"}
 
-    watch.EndWatch(read, said.append, lambda: None, "running").tick()
+    watching = watch.EndWatch(read, said.append, lambda: None, "running")
+    for _ in range(watch.TIMELINE_TRIES + 1):
+        watching.tick()
 
     assert said == [watch.ATTACK_ENDED.format(reason="time")]
+
+
+@pytest.mark.parametrize("side", ["attack", "defence"])
+def test_the_end_waits_a_check_for_the_timeline_rows_when_the_first_debrief_read_times_out(side):
+    said, reads = [], []
+    seen = RoundSeen(phase="ended")
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            reads.append(operation)
+            if len(reads) == 1:
+                raise watch.Unread(operation)
+            return {"pending": True, "timeline": DEBRIEF_ROWS}
+        return {"phase": "ended", "end_reason": "time"} if side == "attack" else seen.read(operation, params)
+
+    watching = (watch.EndWatch(read, said.append, lambda: None, "running") if side == "attack"
+                else watch.Watch(read, said.append, lambda: None, "running"))
+    check = watching.tick if side == "attack" else watching.checked
+    check()
+    first = list(said)
+    check()
+
+    assert first == [] and len(said) == 1, said
+    assert '"id": "' in said[0], (
+        "review r28 A5: rounds 975 and 978 read the debrief 5 s after the end, it timed out, and the bot was told "
+        "the end with no row ids, so it wrote no intent line or made one up")
 
 
 def test_the_end_hands_the_defence_bot_its_own_timeline_rows():

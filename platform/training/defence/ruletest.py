@@ -273,6 +273,13 @@ def applied_table(round_id: int, engine: str) -> verdicts.VerdictTable | None:
     return table_of(head.tested.result)
 
 
+def origin_denied_markers(files: Mapping[str, str], wired: Wired, attacks: Sequence[dict]) -> list[str]:
+    sent_from = [(marker, source) for attack in attacks if not attack.get("body_missing")
+                 for marker, source in zip(attack.get("markers") or [attack["marker"]], attack.get("sources") or ())]
+    denied = set(crs.denied_addresses(files, sorted({source for _, source in sent_from if source}), wired.waf))
+    return [marker for marker, source in sent_from if source in denied]
+
+
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
            round_id: int, attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> dict:
     tested = [recording for recording in recordings
@@ -286,6 +293,7 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         alerted = {alert.marker for alert in alerts}
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
+        origin_denied = []
         refused = frozenset()
         denied = []
         requests = {}
@@ -303,13 +311,14 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         actions = [{"marker": marker, "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
                    for attack in attacks if not attack.get("body_missing")
                    for marker in attack.get("markers") or [attack["marker"]]]
+        origin_denied = origin_denied_markers(given, wired, attacks)
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
                            applied_table(round_id, engine), refused)
     return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
-            "actions": actions, "errors": [], **shown(table, requests)}
+            "actions": actions, "origin_denied": origin_denied, "errors": [], **shown(table, requests)}
 
 
 def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[dict]:
