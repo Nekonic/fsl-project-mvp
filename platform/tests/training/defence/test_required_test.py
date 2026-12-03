@@ -103,3 +103,22 @@ def test_a_terminal_reload_is_recorded_with_the_passed_test_of_its_files(as_defe
 
     head = service.versions(board_round, "waf")[-1]
     assert head.source == "terminal" and head.tested_id == tested["test"] and head.same_as_tested is True
+
+
+def test_the_platform_s_own_waf_apply_leaves_no_untested_files_a_terminal_reload_could_load(board_round, cyber_range):
+    service.apply_posture(board_round)
+
+    assert cyber_range.gateway.passed == [], (
+        "user 2026-12-03: a terminal reload of the starting WAF files went live with no rule test (테스트 안 함)")
+
+
+def test_a_console_apply_keeps_the_passed_test_of_its_files_listed(as_defender, board_round, cyber_range):
+    service.apply_posture(board_round)
+    as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json")
+    listed = list(cyber_range.gateway.passed)
+
+    applied = as_defender.post(url(board_round, "waf/apply/"), {"files": {HTTP: DENY}, "base_version": 1},
+                               format="json")
+
+    assert applied.status_code == 200, applied.content
+    assert cyber_range.gateway.passed == listed and len(listed) == 1

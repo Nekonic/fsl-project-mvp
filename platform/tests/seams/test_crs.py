@@ -160,7 +160,9 @@ def test_a_reload_that_starts_no_new_worker_is_rolled_back_and_refused(monkeypat
         crs.apply({HTTP: "deny all;\n"}, stuck, WAF)
 
     assert stuck.files[HTTP] == "the previous file\n"
-    assert stuck.sent[-1].argv == RELOAD, "the previous files are reloaded"
+    after_writes = [one.argv for one in stuck.sent if one.argv[:3] != ["sh", "-c", crs.REVOKE]]
+    assert after_writes[-1] == RELOAD, "the previous files are reloaded"
+    assert stuck.passed == [], "the platform's own reload leaves no hash a terminal reload could use"
 
 
 def test_on_openstack_the_files_are_written_where_the_waf_vm_reads_them_and_its_nginx_reloads():

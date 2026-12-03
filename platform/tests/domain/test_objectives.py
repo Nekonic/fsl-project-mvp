@@ -150,7 +150,8 @@ def refusing(seconds, *markers):
 def test_a_version_applied_after_the_first_action_answers_a_loss_no_alert_saw():
     found = scored([sqli("m-attack", 0)], [], [refusing(10, "m-attack")])
 
-    assert (found.detected, found.responded, found.response_seconds) == (False, True, None)
+    assert (found.detected, found.responded, found.response_seconds) == (False, True, 10.0), (
+        "user 2026-12-03: the response time is a number whenever the loss was answered")
     assert tally([found]).damage == 3
 
 
@@ -180,11 +181,12 @@ def test_a_version_applied_before_the_first_alert_is_no_response_to_it():
     assert found.responded is False
 
 
-def test_the_response_time_runs_from_the_first_alert_to_the_first_response():
+def test_the_response_time_runs_from_the_first_attack_action_to_the_first_response():
     found = scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")],
                    [refusing(25, "m-attack"), ResponseRecord(at(13), RESPONSE_ORIGIN, "198.51.100.7")])
 
-    assert (found.responded, found.response_seconds) == (True, 12.0)
+    assert (found.responded, found.response_seconds) == (True, 13.0), (
+        "user 2026-12-03 \"1번으로 하고\": from the objective's first attack action, not its first alert")
 
 
 def test_spending_another_origin_or_acting_after_the_theft_is_no_response():
@@ -226,7 +228,7 @@ def test_spending_the_origin_that_dumped_the_table_answers_loot_submitted_minute
 
     found = scored(cases, alerts, spent, taken=300)
 
-    assert (found.detected, found.responded, found.response_seconds) == (True, True, 59.0)
+    assert (found.detected, found.responded, found.response_seconds) == (True, True, 60.0)
     assert found.window_origins == (ORIGIN_A,)
 
 
@@ -479,13 +481,18 @@ def test_a_version_between_the_attack_and_its_alert_that_did_not_refuse_it_says_
     assert [one.why for one in lost.missed] == ["version_did_not_refuse"]
 
 
-def test_a_deny_before_the_first_alert_has_no_response_time_and_says_it_came_first():
+def test_a_deny_already_in_place_before_the_first_attack_action_answers_it_in_zero_seconds():
     found = scored([sqli("m-attack", 5, source_ip=ORIGIN_A)], [DetectionRecord("d1", at(8), ORIGIN_A, "m-attack")],
                    [ResponseRecord(at(2), RESPONSE_ORIGIN, ORIGIN_A)])
 
-    assert found.responded is True
-    assert (found.response_seconds, found.responded_before_alert) == (None, True), (
-        "review r22 A4: a deny before the attack showed 대응 시간 0초")
+    assert (found.responded, found.response_seconds) == (True, 0.0)
+
+
+def test_a_deny_between_the_first_attack_action_and_its_alert_counts_from_the_action():
+    found = scored([sqli("m-attack", 5, source_ip=ORIGIN_A)], [DetectionRecord("d1", at(20), ORIGIN_A, "m-attack")],
+                   [ResponseRecord(at(12), RESPONSE_ORIGIN, ORIGIN_A)])
+
+    assert (found.responded, found.response_seconds) == (True, 7.0)
 
 
 def test_a_version_live_before_the_attack_says_whether_its_test_refused_that_attack():

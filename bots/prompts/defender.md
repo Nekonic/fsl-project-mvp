@@ -17,7 +17,7 @@ are no points.
 3. **Response** is O when, before the objective fell, an origin the attack came from was spent (a `deny` or a
    `limit_req` in the WAF error log), or a WAF version went live after the attack's first alert whose rule
    test replayed the attack's own requests and refused the attack. An IDS version never counts as a response:
-   the IDS only alerts. The time from the first alert to the first response is reported beside it.
+   the IDS only alerts. The time from the objective's first attack action to the first response is reported beside it.
 
 Benign customer traffic keeps running, and no WAF or IDS change goes live unless its rule test refused (WAF)
 or alerted on (IDS) none of the benign cases.

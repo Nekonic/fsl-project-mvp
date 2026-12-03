@@ -12,7 +12,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Scoring
 
 - The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
-- The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the first alert to the first response, never in the score. (2026-12-03)
+- The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, 0 when the response came first), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert (after their first action when none alerted) whose required rule test replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
@@ -30,6 +30,8 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Defence
 
 - No WAF or IDS change goes live, from the console or the terminal, without a passed rule test of the same files that replayed every benign case of the round and refused (WAF) or alerted on (IDS) none; a benign case with no recording fails the test. (2026-11-22)
+- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so a terminal reload never loads files no rule test passed. (2026-12-03)
+- The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
 - Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by testing and applying `SecRuleEngine On`. (2026-11-29)
@@ -13576,3 +13578,34 @@ the attack actions and what counts as a response are as before.
   log to trace it. Opening the attack terminal now logs each step's time.
 - The allocation read (`AllocationDetail.objectives`) names its wargame's objectives, `key` and `name` only, for the
   1:1 create form.
+
+## 2026-12-03 — Response time from the first attack action; no lost IPs on the blue console; no untested WAF reload
+
+User, on the response time: "1번으로 하고". The time beside the marks runs from the objective's first attack action
+(the earliest of the actions `attack_actions` gives it) to the first response, not from the first alert, so it is a
+number whenever response is O; a deny already in place before that action reads 0. `responded_before_alert` and the
+"첫 알림 전" cell are gone. What counts as a response is unchanged: a WAF version still counts only after the first
+alert (after the first action when none alerted).
+
+User: "잃은 IP를 굳이 블루팀에게 보여줄 이유가 있어?" The card under the defence side's objectives that listed the IPs
+the attacker lost is removed. The attack side's card and the result page's traffic table keep them.
+
+User: "적용기록에 테스트 안함은 뭐야? 테스트 안하면 아예 안되는건데 … 왜 그렇게 했어?" Cause: `sandbox/crs.apply`
+put the hash of every file set the platform itself reloads on cr-waf's passed list, so that its own reload passed the
+`nginx` wrapper, and left it there. The round's starting files (the setup version, never rule-tested) were therefore
+always on the list after the round setup; a defender who put the WAF files back to the starting text in the
+terminal and reloaded passed the wrapper, and the platform recorded a terminal version with no passing test of
+those files (`tested` null, shown as "테스트 안 함"). That broke "no change goes live without a passed rule test".
+The 2026-12-02 store held three terminal versions, all IDS, all with their test, so the live case could not be
+read back; the store was empty at the time of this entry. Fix: `crs.apply` lists a hash only while its own reload
+runs and takes it off afterwards unless a test had listed it (`crs.LISTED`, `crs.REVOKE`). A terminal version is
+still linked to the passed test of its files (`rules.passed_test`), and since every hash on the list now comes from
+a passed test, a live terminal version always has one; the "테스트 안 함" note is removed. The IDS needed no change:
+the platform's own IDS writes never list a hash.
+
+Tests: `platform/tests/domain/test_objectives.py` (from the first action, 0 for a deny in place before it, an action
+before its alert), `platform/tests/scoring/test_score.py`, `platform/tests/training/defence/test_required_test.py`
+(the setup apply leaves the list empty; a console apply keeps its test's hash once), `front/src/panes/panes.test.tsx`.
+
+Replaces: `responded_before_alert|before_first_alert|versions\.untested|SpentOrigins` in `platform/`, `front/`, `strings/`, `docs/ARCHITECTURE.md`
+Replaces: `first alert to the first response|첫 알림부터 첫 대응` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`, `bots/`

@@ -148,6 +148,22 @@ describe("Objectives", () => {
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
   });
 
+  it("shows the defender no IPs the attacker lost", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      const body = String(input).endsWith("/defence/traffic/")
+        ? { by_origin: [{ ip: "5.188.10.10", requests: 9, refused: 3, last_at: null, spent_by: "deny" }] }
+        : String(input).includes("/events/") ? { events: [], next: 0 } : { objectives };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(docked(<Objectives round={47} side="defence" placement="aside-lead" />));
+    await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
+    expect(screen.queryByText(t("origins.spent"))).toBeNull();
+    expect(document.body.textContent).not.toContain("5.188.10.10");
+    expect(asked.some((url) => url.endsWith("/defence/traffic/"))).toBe(false);
+  });
+
   it.each(["aside-lead", "aside", "main"] as const)("shows objectives lost to the defender's failure as such, with no detection mark, on the %s placement", async (placement) => {
     const penalties = [
       { key: "objective-a", name: "Objective A", state: "lost", seen: false, penalty: true },
@@ -408,7 +424,7 @@ describe("ScoreReport", () => {
 
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
-    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true, responded_before_alert: false }];
+    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
     expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), ""]);
   });
@@ -421,7 +437,7 @@ describe("ScoreReport", () => {
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
     const at = "2026-01-01T03:04:00Z";
-    const base = { difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: null, responded_before_alert: false, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
+    const base = { difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
     const lost = [
       { ...base, key: "a", name: "A", penalty: false, missed: [{ why: "origin_spent_after_loss" as const, at, ip: "5.188.10.10", version: null, by: "deny" as const }] },
       { ...base, key: "b", name: "B", penalty: true },
@@ -1151,9 +1167,10 @@ describe("staff wargame label", () => {
 describe("applied version note", () => {
   const version = { version: 1, applied_at: "2026-11-20T09:00:00Z", tested: null, same_as_tested: false, sha: "abc", source: "setup" as const };
 
-  it("calls the round-start version the starting rules, not an untested change", () => {
+  it("calls the round-start version the starting rules and never says a live change went untested", () => {
     expect(versionNoteKey(version)).toBe("versions.starting_rules");
-    expect(versionNoteKey({ ...version, version: 2, source: "terminal" })).toBe("versions.untested");
+    expect(versionNoteKey({ ...version, version: 2, source: "terminal" })).toBeNull();
+    expect(versionNoteKey({ ...version, version: 2, source: "terminal", tested: 5, same_as_tested: true })).toBe("versions.same_as_tested");
   });
 });
 
@@ -1185,11 +1202,11 @@ describe("Site pane", () => {
 describe("r26 console and result fixes", () => {
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
-  it("puts 첫 알림 전 in the response time cell when the response came before the first alert", () => {
-    const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: null, attributed_marker: null, penalty: false, responded_before_alert: true,
+  it("puts the seconds in the response time cell when the deny was already in place before the first attack action", () => {
+    const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 0, attributed_marker: null, penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny" as const, version: null } }];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
-    expect(screen.getByText(t("r26.result.before_first_alert"))).toBeTruthy();
+    expect(screen.getByText(t("result.seconds", { seconds: "0" }))).toBeTruthy();
   });
 
   it("makes every web address in a problem text a link that opens a new tab", () => {

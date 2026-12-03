@@ -24,7 +24,6 @@ interface ObjectiveLine {
   detected: boolean;
   responded: boolean;
   responseSeconds: number | null;
-  beforeAlert: boolean;
   penalty: boolean;
 }
 
@@ -35,10 +34,10 @@ function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
       key: objective.key, name: objective.name, lost: true, detected: objective.detected, responded: objective.responded,
-      responseSeconds: objective.response_seconds, beforeAlert: objective.responded && objective.responded_before_alert === true, penalty: objective.penalty,
+      responseSeconds: objective.response_seconds, penalty: objective.penalty,
     })),
     ...score.objectives.kept.map((objective) => ({
-      key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, beforeAlert: false, penalty: false,
+      key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false,
     })),
   ];
 }
@@ -58,7 +57,6 @@ function Dash() {
 function responseTimeCell(line: ObjectiveLine, pending: boolean): ComponentChild {
   if (!line.lost) return null;
   if (pending) return <Dash />;
-  if (line.beforeAlert) return t("r26.result.before_first_alert");
   return line.responseSeconds === null ? <Dash /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) });
 }
 

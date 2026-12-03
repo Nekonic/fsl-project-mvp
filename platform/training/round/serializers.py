@@ -212,7 +212,6 @@ class LostObjective(serializers.Serializer):
     window_origins = serializers.ListField(child=serializers.CharField(), default=list)
     missed = MissedResponse(many=True, default=list)
     responded_by = ResponseEarned(allow_null=True, default=None)
-    responded_before_alert = serializers.BooleanField(default=False)
 
 
 class KeptObjective(serializers.Serializer):

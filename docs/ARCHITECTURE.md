@@ -198,7 +198,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                looks.ts     단계 색. index.ts에서 모두 내보냄
   src/panes/   설계 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽 WAF·IDS 전환)  Site  Map(+map-symbols/)  IdsRules(읽기 전용)  Waf
-               RuleBench(WAF·IDS 룰 테스트)  SpentOrigins(방어 쪽 목표 아래 잃은 IP)
+               RuleBench(WAF·IDS 룰 테스트)
                Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
                registry.ts  패널 id → 컴포넌트 표
                staff/  문제·posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표·케이스 목록)
@@ -528,8 +528,8 @@ sequenceDiagram
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부입니다. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됩니다. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않습니다. IDS 버전은 알리기만 하므로
   대응이 아닙니다. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모읍니다. `weighted`는 잃은 목표의 난이도(`difficulty`) 합입니다.
-  대응과 탐지는 점수에 들어가지 않습니다(2026-12-03). 점수 화면은 목표마다 난이도를 보여 줘서 학습자가 합을 맞춰 볼 수 있습니다. `response_seconds`는 첫 알림부터 첫 대응까지 초이고, 둘 중 하나라도
-  없으면 비어 있습니다. `Objective.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담습니다.
+  대응과 탐지는 점수에 들어가지 않습니다(2026-12-03). 점수 화면은 목표마다 난이도를 보여 줘서 학습자가 합을 맞춰 볼 수 있습니다. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 초이고(대응이 첫 행동보다 먼저면 0),
+  대응이 없으면 비어 있습니다. `Objective.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담습니다.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
   생기기 전에 저장된 점수는 null). 결과 페이지는 탐지 X인 목표에 이 값이 0이면 "그 시각 전에 공격 행동이 없었다",
   1 이상이면 "묶인 행동이 알림을 받지 못했다"는 문장을 붙입니다. 복기 타임라인은 판정 대기 동안 목표 행에 탐지·대응 O/X 대신 판정 대기라고 씁니다.

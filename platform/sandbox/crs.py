@@ -9,6 +9,7 @@ import re
 import shlex
 import time
 from collections.abc import Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -17,6 +18,9 @@ from cr.errors import EngineRefused, FieldError, Unavailable
 
 PERMIT = 'umask 077; mkdir -p "$(dirname "$1")"; printf "%s\\n" "$2" >> "$1"'
 FORGET = 'umask 077; mkdir -p "$(dirname "$1")"; : > "$1"'
+LISTED = 'grep -qxF "$2" "$1"'
+REVOKE = ('[ -f "$1" ] || exit 0; umask 077; { grep -vxF "$2" "$1" || [ $? -eq 1 ]; } > "$1.new" '
+          '&& mv "$1.new" "$1"')
 SETTLE_POLLS = 50
 MOST_BYTES = 200000
 READ_FILES = 'for f in "$@"; do base64 -w0 "$f" 2>/dev/null; echo; done'
@@ -348,12 +352,38 @@ def forget_passed(gateway, config: WafConfig = WafConfig()) -> None:
         raise WafUnreadable(f"could not clear the passed tests on the WAF: {ran.output.strip()[-300:]}")
 
 
+def listed(gateway, config: WafConfig, sha: str) -> bool:
+    return gateway(["sh", "-c", LISTED, "sh", config.passed, sha]).ok
+
+
+def revoke(gateway, config: WafConfig, sha: str) -> None:
+    ran = gateway(["sh", "-c", REVOKE, "sh", config.passed, sha])
+    if not ran.ok:
+        raise WafUnreadable(f"could not take a hash off the passed tests on the WAF: {ran.output.strip()[-300:]}")
+
+
+@contextmanager
+def reloadable_for_now(gateway, config: WafConfig, *files: Mapping[str, str]):
+    lent = [sha for sha in dict.fromkeys(loaded_sha(one, config) for one in files) if not listed(gateway, config, sha)]
+    for sha in lent:
+        permit(gateway, config, sha)
+    try:
+        yield
+    finally:
+        for sha in lent:
+            revoke(gateway, config, sha)
+
+
 def apply(files, gateway, config: WafConfig = WafConfig()) -> dict[str, str]:
     given = checked(files, config)
     previous = read(gateway, config)
     merged = checked(previous | given, config)
+    with reloadable_for_now(gateway, config, merged, previous):
+        return _reloaded_with(merged, previous, gateway, config)
+
+
+def _reloaded_with(merged: dict[str, str], previous: dict[str, str], gateway, config: WafConfig) -> dict[str, str]:
     changed = {path: text for path, text in merged.items() if previous.get(path) != text}
-    permit(gateway, config, loaded_sha(merged, config))
     old = _workers(gateway, config)
     _write(gateway, changed)
     ran = gateway(["sh", "-c", config.reload])

@@ -3,7 +3,6 @@ import { useResource } from "../api/hooks";
 import { errorText, t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
 import { AsideCard, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
-import { DefenceSpentOrigins } from "./SpentOrigins";
 import type { PaneProps, Side } from "./types";
 
 export interface ObjectiveShown {
@@ -138,7 +137,6 @@ export function Objectives({ round, side, placement }: PaneProps) {
     return (
       <>
         {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} />)}
-        {side === "defence" && <DefenceSpentOrigins round={round} />}
       </>
     );
   }
