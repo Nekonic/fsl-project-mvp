@@ -18,7 +18,10 @@ const card = {
 
 const timeline = [
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-29), note: "text", text: "Placeholder: reading the events first." },
-  { id: "c0ffee01", lane: "attack", kind: "case", at: minutesFromNow(-28), case: "board-sqli-search", origin: "5.188.10.10", alerts: 3,
+  { lane: "attack", kind: "tool.started", at: minutesFromNow(-28.5), tool: "sqlmap", run: 4, origin: "5.188.10.10" },
+  { lane: "attack", kind: "tool.ended", at: minutesFromNow(-28.2), tool: "sqlmap", run: 4, exit_code: 0, stopped_by: null },
+  { id: "c0ffee01", lane: "attack", kind: "case", at: minutesFromNow(-28), case: "board-sqli-search", title: "검색창 SQL 인젝션", origin: "5.188.10.10", alerts: 3, tool: "curl", blocked: 0,
+    actions: [{ method: "GET", path: "/search/?q=1' OR '1'='1" }],
     intents: [{ side: "attack", text: "검색어 파라미터에 SQL 인젝션을 넣어 회원 테이블을 읽으려 함" }] },
   { lane: "defence", kind: "alerts", at: minutesFromNow(-28), engine: "waf", signature: "SQL Injection Attack Detected via libinjection", count: 3, until: minutesFromNow(-27) },
   {
@@ -33,6 +36,7 @@ const timeline = [
   },
   { lane: "defence", kind: "rule.tested", at: minutesFromNow(-24), test: 3, engine: "waf", ok: true, passed: true },
   { lane: "defence", kind: "rule.applied", at: minutesFromNow(-23), engine: "waf", version: 2, source: "console" },
+  { lane: "defence", kind: "defence.mistake", at: minutesFromNow(-22.5), engine: "waf", mistake: "benign_refused", count: 1, left: 2 },
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-22), note: "refused", text: "pace_limited retry_after_s=31" },
   { lane: "attack", kind: "origin.spent", at: minutesFromNow(-21), ip: "5.188.10.10", by: "deny" },
   { lane: "attack", kind: "origin.switched", at: minutesFromNow(-21), ip: "181.8.0.10" },
@@ -42,7 +46,7 @@ const timeline = [
   { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-partial", name: "Board accounts, partial", taken_by: "c0ffee01",
     taken_with: [{ key: "board-auth-user-partial", name: "Board accounts, partial" }, { key: "board-auth-user-admin", name: "Board admin account" }] },
   { lane: "both", kind: "objective.lost", at: minutesFromNow(-11), key: "board-auth-user-admin", name: "Board admin account" },
-  { lane: "both", kind: "round.ended", at: minutesFromNow(-10), reason: "time_limit" },
+  { lane: "both", kind: "round.ended", at: minutesFromNow(-10), reason: "all_objectives_lost" },
 ];
 
 const debrief = {

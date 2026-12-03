@@ -1,5 +1,5 @@
 import type { ComponentChild } from "preact";
-import { useEffect } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { settleRound } from "../api/follow";
 import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
@@ -15,6 +15,10 @@ import { MISTAKES_ALLOWED } from "./RuleBench";
 import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
+
+export interface JudgeTime {
+  judge_at?: string | null;
+}
 type OriginActivity = Schemas["OriginActivity"];
 
 interface ObjectiveLine {
@@ -46,17 +50,12 @@ function Mark({ on, tone }: { on: boolean; tone?: TextTone }) {
   return <Text tone={on ? tone : undefined} strong>{t(on ? "mark.yes" : "mark.no")}</Text>;
 }
 
-function Undecided() {
-  return <Text tone="warn">{t("mark.pending")}</Text>;
-}
-
 function Dash() {
   return null;
 }
 
-function responseTimeCell(line: ObjectiveLine, pending: boolean): ComponentChild {
+function responseTimeCell(line: ObjectiveLine): ComponentChild {
   if (!line.lost) return null;
-  if (pending) return <Dash />;
   return line.responseSeconds === null ? <Dash /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) });
 }
 
@@ -66,18 +65,14 @@ function Taken({ line }: { line: ObjectiveLine }) {
 }
 
 function Objectives({ score }: { score: ScoreShown }) {
-  const { pending } = score;
-  const judged = (line: ObjectiveLine, shown: () => ComponentChild) => {
-    if (!line.lost) return null;
-    return pending ? <Undecided /> : shown();
-  };
-  const anyLost = score.objectives.lost.length > 0;
+  const judged = (line: ObjectiveLine, shown: () => ComponentChild) => (line.lost ? shown() : null);
+  const anyLost = score.objectives.lost.length > 0 && !score.pending;
   const marks: Column<ObjectiveLine>[] = [
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Dash /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     {
       key: "response", label: t("result.response_time"), kind: "end",
-      cell: (line) => responseTimeCell(line, pending),
+      cell: (line) => responseTimeCell(line),
     },
   ];
   const columns: Column<ObjectiveLine>[] = [
@@ -130,10 +125,40 @@ function DefenceMistakes({ score }: { score: ScoreShown }) {
   );
 }
 
-export function ScoreReport({ score, side, pendingShownAbove = false }: { score: ScoreShown; side?: Side; pendingShownAbove?: boolean }) {
+export const JUDGE_TICK_MS = 1_000;
+
+export function secondsToJudge(judgeAt: string | null | undefined, now: number): number | null {
+  if (!judgeAt) return null;
+  const at = Date.parse(judgeAt);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+export function judgeWaitText(judgeAt: string | null | undefined, now: number): string {
+  const left = secondsToJudge(judgeAt, now);
+  if (left === null) return t("score.pending");
+  return left > 0 ? t("r32.score.judge_in", { seconds: left }) : t("r32.score.judging");
+}
+
+export function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!judgeAt) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), JUDGE_TICK_MS);
+    return () => clearInterval(timer);
+  }, [judgeAt]);
+  return <Notice>{judgeWaitText(judgeAt, now)}</Notice>;
+}
+
+export function judgeAtOf(...said: Array<JudgeTime | null | undefined>): string | null {
+  for (const one of said) if (one?.judge_at) return one.judge_at;
+  return null;
+}
+
+export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = null }: { score: ScoreShown; side?: Side; pendingShownAbove?: boolean; judgeAt?: string | null }) {
   return (
     <Stack gap="sm">
-      {score.pending && !pendingShownAbove && <Notice tone="warn">{t("score.pending")}</Notice>}
+      {score.pending && !pendingShownAbove && <JudgeWait judgeAt={judgeAtOf(score as ScoreShown & JudgeTime) ?? judgeAt} />}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
       {score.free_actions.by_origin.length > 0 && <FreeActions score={score} />}
@@ -155,7 +180,7 @@ export function useReadAgainWhilePending(pending: boolean, readAgain: () => void
   }, [pending, readAgain]);
 }
 
-export function Score({ round, side }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"] }) {
+export function Score({ round, side, judgeAt = null }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null }) {
   const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
   useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
@@ -171,5 +196,5 @@ export function Score({ round, side }: Pick<PaneProps, "round"> & { side?: Side;
   }
   if (score.error) return <ErrorNotice error={score.error} />;
   if (!score.data) return <Loading>{t("common.loading")}</Loading>;
-  return <ScoreReport score={score.data} side={side} />;
+  return <ScoreReport score={score.data} side={side} judgeAt={judgeAt} />;
 }

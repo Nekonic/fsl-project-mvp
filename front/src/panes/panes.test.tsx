@@ -17,9 +17,9 @@ import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesO
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
-import { attackCounts, benignTitles, caseColumns, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { attackCounts, benignTitles, caseColumns, linesByKind, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
-import { Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
+import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { changedFiles, Waf } from "./Waf";
@@ -422,10 +422,17 @@ describe("ScoreReport", () => {
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
 
-  it("shows a pending mark instead of detection and response until the judge", () => {
-    render(<ScoreReport score={{ ...score, pending: true }} />);
-    const pending = t("mark.pending");
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), pending, pending, ""]);
+  it("leaves out detection and response until the judge and counts down to it", () => {
+    const judgeAt = new Date(Date.now() + 95_000).toISOString();
+    render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes")]);
+    expect(document.body.textContent).not.toContain(t("mark.pending"));
+    expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
+  });
+
+  it("says the judge is running once its time has passed", () => {
+    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:10Z"))).toBe(t("r32.score.judging"));
+    expect(judgeWaitText(null, 0)).toBe(t("score.pending"));
   });
 
 
@@ -816,8 +823,15 @@ describe("RuleTestTable", () => {
       { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: true, denied: false, alerts: [] },
       { case: "board-xss", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, denied: false, alerts: [] },
     ]} />);
-    expect(cellsOf("board-sqli-search")[1]).toBe(t("case_kind.attack"));
-    expect(cellsOf("board-xss")[1]).toBe(t("r25.case_kind.probe"));
+    const heads = [...document.querySelectorAll("td[colspan]")].map((cell) => cell.textContent);
+    expect(heads).toEqual([t("case_kind.attack"), t("r25.case_kind.probe")]);
+    expect(linesByKind([{ case: "x", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, denied: false, alerts: [] }]))
+      .toEqual([{ head: "case_kind.benign" }, expect.objectContaining({ case: "x" })]);
+  });
+
+  it("shows an attack the test did not stop in a neutral badge", () => {
+    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, denied: false, alerts: [] }]} />);
+    expect(screen.getByText(t("rule_test.missed")).className).toContain("neutral");
   });
 
   it("says what a replayed tool case is on its badge, with no grey line under the table", () => {
@@ -848,9 +862,9 @@ describe("RuleTestTable", () => {
 
   it("hides the signature match and alert columns when no row drew an alert", () => {
     const quiet = [{ case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, denied: false, alerts: [] }];
-    expect(caseColumns(quiet).map((column) => column.key)).toEqual(["case", "kind", "result"]);
+    expect(caseColumns(quiet).map((column) => column.key)).toEqual(["case", "result"]);
     const loud = [...quiet, { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, denied: false, alerts: [{ rule: "942100", signature: "SQL Injection" }] }];
-    expect(caseColumns(loud).map((column) => column.key)).toEqual(["case", "kind", "result", "corroborated", "alerts"]);
+    expect(caseColumns(loud).map((column) => column.key)).toEqual(["case", "result", "corroborated", "alerts"]);
   });
 
   it("leaves the signature match blank for a row that drew no alert, whatever the API says", () => {
@@ -1283,5 +1297,15 @@ describe("r31 one-line checks", () => {
   it("shrinks every address label by the one scale the tightest needs", () => {
     expect(sharedScale([{ width: 100, free: 80 }, { width: 0, free: 10 }, { width: 50, free: 45 }])).toBe(0.8);
     expect(sharedScale([{ width: 0, free: 10 }])).toBe(1);
+  });
+});
+
+describe("r32 rule test after a terminal change", () => {
+  it("hides the old test table until a new test runs", () => {
+    const result = { ok: true, passed: true, test: 1, cases: [{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: true, denied: false, alerts: [] }], untested: [], failed_benign: [], untested_benign: [], against_applied: [], errors: [] } as never;
+    const page = render(<RuleTestSection result={result} stale staleShownAbove engine="waf" />);
+    expect(page.container.querySelector("table")).toBeNull();
+    page.rerender(<RuleTestSection result={result} stale={false} staleShownAbove engine="waf" />);
+    expect(page.container.querySelector("table")).not.toBeNull();
   });
 });

@@ -403,13 +403,33 @@ const BUTTON_KEYS = [
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
   "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
-  "records.open", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "r32.home.range_held.go", "records.open", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "rules.apply", "rules.check", "rules.test", "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.problems.new",
   "staff.remove", "staff.round.case_add", "staff.round.objective_add", "staff.save",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.unblock",
 ] as const;
+
+describe("r32 wording", () => {
+  it("writes no middle-dot chain in any debrief row", () => {
+    expect(allEntries().filter(([key, text]) => (key.startsWith("debrief.row") || key.startsWith("r32.debrief") || key.startsWith("ended_by.")) && text.includes("·")).map(([key]) => key)).toEqual([]);
+  });
+
+  it("writes every count with a thousands comma", () => {
+    expect(t("r30.rule_test.count.denied_value", { count: 1111 })).toBe("1,111건");
+    expect(t("rules.applied_now", { version: 1111 })).toContain("1111");
+  });
+
+  it("keeps no hero count, no reject mechanism sentence and no acceptance posture group", () => {
+    for (const key of ["home.rounds_title", "home.stat.wargames", "users.reject_warning", "r20.staff.postures.acceptance"]) expect(hasString(key)).toBe(false);
+  });
+
+  it("counts down to the judge and says who starts a round not yet started", () => {
+    expect(t("r32.score.judge_in", { seconds: 42 })).toBe("판정까지 42초");
+    expect(t("r32.round.waiting_opponent")).toBe("상대가 시작하면 열림");
+  });
+});
 
 describe("button labels", () => {
   it("are one verb or noun-verb a person would put on a button, with no place or object the screen already shows", () => {

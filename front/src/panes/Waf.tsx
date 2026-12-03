@@ -69,11 +69,12 @@ export function Waf({ round }: PaneProps) {
   const [base, setBase] = useState(0);
   const [appliedOver, setAppliedOver] = useState<WafRead | null>(null);
   const live = read.data ? asMap(read.data.files) : {};
-  const changed = draft ? changedOf(draft, live) : {};
+  const ended = useRoundEnded(round);
+  const shownFiles = ended ? live : draft;
+  const changed = draft && !ended ? changedOf(draft, live) : {};
   const body = JSON.stringify(changed);
   const bench = useRuleBench(body);
   const resultShown = useResultInView(bench.shownResult ? bench.finished : 0);
-  const ended = useRoundEnded(round);
   const rereading = appliedOver !== null && !read.error && (read.data === appliedOver || read.loading);
 
   useEffect(() => {
@@ -130,15 +131,16 @@ export function Waf({ round }: PaneProps) {
       actions={!ended && <BenchButtons bench={bench} calls={calls} disabled={draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
       {read.error && <ErrorNotice error={read.error} />}
       <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />
-      {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
+      {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null || shownFiles === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {outside && <Notice tone="warn">{outside.length ? t("r31.waf.changed_files", { files: outside.join(", ") }) : t("waf.not_running")}</Notice>}
           {read.data && ended && read.data.rule_engine && <Text small>{t("r25.waf.ended_mode", { mode: read.data.rule_engine })}</Text>}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Text small mono>{path}</Text>
           {includedWhere(path) && <Text small>{includedWhere(path)}</Text>}
-          <CodeEditor minLines={12} value={draft[path] ?? ""} badLines={badLines} label={fileName(path)}
+          <CodeEditor minLines={12} value={shownFiles[path] ?? ""} badLines={badLines} label={fileName(path)} readOnly={ended}
             onValue={(text) => {
+              if (ended) return;
               const edited = { ...draft, [path]: text };
               setDraft(edited);
               keepDraft(round, base, changedOf(edited, live));

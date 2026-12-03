@@ -19,7 +19,7 @@ type Problem = Schemas["LearnerProblemSummary"];
 type Wargame = Schemas["LearnerWargame"];
 type RoundLine = Schemas["RoundLine"];
 type Side = Schemas["PlayerSideEnum"];
-type HeldRange = Schemas["AllocationShown"];
+type HeldRange = Schemas["AllocationShown"] & { rounds?: RoundLine[] };
 
 const sideLabel = (side: string) => tFor("side", side);
 
@@ -36,14 +36,6 @@ function catalogueOf(wargames: Wargame[] | undefined, problems: Problem[] | unde
   };
 }
 
-export function roundTiles(group: Catalogue["wargames"][number]): number {
-  return group.rounds.length + 1;
-}
-
-export function roundTileCount(catalogue: Catalogue): number {
-  return catalogue.wargames.reduce((sum, group) => sum + roundTiles(group), 0);
-}
-
 export function mySides(line: RoundLine, username: string | undefined): Side[] {
   if (!username) return [];
   return line.players.filter((player) => player.client === "human" && player.username === username).map((player) => player.side);
@@ -58,6 +50,18 @@ export function seatedNames(line: RoundLine): string {
     .map((player) => `${sideLabel(player.side)} ${player.username}`).join(" · ");
 }
 
+export function heldRangeLine(range: HeldRange): string {
+  const running = (range.rounds ?? []).find((line) => line.phase !== "ended");
+  if (running) return t("r32.home.held_range.running", { round: running.round });
+  return range.ended_rounds > 0 ? t("home.held_range.ended", { count: range.ended_rounds }) : t("home.held_range");
+}
+
+export function heldRangeOf(error: ApiError | undefined): number | null {
+  if (!error?.has("range_held")) return null;
+  const held = Number(error.param("allocation"));
+  return Number.isInteger(held) && held > 0 ? held : null;
+}
+
 function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] }) {
   const username = useSession().me?.user;
   if (!rounds.length && !held.length) return null;
@@ -65,7 +69,7 @@ function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] })
     <Card list>
       {held.map((range) => (
         <ListRow key={`a${range.allocation}`} id={t("allocation.name", { allocation: range.allocation })} href={to.allocation(range.allocation, rangeAskOf(range.allocation))}
-          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text small>{range.ended_rounds > 0 ? t("home.held_range.ended", { count: range.ended_rounds }) : t("home.held_range")}</Text></>}
+          main={<><Text tone="heading">{wargameName(range.wargame)}</Text><Text small>{heldRangeLine(range)}</Text></>}
           side={<Button tone="ghost" small href={to.allocation(range.allocation, rangeAskOf(range.allocation))}>{t("home.held_range.back")}</Button>} />
       ))}
       {rounds.map((line) => {
@@ -203,7 +207,12 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                       onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
                 ))}
               </Tiles>
-              {openError?.wargame === group.wargame && <InView when={openError}><ErrorNotice error={openError.error} /></InView>}
+              {openError?.wargame === group.wargame && (
+                <InView when={openError}>
+                  <ErrorNotice error={openError.error}
+                    action={heldRangeOf(openError.error) !== null ? <Button small href={to.allocation(heldRangeOf(openError.error) ?? 0, rangeAskOf(heldRangeOf(openError.error) ?? 0))}>{t("r32.home.range_held.go")}</Button> : undefined} />
+                </InView>
+              )}
               {waiting === group.wargame && (
                 <InView when={waiting}>
                   <Notice tone="info" title={t("home.waiting_range")}
@@ -259,10 +268,6 @@ export function Home(_props: PageProps) {
   const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
 
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
-  const stats = [
-    { value: roundTileCount(catalogue), label: t("home.rounds_title") },
-    { value: catalogue.wargames.length, label: t("home.stat.wargames") },
-  ];
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended").sort((one, other) => other.round - one.round);
   const mineIds = new Set(roundsMine.map((line) => line.round));
@@ -270,7 +275,7 @@ export function Home(_props: PageProps) {
 
   return (
     <AppPage title={t("page.home")}>
-      <Hero title={t("brand")} stats={problems.data ? stats : []} art />
+      <Hero title={t("brand")} art />
       <PageBody>
         <Stack gap="lg">
           {(roundsOpen.length > 0 || (heldRanges.data ?? []).length > 0) && (

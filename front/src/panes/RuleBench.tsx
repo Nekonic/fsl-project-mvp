@@ -55,7 +55,7 @@ function caughtKey(waf: boolean, on: boolean, malicious = false): StringKey {
 }
 
 function caughtTone(malicious: boolean, on: boolean): BadgeTone {
-  if (malicious) return on ? "ok" : "warn";
+  if (malicious) return on ? "ok" : "neutral";
   return on ? "danger" : "ok";
 }
 
@@ -69,10 +69,14 @@ function ChangeBadge({ on, waf, malicious }: { on: boolean; waf: boolean; malici
   return <Badge tone="neutral">{t(caughtKey(waf, on, malicious))}</Badge>;
 }
 
-function CaseKind({ row }: { row: ReplayedCase }) {
-  if (!row.malicious) return <>{t("case_kind.benign")}</>;
-  if (row.recorded_run) return <>{t("case_kind.tool")}</>;
-  return <>{row.sent ? t("case_kind.attack") : t("r25.case_kind.probe")}</>;
+export type CaseKindKey = "case_kind.attack" | "case_kind.tool" | "r25.case_kind.probe" | "case_kind.benign";
+
+const CASE_KIND_ORDER: CaseKindKey[] = ["case_kind.attack", "case_kind.tool", "r25.case_kind.probe", "case_kind.benign"];
+
+export function caseKindOf(row: ReplayedCase): CaseKindKey {
+  if (!row.malicious) return "case_kind.benign";
+  if (row.recorded_run) return "case_kind.tool";
+  return row.sent ? "case_kind.attack" : "r25.case_kind.probe";
 }
 
 function Corroboration({ row }: { row: ReplayedCase }) {
@@ -135,7 +139,6 @@ function RefusedRequest({ row }: { row: ReplayedCase }) {
 
 const CASE_COLUMNS: Column<ReplayedCase>[] = [
   { key: "case", label: t("rule_test.col.item"), kind: "strong", cell: (row) => caseLabel(row) },
-  { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (row) => <CaseKind row={row} /> },
   {
     key: "result", label: t("col.result"),
     cell: (row) => (
@@ -179,8 +182,35 @@ export function caseColumns(cases: ReplayedCase[]): Column<ReplayedCase>[] {
   });
 }
 
+export interface KindHead {
+  head: CaseKindKey;
+}
+
+export type TestLine = ReplayedCase | KindHead;
+
+function isHead(line: TestLine): line is KindHead {
+  return "head" in line;
+}
+
+export function linesByKind(cases: ReplayedCase[]): TestLine[] {
+  const lines: TestLine[] = [];
+  for (const kind of CASE_KIND_ORDER) {
+    const rows = cases.filter((row) => caseKindOf(row) === kind);
+    if (rows.length) lines.push({ head: kind }, ...rows);
+  }
+  return lines;
+}
+
 export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
-  return <Table columns={caseColumns(cases)} rows={cases} rowKey={(row) => row.case} variant="grid" />;
+  const columns = caseColumns(cases);
+  const lined: Column<TestLine>[] = columns.map((column, index) => ({
+    key: column.key,
+    label: column.label,
+    kind: column.kind,
+    cell: (line, at) => (isHead(line) ? (index === 0 ? <Text strong tone="heading">{t(line.head)}</Text> : null) : column.cell(line, at)),
+    span: index === 0 ? (line) => (isHead(line) ? columns.length : 1) : undefined,
+  }));
+  return <Table columns={lined} rows={linesByKind(cases)} rowKey={(line) => (isHead(line) ? `head:${line.head}` : line.case)} variant="grid" />;
 }
 
 function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {
@@ -222,7 +252,7 @@ export function UntestedTools({ tools }: { tools: NonNullable<RuleTestResult["un
   return (
     <PaneSection title={t("rule_test.untested")}>
       <Stack gap="sm">
-        {tools.map((one) => <Text key={one.tool} tone="heading">{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
+        {tools.map((one) => <Text key={one.tool}>{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
       </Stack>
     </PaneSection>
   );
@@ -337,6 +367,7 @@ function Verdict({ result, stale, engine, ended, staleShownAbove }: Required<Omi
 
 export function RuleTestSection({ result, stale, engine, ended = false, staleShownAbove = false }: RuleTestSectionProps) {
   if (!result) return null;
+  if (stale && staleShownAbove && !ended) return null;
   return (
     <PaneSection ruled title={t("rule_test.title")}
       meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>

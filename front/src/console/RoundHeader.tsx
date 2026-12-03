@@ -92,8 +92,9 @@ export interface RoundHeaderProps {
 }
 
 export function RoundHeader({ round, side }: RoundHeaderProps) {
-  const { round: shown, error, now } = useRound(round);
+  const { round: shown, error, now, reload } = useRound(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
+  const start = useAction("post", "/api/rounds/{round_id}/start/");
   const ended = shown?.phase === "ended";
   const phase = shown ? shownPhase(shown, now) : undefined;
 
@@ -120,7 +121,11 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       {side === "attack" && phase === "running" && inLastMinute(shown?.ends_at, now) && (
         <Banner tone="danger" title={t("round.last_minute.attack")} />
       )}
-      {shown?.phase === "created" && <Banner title={t("round.created_banner")} />}
+      {start.error && <ErrorNotice error={start.error} />}
+      {shown?.phase === "created" && (shown.operated
+        ? <Banner title={t("round.created_banner")}
+          action={<Button tone="primary" small busy={start.busy} onClick={() => void start.run({ params: { round_id: round } }).then(reload)}>{t("lobby.start")}</Button>} />
+        : <Banner title={t("r32.round.waiting_opponent")} />)}
       {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} />}
     </>
   );

@@ -35,11 +35,10 @@ export function PostureList({ current, version, hrefOf }: PostureListProps) {
     href: hrefOf(posture.id),
     current: posture.id === current,
   });
-  const leftovers = seen.filter(leftByAcceptance);
-  const groups = grouped(seen.filter((posture) => !leftByAcceptance(posture)), (posture) => posture.wargame, wargames).map((group) => ({
+  const kept = seen.filter((posture) => !leftByAcceptance(posture));
+  const groups = grouped(kept, (posture) => posture.wargame, wargames).map((group) => ({
     title: wargameLabel(wargames, group.wargame),
     items: group.items.map(item),
   }));
-  if (leftovers.length) groups.push({ title: t("r20.staff.postures.acceptance", { count: leftovers.length }), items: leftovers.map(item) });
-  return <PickList title={t("staff.postures.list")} count={t("common.count", { count: seen.length })} groups={groups} />;
+  return <PickList title={t("staff.postures.list")} count={t("common.count", { count: kept.length })} groups={groups} />;
 }
