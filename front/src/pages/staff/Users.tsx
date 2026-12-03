@@ -128,6 +128,7 @@ function BlocksCard() {
       ),
     },
   ];
+  if (blocks.data && !blocks.data.length) return null;
   return (
     <Card>
       <CardHead title={t("users.blocks")} meta={blocks.data && <Badge tone="danger">{count(blocks.data.length)}</Badge>} />

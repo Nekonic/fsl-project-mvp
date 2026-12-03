@@ -1263,9 +1263,19 @@ describe("debrief and result page judged together", () => {
     expect(reads).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows the debrief's result pending when the debrief is, whatever the kept score says", () => {
+  it("writes a row both teams share once, across both team columns", () => {
+    const ended = { lane: "both", kind: "round.ended", at: "2026-12-03T03:00:00Z", reason: "attacker_forfeit" };
+    render(<DebriefReport debrief={{ pending: false, matchup: "pvp", bots: [], card: null, timeline: [ended], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    const cells = [...document.querySelectorAll("tbody tr td")];
+    expect(cells).toHaveLength(2);
+    expect(cells[1]?.getAttribute("colspan")).toBe("2");
+  });
+
+  it("shows the debrief's result pending once when the debrief is, whatever the kept score says", () => {
     render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
-    expect(document.body.textContent).toContain(t("score.pending"));
+    expect(document.body.textContent).toContain(t("debrief.pending"));
+    expect(document.body.textContent).not.toContain(t("score.pending"));
+    expect(document.body.textContent).toContain(t("mark.pending"));
   });
 });
 

@@ -63,7 +63,7 @@ function Taken({ line }: { line: ObjectiveLine }) {
 function Objectives({ score }: { score: ScoreShown }) {
   const { pending } = score;
   const judged = (line: ObjectiveLine, shown: () => ComponentChild) => {
-    if (!line.lost) return <Faint />;
+    if (!line.lost) return null;
     return pending ? <Undecided /> : shown();
   };
   const columns: Column<ObjectiveLine>[] = [
@@ -73,7 +73,7 @@ function Objectives({ score }: { score: ScoreShown }) {
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     {
       key: "response", label: t("result.response_time"), kind: "end",
-      cell: (line) => (pending || line.responseSeconds === null ? <Faint /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) })),
+      cell: (line) => (!line.lost ? null : pending || line.responseSeconds === null ? <Faint /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) })),
     },
   ];
   return (
@@ -123,6 +123,7 @@ function MarkReasons({ score }: { score: ScoreShown }) {
   const answered = score.objectives.lost.filter((objective) => !objective.penalty);
   const unanswered = answered.filter((objective) => !objective.responded);
   const unexplained = unanswered.filter((objective) => unrespondedWhy(objective) === null).map((objective) => objective.name).join(", ");
+  const responded = answered.filter((objective) => objective.responded).map((objective) => objective.name).join(", ");
   const explained = unanswered.flatMap((objective) => {
     const why = unrespondedWhy(objective);
     return why === null ? [] : [{ key: objective.key, text: t("result.unresponded_one", { name: objective.name, why }) }];
@@ -132,6 +133,7 @@ function MarkReasons({ score }: { score: ScoreShown }) {
       {detectedByLines(answered).map((line) => <Text key={line} tone="muted" small>{line}</Text>)}
       {noAction && <Text tone="muted" small>{t("result.undetected_no_action", { names: noAction })}</Text>}
       {noAlert && <Text tone="muted" small>{t("result.undetected_no_alert", { names: noAlert })}</Text>}
+      {responded && <Text tone="muted" small>{t("r21.result.responded", { names: responded })}</Text>}
       {explained.map((line) => <Text key={line.key} tone="muted" small>{line.text}</Text>)}
       {unexplained && <Text tone="muted" small>{t("result.unresponded", { names: unexplained })}</Text>}
     </>
@@ -178,13 +180,13 @@ function DefenceMistakes({ score }: { score: ScoreShown }) {
   );
 }
 
-export function ScoreReport({ score, side }: { score: ScoreShown; side?: Side }) {
+export function ScoreReport({ score, side, pendingShownAbove = false }: { score: ScoreShown; side?: Side; pendingShownAbove?: boolean }) {
   return (
     <Stack gap="sm">
-      {score.pending && <Notice tone="warn">{t("score.pending")}</Notice>}
+      {score.pending && !pendingShownAbove && <Notice tone="warn">{t("score.pending")}</Notice>}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
-      <FreeActions score={score} />
+      {score.free_actions.by_origin.length > 0 && <FreeActions score={score} />}
     </Stack>
   );
 }

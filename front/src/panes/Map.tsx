@@ -286,13 +286,28 @@ function drawn(cytoscape: typeof cytoscapeFactory, files: Symbols, container: HT
   };
   cy.on("mouseover", "node.device, node.switch", (event) => lit(event.target as NodeSingular, true));
   cy.on("mouseout", "node.device, node.switch", (event) => lit(event.target as NodeSingular, false));
+  let textScale = 1;
+  const keepTextReadable = () => {
+    const scale = Math.max(1, 1 / cy.zoom());
+    if (Math.abs(scale - textScale) < 0.05) return;
+    textScale = scale;
+    cy.style()
+      .selector("node.address").style({ "font-size": palette.addressText * scale, "text-background-padding": `${palette.labelPad * scale}px` })
+      .selector("node.device").style({ "font-size": palette.text * Math.sqrt(scale) })
+      .selector("node.zone").style({ "font-size": palette.zoneText * scale })
+      .selector('node.address[side = "right"]').style({ "text-margin-x": palette.labelPad * (scale - 1) * 2 })
+      .selector('node.address[side = "left"]').style({ "text-margin-x": -palette.labelPad * (scale - 1) * 2 })
+      .update();
+  };
   cy.on("viewport", () => {
+    keepTextReadable();
     const step = GRID * cy.zoom();
     const pan = cy.pan();
     grid.style.backgroundSize = `${step}px ${step}px`;
     grid.style.backgroundPosition = `${pan.x}px ${pan.y}px`;
   });
   cy.fit(undefined, MARGIN);
+  keepTextReadable();
   return cy;
 }
 

@@ -495,19 +495,21 @@ export function useRoundEnded(round: number): boolean {
   return state.data?.phase === "ended";
 }
 
+const PROGRESS_LABEL = { test: "r20.rules.testing_elapsed", apply: "r21.rules.applying_elapsed" } as const;
+
 export function TestProgress({ bench }: { bench: RuleBench }) {
-  const testing = bench.busy === "test" || bench.running;
-  const since = useRef<number | null>(null);
+  const doing = bench.busy === "test" || bench.running ? "test" : bench.busy === "apply" ? "apply" : null;
+  const since = useRef<{ doing: string; at: number } | null>(null);
   const [, setTick] = useState(0);
-  if (testing && since.current === null) since.current = Date.now();
-  if (!testing) since.current = null;
+  if (doing && since.current?.doing !== doing) since.current = { doing, at: Date.now() };
+  if (!doing) since.current = null;
   useEffect(() => {
-    if (!testing) return undefined;
+    if (!doing) return undefined;
     const timer = setInterval(() => setTick((was) => was + 1), TEST_PROGRESS_TICK_MS);
     return () => clearInterval(timer);
-  }, [testing]);
-  if (since.current === null) return null;
-  return <Text tone="muted" small>{t("r20.rules.testing_elapsed", { seconds: Math.max(0, Math.round((Date.now() - since.current) / 1000)) })}</Text>;
+  }, [doing]);
+  if (!doing || since.current === null) return null;
+  return <Text tone="muted" small>{t(PROGRESS_LABEL[doing], { seconds: Math.max(0, Math.round((Date.now() - since.current.at) / 1000)) })}</Text>;
 }
 
 export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
