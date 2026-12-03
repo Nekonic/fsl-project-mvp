@@ -143,7 +143,7 @@ function DockCard({ label, place, floating, slot, overColumn, onDragging, onChan
       style={floating ? floatStyle(place, slot) : undefined}>
       <Card>
         <div class="dock-handle" role="button" tabIndex={0} aria-expanded={!collapsed}
-          aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel })} title={t("aside.drag")}
+          aria-label={t(collapsed ? "aside.expand" : "aside.collapse", { name: shownLabel })}
           onPointerDown={startDrag} onKeyDown={keyed}>
           <CardHead title={shownLabel} meta={named?.meta} />
         </div>

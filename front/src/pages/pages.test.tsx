@@ -4,7 +4,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
+import { actionsBeforeSummaries, Debrief, DebriefReport, matchedRuleLines, readsAgain, rowText, timelineLead, timelineLeadShown, techniqueName } from "./Debrief";
 import { byEndDescending } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -389,8 +389,7 @@ describe("RoundLobby return", () => {
     expect(screen.getByText(t("lobby.close_warning_running", { round: 85 }))).toBeTruthy();
     fireEvent.click(screen.getByText(t("lobby.close_confirm")));
     expect(await screen.findByText(t("lobby.closing"))).toBeTruthy();
-    expect(screen.getByText(t("lobby.closing_badge"))).toBeTruthy();
-    expect(screen.getByText(t("lobby.closing_notice"))).toBeTruthy();
+    expect(screen.getAllByText(t("lobby.closing")).length).toBe(1);
     expect(screen.getByText(tFor("phase", "ending"))).toBeTruthy();
     expect(screen.queryByText(tFor("phase", "running"))).toBeNull();
     answer(json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] }));
@@ -688,7 +687,7 @@ describe("RoundLobby create", () => {
 });
 
 describe("RoundLobby fallen objective", () => {
-  it("says the objective fell and keeps the create button off before the press", async () => {
+  it("says once that the objective fell and shows no create form", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
@@ -697,7 +696,8 @@ describe("RoundLobby fallen objective", () => {
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
-    expect((await screen.findByText(t("lobby.create_submit"))).closest("button")?.disabled).toBe(true);
+    expect(screen.getAllByText(t("error.objective_fallen")).length).toBe(1);
+    expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
   });
 });
 
@@ -1389,10 +1389,10 @@ describe("text picked by who reads it", () => {
   });
 
   it("names who ended the round beside the end reason: the staff member or the learner who opened the range", () => {
-    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe("관리자가 중간에 끝냄 · admin");
-    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toBe("range를 연 사람이 중간에 끝냄 · pvp");
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" })).toBe("중간에 끝냄 · 관리자 admin");
+    expect(endReasonText({ end_reason: "ended_by_operator", ended_by: "pvp", ended_by_role: "opener" })).toBe("중간에 끝냄 · pvp");
     expect(endReasonText({ end_reason: "time_limit", ended_by: "", ended_by_role: "" })).toBe(t("end_reason.time_limit"));
-    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("관리자가 중간에 끝냄 · admin");
+    expect(rowText({ lane: "both", kind: "round.ended", at: null, reason: "ended_by_operator" }, [], false, endedByText({ end_reason: "ended_by_operator", ended_by: "admin", ended_by_role: "staff" }))).toContain("중간에 끝냄 · 관리자 admin");
   });
 
   it("shows the result from the seat the reader played, and no side's sentence or icon to a reader who played none", () => {
@@ -1429,5 +1429,23 @@ describe("home lists", () => {
   it("lists past records latest round first, as the round list does", () => {
     const record = (round_number: number, ended: string) => ({ record: round_number, round_number, ended }) as never;
     expect(latestFirst([record(3, "2026-01-01T00:05:00Z"), record(5, "2026-01-01T00:04:00Z"), record(4, "2026-01-01T00:06:00Z")]).map((one: { round_number: number }) => one.round_number)).toEqual([5, 4, 3]);
+  });
+});
+
+describe("r24 debrief", () => {
+  it("puts an action before the summary row of the same second", () => {
+    const rows = [
+      { lane: "attack", kind: "free_actions", at: "2026-01-01T07:52:35.100Z", count: 1 },
+      { lane: "attack", kind: "command.run", at: "2026-01-01T07:52:35.900Z", command: "curl" },
+      { lane: "attack", kind: "command.run", at: "2026-01-01T07:52:36.000Z", command: "id" },
+    ];
+    expect(actionsBeforeSummaries(rows).map((row) => row.kind)).toEqual(["command.run", "free_actions", "command.run"]);
+  });
+
+  it("names a hand origin change with the button's words, and a forced one as the next origin given", () => {
+    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toContain(t("origins.next"));
+    expect(t("r23.result.spent_by.player")).toContain(t("origins.next"));
+    expect(t("origins.next_confirm")).toContain(t("origins.next"));
+    expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("r24.debrief.row.origin.switched_forced", { ip: "181.8.0.10" }));
   });
 });

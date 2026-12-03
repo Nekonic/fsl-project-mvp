@@ -72,7 +72,26 @@ export function useObjectives(round: number, side: Side) {
     const timer = setInterval(reload, OBJECTIVES_SETTLING_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [settling, reload]);
-  return { objectives, error: state.error, loading: state.loading && !state.data };
+  const ended = state.data?.phase === "ended";
+  return { objectives, ended, error: state.error, loading: state.loading && !state.data };
+}
+
+const JUDGING_EVENTS = ["round.ended", "round.judged"];
+const JUDGED_READ_EVERY_MS = 10_000;
+
+type Marks = Map<string, { detected: boolean; responded: boolean; penalty: boolean }>;
+
+function useJudgedMarks(round: number, ended: boolean): Marks | null {
+  const score = useResource("/api/rounds/{round_id}/score/", ended ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: JUDGING_EVENTS } });
+  const pending = !ended || !score.data || score.data.pending;
+  const { reload } = score;
+  useEffect(() => {
+    if (!ended || !score.data?.pending) return undefined;
+    const timer = setInterval(reload, JUDGED_READ_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [ended, score.data?.pending, reload]);
+  if (pending || !score.data) return null;
+  return new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty }]));
 }
 
 function SeenBadge({ seen }: { seen: boolean | null }) {
@@ -80,25 +99,36 @@ function SeenBadge({ seen }: { seen: boolean | null }) {
   return seen ? <Badge tone="info">{t("objective.seen")}</Badge> : <Badge tone="muted">{t("objective.unseen")}</Badge>;
 }
 
-function ObjectiveBadges({ objective, side }: { objective: ObjectiveShown; side: Side }) {
+function MarkBadge({ label, on }: { label: StringKey; on: boolean }) {
+  return <Badge tone={on ? "info" : "muted"}>{t(label, { mark: t(on ? "mark.yes" : "mark.no") })}</Badge>;
+}
+
+function ObjectiveBadges({ objective, side, marks }: { objective: ObjectiveShown; side: Side; marks: Marks | null }) {
+  const judged = objective.state === "lost" && !objective.penalty ? marks?.get(objective.key) : undefined;
   return (
     <Badges>
       <LossBadge objective={objective} side={side} />
-      {objective.state === "lost" && !objective.penalty && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
+      {judged ? (
+        <>
+          <MarkBadge label="r24.objective.detected" on={judged.detected} />
+          <MarkBadge label="r24.objective.responded" on={judged.responded} />
+        </>
+      ) : objective.state === "lost" && !objective.penalty && objective.seen !== undefined && <SeenBadge seen={objective.seen} />}
     </Badges>
   );
 }
 
-function ObjectiveCard({ objective, side }: { objective: ObjectiveShown; side: Side }) {
+function ObjectiveCard({ objective, side, marks }: { objective: ObjectiveShown; side: Side; marks: Marks | null }) {
   return (
     <AsideCard title={objective.name} lost={objective.state === "lost"}>
-      <ObjectiveBadges objective={objective} side={side} />
+      <ObjectiveBadges objective={objective} side={side} marks={marks} />
     </AsideCard>
   );
 }
 
 export function Objectives({ round, side, placement }: PaneProps) {
-  const { objectives, error, loading } = useObjectives(round, side);
+  const { objectives, ended, error, loading } = useObjectives(round, side);
+  const marks = useJudgedMarks(round, ended && placement !== "aside");
   const tally = tallyOf(objectives, side);
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
   useDockTitle(t("pane.objectives"), tally);
@@ -118,14 +148,14 @@ export function Objectives({ round, side, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} />)}
+        {body ?? objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} />)}
         {side === "defence" && <DefenceSpentOrigins round={round} />}
       </>
     );
   }
   return (
     <Pane title={t("pane.objectives")} meta={tally}>
-      {body ?? (error ? errorText(error) : <Stack gap="sm">{objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} />)}</Stack>)}
+      {body ?? (error ? errorText(error) : <Stack gap="sm">{objectives.map((objective) => <ObjectiveCard key={objective.key} objective={objective} side={side} marks={marks} />)}</Stack>)}
     </Pane>
   );
 }

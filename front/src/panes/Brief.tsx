@@ -34,7 +34,7 @@ export function Brief({ round, side, placement }: PaneProps) {
     ? (wargame ? { title: wargameName(wargame), summary: t("matchup.pvp"), body: wargameLead(wargame) } : undefined)
     : state.data?.brief;
   const error = state.error ?? detail.error;
-  const address = state.data && "target" in state.data ? state.data.target.public_url : "";
+  const address = side === "defence" && state.data && "target" in state.data ? state.data.target.public_url : "";
   const text = brief
     ? <ProblemText problem={brief} />
     : error ? <ErrorNotice error={error} /> : <Loading>{t("common.loading")}</Loading>;

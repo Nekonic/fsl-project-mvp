@@ -379,7 +379,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     }
   };
 
-  const reason = !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : fallen ? t("error.objective_fallen") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
+  const reason = !allocation.ready ? t("lobby.not_ready") : unended ? t("error.round_open") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
 
   return (
     <Task title={t("lobby.create")}>
@@ -473,7 +473,6 @@ export function RoundLobby({ params }: PageProps) {
   const closing = close.busy && shown?.closed === null;
   const state = !shown ? null : shown.closed !== null
     ? <Badge tone="muted">{t("lobby.closed")}</Badge>
-    : closing ? <Badge tone="warn">{t("lobby.closing_badge")}</Badge>
     : shown.ready ? null : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
   const host = shown ? wargameHost(shown.wargame) : "";
   const facts = shown
@@ -494,13 +493,13 @@ export function RoundLobby({ params }: PageProps) {
       <PageBody>
         <Stack>
           <ErrorNotice error={allocation.error ?? close.error} />
-          {closing && <Notice tone="info">{t("lobby.closing_notice")}</Notice>}
           {!shown && allocation.loading && <Loading>{t("common.loading")}</Loading>}
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
-                onCreated={(round) => { setFresh(round); allocation.reload(); }} />
+              {shown.closed === null && shown.objective_fallen && <Notice tone="info">{t("error.objective_fallen")}</Notice>}
+              {shown.closed === null && !shown.objective_fallen && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
+                onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>
           )}
         </Stack>
