@@ -85,3 +85,16 @@ def test_the_attacker_s_case_runs_are_counted_by_origin_beside_its_free_actions_
 
     assert [(r.ip, r.actions, r.alerts, r.cases, r.case_alerts, r.case_refused) for r in rows] == [
         ("10.0.0.5", 1, 0, 0, 0, 0), ("10.0.0.7", 0, 0, 2, 2, 1)]
+
+
+def test_a_deny_refusal_counts_as_a_refused_request_and_not_as_an_alert_of_its_origin():
+    cases = [case("sqli", True, source_ip="10.0.0.7"), case("write", True, source_ip="10.0.0.7")]
+    denied = DetectionRecord(detection_id="d403", timestamp=T0 + timedelta(seconds=1), src_ip="10.0.0.7",
+                             marker="write", engine="waf", rule="403", signature="403 GET /submit/ HTTP/1.1",
+                             blocked=True)
+    alerts = [det("d1", marker="sqli"), denied]
+
+    [row] = free_actions(correlate(cases, alerts), cases, alerts)
+
+    assert (row.case_alerts, row.case_refused) == (1, 1), (
+        "review r22 A5: the origin table counted the deny's 403 as an alert beside the WAF refusal")

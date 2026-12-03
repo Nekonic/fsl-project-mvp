@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 
 from domain.scoring.corroborate import corroborated, indiscriminate_signatures
-from domain.types import ActionRecord, CaseRecord, CorrelationResult, DetectionRecord
+from domain.types import ENGINE_WAF, ActionRecord, CaseRecord, CorrelationResult, DetectionRecord
 
 SITE_PANE = "site"
 PAGE_ASSETS = frozenset({".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp",
@@ -67,6 +67,15 @@ def per_case(
     )
 
 
+def access_refusal(detection: DetectionRecord) -> bool:
+    return (detection.engine == ENGINE_WAF and len(detection.rule) == 3 and detection.rule.isdigit()
+            and detection.signature.startswith(f"{detection.rule} "))
+
+
+def request_of(detection: DetectionRecord) -> tuple:
+    return detection.src_ip, detection.marker, detection.timestamp, detection.uri
+
+
 def page_asset(path: str | None) -> bool:
     return PurePosixPath((path or "").split("?", 1)[0]).suffix.lower() in PAGE_ASSETS
 
@@ -89,7 +98,8 @@ def free_actions(
     detections: Sequence[DetectionRecord],
     folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
-    refusals = {d.detection_id: (d.src_ip, d.marker, d.timestamp, d.uri) for d in detections if d.blocked}
+    refusals = {d.detection_id: request_of(d) for d in detections if d.blocked}
+    refusing_access = {d.detection_id for d in detections if access_refusal(d)}
     actions: dict[str, int] = {}
     alerts: dict[str, set[str]] = {}
     runs: dict[str, int] = {}
@@ -105,9 +115,9 @@ def free_actions(
         actions[ip] = actions.get(ip, 0) + (0 if case.case_id in folded else 1)
         alerts.setdefault(ip, set()).update(match.detection_ids)
     return tuple(
-        OriginActivity(ip=ip, actions=actions.get(ip, 0), alerts=len(alerts.get(ip, set())),
+        OriginActivity(ip=ip, actions=actions.get(ip, 0), alerts=len(alerts.get(ip, set()) - refusing_access),
                        refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
-                       case_alerts=len(run_alerts.get(ip, set())),
+                       case_alerts=len(run_alerts.get(ip, set()) - refusing_access),
                        case_refused=refused_requests(run_alerts.get(ip, set()), refusals))
         for ip in sorted(actions.keys() | runs.keys())
     )

@@ -246,7 +246,8 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
     rows = debrief.alert_rows(refusals)
 
     assert rows == [{"lane": "defence", "kind": "alerts", "at": AT.isoformat(), "engine": "waf", "rule": "403",
-                     "signature": "403 GET /p0 HTTP/1.1", "count": 3, "blocked": 3, "rules": 1,
+                     "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 3, "rules": 1,
+                     "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1"}],
                      "until": (AT + timedelta(seconds=2)).isoformat()}]
 
 
@@ -455,3 +456,31 @@ def test_a_starting_version_whose_sensor_last_reloaded_in_the_previous_round_is_
     [row] = [row for row in debrief.event_rows(found) if row["kind"] == "rule.applied"]
 
     assert row["at"] == started.isoformat()
+
+
+def test_one_waf_line_per_request_group_lists_its_rules_and_counts_each_refused_request_once():
+    def matched(n: int, rule: str, signature: str, at: int) -> DetectionRecord:
+        return DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=at), src_ip="181.8.0.10",
+                               marker=None, engine="waf", rule=rule, signature=signature, uri="/?s=1", blocked=True)
+    seen = [matched(3 * at + n, rule, signature, at) for at in range(4)
+            for n, (rule, signature) in enumerate((("913100", "Scanner"), ("942100", "SQL Injection"),
+                                                   ("949110", "Anomaly Score")))]
+
+    [row] = debrief.alert_rows(seen)
+
+    assert (row["count"], row["requests"], row["blocked"], row["rules"]) == (12, 4, 4, 3), (
+        "review r22 A6: each of the three rules said 그중 2,065건 차단 for the same requests")
+    assert [one["rule"] for one in row["matched"]] == ["913100", "942100", "949110"]
+
+
+def test_a_case_line_counts_a_deny_refusal_as_refused_not_as_an_alert(monkeypatch):
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    fired = rounds.case("m1", AT, malicious=True)
+    denied = DetectionRecord(detection_id="d403", timestamp=AT + timedelta(seconds=1), src_ip=rounds.ATTACKER_IP,
+                             marker="m1", engine="waf", rule="403", signature="403 GET /submit/ HTTP/1.1",
+                             blocked=True)
+
+    assert debrief.scored_alerts(found, (fired,), [denied]) == {"m1": 0}, (
+        "review r22 A5: the attack row said 알림 1건 for the deny that the defence lane shows as 접근 차단")
+    assert debrief.scored_refused(found, (fired,), [denied]) == {"m1": 1}

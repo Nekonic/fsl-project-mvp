@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
-from domain.scoring.metrics import folded_into_page_loads
+from domain.scoring.metrics import access_refusal, folded_into_page_loads, request_of
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
 from sandbox import crs
 from scoring import score as referee
@@ -67,21 +67,34 @@ def events_of(found: Round) -> list[dict]:
     return log.every(found.pk, BOTH_SIDES, TIMELINE_KINDS)
 
 
-def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
+def scored_matches(found: Round, acted: Sequence[ActionRecord],
+                   seen: Sequence[DetectionRecord]) -> dict[str, list[DetectionRecord]]:
     kept, detections = referee.up_to_the_end(found, acted, seen)
     index = DetectionIndex.of(detections)
-    return {action.marker: len(index.matching(action.as_case())) for action in kept if action.marker}
+    return {action.marker: list(index.matching(action.as_case())) for action in kept if action.marker}
+
+
+def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
+    return {marker: sum(1 for one in matched if not access_refusal(one))
+            for marker, matched in scored_matches(found, acted, seen).items()}
+
+
+def scored_refused(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
+    return {marker: len({request_of(one) for one in matched if one.blocked})
+            for marker, matched in scored_matches(found, acted, seen).items()}
 
 
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
-                requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset()) -> list[dict]:
+                requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset(),
+                refused: dict[str, int] | None = None) -> list[dict]:
     rows, free = [], defaultdict(list)
     for action in Action.objects.filter(round=found).order_by("started", "id"):
         if str(action.pk) in folded:
             continue
         if action.case_id:
             rows.append({"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
-                         "origin": action.source_ip, "alerts": alerted.get(action.marker, 0)})
+                         "origin": action.source_ip, "alerts": alerted.get(action.marker, 0),
+                         "refused": (refused or {}).get(action.marker, 0)})
         else:
             free[action.source_ip or ""].append((action.started, action.ended))
     for request in sorted(requests, key=lambda record: record.started_at):
@@ -98,16 +111,24 @@ def free_alerts_of(score: dict) -> dict[str, int]:
     return {origin["ip"]: origin["alerts"] for origin in score["free_actions"]["by_origin"]}
 
 
-def access_refusal(detection: DetectionRecord) -> bool:
-    return (detection.engine == ENGINE_WAF and len(detection.rule) == 3 and detection.rule.isdigit()
-            and detection.signature.startswith(f"{detection.rule} "))
-
-
-def alert_group(detection: DetectionRecord, owners: frozenset[str]) -> tuple:
+def alert_group(detection: DetectionRecord, owners: frozenset[str],
+                matched: Mapping[tuple, frozenset[str]] | None = None) -> tuple:
     owner = detection.marker if detection.marker in owners else None
     if access_refusal(detection):
         return owner, detection.engine, detection.rule
-    return owner, detection.engine, None if owner else detection.rule or detection.signature
+    if owner:
+        return owner, detection.engine, None
+    if detection.engine == ENGINE_WAF and matched:
+        return owner, detection.engine, matched[request_of(detection)]
+    return owner, detection.engine, detection.rule or detection.signature
+
+
+def rules_per_request(seen: Sequence[DetectionRecord]) -> dict[tuple, frozenset[str]]:
+    matched: dict[tuple, set[str]] = defaultdict(set)
+    for detection in seen:
+        if detection.engine == ENGINE_WAF and not access_refusal(detection):
+            matched[request_of(detection)].add(detection.rule or detection.signature)
+    return {request: frozenset(rules) for request, rules in matched.items()}
 
 
 def span_of(detection: DetectionRecord, times: Sequence[datetime], refusing: Mapping[datetime, bool]) -> int:
@@ -119,14 +140,22 @@ def span_of(detection: DetectionRecord, times: Sequence[datetime], refusing: Map
     return span + 1 if within_its_second and not refused_before and refusing.get(times[span], False) else span
 
 
+def matched_rules(held: Sequence[DetectionRecord]) -> list[dict]:
+    named: dict[str, str] = {}
+    for one in sorted(held, key=lambda one: one.timestamp):
+        named.setdefault(one.rule or one.signature, one.signature)
+    return [{"rule": rule, "signature": signature} for rule, signature in sorted(named.items())]
+
+
 def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset(),
                applied: dict[str, Sequence[datetime]] | None = None,
                refusing: Mapping[datetime, bool] | None = None) -> list[dict]:
     went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
+    matched = rules_per_request(seen)
     for detection in seen:
         span = span_of(detection, went_live.get(detection.engine, []), refusing or {})
-        grouped[(*alert_group(detection, owners), span)].append(detection)
+        grouped[(*alert_group(detection, owners, matched), span)].append(detection)
     rows = []
     for (_, engine, _, span), held in grouped.items():
         first = min(held, key=lambda one: one.timestamp)
@@ -135,8 +164,10 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
         rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine,
                      "rule": rule, "signature": signature, "count": len(held),
-                     "blocked": sum(1 for one in held if one.blocked),
+                     "requests": len({request_of(one) for one in held}),
+                     "blocked": len({request_of(one) for one in held if one.blocked}),
                      "rules": len({one.rule or one.signature for one in held}),
+                     "matched": matched_rules(held),
                      "until": when(max(one.timestamp for one in held))})
     return rows
 
@@ -340,15 +371,15 @@ def objective_marks(score: dict) -> list[dict]:
 def scored_reads(found: Round) -> tuple:
     acted, seen = lifecycle.settled_reads(found)
     score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
-    return seen, acted, score, scored_alerts(found, acted, seen)
+    return seen, acted, score, scored_alerts(found, acted, seen), scored_refused(found, acted, seen)
 
 
 def compose(found: Round) -> dict[str, Any]:
-    seen, acted, score, alerted = lifecycle.kept_while_settled(found, "debrief", lambda: scored_reads(found))
+    seen, acted, score, alerted, refused = lifecycle.kept_while_settled(found, "debrief", lambda: scored_reads(found))
     requests = [one for one in acted if one.kind == ACTION_ORIGIN_REQUEST]
     titles = lifecycle.case_titles(found)
     owners = frozenset(one.marker for one in acted if one.kind != ACTION_ORIGIN_REQUEST and one.marker)
-    timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted))
+    timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused)
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found))
                 + event_rows(found) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
