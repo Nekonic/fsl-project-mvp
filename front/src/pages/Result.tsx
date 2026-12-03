@@ -80,14 +80,14 @@ export function Result({ params }: PageProps) {
       title={t("page.result")}
       crumbs={[...(title ? [{ label: title }] : []), { label: t("result.crumb") }]}
     >
-      {ended && (
+      {shown && (
         <Hero
           icon={sideIcon(side)}
           title={t("round.name", { round })}
-          lead={[...(lead ? [lead] : []), ...(spent && !close.busy ? [t("error.objective_fallen")] : [])]}
+          lead={[...(lead ? [lead] : []), ...(ended && spent && !close.busy ? [t("error.objective_fallen")] : [])]}
           actions={<>
-            {nextRound}
-            <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>
+            {ended && nextRound}
+            {ended && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}
             <Button tone="ghost" href={to.home()}>{t("common.to_home")}</Button>
           </>}
         />

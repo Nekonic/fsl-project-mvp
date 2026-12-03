@@ -189,10 +189,8 @@ export const api = {
   delete: <P extends PathsWith<"delete">>(path: P, init?: CallInit<P, "delete">) => call("delete", path, init),
 };
 
-export const DISCARD_ROUND_PATH = "/api/rounds/{round_id}/";
-
 export function discardRound(round: number): Promise<unknown> {
-  return send("delete", urlOf(DISCARD_ROUND_PATH, { round_id: round }), undefined, undefined, false);
+  return api.post("/api/rounds/{round_id}/discard/", { params: { round_id: round } });
 }
 
 export const SLOT_WAIT_EVERY_MS = 5_000;

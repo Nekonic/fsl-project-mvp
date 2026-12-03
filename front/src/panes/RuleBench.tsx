@@ -58,7 +58,8 @@ function ChangeBadge({ on, waf, malicious }: { on: boolean; waf: boolean; malici
 
 function CaseKind({ row }: { row: ReplayedCase }) {
   if (!row.malicious) return <>{t("case_kind.benign")}</>;
-  return <>{row.recorded_run ? t("case_kind.tool") : t("case_kind.attack")}</>;
+  if (row.recorded_run) return <>{t("case_kind.tool")}</>;
+  return <>{row.sent ? t("case_kind.attack") : t("r25.case_kind.probe")}</>;
 }
 
 function Corroboration({ row }: { row: ReplayedCase }) {
@@ -255,11 +256,11 @@ export function deniesAddress(files: Record<string, string>): boolean {
 function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; engine: Engine; denies: boolean }) {
   const sent = result.attacker_requests;
   if (engine !== "waf" || !result.ok) return null;
-  const replayed = sent !== undefined && sent.replayed > 0;
-  if (!replayed && !denies) return null;
+  const toolRuns = sent?.tool_runs ?? 0;
+  if (toolRuns < 1 && !denies) return null;
   return (
     <>
-      {replayed && result.untested.some((one) => one.reason === "tool_case") && <Text tone="muted">{t("r23.rule_test.attacker_requests.tools")}</Text>}
+      {toolRuns > 0 && <Text tone="muted">{t("r25.rule_test.attacker_requests.tool_runs", { count: toolRuns })}</Text>}
       {denies && <Text tone="muted">{t("rule_test.attacker_requests.deny")}</Text>}
     </>
   );

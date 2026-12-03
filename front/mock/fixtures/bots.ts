@@ -18,7 +18,8 @@ const card = {
 
 const timeline = [
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-29), note: "text", text: "Placeholder: reading the events first." },
-  { lane: "attack", kind: "case", at: minutesFromNow(-28), case: "board-sqli-search", origin: "5.188.10.10", alerts: 3 },
+  { id: "c0ffee01", lane: "attack", kind: "case", at: minutesFromNow(-28), case: "board-sqli-search", origin: "5.188.10.10", alerts: 3,
+    intents: [{ side: "attack", text: "검색어 파라미터에 SQL 인젝션을 넣어 회원 테이블을 읽으려 함" }] },
   { lane: "defence", kind: "alerts", at: minutesFromNow(-28), engine: "waf", signature: "SQL Injection Attack Detected via libinjection", count: 3, until: minutesFromNow(-27) },
   {
     lane: "defence", kind: "alerts", at: minutesFromNow(-26), engine: "waf", rule: "949110", signature: "Inbound Anomaly Score Exceeded (Total Score: 10)", count: 12, requests: 4, blocked: 0, rules: 3,
@@ -40,10 +41,9 @@ const timeline = [
 
 const debrief = {
   round: 40, matchup: "def_vs_bot", pending: false, steps: { attack: "2", defence: null }, card,
-  bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0, closing: "Placeholder closing statement of the bot." }],
+  bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0 }],
   objectives: [{ key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 42.4 }],
   timeline, score,
-  intents: [{ row: 1, text: "검색어 파라미터에 SQL 인젝션을 넣어 회원 테이블을 읽으려 함" }],
 };
 
 const recordLine = (record: number, round: number) => ({

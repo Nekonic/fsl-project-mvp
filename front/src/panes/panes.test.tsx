@@ -407,6 +407,17 @@ describe("r24 objective cards and reason lines", () => {
     const said = missedText({ why: "version_did_not_refuse", at: "2026-01-01T03:04:00Z", ip: null, version: 2, attacks: 1196, attacks_refused: 1178 } as never, { window_origins: [] });
     expect(said).toContain("1,196건 가운데 18건이 통과함");
   });
+
+  it("keeps each other version reason's own wording when it carries attack numbers, and times a deny by its version", () => {
+    const early = missedText({ why: "version_before_alert", at: "2026-01-01T03:04:00Z", ip: null, version: 2, attacks: 0, attacks_refused: 0 } as never, { window_origins: [] });
+    expect(early).toBe(t("missed.version_before_alert", { at: clock("2026-01-01T03:04:00Z"), version: 2, eul: "를" }));
+    const late = missedText({ why: "version_after_loss", at: "2026-01-01T03:04:00Z", ip: null, version: 3, attacks: 4, attacks_refused: 1 } as never, { window_origins: [] });
+    expect(late).not.toContain("통과함");
+    const versionAt = "2026-01-01T03:01:00Z";
+    const spent = missedText({ why: "other_origin_spent", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", version: 2, by: "deny", version_at: versionAt } as never, { window_origins: ["181.8.0.10"] });
+    expect(spent.startsWith(clock(versionAt))).toBe(true);
+    expect(respondedText({ kind: "origin_spent", at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny", version: 2, version_at: versionAt })).toBe(`${clock(versionAt)}에 출발지 IP 5.188.10.10 deny함`);
+  });
 });
 
 describe("ScoreReport", () => {
@@ -506,9 +517,9 @@ describe("ScoreReport", () => {
     expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", ""]);
   });
 
-  it("says beside the attacker's replayed requests that tool attacks are not sent again", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [{ case: "board-sqlmap", reason: "tool_case" }], against_applied: [], attacker_requests: { replayed: 5, refused: 0 } } as never} />);
-    expect(screen.getByText(t("r23.rule_test.attacker_requests.tools"))).toBeTruthy();
+  it("says how many of the attacker's tool runs the WAF test does not send again", () => {
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0, tool_runs: 3 } } as never} />);
+    expect(screen.getByText(t("r25.rule_test.attacker_requests.tool_runs", { count: 3 }))).toBeTruthy();
   });
 
   it("names the deny or limit_req a missed spend used, and both only when the score does not say which", () => {
@@ -931,14 +942,23 @@ describe("Waf", () => {
 });
 
 describe("RuleTestTable", () => {
+  it("names an attack row the attacker sent as an attack and one replayed only from probes as probes", () => {
+    render(<RuleTestTable cases={[
+      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: true, alerts: [] },
+      { case: "board-xss", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, alerts: [] },
+    ]} />);
+    expect(cellsOf("board-sqli-search")[1]).toBe(t("case_kind.attack"));
+    expect(cellsOf("board-xss")[1]).toBe(t("r25.case_kind.probe"));
+  });
+
   it("says what a replayed tool case is and what probes are, as the WAF test does", () => {
-    render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
+    render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, sent: false, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
     expect(document.body.textContent).toContain(t("rule_test.recorded_run_lead"));
     expect(t("rule_test.recorded_run_lead")).toContain("probes");
   });
 
   it("opens a refused row to the request the WAF refused, as it was recorded", () => {
-    render(<RuleTestTable cases={[{ case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: true, corroborated: null, recorded_run: false, alerts: [], request: { method: "GET", host: "board.com", path: "/search/?q=O%27Reilly", body: null } }]} />);
+    render(<RuleTestTable cases={[{ case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: true, corroborated: null, recorded_run: false, sent: false, alerts: [], request: { method: "GET", host: "board.com", path: "/search/?q=O%27Reilly", body: null } }]} />);
     expect(screen.getByText(t("rule_test.refused_request"))).toBeTruthy();
     expect(document.body.textContent).toContain("GET /search/?q=O%27Reilly");
     expect(document.body.textContent).toContain("Host: board.com");
@@ -946,21 +966,21 @@ describe("RuleTestTable", () => {
 
   it("folds repeated alerts of one rule into one line with a count", () => {
     const alert = { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" };
-    render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
+    render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
     expect(screen.getAllByText("942100").length).toBe(1);
     expect(screen.getByText(t("rule_test.alert_times", { count: 3 }))).toBeTruthy();
     expect(screen.getByText("949110")).toBeTruthy();
   });
 
   it("says what the signature must contain when it does not match the case", () => {
-    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: true, refused: false, corroborated: false, expect: "[administrator]", recorded_run: false, alerts: [{ rule: "10001", signature: "wp_capabilities injection" }] }]} />);
+    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: true, refused: false, corroborated: false, expect: "[administrator]", recorded_run: false, sent: false, alerts: [{ rule: "10001", signature: "wp_capabilities injection" }] }]} />);
     expect(screen.getByText(t("corroborated.expect", { expect: "[administrator]" }))).toBeTruthy();
   });
 
   it("leaves the signature match blank for a row that drew no alert, whatever the API says", () => {
     render(<RuleTestTable cases={[
-      { case: "board-sqli-orderby", malicious: true, alerted: false, refused: null, corroborated: false, recorded_run: false, alerts: [] },
-      { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
+      { case: "board-sqli-orderby", malicious: true, alerted: false, refused: null, corroborated: false, recorded_run: false, sent: false, alerts: [] },
+      { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, sent: false, alerts: [] },
     ]} />);
     expect(screen.queryByText(t("corroborated.no"))).toBeNull();
     expect(screen.queryByText(t("corroborated.yes"))).toBeNull();
@@ -968,10 +988,10 @@ describe("RuleTestTable", () => {
 
   it("says per case whether the WAF refused it and whether the IDS alerted on it", () => {
     render(<RuleTestTable cases={[
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, alerts: [] },
-      { case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, alerts: [] },
-      { case: "board-xss", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, alerts: [] },
-      { case: "board-normal-sort", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
+      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, sent: false, alerts: [] },
+      { case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, sent: false, alerts: [] },
+      { case: "board-xss", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, sent: false, alerts: [] },
+      { case: "board-normal-sort", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, sent: false, alerts: [] },
     ]} />);
     expect(screen.getByText(t("rule_test.refused"))).toBeTruthy();
     expect(screen.getByText(t("rule_test.let_through"))).toBeTruthy();
@@ -1049,8 +1069,8 @@ describe("rule panes of an ended round", () => {
 
 describe("rule test counters", () => {
   const replayed = [
-    { case: "board-sqli-search", malicious: true, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
-    { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, alerts: [] },
+    { case: "board-sqli-search", malicious: true, alerted: false, refused: null, corroborated: null, recorded_run: false, sent: false, alerts: [] },
+    { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, sent: false, alerts: [] },
   ];
 
   it("shows no counters when the engine refused the rules", () => {
@@ -1076,7 +1096,7 @@ describe("WAF test of the attacker's own requests", () => {
     expect(screen.getByText("720/738")).toBeTruthy();
     expect(document.body.textContent).not.toContain("738건");
     expect(screen.getByText(t("rule_test.attacker_requests.deny"))).toBeTruthy();
-    expect(screen.queryByText(t("r23.rule_test.attacker_requests.tools"))).toBeNull();
+    expect(document.body.textContent).not.toContain(t("r25.rule_test.attacker_requests.tool_runs", { count: 0 }));
   });
 
   it("says the test does not check a deny whenever the files carry one, replayed requests or not", () => {

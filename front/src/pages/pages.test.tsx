@@ -741,13 +741,13 @@ describe("bot stopped early", () => {
   });
 
   it("names a bot that forfeited by the round's own end reason", () => {
-    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "forfeit_attack", cost_usd: null, turns: null, refusals: 0, closing: "", left_of_round_s: null };
+    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "forfeit_attack", cost_usd: null, turns: null, refusals: 0, left_of_round_s: null };
     render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(screen.getByText(tFor("end_reason", "forfeit_attack"))).toBeTruthy();
   });
 
   it("says in the debrief bot line when the bot stopped before the round ended", () => {
-    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0, closing: "", left_of_round_s: 600 };
+    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0, left_of_round_s: 600 };
     render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(screen.getByText(`${tFor("bot_run", "finished")} · ${t("bot.stopped_early")}`)).toBeTruthy();
   });
@@ -841,44 +841,31 @@ describe("debrief tool end", () => {
   });
 });
 
-describe("debrief bot text", () => {
-  it("shows the bot's closing as the bot wrote it, never doubling a screen word it already used", () => {
-    const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0,
-      closing: "목표 셋 모두 \"kept\"(달성 안 됨) 상태로 끝났습니다.", left_of_round_s: 0 };
-    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
-    expect(document.body.textContent).toContain("목표 셋 모두 \"kept\"(달성 안 됨) 상태로 끝났습니다.");
-    expect(document.body.textContent).not.toContain("\"달성 안 됨\"(달성 안 됨)");
-  });
-});
-
 describe("debrief bot refusals", () => {
-  it("names the refusal column as the model's and says why a bot that was refused left no closing", () => {
+  it("names the refusal column as the model's to staff", () => {
     const line = { side: "attack", step: "1", model: "m", status: "failed", exit: "error", cost_usd: null, turns: 94, refusals: 7,
-      closing: "", left_of_round_s: 0 };
+      left_of_round_s: 0 };
     const debrief = { pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
     const staff = { user: "admin", is_staff: true, approved: true } as never;
     render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
     expect(document.body.textContent).toContain(t("debrief.col.refusals"));
-    expect(document.body.textContent).toContain(t("debrief.closing_refused"));
   });
 
   it("keeps the bot's cost, turns and refusals to staff and fills no empty cell with a dash", () => {
-    const line = { side: "attack", step: null, model: "m", status: "failed", exit: "error", cost_usd: null, turns: null, refusals: 7, closing: "x", left_of_round_s: 0 };
+    const line = { side: "attack", step: null, model: "m", status: "failed", exit: "error", cost_usd: null, turns: null, refusals: 7, left_of_round_s: 0 };
     render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     for (const key of ["debrief.col.cost", "debrief.col.turns", "debrief.col.refusals"] as const) expect(document.body.textContent).not.toContain(t(key));
     expect(document.body.textContent).not.toContain("—");
   });
 });
 
-describe("debrief while a bot writes its closing", () => {
-  it("says the bot is still writing rather than that it left nothing", () => {
+describe("debrief while a bot writes its intent lines", () => {
+  it("reads the debrief again until the bot is done writing", () => {
     const line = { side: "defence", step: "1", model: "m", status: "finished", exit: "defender_failed", cost_usd: null, turns: null, refusals: 0,
-      closing: "", writing: true, left_of_round_s: null };
+      writing: true, left_of_round_s: null };
     const shown = { pending: false, matchup: "bot_defence", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
-    render(<DebriefReport debrief={shown} />);
-    expect(document.body.textContent).toContain(t("debrief.closing_writing"));
     expect(readsAgain(shown)).toBe(true);
-    expect(readsAgain({ ...shown, bots: [{ ...line, writing: false, closing: "끝났습니다." }] })).toBe(false);
+    expect(readsAgain({ ...shown, bots: [{ ...line, writing: false }] })).toBe(false);
   });
 });
 
@@ -1462,7 +1449,7 @@ describe("r25 range page, debrief rows and polling", () => {
       if (init?.method && init.method !== "GET") calls.push(`${init.method} ${url}`);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
-      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      if (url.endsWith("/discard/")) return new Response(null, { status: 204 });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
       return json({ allocation: 66, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
     }));
@@ -1474,7 +1461,7 @@ describe("r25 range page, debrief rows and polling", () => {
     fireEvent.click(screen.getByText(t("r25.lobby.discard")));
     expect(screen.getByText(t("common.cancel"))).toBeTruthy();
     fireEvent.click(screen.getByText(t("r25.lobby.discard_confirm")));
-    await vi.waitFor(() => expect(calls).toContain("DELETE /api/rounds/70/"));
+    await vi.waitFor(() => expect(calls).toContain("POST /api/rounds/70/discard/"));
     history.replaceState(null, "", "/");
   });
 
@@ -1486,9 +1473,23 @@ describe("r25 range page, debrief rows and polling", () => {
     ]);
     expect(rows.map((row) => row.kind)).toEqual(["origin.spent", "origin.switched"]);
     render(<DebriefReport debrief={{ round: 1, matchup: "def_vs_bot", pending: false, steps: {}, card: null, bots: [], objectives: [], score: null,
-      timeline: [{ lane: "attack", kind: "origin.switched", at, ip: "181.8.0.10" }], intents: [{ row: 0, text: "다른 IP로 다시 시도함" }] } as never} />);
+      timeline: [{ id: "a1", lane: "attack", kind: "origin.switched", at, ip: "181.8.0.10", intents: [{ side: "attack", text: "다른 IP로 다시 시도함" }] }] } as never} />);
     const intent = screen.getByText("다른 IP로 다시 시도함");
     expect(intent.closest("tr")?.textContent).toContain("181.8.0.10");
+  });
+
+  it("keeps the result page's header while the round still runs, without the debrief or next round", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0, judged: false });
+      if (url.includes("/score/")) return json({ ...score, pending: true });
+      return json({ round: 95, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
+        started: null, ends_at: null, ended: null, end_reason: "", operated: false });
+    }));
+    const page = render(<Result params={{ round: "95" }} />);
+    expect(await screen.findByText(t("round.name", { round: 95 }))).toBeTruthy();
+    expect(page.container.querySelector(".hero")).not.toBeNull();
+    expect(screen.queryByText(t("result.debrief"))).toBeNull();
   });
 
   it("stops reading a round's events once its score is judged", async () => {

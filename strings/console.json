@@ -666,10 +666,6 @@
   "attack_technique.T1110": "무차별 대입",
   "attack_technique.T1068": "권한 상승을 위한 취약점 악용",
   "attack_technique.T1565.001": "저장된 데이터 조작",
-  "debrief.closing": "봇이 남긴 의도",
-  "debrief.closing_none": "",
-  "debrief.closing_writing": "쓰는 중…",
-  "debrief.closing_refused": "모델이 응답을 거절했습니다.",
   "debrief.timeline": "타임라인",
   "debrief.timeline_lead": "Kali 터미널과 사이트 창의 요청은 출발지 IP마다 한 줄로 모아 적습니다.",
   "debrief.timeline_lead.bot": "공격 봇이 미리 정해진 공격이나 도구를 실행하면 요청 수와 상관없이 실행 한 번을 한 줄로 적습니다. 그 밖의 요청은 출발지 IP마다 한 줄로 모아 공격 행동 몇 건으로 적습니다.",
@@ -805,7 +801,6 @@
   "r23.debrief.row.alerts_rule": "룰 {rule} {signature}",
   "r23.responded_before_alert_at": "첫 알림 전인 {at}",
   "r23.missed.version_not_refused": "{at}에 WAF 버전 {version}{eul} 적용했지만 이 공격을 막지 못함",
-  "r23.rule_test.attacker_requests.tools": "도구 공격은 WAF 테스트에서 다시 보내지 않아 이 수에 들어가지 않습니다.",
   "r23.loot.json_lead": "JSON으로 낼 때는 아래 형식 가운데 하나로 씁니다.",
   "r23.loot.json.map": "{\"아이디\": \"해시\"}",
   "r23.loot.json.pairs": "[[\"아이디\", \"해시\"]]",
@@ -830,5 +825,7 @@
   "r25.reason.undetected_no_alert": "이 목표를 노린 공격 행동에 알림이 나지 않았거나 알림의 signature가 그 공격과 맞지 않음",
   "r25.reason.unresponded": "목표를 달성하기 전에 이 공격의 출발지 IP를 deny나 limit_req로 막지 않았고, 첫 알림 뒤에 적용한 WAF 버전의 룰 테스트에서도 이 공격이 막히지 않음",
   "r25.reason.line": "{names}: {why}",
-  "r25.waf.ended_mode": "끝날 때 SecRuleEngine {mode}"
+  "r25.waf.ended_mode": "끝날 때 SecRuleEngine {mode}",
+  "r25.case_kind.probe": "probes",
+  "r25.rule_test.attacker_requests.tool_runs": "공격자의 도구 실행 {count}번은 WAF 테스트에서 다시 보내지 않습니다."
 }

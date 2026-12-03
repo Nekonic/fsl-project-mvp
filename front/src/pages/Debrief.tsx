@@ -12,7 +12,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringKey, type StringParams } from "../strings";
 import {
-  Button, Card, CardHead, Code, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
+  Button, Card, CardHead, ErrorNotice, Hero, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
 } from "../ui";
 
 type DebriefShown = Schemas["Debrief"];
@@ -28,7 +28,6 @@ export interface BotLine {
   cost_usd: number | null;
   turns: number | null;
   refusals: number;
-  closing: string;
   writing?: boolean;
   left_of_round_s?: number | null;
 }
@@ -194,15 +193,28 @@ function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, e
   return tFor("debrief.row", row.kind, params);
 }
 
+export interface IntentLine {
+  side: string;
+  text: string;
+}
+
+export function intentsOf(row: TimelineRow): IntentLine[] {
+  if (!Array.isArray(row.intents)) return [];
+  return (row.intents as IntentLine[]).filter((one) => one && typeof one.text === "string" && one.text.trim() !== "");
+}
+
 function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean, endedBy: string) {
   if (row.lane !== lane && row.lane !== "both") return null;
   const said = rowText(row, marks, pending, endedBy);
-  const intent = typeof row.intent === "string" && row.intent.trim() ? row.intent.trim() : "";
-  if (!intent) return laneText(row, said);
+  const intents = intentsOf(row);
+  if (!intents.length) return laneText(row, said);
+  const named = row.lane === "both";
   return (
     <Stack gap="sm">
       {laneText(row, said)}
-      <Text small tone="muted">{intent}</Text>
+      {intents.map((one) => (
+        <Text key={one.side} small tone="muted">{named ? `${tFor("side", one.side)} · ${one.text.trim()}` : one.text.trim()}</Text>
+      ))}
     </Stack>
   );
 }
@@ -307,67 +319,19 @@ function AttackCard({ card }: { card: CardShown }) {
   );
 }
 
-function closingMissing(bot: BotLine): StringKey {
-  if (bot.writing) return "debrief.closing_writing";
-  return bot.refusals > 0 ? "debrief.closing_refused" : "debrief.closing_none";
-}
-
 export function readsAgain(debrief: DebriefShown | null | undefined): boolean {
   return debrief?.pending === true || (debrief?.bots as BotLine[] | undefined ?? []).some((bot) => bot.writing === true);
 }
 
-function Closing({ bots }: { bots: BotLine[] }) {
-  if (!bots.length) return null;
-  return (
-    <Card pad="md">
-      <CardHead title={t("debrief.closing")} />
-      <Stack gap="sm">
-        {bots.map((bot) => (
-          <Stack key={bot.side} gap="sm">
-            <Text strong small>{[tFor("side", bot.side), stepName(bot.step)].filter(Boolean).join(" · ")}</Text>
-            {bot.closing.trim() ? <Code wrap>{bot.closing}</Code> : <Text tone="faint">{t(closingMissing(bot))}</Text>}
-          </Stack>
-        ))}
-      </Stack>
-    </Card>
-  );
-}
-
-interface IntentLine {
-  row: number | string;
-  text: string;
-}
-
-function rowId(row: TimelineRow, index: number): number | string {
-  return typeof row.id === "number" || typeof row.id === "string" ? row.id : index;
-}
-
-export function withIntents(timeline: TimelineRow[], intents: unknown): TimelineRow[] {
-  const given = Array.isArray(intents) ? (intents as IntentLine[]).filter((one) => one && typeof one.text === "string" && one.text.trim()) : [];
-  if (!given.length) return timeline;
-  const byRow = new Map<string, string[]>();
-  for (const one of given) byRow.set(String(one.row), [...(byRow.get(String(one.row)) ?? []), one.text.trim()]);
-  return timeline.map((row, index) => {
-    const lines = byRow.get(String(rowId(row, index)));
-    return lines ? { ...row, intent: [typeof row.intent === "string" ? row.intent : "", ...lines].filter(Boolean).join(" · ") } : row;
-  });
-}
-
-export function hasIntents(rows: TimelineRow[]): boolean {
-  return rows.some((row) => typeof row.intent === "string" && row.intent.trim() !== "");
-}
-
 export function DebriefReport({ debrief, side, endedBy = "" }: { debrief: DebriefShown; side?: Side; endedBy?: string }) {
   const bots = debrief.bots as BotLine[];
-  const timeline = withIntents(debrief.timeline as TimelineRow[], (debrief as { intents?: unknown }).intents);
-  const rows = actionsBeforeSummaries(timeline);
+  const rows = actionsBeforeSummaries(debrief.timeline as TimelineRow[]);
   const marks = debrief.objectives as ObjectiveMark[];
   return (
     <Stack gap="lg">
       {debrief.pending && <Notice tone="warn">{t("debrief.pending")}</Notice>}
       {debrief.matchup !== "pvp" && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
-      {!hasIntents(timeline) && <Closing bots={bots} />}
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} matchup={debrief.matchup} endedBy={endedBy} />
       {debrief.score ? <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove /> : null}
     </Stack>

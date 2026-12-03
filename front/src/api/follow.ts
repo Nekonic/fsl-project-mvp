@@ -104,6 +104,7 @@ class Follower {
     if (first && !this.replaying()) {
       const said = await api.get("/api/rounds/{round_id}/events/", { params: { round_id: this.round }, query: { tail: true } });
       this.cursor = said.next;
+      if (said.judged) this.judged = true;
       return { fresh, drained: true };
     }
     const kinds = this.wanted(first);
@@ -113,6 +114,7 @@ class Follower {
         query: { ...(this.cursor === undefined ? {} : { after: this.cursor }), kinds: this.cursor === undefined || first ? kinds : this.wanted() },
       });
       this.cursor = said.next;
+      if (said.judged) this.judged = true;
       if (!said.events.length) return { fresh, drained: true };
       fresh.push(...said.events);
     }

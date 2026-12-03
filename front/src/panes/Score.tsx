@@ -98,7 +98,7 @@ const VERSION_TOO_EARLY = new Set(["version_before_alert", "version_before_attac
 type MissedWithRefusal = MissedShown & { refused_attack?: boolean | null; attacks?: number | null; attacks_refused?: number | null };
 
 function lettingThrough(missed: MissedWithRefusal): boolean {
-  return typeof missed.attacks === "number" && typeof missed.attacks_refused === "number" && missed.attacks_refused < missed.attacks;
+  return missed.why === "version_did_not_refuse" && typeof missed.attacks === "number" && typeof missed.attacks_refused === "number" && missed.attacks_refused < missed.attacks;
 }
 
 function missedKey(missed: MissedWithRefusal): string {
@@ -109,7 +109,7 @@ function missedKey(missed: MissedWithRefusal): string {
 export function missedText(missed: MissedWithRefusal, objective: Pick<LostShown, "window_origins">): string {
   const [prefix, code] = splitKey(missedKey(missed));
   return tFor(prefix, code, {
-    at: clock(missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
+    at: clock(missed.version_at ?? missed.at), ip: missed.ip ?? "", version: missed.version ?? "", eul: eul(String(missed.version ?? "")), origins: (objective.window_origins ?? []).join(", "),
     by: missed.by ?? t("missed.by_either"), replayed: count(missed.attacks ?? 0), passed: count((missed.attacks ?? 0) - (missed.attacks_refused ?? 0)),
   });
 }
@@ -122,7 +122,8 @@ function splitKey(key: string): [string, string] {
 export function respondedText(responded: RespondedShown, beforeAlert = false): string {
   const version = String(responded.version ?? "");
   const ip = responded.ip ?? "";
-  const at = beforeAlert ? t("r23.responded_before_alert_at", { at: clock(responded.at) }) : clock(responded.at);
+  const time = clock(responded.version_at ?? responded.at);
+  const at = beforeAlert ? t("r23.responded_before_alert_at", { at: time }) : time;
   if (responded.kind === "origin_spent") return tFor("r23.responded_by.origin_spent", responded.by ?? "either", { at, ip, eul: eul(ip) });
   return tFor("responded_by", responded.kind, { at, ip, by: responded.by ?? t("missed.by_either"), version, ga: ga(version) });
 }

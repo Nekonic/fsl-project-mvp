@@ -103,6 +103,18 @@ describe("follow", () => {
 });
 
 describe("follow after the round ends", () => {
+  it("stops reading once the events page says the round is judged, with or without the judged event in hand", async () => {
+    const asked = answering(() => json(200, { events: [], next: 0, judged: true }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const stop = follow(909, () => undefined, true);
+    await vi.advanceTimersByTimeAsync(0);
+    const reads = asked.length;
+    expect(reads).toBe(1);
+    await vi.advanceTimersByTimeAsync(FOLLOW_AFTER_END_EVERY_MS * 3);
+    expect(asked.length).toBe(reads);
+    stop();
+  });
+
   it("keeps reading, more slowly, until the round is judged, so the losses written after the end reach the panes", async () => {
     const written = [
       { id: 1, kind: "round.ended", at: "2026-01-01T00:00:00Z", player_side: "", body: { reason: "defender_failed" } },
