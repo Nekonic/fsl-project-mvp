@@ -454,29 +454,20 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .editor.is-bad { border-color: var(--danger); }
 .split-main { min-width: 0; }
 
-.aside-tools { flex-shrink: 0; display: flex; justify-content: flex-end; padding: 8px 16px 0; }
 .dock-card { min-width: 0; }
-.dock-card .card-head { flex-wrap: nowrap; padding: 8px 8px 8px 16px; }
+.dock-handle { cursor: grab; touch-action: none; user-select: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.dock-handle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.dock-card .card-head { flex-wrap: nowrap; }
 .dock-card .card-head h2 { flex-shrink: 0; }
 .dock-card .card-head > .tone-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dock-card .card-actions { flex-wrap: nowrap; gap: 4px; }
-.dock-card .card-actions .btn, .aside-tools .btn, .aside-tab .btn { padding: 0 7px; }
 .dock-card.is-collapsed .card-head { border-bottom: 0; }
 .dock-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 16px; }
 .dock-body[hidden] { display: none; }
 .dock-body > .aside-card:only-child { border: 0; padding: 0; background: none; }
 .dock-card.is-floating { position: fixed; z-index: 60; font-size: var(--text-md); line-height: 1.6; }
-.dock-card.is-floating > .card { display: flex; flex-direction: column; max-height: 70vh; box-shadow: var(--shadow-pop); }
-.dock-card.is-floating .card-head { cursor: grab; touch-action: none; user-select: none; }
-.dock-card.is-floating.is-dragging .card-head { cursor: grabbing; }
+.dock-card.is-floating > .card, .dock-card.is-dragging > .card { display: flex; flex-direction: column; max-height: 70vh; box-shadow: var(--shadow-pop); }
 .dock-card.is-floating .dock-body { overflow-y: auto; min-height: 0; }
+.dock-card.is-dragging .dock-handle { cursor: grabbing; }
 .dock-card:has(.dock-body:empty) { display: none; }
-.aside-tab, .aside-narrow { width: auto; }
-.aside-tab { padding: 8px; }
-.aside-narrow .aside-tools { padding: 8px 8px 0; justify-content: center; }
-.aside-narrow .aside-body { padding: 8px; align-items: center; }
-.aside-narrow .aside-body > .btn { writing-mode: vertical-rl; height: auto; padding: 10px 0; width: var(--control-height-sm); }
-@media (max-width: 1023px) {
-  .aside-narrow .aside-body { flex-direction: row; flex-wrap: wrap; }
-  .aside-narrow .aside-body > .btn { writing-mode: horizontal-tb; width: auto; padding: 0 12px; height: var(--control-height-sm); }
-}
+.aside-drop { width: var(--aside-width-narrow); }
+.aside.is-drop-target { background: var(--subdued); box-shadow: inset 0 0 0 2px var(--primary); }

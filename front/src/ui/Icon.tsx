@@ -24,11 +24,6 @@ const SHAPES = {
   minus: <path d="M5 12h14" />,
   check: <path d="m5 12 5 5 9-10" />,
   chevrons: <path d="m7 6 6 6-6 6M13 6l6 6-6 6" />,
-  chevronsLeft: <path d="m17 6-6 6 6 6M11 6l-6 6 6 6" />,
-  chevronDown: <path d="m6 9 6 6 6-6" />,
-  chevronUp: <path d="m6 15 6-6 6 6" />,
-  popOut: <><path d="M14 4h6v6M20 4l-8 8" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
-  popIn: <><path d="M20 4l-8 8M12 6v6h6" /><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></>,
 } satisfies Record<string, JSX.Element>;
 
 export type IconName = keyof typeof SHAPES;

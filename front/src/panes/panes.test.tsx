@@ -52,9 +52,10 @@ describe("Origins", () => {
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     render(<Origins round={8} side="attack" placement="aside-lead" />);
-    const by = await screen.findByText((text, element) => element?.classList.contains("spent-part") === true && text.includes(tFor("origins.spent_by", "deny")));
+    const by = await screen.findByText("5.188.10.10");
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
-    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/), ` · ${tFor("origins.spent_by", "deny")}`]);
+    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/)]);
+    expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
   });
 });
 
@@ -327,38 +328,25 @@ describe("Score while the final judge is pending", () => {
 });
 
 describe("ScoreReport", () => {
-  it("marks each lost objective detected and responded with the response time and heads them with the objective score", () => {
+  it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
     render(<ScoreReport score={score} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "2", t("objective.lost"), t("mark.yes"), t("mark.yes"), t("result.weight_half", { points: "1" }), t("result.seconds", { seconds: "42" })]);
-    expect(cellsOf("Board admin account")).toEqual(["Board admin account", "4", t("objective.kept"), "—", "—", "—", "—"]);
-    expect(screen.getByText(t("result.objective_points", { points: "1" }))).toBeTruthy();
-    expect(screen.getByText(t("result.objective_points_rule"))).toBeTruthy();
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("objective.lost"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
+    expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("objective.kept"), "—", "—", "—"]);
+    expect(document.body.textContent).not.toMatch(/점수|\d점|난이도/);
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
 
-  it("shows a pending mark instead of detection, response and weight until the judge", () => {
+  it("shows a pending mark instead of detection and response until the judge", () => {
     render(<ScoreReport score={{ ...score, pending: true }} />);
     const pending = t("mark.pending");
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "2", t("objective.lost"), pending, pending, pending, "—"]);
-    expect(screen.getByText(t("result.objective_points_pending", { points: "1" }))).toBeTruthy();
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("objective.lost"), pending, pending, "—"]);
   });
 
-  it("shows each objective's difficulty and the points it adds, full when unanswered and half when answered, summing to the objective score", () => {
-    const lost = [
-      { key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a", penalty: false },
-      { key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: true, responded: false, response_seconds: null, attributed_marker: null, penalty: false },
-    ];
-    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 5 } }} />);
-    expect(cellsOf("Board accounts, partial").slice(0, 2)).toEqual(["Board accounts, partial", "2"]);
-    expect(cellsOf("Board accounts, partial")[5]).toBe(t("result.weight_half", { points: "1" }));
-    expect(cellsOf("Board admin account")[5]).toBe(t("result.weight_full", { points: "4" }));
-    expect(screen.getByText(t("result.objective_points", { points: "5" }))).toBeTruthy();
-  });
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
     const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
-    expect(cellsOf("Board admin account").slice(2, 4)).toEqual([t("objective.lost_by_penalty"), "—"]);
+    expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), "—"]);
   });
 
   it("says why detection is X: no attack action in the two minutes before the loss, or none of them alerted", () => {

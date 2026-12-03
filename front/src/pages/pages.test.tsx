@@ -11,7 +11,6 @@ import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
 import { score } from "../../mock/fixtures/result";
-import { count } from "../format";
 import { safeNext } from "./Login";
 import { Result, sideIcon, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
@@ -323,7 +322,7 @@ describe("RoundLobby seats asked", () => {
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
     expect(screen.getByText(t("r19.lobby.pvp_mistakes"))).toBeTruthy();
-    expect(screen.queryByText(t("lobby.ready"))).toBeNull();
+    expect(screen.queryByText("준비됨")).toBeNull();
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
     await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "red-one" }, defence: { username: "blue-one" } } }]));
@@ -508,7 +507,7 @@ describe("Home for any approved learner", () => {
     );
     expect(await screen.findByText("p3")).toBeTruthy();
     expect(page.container.querySelector(".hero, .hero-stats, .hero-art, .tile-band, .tile-icon, .group-head")).toBeNull();
-    expect(page.container.textContent).not.toContain(t("home.target"));
+    expect(page.container.textContent).not.toContain("대상 사이트");
   });
 });
 
@@ -1003,7 +1002,7 @@ describe("result of a round still ending", () => {
     expect(screen.queryByText(t("result.ending"))).toBeNull();
     vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
     await vi.waitFor(() => expect(screen.queryByText(t("score.pending"))).toBeNull());
-    expect(screen.getByText(t("result.objective_points", { points: count(score.objectives.weighted) }))).toBeTruthy();
+    expect(screen.getAllByText(t("result.objectives_title")).length).toBeGreaterThan(0);
     history.replaceState(null, "", "/");
   });
 });
@@ -1260,9 +1259,9 @@ describe("debrief and result page judged together", () => {
     expect(reads).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows the debrief's score pending when the debrief is, whatever the kept score says", () => {
+  it("shows the debrief's result pending when the debrief is, whatever the kept score says", () => {
     render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
-    expect(document.body.textContent).toContain(t("result.objective_points_pending", { points: count(score.objectives.weighted) }));
+    expect(document.body.textContent).toContain(t("score.pending"));
   });
 });
 

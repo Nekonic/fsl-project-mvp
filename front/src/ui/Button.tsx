@@ -17,13 +17,11 @@ export interface ButtonProps {
   icon?: IconName;
   label?: string;
   pressed?: boolean;
-  title?: string;
-  expanded?: boolean;
   onClick?: () => void;
   children?: ComponentChildren;
 }
 
-export function Button({ tone = "ghost", small, block, href, external, type = "button", disabled, busy, icon, label, pressed, title, expanded, onClick, children }: ButtonProps) {
+export function Button({ tone = "ghost", small, block, href, external, type = "button", disabled, busy, icon, label, pressed, onClick, children }: ButtonProps) {
   const classes = cx("btn", `btn-${tone}`, small && "btn-sm", block && "btn-block");
   const inside = (
     <>
@@ -40,7 +38,7 @@ export function Button({ tone = "ghost", small, block, href, external, type = "b
     );
   }
   return (
-    <button class={classes} type={type} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} aria-pressed={pressed} aria-expanded={expanded} title={title} onClick={onClick}>
+    <button class={classes} type={type} disabled={disabled || busy} aria-busy={busy || undefined} aria-label={label} aria-pressed={pressed} onClick={onClick}>
       {inside}
     </button>
   );

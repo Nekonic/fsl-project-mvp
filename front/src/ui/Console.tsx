@@ -150,9 +150,9 @@ export function PaneSection({ title, meta, actions, ruled, children }: PaneSecti
   );
 }
 
-export function Aside({ head, narrow, children }: { head?: ComponentChildren; narrow?: boolean; children?: ComponentChildren }) {
+export function Aside({ head, children }: { head?: ComponentChildren; children?: ComponentChildren }) {
   return (
-    <aside class={cx("aside", narrow && "aside-narrow")}>
+    <aside class="aside">
       {head}
       <div class="aside-body">{children}</div>
     </aside>

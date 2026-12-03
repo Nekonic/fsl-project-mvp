@@ -21,7 +21,6 @@ type MissedShown = Schemas["MissedResponse"];
 interface ObjectiveLine {
   key: string;
   name: string;
-  difficulty: number;
   lost: boolean;
   detected: boolean;
   responded: boolean;
@@ -32,16 +31,14 @@ interface ObjectiveLine {
 export const SCORE_EVENTS = ["round.ended", "round.judged"];
 export const SCORE_PENDING_READ_EVERY_MS = 10_000;
 
-const RESPONDED_SHARE = 0.5;
-
 function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
-      key: objective.key, name: objective.name, difficulty: objective.difficulty, lost: true, detected: objective.detected, responded: objective.responded,
+      key: objective.key, name: objective.name, lost: true, detected: objective.detected, responded: objective.responded,
       responseSeconds: objective.response_seconds, penalty: objective.penalty,
     })),
     ...score.objectives.kept.map((objective) => ({
-      key: objective.key, name: objective.name, difficulty: objective.difficulty, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false,
+      key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false,
     })),
   ];
 }
@@ -63,13 +60,7 @@ function Taken({ line }: { line: ObjectiveLine }) {
   return line.lost ? <Text tone="danger" strong>{label}</Text> : <Text tone="muted">{label}</Text>;
 }
 
-function Weight({ line }: { line: ObjectiveLine }) {
-  return line.responded
-    ? <Text tone="ok">{t("result.weight_half", { points: count(line.difficulty * RESPONDED_SHARE) })}</Text>
-    : <Text tone="danger">{t("result.weight_full", { points: count(line.difficulty) })}</Text>;
-}
-
-function Objectives({ score, side }: { score: ScoreShown; side?: Side }) {
+function Objectives({ score }: { score: ScoreShown }) {
   const { pending } = score;
   const judged = (line: ObjectiveLine, shown: () => ComponentChild) => {
     if (!line.lost) return <Faint />;
@@ -77,22 +68,19 @@ function Objectives({ score, side }: { score: ScoreShown; side?: Side }) {
   };
   const columns: Column<ObjectiveLine>[] = [
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name, title: (line) => line.key },
-    { key: "difficulty", label: t("result.difficulty"), kind: "num", cell: (line) => count(line.difficulty) },
     { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => <Taken line={line} /> },
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Faint /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
-    { key: "weight", label: t("result.weight"), kind: "nowrap", cell: (line) => judged(line, () => <Weight line={line} />) },
     {
       key: "response", label: t("result.response_time"), kind: "num",
       cell: (line) => (pending || line.responseSeconds === null ? <Faint /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) })),
     },
   ];
   return (
-    <Task title={t("result.objectives_title")} side={<Text strong>{t(pending ? "result.objective_points_pending" : "result.objective_points", { points: count(score.objectives.weighted) })}</Text>}>
+    <Task title={t("result.objectives_title")}>
       <Stack gap="sm">
         <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} empty={t("result.no_objectives")} />
         <MarkReasons score={score} />
-        <Text tone="muted" small>{t("result.objective_points_rule")}{side ? ` ${t(side === "attack" ? "result.objective_points_rule.attack" : "result.objective_points_rule.defence")}` : ""}</Text>
         {score.objectives.lost.some((objective) => objective.penalty) && <Text tone="muted" small>{t("result.penalty_unjudged")}</Text>}
       </Stack>
     </Task>
@@ -203,7 +191,7 @@ export function ScoreReport({ score, side, matchup }: { score: ScoreShown; side?
     <Stack gap="sm">
       {score.pending && <Notice tone="warn">{t("score.pending")}</Notice>}
       <DefenceMistakes score={score} />
-      <Objectives score={score} side={side} />
+      <Objectives score={score} />
       <FreeActions score={score} matchup={matchup} />
     </Stack>
   );

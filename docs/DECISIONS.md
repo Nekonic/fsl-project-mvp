@@ -95,13 +95,14 @@ in the same commit. Below it the entries are append-only, newest last.
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
-- Every text states the unresponded-loss weight as the rule does: a loss without a response counts double. (2026-12-01)
+- No learner screen shows a score, points or an objective's difficulty: each objective shows whether the attacker achieved it, with its detection and response marks; the weighting stays inside the platform. (2026-12-03)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
 - No decoration the 2026-11-14 ruling removed: no home hero, stats, eyebrow or count subtitle, no tile colour band, icon square or hover lift, no brand mark; a state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
-- The right column's cards are the UI kit's Card and CardHead: one header row with the title, the card's summary and two icon buttons (fold, pop out); with every card folded or floated the column is a narrow strip. (2026-12-03)
+- The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
+- The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP and time, 다음 IP로 and the objectives. (2026-12-03)
 
 ### Process
 
@@ -13272,15 +13273,29 @@ User rulings of 2026-12-03:
 - "휴대폰 제거해라", then "아니 진짜 차단 말고": the phone-only layouts of reviews 16-18 are gone (tables stacked into
   labelled rows, alerts shown 20 at a time, the two-row top navigation, the phone rail, the dock's phone exceptions).
   Nothing blocks a phone; it gets the same screens as any narrow window.
-- "오른쪽 칸 제거한거 왜이리 UI 별로냐" and "왜 이전 UI 를 안따르고 아예 새로했어?": each right-column card is the kit's
-  Card with one CardHead row holding its title, its summary (tally, IPs left, brief title) and two small ghost icon
-  Buttons, fold and pop out, each with an aria-label and the same tooltip. A panel inside no longer repeats the
-  title. Folding leaves the header row; a floating card is dragged by that row. With every docked card folded or
-  floating, the column shrinks to a strip of buttons that open a card; hiding the column is an icon at its top.
-  The brief starts folded, as its fold did before. The dock's own buttons, borders and shadows are gone.
-- "굳이 넣을정도야? 앞에서 설명 안해줘 들어가기전에?": the defence console's banner shows only 남은 기회 N/3. The
+- "오른쪽 칸 제거한거 왜이리 UI 별로냐", "왜 이전 UI 를 안따르고 아예 새로했어?" and then "접기 때기는 뭐냐?? 그냥 창을
+  드래그 하면 떼지고 붙이면 하게 해 그걸 왜 버튼으로 만들고있냐": each right-column card is the kit's Card with one CardHead
+  row (title and summary: tally, IPs left, brief title) and no buttons. Clicking the header, or Enter on it when
+  focused, folds the card to that row. Dragging the header out of the column floats the card where it is dropped;
+  dragging it back over the column docks it, and the column is highlighted as the drop place while the pointer is
+  over it. When every card floats the column goes, and comes back as a drop place while a card is dragged. A panel
+  inside no longer repeats the title. The brief starts folded, as its fold did before. The fold, float and
+  hide-column buttons and the dock's own borders and shadows are gone; a stored `hidden` is ignored.
+- "최근 실수 하지마" and "굳이 넣을정도야? 앞에서 설명 안해줘 들어가기전에?": the defence console's banner shows only
+  남은 기회 N/3, with no latest mistake, fold or tooltip. The
   defence problems state the three-mistakes rule in their text; a 1:1 round has none, so the round form for a 1:1
   round states it in one line (`r19.lobby.pvp_mistakes`).
+- "알림 왜 아직도 안치웠어 키바나로 보라해": the alerts tab is gone (above) and the one text that sent the defender to
+  it, the deny-a-customer refusal, sends them to Kibana.
+- "더한점수 제거" and "점수 없어 그냥 털렸냐 안털렸냐로 해": no learner screen shows a score. The result and debrief
+  objective table drops 난이도 and 더한 점수, its header drops 목표 점수, and the score rule sentences go (home, result);
+  each objective shows 달성됨 or 달성 안 됨 (공격자 달성 or 미달성 on the defence side) with 탐지 and 대응 O/X and the
+  response time. Texts that said 점수 say 결과. The API keeps `difficulty` and `weighted` for now. This replaces the
+  2026-12-01 rule that every text states the double weight.
+- "모델거절 설명은 왜넣냐": the debrief's sentence explaining the 모델 거절 column goes; the column keeps its count.
+- "레드팀 콘솔 슬롭 덩어리다": the red side column keeps the facts: 남은 IP N/30 in the header, 현재 IP, each lost IP as IP
+  and time, 다음 IP로 and the objectives. The rule sentence about deny and limit_req, its fold and the "deny에 걸림"
+  suffix go; the blue side's lost-IP list shows the addresses only.
 
 Tests: `front/src/pages/pages.test.tsx`, `front/src/panes/panes.test.tsx`, `front/src/panes/loot.test.tsx`,
 `front/src/panes/consoleReview.test.tsx`, `front/src/console/AsideDock.test.tsx`,

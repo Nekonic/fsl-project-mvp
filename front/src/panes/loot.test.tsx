@@ -36,7 +36,7 @@ describe("the defender's lost IPs", () => {
       ? json({ by_origin: [{ ip: "5.188.10.10", requests: 9, refused: 3, last_at: null, spent_by: "deny" }, { ip: "73.0.0.11", requests: 4, refused: 0, last_at: null, spent_by: "" }] })
       : json({ events: [], next: 0 })));
     render(<DefenceSpentOrigins round={92} />);
-    expect(await screen.findByText(`5.188.10.10 · ${t("origins.spent_by.deny")}`)).toBeTruthy();
+    expect(await screen.findByText("5.188.10.10")).toBeTruthy();
     expect(document.body.textContent).not.toContain("73.0.0.11");
   });
 });
