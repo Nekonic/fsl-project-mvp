@@ -1,54 +1,8 @@
 import { minutesFromNow, reply } from "../fixture";
 
-const address = (source: string, zone: string, text: string, x: number, y: number, label: string) => ({
-  id: `address:${source}:switch:${zone}`, kind: "address", text, x, y, label, zone,
-});
+export const topology = {"zones": [{"id": "internet", "caption": "internet", "subnet": "", "box": [-56, -56, 280, 85], "shift": 0}, {"id": "dmz", "caption": "dmz", "subnet": "10.30.0.0/24", "box": [568, -56, 946, 98], "shift": 0}, {"id": "web-inner", "caption": "web", "subnet": "10.30.128.0/24", "box": [114, 264, 444, 605], "shift": 28}, {"id": "mgmt", "caption": "mgmt", "subnet": "172.29.0.0/24", "box": [-226, 464, 56, 605], "shift": -26}, {"id": "board-backend", "caption": "database", "subnet": "172.19.0.0/16", "owner": "board", "box": [518, 464, 720, 805], "shift": 0}], "nodes": [{"id": "switch:internet", "kind": "switch", "zone": "internet", "x": 224, "y": 0}, {"id": "switch:dmz", "kind": "switch", "zone": "dmz", "x": 624, "y": 0}, {"id": "switch:web-inner", "kind": "switch", "zone": "web-inner", "x": 170, "y": 520}, {"id": "switch:mgmt", "kind": "switch", "zone": "mgmt", "x": 0, "y": 520}, {"id": "sensor:cr-ids", "kind": "sensor", "zone": "web-inner", "x": 170, "y": 320, "label": "below"}, {"id": "board.com", "kind": "server", "name": "board.com", "zones": ["web-inner"], "x": 346, "y": 520, "label": "below"}, {"id": "router", "kind": "router", "name": "router", "zones": ["internet", "dmz"], "x": 440, "y": 0, "label": "below"}, {"id": "kali", "kind": "kali", "name": "kali", "zones": ["internet"], "x": 0, "y": 0, "label": "below"}, {"id": "waf", "kind": "waf", "name": "waf", "zones": ["dmz", "mgmt"], "x": 794, "y": 0, "label": "below"}, {"id": "log-server", "kind": "logs", "name": "log-server", "zones": ["mgmt"], "x": -170, "y": 520, "label": "below"}, {"id": "address:board.com:switch:web-inner", "kind": "address", "text": "10.30.128.59", "x": 314, "y": 507, "label": "left", "zone": "web-inner"}, {"id": "address:router:switch:internet", "kind": "address", "text": "121.134.88.42", "x": 408, "y": -13, "label": "left", "zone": null}, {"id": "address:router:switch:dmz", "kind": "address", "text": "10.30.0.1", "x": 472, "y": -13, "label": "right", "zone": null}, {"id": "address:kali:switch:internet", "kind": "address", "text": "5.188.10.10", "more": 29, "x": 32, "y": -13, "label": "right", "zone": "internet"}, {"id": "address:waf:switch:dmz", "kind": "address", "text": "10.30.0.247", "x": 762, "y": -13, "label": "left", "zone": "dmz"}, {"id": "address:waf:switch:mgmt", "kind": "address", "text": "172.29.0.12", "x": 766, "y": 68, "label": "left", "zone": "dmz"}, {"id": "address:waf:sensor:cr-ids", "kind": "address", "text": "10.30.128.247", "x": 822, "y": 68, "label": "right", "zone": "dmz"}, {"id": "address:log-server:switch:mgmt", "kind": "address", "text": "172.29.0.10", "x": -138, "y": 507, "label": "right", "zone": "mgmt"}, {"id": "switch:board-backend", "kind": "switch", "zone": "board-backend", "x": 574, "y": 520}, {"id": "board-db", "kind": "database", "name": "board-db", "zones": ["board-backend"], "x": 574, "y": 720, "label": "below"}, {"id": "address:board.com:switch:board-backend", "kind": "address", "text": "172.19.0.2", "x": 378, "y": 507, "label": "right", "zone": "web-inner"}, {"id": "address:board-db:switch:board-backend", "kind": "address", "text": "172.19.0.1", "x": 580, "y": 680, "label": "right", "zone": "board-backend"}], "edges": [{"id": "link:sensor:cr-ids:switch:web-inner", "source": "sensor:cr-ids", "target": "switch:web-inner", "kind": "link"}, {"id": "link:board.com:switch:web-inner", "source": "board.com", "target": "switch:web-inner", "kind": "link", "address": "10.30.128.59"}, {"id": "link:router:switch:internet", "source": "router", "target": "switch:internet", "kind": "link", "address": "121.134.88.42"}, {"id": "link:router:switch:dmz", "source": "router", "target": "switch:dmz", "kind": "link", "address": "10.30.0.1"}, {"id": "link:kali:switch:internet", "source": "kali", "target": "switch:internet", "kind": "link", "address": "5.188.10.10", "more": 29}, {"id": "link:waf:switch:dmz", "source": "waf", "target": "switch:dmz", "kind": "link", "address": "10.30.0.247"}, {"id": "link:waf:switch:mgmt", "source": "waf", "target": "switch:mgmt", "kind": "link", "address": "172.29.0.12", "start": [-22, 26], "end": [0, -26], "route": [[772, 153], [0, 153]]}, {"id": "link:waf:sensor:cr-ids", "source": "waf", "target": "sensor:cr-ids", "kind": "link", "address": "10.30.128.247", "start": [22, 26], "end": [0, -26], "route": [[816, 208], [170, 208]]}, {"id": "link:log-server:switch:mgmt", "source": "log-server", "target": "switch:mgmt", "kind": "link", "address": "172.29.0.10"}, {"source": "board.com", "target": "switch:board-backend", "kind": "link", "address": "172.19.0.2", "id": "link:board.com:switch:board-backend"}, {"source": "board-db", "target": "switch:board-backend", "kind": "link", "address": "172.19.0.1", "id": "link:board-db:switch:board-backend"}]};
 
-export const topology = {
-  zones: [
-    { id: "internet", caption: "internet", subnet: "", box: [-230, -110, 260, 110] },
-    { id: "dmz", caption: "dmz", subnet: "10.30.0.0/24", box: [430, -110, 900, 110] },
-    { id: "web", caption: "web", subnet: "10.30.128.0/24", box: [430, 210, 900, 430] },
-    { id: "board", caption: "database", owner: "board", subnet: "172.18.0.0/24", box: [960, 210, 1290, 430] },
-    { id: "mgmt", caption: "mgmt", subnet: "172.29.0.0/24", box: [-230, 210, 260, 430] },
-  ],
-  nodes: [
-    { id: "kali", kind: "kali", name: "kali", x: -120, y: 0, label: "below" },
-    { id: "switch:internet", kind: "switch", zone: "internet", x: 150, y: 0 },
-    { id: "router", kind: "router", name: "router", x: 345, y: 0, label: "below" },
-    { id: "switch:dmz", kind: "switch", zone: "dmz", x: 540, y: 0 },
-    { id: "waf", kind: "waf", name: "waf", x: 790, y: 0, label: "below" },
-    { id: "switch:web", kind: "switch", zone: "web", x: 540, y: 320 },
-    { id: "board.com", kind: "server", name: "board.com", x: 790, y: 320, label: "below" },
-    { id: "switch:board", kind: "switch", zone: "board", x: 1040, y: 320 },
-    { id: "board-db", kind: "database", name: "board-db", x: 1200, y: 320, label: "below" },
-    { id: "switch:mgmt", kind: "switch", zone: "mgmt", x: 150, y: 320 },
-    { id: "log-server", kind: "logs", name: "log-server", x: -120, y: 320, label: "below" },
-    { id: "ids", kind: "sensor", zone: "mgmt", x: 345, y: 320, label: "below" },
-    address("kali", "internet", "121.134.88.41", -88, -13, "right"),
-    address("router", "internet", "121.134.88.42", 313, -13, "left"),
-    address("router", "dmz", "10.30.0.1", 377, -13, "right"),
-    address("waf", "dmz", "10.30.0.247", 758, -13, "left"),
-    address("waf", "web", "10.30.128.247", 796, 52, "right"),
-    address("board.com", "web", "10.30.128.59", 758, 307, "left"),
-    address("board.com", "board", "172.18.0.3", 822, 307, "right"),
-    address("board-db", "board", "172.18.0.2", 1168, 307, "left"),
-    address("log-server", "mgmt", "172.29.0.10", -88, 307, "right"),
-  ],
-  edges: [
-    { id: "link:kali:switch:internet", kind: "link", source: "kali", target: "switch:internet" },
-    { id: "link:router:switch:internet", kind: "link", source: "router", target: "switch:internet" },
-    { id: "link:router:switch:dmz", kind: "link", source: "router", target: "switch:dmz" },
-    { id: "link:waf:switch:dmz", kind: "link", source: "waf", target: "switch:dmz" },
-    { id: "link:waf:switch:web", kind: "link", source: "waf", target: "switch:web", route: [[790, 170], [540, 170]] },
-    { id: "link:board.com:switch:web", kind: "link", source: "board.com", target: "switch:web" },
-    { id: "link:board.com:switch:board", kind: "link", source: "board.com", target: "switch:board" },
-    { id: "link:board-db:switch:board", kind: "link", source: "board-db", target: "switch:board" },
-    { id: "link:log-server:switch:mgmt", kind: "link", source: "log-server", target: "switch:mgmt" },
-    { id: "link:ids:switch:mgmt", kind: "link", source: "ids", target: "switch:mgmt" },
-    { id: "mirror:ids:switch:web", kind: "mirror", source: "ids", target: "switch:web" },
-  ],
-};
+export const attackTopology = {"zones": [{"id": "internet", "caption": "internet", "subnet": "", "box": [-56, -56, 280, 85], "shift": 0}, {"id": "dmz", "caption": "dmz", "subnet": "10.30.0.0/24", "box": [568, -56, 946, 98], "shift": 0}, {"id": "web-inner", "caption": "web", "subnet": "10.30.128.0/24", "box": [114, 264, 444, 605], "shift": 28}, {"id": "mgmt", "caption": "mgmt", "subnet": "172.29.0.0/24", "box": [-226, 464, 56, 605], "shift": -26}, {"id": "board-backend", "caption": "database", "subnet": "172.19.0.0/16", "owner": "board", "box": [518, 464, 720, 805], "shift": 0}], "nodes": [{"id": "switch:internet", "kind": "switch", "zone": "internet", "x": 224, "y": 0}, {"id": "switch:dmz", "kind": "switch", "zone": "dmz", "x": 624, "y": 0}, {"id": "switch:web-inner", "kind": "switch", "zone": "web-inner", "x": 170, "y": 520}, {"id": "switch:mgmt", "kind": "switch", "zone": "mgmt", "x": 0, "y": 520}, {"id": "board.com", "kind": "server", "name": "board.com", "zones": ["web-inner"], "x": 346, "y": 520, "label": "below"}, {"id": "router", "kind": "router", "name": "router", "zones": ["internet", "dmz"], "x": 440, "y": 0, "label": "below"}, {"id": "kali", "kind": "kali", "name": "kali", "zones": ["internet"], "x": 0, "y": 0, "label": "below"}, {"id": "waf", "kind": "waf", "name": "waf", "zones": ["dmz", "mgmt"], "x": 794, "y": 0, "label": "below"}, {"id": "address:board.com:switch:web-inner", "kind": "address", "text": "10.30.128.59", "x": 314, "y": 507, "label": "left", "zone": "web-inner"}, {"id": "address:router:switch:internet", "kind": "address", "text": "121.134.88.42", "x": 408, "y": -13, "label": "left", "zone": null}, {"id": "address:router:switch:dmz", "kind": "address", "text": "10.30.0.1", "x": 472, "y": -13, "label": "right", "zone": null}, {"id": "address:kali:switch:internet", "kind": "address", "text": "5.188.10.10", "more": 29, "x": 32, "y": -13, "label": "right", "zone": "internet"}, {"id": "address:waf:switch:dmz", "kind": "address", "text": "10.30.0.247", "x": 762, "y": -13, "label": "left", "zone": "dmz"}, {"id": "address:waf:switch:mgmt", "kind": "address", "text": "172.29.0.12", "x": 766, "y": 68, "label": "left", "zone": "dmz"}, {"id": "switch:board-backend", "kind": "switch", "zone": "board-backend", "x": 574, "y": 520}, {"id": "board-db", "kind": "database", "name": "board-db", "zones": ["board-backend"], "x": 574, "y": 720, "label": "below"}, {"id": "address:board.com:switch:board-backend", "kind": "address", "text": "172.19.0.2", "x": 378, "y": 507, "label": "right", "zone": "web-inner"}, {"id": "address:board-db:switch:board-backend", "kind": "address", "text": "172.19.0.1", "x": 580, "y": 680, "label": "right", "zone": "board-backend"}], "edges": [{"id": "link:board.com:switch:web-inner", "source": "board.com", "target": "switch:web-inner", "kind": "link", "address": "10.30.128.59"}, {"id": "link:router:switch:internet", "source": "router", "target": "switch:internet", "kind": "link", "address": "121.134.88.42"}, {"id": "link:router:switch:dmz", "source": "router", "target": "switch:dmz", "kind": "link", "address": "10.30.0.1"}, {"id": "link:kali:switch:internet", "source": "kali", "target": "switch:internet", "kind": "link", "address": "5.188.10.10", "more": 29}, {"id": "link:waf:switch:dmz", "source": "waf", "target": "switch:dmz", "kind": "link", "address": "10.30.0.247"}, {"id": "link:waf:switch:mgmt", "source": "waf", "target": "switch:mgmt", "kind": "link", "address": "172.29.0.12", "start": [-22, 26], "end": [0, -26], "route": [[772, 153], [0, 153]]}, {"source": "board.com", "target": "switch:board-backend", "kind": "link", "address": "172.19.0.2", "id": "link:board.com:switch:board-backend"}, {"source": "board-db", "target": "switch:board-backend", "kind": "link", "address": "172.19.0.1", "id": "link:board-db:switch:board-backend"}]};
 
 const started = minutesFromNow(-20);
 const endsAt = minutesFromNow(10);
@@ -70,6 +24,7 @@ export const fixtures = [
   }), { variant: "ended" }),
   reply("get", "/api/rounds/{round_id}/events/", (asked) => ({ events: [], next: Number(asked.query.get("after") ?? 0) })),
   reply("get", "/api/rounds/{round_id}/topology/", topology),
+  reply("get", "/api/rounds/{round_id}/topology/", attackTopology, { variant: "learner" }),
   reply("post", "/api/allocations/{allocation_id}/heartbeat/", { expires_at: minutesFromNow(30) }),
   reply("get", "/api/problems/{problem_id}/", (asked) => ({
     id: Number(asked.params.problem_id), wargame: "board", side: "both",

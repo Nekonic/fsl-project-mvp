@@ -362,12 +362,12 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .term-error { color: var(--terminal-error); }
 .term-dim { color: var(--terminal-dim); }
 
-.map { flex: 1 1 auto; position: relative; min-height: 360px; background-color: var(--map-bg); background-image: radial-gradient(circle, var(--map-dot) 1.2px, transparent 1.4px); background-size: 22px 22px; overflow: hidden; }
+.map { flex: 1 1 auto; position: relative; min-height: 360px; background-color: var(--map-bg); overflow: hidden; }
 .map-canvas { position: absolute; inset: 0; }
 .map-said { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; color: var(--map-address); font-size: var(--text-md); text-align: center; }
-.map-zoom { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; border: 1px solid var(--map-chip-line); border-radius: var(--radius-lg); overflow: hidden; background: var(--map-chip); }
+.map-zoom { position: absolute; right: 14px; bottom: 14px; display: flex; flex-direction: column; border: 1px solid var(--map-control-line); border-radius: var(--radius-lg); overflow: hidden; background: var(--map-card); }
 .map-zoom button { width: 32px; height: 30px; color: var(--map-ink); font-weight: 600; font-size: var(--text-xl); }
-.map-zoom button + button { border-top: 1px solid var(--map-chip-line); }
+.map-zoom button + button { border-top: 1px solid var(--map-control-line); }
 
 .editor { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); overflow-x: hidden; overflow-y: auto; max-height: min(70vh, 720px); }
 .editor-gutter { flex: none; padding: 8px 0; background: var(--subdued); border-right: 1px solid var(--border); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 20px; color: var(--text-faint); text-align: right; user-select: none; }
