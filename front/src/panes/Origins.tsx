@@ -35,8 +35,10 @@ function originName(remaining: Remaining): string {
   return remaining.origin ? [remaining.origin.ip, regionName(remaining.origin.label)].filter(Boolean).join(" · ") : t("common.none");
 }
 
+const SPENT_BY_DEFENCE = new Set(["deny", "limit_req"]);
+
 function spentParts(origin: OriginLine): string[] {
-  return [origin.ip, clock(origin.spent_at)].filter(Boolean);
+  return [origin.ip, clock(origin.spent_at), SPENT_BY_DEFENCE.has(origin.spent_by) ? origin.spent_by : ""].filter(Boolean);
 }
 
 function SpentLine({ origin }: { origin: OriginLine }) {

@@ -54,7 +54,7 @@ describe("Origins", () => {
     render(<Origins round={8} side="attack" placement="aside-lead" />);
     const by = await screen.findByText("5.188.10.10");
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
-    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/)]);
+    expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^ · \d\d:\d\d$/), " · deny"]);
     expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
   });
 });
@@ -1038,7 +1038,7 @@ describe("RoundHeader past the time limit", () => {
     expect(shownPhase({ phase: "running", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
     expect(shownPhase({ phase: "ended", ending: false, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
     expect(shownPhase({ phase: "running", ending: true, ends_at: null }, 0)).toBe("ending");
-    expect(shownPhase({ phase: "ended", ending: true, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ending");
+    expect(shownPhase({ phase: "ended", ending: true, ends_at: endsAt }, Date.parse(endsAt) + 1)).toBe("ended");
   });
 });
 

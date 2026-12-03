@@ -6,7 +6,7 @@ import { usePaneShownAgain } from "../router";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Button, Code, ErrorNotice, Fold, Loading, Notice, Pane, PaneSection, Table, Text, type Column } from "../ui";
 import { AppliedMeta, VersionNote, useRereadUntilRecorded, useRuleVersions, type AppliedVersion } from "./RuleVersions";
-import { BenchOutcome, RuleTestSection, useLatestTest, useResultInView, useRoundEnded, useRuleBench } from "./RuleBench";
+import { BenchOutcome, RuleTestSection, TestProgress, useLatestTest, useResultInView, useRoundEnded, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 const RULE_EVENTS = ["rule.applied", "rule.refused", "round.ended"];
@@ -17,7 +17,7 @@ function StoredVersion({ round, version }: { round: number; version: number }) {
   if (!shown.data) return <Loading>{t("common.loading")}</Loading>;
   return (
     <PaneSection title={t("waf.version.title", { version })} meta={<Text mono small>{shown.data.sha.slice(0, 12)}</Text>}>
-      <Code>{shown.data.files[0]?.text || t("waf.file.empty")}</Code>
+      <Code wrap>{shown.data.files[0]?.text || t("waf.file.empty")}</Code>
     </PaneSection>
   );
 }
@@ -68,16 +68,16 @@ export function IdsRules({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.ids_rules")} meta={<AppliedMeta head={versions.head} loading={versions.loading} />}
-      actions={<Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null || bench.running} onClick={() => void test()}>{t("rules.test")}</Button>}>
+      actions={<><TestProgress bench={bench} /><Button small tone="primary" busy={bench.busy === "test"} disabled={ended || !rules.data || bench.busy !== null || bench.running} onClick={() => void test()}>{t("rules.test")}</Button></>}>
       {ended && <Notice tone="info">{t("rules.round_ended")}</Notice>}
       {rules.error && <ErrorNotice error={rules.error} />}
-      <BenchOutcome bench={bench} onReload={rules.reload} ended={ended} />
+      <BenchOutcome bench={bench} onReload={rules.reload} ended={ended} engine="ids" />
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
           {!rules.data.recorded && !ended && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
           <Text mono small tone="muted">{rules.data.path}</Text>
-          <Code>{live || t("waf.file.empty")}</Code>
+          <Code wrap>{live || t("waf.file.empty")}</Code>
           {!ended && <Text tone="muted" small>{t("ids.terminal_note")}</Text>}
           {!ended && <Fold lines={[t("ids.terminal_note.check"), t("ids.terminal_note.logging"), t("ids.terminal_note.eve")]} />}
         </PaneSection>

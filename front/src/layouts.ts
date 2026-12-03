@@ -30,7 +30,7 @@ export const layouts: Record<Side, ConsoleSpec> = {
     side: "attack",
     rail: [terminalKali, site, loot],
     asideLead: "origins",
-    aside: ["brief", "objectives", "loot", "cases"],
+    aside: ["brief", "objectives", "cases"],
   },
   defence: {
     side: "defence",
