@@ -60,6 +60,7 @@ class AllocationShown(serializers.Serializer):
     expires_at = serializers.DateTimeField()
     closed = serializers.DateTimeField(allow_null=True)
     ended_rounds = serializers.SerializerMethodField()
+    rounds = RoundLine(many=True, source="rounds.all")
 
     @extend_schema_field(serializers.IntegerField())
     def get_ended_rounds(self, held) -> int:
@@ -72,7 +73,6 @@ class RangeObjective(serializers.Serializer):
 
 
 class AllocationDetail(AllocationShown):
-    rounds = RoundLine(many=True, source="rounds.all")
     objectives = RangeObjective(many=True)
 
 
@@ -168,10 +168,15 @@ class RoundShown(serializers.Serializer):
     ended_by = serializers.CharField()
     ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     operated = serializers.SerializerMethodField()
+    judge_at = serializers.SerializerMethodField()
 
     @extend_schema_field(serializers.BooleanField())
     def get_ending(self, found) -> bool:
         return lifecycle.is_ending(found)
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_judge_at(self, found):
+        return lifecycle.judge_at(found)
 
     @extend_schema_field(serializers.BooleanField())
     def get_operated(self, found) -> bool:

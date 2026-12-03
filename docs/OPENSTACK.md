@@ -2186,10 +2186,11 @@ An allocation (`POST /api/allocations/`) is given a slot that no open allocation
 the pool assigns to its wargame and whose refill is `idle`; the choice runs
 under one lock. When there is none it answers `503 range_unavailable` with
 `retry_after`. No slot of another wargame is retargeted. A learner holds at most one
-range with no round under way: opening the same wargame again answers `200` with
+open range, a round under way or not: opening the same wargame again answers `200` with
 that allocation, another wargame `409 range_held` naming it; the check runs under
-the same lock, before and after the OpenStack read. Staff may hold several
-(`docs/DECISIONS.md` 2026-11-30 "One idle range per learner").
+the same lock, before and after the OpenStack read. `GET /api/allocations/` lists every
+open range the learner holds, with its rounds. Staff may hold several
+(`docs/DECISIONS.md` 2026-11-30 "One idle range per learner", 2026-12-04 "Review r31").
 
 Closing an allocation, by its operator or because no heartbeat came for
 `CR_ALLOCATION_IDLE_MINUTES` (30), ends its open rounds, deletes its stack and

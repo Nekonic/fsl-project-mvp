@@ -191,7 +191,9 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
     rows = [{key: value for key, value in row.items() if key != "id"} for row in composed["timeline"]
             if row["kind"] == "free_actions"]
     assert rows == [{"lane": "attack", "kind": "free_actions", "at": AT.isoformat(), "origin": ORIGIN, "count": 2,
-                     "until": (AT + timedelta(seconds=30)).isoformat(), "alerts": 1}]
+                     "until": (AT + timedelta(seconds=30)).isoformat(), "alerts": 1,
+                     "actions": [{"at": (AT + timedelta(seconds=offset)).isoformat(), "method": "GET", "path": "/search/"}
+                                 for offset in (0, 30)]}]
     assert [origin["alerts"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
 
 
@@ -256,8 +258,7 @@ def test_a_case_s_alerts_are_one_line_at_its_first_alert_naming_its_most_frequen
 
     assert [(row["at"], row["rule"], row["count"], row["rules"]) for row in rows] == [
         (AT.isoformat(), "949110", 3, 2), ((AT + timedelta(seconds=3)).isoformat(), "403", 1, 1),
-        ((AT + timedelta(seconds=4)).isoformat(), "942100", 1, 1),
-        ((AT + timedelta(seconds=5)).isoformat(), "949110", 1, 1)]
+        ((AT + timedelta(seconds=4)).isoformat(), "942100", 2, 2)]
 
 
 def test_an_alert_line_counts_how_many_of_its_alerts_the_waf_refused():
@@ -726,3 +727,63 @@ def test_an_intent_line_sits_only_on_a_row_the_bot_itself_started_and_never_on_a
 
     assert [row["id"] for row in shown["timeline"] if row.get("intents")] == ["a0000005", "a0000006"], (
         "review r27 A3: an intent line sat on sqlmap 중지됨 · 플랫폼이 멈춤")
+
+
+def test_one_origin_s_free_waf_alerts_in_one_waf_version_are_one_row_whatever_rules_each_request_matched():
+    rule_sets = (("942100", "913100"), ("942100",), ("933160", "949110"), ("942151",), ("913100", "949110"),
+                 ("932100",), ("941100",), ("930100",))
+    seen = [DetectionRecord(detection_id=f"{n}-{rule}", timestamp=AT + timedelta(milliseconds=100 * n),
+                            src_ip=ORIGIN, marker=None, engine="waf", rule=rule, signature=f"rule {rule}",
+                            uri=f"/?q={n}")
+            for n, rules in enumerate(rule_sets) for rule in rules]
+
+    rows = debrief.alert_rows(seen)
+
+    assert [(row["origin"], row["requests"], row["rules"]) for row in rows] == [(ORIGIN, 8, 8)], (
+        "review r31 A3: one origin's requests in one second sat on 8 rows, 58 rows and 17,708 px in round 993")
+    assert len(rows[0]["matched"]) == debrief.MATCHED_SHOWN
+
+
+def test_a_case_row_names_its_tool_and_how_many_of_its_requests_the_waf_blocked_in_their_own_fields(monkeypatch):
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="case", case_id="board-sqli-orderby-sqlmap",
+                          malicious=True, marker="m-1", correlation="marker", source_ip=ORIGIN, started=AT, ended=AT,
+                          meta={"tool": "sqlmap", "args": ["-p", "sort"]})
+
+    [row] = [row for row in debrief.action_rows(found, {}, {"m-1": 2}, (), refused={"m-1": 1}) if row["kind"] == "case"]
+
+    assert (row["tool"], row["origin"], row["alerts"], row["blocked"]) == ("sqlmap", ORIGIN, 2, 1), (
+        "review r31 A4: the row said … 실행 · 출발지 IP … · 알림 1건 as one sentence")
+
+
+def test_a_free_actions_row_lists_each_of_its_actions_with_the_site_pane_requests_among_them(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    for n, path in enumerate(("/", "/?sort=id")):
+        Action.objects.create(round=found, player=attacker, kind="site", marker=f"s-{n}", correlation="marker",
+                              source_ip=ORIGIN, started=AT + timedelta(seconds=n), ended=AT + timedelta(seconds=n),
+                              meta={"method": "GET", "path": path})
+    Action.objects.create(round=found, player=attacker, kind="request", marker="r-1", correlation="marker",
+                          source_ip=ORIGIN, started=AT + timedelta(seconds=3), ended=AT + timedelta(seconds=3),
+                          meta={"method": "GET", "path": "/robots.txt", "status": 200})
+    tunnelled = (origin_record(OriginRequest(id="a1", at=AT + timedelta(seconds=5), ip=ORIGIN, method="POST",
+                                             host="board.com", path="/login/")),)
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: tunnelled)
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [])
+
+    composed = debrief.compose(found)
+
+    [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
+    assert row["count"] == 4 and [(one["method"], one["path"], one.get("status")) for one in row["actions"]] == [
+        ("GET", "/", None), ("GET", "/?sort=id", None), ("GET", "/robots.txt", 200), ("POST", "/login/", None)], (
+        "review r31 A5: 공격 행동 3건 showed one line; the site-pane requests were not on the row; round 992's bot "
+        "row 공격 행동 4건 showed only the count")
+
+
+def test_an_intent_line_names_a_file_by_its_own_name_not_a_korean_rendering_of_it():
+    words = debrief.row_words([{"kind": "free_actions", "actions": [{"method": "GET", "path": "/robots.txt"}]}], None)
+
+    assert debrief.intent_line("로봇 배제 파일에서 숨긴 경로를 찾으려 했습니다", words) == (
+        "robots.txt에서 숨긴 경로를 찾으려 했습니다"), "review r31, round 992: the bot wrote 로봇 배제 파일 for robots.txt"

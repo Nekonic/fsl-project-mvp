@@ -65,7 +65,7 @@ class Allocations(MatchView):
 
     @extend_schema(tags=TAGS, responses=serializers.AllocationShown(many=True), operation_id="allocation_list")
     def get(self, request):
-        return Response([shown_allocation(held) for held in allocations.held_without_a_round(request.user)])
+        return Response([shown_allocation(held) for held in allocations.held_open(request.user)])
 
     @extend_schema(tags=TAGS, request=serializers.OpenAllocation,
                    responses={200: serializers.AllocationShown, 201: serializers.AllocationShown},

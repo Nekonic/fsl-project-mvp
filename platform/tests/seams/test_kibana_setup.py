@@ -355,3 +355,8 @@ def test_a_waf_record_s_rule_id_comes_from_doc_values_so_a_rule_id_query_never_r
 
     assert "params['_source']" not in waf_branch and "doc[\"transaction.messages.details.ruleId\"]" in waf_branch, (
         "review r25 A7: rule_id : * failed with index_out_of_bounds_exception reading _source in round 965")
+
+
+def test_discover_highlights_nothing_so_a_rule_query_never_reads_a_runtime_field_s_source_in_the_highlight_phase():
+    assert kibana.SPACE_SETTINGS["doc_table:highlight"] is False and kibana.SETTINGS["doc_table:highlight"] is False, (
+        "review r31 A2: rule : * failed with index_out_of_bounds reading _source while Discover highlighted the hits")

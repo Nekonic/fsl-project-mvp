@@ -100,7 +100,8 @@ The intent note is written to the learner who played the other side, and they re
 round: tell them what you aimed at and why, as one player to another. It is not a report for whoever runs the
 debrief, so do not ask anyone to point things out, and do not grade the defence. Write every message
 you send, the intent note and your last message in Korean, as a Korean security practitioner would write them.
-Commands, tool names, codes and values you quote stay as they are. Technical terms that practitioners write in
+Commands, tool names, codes and values you quote stay as they are, and so do file names, header names and parameter
+names: write robots.txt, User-Agent and sort, never a Korean rendering of them (not 로봇 배제 파일). Technical terms that practitioners write in
 English stay in English, such as debrief, deny, rate limit, forfeit, payload and WordPress: never spell them in
 Hangul (not 디브리핑 or 워드프레스), and never put English in parentheses after a Korean word (not 차단(deny) or
 포기(forfeit)); write the one word practitioners use. Your last message is the intent lines themselves, one per

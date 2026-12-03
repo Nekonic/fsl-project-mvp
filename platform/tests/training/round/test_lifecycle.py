@@ -94,18 +94,21 @@ def test_staff_may_hold_several_ranges_with_no_round(as_staff, cloud):
     assert first.status_code == 201 and again.status_code == 201, again.content
 
 
-def test_my_held_allocations_list_the_ranges_i_hold_with_no_round_under_way(as_learner, cloud, learner, make_user):
+def test_my_held_allocations_list_every_open_range_i_hold_with_its_rounds_so_a_refusal_points_somewhere(
+        as_learner, cloud, learner, make_user):
     held = allocations.open_allocation(learner, "board")
     playing = allocations.open_allocation(learner, "corp")
     other = make_user("other")
-    service.create_round(playing, None, "pvp", {"attack": {"username": learner.username},
-                                                 "defence": {"username": other.username}})
+    made = service.create_round(playing, None, "pvp", {"attack": {"username": other.username},
+                                                       "defence": {"open": True}})
 
     listed = as_learner.get("/api/allocations/")
     as_learner.force_authenticate(other)
 
     assert listed.status_code == 200, listed.content
-    assert [(line["allocation"], line["wargame"]) for line in listed.json()] == [(held.pk, "board")]
+    assert [(line["allocation"], line["wargame"], [one["round"] for one in line["rounds"]])
+            for line in listed.json()] == [(held.pk, "board", []), (playing.pk, "corp", [made.round.pk])], (
+        "review r31 A1: home said 열어 둔 range 957부터 반납하세요 while the list left out the range with a running round")
     assert as_learner.get("/api/allocations/").json() == []
 
 
@@ -255,6 +258,22 @@ def test_an_inactive_account_cannot_be_a_player(as_operator, allocation, learner
         "matchup": "pvp",
         "players": {"attack": {"username": learner.username}, "defence": {"open": True}}}, format="json"),
         400, "unknown_account", path="players.attack.username")
+
+
+def test_a_round_says_when_its_final_judge_runs_once_it_has_ended(as_staff, allocation, problem, learner, settings):
+    settings.JUDGE_AFTER_SECONDS = 45
+    made = as_staff.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "problem": problem.pk, "matchup": "def_vs_bot",
+        "players": {"attack": {"bot": {"name": "claude"}}, "defence": {"username": learner.username}}}, format="json").json()
+    running = as_staff.get(f"/api/rounds/{made['round']}/").json()
+    ended = timezone.now().replace(microsecond=0)
+    Round.objects.filter(pk=made["round"]).update(phase="ended", ended=ended)
+
+    shown = as_staff.get(f"/api/rounds/{made['round']}/").json()
+
+    assert running["judge_at"] is None
+    assert datetime.fromisoformat(shown["judge_at"]) == ended + timedelta(seconds=45), (
+        "review r31 B1: the result said 판정 대기 with no time left")
 
 
 def test_players_are_shown_by_username_and_never_by_user_id(as_staff, allocation, problem, learner):

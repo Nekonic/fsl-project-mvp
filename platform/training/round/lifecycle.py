@@ -348,6 +348,10 @@ def judge_after() -> timedelta:
     return timedelta(seconds=settings.JUDGE_AFTER_SECONDS)
 
 
+def judge_at(found: Round) -> datetime | None:
+    return found.ended + judge_after() if found.ended else None
+
+
 def end_time(found: Round) -> datetime:
     now = timezone.now()
     return min(now, found.ends_at) if found.ends_at else now

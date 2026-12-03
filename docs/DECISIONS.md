@@ -13767,3 +13767,40 @@ event feed every 3 s, so the 111 requests need a browser request log to attribut
 Tests: `platform/tests/training/round/test_records.py` (staff see every record, with the seat names),
 `platform/tests/training/round/test_debrief.py` (an aim-phrased result word stays, alert rows per origin, one
 taking link per action).
+
+## 2026-12-04 — Review r31, backend: every held range listed, Kibana without highlighting, one WAF row per origin and version, debrief rows as fields, the judge time
+
+A1. Home refused a new range with "열어 둔 range 957부터 반납하세요" while `allocation_list` was empty: it listed
+only the ranges a learner held with no round under way, and range 957 ran a round the learner opened but did not
+play. `allocation_list` now lists every open range the learner holds, each with `rounds` (the same lines as
+`allocation_read`), so the refusal's `params.allocation` always names a listed range.
+
+A2. `rule : *` in a round's Kibana failed with index_out_of_bounds. The query itself ran (measured on the platform's
+Elasticsearch, all session indices); only Discover's highlight phase failed, reading `_source` from a runtime
+field's script on the wrong segment, which is why rule_id failed the same way in r25. Discover's highlighting
+(`doc_table:highlight`) is off in every session space and the default space; the fields keep their scripts.
+
+A3. Round 993's debrief had 58 WAF alert rows, one origin's requests of one second split into 8 rows, because WAF
+alerts with no case of their own were grouped by the set of rules each request matched. They are now grouped by
+origin and WAF version only; a row's `matched` lists at most 5 rules, most frequent first, and `rules` still counts
+them all. Access refusals and a case's own alerts keep their rows.
+
+A4. A case row carries `tool` (null for a request case), `origin`, `alerts` and `blocked` (was `refused`), so the
+screen lays them out as cells.
+
+A5. Round 994's "공격 행동 3건" showed only the shell command's own row: the two site-pane requests were counted
+on the free-actions row with no detail. Each free-actions row now carries `actions`, its first 20 actions in time
+order, each with `at` and whichever of `method`, `path`, `status` and `tool` it has; round 992's bot row
+"공격 행동 4건" showed only its count for the same reason, and its requests now carry their status too.
+
+Round 992's bot wrote 로봇 배제 파일 for robots.txt in an intent line. The bot's brief now says file, header and
+parameter names stay as written, and the debrief turns 로봇 배제 파일 back into robots.txt like the other Hangul
+renderings it already replaces.
+
+For the result page's wait (r31 B1), `round_read` carries `judge_at`, the end time plus `CR_JUDGE_AFTER_SECONDS`
+(null until the round ends); the final judge runs on the first read after it.
+
+Tests: `platform/tests/training/round/test_lifecycle.py` (every held range with its rounds, `judge_at`),
+`platform/tests/seams/test_kibana_setup.py` (no highlighting), `platform/tests/training/round/test_debrief.py`
+(one WAF row per origin and version, the case row's fields, the free-actions row's actions, robots.txt in an
+intent line).

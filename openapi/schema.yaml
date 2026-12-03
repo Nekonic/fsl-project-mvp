@@ -2882,6 +2882,10 @@ components:
         ended_rounds:
           type: integer
           readOnly: true
+        rounds:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoundLine'
       required:
       - allocation
       - closed
@@ -2889,6 +2893,7 @@ components:
       - expires_at
       - objective_fallen
       - ready
+      - rounds
       - slot
       - wargame
     AllowanceLine:
@@ -5178,6 +5183,11 @@ components:
         operated:
           type: boolean
           readOnly: true
+        judge_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
       required:
       - allocation
       - end_reason
@@ -5186,6 +5196,7 @@ components:
       - ended_by_role
       - ending
       - ends_at
+      - judge_at
       - matchup
       - operated
       - phase

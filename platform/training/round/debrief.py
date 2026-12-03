@@ -67,12 +67,16 @@ CLOCK_MINUTE = re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:])")
 OFF_THE_SCREEN = re.compile("케이스|브리프|브리핑")
 SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limit", "kibana", "crs", "debrief",
                           "forfeit", "signature", "range", "http", "https", "url"})
-SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched")
+SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched",
+              "actions")
 TIMED_KEYS = ("at", "until", "spent_at")
 CARD_KEYS = ("id", "technique")
 ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "version", "run", "key", "command",
                "session", "note", "text")
 ROW_ID_LENGTH = 8
+MATCHED_SHOWN = 5
+ACTIONS_SHOWN = 20
+ACTION_DETAIL = ("method", "path", "status", "tool")
 INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
 INTENT_TEXT_MAX = 160
 NUMBER = re.compile(r"\d")
@@ -85,7 +89,8 @@ OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "
                                        "commands.unmarked", "origin.switched", "loot.refused"}),
                     DEFENCE: frozenset(DEFENCE_KINDS) - {"defence.mistake"}}
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
-                    "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit"}
+                    "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit",
+                    "로봇 배제 파일": "robots.txt"}
 
 
 def when(at: datetime | None) -> str | None:
@@ -119,6 +124,10 @@ def scored_refused(found: Round, acted: Sequence[ActionRecord], seen: Sequence[D
     return refused_of(scored_matches(found, acted, seen))
 
 
+def action_detail(at: datetime, given: Mapping[str, Any]) -> dict:
+    return {"at": when(at), **{key: given[key] for key in ACTION_DETAIL if given.get(key)}}
+
+
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
                 requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset(),
                 refused: dict[str, int] | None = None) -> list[dict]:
@@ -128,17 +137,19 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
             continue
         if action.case_id:
             rows.append({"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
-                         "origin": action.source_ip, "alerts": alerted.get(action.marker, 0),
-                         "refused": (refused or {}).get(action.marker, 0)})
+                         "tool": action.meta.get("tool"), "origin": action.source_ip,
+                         "alerts": alerted.get(action.marker, 0), "blocked": (refused or {}).get(action.marker, 0)})
         else:
-            free[action.source_ip or ""].append((action.started, action.ended))
+            free[action.source_ip or ""].append((action.started, action.ended, action.meta))
     for request in sorted(requests, key=lambda record: record.started_at):
-        free[request.source_ip or ""].append((request.started_at, request.ended_at))
+        free[request.source_ip or ""].append((request.started_at, request.ended_at,
+                                              {"method": request.method, "path": request.path}))
     for origin, actions in free.items():
         actions.sort(key=lambda action: action[0])
         rows.append({"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
                      "count": len(actions), "until": when(max(action[1] or action[0] for action in actions)),
-                     "alerts": free_alerts.get(origin, 0)})
+                     "alerts": free_alerts.get(origin, 0),
+                     "actions": [action_detail(at, given) for at, _, given in actions[:ACTIONS_SHOWN]]})
     return rows
 
 
@@ -183,15 +194,12 @@ def free_alerts_of(score: dict) -> dict[str, int]:
     return {origin["ip"]: origin["alerts"] for origin in score["free_actions"]["by_origin"]}
 
 
-def alert_group(detection: DetectionRecord, owners: frozenset[str],
-                matched: Mapping[tuple, frozenset[str]] | None = None) -> tuple:
+def alert_group(detection: DetectionRecord, owners: frozenset[str]) -> tuple:
     owner = detection.marker if detection.marker in owners else None
     if access_refusal(detection):
         return owner, detection.engine, detection.rule
-    if owner:
+    if owner or detection.engine == ENGINE_WAF:
         return owner, detection.engine, None
-    if detection.engine == ENGINE_WAF and matched:
-        return owner, detection.engine, matched[request_of(detection)]
     return owner, detection.engine, detection.rule or detection.signature
 
 
@@ -240,7 +248,9 @@ def matched_rules(held: Sequence[DetectionRecord]) -> list[dict]:
     named: dict[str, str] = {}
     for one in sorted(held, key=lambda one: one.timestamp):
         named.setdefault(one.rule or one.signature, one.signature)
-    return [{"rule": rule, "signature": signature} for rule, signature in sorted(named.items())]
+    times = Counter(one.rule or one.signature for one in held)
+    ranked = sorted(named.items(), key=lambda pair: (-times[pair[0]], pair[0]))
+    return [{"rule": rule, "signature": signature} for rule, signature in ranked[:MATCHED_SHOWN]]
 
 
 def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset(),
@@ -258,7 +268,7 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         span = spans.get(request_of(detection)) if detection.engine == ENGINE_WAF else None
         if span is None:
             span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
-        grouped[(*alert_group(detection, owners, matched), span, detection.src_ip or None)].append(detection)
+        grouped[(*alert_group(detection, owners), span, detection.src_ip or None)].append(detection)
     rows = []
     for (_, engine, _, span, origin), held in grouped.items():
         first = min(held, key=lambda one: one.timestamp)

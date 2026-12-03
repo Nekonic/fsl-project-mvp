@@ -19,6 +19,7 @@ SESSION_SEARCH = "events"
 SESSION_SEARCH_TITLE = "Events"
 SETTINGS = {
     "defaultRoute": f"/app/discover#/view/{ALERT_SEARCH}", "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
+    "doc_table:highlight": False,
 }
 SINGLE_LINE_ROWS = 0
 SINGLE_LINE_HEADERS = 1
@@ -26,7 +27,7 @@ DISCOVER_VIEW = "/app/discover#/view/{search}"
 SPACE_SETTINGS = {
     "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "enableESQL": False, "defaultColumns": list(SESSION_COLUMNS), "bfetch:disable": True,
-    "dateFormat": "MM-DD HH:mm:ss.SSS", "discover:rowHeightOption": SINGLE_LINE_ROWS,
+    "dateFormat": "MM-DD HH:mm:ss.SSS", "discover:rowHeightOption": SINGLE_LINE_ROWS, "doc_table:highlight": False,
 }
 SPACE_FEATURES_OFF = (
     "enterpriseSearch", "dashboard", "canvas", "maps", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",

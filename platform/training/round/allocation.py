@@ -72,13 +72,6 @@ def held_open(user) -> list[Allocation]:
     return list(Allocation.objects.filter(opened_by=user, closed=None, purpose=ROUND, expires_at__gte=timezone.now()).order_by("pk"))
 
 
-def held_without_a_round(user) -> list[Allocation]:
-    if not getattr(user, "pk", None):
-        return []
-    return list(Allocation.objects.filter(opened_by=user, closed=None, purpose=ROUND, expires_at__gte=timezone.now()).exclude(
-        rounds__phase__in=[phase.value for phase in Phase if phase != Phase.ENDED]).order_by("pk"))
-
-
 def allocation(allocation_id: int) -> Allocation:
     found = Allocation.objects.filter(pk=allocation_id).first()
     if found is None:
