@@ -141,7 +141,8 @@ and the WAF refused the attack among them: every replayed action that
 alerted, or every replayed case attack when none alerted, or any one when
 only free requests were replayed. An IDS version never counts: the IDS only
 alerts. The time from the objective's first attack action to the first
-response is reported beside the marks, a number whenever response is O. The platform never decides whether an attack succeeded — the
+response is reported beside the marks, a number whenever response is O, in
+whole seconds rounded up and never under 1 (2026-12-03). The platform never decides whether an attack succeeded — the
 target's own stored data does. The final judge runs on the first read once
 `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is
 `pending`.

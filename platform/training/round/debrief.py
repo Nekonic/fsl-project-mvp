@@ -35,6 +35,7 @@ SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
 ROUND_END = "round.ended"
 ORIGIN_SWITCHED = "origin.switched"
 REFUSED_BY = frozenset({"deny", "limit_req"})
+GIVEN_UP = "player"
 DENIED_STATUS = "403"
 LOST_LANES = frozenset({BOTH})
 LOGGED_TO_THE_SECOND = timedelta(seconds=1)
@@ -80,7 +81,7 @@ COUNTED = re.compile(r"(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여
 RESULT_WORDS = re.compile(r"확보|획득|탈취|달성|성공|실패|잡음|잡았|얻음|얻었|알아냄|알아냈|찾아냄|찾아냈|"
                           r"덤프함|덤프했|덤프됨|뚫음|뚫었|뚫림|우회함|우회했|우회됨|막힘|막혔|차단됨|차단당")
 OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
-                                       "commands.stopped", "commands.unmarked", "origin.switched", "loot.refused"}),
+                                       "commands.unmarked", "origin.switched", "loot.refused"}),
                     DEFENCE: frozenset(DEFENCE_KINDS) - {"defence.mistake"}}
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit"}
@@ -241,6 +242,8 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
     refused = {request_of(one) for one in seen if one.blocked}
     spans = request_spans(seen, went_live, refusing or {}, access or {})
     for detection in seen:
+        if access_refusal(detection) and request_of(detection) in matched:
+            continue
         span = spans.get(request_of(detection)) if detection.engine == ENGINE_WAF else None
         if span is None:
             span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
@@ -447,6 +450,12 @@ def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
     return to_the_rows({**composed, "timeline": timeline, **({"bots": bots} if "bots" in composed else {})})
 
 
+def seen_by(composed: dict[str, Any], staff: bool) -> dict[str, Any]:
+    if staff:
+        return composed
+    return {**composed, "timeline": [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]}
+
+
 def strings_in(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value]
@@ -501,6 +510,10 @@ def intent_line(text: str, words: frozenset[str]) -> str | None:
 
 
 def own_action_row(row: Mapping[str, Any], side: Any) -> bool:
+    if row.get("kind") == "tool.ended" and row.get("stopped_by") != GIVEN_UP:
+        return False
+    if row.get("kind") == ORIGIN_SWITCHED and row.get("by") not in (None, GIVEN_UP):
+        return False
     return row.get("lane") == side and row.get("kind") in OWN_ACTION_KINDS.get(side, frozenset())
 
 

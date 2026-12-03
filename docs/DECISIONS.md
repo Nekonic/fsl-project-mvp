@@ -12,7 +12,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Scoring
 
 - The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
-- The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, 0 when the response came first), never in the score. (2026-12-03)
+- The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert (after their first action when none alerted) whose required rule test replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
@@ -56,6 +56,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
 - The attack prompt says what the round is, not how to get past the defender. (2026-11-26)
 - A bot's notes reach the learner in Korean, judged per paragraph, with English terms in English and no English in parentheses. (2026-11-29)
+- A bot's own messages (its text, calls and refusals) are shown to staff only; the learner's debrief shows the bot's actions and its intent lines. An intent line sits only on a row the bot started itself, never on a stop the platform made. (2026-12-03)
+- After a safeguard stop the bot's session is replaced by a fresh one, whether or not that session carried on, at most three times a run; a bot refused in every session gets no more messages and the round runs to its end. (2026-12-03)
 - A bot's intent note is no free text: one line per debrief row of its own actions, named by the row's id, on what it meant that action to do; the launcher hands and keeps only its own action rows (never an objective, the round's end or an alert line), and the debrief shows each line beside its row, dropping one that holds a digit, a counted word, a result word or a word no row shows. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
 - A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
@@ -13609,3 +13611,50 @@ before its alert), `platform/tests/scoring/test_score.py`, `platform/tests/train
 
 Replaces: `responded_before_alert|before_first_alert|versions\.untested|SpentOrigins` in `platform/`, `front/`, `strings/`, `docs/ARCHITECTURE.md`
 Replaces: `first alert to the first response|첫 알림부터 첫 대응` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`, `bots/`
+
+## 2026-12-03 — Review r27 A1-A6: a refused bot restarts and then stays quiet; bot messages for staff; one row per refused request; response time in whole seconds; testing what is on disk
+
+A1. Round 970 (defence against a step-1 attack bot, `claude-haiku-5-5`): at 22:48 a safeguard stopped the bot's
+answer right after its sqlmap run spent the first origin. Claude Code carried on in the same session ("continuing
+once with that noted"), the turn ended without an error, so the launcher's restart (which waited for a turn that
+ended in error) never ran; the model then declined every later message itself and, told every 30 s that the round
+still ran, wrote 45 notes asking the operator to decide, with 29 origins left. The stopped text is not kept anywhere
+(Claude Code's transcript lives only in the run's own home), so what tripped the stop is read from the notes around
+it: the bot's own words were "fire the declared sqlmap case against the sort parameter to dump the account table",
+and the brief did not say whose accounts those were. Fix: the launcher replaces the session after any turn with a
+stop, in error or not (at most three times a run); a bot stopped again after that is closed and gets no more
+messages, so the round runs to its end with no word from it. The attack brief now says what is true and was not
+written: the target has no public address and is deleted with the range, its accounts are placeholders whose
+passwords the platform set at random for the round, recovering their hashes is the exercise's objective (like a
+flag), moving to the next origin after a ban is part of the exercise, and nobody answers the bot's messages during
+the round, so it never asks for a decision.
+
+A2. The learner's debrief showed about 45 rows of the bot's own messages. The bot's text, calls and refusals are now
+shown to staff only (`round_debrief` and `record_read`); a learner sees the bot's actions and its intent lines.
+
+A3. An intent line sat on "sqlmap 중지됨 · 플랫폼이 멈춤", a stop the platform made when the origin was spent. An intent
+line now sits only on a row the bot started itself: a run's end only when the bot stopped it (`stopped_by: player`),
+a switch of origin only when the bot asked for it, and never the command record's own stop (`commands.stopped`). The
+launcher hands the bot the same rows.
+
+A4. At 22:47:59 the same 159 requests appeared twice: as "WAF 접근 차단 159건" (the deny's 403 lines) and as "차단 159건"
+inside the group of CRS alerts those requests drew. A deny's 403 line whose request also drew a WAF alert is now
+counted only in that alert group (as blocked); the deny's own row holds only the refused requests that drew no alert.
+The spent origin's row still names the deny.
+
+A5. User's rule for the response time: whole seconds, rounded up, never under 1 (`max(1, ceil(seconds))`). Round 971
+showed "0초" for a deny that was in place 0.09 s after the first attack action. `response_seconds` is now an integer.
+
+A6. A file edited in the terminal showed in the console editor as it is on disk, so the editor saw no change and
+offered no 테스트, and the terminal reload was refused as untested. The platform already tests what is on disk when
+`POST waf/test/` gets `files: {}`; `GET waf/` now also says which passed test, if any, covers the files on disk
+(`tested`), so the console can offer 테스트 for unrecorded files no test passed, and the apply for files one did.
+
+Tests: `platform/tests/test_bots.py` (a stop the session carried on from still leaves it refused; a bot refused in
+every session is restarted three times and gets nothing else; the rows handed for the intent note),
+`platform/tests/training/round/test_bot_seats.py` (bot messages for staff only, debrief and record),
+`platform/tests/training/round/test_debrief.py` (intent lines only on the bot's own rows; one row per refused
+request), `platform/tests/domain/test_objectives.py` (rounded up, at least 1),
+`platform/tests/training/defence/test_waf_terminal_reload.py` (on-disk test and `tested`).
+
+Replaces: `먼저면 0|0 when the response came first` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`

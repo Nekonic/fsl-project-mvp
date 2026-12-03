@@ -33,7 +33,7 @@ query, headers or body, a payload, a shell command, loot) always goes through a 
 Write tool to `call.json` in your working directory (write over it for each call), then run
 `python -m bots.cli <tool> --json-file call.json`. A single quote inside `--json '...'` ends the argument early and
 the command is refused. A refused command sent nothing and the round is not over: write it again through
-`call.json` and carry on, and do not write about the refusal, since the learner reads every message you write. An answer longer than the tool's
+`call.json` and carry on, and do not write about the refusal. An answer longer than the tool's
 window is saved to a file you cannot open; ask again with fewer items (a later `after` cursor, a narrower query).
 Never run a command in the background: its output goes to a file you cannot open.
 Never call the platform with curl or any other client: the CLI is your whole surface, the same API and the same

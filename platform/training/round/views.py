@@ -278,8 +278,8 @@ class Debrief(MatchView):
         if found.phase != service.ENDED:
             raise errors.Conflict(code="round_running")
         kept = RoundRecord.objects.filter(round_number=found.pk).first()
-        return Response(serializers.Debrief(debriefs.cleaned(kept.debrief) if kept and kept.debrief
-                                            else debriefs.compose(found)).data)
+        shown = debriefs.cleaned(kept.debrief) if kept and kept.debrief else debriefs.compose(found)
+        return Response(serializers.Debrief(debriefs.seen_by(shown, bool(request.user.is_staff))).data)
 
 
 class BotSteps(MatchView):

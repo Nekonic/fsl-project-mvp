@@ -32,8 +32,9 @@ TIMELINE_ROWS_MAX = 60
 SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"
 TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "run", "spent_at", "intents"})
+BY_THE_PLAYER = "player"
 OWN_ACTION_KINDS = {"attack": frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
-                                         "commands.stopped", "commands.unmarked", "origin.switched", "loot.refused"}),
+                                         "commands.unmarked", "origin.switched", "loot.refused"}),
                     "defence": frozenset({"rule.tested", "rule.applied", "rule.refused"})}
 KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
                 "and carry on with your next action; the launcher tells you when the round has ended.")
@@ -144,10 +145,18 @@ def timeline_row(row: Mapping) -> dict:
     return shown
 
 
+def started_by_the_player(row: Mapping) -> bool:
+    if row.get("kind") == "tool.ended":
+        return row.get("stopped_by") == BY_THE_PLAYER
+    if row.get("kind") == "origin.switched":
+        return row.get("by") in (None, BY_THE_PLAYER)
+    return True
+
+
 def own_rows(rows, side: str) -> list[Mapping]:
     kinds = OWN_ACTION_KINDS.get(side, frozenset())
     own = [row for row in rows if isinstance(row, Mapping) and row.get("lane") == side and row.get("id")
-           and row.get("kind") in kinds and screen_clock(row.get("at"))]
+           and row.get("kind") in kinds and started_by_the_player(row) and screen_clock(row.get("at"))]
     own.sort(key=lambda row: datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")))
     return own
 

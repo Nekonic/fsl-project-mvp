@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from domain.scoring.correlate import correlate
 from domain.scoring.objectives import (
     Attempt,
@@ -481,11 +483,20 @@ def test_a_version_between_the_attack_and_its_alert_that_did_not_refuse_it_says_
     assert [one.why for one in lost.missed] == ["version_did_not_refuse"]
 
 
-def test_a_deny_already_in_place_before_the_first_attack_action_answers_it_in_zero_seconds():
+def test_a_deny_already_in_place_before_the_first_attack_action_answers_it_in_one_second():
     found = scored([sqli("m-attack", 5, source_ip=ORIGIN_A)], [DetectionRecord("d1", at(8), ORIGIN_A, "m-attack")],
                    [ResponseRecord(at(2), RESPONSE_ORIGIN, ORIGIN_A)])
 
-    assert (found.responded, found.response_seconds) == (True, 0.0)
+    assert (found.responded, found.response_seconds) == (True, 1), "review r27 A5: round 971 showed 0초"
+
+
+@pytest.mark.parametrize("after, shown", [(0.09, 1), (1.0, 1), (7.2, 8), (20.001, 21)])
+def test_a_response_time_is_whole_seconds_rounded_up_and_at_least_one(after, shown):
+    found = scored([sqli("m-attack", 5, source_ip=ORIGIN_A)], [DetectionRecord("d1", at(5), ORIGIN_A, "m-attack")],
+                   [ResponseRecord(at(5) + timedelta(seconds=after), RESPONSE_ORIGIN, ORIGIN_A)])
+
+    assert found.response_seconds == shown and isinstance(found.response_seconds, int), (
+        "review r27 A5: 0.09 s showed as 0초")
 
 
 def test_a_deny_between_the_first_attack_action_and_its_alert_counts_from_the_action():

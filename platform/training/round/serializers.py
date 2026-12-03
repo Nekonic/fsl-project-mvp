@@ -203,7 +203,7 @@ class LostObjective(serializers.Serializer):
     difficulty = serializers.IntegerField()
     detected = serializers.BooleanField()
     responded = serializers.BooleanField()
-    response_seconds = serializers.FloatField(allow_null=True)
+    response_seconds = serializers.IntegerField(allow_null=True)
     attributed_marker = serializers.CharField(allow_null=True)
     penalty = serializers.BooleanField()
     window_actions = serializers.IntegerField(allow_null=True, default=None)

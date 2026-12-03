@@ -233,6 +233,7 @@ class WafRead(serializers.Serializer):
     sha = serializers.CharField()
     version = serializers.IntegerField()
     recorded = serializers.BooleanField()
+    tested = serializers.IntegerField(allow_null=True)
     rule_engine = serializers.ChoiceField(choices=[(mode, mode) for mode in ("On", "Off", "DetectionOnly")])
 
 

@@ -376,8 +376,9 @@ def test_a_deny_logged_in_the_second_its_version_went_live_takes_its_request_s_a
                               {detection_only: (frozenset(), False), deny: (frozenset({ORIGIN}), False)})
 
     assert sorted((row["at"] >= deny.isoformat(), row["rule"], row["requests"], row["blocked"]) for row in rows) == [
-        (False, "942100", 3, 0), (True, "403", 4, 4), (True, "942100", 4, 4)], (
-        "review r25 A2: round 965's DetectionOnly line showed 차단 20건 the deny of WAF 2 refused at 20:03:06")
+        (False, "942100", 3, 0), (True, "942100", 4, 4)], (
+        "review r25 A2: round 965's DetectionOnly line showed 차단 20건 the deny of WAF 2 refused at 20:03:06; "
+        "review r27 A4: the deny's own row counted the same four requests again")
 
 
 def test_an_ids_version_going_live_does_not_split_a_waf_alert_line():
@@ -515,18 +516,20 @@ def test_a_case_line_counts_a_deny_refusal_as_refused_not_as_an_alert(monkeypatc
     assert debrief.scored_refused(found, (fired,), [denied]) == {"m1": 1}
 
 
-def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked():
+def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked_and_no_second_row_counts_them_again():
     def request(n: int, rule: str, signature: str, blocked: bool) -> DetectionRecord:
         return DetectionRecord(detection_id=f"{rule}-{n}", timestamp=AT, src_ip=ORIGIN, marker="sqlmap",
                                engine="waf", rule=rule, signature=signature, uri=f"/?sort={n}", blocked=blocked)
-    seen = ([request(n, "403", f"403 GET /?sort={n} HTTP/1.1", True) for n in range(3)]
+    seen = ([request(n, "403", f"403 GET /?sort={n} HTTP/1.1", True) for n in range(5)]
             + [request(n, rule, signature, False) for n in range(3)
                for rule, signature in (("913100", "Scanner"), ("942100", "SQL Injection"))])
 
     rows = debrief.alert_rows(seen)
 
     assert sorted((row["rule"], row["requests"], row["blocked"]) for row in rows) == [
-        ("403", 3, 3), ("913100", 3, 3)], "review r23 A1: 요청 41건 · 차단 0건 beside WAF 접근 차단 41건"
+        ("403", 2, 2), ("913100", 3, 3)], (
+        "review r23 A1: 요청 41건 · 차단 0건 beside WAF 접근 차단 41건; review r27 A4: 접근 차단 159건 and the "
+        "group's 차단 159건 counted the same requests twice")
 
 
 def test_a_switch_the_platform_forced_after_a_deny_is_on_the_shared_lane_and_a_hand_switch_on_the_attacker_s():
@@ -644,3 +647,25 @@ def test_an_objective_row_names_the_row_of_the_action_that_took_it():
     assert {row["key"]: row["taken_by"] for row in shown if row["kind"] == "objective.lost"} == {
         "admin": debrief.row_id(dump), "users": debrief.row_id(free)}, (
         "review r25 A5: round 965's objective rows at 20:03:43 named no action that took them")
+
+
+def test_an_intent_line_sits_only_on_a_row_the_bot_itself_started_and_never_on_a_stop_the_platform_made():
+    rows = [{"id": "a0000001", "lane": "attack", "kind": "tool.ended", "at": AT.isoformat(), "tool": "sqlmap",
+             "run": 1, "stopped_by": "origin_spent"},
+            {"id": "a0000002", "lane": "attack", "kind": "tool.ended", "at": AT.isoformat(), "tool": "sqlmap",
+             "run": 2, "stopped_by": "round_end"},
+            {"id": "a0000003", "lane": "attack", "kind": "tool.ended", "at": AT.isoformat(), "tool": "nmap",
+             "run": 3, "exit_code": 0},
+            {"id": "a0000004", "lane": "attack", "kind": "commands.stopped", "at": AT.isoformat(),
+             "since": AT.isoformat()},
+            {"id": "a0000005", "lane": "attack", "kind": "tool.ended", "at": AT.isoformat(), "tool": "sqlmap",
+             "run": 4, "stopped_by": "player"},
+            {"id": "a0000006", "lane": "attack", "kind": "tool.started", "at": AT.isoformat(), "tool": "sqlmap",
+             "run": 5}]
+    composed = {"timeline": rows, "bots": [{"side": "attack", "intents": [
+        {"row": row["id"], "text": "정렬 파라미터 쪽 sqlmap 실행을 이어 가려고 함"} for row in rows]}]}
+
+    shown = debrief.with_intents(composed)
+
+    assert [row["id"] for row in shown["timeline"] if row.get("intents")] == ["a0000005", "a0000006"], (
+        "review r27 A3: an intent line sat on sqlmap 중지됨 · 플랫폼이 멈춤")

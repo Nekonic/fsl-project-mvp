@@ -1559,3 +1559,73 @@ def test_the_rows_handed_for_intent_lines_are_the_bot_s_own_actions_only():
         "review r25 A4: intent lines on objective and round-end rows repeated the row")
     assert [row["id"] for row in watch.own_rows(rows, "defence")] == ["d0000007"]
     assert "never what came of it" in watch.INTENT_LINES and "세 번째" in watch.INTENT_LINES
+
+
+def test_the_rows_handed_to_the_bot_for_its_intent_note_are_only_the_ones_it_started_itself():
+    rows = [{"id": "a0000001", "lane": "attack", "kind": "tool.ended", "at": "2026-12-03T13:48:30+00:00",
+             "stopped_by": "origin_spent"},
+            {"id": "a0000002", "lane": "attack", "kind": "commands.stopped", "at": "2026-12-03T13:48:31+00:00"},
+            {"id": "a0000003", "lane": "attack", "kind": "tool.ended", "at": "2026-12-03T13:48:32+00:00",
+             "stopped_by": "player"},
+            {"id": "a0000004", "lane": "attack", "kind": "origin.switched", "at": "2026-12-03T13:48:33+00:00",
+             "by": "player"},
+            {"id": "a0000005", "lane": "attack", "kind": "tool.ended", "at": "2026-12-03T13:48:34+00:00",
+             "exit_code": 0}]
+
+    assert [row["id"] for row in watch.own_rows(rows, "attack")] == ["a0000003", "a0000004"], (
+        "review r27 A3: the bot wrote an intent line for sqlmap 중지됨 · 플랫폼이 멈춤")
+
+
+CONTINUED_STOP = (
+    {"type": "system", "subtype": "informational", "level": "notice",
+     "content": "Haiku 5.5's safeguards stopped the response above · continuing once with that noted"},
+    {"type": "assistant", "message": {"model": "claude-haiku-5-5", "content": [
+        {"type": "text", "text": "라운드 진행을 여기서 멈추겠습니다. 방향을 정해 주셔야 합니다."}]}},
+    {"type": "result", "subtype": "success", "is_error": False, "num_turns": 20, "total_cost_usd": 0.02,
+     "result": "라운드 진행을 여기서 멈추겠습니다. 방향을 정해 주셔야 합니다."})
+
+
+def test_a_safeguard_stop_the_session_carried_on_from_still_leaves_it_refused():
+    transcript = launcher.Transcript(hidden=())
+    for event in CONTINUED_STOP:
+        transcript.take(event)
+
+    assert transcript.refusals == 1 and transcript.poisoned, (
+        "review r27 A1: round 970's bot carried on after the stop, declined every later message and was never restarted")
+
+
+ALWAYS_REFUSING = """#!/usr/bin/env python3
+import json
+import sys
+
+stop = json.loads(STOP_TEXT)
+for line in sys.stdin:
+    with open(HEARD_PATH, "a") as heard:
+        heard.write(json.loads(line)["message"]["content"][:40].replace("\\n", " ") + "\\n")
+    for event in stop:
+        print(json.dumps(event), flush=True)
+"""
+
+
+def test_a_bot_refused_in_every_session_is_restarted_at_most_three_times_and_then_left_quiet(
+        platform, tmp_path, monkeypatch):
+    fake, heard = tmp_path / "claude", tmp_path / "heard"
+    fake.write_text(ALWAYS_REFUSING.replace("STOP_TEXT", repr(json.dumps(list(CONTINUED_STOP))))
+                    .replace("HEARD_PATH", repr(str(heard))))
+    fake.chmod(0o755)
+    monkeypatch.setattr(launcher, "CLAUDE", str(fake))
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": "running"})
+    platform.on("POST", "/api/bot-runs/4/notes/", body={})
+    platform.on("POST", "/api/bot-runs/4/finish/", body={})
+    settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 60.0, (None,))
+
+    played = threading.Thread(target=launcher.played, args=(settings, {**claimed_run("attack"), "watch_s": 0.2}, None))
+    played.start()
+    played.join(30)
+
+    assert not played.is_alive()
+    told = heard.read_text().splitlines()
+    assert len(told) == 1 + launcher.RESTARTS_MAX and all(line.startswith("Round 7:") for line in told), (
+        "review r27 A1: round 970's refused bot was told to carry on every 30 s and wrote 45 notes asking the operator")
+    finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
+    assert finished and finished[0]["closing"] == "" and finished[0]["refusals"] == 1 + launcher.RESTARTS_MAX

@@ -27,7 +27,7 @@ class LostObjective:
     difficulty: int
     detected: bool
     responded: bool
-    response_seconds: float | None
+    response_seconds: int | None
     attributed_marker: str | None
     penalty: bool = False
     window_actions: int = 0

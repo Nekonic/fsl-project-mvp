@@ -96,3 +96,19 @@ def test_a_version_names_no_author_because_the_round_has_one_defence_player():
     from training.models import RuleSet
 
     assert "player" not in {field.name for field in RuleSet._meta.get_fields()}
+
+
+def test_files_edited_in_the_terminal_are_tested_as_they_are_on_disk_and_the_read_names_the_test_that_passed_them(
+        as_defender, board_round, cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    cyber_range.gateway.edited(HTTP, "deny 203.0.113.9;\n", reloaded=False)
+    assert as_defender.get(url(board_round, "waf/")).json()["tested"] is None
+
+    tested = as_defender.post(url(board_round, "waf/test/"), {"files": {}}, format="json").json()
+    shown = as_defender.get(url(board_round, "waf/")).json()
+
+    assert tested["passed"] is True
+    assert (shown["recorded"], shown["tested"]) == (False, tested["test"]), (
+        "review r27 A6: the console offered no 테스트 for a file edited in the terminal, so its reload was refused")
+    cyber_range.gateway.edited(HTTP, "deny 203.0.113.10;\n", reloaded=False)
+    assert as_defender.get(url(board_round, "waf/")).json()["tested"] is None

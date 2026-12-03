@@ -3971,8 +3971,7 @@ components:
         responded:
           type: boolean
         response_seconds:
-          type: number
-          format: double
+          type: integer
           nullable: true
         attributed_marker:
           type: string
@@ -6143,6 +6142,9 @@ components:
           type: integer
         recorded:
           type: boolean
+        tested:
+          type: integer
+          nullable: true
         rule_engine:
           $ref: '#/components/schemas/RuleEngineEnum'
       required:
@@ -6150,6 +6152,7 @@ components:
       - recorded
       - rule_engine
       - sha
+      - tested
       - version
     WafTestRequest:
       type: object

@@ -243,14 +243,16 @@ def waf_files(found: Round) -> dict:
     kept = ended_with(found, ENGINE_WAF)
     if kept is not None:
         return {"files": [{"path": path, "text": text} for path, text in kept.files.items()], "sha": kept.sha,
-                "version": kept.version, "recorded": True, "rule_engine": crs.rule_engine(kept.files, configured().waf)}
+                "version": kept.version, "recorded": True, "tested": kept.tested_id,
+                "rule_engine": crs.rule_engine(kept.files, configured().waf)}
     gateway, waf = gateway_of(found)
     live = crs.read(gateway, waf)
     head = head_of(found, ENGINE_WAF)
     sha = ruletest.files_sha(live)
+    tested = passed_test(found, ENGINE_WAF, sha)
     return {"files": [{"path": path, "text": text} for path, text in live.items()], "sha": sha,
             "version": head.version if head else 0, "recorded": head is not None and head.sha == sha,
-            "rule_engine": crs.rule_engine(live, waf)}
+            "tested": tested.pk if tested else None, "rule_engine": crs.rule_engine(live, waf)}
 
 
 def versions(found: Round, engine: str) -> list[RuleSet]:

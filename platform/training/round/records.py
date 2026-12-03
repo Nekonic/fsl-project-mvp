@@ -107,7 +107,7 @@ def record(record_id: int, user) -> RoundRecord:
     if not user.is_staff and user.pk not in (found.attack_user_id, found.defence_user_id):
         raise errors.NotAPlayer()
     if found.debrief:
-        found.debrief = debrief.cleaned(found.debrief)
+        found.debrief = debrief.seen_by(debrief.cleaned(found.debrief), bool(user.is_staff))
     return found
 
 

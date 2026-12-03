@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -15,6 +16,7 @@ from domain.types import (
     ResponseRecord,
 )
 
+SHORTEST_RESPONSE_SECONDS = 1
 NO_ACTIONS = "no_actions"
 ORIGIN_SPENT_AFTER_LOSS = "origin_spent_after_loss"
 OTHER_ORIGIN_SPENT = "other_origin_spent"
@@ -62,7 +64,7 @@ class Breach:
     difficulty: int
     detected: bool
     responded: bool
-    response_seconds: float | None
+    response_seconds: int | None
     attributed_marker: str | None
     detection_ids: tuple[str, ...]
     penalty: bool = False
@@ -280,10 +282,10 @@ def one_line_per_deny(found: list[Missed], responses: Sequence[ResponseRecord]) 
     return tuple(one for one in found if one.ip is not None or one.version not in folded)
 
 
-def seconds_to_answer(inside: Sequence[Attempt], answered: ResponseRecord | None) -> float | None:
+def seconds_to_answer(inside: Sequence[Attempt], answered: ResponseRecord | None) -> int | None:
     if answered is None or not inside:
         return None
-    return max(0.0, (answered.at - inside[0].started_at).total_seconds())
+    return max(SHORTEST_RESPONSE_SECONDS, math.ceil((answered.at - inside[0].started_at).total_seconds()))
 
 
 def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt],

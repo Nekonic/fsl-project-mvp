@@ -153,7 +153,7 @@ names none) the launcher reads `attack_state`; when a turn has ended while the p
 message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
 for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
 debrief's timeline rows of the bot's own actions (at most 60, read by the launcher; for attack its runs, requests,
-commands, hand switches of origin and refused loot, for defence its rule tests, applies and refusals; never an
+commands, hand switches of origin, runs it stopped itself and refused loot (never a run the platform stopped), for defence its rule tests, applies and refusals; never an
 objective, the round's end, an alert line or the other side's row), each with its `id`, `screen_time`
 (and `until`) cut to the second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert
 counts left out. The intent note is no free text: it is one line per row the bot acted in, `<row id>: <item>`, a
@@ -197,11 +197,15 @@ the text it writes right after a permission denial, relay refusals and each safe
 reported as notes (`bot_run_report`) with the player token, the run key,
 the credential and any `sk-ant-` string masked, and the closing text, cost, turns and refusal count with
 `bot_run_finish`. The refusal count is one per safeguard stop: the notice, the refusal event and the stopped message
-of one stop count once. A stop with no fallback leaves the session refused for good, since every later message
-carries the refused context (run 117 in round 877: seven messages in a row, each refused in two turns); so when a
-turn ends in error after a stop, the launcher closes that child and starts a fresh Claude Code session with the
+of one stop count once. A stop leaves the session refused for good, since every later message carries the stopped
+turn: with no fallback each message is refused (run 117 in round 877: seven messages in a row, each refused in two
+turns), and when the session carries on the model declines every later message itself (run 152 in round 970:
+45 notes asking the operator for a decision). So when a turn with a stop ends, in error or not, the launcher closes
+that child and starts a fresh Claude Code session with the
 turns and budget left, at most three times a run, whose opening is the engagement state and says to read
 `round_events` from the start for what the bot already did, or, once the round has ended, asks for the intent note.
+After the third restart a session that is stopped again is closed and gets no more messages, so the round runs to
+its end with no word from that bot.
 The model Claude Code started on, each result line and a failed child's error text go to the
 launcher's log only, never to the notes the learner reads. A child whose result says `is_error` (a revoked OAuth
 token, say) finishes as exit `error`, no closing text, and the platform marks the run `failed`. The closing must be
@@ -218,7 +222,8 @@ and drops a line that is not Korean, is longer than 160 characters, names a Lati
 any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
 is not one of that bot's own actions, or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
-within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end; the debrief applies the same paragraph test
+within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end. The bot's own
+notes (text, calls, refusals) are shown to staff only; a learner's debrief and record carry none of them. The debrief applies the same paragraph test
 to each bot text note, removes a lowercase English gloss in parentheses after a Korean word and
 writes the known Hangul spellings of English terms (디브리핑, 워드프레스, ...) in English. A run still going when its
 round ends takes the round's end reason as its exit (`forfeit_attack`, `time_limit`, ...); until the launcher reports that run's finish (at most 660 s,
