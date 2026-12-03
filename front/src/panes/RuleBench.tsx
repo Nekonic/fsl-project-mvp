@@ -141,8 +141,20 @@ export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
   return cases.filter((row) => !row.malicious || row.sent);
 }
 
+const FILLED_ONLY: Record<string, (row: ReplayedCase) => boolean> = {
+  corroborated: (row) => row.corroborated !== null && row.alerts.length > 0,
+  alerts: (row) => row.alerts.length > 0,
+};
+
+export function caseColumns(cases: ReplayedCase[]): Column<ReplayedCase>[] {
+  return CASE_COLUMNS.filter((column) => {
+    const filled = FILLED_ONLY[column.key];
+    return !filled || cases.some(filled);
+  });
+}
+
 export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
-  return <Table columns={CASE_COLUMNS} rows={cases} rowKey={(row) => row.case} variant="grid" />;
+  return <Table columns={caseColumns(cases)} rows={cases} rowKey={(row) => row.case} variant="grid" />;
 }
 
 function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {
@@ -217,7 +229,6 @@ export interface RuleTestSectionProps {
   stale: boolean;
   engine: Engine;
   ended?: boolean;
-  denies?: boolean;
 }
 
 export function benignTitles(result: RuleTestResult, names: string[]): string {
@@ -257,23 +268,12 @@ function MistakeCounted({ result }: { result: RuleTestResult }) {
 
 export const MISTAKES_ALLOWED = 3;
 
-const DENY_LINE = /^\s*deny\s+[^;\s]+\s*;/m;
-
-export function deniesAddress(files: Record<string, string>): boolean {
-  return Object.values(files).some((text) => DENY_LINE.test(text));
-}
-
-function AttackerRequests({ result, engine, denies }: { result: RuleTestResult; engine: Engine; denies: boolean }) {
+function AttackerRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const sent = result.attacker_requests;
   if (engine !== "waf" || !result.ok) return null;
   const toolRuns = result.untested_tools ? 0 : sent?.tool_runs ?? 0;
-  if (toolRuns < 1 && !denies) return null;
-  return (
-    <>
-      {toolRuns > 0 && <Text>{t("r25.rule_test.attacker_requests.tool_runs", { count: toolRuns })}</Text>}
-      {denies && <Text>{t("rule_test.attacker_requests.deny")}</Text>}
-    </>
-  );
+  if (toolRuns < 1) return null;
+  return <Text>{t("r25.rule_test.attacker_requests.tool_runs", { count: toolRuns })}</Text>;
 }
 
 type CaseCount = Schemas["CaseCount"];
@@ -306,15 +306,15 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   );
 }
 
-export function RuleTestSection({ result, stale, engine, ended = false, denies = false }: RuleTestSectionProps) {
+export function RuleTestSection({ result, stale, engine, ended = false }: RuleTestSectionProps) {
   if (!result) return null;
   return (
-    <PaneSection ruled title={t("rule_test.numbered", { test: result.test })}
+    <PaneSection ruled title={t("rule_test.title")}
       meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>
       {stale && !ended ? <Notice tone="warn">{t("rule_test.stale")}</Notice> : <Passing result={result} engine={engine} ended={ended} />}
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
-      <AttackerRequests result={result} engine={engine} denies={denies} />
+      <AttackerRequests result={result} engine={engine} />
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}

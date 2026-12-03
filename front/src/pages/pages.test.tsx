@@ -332,7 +332,7 @@ describe("RoundLobby seats asked", () => {
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
-    expect(screen.getByText(t("r25.lobby.pvp_mistake.deny"))).toBeTruthy();
+    expect(screen.getByText(t("r28.lobby.pvp_mistakes"))).toBeTruthy();
     expect(screen.queryByText("준비됨")).toBeNull();
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
@@ -373,6 +373,28 @@ describe("RoundLobby creator's seat", () => {
     await vi.waitFor(() => expect(again?.disabled).toBe(false));
     again?.click();
     await vi.waitFor(() => expect(posted[1]).toEqual({ matchup: "pvp", players: { attack: { open: true }, defence: { username: "learner-one" } } }));
+    history.replaceState(null, "", "/");
+  });
+
+  it("picks 아이디로 지정 for the creator's own seat with one click", async () => {
+    history.replaceState(null, "", "/allocations/66");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 66, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    render(
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+        <RoundLobby params={{ allocation: "66" }} />
+      </SessionContext.Provider>,
+    );
+    await screen.findAllByText(t("lobby.player_kind.self", { name: "learner-one" }));
+    const attackUser = document.querySelector<HTMLInputElement>('input[name="player-attack"][value="user"]')!;
+    fireEvent.click(attackUser);
+    await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('input[name="player-attack"][value="user"]')?.checked).toBe(true));
+    expect(document.querySelector<HTMLInputElement>('input[name="player-attack"][value="open"]')?.checked).toBe(false);
     history.replaceState(null, "", "/");
   });
 });
@@ -1478,7 +1500,7 @@ describe("r25 range page, debrief rows and polling", () => {
     expect(await screen.findByText(t("r25.lobby.seat_open.defence"))).toBeTruthy();
     expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
     expect(screen.queryByText(t("error.round_open"))).toBeNull();
-    expect(screen.getByText(t("home.join_side", { side: tFor("side", "defence") }))).toBeTruthy();
+    expect(screen.getByText(t("home.join_side", { side: tFor("side", "defence"), ro: "로" }))).toBeTruthy();
     fireEvent.click(screen.getByText(t("r25.lobby.discard")));
     expect(screen.getByText(t("common.cancel"))).toBeTruthy();
     fireEvent.click(screen.getByText(t("r25.lobby.discard_confirm")));

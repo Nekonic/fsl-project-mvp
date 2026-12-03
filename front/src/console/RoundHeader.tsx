@@ -123,15 +123,14 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && <ErrorNotice error={error} />}
-      {phase === "running" && inLastMinute(shown?.ends_at, now) && (
-        <Banner tone="danger" title={t("round.last_minute")} detail={side === "attack" ? t("round.last_minute.attack") : undefined} />
+      {side === "attack" && phase === "running" && inLastMinute(shown?.ends_at, now) && (
+        <Banner tone="danger" title={t("round.last_minute.attack")} />
       )}
       {shown?.phase === "created" && <Banner title={t("round.created_banner")} />}
       {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} />}
       {ended && shown && (
         <Banner
-          title={t("round.ended_banner")}
-          detail={[shown.ended ? clock(shown.ended) : "", endReasonText(shown)].filter(Boolean).join(" · ")}
+          title={[shown.ended ? clock(shown.ended) : "", endReasonText(shown)].filter(Boolean).join(" · ")}
           action={<Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>}
         />
       )}

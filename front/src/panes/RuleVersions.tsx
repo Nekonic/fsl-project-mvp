@@ -72,19 +72,7 @@ export function VersionNote({ version }: { version: AppliedVersion }) {
   return <Text tone={NOTE_TONE[key]}>{t(key)}</Text>;
 }
 
-function noteAfter(key: StringKey | null): string {
-  return key === null ? "" : ` · ${t(key)}`;
-}
 
-export function AppliedMeta({ head, loading }: { head: AppliedVersion | undefined; loading: boolean }) {
-  if (loading) return <>{t("common.loading")}</>;
-  if (!head) return <>{t("versions.initial")}</>;
-  return (
-    <>
-      {t("versions.applied", { version: head.version })} · <Text mono>{clock(head.applied_at)}</Text>{noteAfter(versionNoteKey(head))}
-    </>
-  );
-}
 
 function engineLabel(engine: Engine): string {
   return tFor("engine", engine);

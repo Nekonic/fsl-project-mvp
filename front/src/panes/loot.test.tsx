@@ -24,8 +24,25 @@ describe("loot box", () => {
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
     fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("loot.no_match"))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(t("r28.loot.wrong_rows", { names: "admin" }))).toBeTruthy());
     expect(box.value).toBe("");
+  });
+
+  it("gives each row its result when blank and wrong rows come together", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ lost: false, matched: 0, objective: null, refused: "blank_hashes", blank: 2 });
+      if (url.endsWith("/attack/state/")) return json(running);
+      return json({ events: [], next: 0 });
+    }));
+    render(<Loot round={92} side="attack" placement="main" />);
+    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.input(box, { target: { value: `{"admin": "", "bob": "<blank>", "carol": "5f4dcc3b"}` } });
+    fireEvent.click(screen.getByText(t("loot.submit")));
+    await waitFor(() => expect(screen.getByText(t("r28.loot.blank_rows", { names: "admin, bob" }))).toBeTruthy());
+    expect(screen.getByText(t("r28.loot.wrong_rows", { names: "carol" }))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(t("r26.loot.blank_hashes", { blank: 2 }));
   });
 });
 
