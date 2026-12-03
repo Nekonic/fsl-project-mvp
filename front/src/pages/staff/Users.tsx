@@ -46,7 +46,7 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
   const every: Record<StandingSection["columns"][number], Column<Account>> = {
     account: { key: "account", label: t("users.col.account"), cell: (account) => <IdentityCell name={account.username} /> },
-    email: { key: "email", label: t("users.col.email"), cell: (account) => <Text tone="muted" cut title={account.email}>{account.email}</Text> },
+    email: { key: "email", label: t("users.col.email"), cell: (account) => <Text tone="muted" cut>{account.email}</Text> },
     role: { key: "role", label: t("users.col.role"), cell: (account) => roleBadge(account, muted) },
     joined: { key: "joined", label: t("users.col.joined"), kind: "nowrap", cell: (account) => <Text tone="muted">{day(account.joined)}</Text> },
     approve: {
@@ -112,7 +112,7 @@ function BlocksCard() {
       cell: (block) => (
         <Row>
           <Badge tone="danger">{tFor("users.block", block.kind)}</Badge>
-          <Text mono tone="heading" cut title={block.value}>{block.value}</Text>
+          <Text mono tone="heading" cut>{block.value}</Text>
         </Row>
       ),
     },

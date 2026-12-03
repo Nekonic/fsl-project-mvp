@@ -18,7 +18,8 @@ import { rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameHost, wargameName } from "../wargame";
 
-type Allocation = Schemas["AllocationDetail"];
+type AllocationObjective = { key: string; name: string };
+type Allocation = Schemas["AllocationDetail"] & { objectives?: AllocationObjective[] };
 type RoundLine = Schemas["RoundLine"];
 type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];
@@ -39,6 +40,7 @@ const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {
 };
 const INLINE_PATHS = ["problem", "matchup", ...SIDES.flatMap((side) => [`players.${side}`, `players.${side}.username`, `players.${side}.bot.name`, `players.${side}.bot.step`, `players.${side}.bot`])];
 const PVP_MISTAKE_RULES = ["r25.lobby.pvp_mistake.waf", "r25.lobby.pvp_mistake.ids", "r25.lobby.pvp_mistake.deny", "r25.lobby.pvp_mistake.end"] as const;
+export const BOT_QUEUED_READ_EVERY_MS = 3_000;
 const ROUND_KINDS_THAT_CHANGE = ["player.joined", "round.started", "round.ended"];
 
 function playerOf(line: RoundLine, side: Side): PlayerLine | undefined {
@@ -110,8 +112,15 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const [startingRound, setStartingRound] = useState<number | null>(null);
   const startRound = async (round: number) => {
     setStartingRound(round);
-    if (await start.run({ params: { round_id: round } })) onChanged();
-    else setStartingRound(null);
+    const started = await start.run({ params: { round_id: round } });
+    if (!started) {
+      setStartingRound(null);
+      return;
+    }
+    const line = allocation.rounds.find((one) => one.round === round);
+    const mine = line ? seatOfUser(line, username) : undefined;
+    if (mine && started.phase === "running") navigate(to.player(round, mine));
+    else onChanged();
   };
   const stillCreated = allocation.rounds.some((line) => line.round === startingRound && line.phase === "created");
   useEffect(() => {
@@ -136,6 +145,12 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     }
   };
   const closed = allocation.closed !== null;
+  const botQueued = allocation.rounds.some((line) => line.phase === "running" && line.players.some((player) => player.client === "bot" && player.bot_run === "queued"));
+  useEffect(() => {
+    if (!botQueued) return undefined;
+    const every = setInterval(onChanged, BOT_QUEUED_READ_EVERY_MS);
+    return () => clearInterval(every);
+  }, [botQueued, onChanged]);
   const shownPhase = (line: RoundLine) => {
     if (closing && line.phase !== "ended") return "ending";
     if (startingShown(line)) return "starting";
@@ -306,6 +321,18 @@ function ProblemBody({ problem }: { problem: string }) {
   );
 }
 
+function WargameObjectives({ objectives }: { objectives: AllocationObjective[] }) {
+  if (!objectives.length) return null;
+  return (
+    <Card pad="md">
+      <Stack gap="sm">
+        <Text strong tone="heading" small>{t("r26.lobby.objectives")}</Text>
+        {objectives.map((objective) => <Text key={objective.key}>{objective.name}</Text>)}
+      </Stack>
+    </Card>
+  );
+}
+
 function seatAsked(username: string, step: string): PlayerChoice {
   return { kind: username ? "user" : "open", username, bot: "", step };
 }
@@ -420,9 +447,12 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           </Stack>
           {pvp
             ? (
-              <Stack gap="sm">
-                {PVP_MISTAKE_RULES.map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
-              </Stack>
+              <>
+                <WargameObjectives objectives={allocation.objectives ?? []} />
+                <Stack gap="sm">
+                  {PVP_MISTAKE_RULES.map((key) => <Text key={key} tone="muted" small>{t(key)}</Text>)}
+                </Stack>
+              </>
             )
             : (
               <>
@@ -459,6 +489,7 @@ export function latestRound(rounds: RoundLine[]): RoundLine | undefined {
 
 export function RoundLobby({ params }: PageProps) {
   const allocationId = Number(params.allocation);
+  const staff = Boolean(useSession().me?.is_staff);
   const [liveRound, setLiveRound] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
   const allocation = useResource("/api/allocations/{allocation_id}/", { params: { allocation_id: allocationId } }, {
@@ -502,7 +533,7 @@ export function RoundLobby({ params }: PageProps) {
   const host = shown ? wargameHost(shown.wargame) : "";
   const facts = shown
     ? [
-      ...(shown.slot !== null ? [{ value: t("slot.name", { slot: shown.slot }), label: t("lobby.slot") }] : []),
+      ...(staff && shown.slot !== null ? [{ value: t("slot.name", { slot: shown.slot }), label: t("lobby.slot") }] : []),
       { value: clock(shown.expires_at), label: t("lobby.expires") },
     ]
     : [];
@@ -522,7 +553,7 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              {shown.closed === null && shown.objective_fallen && <Notice tone="info">{t("error.objective_fallen")}</Notice>}
+              {shown.closed === null && shown.objective_fallen && !live && <Notice tone="info">{t("error.objective_fallen")}</Notice>}
               {shown.closed === null && !shown.objective_fallen && !shown.rounds.some((line) => line.phase !== "ended") && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data ?? []} steps={steps.data ?? []}
                 onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>

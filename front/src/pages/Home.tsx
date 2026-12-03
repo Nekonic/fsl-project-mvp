@@ -198,8 +198,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
-                  <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title} text={problem.summary}
-                    foot={<Badge>{sideLabel(problem.side)}</Badge>}
+                  <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
                       onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
                 ))}

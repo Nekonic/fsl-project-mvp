@@ -17,7 +17,7 @@ import { Result, sideIcon, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
-import { openSeat, RoundLobby } from "./RoundLobby";
+import { BOT_QUEUED_READ_EVERY_MS, openSeat, RoundLobby } from "./RoundLobby";
 import { Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles, roundTileCount } from "./Home";
 import { wargameName } from "../wargame";
 import { Table, TopNav } from "../ui";
@@ -146,7 +146,7 @@ describe("RoundLobby rounds", () => {
       }
       if (url.startsWith("/api/allocations/")) reads += 1;
       return json({ allocation: 63, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
-        rounds: [{ round: 75, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
+        rounds: [{ round: 75, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-three")] }] });
     }));
     render(
       <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
@@ -161,6 +161,25 @@ describe("RoundLobby rounds", () => {
     await settle();
     expect(screen.getByText(tFor("phase", "starting"))).toBeTruthy();
     expect(screen.queryByText(t("lobby.start"))).toBeNull();
+  });
+
+  it("takes a seated learner to their console as soon as the round they started runs", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url.endsWith("/start/") && init?.method === "POST") return json({ round: 76, phase: "running" });
+      return json({ allocation: 64, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null,
+        rounds: [{ round: 76, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
+    }));
+    render(
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+        <RoundLobby params={{ allocation: "64" }} />
+      </SessionContext.Provider>,
+    );
+    fireEvent.click(await screen.findByText(t("lobby.start")));
+    await vi.waitFor(() => expect(location.pathname).toBe("/rounds/76/defence"));
   });
 
   it("shows a round whose end was asked as ending, with no second end button, after a reload", async () => {
@@ -821,8 +840,8 @@ describe("debrief judged and origin lines", () => {
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
     expect(spent("player")).toBe(t("debrief.row.origin.given_up", { ip: "5.188.10.10" }));
-    expect(spent("deny")).toBe("잃은 IP 5.188.10.10 · 블루팀 deny에 걸림");
-    expect(spent("limit_req")).toBe("잃은 IP 5.188.10.10 · 블루팀 limit_req에 걸림");
+    expect(spent("deny")).toBe("출발지 IP 5.188.10.10 · deny로 잃음");
+    expect(spent("limit_req")).toBe("출발지 IP 5.188.10.10 · limit_req로 잃음");
   });
 });
 
@@ -910,12 +929,10 @@ describe("debrief loot refusals", () => {
 });
 
 describe("debrief origin change", () => {
-  it("picks 으로 or 로 by how the address's last digit is read", () => {
-    const switched = (ip: string) => rowText({ lane: "attack", kind: "origin.switched", at: null, ip });
-    expect(switched("181.8.0.10")).toBe("출발지 IP를 181.8.0.10으로 바꿈");
-    expect(switched("5.188.10.13")).toBe("출발지 IP를 5.188.10.13으로 바꿈");
-    expect(switched("5.188.10.12")).toBe("출발지 IP를 5.188.10.12로 바꿈");
-    expect(switched("5.188.10.11")).toBe("출발지 IP를 5.188.10.11로 바꿈");
+  it("writes a hand and a forced origin change the same way, as the next IP", () => {
+    const switched = (ip: string, forced: boolean) => rowText({ lane: "attack", kind: "origin.switched", at: null, ip, forced });
+    expect(switched("181.8.0.10", false)).toBe("다음 IP 181.8.0.10");
+    expect(switched("181.8.0.10", true)).toBe("다음 IP 181.8.0.10");
   });
 });
 
@@ -1201,11 +1218,26 @@ describe("Home past rounds", () => {
 });
 
 describe("RoundLobby slot", () => {
-  it("names the range slot by its number, never by the stack name", async () => {
+  it("names the range slot by its number to staff, never by the stack name", async () => {
     allocationAnswering(67, null);
-    const page = render(<RoundLobby params={{ allocation: "67" }} />);
+    const page = render(
+      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true }, loading: false, reload: () => undefined }}>
+        <RoundLobby params={{ allocation: "67" }} />
+      </SessionContext.Provider>,
+    );
     expect(await screen.findByText(t("slot.name", { slot: 1 }))).toBeTruthy();
     expect(page.container.textContent).not.toContain("cr-slot");
+  });
+
+  it("shows a learner no slot number", async () => {
+    allocationAnswering(68, null);
+    const page = render(
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+        <RoundLobby params={{ allocation: "68" }} />
+      </SessionContext.Provider>,
+    );
+    await screen.findByText(t("lobby.create"));
+    expect(page.container.textContent).not.toContain(t("slot.name", { slot: 1 }));
   });
 });
 
@@ -1221,6 +1253,7 @@ function roundAnswering(round: number, phases: string[]) {
     }
     if (url.includes("/defence/alerts/")) return json({ alerts: [], next: 0, more: false, total: 0 });
     if (url.includes("/defence/traffic/")) return json({ by_origin: [], next: "" });
+    if (url.includes("/defence/state/")) return json({ phase: phases[0], matchup: "pvp", objectives: [] });
     return json([]);
   }));
   return asked;
@@ -1429,11 +1462,11 @@ describe("r24 debrief", () => {
     expect(actionsBeforeSummaries(rows).map((row) => row.kind)).toEqual(["command.run", "free_actions", "command.run"]);
   });
 
-  it("names a hand origin change with the button's words, and a forced one as the next origin given", () => {
+  it("names a hand origin change with the button's words, and a forced one as the next IP", () => {
     expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toContain(t("origins.next"));
     expect(t("r23.result.spent_by.player")).toContain(t("origins.next"));
     expect(t("origins.next_confirm")).toContain(t("origins.next"));
-    expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("r24.debrief.row.origin.switched_forced", { ip: "181.8.0.10" }));
+    expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("debrief.row.origin.switched", { ip: "181.8.0.10" }));
   });
 });
 
@@ -1511,5 +1544,66 @@ describe("r25 range page, debrief rows and polling", () => {
     await vi.advanceTimersByTimeAsync(FOLLOW_EVERY_MS * 10);
     expect(reads).toBe(seen);
     vi.useRealTimers();
+  });
+});
+
+describe("r26 range page", () => {
+  const learner = { user: "learner-one", approved: true, is_staff: false };
+  const seat = (side: string, username: string | null) => ({ side, client: "human", username, bot_name: null, step: null, bot_run: null });
+  function answering(allocation: Record<string, unknown>) {
+    const reads: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      reads.push(url);
+      return json({ allocation: 70, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [], ...allocation });
+    }));
+    return reads;
+  }
+  const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>{node}</SessionContext.Provider>;
+
+  it("says the attacker already reached an objective only after the round has ended", async () => {
+    answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
+    const page = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
+    await screen.findByText(t("round.name", { round: 80 }));
+    expect(page.container.textContent).not.toContain(t("error.objective_fallen"));
+    cleanup();
+    answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "ended", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
+    render(inSession(<RoundLobby params={{ allocation: "70" }} />));
+    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
+  });
+
+  it("lists the wargame's objectives on the 1:1 create form", async () => {
+    answering({ objectives: [{ key: "board-auth-user-admin", name: "Board admin account" }] });
+    render(inSession(<RoundLobby params={{ allocation: "70" }} />));
+    expect(await screen.findByText("Board admin account")).toBeTruthy();
+    expect(screen.getByText(t("r26.lobby.objectives"))).toBeTruthy();
+  });
+
+  it("reads the range again while a running round's bot has not been picked up yet", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reads = answering({ rounds: [{ round: 81, wargame: "board", problem: 1, problem_title: "P", matchup: "atk_vs_bot", phase: "running",
+        players: [seat("attack", "learner-one"), { side: "defence", client: "bot", username: null, bot_name: "b", step: "1", bot_run: "queued" }] }] });
+      render(inSession(<RoundLobby params={{ allocation: "70" }} />));
+      await screen.findByText(t("round.name", { round: 81 }));
+      const before = reads.length;
+      await vi.advanceTimersByTimeAsync(BOT_QUEUED_READ_EVERY_MS + 100);
+      expect(reads.length).toBeGreaterThan(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("r26 home tiles", () => {
+  it("shows a problem tile its title and matchup only, with no summary or side badge repeating them", () => {
+    const problem = { id: 5, wargame: "board", side: "attack", title: "Take board accounts", summary: "Take board accounts before the bot blocks you", matchups: ["atk_vs_bot"], bot_steps: ["1"] };
+    const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [problem] }] } as never} />);
+    expect(page.container.textContent).toContain("Take board accounts");
+    expect(page.container.textContent).not.toContain(problem.summary);
+    expect(page.container.querySelectorAll(".tile-foot .badge").length).toBe(0);
   });
 });

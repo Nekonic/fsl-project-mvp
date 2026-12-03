@@ -26,6 +26,18 @@ export function Prose({ children }: { children: ComponentChildren }) {
   return <p class="prose">{children}</p>;
 }
 
+const WEB_ADDRESS = /(https?:\/\/[^\s()<>]+)/;
+
+export function Linked({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(WEB_ADDRESS).map((part, index) => (index % 2
+        ? <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+        : part))}
+    </>
+  );
+}
+
 export function Label({ children }: { children: ComponentChildren }) {
   return <span class="label">{children}</span>;
 }

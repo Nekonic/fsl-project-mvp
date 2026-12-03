@@ -108,7 +108,11 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
 }
 
 function TerminalBody({ round, box, title }: { round: number; box: Box; title: string }) {
-  const grant = useResource(TERMINAL_PATH[box], { params: { round_id: round } }, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
+  const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
+  const phase = shown.data?.phase;
+  const grant = useResource(TERMINAL_PATH[box], phase === "running" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SHELL_ENDING_EVENTS } });
+  if (phase === "created" || phase === "starting") return <FrameEmpty dark />;
+  if (phase === "ended" && !grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   if (grant.data?.ws_url) return <ShellFrame src={grant.data.ws_url} title={title} />;
   if (grant.data) return <FrameEmpty dark>{t("terminal.closed")}</FrameEmpty>;
   return <FrameEmpty dark>{grant.error?.has("round_closed") || grant.error?.has("round_not_started") ? null : grant.error ? errorText(grant.error) : t("common.loading")}</FrameEmpty>;

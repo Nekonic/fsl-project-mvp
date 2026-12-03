@@ -1,7 +1,7 @@
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
-import { clockSeconds, count, ro } from "../format";
+import { clockSeconds, count } from "../format";
 import { to } from "../links";
 import { ATTACK_BOT_MATCHUP, SCORE_EVENTS, ScoreReport, useReadAgainWhilePending, useSettledWhenJudged } from "../panes/Score";
 import type { Side } from "../panes/types";
@@ -69,7 +69,6 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   if ("engine" in row) params.engine = engineOf(row);
   if (row.kind === "tool.started" || row.kind === "tool.ended") params.ran = typeof row.case === "string" && row.case ? params.case : t("debrief.row.tool.run_number", { run: text(row, "run") });
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
-  if (row.kind === "origin.switched") params.ro = ro(text(row, "ip"));
   if (row.kind === "round.ended") params.reason = endedReason(text(row, "reason"), endedBy);
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
@@ -100,10 +99,6 @@ export function accessRefusal(row: TimelineRow): boolean {
 }
 
 export const GIVEN_UP_BY = "player";
-
-function forcedSwitch(row: TimelineRow): boolean {
-  return row.forced === true || (typeof row.by === "string" && row.by !== "" && row.by !== GIVEN_UP_BY);
-}
 
 const SUMMARY_KINDS = new Set(["free_actions"]);
 const SAME_SECOND_ORDER = ["origin.spent", "origins.spent", "origin.switched"];
@@ -169,7 +164,6 @@ export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending =
 function eventText(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, endedBy: string): string {
   const params = paramsOf(row, marks, pending, endedBy);
   if (row.kind === "objective.lost" && row.penalty === true) return t("debrief.row.objective.lost_by_penalty", params);
-  if (row.kind === "origin.switched" && forcedSwitch(row)) return t("r24.debrief.row.origin.switched_forced", params);
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "tool.ended" && typeof row.stopped_by === "string" && row.stopped_by) {
     return tFor("debrief.row.tool.stopped_by", row.stopped_by, params, "debrief.row.tool.ended");

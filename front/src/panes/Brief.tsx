@@ -2,7 +2,7 @@ import { useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import { wargameLead, wargameName } from "../wargame";
 import { t } from "../strings";
-import { ErrorNotice, KeyValue, Loading, Pane, Prose, Stack, Text } from "../ui";
+import { ErrorNotice, KeyValue, Linked, Loading, Pane, Prose, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export interface ProblemWords {
@@ -20,7 +20,7 @@ export function ProblemText({ problem }: { problem: ProblemWords }) {
   return (
     <Stack gap="sm">
       {problem.summary && <Text strong tone="heading">{problem.summary}</Text>}
-      {problem.body.trim() && <Prose>{problem.body}</Prose>}
+      {problem.body.trim() && <Prose><Linked text={problem.body} /></Prose>}
     </Stack>
   );
 }

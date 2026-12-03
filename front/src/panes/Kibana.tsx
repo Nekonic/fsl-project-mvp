@@ -31,7 +31,7 @@ const SPACE_EVENTS = ["round.started"];
 export function Kibana({ round }: PaneProps) {
   const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
   const ended = state.data?.phase === "ended";
-  const asking = state.data && !ended ? { params: { round_id: round } } : null;
+  const asking = state.data?.phase === "running" ? { params: { round_id: round } } : null;
   const space = useResource("/api/rounds/{round_id}/defence/kibana/", asking, { refreshOn: { round, kinds: SPACE_EVENTS } });
   const shown = ended || space.error ? undefined : space.data;
   if (shown) presetKibana();
@@ -40,7 +40,8 @@ export function Kibana({ round }: PaneProps) {
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : closed ? <FrameEmpty />
+        : closed ? <FrameEmpty title={t("pane.kibana")}>{t("r26.kibana.closed")}</FrameEmpty>
+        : state.data && state.data.phase !== "running" ? <FrameEmpty />
         : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : state.error ? errorText(state.error) : t("common.loading")}</FrameEmpty>}
     </Pane>
   );

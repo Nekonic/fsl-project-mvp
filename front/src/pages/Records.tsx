@@ -1,5 +1,5 @@
 import type { Schemas } from "../api/client";
-import { useResource } from "../api/hooks";
+import { useResource, useSession } from "../api/hooks";
 import { clock, day } from "../format";
 import { to } from "../links";
 import { ScoreReport, useReadAgainWhilePending } from "../panes/Score";
@@ -34,6 +34,7 @@ export function byEndDescending(lines: RecordLine[]): RecordLine[] {
 
 export function Records(_props: PageProps) {
   const records = useResource("/api/records/", {});
+  const title = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
   const columns: Column<RecordLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round_number }) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: wargameOrNone },
@@ -48,9 +49,9 @@ export function Records(_props: PageProps) {
     { key: "open", label: "", kind: "end", cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button> },
   ];
   return (
-    <AppPage title={t("page.records")} crumbs={[{ label: t("page.records") }]}>
+    <AppPage title={title} crumbs={[{ label: title }]}>
       <PageBody>
-        <Section title={t("page.records")} sub={t("records.lead")}>
+        <Section title={title} sub={t("records.lead")}>
           <Stack>
             {records.error && <ErrorNotice error={records.error} />}
             {!records.data && records.loading && <Loading>{t("common.loading")}</Loading>}
@@ -73,11 +74,12 @@ export function RecordPage({ params }: PageProps) {
   const debrief = debriefOf(record?.debrief);
   useReadAgainWhilePending(readsAgain(debrief ? { ...debrief, pending: false } : null), shown.reload);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
+  const listTitle = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
   const lead = record
     ? [[problemTitle(record), tFor("matchup", record.matchup), stepsLine(record.steps), endedAt(record), endReasonText(record)].filter(Boolean).join(" · ")]
     : [];
   return (
-    <AppPage title={t("page.record")} crumbs={[{ label: t("page.records"), href: to.records() }, { label: title }]}>
+    <AppPage title={t("page.record")} crumbs={[{ label: listTitle, href: to.records() }, { label: title }]}>
       <Hero icon="score" title={title} lead={lead}
         badge={record?.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : undefined} />
       <PageBody>

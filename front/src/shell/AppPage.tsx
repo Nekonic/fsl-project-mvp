@@ -35,7 +35,7 @@ export function AppPage({ title, crumbs, console, bare, children }: AppPageProps
     ? []
     : [
       ...topNav.filter((entry) => !entry.staff || me.is_staff).map((entry) => ({
-        label: t(entry.label), href: entry.href, current: place.path.startsWith(entry.href),
+        label: t(me.is_staff && entry.staffLabel ? entry.staffLabel : entry.label), href: entry.href, current: place.path.startsWith(entry.href),
       })),
       { label: t(signOutLabel), onClick: () => void signOut() },
     ];

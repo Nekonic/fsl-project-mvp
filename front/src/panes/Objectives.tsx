@@ -131,7 +131,7 @@ export function Objectives({ round, side, placement }: PaneProps) {
   const marks = useJudgedMarks(round, ended && placement !== "aside");
   const tally = tallyOf(objectives, side);
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
-  useDockTitle(t("pane.objectives"), tally);
+  useDockTitle(t("pane.objectives"), tally, !loading && !error && objectives.length === 0);
 
   if (placement === "aside") {
     return (
