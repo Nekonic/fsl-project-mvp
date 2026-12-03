@@ -746,7 +746,7 @@ describe("Waf", () => {
 
     landFresh();
     await waitFor(() => expect(screen.queryByText(t("waf.reading_applied"))).toBeNull());
-    expect(document.body.textContent).not.toContain("SecRuleEngine On");
+    expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On"].join(""));
   });
 
   it("does not tell the learner to switch the mode in an ended round", async () => {

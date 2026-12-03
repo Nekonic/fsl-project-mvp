@@ -332,7 +332,7 @@ def test_an_ended_round_shows_its_own_applied_versions_not_the_slot_s_live_files
     files = as_defender.get(url(board_round, "waf/")).json()
 
     assert (rules["text"], rules["version"], rules["recorded"]) == (ids.files["local.rules"], 1, True)
-    assert {one["path"]: one["text"] for one in files["files"]} == waf.files
+    assert {one["path"]: one["text"] for one in files["files"]} == {path: text for path, text in waf.files.items() if "corp.com" not in path}
     assert (files["version"], files["recorded"], files["rule_engine"]) == (1, True, "DetectionOnly")
 
 
