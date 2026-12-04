@@ -9,6 +9,7 @@ import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, RoundBar, type RoundFact } from "../ui";
 import { useOriginsSpent } from "../panes/Origins";
 import { api } from "../api/client";
+import { useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
 import { rememberAllocation, rememberEndReason, rememberObjectives, rememberRound, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
 
@@ -26,8 +27,9 @@ const NOT_STARTED = new Set(["created", "starting"]);
 export const PAST_LIMIT_CHECK_EVERY_MS = 1_000;
 export const LAST_MINUTE_MS = 60_000;
 
-export function timeLeft(endsAt: string, now: number): string {
-  const seconds = Math.max(0, Math.ceil((Date.parse(endsAt) - now) / 1000));
+export function timeLeft(endsAt: string, now: number, started?: string | null): string {
+  const from = started ? Math.max(now, Date.parse(started)) : now;
+  const seconds = Math.max(0, Math.ceil((Date.parse(endsAt) - from) / 1000));
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
@@ -44,16 +46,6 @@ export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at
   return round.ends_at && Date.parse(round.ends_at) <= now ? "ending" : round.phase;
 }
 
-function useNow(ticking: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), PAST_LIMIT_CHECK_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [ticking]);
-  return now;
-}
-
 export function useRound(round: number) {
   const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
   const problemId = shown.data?.problem;
@@ -68,7 +60,7 @@ export function useRound(round: number) {
     const timer = setInterval(reloadRound, BOT_RUN_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [botUnsettled, reloadRound]);
-  const now = useNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at));
+  const now = useServerNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at), PAST_LIMIT_CHECK_EVERY_MS);
   const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, now) === "ending"));
   const notStarted = !gone && Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
   useEffect(() => {
@@ -207,7 +199,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
         side={side}
         facts={[
           ...(shown?.players ? opponentFacts(shown.players, side) : []),
-          ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
+          ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
           ...mistakesFact,
           ...(originsSpent && phase === "running" ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),

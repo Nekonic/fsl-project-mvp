@@ -1,3 +1,5 @@
+import { useEffect, useState } from "preact/hooks";
+
 let lowest = Number.NEGATIVE_INFINITY;
 let highest = Number.POSITIVE_INFINITY;
 
@@ -32,4 +34,14 @@ export function serverNow(): number {
 export function forgetServerClock(): void {
   lowest = Number.NEGATIVE_INFINITY;
   highest = Number.POSITIVE_INFINITY;
+}
+
+export function useServerNow(ticking: boolean, everyMs: number): number {
+  const [, setTicks] = useState(0);
+  useEffect(() => {
+    if (!ticking) return undefined;
+    const timer = setInterval(() => setTicks((was) => was + 1), everyMs);
+    return () => clearInterval(timer);
+  }, [ticking, everyMs]);
+  return serverNow();
 }

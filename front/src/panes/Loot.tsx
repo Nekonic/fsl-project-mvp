@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import { followNow } from "../api/follow";
+import { useServerNow } from "../api/serverClock";
 import { useAction } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock } from "../format";
@@ -202,22 +203,12 @@ export function lootClosedText(state: AttackState | undefined, now: number): str
   return null;
 }
 
-function useClock(ticking: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!ticking) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), PAST_LIMIT_CHECK_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [ticking]);
-  return now;
-}
-
 function LootForm({ round }: { round: number }) {
   const state = useAttackState(round);
   const loot = useAction("post", "/api/rounds/{round_id}/attack/loot/");
   const [text, setText] = useState("");
   const [unreadable, setUnreadable] = useState(false);
-  const now = useClock(state.data?.phase === "running" && Boolean(state.data.ends_at));
+  const now = useServerNow(state.data?.phase === "running" && Boolean(state.data.ends_at), PAST_LIMIT_CHECK_EVERY_MS);
   const closed = lootClosedText(state.data, now);
   const open = attackWritesOpen(state.data) && closed === null && state.data?.phase !== "ended";
 

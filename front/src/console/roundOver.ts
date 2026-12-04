@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
+import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
 import { rememberRound, rememberedEndReason, rememberedRound } from "../roundMemory";
 
@@ -21,15 +22,15 @@ export function endReasonOf(shown: Pick<RoundShown, "end_reason"> | undefined, r
 }
 
 function usePastEnd(endsAt: string | null | undefined): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [, setPassed] = useState(0);
   useEffect(() => {
     if (!endsAt) return undefined;
-    const wait = Date.parse(endsAt) - Date.now();
+    const wait = Date.parse(endsAt) - serverNow();
     if (!(wait > 0)) return undefined;
-    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
+    const timer = setTimeout(() => setPassed((was) => was + 1), wait + 50);
     return () => clearTimeout(timer);
   }, [endsAt]);
-  return now;
+  return serverNow();
 }
 
 export function useRoundOver(round: number) {
@@ -38,5 +39,5 @@ export function useRoundOver(round: number) {
   const shown = read.data ?? rememberedRound(round);
   const now = usePastEnd(shown?.phase === "running" ? shown.ends_at : null);
   const reason = endReasonOf(shown, round);
-  return { shown, over: isOver(shown, Math.max(now, Date.now()), Boolean(rememberedEndReason(round))), ended: shown?.phase === "ended", reason, error: read.data ? undefined : read.error };
+  return { shown, over: isOver(shown, now, Boolean(rememberedEndReason(round))), ended: shown?.phase === "ended", reason, error: read.data ? undefined : read.error };
 }

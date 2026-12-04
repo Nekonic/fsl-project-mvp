@@ -18,6 +18,7 @@ import { Result, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
 import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
+import { forgetServerClock } from "../api/serverClock";
 import { BOT_QUEUED_READ_EVERY_MS, openSeat, RoundLobby } from "./RoundLobby";
 import { heldRangeLine, heldRangeOf, Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles } from "./Home";
 import { wargameName } from "../wargame";
@@ -1347,6 +1348,66 @@ describe("RoundHeader before the round runs", () => {
     render(<RoundHeader round={93} side="defence" />);
     expect(await screen.findByRole("button", { name: t("lobby.start") })).toBeTruthy();
     expect(screen.queryByText(t("r32.round.waiting_opponent"))).toBeNull();
+  });
+});
+
+describe("RoundHeader remaining time", () => {
+  const SERVER_AHEAD_MS = 40_000;
+  const LIMIT_MS = 15 * 60_000;
+
+  function clockAnswering(round: number, phases: string[], localNow: () => number) {
+    let endsAt: string | null = null;
+    let startedAt: string | null = null;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const serverAt = localNow() + SERVER_AHEAD_MS;
+      const headers = { "Content-Type": "application/json", Date: new Date(serverAt).toUTCString() };
+      const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers });
+      if (url.includes("/events/")) return answer({ events: [], next: 0 });
+      if (url.endsWith(`/api/rounds/${round}/`)) {
+        const phase = phases.length > 1 ? phases.shift() : phases[0];
+        if (phase === "running" && endsAt === null) {
+          startedAt = new Date(serverAt).toISOString();
+          endsAt = new Date(serverAt + LIMIT_MS).toISOString();
+        }
+        return answer({ round, wargame: "board", problem: null, matchup: "pvp", phase, allocation: null, started: startedAt, ends_at: phase === "running" ? endsAt : null, ended: null, end_reason: "", players: [] });
+      }
+      return answer([]);
+    }));
+  }
+
+  function shownMinutesLeft(): number {
+    const shown = screen.getByText(/^\d\d:\d\d$/).textContent ?? "";
+    const [minutes, seconds] = shown.split(":").map(Number);
+    return (minutes ?? 0) * 60 + (seconds ?? 0);
+  }
+
+  afterEach(() => {
+    forgetServerClock();
+    vi.restoreAllMocks();
+  });
+
+  it("counts down from the server's clock, not the browser's", async () => {
+    forgetServerClock();
+    clockAnswering(95, ["running"], () => Date.now());
+    render(<RoundHeader round={95} side="attack" />);
+    await screen.findByText(/^\d\d:\d\d$/);
+    expect(shownMinutesLeft()).toBeLessThanOrEqual(LIMIT_MS / 1000);
+    expect(shownMinutesLeft()).toBeGreaterThanOrEqual(LIMIT_MS / 1000 - 2);
+  });
+
+  it("paints the full limit at the start when the console was opened long before it", async () => {
+    forgetServerClock();
+    const openedAt = Date.now();
+    let localNow = openedAt;
+    vi.spyOn(Date, "now").mockImplementation(() => localNow);
+    clockAnswering(96, ["created", "running"], () => localNow);
+    render(<RoundHeader round={96} side="defence" />);
+    await settle();
+    localNow = openedAt + 45_000;
+    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+    await screen.findByText(/^\d\d:\d\d$/);
+    expect(shownMinutesLeft()).toBeLessThanOrEqual(LIMIT_MS / 1000);
   });
 });
 

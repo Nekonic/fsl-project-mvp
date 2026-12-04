@@ -1,5 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { useAction, useResource, useSession } from "../api/hooks";
+import { serverNow } from "../api/serverClock";
 import { NOT_STARTED_READ_EVERY_MS, knownEndReason } from "../console/RoundHeader";
 import { isOver } from "../console/roundOver";
 import { to, type RoundAsk } from "../links";
@@ -25,7 +26,7 @@ export function viewerSide(asked: string | null, shown: RoundDetail | undefined,
 }
 
 export function endReasonOfResult(shown: RoundDetail, round: number): string {
-  return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, Date.now()) });
+  return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, serverNow()) });
 }
 
 export function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
@@ -54,7 +55,7 @@ function useResultRound(round: number) {
   rememberAllocation(allocationRead.data);
   const allocation = allocationRead.data ?? rememberedAllocation(allocationId);
   const forfeited = Boolean(rememberedEndReason(round));
-  const ending = Boolean(shown && (shown.ending || (shown.phase !== "ended" && isOver(shown, Date.now(), forfeited))));
+  const ending = Boolean(shown && (shown.ending || (shown.phase !== "ended" && isOver(shown, serverNow(), forfeited))));
   const readAgain = read.reload;
   useEffect(() => {
     if (!ending) return undefined;
