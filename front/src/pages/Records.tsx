@@ -5,8 +5,9 @@ import { to } from "../links";
 import { ScoreReport, useReadAgainWhilePending } from "../panes/Score";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
+import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
-import { Badge, Button, ErrorNotice, Hero, Loading, PageBody, Section, Stack, Table, type Column } from "../ui";
+import { Badge, Button, ErrorNotice, Hero, Loading, PageBody, Row, Section, Stack, Table, type Column } from "../ui";
 import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
 import { endReasonText, endedByText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
@@ -37,8 +38,29 @@ export function byEndDescending(lines: RecordLine[]): RecordLine[] {
   return [...lines].sort((one, two) => at(two) - at(one));
 }
 
+export const RECORDS_PER_PAGE = 50;
+
+export function pageOf(search: URLSearchParams): number {
+  const asked = Number(search.get("page"));
+  return Number.isInteger(asked) && asked > 1 ? asked : 1;
+}
+
+function RecordPages({ page, more }: { page: number; more: boolean }) {
+  if (page === 1 && !more) return null;
+  const go = (target: number) => navigate(target === 1 ? to.records() : `${to.records()}?page=${target}`);
+  return (
+    <Row>
+      {page > 1 && <Button small onClick={() => go(page - 1)}>{t("records.page_previous")}</Button>}
+      {more && <Button small onClick={() => go(page + 1)}>{t("records.page_next")}</Button>}
+    </Row>
+  );
+}
+
 export function Records(_props: PageProps) {
-  const records = useResource("/api/records/", {});
+  const page = pageOf(usePlace().search);
+  const records = useResource("/api/records/", { query: { limit: RECORDS_PER_PAGE + 1, offset: (page - 1) * RECORDS_PER_PAGE } });
+  const lines = records.data ? byEndDescending(records.data.slice(0, RECORDS_PER_PAGE)) : undefined;
+  const more = (records.data?.length ?? 0) > RECORDS_PER_PAGE;
   const staff = useSession().me?.is_staff === true;
   const title = t(staff ? "r26.nav.records.staff" : "page.records");
   const players: Column<RecordLine>[] = staff ? (["attack", "defence"] as const).map((side) => ({
@@ -65,7 +87,8 @@ export function Records(_props: PageProps) {
           <Stack>
             {records.error && <ErrorNotice error={records.error} />}
             {!records.data && records.loading && <Loading>{t("common.loading")}</Loading>}
-            {records.data && <Table columns={columns} rows={byEndDescending(records.data)} rowKey={(line) => line.record} />}
+            {lines && <Table columns={columns} rows={lines} rowKey={(line) => line.record} />}
+            {lines && <RecordPages page={page} more={more} />}
           </Stack>
         </Section>
       </PageBody>

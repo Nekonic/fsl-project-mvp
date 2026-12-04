@@ -121,6 +121,10 @@ export function renewCsrf(): Promise<void> {
   return csrfRenewal;
 }
 
+export function haveCsrf(): Promise<void> {
+  return cookie(CSRF_COOKIE) ? Promise.resolve() : renewCsrf();
+}
+
 async function errorsOf(response: Response): Promise<{ errors: ShownError[] }> {
   try {
     const said = await response.json();

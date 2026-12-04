@@ -1,4 +1,5 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { haveCsrf } from "../api/client";
 import { useAction, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
@@ -22,10 +23,13 @@ export function Login(_props: PageProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   useLeaveWhenSignedIn(safeNext(place.search.get("next")));
+  useEffect(() => {
+    void haveCsrf();
+  }, []);
 
   const submit = async () => {
-    const signedIn = await signIn.run({ body: { username, password } });
-    if (signedIn) session.reload();
+    const said = await signIn.run({ body: { username, password } });
+    if (said) session.signedIn(said);
   };
 
   const byField = fieldErrors(signIn.error);

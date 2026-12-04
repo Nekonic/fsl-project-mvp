@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
 import { Range } from "./Range";
-import { standingOf, Users } from "./Users";
+import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -27,7 +27,7 @@ describe("Users", () => {
       ]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Users params={{}} />
       </SessionContext.Provider>,
     );
@@ -35,6 +35,22 @@ describe("Users", () => {
     const disables = [...page.container.querySelectorAll("button")].filter((button) => button.textContent === t("users.disable"));
     expect(disables.length).toBe(1);
     expect(page.container.textContent).toContain(t("users.self"));
+  });
+
+  it("holds the password column at one width, so a shown temporary password moves no other column (review r41 C4)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/staff/blocks/")) return json([]);
+      return json([{ username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" }]);
+    }));
+    const page = render(
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
+        <Users params={{}} />
+      </SessionContext.Provider>,
+    );
+    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-one"));
+    const heading = [...page.container.querySelectorAll("th")].find((cell) => cell.textContent === t("users.col.password"));
+    expect(heading?.style.width).toBe(RESET_COLUMN_WIDTH);
   });
 
   it("asks twice before disabling and offers a disabled account back for use with its email shown", async () => {
@@ -52,7 +68,7 @@ describe("Users", () => {
       ]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Users params={{}} />
       </SessionContext.Provider>,
     );
@@ -79,7 +95,7 @@ describe("Users", () => {
       return json([{ username: "waiting-one", email: "w@example.com", approved: false, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" }]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Users params={{}} />
       </SessionContext.Provider>,
     );
@@ -185,7 +201,7 @@ describe("Users password reset", () => {
       ]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Users params={{}} />
       </SessionContext.Provider>,
     );

@@ -6,7 +6,7 @@ import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
 import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
-import { byEndDescending, playerOf } from "./Records";
+import { byEndDescending, playerOf, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
@@ -104,7 +104,7 @@ describe("RoundLobby rounds", () => {
       return json({ allocation: 63, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
     }));
     return render(
-      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "63" }} />
       </SessionContext.Provider>,
     );
@@ -147,7 +147,7 @@ describe("RoundLobby rounds", () => {
         rounds: [{ round: 75, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-three")] }] });
     }));
     render(
-      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "63" }} />
       </SessionContext.Provider>,
     );
@@ -172,7 +172,7 @@ describe("RoundLobby rounds", () => {
         rounds: [{ round: 76, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
     }));
     render(
-      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "64" }} />
       </SessionContext.Provider>,
     );
@@ -365,7 +365,7 @@ describe("RoundLobby creator's seat", () => {
       return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "65" }} />
       </SessionContext.Provider>,
     );
@@ -394,7 +394,7 @@ describe("RoundLobby creator's seat", () => {
       return json({ allocation: 66, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "66" }} />
       </SessionContext.Provider>,
     );
@@ -472,6 +472,23 @@ describe("Home range wait", () => {
     expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
     await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
+  });
+});
+
+describe("Home range wait counter", () => {
+  it("counts from when this wait began, so a wait shown and closed before its effects ran leaves nothing for the next one", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    for (let wait = 0; wait < 2; wait += 1) {
+      const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+      fireEvent.click(screen.getByText(t("home.open_range")));
+      await settle();
+      expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
+      vi.setSystemTime(Date.now() + 3_000);
+      fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
+      await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range.stop"))).toBeNull());
+      page.unmount();
+    }
   });
 });
 
@@ -593,7 +610,7 @@ describe("Home for any approved learner", () => {
       return json([]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, must_change_password: false, approved: true } as never, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, must_change_password: false, approved: true } as never, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Home params={{}} />
       </SessionContext.Provider>,
     );
@@ -601,133 +618,6 @@ describe("Home for any approved learner", () => {
     for (const shown of [".hero", ".hero-art", ".tile-band", ".tile-icon"]) expect(page.container.querySelector(shown)).not.toBeNull();
     expect(page.container.querySelector(".hero-stats")).toBeNull();
     expect(page.container.textContent).toContain(t("home.target"));
-  });
-});
-
-describe("Home range wait", () => {
-  it("says it is waiting for a free range while the platform has none, reading whether one is free without asking to open", async () => {
-    const asked: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
-      return new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
-    expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
-    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
-    fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
-  });
-});
-
-describe("Home range open", () => {
-  it("sends one open however fast the button is pressed twice", async () => {
-    const posts: string[] = [];
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") posts.push(String(input));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
-        { status: 201, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
-    const button = screen.getByText(t("home.open_range"));
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/626"));
-    expect(posts).toEqual(["/api/allocations/"]);
-  });
-
-  it("sends no second open from a page shown again while the first is still under way", async () => {
-    history.replaceState(null, "", "/");
-    const posts: string[] = [];
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") posts.push(String(input));
-      await answered;
-      return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
-        { status: 201, headers: { "Content-Type": "application/json" } });
-    }));
-    const catalogue = { wargames: [{ wargame: "corp", rounds: [] }] };
-    const first = render(<ProblemTiles catalogue={catalogue} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    first.unmount();
-
-    render(<ProblemTiles catalogue={catalogue} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    answer();
-    await settle();
-
-    expect(posts).toEqual(["/api/allocations/"]);
-  });
-});
-
-describe("Home range open across a page shown again", () => {
-  it("moves to the range once it exists, though the page was shown again while the open was under way", async () => {
-    history.replaceState(null, "", "/");
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", freeRangeFirst(async () => {
-      await answered;
-      return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
-        { status: 201, headers: { "Content-Type": "application/json" } });
-    }));
-    const catalogue = { wargames: [{ wargame: "board", rounds: [] }] };
-    const first = render(<ProblemTiles catalogue={catalogue} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    first.unmount();
-    render(<ProblemTiles catalogue={catalogue} />);
-
-    answer();
-
-    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/888"));
-    await vi.waitFor(() => expect(screen.getByText(t("home.open_range")).closest("button")?.disabled).toBe(false));
-  });
-});
-
-describe("Home range open with a lost answer", () => {
-  it("moves to the range the platform made though the answer to the open never arrived", async () => {
-    history.replaceState(null, "", "/");
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
-      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
-      return json([]);
-    }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [] }] }} />);
-
-    fireEvent.click(screen.getByText(t("home.open_range")));
-
-    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/889"));
-  });
-});
-
-describe("Home held range", () => {
-  it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0 }]);
-      return json([]);
-    }));
-    render(<Home params={{}} />);
-    const back = await screen.findByText(t("home.held_range.back"));
-    expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
-    expect(screen.getByText(t("home.held_range"))).toBeTruthy();
-  });
-
-  it("names how many rounds ended in a held range instead of calling it a range with no round", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 2 }]);
-      return json([]);
-    }));
-    render(<Home params={{}} />);
-    expect(await screen.findByText(t("home.held_range.ended", { count: 2 }))).toBeTruthy();
-    expect(screen.queryByText(t("home.held_range"))).toBeNull();
   });
 });
 
@@ -929,7 +819,7 @@ describe("debrief bot refusals", () => {
       left_of_round_s: 0 };
     const debrief = { pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
     const staff = { user: "admin", is_staff: true, must_change_password: false, approved: true } as never;
-    render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
+    render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined, signedIn: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
     expect(document.body.textContent).toContain(t("debrief.col.refusals"));
   });
 
@@ -1065,7 +955,7 @@ describe("attack console's case list", () => {
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundAttack params={{ round: "84" }} />
       </SessionContext.Provider>,
     );
@@ -1221,7 +1111,7 @@ describe("access page profile download", () => {
       if (made) saved.push({ name: this.download, blob: made });
     });
     render(
-      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1270,7 +1160,7 @@ describe("access page after the round ended", () => {
       return json([]);
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1300,11 +1190,41 @@ describe("Home past rounds", () => {
   });
 });
 
+describe("Records pages", () => {
+  it("shows the records fifty at a time and moves between pages by the address (review r41 C5)", async () => {
+    const asked: string[] = [];
+    const line = (record: number) => ({ record, round_number: record, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+      started: null, ended: new Date(Date.UTC(2026, 0, 1) + record * 60_000).toISOString(), end_reason: "time_up", incomplete: false });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      asked.push(`${url.pathname}${url.search}`);
+      const offset = Number(url.searchParams.get("offset"));
+      const limit = Number(url.searchParams.get("limit"));
+      return json(Array.from({ length: 120 }, (_, at) => line(120 - at)).slice(offset, offset + limit));
+    }));
+    history.replaceState(null, "", "/records");
+    const page = render(<Records params={{}} />);
+    await screen.findByText(t("round.name", { round: 120 }));
+    expect(page.container.querySelectorAll("tbody tr")).toHaveLength(RECORDS_PER_PAGE);
+    expect(screen.queryByText(t("records.page_previous"))).toBeNull();
+    fireEvent.click(screen.getByText(t("records.page_next")));
+    await screen.findByText(t("round.name", { round: 70 }));
+    expect(location.search).toBe("?page=2");
+    fireEvent.click(screen.getByText(t("records.page_next")));
+    await screen.findByText(t("round.name", { round: 20 }));
+    expect(page.container.querySelectorAll("tbody tr")).toHaveLength(20);
+    expect(screen.queryByText(t("records.page_next"))).toBeNull();
+    expect(asked).toEqual([`/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=0`, `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=50`,
+      `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=100`]);
+    history.replaceState(null, "", "/");
+  });
+});
+
 describe("RoundLobby slot", () => {
   it("names the range slot by its number to staff, never by the stack name", async () => {
     allocationAnswering(67, null);
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "67" }} />
       </SessionContext.Provider>,
     );
@@ -1315,7 +1235,7 @@ describe("RoundLobby slot", () => {
   it("shows a learner no slot number", async () => {
     allocationAnswering(68, null);
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "68" }} />
       </SessionContext.Provider>,
     );
@@ -1770,7 +1690,7 @@ describe("r26 range page", () => {
     }));
     return reads;
   }
-  const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>{node}</SessionContext.Provider>;
+  const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>{node}</SessionContext.Provider>;
 
   it("never says on the range page that the attacker already reached an objective", async () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });

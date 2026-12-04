@@ -168,6 +168,19 @@ def test_the_home_page_asks_for_only_the_latest_few_records(as_learner, learner)
     assert as_learner.get("/api/records/", {"limit": 0}).status_code == 400
 
 
+def test_the_records_list_reads_page_by_page_latest_end_first(as_learner, learner):
+    ended = timezone.now()
+    for number, minutes_ago in ((1, 5), (2, 30), (3, 10), (4, None), (5, 20)):
+        RoundRecord.objects.create(round_number=number, matchup="pvp", defence_user=learner,
+                                   ended=None if minutes_ago is None else ended - timedelta(minutes=minutes_ago))
+
+    pages = [[line["round_number"] for line in as_learner.get("/api/records/", {"limit": 2, "offset": at}).json()]
+             for at in (0, 2, 4, 6)]
+
+    assert pages == [[1, 3], [5, 2], [4], []]
+    assert as_learner.get("/api/records/", {"offset": -1}).status_code == 400
+
+
 def test_a_round_a_player_ended_from_the_console_before_forfeits_had_their_own_reason_reads_as_that_side_s_forfeit(
         as_learner, learner, staff, make_user):
     rival = make_user("rival")

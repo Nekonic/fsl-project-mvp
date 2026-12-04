@@ -3,6 +3,7 @@ name = "fsl-project-mvp"
 version = "0"
 requires-python = ">=3.12"
 dependencies = [
+    "argon2-cffi>=23,<26",
     "Django>=5.2,<7",
     "djangorestframework>=3.16,<4",
     "drf-spectacular>=0.28,<1",

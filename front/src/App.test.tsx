@@ -126,8 +126,36 @@ describe("signing out", () => {
   });
 });
 
+describe("signing in", () => {
+  it("takes the account from the sign-in answer and fetches the CSRF cookie while the form is typed, so a submit is one request (review r41 C1)", async () => {
+    document.cookie = "cr_csrf=; Max-Age=0";
+    const asked: Asked[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      asked.push({ url, method: init?.method ?? "GET" });
+      if (url === "/api/auth/csrf/") {
+        document.cookie = "cr_csrf=token";
+        return json(200, { ok: true });
+      }
+      if (url === "/api/auth/login/") return json(200, { user: "learner", is_staff: false, must_change_password: false, approved: true });
+      if (url === "/api/me/") return notSignedIn();
+      return json(200, []);
+    }));
+    history.replaceState(null, "", "/login");
+    const shown = render(<App />);
+    await settle();
+    expect(asked.map((one) => one.url)).toEqual(["/api/auth/csrf/"]);
+    fireEvent.input(screen.getByLabelText(t("auth.username")), { target: { value: "learner" } });
+    fireEvent.input(screen.getByLabelText(t("auth.password")), { target: { value: "violet-harbour-1187" } });
+    fireEvent.submit(shown.container.querySelector("form") as HTMLFormElement);
+    await vi.waitFor(() => expect(location.pathname).toBe("/"));
+    expect(asked.map((one) => one.url).slice(0, 2)).toEqual(["/api/auth/csrf/", "/api/auth/login/"]);
+    expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
+  });
+});
+
 describe("an account that must change its password", () => {
-  it("is sent to the password form from any page and back home once it changes it", async () => {
+  it("is sent to the password form from any page, can sign out there, is told the change took and goes home", async () => {
     let mustChange = true;
     const asked: Asked[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -136,7 +164,7 @@ describe("an account that must change its password", () => {
       if (url === "/api/me/") return json(200, { user: "learner", is_staff: false, must_change_password: mustChange, approved: true });
       if (url === "/api/auth/password/") {
         mustChange = false;
-        return json(204, null);
+        return json(200, { user: "learner", is_staff: false, must_change_password: false, approved: true });
       }
       if (mustChange) return json(403, { errors: [{ path: "", code: "password_change_required" }] });
       return json(200, []);
@@ -146,10 +174,14 @@ describe("an account that must change its password", () => {
     const shown = render(<App />);
     await vi.waitFor(() => expect(location.pathname).toBe("/password"));
     await vi.waitFor(() => expect(screen.getByLabelText(t("password.temporary"))).toBeTruthy());
+    expect(screen.getByText(t("auth.sign_out"))).toBeTruthy();
     fireEvent.input(screen.getByLabelText(t("password.temporary")), { target: { value: "temporary-one" } });
     fireEvent.input(screen.getByLabelText(t("password.new")), { target: { value: "violet-harbour-1187" } });
     fireEvent.submit(shown.container.querySelector("form") as HTMLFormElement);
-    await vi.waitFor(() => expect(location.pathname).toBe("/"));
+    await vi.waitFor(() => expect(screen.getByText(t("password.changed"))).toBeTruthy());
+    expect(location.pathname).toBe("/password");
+    await vi.waitFor(() => expect(location.pathname).toBe("/"), { timeout: 4000 });
     expect(asked.filter((one) => one.url === "/api/auth/password/").map((one) => one.method)).toEqual(["POST"]);
+    expect(asked.filter((one) => one.url === "/api/me/")).toHaveLength(1);
   });
 });

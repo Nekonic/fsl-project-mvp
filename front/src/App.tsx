@@ -28,7 +28,8 @@ function useMe(): Session {
   const [me, setMe] = useState<Schemas["Me"] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [asked, setAsked] = useState(0);
-  const ask = asked > 0 || signedInBefore();
+  const [askedAtOpen] = useState(signedInBefore);
+  const ask = asked > 0 || askedAtOpen;
   useEffect(() => {
     if (!ask) {
       setMe(undefined);
@@ -59,6 +60,11 @@ function useMe(): Session {
     me, loading, reload: () => {
       setLoading(true);
       setAsked((was) => was + 1);
+    },
+    signedIn: (said: Schemas["Me"]) => {
+      rememberSignedIn(true);
+      setMe(said);
+      setLoading(false);
     },
   }), [me, loading]);
 }
