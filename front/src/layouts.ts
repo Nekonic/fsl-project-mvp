@@ -30,7 +30,6 @@ const loot: RailEntry = { pane: "loot", label: "pane.loot", icon: "upload" };
 const OBJECTIVES_BODY_PX = 226;
 const ORIGINS_BODY_PX = 200;
 const APPLIED_BODY_PX = 140;
-export const APPLIED_LINES_FIT = 3;
 
 export const layouts: Record<Side, ConsoleSpec> = {
   attack: {

@@ -6,7 +6,6 @@ import { t, tFor, type StringKey } from "../strings";
 import { AsideCard, ErrorNotice, Loading, Pane, RowLine, Table, Text, type Column, type TextTone } from "../ui";
 import type { PaneProps } from "./types";
 import { useDockTitle } from "../console/dockTitle";
-import { APPLIED_LINES_FIT } from "../layouts";
 
 export type Engine = "ids" | "waf";
 export type AppliedVersion = Schemas["AppliedVersion"];
@@ -126,7 +125,7 @@ export function RuleVersions({ round, placement }: PaneProps) {
   const error = ids.error ?? waf.error;
   const loading = ids.loading || waf.loading;
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
-  useDockTitle(t("pane.applied"), all.length > APPLIED_LINES_FIT ? t("common.count", { count: all.length }) : undefined);
+  useDockTitle(t("pane.applied"), all.length ? t("common.count", { count: all.length }) : undefined);
 
   if (placement === "main") {
     return (
