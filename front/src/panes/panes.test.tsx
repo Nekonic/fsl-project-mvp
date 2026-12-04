@@ -1300,6 +1300,34 @@ describe("IdsRules", () => {
     await waitFor(() => expect(tested).toEqual([sensor]));
   });
 
+  it("shows the test counter as soon as the test is pressed, while the sensor's rules are still being read again (review r49 F2)", async () => {
+    const rules = "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n";
+    let rulesReads = 0;
+    let releaseReread: () => void = () => undefined;
+    const rereadHeld = new Promise<void>((resolve) => { releaseReread = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "running" });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/rules/test/")) return reply({ test: 4, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
+      if (url.endsWith("/ids/rules/")) {
+        rulesReads += 1;
+        if (rulesReads > 1) await rereadHeld;
+      }
+      return reply({ text: rules, version: 1, recorded: true });
+    }));
+    render(<IdsRules round={57} side="defence" placement="main" />);
+    await screen.findByText(/sid:1000001/);
+    await waitFor(() => expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
+    expect(await screen.findByText(t("r20.rules.testing_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(rulesReads).toBe(2);
+    releaseReread();
+    expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
+  });
+
   it("turns the test button off once the round has ended instead of waiting for a 409", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
