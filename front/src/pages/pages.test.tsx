@@ -1329,13 +1329,35 @@ function roundAnswering(round: number, phases: string[]) {
 }
 
 describe("RoundHeader before the round runs", () => {
-  it("says the round waits for the other player, then that it is starting, without a reload", async () => {
+  it("shows nothing but the opponent while waiting, then that it is starting, without a reload", async () => {
     roundAnswering(91, ["created", "starting"]);
-    render(<RoundHeader round={91} side="defence" />);
-    expect(await screen.findByText(t("r32.round.waiting_opponent"))).toBeTruthy();
+    const page = render(<RoundHeader round={91} side="defence" />);
+    await settle();
+    await settle();
+    expect(page.container.querySelector(".roundbar-meta")?.textContent ?? "").toBe("");
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
     expect(await screen.findByText(t("phase.starting"))).toBeTruthy();
-    expect(screen.queryByText(t("r32.round.waiting_opponent"))).toBeNull();
+  });
+
+  it("holds only the opponent, the remaining time and the forfeit in the attack header's last minute", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/api/rounds/97/")) {
+        return json({
+          round: 97, wargame: "board", problem: null, matchup: "pvp", phase: "running", allocation: null, started: new Date(Date.now() - 600_000).toISOString(),
+          ends_at: new Date(Date.now() + 30_000).toISOString(), ended: null, end_reason: "",
+          players: [{ side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null }],
+        });
+      }
+      if (url.includes("/attack/state/")) return json({ phase: "running", remaining: { left: 3, total: 5, origin: null, spent: [] }, objectives: [] });
+      return json([]);
+    }));
+    const page = render(<RoundHeader round={97} side="attack" />);
+    await screen.findByText(/^00:\d\d$/);
+    const facts = [...page.container.querySelectorAll(".roundbar-fact")].map((fact) => fact.firstElementChild?.textContent ?? "");
+    expect(facts).toEqual([t("round.opponent"), t("round.time_left")]);
+    expect(page.container.querySelectorAll(".roundbar-actions button")).toHaveLength(1);
   });
 
   it("gives the player who opened the range the start button in the console", async () => {
@@ -1347,7 +1369,6 @@ describe("RoundHeader before the round runs", () => {
     }));
     render(<RoundHeader round={93} side="defence" />);
     expect(await screen.findByRole("button", { name: t("lobby.start") })).toBeTruthy();
-    expect(screen.queryByText(t("r32.round.waiting_opponent"))).toBeNull();
   });
 });
 

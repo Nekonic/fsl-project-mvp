@@ -180,7 +180,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
     ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
     : shown?.phase === "starting" || (startAsked && shown?.phase === "created")
       ? [{ label: "", value: t("phase.starting") }]
-      : shown?.phase === "created" && !operated ? [{ label: "", value: t("r32.round.waiting_opponent") }] : [];
+      : [];
   const actions = over
     ? reason && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
     : phase === "running"
@@ -203,7 +203,6 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           ...phaseFacts,
           ...mistakesFact,
           ...(originsSpent && phase === "running" ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
-          ...(lastMinute ? [{ label: "", value: t("round.last_minute.attack"), tone: "danger" as const }] : []),
         ]}
         actions={actions || undefined}
       />
