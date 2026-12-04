@@ -909,6 +909,7 @@ describe("Waf", () => {
       }
       return answered(input, init);
     }));
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
     expect(rereads).toBe(1);
     expect(screen.queryByRole("button", { name: "읽는 중" })).toBeNull();
@@ -1386,12 +1387,12 @@ describe("IdsRules after a terminal reload", () => {
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded });
     }));
     render(<IdsRules round={62} side="defence" placement="main" />);
-    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
     recorded = true;
     const before = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await waitFor(() => expect(reads).toBeGreaterThan(before));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
+    expect(reads).toBeGreaterThan(before);
     const after = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
     expect(reads).toBe(after);
