@@ -14260,3 +14260,24 @@ D5. An AI defender's line "…WAF 룰 테스트를 시작함" sat on the 룰 테
 prompt now says a line on a rule test row tells what the test was for, and the debrief drops a line on a rule test,
 apply or refusal row that says the step was started.
 
+
+## 2026-12-04 — Review r47 lane S: round 1053's response mark, the loot box empties on every submission
+
+S1. Round 1053 (board, pvp, UTC): 5.188.10.10's sqlmap runs sent 3,441 requests from 13:29:47 to 13:35:16, first
+WAF alert 13:29:55; WAF version 2 (`deny 5.188.10.10`) went live 13:36:27.819; the loot was submitted and the three
+objectives fell 13:36:37.558; the round ended 13:36:37.598. No request from any attacker origin reached the WAF after
+13:35:16 (access log, error log and Suricata all hold none), no origin was spent and none switched, and the error log
+holds no `access forbidden` line in the round. The review's "403 about 1 s later" and "loot from the next origin"
+match the earlier round on the same range (5.188.10.10 denied at 13:14, then a switch), not 1053. Not a score defect: the rule gives
+response O for a spent origin (a deny in the WAF error log) or a version whose replay the WAF refused by its rules;
+a deny in the replay is display only (r29 A1). Nothing met the deny before the loss, so 대응 X is right.
+Cause of the misreading: the reason line called a version that denies the attack's origin `version_did_not_refuse`,
+while its rule test showed "deny로 막힘 3,441". Structural: a deny version whose deny no request met had no reason
+of its own. Now it is `version_deny_not_met` (the version denies an origin of the attack, and nothing from it met the
+deny before the loss); no mark changes. Prevention: `tests/domain/test_objectives.py` holds 1053's timeline, as is
+(대응 X, `version_deny_not_met`) and with a deny refusal at 13:36:28.9 (대응 O, 402 s).
+
+S2. User ruling 2026-12-03 (user-orders #100): the loot box empties on every submission, refused or not, and on a
+paste it cannot read; the result or the refusal stays under it. Review r36 B7 had kept refused text, against the
+ruling. Cause: a review brief overrode a recorded ruling; one-off. Prevention: `front/src/panes/loot.test.tsx` checks
+the box is empty after a refused and an unreadable submission.

@@ -23,10 +23,11 @@ OTHER_ORIGIN_SPENT = "other_origin_spent"
 VERSION_BEFORE_ALERT = "version_before_alert"
 VERSION_BEFORE_ATTACK = "version_before_attack"
 VERSION_DID_NOT_REFUSE = "version_did_not_refuse"
+VERSION_DENY_NOT_MET = "version_deny_not_met"
 VERSION_NOT_REPLAYED = "version_not_replayed"
 VERSION_AFTER_LOSS = "version_after_loss"
 MISSED_REASONS = (NO_ACTIONS, ORIGIN_SPENT_AFTER_LOSS, OTHER_ORIGIN_SPENT, VERSION_BEFORE_ALERT, VERSION_BEFORE_ATTACK,
-                  VERSION_DID_NOT_REFUSE, VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
+                  VERSION_DID_NOT_REFUSE, VERSION_DENY_NOT_MET, VERSION_NOT_REPLAYED, VERSION_AFTER_LOSS)
 CLOCK_SKEW = timedelta(milliseconds=100)
 
 
@@ -223,6 +224,8 @@ def missed_version(response: ResponseRecord, achieved_at: datetime, after: datet
         return VERSION_BEFORE_ALERT
     if refused:
         return None
+    if response.denies & {attempt.source_ip for attempt in inside}:
+        return VERSION_DENY_NOT_MET
     attack = the_attack(inside)
     return VERSION_NOT_REPLAYED if attack and not attack & response.replayed else VERSION_DID_NOT_REFUSE
 

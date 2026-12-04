@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const running = { phase: "running", ends_at: null, end_reason: null, remaining: { left: 3, origin: null }, origins: [] };
 
 describe("loot box", () => {
-  it("keeps a refused submission in the box so it can be corrected (review r36 B7)", async () => {
+  it("empties the box on a refused submission too and keeps the refusal beside it (user-orders #100)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ lost: false, matched: 0, objective: null });
@@ -25,7 +25,7 @@ describe("loot box", () => {
     fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
     fireEvent.click(screen.getByText(t("loot.submit")));
     await waitFor(() => expect(screen.getByText(t("r28.loot.wrong_rows", { names: "admin" }))).toBeTruthy());
-    expect(box.value).toBe(`{"admin": "h1"}`);
+    expect(box.value).toBe("");
   });
 
   it("clears what was submitted once the platform has taken it", async () => {
@@ -41,6 +41,21 @@ describe("loot box", () => {
     fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
     fireEvent.click(screen.getByText(t("loot.submit")));
     await waitFor(() => expect(box.value).toBe(""));
+  });
+
+  it("empties the box when the paste is not a shape it reads, and says so", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/attack/state/")) return json(running);
+      return json({ events: [], next: 0 });
+    }));
+    render(<Loot round={94} side="attack" placement="main" />);
+    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.input(box, { target: { value: "[]" } });
+    fireEvent.click(screen.getByText(t("loot.submit")));
+    await waitFor(() => expect(screen.getByText(t("error.loot_format"))).toBeTruthy());
+    expect(box.value).toBe("");
   });
 
   it("gives each row its result when blank and wrong rows come together", async () => {

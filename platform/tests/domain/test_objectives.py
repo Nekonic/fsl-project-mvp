@@ -530,3 +530,40 @@ def test_a_response_time_counts_from_the_first_action_instant_the_breach_names()
         "review r37 A3: round 1024 showed 159초 beside a debrief whose command row read 14:02:51 for a request "
         "the WAF logged at 14:02:52.966; the result names the instant it counts from")
     assert found.response_seconds == 159 == math.ceil((found.response.at - found.first_action_at).total_seconds())
+
+
+ROUND_1053_START = datetime(2026, 12, 4, 13, 29, 47, tzinfo=timezone.utc)
+
+
+def round_1053(spent_after_deny=None):
+    def stamp(clock):
+        hours, minutes, seconds = (float(part) for part in clock.split(":"))
+        return datetime(2026, 12, 4, int(hours), int(minutes), tzinfo=timezone.utc) + timedelta(seconds=seconds)
+
+    sqlmap = Attempt(case_id="request", marker="sqlmap", started_at=stamp("13:29:47"), ended_at=stamp("13:35:16"),
+                     malicious=None, detected=True, detection_ids=("942100",), source_ip=ORIGIN_A,
+                     first_alert_at=stamp("13:29:55"))
+    deny_version = ResponseRecord(stamp("13:36:27.819"), RESPONSE_VERSION, replayed=frozenset({"sqlmap"}),
+                                  refused=frozenset(), version=2, denies=frozenset({ORIGIN_A}))
+    spends = [ResponseRecord(stamp(spent_after_deny), RESPONSE_ORIGIN, ORIGIN_A, by="deny")] if spent_after_deny else []
+    objectives = [ObjectiveRecord(key, key, "Credential Access", 2, achieved_at=stamp("13:36:37.558"), by_loot=True)
+                  for key in ("board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full")]
+    return breaches(objectives, [sqlmap], [deny_version, *spends])
+
+
+def test_round_1053_a_deny_no_request_met_before_the_loot_is_no_response_and_says_the_deny_was_not_met():
+    from domain.scoring.objectives import Missed
+
+    for lost in round_1053():
+        assert not lost.responded, (
+            "round 1053: 5.188.10.10 sent nothing after 13:35:16, so the deny of version 2 (13:36:27) refused nothing "
+            "before the loot fell at 13:36:37; no origin was spent")
+        assert lost.missed == (Missed("version_deny_not_met", ROUND_1053_START.replace(minute=36, second=27,
+                                                                                       microsecond=819000),
+                                      version=2, attacks=1, attacks_refused=0),), (
+            "review r47 S1: the line said version_did_not_refuse while its rule test showed deny로 막힘 3,441")
+
+
+def test_round_1053_with_a_403_one_second_after_the_deny_would_have_been_a_response():
+    for lost in round_1053(spent_after_deny="13:36:28.9"):
+        assert (lost.responded, lost.response_seconds) == (True, 402)

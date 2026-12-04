@@ -215,11 +215,11 @@ function LootForm({ round }: { round: number }) {
   const submit = async () => {
     if (!text.trim()) return;
     const value = lootOf(text);
+    setText("");
     setUnreadable(value === undefined);
     if (value === undefined) return;
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
-    if (said.lost || (said.matched ?? 0) > 0) setText("");
     remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value), checked: said.rows });
     if (said.lost) {
       state.reload();
