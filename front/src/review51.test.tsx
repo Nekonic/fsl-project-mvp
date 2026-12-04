@@ -8,6 +8,8 @@ import { hasString, t } from "./strings";
 import { useResource } from "./api/hooks";
 import { useEndReasonHeard } from "./console/roundOver";
 import { rememberedEndReason } from "./roundMemory";
+import { Access } from "./pages/Access";
+import { Password } from "./pages/Password";
 
 afterEach(() => {
   cleanup();
@@ -82,5 +84,24 @@ describe("one round read for every reader (review r51 U7)", () => {
     }
     render(<Hears />);
     await waitFor(() => expect(rememberedEndReason(5103)).toBe("forfeit_attack"));
+  });
+});
+
+describe("the account pages (review r51 U9)", () => {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  it("gives the password page a breadcrumb like every other page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({})));
+    render(<Password params={{}} />);
+    await waitFor(() => expect(document.querySelector(".topnav-crumbs")?.textContent).toContain(t("page.password")));
+  });
+
+  it("leaves no empty body under the VPN card's head while there is no profile", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => json(String(input).includes("/api/rounds/") ? [] : null)));
+    render(<Access params={{}} />);
+    await waitFor(() => expect(screen.getByText(t("access.vpn.issue"))).toBeTruthy());
+    await waitFor(() => expect(document.querySelector(".loading")).toBeNull());
+    const head = document.querySelector(".card-pad > .card-head");
+    expect(head?.nextElementSibling ?? null).toBeNull();
   });
 });

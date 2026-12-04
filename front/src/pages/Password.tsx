@@ -34,7 +34,7 @@ export function Password(_props: PageProps) {
   const failed = change.errorFor("own");
   const byField = fieldErrors(failed);
   return (
-    <AppPage title={t("page.password")} bare={forced && !changed}>
+    <AppPage title={t("page.password")} bare={forced && !changed} crumbs={forced && !changed ? [] : [{ label: t("page.password") }]}>
       <PageBody narrow>
         <Card pad="md">
           <CardTitle>{t("password.title")}</CardTitle>

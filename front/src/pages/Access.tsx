@@ -82,7 +82,7 @@ function Profile() {
           : <Button tone="primary" small busy={issue.busy} onClick={() => void reissue()}>{t("access.vpn.issue")}</Button>}
         {held && <ConfirmButton small busy={revoke.busy} confirm={t("access.vpn.revoke_confirm")} onConfirm={() => void drop()}>{t("access.vpn.revoke")}</ConfirmButton>}
       </>} />
-      <Stack>
+      {(held || issue.error || revoke.error || (shown.error && !missing) || shown.loading) && <Stack>
         {held && !issued && <Text small>{t("access.vpn.replace_warning")}</Text>}
         {issue.error && <ErrorNotice error={issue.error} />}
         {revoke.error && <ErrorNotice error={revoke.error} />}
@@ -106,7 +106,7 @@ function Profile() {
           <Text>{t("access.vpn.targets")}</Text>
           <KeyValue items={held.targets.map((target) => [tFor("wargame", target.wargame), <Text mono>{target.url}</Text>])} />
         </>}
-      </Stack>
+      </Stack>}
     </Card>
   );
 }
