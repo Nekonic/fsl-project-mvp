@@ -76,6 +76,30 @@ describe("Origins", () => {
   });
 });
 
+describe("next IP", () => {
+  it("shows the handover at once and the new IP the moment the call answers (review r47 C7)", async () => {
+    document.cookie = "cr_csrf=token";
+    let answer: (value: Response) => void = () => undefined;
+    const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    const first = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 2, total: 2, spent: [] };
+    const second = { origin: { id: "br-1", label: "BR", ip: "181.8.0.10" }, left: 1, total: 2, spent: ["5.188.10.10"] };
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/origins/next/") && init?.method === "POST") return new Promise<Response>((resolve) => { answer = resolve; });
+      if (url.includes("/events/")) return Promise.resolve(reply({ events: [], next: 0 }));
+      return Promise.resolve(reply({ round: 9, phase: "running", objectives: [], takes_loot: false, origins: [], remaining: first }));
+    }));
+    render(<Origins round={9} side="attack" placement="aside-lead" />);
+    await screen.findByText("5.188.10.10");
+    fireEvent.click(screen.getByRole("button", { name: t("origins.next") }));
+    fireEvent.click(await screen.findByRole("button", { name: t("origins.next_confirm") }));
+    expect(await screen.findByText(t("origins.switching", { seconds: 0 }))).toBeTruthy();
+    expect(screen.queryByText("5.188.10.10")).toBeNull();
+    answer(reply({ origin: second.origin, remaining: second }));
+    expect(await screen.findByText("181.8.0.10")).toBeTruthy();
+  });
+});
+
 describe("lost IP list", () => {
   it("puts the latest lost IP first and caps the lead card to whole lines, with the count in its title", async () => {
     const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });

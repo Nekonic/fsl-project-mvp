@@ -347,6 +347,7 @@
   "origins.spent": "잃은 IP",
   "origins.next": "다음 IP로",
   "origins.next_confirm": "넘기기 확인",
+  "origins.switching": "넘기는 중 {seconds}초",
   "waf.limit.below_floor": "limit_req 제한이 정상 고객의 요청 빈도보다 낮습니다",
   "waf.limit.below_floor.detail": "zone {zone}의 rate는 분당 {rate}건입니다. 분당 {floor}건 이상으로 올리세요.",
   "waf.limit.shared_key": "limit_req 키가 클라이언트 주소가 아닙니다",

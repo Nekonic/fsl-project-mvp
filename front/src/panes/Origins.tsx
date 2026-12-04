@@ -5,6 +5,7 @@ import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
+import { useSecondsWhile } from "../elapsed";
 import { AsideCard, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
@@ -64,11 +65,30 @@ function SpentList({ state, capped }: { state: AttackState; capped: boolean }) {
   );
 }
 
-function NextOrigin({ state, round, onChanged }: { state: AttackState | undefined; round: number; onChanged: () => void }) {
+type AttackStateRead = ReturnType<typeof useAttackState>;
+
+function useNextOrigin(round: number, state: AttackStateRead) {
   const next = useAction("post", "/api/rounds/{round_id}/attack/origins/next/");
+  const seconds = useSecondsWhile(next.busy);
+  const { data, setData, reload } = state;
   const giveUpOrigin = async () => {
-    if (await next.run({ params: { round_id: round } })) onChanged();
+    const said = await next.run({ params: { round_id: round } });
+    if (!said) return;
+    if (data) setData({ ...data, remaining: said.remaining });
+    reload();
   };
+  return { next, seconds, giveUpOrigin };
+}
+
+type NextOriginRun = ReturnType<typeof useNextOrigin>;
+
+function CurrentOrigin({ remaining, switching }: { remaining: Remaining | undefined; switching: NextOriginRun }) {
+  if (switching.next.busy) return <Text>{t("origins.switching", { seconds: switching.seconds })}</Text>;
+  return <Text mono>{remaining?.origin ? originName(remaining) : "\u00a0"}</Text>;
+}
+
+function NextOrigin({ state, switching }: { state: AttackState | undefined; switching: NextOriginRun }) {
+  const { next, giveUpOrigin } = switching;
   return (
     <Stack gap="sm">
       <span>
@@ -102,6 +122,7 @@ function leftValue(state: AttackState): string {
 
 export function Origins({ round, placement }: PaneProps) {
   const state = useAttackState(round);
+  const switching = useNextOrigin(round, state);
   const shown = state.data;
   const glimpsed = roundGlimpse(round)?.phase;
   const notStartedYet = glimpsed === "created" || glimpsed === "starting";
@@ -110,8 +131,8 @@ export function Origins({ round, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        <KeyValue items={[[t("origins.current"), <Text mono>{shown?.remaining.origin ? originName(shown.remaining) : "\u00a0"}</Text>]]} />
-        <NextOrigin state={shown} round={round} onChanged={state.reload} />
+        <KeyValue items={[[t("origins.current"), <CurrentOrigin remaining={shown?.remaining} switching={switching} />]]} />
+        <NextOrigin state={shown} switching={switching} />
         {state.error && !shown && <ErrorNotice error={state.error} />}
         {shown && <SpentCard state={shown} capped />}
       </>
@@ -124,9 +145,9 @@ export function Origins({ round, placement }: PaneProps) {
   }
 
   const remaining = shown.remaining;
-  const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin ? [t("origins.current"), <Text mono>{originName(remaining)}</Text>] : null;
+  const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin || switching.next.busy ? [t("origins.current"), <CurrentOrigin remaining={remaining} switching={switching} />] : null;
   const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
-  const nextOrigin = <NextOrigin state={shown} round={round} onChanged={state.reload} />;
+  const nextOrigin = <NextOrigin state={shown} switching={switching} />;
   const spent = <SpentCard state={shown} />;
 
   if (placement === "aside") {
