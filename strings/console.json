@@ -756,6 +756,7 @@
   "r32.home.range_held.go": "돌아가기",
   "r35.lobby.mistake_rule": "정상 고객 요청이 걸리는 룰은 실수 1회, 실수 3회면 방어 실패",
   "r35.debrief.site_requests": "사이트 창 요청 {count}건",
-  "r35.kibana.ended": "끝난 라운드",
-  "r35.home.waiting_range_elapsed": "빈 range를 기다리는 중 {seconds}초"
+  "r35.home.waiting_range_elapsed": "빈 range를 기다리는 중 {seconds}초",
+  "rules.reading": "읽는 중",
+  "r38.rule_test.count.attack_denied": "deny로 막힌 공격"
 }

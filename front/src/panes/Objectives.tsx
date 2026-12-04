@@ -5,7 +5,7 @@ import { t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
 import { useRoundOver } from "../console/roundOver";
 import { rememberedObjectives, rememberObjectives, roundGlimpse } from "../roundMemory";
-import { AsideCard, Badge, ErrorNotice, Loading, Pane } from "../ui";
+import { AsideCard, Badge, ErrorNotice, Pane } from "../ui";
 import { cx } from "../ui/classes";
 import type { PaneProps, Side } from "./types";
 
@@ -68,9 +68,8 @@ export function useObjectives(round: number, side: Side) {
     const timer = setInterval(reload, OBJECTIVES_SETTLING_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [settling, reload]);
-  const { over } = useRoundOver(round);
-  const ended = state.data?.phase === "ended" || over;
-  return { objectives, ended, error: state.error, loading: state.loading && !state.data && !objectives.length };
+  const { over, ended: judgedSoon } = useRoundOver(round);
+  return { objectives, ended: over, scoreReadable: judgedSoon || state.data?.phase === "ended", error: state.error, loading: state.loading && !state.data && !objectives.length };
 }
 
 const JUDGING_EVENTS = ["round.ended", "round.judged"];
@@ -134,10 +133,10 @@ function ObjectiveLine({ objective, side, marks, ended }: { objective: Objective
 }
 
 export function Objectives({ round, side, placement }: PaneProps) {
-  const { objectives, ended, error, loading } = useObjectives(round, side);
-  const { marks } = useJudgedMarks(round, ended);
+  const { objectives, ended, scoreReadable, error } = useObjectives(round, side);
+  const { marks } = useJudgedMarks(round, scoreReadable);
   useDockTitle(t("pane.objectives"));
-  const body = loading ? <Loading>{t("common.loading")}</Loading> : error && !objectives.length ? <ErrorNotice error={error} /> : (
+  const body = error && !objectives.length ? <ErrorNotice error={error} /> : (
     <div class="objective-list">
       {objectives.map((objective) => <ObjectiveLine key={objective.key} objective={objective} side={side} marks={marks} ended={ended} />)}
     </div>

@@ -143,7 +143,7 @@ export function Users(_props: PageProps) {
   const changed = (account: Account) => users.data && users.setData(users.data.map((one) => (one.username === account.username ? account : one)));
   const rejected = (username: string) => users.data && users.setData(users.data.filter((one) => one.username !== username));
   const of = (standing: Standing) => (users.data ?? []).filter((account) => standingOf(account) === standing);
-  const shown = SECTIONS.filter((section) => section.standing !== "disabled" || of("disabled").length > 0);
+  const shown = SECTIONS.filter((section) => section.standing === "active" || of(section.standing).length > 0);
   return (
     <AppPage title={t("page.staff.users")} crumbs={[{ label: t("page.staff.users") }]}>
       <PageBody>

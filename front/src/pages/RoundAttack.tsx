@@ -21,7 +21,7 @@ export function RoundAttack({ params }: PageProps) {
       spec={spec}
       round={round}
       title={t("page.attack")}
-      rail={lootTaken ? spec.rail : spec.rail.filter((entry) => entry.pane !== "loot")}
+      rail={spec.rail.map((entry) => (entry.pane === "loot" && !lootTaken ? { ...entry, reserved: true } : entry))}
       aside={aside}
       header={<RoundHeader round={round} side="attack" />}
     />

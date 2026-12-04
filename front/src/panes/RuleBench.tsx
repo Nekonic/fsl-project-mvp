@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { useElapsedSeconds } from "../elapsed";
 import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
-import { useResource } from "../api/hooks";
+import { useRoundOver } from "../console/roundOver";
 import { caseLabel, count } from "../format";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
@@ -391,6 +391,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   return (
     <Stats>
       {attacks.count > 0 && <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${caughtOf(attacks, true)}/${attacks.count}`} />}
+      {waf && attacks.count > 0 && <Stat label={t("r38.rule_test.count.attack_denied")} value={`${attacks.denied ?? malicious.filter((row) => row.sent && deniedRow(row)).length}/${attacks.count}`} />}
       {probes.count > 0 && malicious.some((row) => !row.sent) && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={`${caughtOf(probes, false)}/${probes.count}`} />}
       <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
       {waf && sent && sent.total > 0 && (
@@ -649,20 +650,8 @@ export function appliedNote(applied: { same_as_tested: boolean }, withTest: bool
   return withTest && !applied.same_as_tested ? "versions.not_same_as_tested" : null;
 }
 
-const ENDING_EVENTS = ["round.ended"];
-
 export function useRoundEnded(round: number): boolean {
-  const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ENDING_EVENTS } });
-  const endsAt = state.data?.phase === "running" ? state.data.ends_at : null;
-  const [pastEnd, setPastEnd] = useState(false);
-  useEffect(() => {
-    const wait = endsAt ? Date.parse(endsAt) - Date.now() : Number.NaN;
-    setPastEnd(wait <= 0);
-    if (!(wait > 0)) return undefined;
-    const timer = setTimeout(() => setPastEnd(true), wait);
-    return () => clearTimeout(timer);
-  }, [endsAt]);
-  return state.data?.phase === "ended" || (endsAt !== null && endsAt !== undefined && pastEnd);
+  return useRoundOver(round).over;
 }
 
 const PROGRESS_LABEL = { test: "r20.rules.testing_elapsed", apply: "r21.rules.applying_elapsed" } as const;
@@ -702,12 +691,12 @@ function ApplyButton({ bench, calls, disabled }: { bench: RuleBench; calls: Benc
   );
 }
 
-export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
+export function BenchButtons({ bench, calls, disabled, reading = false }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean; reading?: boolean }) {
   return (
     <>
       <TestProgress bench={bench} />
-      <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
-      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
+      <Button small busy={bench.busy === "check"} disabled={disabled || reading || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
+      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || reading || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t(reading ? "rules.reading" : "rules.test")}</Button>
       <ApplyButton bench={bench} calls={calls} disabled={disabled} />
     </>
   );

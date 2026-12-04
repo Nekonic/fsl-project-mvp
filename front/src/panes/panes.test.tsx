@@ -41,6 +41,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function roundDetailUrl(url: string): boolean {
+  const parts = url.split("?")[0]!.split("/");
+  return url.startsWith("/api/rounds/") && parts.length === 5;
+}
+
 describe("Origins", () => {
   it("keeps each part of a lost IP's line whole, so a narrow card breaks between the parts and never inside one", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -422,10 +427,10 @@ describe("ScoreReport", () => {
     expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
   });
 
-  it("leaves out every mark until the judge and counts down to it", () => {
+  it("keeps every mark column empty until the judge and counts down to it", () => {
     const judgeAt = new Date(Date.now() + 95_000).toISOString();
     render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", ""]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "", "", "", ""]);
     expect(document.body.textContent).not.toContain(t("mark.pending"));
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
@@ -485,9 +490,10 @@ describe("ScoreReport", () => {
     expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(1);
     expect(screen.getByText("probe p")).toBeTruthy();
     expect(screen.queryByText(t("rule_test.missed"))).toBeNull();
-    expect(screen.getByText("0/1")).toBeTruthy();
-    expect(screen.getByText("1/1")).toBeTruthy();
-    const stat = (key: "rule_test.count.attacker_refused" | "r37.rule_test.count.attacker_denied" | "r37.rule_test.count.attacker_passed") => [...document.querySelectorAll(".stat")].find((one) => one.querySelector(".stat-label")?.textContent === t(key))?.textContent;
+    const stat = (key: "rule_test.count.attack_refused" | "r38.rule_test.count.attack_denied" | "r26.rule_test.count.probe_refused" | "rule_test.count.attacker_refused" | "r37.rule_test.count.attacker_denied" | "r37.rule_test.count.attacker_passed") => [...document.querySelectorAll(".stat")].find((one) => one.querySelector(".stat-label")?.textContent === t(key))?.textContent;
+    expect(stat("rule_test.count.attack_refused")).toContain("0/1");
+    expect(stat("r38.rule_test.count.attack_denied")).toContain("1/1");
+    expect(stat("r26.rule_test.count.probe_refused")).toContain("1/1");
     expect(stat("rule_test.count.attacker_refused")).toContain(t("r30.rule_test.count.denied_value", { count: "1" }));
     expect(stat("r37.rule_test.count.attacker_denied")).toContain(t("r30.rule_test.count.denied_value", { count: "4" }));
     expect(stat("r37.rule_test.count.attacker_passed")).toContain(t("r30.rule_test.count.denied_value", { count: "2" }));
@@ -509,7 +515,7 @@ describe("ScoreReport", () => {
     const by_origin = [{ ip: "5.188.10.10", actions: 0, alerts: 0, refused: 0, cases: 4, case_alerts: 3, case_refused: 2 }];
     render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
     expect(document.querySelector(".empty")).toBeNull();
-    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2"]);
+    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2", ""]);
   });
 
 
@@ -608,11 +614,11 @@ describe("Kibana preset", () => {
       urls.push(url);
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.includes("/defence/state/")) return reply({ phase });
+      if (url.includes("/defence/state/") || roundDetailUrl(url)) return reply({ phase });
       return reply({ space_url: "/kibana/s/r7/app/discover" });
     }));
     render(<Kibana round={7} side="defence" placement="main" />);
-    await waitFor(() => expect(urls.some((url) => url.includes("/defence/state/"))).toBe(true));
+    await waitFor(() => expect(urls.some(roundDetailUrl)).toBe(true));
     await new Promise((done) => setTimeout(done, 50));
     expect(urls.filter((url) => url.includes("/defence/kibana/")).length).toBe(asked);
   });
@@ -767,7 +773,7 @@ describe("Waf", () => {
     wafAnswering(true);
     const answered = vi.mocked(fetch).getMockImplementation()!;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/defence/state/")) {
+      if (String(input).endsWith("/defence/state/") || roundDetailUrl(String(input))) {
         return new Response(JSON.stringify({ phase: "ended" }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return answered(input, init);
@@ -927,7 +933,7 @@ describe("rule panes of an ended round", () => {
       const url = String(input);
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/defence/state/")) return reply({ phase: "ended" });
+      if (url.endsWith("/defence/state/") || roundDetailUrl(url)) return reply({ phase: "ended" });
       if (url.endsWith("/versions/")) return reply([]);
       if (url.includes("/tests/")) return reply(test);
       return reply(rulesBody);
@@ -1115,7 +1121,7 @@ describe("IdsRules", () => {
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/defence/state/")) return reply({ phase: "ended" });
+      if (url.endsWith("/defence/state/") || roundDetailUrl(url)) return reply({ phase: "ended" });
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded: true });
     }));
     render(<IdsRules round={53} side="defence" placement="main" />);

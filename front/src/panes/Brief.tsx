@@ -28,12 +28,12 @@ export function ProblemText({ problem }: { problem: ProblemWords }) {
 
 export function Brief({ round, side, placement }: PaneProps) {
   const state = useResource(STATE_PATH[side], { params: { round_id: round } });
-  rememberMatchup(round, state.data?.matchup);
-  const matchup = state.data ? state.data.matchup : rememberedMatchup(round);
+  const detail = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
+  rememberRound(detail.data);
+  rememberMatchup(round, state.data?.matchup ?? detail.data?.matchup);
+  const matchup = state.data?.matchup ?? detail.data?.matchup ?? rememberedMatchup(round);
   const titleKnown = state.data !== undefined || matchup !== undefined;
   const pvp = matchup === "pvp";
-  const detail = useResource("/api/rounds/{round_id}/", pvp ? { params: { round_id: round } } : null);
-  rememberRound(detail.data);
   const wargame = detail.data?.wargame ?? rememberedRound(round)?.wargame;
   const brief = pvp
     ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameAbout(wargame) || wargameLead(wargame) } : undefined)
@@ -46,8 +46,8 @@ export function Brief({ round, side, placement }: PaneProps) {
   const shown = address
     ? <Stack gap="sm"><KeyValue items={[[t("home.target"), <Text mono>{address}</Text>]]} />{text}</Stack>
     : text;
-  const title = titleKnown ? t(pvp ? "pane.brief_pvp" : "pane.brief") : "";
-  useDockTitle(title, brief?.title, !titleKnown && !error);
+  const title = titleKnown ? t(pvp ? "pane.brief_pvp" : "pane.brief") : "\u00a0";
+  useDockTitle(title, brief?.title);
   if (placement === "main") return <Pane title={title} meta={brief?.title}>{shown}</Pane>;
   return shown;
 }

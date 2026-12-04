@@ -25,7 +25,7 @@ export const fixtures = [
   reply("get", "/api/rounds/{round_id}/", (asked) => ({
     ...runningRound, round: Number(asked.params.round_id), phase: "ended" as const, ended: minutesFromNow(-0.5), end_reason: "all_objectives_lost",
     judge_at: new Date(Date.now() + 95_000).toISOString(),
-  }) as never, { variant: "r32-judging" }),
+  }), { variant: "r32-judging" }),
   reply("get", "/api/rounds/{round_id}/", (asked) => ({
     ...runningRound, round: Number(asked.params.round_id), phase: "running" as const, ending: true, end_reason: "forfeit_attack",
     ended_by: "learner-two", ended_by_role: "opener" as const,

@@ -35,6 +35,7 @@ export interface RailItem {
   id: string;
   label: ComponentChildren;
   icon: IconName;
+  reserved?: boolean;
 }
 
 export interface RailProps {
@@ -47,7 +48,8 @@ export function Rail({ items, value, onSelect }: RailProps) {
   return (
     <nav class="rail" role="tablist">
       {items.map((item) => (
-        <button key={item.id} type="button" role="tab" class="rail-btn" aria-selected={item.id === value} onClick={() => onSelect(item.id)}>
+        <button key={item.id} type="button" role="tab" class={item.reserved ? "rail-btn is-reserved" : "rail-btn"} aria-selected={item.id === value}
+          aria-hidden={item.reserved ? "true" : undefined} tabIndex={item.reserved ? -1 : undefined} disabled={item.reserved} onClick={() => onSelect(item.id)}>
           <Icon name={item.icon} />
           <span>{item.label}</span>
         </button>

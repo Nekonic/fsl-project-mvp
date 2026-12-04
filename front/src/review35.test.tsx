@@ -221,7 +221,7 @@ describe("result right after a forfeit (r34 B3)", () => {
 });
 
 describe("ended consoles (r34 B4)", () => {
-  it("shows the Kibana pane as an ended round while the round is still ending", async () => {
+  it("shows the Kibana pane with its title only while the round is still ending", async () => {
     serve((url) => {
       if (url === "/api/rounds/108/") return json(roundDetail(108, { ending: true }));
       if (url.includes("/state/")) return json(sideState(108));
@@ -229,7 +229,8 @@ describe("ended consoles (r34 B4)", () => {
       return undefined;
     });
     render(<Kibana round={108} side="defence" placement="main" />);
-    await screen.findByText(t("r35.kibana.ended"));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector(".frame-empty")?.textContent).toBe(t("pane.kibana"));
     expect(document.querySelector("iframe")).toBeNull();
   });
 

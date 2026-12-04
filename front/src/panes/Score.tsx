@@ -66,16 +66,16 @@ function Taken({ line }: { line: ObjectiveLine }) {
 }
 
 function Objectives({ score }: { score: ScoreShown }) {
-  const judged = (line: ObjectiveLine, shown: () => ComponentChild) => (line.lost ? shown() : null);
-  const anyLost = score.objectives.lost.length > 0 && !score.pending;
+  const judged = (line: ObjectiveLine, shown: () => ComponentChild) => (line.lost && !score.pending ? shown() : null);
   const marks: Column<ObjectiveLine>[] = [
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Dash /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     {
       key: "response", label: t("result.response_time"), kind: "end",
-      cell: (line) => responseTimeCell(line),
+      cell: (line) => (score.pending ? null : responseTimeCell(line)),
     },
   ];
+  const anyLost = score.objectives.lost.length > 0;
   const columns: Column<ObjectiveLine>[] = [
     { key: "name", label: t("result.objective"), kind: "strong", cell: (line) => line.name },
     { key: "lost", label: t("result.achieved"), kind: "nowrap", cell: (line) => (score.pending ? null : <Taken line={line} />) },
@@ -83,7 +83,9 @@ function Objectives({ score }: { score: ScoreShown }) {
   ];
   return (
     <Card pad="sm">
-      <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} />
+      <div class="score-objectives">
+        <Table columns={columns} rows={objectiveLines(score)} rowKey={(line) => line.key} scroll={false} />
+      </div>
     </Card>
   );
 }
@@ -98,17 +100,18 @@ export function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">)
 
 function FreeActions({ score }: { score: ScoreShown }) {
   const origins = score.free_actions.by_origin;
-  const anySpent = origins.some((origin) => origin.spent_at);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "actions", label: t("result.actions"), kind: "num", cell: (origin) => count(origin.actions + (origin.cases ?? 0)) },
     { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.alerts + (origin.case_alerts ?? 0)) },
     { key: "refused", label: t("result.refused_alerts"), kind: "num", cell: (origin) => count(origin.refused + (origin.case_refused ?? 0)) },
-    ...(anySpent ? [{ key: "spent", label: t("r30.score.col.spent"), kind: "end" as const, cell: (origin: OriginActivity) => spentText(origin) }] : []),
+    { key: "spent", label: t("r30.score.col.spent"), kind: "end", cell: (origin) => spentText(origin) },
   ];
   return (
     <Task title={t("result.free_title")}>
-      <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} />
+      <div class="score-origins">
+        <Table columns={columns} rows={origins} rowKey={(origin) => origin.ip} scroll={false} />
+      </div>
     </Task>
   );
 }
@@ -163,20 +166,24 @@ export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = 
       {!score.pending && !pendingShownAbove && <div class="is-reserved" aria-hidden="true"><Notice>{"\u00a0"}</Notice></div>}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
-      {score.free_actions.by_origin.length > 0 && <FreeActions score={score} />}
+      <FreeActions score={score} />
     </Stack>
   );
 }
 
 export interface ScoreWaiting {
-  objectives: Array<{ key: string; name: string }>;
+  objectives: Array<{ key: string; name: string; state?: string }>;
   mistakes: Schemas["ScoredMistake"][];
 }
 
 export function waitingScore(waiting: ScoreWaiting): ScoreShown {
+  const lost = (objective: ScoreWaiting["objectives"][number]) => objective.state === "lost";
   return {
     pending: true,
-    objectives: { lost: [], kept: waiting.objectives.map(({ key, name }) => ({ key, name })) },
+    objectives: {
+      lost: waiting.objectives.filter(lost).map(({ key, name }) => ({ key, name, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: false })),
+      kept: waiting.objectives.filter((objective) => !lost(objective)).map(({ key, name }) => ({ key, name })),
+    },
     free_actions: { by_origin: [] },
     mistakes: waiting.mistakes,
   };
@@ -233,7 +240,7 @@ export function Score({ round, side, judgeAt = null, waiting = null, over = fals
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
   useReadAtJudgeTime(score.data?.pending === true, judgeAt, score.reload);
   useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
-  if (over && !score.data && !score.error) return <JudgeWait judgeAt={judgeAt} />;
+  if (over && !score.data && !score.error) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
   if (over && !score.data && score.error?.has("round_running")) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
   if (score.error?.has("round_running")) {
     return (

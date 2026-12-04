@@ -1,0 +1,227 @@
+import { readdirSync, existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import { chromium } from "playwright-core";
+
+const FRONT = fileURLToPath(new URL("..", import.meta.url));
+const VIEWPORT = { width: 1366, height: 768 };
+const ROUND = 41;
+const STEPS = ["waiting", "starting", "running", "ip-lost", "last-minute", "ending", "pending", "judged"];
+const DWELL_MS = { waiting: 2_500, starting: 6_500, running: 5_000, "ip-lost": 5_000, "last-minute": 5_000, ending: 7_000, pending: 5_000, judged: 5_000 };
+const RESULT_DWELL_MS = 5_000;
+const SCORE_RENDER_MS = 800;
+const SIDES = [["red", "attack"], ["blue", "defence"]];
+const SEATS = ["opener", "joiner"];
+const START_LABEL = "시작";
+const STARTING_LABEL = "준비 중";
+const LABEL_SWITCH_MS = 150;
+const START_TAKES_MS = 3_000;
+
+const args = process.argv.slice(2);
+const shotsAt = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : "";
+
+function chromiumPath() {
+  if (process.env.CR_CHROMIUM) return process.env.CR_CHROMIUM;
+  const root = join(homedir(), ".cache", "ms-playwright");
+  const shells = existsSync(root) ? readdirSync(root).filter((name) => name.startsWith("chromium_headless_shell-")).sort().reverse() : [];
+  for (const shell of shells) {
+    const found = join(root, shell, "chrome-headless-shell-linux64", "chrome-headless-shell");
+    if (existsSync(found)) return found;
+  }
+  return undefined;
+}
+
+function sampler() {
+  const state = { step: "", armed: false, changes: [], last: null, ready: "" };
+  window.__layout = state;
+  const box = (element, wide) => {
+    const rect = element.getBoundingClientRect();
+    const parts = wide ? [rect.left, rect.top, rect.width, rect.height] : [rect.top, rect.height];
+    return parts.map((value) => Math.round(value)).join(",");
+  };
+  const consoleSlots = (out) => {
+    const header = document.querySelector(".roundbar");
+    if (header) out.header = box(header);
+    document.querySelectorAll(".rail .rail-btn").forEach((element, index) => { out[`rail ${index}`] = box(element); });
+    const main = document.querySelector(".console-main");
+    if (main) out.main = box(main);
+    document.querySelectorAll(".aside .dock-card").forEach((element, index) => { out[`aside ${index}`] = box(element); });
+  };
+  const resultSlots = (out) => {
+    const hero = document.querySelector(".hero");
+    if (hero) out.hero = box(hero);
+    document.querySelectorAll(".page-body .notice, .page-body .card, .page-body .task").forEach((element, index) => { out[`block ${index} ${element.className}`] = box(element); });
+    document.querySelectorAll(".page-body table").forEach((table, tableIndex) => {
+      table.querySelectorAll("th").forEach((cell, index) => { out[`table ${tableIndex} column ${index}`] = box(cell, true); });
+    });
+  };
+  const read = () => {
+    const out = {};
+    if (state.ready === "console") consoleSlots(out);
+    if (state.ready === "result") resultSlots(out);
+    return out;
+  };
+  const tick = () => {
+    if (!state.armed) {
+      if (document.querySelector(".roundbar")) state.ready = "console";
+      state.armed = state.ready !== "";
+    }
+    if (state.armed) {
+      const now = read();
+      if (state.last) {
+        const keys = new Set([...Object.keys(state.last), ...Object.keys(now)]);
+        for (const key of keys) {
+          if (state.last[key] !== now[key]) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
+        }
+      }
+      state.last = now;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function signedIn() {
+  localStorage.setItem("cr_signed_in", "1");
+}
+
+async function contextFor(browser, base, variant, sampled = true) {
+  const context = await browser.newContext({ viewport: VIEWPORT });
+  await context.addCookies([{ name: "mock_variant", value: variant, url: base }]);
+  await context.addInitScript(signedIn);
+  if (sampled) await context.addInitScript(sampler);
+  return context;
+}
+
+async function switchTo(page, base, variant, step) {
+  await page.context().addCookies([{ name: "mock_variant", value: variant, url: base }]);
+  await page.evaluate((name) => { window.__layout.step = name; }, step);
+}
+
+async function shoot(page, name) {
+  if (!shotsAt) return;
+  mkdirSync(shotsAt, { recursive: true });
+  await page.screenshot({ path: join(shotsAt, `${name}.png`) });
+}
+
+const SHOTS = {
+  "blue joiner waiting": "r38-blue-waiting",
+  "blue opener running": "r38-blue-running",
+  "red opener ip-lost": "r38-red-two-ips-lost",
+};
+
+async function clickStart(page, problems) {
+  const button = page.getByRole("button", { name: START_LABEL, exact: true });
+  await button.waitFor({ timeout: 5_000 });
+  await button.click();
+  await page.waitForTimeout(LABEL_SWITCH_MS);
+  const stillStart = await page.getByRole("button", { name: START_LABEL, exact: true }).count();
+  const starting = await page.locator(".roundbar").getByText(STARTING_LABEL).count();
+  if (stillStart || !starting) problems.push(`start: the label did not switch to "${STARTING_LABEL}" within ${LABEL_SWITCH_MS} ms of the click`);
+}
+
+async function consoleRun(browser, base, colour, side, seat) {
+  const name = `${colour} ${seat}`;
+  const problems = [];
+  const context = await contextFor(browser, base, `seq-${seat}-waiting`);
+  const page = await context.newPage();
+  await page.route((url) => url.pathname.endsWith("/start/"), async (route) => {
+    await new Promise((done) => setTimeout(done, START_TAKES_MS));
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto(`${base}/rounds/${ROUND}/${side}`);
+  await page.evaluate(() => { window.__layout.step = "waiting"; });
+  for (const step of STEPS) {
+    if (step !== "waiting") await switchTo(page, base, `seq-${seat}-${step}`, step);
+    if (step === "starting" && seat === "opener") await clickStart(page, problems);
+    await page.waitForTimeout(DWELL_MS[step]);
+    if (SHOTS[`${name} ${step}`]) await shoot(page, SHOTS[`${name} ${step}`]);
+  }
+  const changes = await page.evaluate(() => window.__layout.changes);
+  await context.close();
+  return { name: `${name} console`, problems, changes };
+}
+
+async function resultRun(browser, base, colour, side, seat) {
+  const context = await contextFor(browser, base, `seq-${seat}-pending`);
+  const page = await context.newPage();
+  const scoreRead = page.waitForResponse((response) => response.url().endsWith("/score/"), { timeout: 10_000 }).catch(() => undefined);
+  await page.goto(`${base}/rounds/${ROUND}/result?side=${side}`);
+  await scoreRead;
+  await page.waitForTimeout(SCORE_RENDER_MS);
+  await page.evaluate(() => { Object.assign(window.__layout, { step: "pending", ready: "result", armed: Boolean(document.querySelector(".page-body table")) }); });
+  if (colour === "red" && seat === "opener") await shoot(page, "r38-result-first-read");
+  await page.waitForTimeout(RESULT_DWELL_MS);
+  await switchTo(page, base, `seq-${seat}-judged`, "judged");
+  await page.waitForTimeout(RESULT_DWELL_MS);
+  if (colour === "red" && seat === "opener") await shoot(page, "r38-result-judged");
+  const armed = await page.evaluate(() => window.__layout.armed);
+  const changes = await page.evaluate(() => window.__layout.changes);
+  await context.close();
+  return { name: `${colour} ${seat} result`, problems: armed ? [] : ["result: no table rendered"], changes };
+}
+
+async function resultFirstPaint(browser, base) {
+  if (!shotsAt) return;
+  const context = await contextFor(browser, base, "seq-opener-pending", false);
+  const page = await context.newPage();
+  await page.route((url) => url.pathname.endsWith("/score/"), async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto(`${base}/rounds/${ROUND}/result?side=attack`, { waitUntil: "domcontentloaded" });
+  await page.waitForSelector(".hero", { timeout: 5_000 }).catch(() => undefined);
+  await page.waitForTimeout(200);
+  await shoot(page, "r38-result-first-paint");
+  await context.close();
+}
+
+const CREATE_LABEL = "만들기";
+const RANGE_VARIANTS = ["allocation-free", "allocation-starting"];
+
+async function rangeRun(browser, base, variant) {
+  const context = await contextFor(browser, base, variant, false);
+  const page = await context.newPage();
+  await page.goto(`${base}/allocations/12`);
+  const button = page.getByRole("button", { name: CREATE_LABEL, exact: true });
+  const problems = [];
+  await button.waitFor({ timeout: 10_000 }).catch(() => problems.push("range: no create button"));
+  await page.waitForTimeout(1_000);
+  const box = await button.boundingBox().catch(() => null);
+  if (box && box.y + box.height > VIEWPORT.height) problems.push(`range: the create button ends at y=${Math.round(box.y + box.height)}, below the ${VIEWPORT.height} px view`);
+  await context.close();
+  return { name: `range page ${variant || "default"}`, problems, changes: [] };
+}
+
+function report(runs) {
+  let failed = false;
+  for (const run of runs) {
+    const lines = [...run.problems, ...run.changes.map((change) => `${change.step}: ${change.slot} ${change.from} -> ${change.to}`)];
+    console.log(`${lines.length ? "FAIL" : "ok  "} ${run.name}`);
+    for (const line of lines.slice(0, 40)) console.log(`     ${line}`);
+    if (lines.length > 40) console.log(`     ... ${lines.length - 40} more`);
+    failed ||= lines.length > 0;
+  }
+  return failed;
+}
+
+const server = await createServer({ root: FRONT, configFile: join(FRONT, "vite.config.ts"), logLevel: "error", server: { port: 0, strictPort: false } });
+await server.listen();
+const base = (server.resolvedUrls?.local[0] ?? "").replace(/\/$/, "");
+const browser = await chromium.launch({ executablePath: chromiumPath() });
+let failed = true;
+try {
+  const runs = await Promise.all([
+    ...SIDES.flatMap(([colour, side]) => SEATS.map((seat) => consoleRun(browser, base, colour, side, seat))),
+    ...SIDES.flatMap(([colour, side]) => SEATS.map((seat) => resultRun(browser, base, colour, side, seat))),
+    ...RANGE_VARIANTS.map((variant) => rangeRun(browser, base, variant)),
+    resultFirstPaint(browser, base).then(() => ({ name: "result first paint shot", problems: [], changes: [] })),
+  ]);
+  failed = report(runs);
+} finally {
+  await browser.close();
+  await server.close();
+}
+process.exit(failed ? 1 : 0);

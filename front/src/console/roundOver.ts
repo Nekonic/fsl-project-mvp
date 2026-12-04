@@ -38,5 +38,5 @@ export function useRoundOver(round: number) {
   const shown = read.data ?? rememberedRound(round);
   const now = usePastEnd(shown?.phase === "running" ? shown.ends_at : null);
   const reason = endReasonOf(shown, round);
-  return { shown, over: isOver(shown, Math.max(now, Date.now()), Boolean(rememberedEndReason(round))), ended: shown?.phase === "ended", reason };
+  return { shown, over: isOver(shown, Math.max(now, Date.now()), Boolean(rememberedEndReason(round))), ended: shown?.phase === "ended", reason, error: read.data ? undefined : read.error };
 }

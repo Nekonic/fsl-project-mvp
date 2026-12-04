@@ -489,6 +489,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .dock-card.is-collapsed .card-head { border-bottom: 0; }
 .dock-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 16px; }
 .dock-body[hidden] { display: none; }
+.dock-body.is-sized { box-sizing: border-box; overflow-y: auto; min-height: 0; }
 .dock-body > .aside-card:only-child { border: 0; padding: 0; background: none; }
 .dock-card.is-floating { position: fixed; z-index: 60; font-size: var(--text-md); line-height: 1.6; }
 .dock-card.is-floating > .card, .dock-card.is-dragging > .card { display: flex; flex-direction: column; max-height: 70vh; box-shadow: var(--shadow-pop); }
@@ -508,3 +509,8 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .objective-head { display: flex; align-items: center; gap: 8px; }
 .objective-head > :first-child { flex: 1; min-width: 0; color: var(--text); }
 .objective-marks { flex-wrap: nowrap; }
+.score-objectives table { table-layout: fixed; width: 100%; }
+.score-objectives th:nth-child(n+2) { width: 128px; }
+.score-origins table { table-layout: fixed; width: 100%; }
+.score-origins th:nth-child(n+2) { width: 128px; }
+.score-origins th:last-child { width: 160px; }

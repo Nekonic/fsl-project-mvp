@@ -142,10 +142,10 @@ export function knownEndReason(shown: Pick<Schemas["RoundShown"], "phase" | "end
 
 const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
-function useMistakesFact(round: number, side: Side, phase: string | undefined): RoundFact[] {
+function useMistakesFact(round: number, side: Side): RoundFact[] {
   const state = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
   const mistakes = state.data?.mistakes;
-  if (side !== "defence" || !mistakes?.counted || phase === "ended" || state.data?.phase === "ended") return [];
+  if (side !== "defence" || !mistakes?.counted) return [];
   return [{ label: "", value: t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed }), tone: mistakes.left <= 1 ? "danger" : undefined }];
 }
 
@@ -154,9 +154,16 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const shown = read ?? roundGlimpse(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const start = useAction("post", "/api/rounds/{round_id}/start/");
+  const [startAsked, setStartAsked] = useState(false);
+  const startRound = async () => {
+    setStartAsked(true);
+    const started = await start.run({ params: { round_id: round } });
+    if (!started) setStartAsked(false);
+    reload();
+  };
   const ended = shown?.phase === "ended";
   const phase = read ? shownPhase(read, now) : shown?.ending && shown.phase === "running" ? "ending" : shown?.phase;
-  const mistakesFact = useMistakesFact(round, side, phase);
+  const mistakesFact = useMistakesFact(round, side);
   const originsSpent = useOriginsSpent(round, side);
   const lastMinute = side === "attack" && phase === "running" && inLastMinute(read?.ends_at, now);
 
@@ -179,7 +186,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const reason = over ? knownEndReason(read, round, now) : "";
   const phaseFacts: RoundFact[] = over
     ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
-    : shown?.phase === "starting"
+    : shown?.phase === "starting" || (startAsked && shown?.phase === "created")
       ? [{ label: "", value: t("phase.starting") }]
       : shown?.phase === "created" && !operated ? [{ label: "", value: t("r32.round.waiting_opponent") }] : [];
   const actions = over
@@ -190,8 +197,8 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           {t("round.forfeit")}
         </ConfirmButton>
       )
-      : shown?.phase === "created" && operated && (
-        <Button tone="primary" small busy={start.busy} onClick={() => void start.run({ params: { round_id: round } }).then(reload)}>{t("lobby.start")}</Button>
+      : shown?.phase === "created" && operated && !startAsked && (
+        <Button tone="primary" small onClick={() => void startRound()}>{t("lobby.start")}</Button>
       );
 
   return (

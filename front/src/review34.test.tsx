@@ -274,14 +274,15 @@ describe("ended console while the judge is pending (round 1007)", () => {
     expect(document.querySelector(".objective-marks")?.textContent).not.toContain(t("r24.objective.detected", { mark: t("mark.yes") }));
   });
 
-  it("shows an ended Kibana pane as an ended round, with no blank frame", async () => {
+  it("shows an ended Kibana pane with its title only", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       return json({ phase: "ended", objectives: [] });
     }));
     render(<Kibana round={73} side="defence" placement="main" />);
-    await screen.findByText(t("r35.kibana.ended"));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(document.querySelector(".frame-empty")?.textContent).toBe(t("pane.kibana"));
     expect(document.querySelector("iframe")).toBeNull();
   });
 });

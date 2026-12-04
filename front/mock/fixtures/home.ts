@@ -32,7 +32,7 @@ export const fixtures = [
   reply("get", "/api/allocations/", [{
     allocation: 957, wargame: "board", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 1,
     rounds: [{ round: 995, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, players: [] }],
-  }] as never, { variant: "r32-held" }),
+  }], { variant: "r32-held" }),
   refuse("post", "/api/allocations/", 409, [{ path: "", code: "range_held", params: { allocation: 957 } }], { variant: "r32-held" }),
   reply("post", "/api/allocations/", (asked) => ({
     allocation: 7, wargame: asked.body?.wargame ?? "board", slot: 2, ready: false, objective_fallen: false, expires_at: minutesFromNow(120), closed: null, ended_rounds: 0, rounds: [],

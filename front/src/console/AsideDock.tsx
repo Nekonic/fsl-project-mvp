@@ -13,6 +13,7 @@ export const DRAG_START_PX = 4;
 export interface AsideDockProps {
   side: Side;
   ids: string[];
+  heights?: Partial<Record<string, number>>;
   render: (id: string) => ComponentChildren;
 }
 
@@ -63,6 +64,7 @@ interface DockCardProps {
   place: CardPlace;
   floating: boolean;
   slot: number;
+  height?: number;
   overColumn: (x: number, y: number) => boolean;
   onDragging: (over: boolean | null) => void;
   onChange: (place: CardPlace) => void;
@@ -74,7 +76,7 @@ function clearDragStyle(card: HTMLElement): void {
   for (const name of ["position", "left", "top", "bottom", "width", "z-index"]) card.style.removeProperty(name);
 }
 
-function DockCard({ label, place, floating, slot, overColumn, onDragging, onChange, children }: DockCardProps) {
+function DockCard({ label, place, floating, slot, height, overColumn, onDragging, onChange, children }: DockCardProps) {
   const collapsed = place.collapsed === true;
   const [named, setNamed] = useState<DockHead | null>(null);
   const name = useCallback((head: DockHead) => setNamed(head), []);
@@ -147,7 +149,7 @@ function DockCard({ label, place, floating, slot, overColumn, onDragging, onChan
           onPointerDown={startDrag} onKeyDown={keyed}>
           <CardHead title={shownLabel} meta={named?.meta} />
         </div>
-        <div class="dock-body" hidden={collapsed}><DockTitle.Provider value={name}>{children}</DockTitle.Provider></div>
+        <div class={height === undefined ? "dock-body" : "dock-body is-sized"} hidden={collapsed} style={height === undefined ? undefined : { height: `${height}px` }}><DockTitle.Provider value={name}>{children}</DockTitle.Provider></div>
       </Card>
     </section>
   );
@@ -155,7 +157,7 @@ function DockCard({ label, place, floating, slot, overColumn, onDragging, onChan
 
 export const FOLDED_FIRST = ["brief"];
 
-export function AsideDock({ side, ids, render }: AsideDockProps) {
+export function AsideDock({ side, ids, heights = {}, render }: AsideDockProps) {
   const [state, setState] = useState<DockState>(() => readDock(side));
   const [dragOver, setDragOver] = useState<boolean | null>(null);
   const column = useRef<HTMLElement>(null);
@@ -168,7 +170,7 @@ export function AsideDock({ side, ids, render }: AsideDockProps) {
   const floats = (id: string) => placeOf(id).floating === true;
   const overColumn = (x: number, y: number) => insideBox(column.current?.getBoundingClientRect(), x, y);
   const card = (id: string, slot: number) => (
-    <DockCard key={id} label={tFor("pane", id)} place={placeOf(id)} floating={floats(id)} slot={slot} overColumn={overColumn}
+    <DockCard key={id} label={tFor("pane", id)} place={placeOf(id)} floating={floats(id)} slot={slot} height={heights[id]} overColumn={overColumn}
       onDragging={setDragOver} onChange={setPlace(id)}>
       {render(id)}
     </DockCard>

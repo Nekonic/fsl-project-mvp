@@ -26,25 +26,21 @@ export function presetKibana(store: Storage | undefined = globalThis.localStorag
   }
 }
 
-const ROUND_EVENTS = ["round.started", "round.ended"];
 const SPACE_EVENTS = ["round.started"];
 
 export function Kibana({ round }: PaneProps) {
-  const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
-  const { over } = useRoundOver(round);
-  const ended = state.data?.phase === "ended" || over;
-  const asking = state.data?.phase === "running" ? { params: { round_id: round } } : null;
+  const { over: ended, shown: roundShown, error: roundError } = useRoundOver(round);
+  const asking = roundShown?.phase === "running" && !ended ? { params: { round_id: round } } : null;
   const space = useResource("/api/rounds/{round_id}/defence/kibana/", asking, { refreshOn: { round, kinds: SPACE_EVENTS } });
   const shown = ended || space.error ? undefined : space.data;
   if (shown) presetKibana();
-  const closed = ended || space.error?.has("round_closed") === true;
-  if (closed) return <Pane scroll={false}><FrameEmpty title={t("pane.kibana")}>{t("r35.kibana.ended")}</FrameEmpty></Pane>;
+  const failure = ended ? undefined : space.error ?? roundError;
+  const shownError = failure && !failure.has("round_closed") ? failure : undefined;
   return (
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : state.data && state.data.phase !== "running" ? <FrameEmpty />
-        : <FrameEmpty title={t("pane.kibana")}>{space.error ? errorText(space.error) : state.error ? errorText(state.error) : t("common.loading")}</FrameEmpty>}
+        : <FrameEmpty title={t("pane.kibana")}>{shownError ? errorText(shownError) : null}</FrameEmpty>}
     </Pane>
   );
 }

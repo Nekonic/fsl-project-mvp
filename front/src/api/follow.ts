@@ -53,6 +53,10 @@ class Follower {
     if (settledRounds.has(this.round)) this.judged = true;
     if (this.running || this.judged) return;
     this.running = true;
+    if (this.polling) {
+      this.askedAgain = true;
+      return;
+    }
     this.next(0);
   }
 
@@ -75,7 +79,11 @@ class Follower {
     this.running = false;
     if (this.pollTimer) clearTimeout(this.pollTimer);
     this.pollTimer = null;
-    if (followers.get(this.round) === this) followers.delete(this.round);
+    if (!this.polling) this.forget();
+  }
+
+  private forget(): void {
+    if (!this.running && !this.listeners.size && followers.get(this.round) === this) followers.delete(this.round);
   }
 
   private next(delay: number): void {
@@ -98,6 +106,10 @@ class Follower {
     this.polling = false;
     const again = this.askedAgain;
     this.askedAgain = false;
+    if (!this.running) {
+      this.forget();
+      return;
+    }
     this.next(again ? 0 : delay);
   }
 
@@ -143,6 +155,7 @@ class Follower {
       if (error instanceof ApiError && error.errors.some((one) => STOPPING.has(one.code))) {
         this.polling = false;
         this.stop();
+        if (followers.get(this.round) === this) followers.delete(this.round);
         return;
       }
       this.failures += 1;

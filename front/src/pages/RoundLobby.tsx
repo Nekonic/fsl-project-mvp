@@ -10,7 +10,7 @@ import { botRunText } from "../botRun";
 import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
-  Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, FormActions, Hero, Input, Label, Loading, Notice, PageBody,
+  Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, Hero, Input, Label, Loading, Notice, PageBody,
   InView, Parts, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
@@ -455,8 +455,15 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const reason = !allocation.ready ? t("lobby.not_ready") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
 
   return (
-    <Task title={t("lobby.create")}>
-      <Form onSubmit={() => void submit()}>
+    <Form onSubmit={() => void submit()}>
+      <Task title={t("lobby.create")} side={(
+        <InView when={askedAgain && formSettled}>
+          <Row>
+            {reason && <Text small>{reason}</Text>}
+            <Button tone="primary" type="submit" busy={create.busy} disabled={blocked}>{t("lobby.create_submit")}</Button>
+          </Row>
+        </InView>
+      )}>
         <Stack>
           {staff && tokens.map((one) => (
             <Notice key={one.side} tone="info" title={t("lobby.token_once")}
@@ -500,15 +507,9 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
             ))}
           </Columns>
           <ErrorNotice error={create.error && { errors: create.error.errors.filter((error) => !INLINE_PATHS.includes(error.path)) }} />
-          <InView when={askedAgain && formSettled}>
-            <FormActions>
-              <Button tone="primary" type="submit" busy={create.busy} disabled={blocked}>{t("lobby.create_submit")}</Button>
-              {reason && <Text small>{reason}</Text>}
-            </FormActions>
-          </InView>
         </Stack>
-      </Form>
-    </Task>
+      </Task>
+    </Form>
   );
 }
 

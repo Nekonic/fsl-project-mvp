@@ -142,7 +142,7 @@ export function Waf({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.waf")}
-      actions={!ended && <BenchButtons bench={bench} calls={calls} disabled={draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
+      actions={!ended && <BenchButtons bench={bench} calls={calls} reading={(read.loading && read.data !== undefined) || read.data?.checked === false} disabled={draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
       {read.error && <ErrorNotice error={read.error} />}
       <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />
       {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null || shownFiles === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (

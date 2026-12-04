@@ -399,7 +399,7 @@ const BUTTON_KEYS = [
   "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
   "r32.home.range_held.go", "records.open", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
-  "rules.apply", "rules.check", "rules.test", "signup.submit", "signup.to_login", "site.reload",
+  "rules.apply", "rules.check", "rules.reading", "rules.test", "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.problems.new",
   "staff.remove", "staff.round.case_add", "staff.round.objective_add", "staff.save",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",

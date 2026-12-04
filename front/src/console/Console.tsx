@@ -35,7 +35,7 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
   rememberRound(read.data);
   const rangeCrumb = rangeCrumbs(read.data ?? roundGlimpse(round));
-  const onRail = (id: string) => rail.some((entry) => entry.pane === id);
+  const onRail = (id: string) => rail.some((entry) => entry.pane === id && !entry.reserved);
   const asideShown = asideLead ? [asideLead, ...aside] : aside;
   const fromHash = isPaneId(place.hash) && onRail(place.hash) ? place.hash : undefined;
   const first = rail[0]?.pane;
@@ -49,10 +49,10 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
       {header}
       <ConsoleLayout
         rail={rail.length > 0 && active
-          ? <Rail items={rail.map((entry) => ({ id: entry.pane, label: t(entry.label), icon: entry.icon }))} value={active} onSelect={setHash} />
+          ? <Rail items={rail.map((entry) => ({ id: entry.pane, label: t(entry.label), icon: entry.icon, reserved: entry.reserved }))} value={active} onSelect={setHash} />
           : undefined}
         aside={asideShown.length > 0
-          ? <AsideDock side={side} ids={asideShown} render={(id) => isPaneId(id) && <PaneSlot id={id} round={round} side={side} placement={id === asideLead ? "aside-lead" : "aside"} />} />
+          ? <AsideDock side={side} ids={asideShown} heights={spec.asideHeights} render={(id) => isPaneId(id) && <PaneSlot id={id} round={round} side={side} placement={id === asideLead ? "aside-lead" : "aside"} />} />
           : undefined}
       >
         {mounted.filter((id) => onRail(id)).map((id) => (

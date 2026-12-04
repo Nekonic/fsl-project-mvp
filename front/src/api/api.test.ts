@@ -102,6 +102,31 @@ describe("follow", () => {
   });
 });
 
+describe("follow across a page change", () => {
+  it("keeps one events read in flight when every listener leaves and a new one comes while a read is out", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const releases: Array<() => void> = [];
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      if (!String(input).includes("/events/")) return Promise.resolve(json(200, {}));
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      return new Promise<Response>((done) => releases.push(() => {
+        inFlight -= 1;
+        done(json(200, { events: [], next: 0, more: false }));
+      }));
+    }));
+    const leaving = follow(906, () => undefined, true);
+    await vi.waitFor(() => expect(releases.length).toBe(1));
+    leaving();
+    const coming = follow(906, () => undefined, true);
+    await new Promise((done) => setTimeout(done, 20));
+    expect(most).toBe(1);
+    releases.splice(0).forEach((release) => release());
+    coming();
+  });
+});
+
 describe("follow after the round ends", () => {
   it("stops reading once the events page says the round is judged, with or without the judged event in hand", async () => {
     const asked = answering(() => json(200, { events: [], next: 0, judged: true }));
