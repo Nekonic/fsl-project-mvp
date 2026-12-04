@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { roundGlimpse } from "../roundMemory";
 import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
@@ -58,9 +59,15 @@ export function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
 }
 
 function SpentList({ state, capped }: { state: AttackState; capped: boolean }) {
+  const lines = newestSpentFirst(state.origins);
+  const list = useRef<HTMLDivElement>(null);
+  const newest = lines[0]?.ip ?? "";
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [newest, lines.length]);
   return (
-    <div class={capped ? "spent-list is-capped" : "spent-list"}>
-      {newestSpentFirst(state.origins).map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
+    <div ref={list} class={capped ? "spent-list is-capped" : "spent-list"}>
+      {lines.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
     </div>
   );
 }
@@ -99,7 +106,7 @@ function NextOrigin({ state, switching }: { state: AttackState | undefined; swit
   );
 }
 
-function SpentCard({ state, capped = false }: { state: AttackState; capped?: boolean }) {
+export function SpentCard({ state, capped = false }: { state: AttackState; capped?: boolean }) {
   if (!state.origins.some((origin) => origin.spent_at)) return null;
   return (
     <AsideCard>

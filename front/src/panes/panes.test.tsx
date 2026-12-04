@@ -23,7 +23,7 @@ import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentTe
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { changedFiles, Waf } from "./Waf";
-import { newestSpentFirst, Origins } from "./Origins";
+import { newestSpentFirst, Origins, SpentCard } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
 
@@ -113,6 +113,22 @@ describe("lost IP list", () => {
     await screen.findByText("181.8.0.10");
     expect(document.querySelector(".spent-list.is-capped")).toBeTruthy();
     expect(screen.getByText(`${t("origins.spent")} ${t("common.count", { count: 3 })}`)).toBeTruthy();
+  });
+});
+
+describe("lost IP list scroll", () => {
+  it("brings the newest lost IP into view when one is added, so it never sits above the capped list's top (review r49 F3)", () => {
+    const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
+    const state = (origins: unknown[]) => ({ round: 18, phase: "running", objectives: [], takes_loot: false, origins, remaining: { left: 1, total: 4, current: null } }) as never;
+    const two = [lost("5.188.10.10", 1), lost("181.8.0.10", 2)];
+    const view = render(<SpentCard state={state(two)} capped />);
+    const list = document.querySelector<HTMLDivElement>(".spent-list.is-capped")!;
+    list.scrollTop = 30;
+    view.rerender(<SpentCard state={state([...two, lost("177.54.0.10", 3)])} capped />);
+    expect(list.firstElementChild?.textContent).toContain("177.54.0.10");
+    expect(list.scrollTop).toBe(0);
+    const css = readFileSync(`${process.cwd()}/src/theme/components.css`, "utf-8");
+    expect(css).toMatch(/\.spent-list\.is-capped \{[^}]*overflow-anchor: none;/);
   });
 });
 
