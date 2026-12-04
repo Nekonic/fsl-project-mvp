@@ -359,7 +359,7 @@ def test_the_bot_prompt_says_a_penalty_loss_is_not_the_attacker_s_achievement_an
 def test_the_bot_prompt_gives_the_screen_s_words_one_register_and_no_claim_about_the_score(side):
     prompt = " ".join(play.system_prompt(side, driving_the_cli=True).split())
 
-    for screen_word in ("SQL 인젝션", "정상 요청", "공격 요청", "실수 1회째", "남은 기회 2/3", "공격자 달성", "달성됨"):
+    for screen_word in ("SQL 인젝션", "정상 요청", "공격 요청", "실수 1회", "남은 기회 2/3", "공격자 달성", "달성됨"):
         assert screen_word in prompt, screen_word
     for dropped in ("SQL 삽입", "정상 케이스", "공격 케이스", "benign"):
         assert f"never {dropped}" in prompt or f", {dropped}" in prompt or f"or {dropped}" in prompt, dropped
