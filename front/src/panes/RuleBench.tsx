@@ -223,23 +223,28 @@ export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
   return <Table columns={lined} rows={linesByKind(cases)} rowKey={(line) => (isHead(line) ? `head:${line.head}` : line.case)} variant="grid" />;
 }
 
+type AppliedChange = RuleTestResult["against_applied"][number];
+
 function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["against_applied"]; cases: ReplayedCase[]; engine: Engine }) {
   const shown = new Set(shownCases(cases).map((row) => row.case));
   const listed = changes.filter((change) => shown.has(change.case));
   if (!listed.length) return null;
   const waf = engine === "waf";
   const benign = new Set(cases.filter((row) => !row.malicious).map((row) => row.case));
-  return (
-    <Stack gap="sm">
-      {listed.map((change) => (
-        <Notice key={change.case}>
-          <Text>{t("rule_test.against_applied")}</Text>{" "}
-          <Text tone="heading">{caseLabel(change)}</Text>{" "}
-          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} /> <Text>→</Text> <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} />
-        </Notice>
-      ))}
-    </Stack>
-  );
+  const columns: Column<AppliedChange>[] = [
+    { key: "case", label: t("rule_test.against_applied"), kind: "strong", cell: (change) => caseLabel(change) },
+    {
+      key: "change", label: "",
+      cell: (change) => (
+        <Badges>
+          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} />
+          <Text>→</Text>
+          <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} />
+        </Badges>
+      ),
+    },
+  ];
+  return <Table columns={columns} rows={listed} rowKey={(change) => change.case} variant="grid" />;
 }
 
 export function Untested({ untested }: { untested: RuleTestResult["untested"] }) {

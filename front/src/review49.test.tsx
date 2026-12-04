@@ -101,3 +101,16 @@ describe("WAF rule test of the attacker's requests (review r49 F7)", () => {
     expect(attackerLine?.textContent).not.toContain(t("rule_test.let_through"));
   });
 });
+
+describe("rule test changes against the applied version (review r49 F9)", () => {
+  it("names the comparison once, as the column head, not on every row", () => {
+    const row = (name: string) => ({ case: name, title: `title ${name}`, malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, alerts: [] });
+    render(<RuleTestSection engine="waf" stale={false} result={{
+      test: 802, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [],
+      cases: [row("one"), row("two"), row("three")],
+      against_applied: ["one", "two", "three"].map((name) => ({ case: name, title: `title ${name}`, was: true, now: false })),
+    } as never} />);
+    expect(screen.getAllByText(t("rule_test.against_applied"))).toHaveLength(1);
+    expect(screen.getAllByText("title two")).toHaveLength(2);
+  });
+});
