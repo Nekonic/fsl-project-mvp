@@ -76,7 +76,6 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
     params.text = text(row, "text");
   }
   if (typeof row.count === "number") params.count = row.count;
-  if (typeof row.alerts === "number") params.alerts = row.alerts;
   if (row.kind === "defence.mistake") {
     params.mistake = mistakesOf(row).map((one) => tFor("debrief.mistake", one)).join(t("mistakes.and"));
     params.left = text(row, "left");
@@ -158,15 +157,13 @@ function countOf(value: unknown): number | null {
 }
 
 function requestGroup(row: TimelineRow): MatchedRule[] | null {
-  if (row.kind !== "alerts" || row.engine !== "waf" || accessRefusal(row)) return null;
+  if (row.kind !== "alerts" || accessRefusal(row)) return null;
   if (!Array.isArray(row.matched) || !row.matched.length || typeof row.requests !== "number" || typeof row.blocked !== "number") return null;
   return row.matched.map((one: { rule?: unknown; signature?: unknown; count?: unknown }) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? ""), count: countOf(one.count) }));
 }
 
 export function matchedRuleLines(row: TimelineRow): string[] {
-  const matched = requestGroup(row) ?? [];
-  const counted = matched.length > 1;
-  return matched.map((one) => (counted && one.count !== null ? countedRuleLine(one, one.count) : ruleLine(one)));
+  return (requestGroup(row) ?? []).map((one) => (one.count !== null ? countedRuleLine(one, one.count) : ruleLine(one)));
 }
 
 function countedRuleLine(one: MatchedRule, times: number): string {
@@ -231,8 +228,8 @@ export function actionFacts(row: TimelineRow): Fact[] {
   const facts: Fact[] = [];
   const tool = text(row, "tool");
   const origin = text(row, "origin");
-  const requests = numberOf(row, "requests") ?? (Array.isArray(row.actions) && row.kind !== "free_actions" ? numberOf(row, "count") : null);
-  const alerts = row.kind === "alerts" ? null : numberOf(row, "alerts");
+  const requests = row.kind === "alerts" ? null : numberOf(row, "requests") ?? (Array.isArray(row.actions) && row.kind !== "free_actions" ? numberOf(row, "count") : null);
+  const alerted = row.kind === "alerts" ? null : numberOf(row, "alerted_requests");
   const blocked = numberOf(row, "blocked");
   const denied = numberOf(row, "denied");
   const limited = numberOf(row, "limited");
@@ -241,8 +238,8 @@ export function actionFacts(row: TimelineRow): Fact[] {
   if (origins.length > 1) facts.push([t("col.origin_ip"), origins.map((one) => t("r46.debrief.origin_requests", { ip: one.ip, count: count(one.count) })).join(", ")]);
   else if (origin) facts.push([t("col.origin_ip"), origin]);
   if (requests !== null) facts.push([t("r32.debrief.fact.requests"), t("r32.debrief.fact.times", { count: requests })]);
-  if (alerts !== null) facts.push([t("col.alerts"), t("r32.debrief.fact.times", { count: alerts })]);
-  if (blocked !== null && (row.kind !== "alerts" || requestGroup(row) || blocked > 0)) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
+  if (alerted !== null) facts.push([t("r52.col.alerted_requests"), t("r32.debrief.fact.times", { count: alerted })]);
+  if (blocked !== null && row.engine !== "ids" && (row.kind !== "alerts" || requestGroup(row) || blocked > 0)) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
   if (denied) facts.push([t("r40.debrief.fact.denied"), t("r32.debrief.fact.times", { count: denied })]);
   if (limited) facts.push([t("r40.debrief.fact.limited"), t("r32.debrief.fact.times", { count: limited })]);
   return facts;
@@ -250,7 +247,12 @@ export function actionFacts(row: TimelineRow): Fact[] {
 
 function alertParts(row: TimelineRow, params: StringParams): RowParts {
   const main = t("r32.debrief.alerts", { engine: engineOf(row), count: count(Number(row.count)) });
-  if (requestGroup(row)) return parts(main, { facts: actionFacts(row), rules: matchedRuleLines(row) });
+  if (requestGroup(row)) {
+    const others = numberOf(row, "other_rules");
+    return parts(t("r52.debrief.alerted_requests", { engine: engineOf(row), count: count(Number(row.requests)) }), {
+      facts: actionFacts(row), rules: matchedRuleLines(row), rulesMore: others ? t("r32.debrief.other_rules", { others: count(others) }) : "",
+    });
+  }
   if (accessRefusal(row)) {
     const key = numberOf(row, "limited") ? "r40.debrief.limited_requests" : "r40.debrief.denied_requests";
     return parts(t(key, { engine: engineOf(row), count: count(Number(row.count)) }), { facts: Array.isArray(row.actions) ? [] : [[t("r32.debrief.fact.status"), text(row, "rule")]] });

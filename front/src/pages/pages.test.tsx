@@ -829,9 +829,9 @@ describe("debrief round end", () => {
 
 describe("debrief case title", () => {
   it("names a fired case by its title in the timeline when the row carries one", () => {
-    const said = rowParts({ lane: "attack", kind: "case", at: null, case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerts: 2, tool: "curl", blocked: 0 });
+    const said = rowParts({ lane: "attack", kind: "case", at: null, case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerted_requests: 2, tool: "curl", blocked: 0 });
     expect(said.main).toBe(t("debrief.row.case", { case: "Search SQLi" }));
-    expect(said.facts).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("col.alerts"), "2건"], [t("r32.debrief.fact.blocked"), "0건"]]);
+    expect(said.facts).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r52.col.alerted_requests"), "2건"], [t("r32.debrief.fact.blocked"), "0건"]]);
   });
 });
 
@@ -885,7 +885,7 @@ describe("debrief IDS mistake and free action span", () => {
   });
 
   it("says until when the free actions of one origin ran instead of folding them into the first one's time", () => {
-    const said = rowText({ lane: "attack", kind: "free_actions", at: "2026-12-01T09:44:31Z", until: "2026-12-01T09:53:13Z", origin: "5.188.10.10", count: 4, alerts: 3 });
+    const said = rowText({ lane: "attack", kind: "free_actions", at: "2026-12-01T09:44:31Z", until: "2026-12-01T09:53:13Z", origin: "5.188.10.10", count: 4, alerted_requests: 3 });
     expect(said).toContain("18:53:13");
   });
 });
@@ -961,8 +961,8 @@ describe("debrief alert lines", () => {
   });
 
   it("names a request line's refusals by the rules apart from deny, in the rule test's words (review r39 2.2)", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerts: 2, blocked: 1, denied: 2, limited: 0 };
-    expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("col.alerts"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
+    expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("r52.col.alerted_requests"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
   });
 
   it("splits a command row's origin by the requests each address sent, as the result does (review r45 D1)", () => {
@@ -987,8 +987,8 @@ describe("debrief alert lines", () => {
       lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 12, requests: 4, blocked: 4, rules: 3,
       matched: [{ rule: "913100", signature: "Scanner" }, { rule: "942100", signature: "SQL Injection" }, { rule: "949110", signature: "Anomaly Score" }],
     };
-    expect(rowParts(row).main).toBe(`${tFor("engine", "waf")} 알림 12건`);
-    expect(rowParts(row).facts).toEqual([[t("r32.debrief.fact.requests"), "4건"], [t("r32.debrief.fact.blocked"), "4건"]]);
+    expect(rowParts(row).main).toBe(`${tFor("engine", "waf")} 알림이 난 요청 4건`);
+    expect(rowParts(row).facts).toEqual([[t("r32.debrief.fact.blocked"), "4건"]]);
     expect(matchedRuleLines(row)).toEqual(["룰 913100 Scanner", "룰 942100 SQL Injection", "룰 949110 Anomaly Score"]);
   });
 

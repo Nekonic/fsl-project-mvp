@@ -105,7 +105,7 @@ function FreeActions({ score }: { score: ScoreShown }) {
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
     { key: "requests", label: t("r40.result.requests"), kind: "num", cell: (origin) => count(origin.requests) },
-    { key: "alerts", label: t("col.alerts"), kind: "num", cell: (origin) => count(origin.all_alerts) },
+    { key: "alerted_requests", label: t("r52.col.alerted_requests"), kind: "num", cell: (origin) => (origin.alerted_requests === null ? "" : count(origin.alerted_requests)) },
     { key: "rule_refused", label: t("r40.result.rule_refused"), kind: "num", cell: (origin) => count(origin.rule_refused) },
     { key: "denied", label: t("r40.result.denied"), kind: "num", cell: (origin) => count(origin.denied) },
     ...(limited ? [{ key: "limited", label: t("r40.result.limited"), kind: "num" as const, cell: (origin: OriginActivity) => count(origin.limited) }] : []),

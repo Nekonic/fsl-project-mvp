@@ -6,7 +6,7 @@ from sandbox.runner import Ran
 from telemetry.models import Event
 from tests.training.defence.conftest import BASELINE, LOGIN_RULE, RECORDED, SEARCH_RULE
 from training.defence import rules as service
-from training.models import RuleSet, RuleTest
+from training.models import Action, RuleSet, RuleTest
 
 BASE = "/api/rounds/{round}/defence/"
 SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
@@ -265,3 +265,20 @@ def test_each_step_of_a_rule_test_logs_how_long_it_took(as_defender, board_round
     steps = [record.getMessage() for record in caplog.records if "rule test" in record.getMessage()]
     assert [line.split(": ")[2].split(" took")[0] for line in steps] == ["checking the syntax", "replaying the recordings"], (
         "review r19 timed one IDS test of round 930 at 61 s and nothing said where the time went")
+
+
+def test_an_ids_test_groups_a_sent_tool_case_under_tool_attacks_in_its_rows_and_its_summary(
+        as_defender, board_round, defender, cyber_range):
+    now = timezone.now()
+    Action.objects.create(round=board_round, player=defender, kind="case", case_id="board-sqli-orderby-sqlmap",
+                          malicious=True, marker="m-tool", correlation="marker", source_ip="198.51.100.7",
+                          started=now, ended=now)
+
+    result = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
+
+    kinds = {row["case"]: row["kind"] for row in result["cases"]}
+    assert kinds["board-sqli-orderby-sqlmap"] == "tool" and kinds["board-sqli-search"] == "probe"
+    assert (result["summary"]["attack_cases"]["count"], result["summary"]["tool_cases"]["count"]) == (0, 1), (
+        "review r51 T2: the summary read 알림이 난 공격 3/3 over a table that held those runs under 도구 공격")
+    for kind in ("attack", "tool", "probe", "benign"):
+        assert result["summary"][f"{kind}_cases"]["count"] == sum(1 for row in result["cases"] if row["kind"] == kind)

@@ -169,6 +169,7 @@ class ReplayedCase(serializers.Serializer):
     expect = serializers.CharField(required=False, allow_null=True)
     alerts = ProbeAlert(many=True)
     recorded_run = serializers.BooleanField()
+    kind = serializers.ChoiceField(choices=["attack", "tool", "probe", "benign"])
     sent = serializers.BooleanField(default=False)
     denied = serializers.BooleanField(default=False)
     request = RefusedRequest(required=False)
@@ -211,6 +212,7 @@ class AttackerRequests(serializers.Serializer):
     tool_runs = serializers.IntegerField(default=0)
     passed_requests = PassedRequest(many=True, default=list)
     lines = AttackerRequestLine(many=True, default=list)
+    rest = serializers.IntegerField(default=0)
 
 
 class CaseCount(serializers.Serializer):
@@ -240,6 +242,7 @@ class ToolRunSummary(serializers.Serializer):
 
 class RuleTestSummary(serializers.Serializer):
     attack_cases = CaseSummary()
+    tool_cases = CaseSummary()
     probe_cases = CaseSummary()
     benign_cases = CaseSummary()
     attacker_requests = RequestSummary()

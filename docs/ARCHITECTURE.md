@@ -508,7 +508,7 @@ sequenceDiagram
 {pending,
  objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker, penalty, window_actions}],
              kept:[{key, name, difficulty}], weighted},
- free_actions:{by_origin:[{ip, actions, alerts, refused}]}}
+ free_actions:{by_origin:[{ip, actions, alerts, refused, requests, alerted_requests, rule_refused, denied, limited}]}}
 ```
 
 - `penalty: true`인 잃은 목표는 대상의 정답 데이터가 아니라 규칙으로 잃은 것입니다. 방어 실패(`defender_failed`)로

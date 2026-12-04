@@ -51,7 +51,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
     }
     assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
                                                      "cases": 1, "case_alerts": 1, "case_refused": 0,
-                                                     "requests": 1, "all_alerts": 1, "rule_refused": 0,
+                                                     "requests": 1, "all_alerts": 1, "alerted_requests": 1, "rule_refused": 0,
                                                      "denied": 0, "limited": 0,
                                                      "spent_at": None, "spent_by": None}]}
     assert set(scored) == {"objectives", "free_actions"}
@@ -115,7 +115,7 @@ def test_free_actions_are_reported_by_origin(board_target):
 
     assert [vars(origin) for origin in scored.free_actions] == [
         {"ip": rounds.ATTACKER_IP, "actions": 25, "alerts": 25, "refused": 13, "cases": 1, "case_alerts": 0,
-         "case_refused": 0, "requests": 26, "all_alerts": 25, "rule_refused": 13, "denied": 0, "limited": 0,
+         "case_refused": 0, "requests": 26, "all_alerts": 25, "alerted_requests": 25, "rule_refused": 13, "denied": 0, "limited": 0,
          "spent_at": None, "spent_by": None}]
 
 

@@ -67,12 +67,21 @@ function ChangeBadge({ on, waf, malicious }: { on: boolean; waf: boolean; malici
 
 export type CaseKindKey = "case_kind.attack" | "case_kind.tool" | "r25.case_kind.probe" | "case_kind.benign";
 
-const CASE_KIND_ORDER: CaseKindKey[] = ["case_kind.attack", "case_kind.tool", "r25.case_kind.probe", "case_kind.benign"];
+type CaseKind = ReplayedCase["kind"];
+
+const CASE_KIND_ORDER: CaseKind[] = ["attack", "tool", "probe", "benign"];
+
+const CASE_KIND_WORD: Record<CaseKind, CaseKindKey> = {
+  attack: "case_kind.attack", tool: "case_kind.tool", probe: "r25.case_kind.probe", benign: "case_kind.benign",
+};
+
+const CASE_KIND_ALERTED: Record<CaseKind, StringKey> = {
+  attack: "rule_test.count.attack_alerted", tool: "r52.rule_test.count.tool_alerted",
+  probe: "r26.rule_test.count.probe_alerted", benign: "rule_test.count.benign_alerted",
+};
 
 export function caseKindOf(row: ReplayedCase): CaseKindKey {
-  if (!row.malicious) return "case_kind.benign";
-  if (row.recorded_run) return "case_kind.tool";
-  return row.sent ? "case_kind.attack" : "r25.case_kind.probe";
+  return CASE_KIND_WORD[row.kind];
 }
 
 function Corroboration({ row }: { row: ReplayedCase }) {
@@ -169,15 +178,25 @@ export function attackerRequestLines(result: Pick<RuleTestResult, "attacker_requ
   return (requests?.passed_requests ?? []).map((one) => ({ ...one, outcome: "passed" as const }));
 }
 
+function requestLineText(row: AttackerRequestLine): string {
+  return `${row.method} ${row.host ?? ""}${row.path}`;
+}
+
 export function AttackerRequestRows({ result }: { result: Pick<RuleTestResult, "attacker_requests"> }) {
   const rows = attackerRequestLines(result);
   if (!rows.length) return null;
+  const rest = result.attacker_requests?.rest ?? 0;
   const columns: Column<AttackerRequestLine>[] = [
-    { key: "request", label: t("r40.rule_test.section.attacker"), kind: "mono", cell: (row) => `${row.method} ${row.host ?? ""}${row.path}` },
+    { key: "request", label: t("r40.rule_test.section.attacker"), kind: "cut", cell: (row) => <Text mono>{requestLineText(row)}</Text>, title: requestLineText },
     { key: "result", label: t("col.result"), cell: (row) => <Badge tone={REQUEST_OUTCOME_TONE[row.outcome]}>{t(REQUEST_OUTCOME_WORD[row.outcome])}</Badge> },
     { key: "count", label: "", kind: "num", cell: (row) => t("r37.rule_test.passed_request_count", { count: count(row.count) }) },
   ];
-  return <Table columns={columns} rows={rows} rowKey={(row) => `${row.outcome} ${row.method} ${row.host ?? ""}${row.path}`} variant="grid" />;
+  return (
+    <Stack gap="sm">
+      <Table columns={columns} rows={rows} rowKey={(row) => `${row.outcome} ${requestLineText(row)}`} variant="grid" />
+      {rest > 0 && <Text>{t("r33.debrief.more_actions", { count: count(rest) })}</Text>}
+    </Stack>
+  );
 }
 
 const FILLED_ONLY: Record<string, (row: ReplayedCase) => boolean> = {
@@ -193,7 +212,7 @@ export function caseColumns(cases: ReplayedCase[]): Column<ReplayedCase>[] {
 }
 
 export interface KindHead {
-  head: CaseKindKey;
+  head: CaseKind;
 }
 
 export type TestLine = ReplayedCase | KindHead;
@@ -205,7 +224,7 @@ function isHead(line: TestLine): line is KindHead {
 export function linesByKind(cases: ReplayedCase[]): TestLine[] {
   const lines: TestLine[] = [];
   for (const kind of CASE_KIND_ORDER) {
-    const rows = cases.filter((row) => caseKindOf(row) === kind);
+    const rows = cases.filter((row) => row.kind === kind);
     if (rows.length) lines.push({ head: kind }, ...rows);
   }
   return lines;
@@ -217,7 +236,7 @@ export function RuleTestTable({ cases }: { cases: ReplayedCase[] }) {
     key: column.key,
     label: column.label,
     kind: column.kind,
-    cell: (line, at) => (isHead(line) ? (index === 0 ? <Text strong tone="heading">{t(line.head)}</Text> : null) : column.cell(line, at)),
+    cell: (line, at) => (isHead(line) ? (index === 0 ? <Text strong tone="heading">{t(CASE_KIND_WORD[line.head])}</Text> : null) : column.cell(line, at)),
     span: index === 0 ? (line) => (isHead(line) ? columns.length : 1) : undefined,
   }));
   return <Table columns={lined} rows={linesByKind(cases)} rowKey={(line) => (isHead(line) ? `head:${line.head}` : line.case)} variant="grid" />;
@@ -381,33 +400,48 @@ function OutcomeLine({ section, tally, passedKey }: { section: StringKey; tally:
   );
 }
 
+type CaseSections = Pick<NonNullable<RuleTestResult["summary"]>, "attack_cases" | "tool_cases" | "probe_cases" | "benign_cases">;
+
+function sectionOf(summary: CaseSections, kind: CaseKind): Outcomes & { alerted: number } {
+  return summary[`${kind}_cases`];
+}
+
+function ToolRunsLine({ runs, engine }: { runs: NonNullable<NonNullable<RuleTestResult["summary"]>["tool_runs"]>; engine: Engine }) {
+  if (!runs.count) return null;
+  return (
+    <Stats>
+      <Stat label={t("r42.rule_test.section.tool_runs")} value={t("r42.rule_test.run_count", { count: count(runs.count) })} />
+      {engine === "waf" && <Stat label={t("r30.rule_test.deny")} value={count(runs.denied)} />}
+      <Stat label={t("rule_test.untested")} value={count(runs.untested)} />
+    </Stats>
+  );
+}
+
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const summary = result.summary;
   if (!summary) return null;
-  const { attack_cases: attacks, probe_cases: probes, benign_cases: benign, attacker_requests: sent, tool_runs: runs } = summary;
+  const shown = CASE_KIND_ORDER.filter((kind) => kind === "benign" || sectionOf(summary, kind).count > 0);
+  const sent = summary.attacker_requests;
   if (engine === "ids") {
-    const ofCases = (caught: number, tally: { count: number }) => `${count(caught)}/${count(tally.count)}`;
     return (
-      <Stats>
-        {attacks.count > 0 && <Stat label={t("rule_test.count.attack_alerted")} value={ofCases(attacks.alerted, attacks)} />}
-        {probes.count > 0 && <Stat label={t("r26.rule_test.count.probe_alerted")} value={ofCases(probes.alerted, probes)} />}
-        <Stat label={t("rule_test.count.benign_alerted")} value={ofCases(benign.alerted, benign)} />
-      </Stats>
+      <Stack gap="sm">
+        <Stats>
+          {shown.map((kind) => {
+            const section = sectionOf(summary, kind);
+            return <Stat key={kind} label={t(CASE_KIND_ALERTED[kind])} value={`${count(section.alerted)}/${count(section.count)}`} />;
+          })}
+        </Stats>
+        {summary.tool_runs && <ToolRunsLine runs={summary.tool_runs} engine={engine} />}
+      </Stack>
     );
   }
   return (
     <Stack gap="sm">
-      {attacks.count > 0 && <OutcomeLine section="case_kind.attack" tally={attacks} passedKey="rule_test.missed" />}
-      {probes.count > 0 && <OutcomeLine section="r25.case_kind.probe" tally={probes} passedKey="rule_test.missed" />}
-      <OutcomeLine section="case_kind.benign" tally={benign} passedKey="rule_test.let_through" />
+      {shown.map((kind) => (
+        <OutcomeLine key={kind} section={CASE_KIND_WORD[kind]} tally={sectionOf(summary, kind)} passedKey={kind === "benign" ? "rule_test.let_through" : "rule_test.missed"} />
+      ))}
       {sent.count > 0 && <OutcomeLine section="r40.rule_test.section.attacker" tally={sent} passedKey="rule_test.missed" />}
-      {runs && runs.count > 0 && (
-        <Stats>
-          <Stat label={t("r42.rule_test.section.tool_runs")} value={t("r42.rule_test.run_count", { count: count(runs.count) })} />
-          <Stat label={t("r30.rule_test.deny")} value={count(runs.denied)} />
-          <Stat label={t("rule_test.untested")} value={count(runs.untested)} />
-        </Stats>
-      )}
+      {summary.tool_runs && <ToolRunsLine runs={summary.tool_runs} engine={engine} />}
     </Stack>
   );
 }
@@ -421,9 +455,8 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
   if (!result) return null;
   if (stale && staleShownAbove && !ended) return null;
   return (
-    <PaneSection ruled title={t("rule_test.title")}
-      meta={result.ok && engine === "ids" ? <CaughtCounts result={result} engine={engine} /> : undefined}>
-      {result.ok && engine === "waf" && <CaughtCounts result={result} engine={engine} />}
+    <PaneSection ruled title={t("rule_test.title")}>
+      {result.ok && <CaughtCounts result={result} engine={engine} />}
       <Verdict result={result} stale={stale} engine={engine} ended={ended} staleShownAbove={staleShownAbove} />
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeApart result={result} />}

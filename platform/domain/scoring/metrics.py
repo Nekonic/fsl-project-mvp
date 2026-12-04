@@ -40,6 +40,7 @@ class OriginActivity:
     case_refused: int = 0
     requests: int = 0
     all_alerts: int = 0
+    alerted_requests: int = 0
     rule_refused: int = 0
     denied: int = 0
     limited: int = 0
@@ -110,6 +111,7 @@ def free_actions(
     folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
     refusals = {d.detection_id: request_of(d) for d in detections if d.blocked}
+    requests_of = {d.detection_id: request_of(d) for d in detections}
     refusing_access = {d.detection_id for d in detections if access_refusal(d)}
     denying = {d.detection_id for d in detections if access_refusal(d) and d.rule == DENIED_STATUS}
     actions: dict[str, int] = {}
@@ -136,17 +138,19 @@ def free_actions(
             refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
             case_alerts=len(run_alerts.get(ip, set()) - refusing_access),
             case_refused=refused_requests(run_alerts.get(ip, set()), refusals), requests=sent.get(ip, 0)),
-            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying)
+            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying, requests_of)
         for ip in sorted(actions.keys() | runs.keys(), key=lambda ip: (first_used[ip], ip))
     )
 
 
 def with_refusals(origin: OriginActivity, matched: set[str], refusals: dict[str, tuple],
-                  refusing_access: set[str], denying: set[str]) -> OriginActivity:
+                  refusing_access: set[str], denying: set[str], requests_of: dict[str, tuple]) -> OriginActivity:
     by_rules = {refusals[one] for one in matched - refusing_access if one in refusals}
     by_deny = {refusals[one] for one in matched & denying if one in refusals} - by_rules
     by_limit = {refusals[one] for one in matched & (refusing_access - denying) if one in refusals} - by_rules - by_deny
-    return replace(origin, all_alerts=len(matched - refusing_access), rule_refused=len(by_rules),
+    alerting = matched - refusing_access
+    alerted = {requests_of.get(one, one) for one in alerting}
+    return replace(origin, all_alerts=len(alerting), alerted_requests=len(alerted), rule_refused=len(by_rules),
                    denied=len(by_deny), limited=len(by_limit))
 
 

@@ -15,8 +15,8 @@ export const score = {
   },
   free_actions: {
     by_origin: [
-      { ip: "5.188.10.10", actions: 998, alerts: 1996, refused: 998, cases: 0, case_alerts: 0, case_refused: 0, requests: 998, all_alerts: 1996, rule_refused: 998, denied: 0, limited: 0 },
-      { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 12, all_alerts: 0, rule_refused: 0, denied: 0, limited: 0 },
+      { ip: "5.188.10.10", actions: 998, alerts: 1996, refused: 998, cases: 0, case_alerts: 0, case_refused: 0, requests: 998, all_alerts: 1996, alerted_requests: 1996, rule_refused: 998, denied: 0, limited: 0 },
+      { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 12, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 0 },
     ],
   },
 };
@@ -48,8 +48,8 @@ export const reasonsScore = {
   },
   free_actions: {
     by_origin: [
-      { ip: "5.188.10.10", actions: 41, alerts: 12, refused: 4, cases: 3, case_alerts: 3, case_refused: 1, requests: 44, all_alerts: 15, rule_refused: 3, denied: 2, limited: 0, spent_at: at(14), spent_by: "deny" as const },
-      { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 12, all_alerts: 0, rule_refused: 0, denied: 0, limited: 0 },
+      { ip: "5.188.10.10", actions: 41, alerts: 12, refused: 4, cases: 3, case_alerts: 3, case_refused: 1, requests: 44, all_alerts: 15, alerted_requests: 15, rule_refused: 3, denied: 2, limited: 0, spent_at: at(14), spent_by: "deny" as const },
+      { ip: "181.8.0.10", actions: 12, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 12, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 0 },
     ],
   },
 };

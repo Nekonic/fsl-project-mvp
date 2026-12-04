@@ -104,7 +104,7 @@ describe("debrief rows (r33 B4, B5)", () => {
 
   it("titles a typed command's row with the command, its own requests under it and the rest counted", async () => {
     const { rowParts } = await import("./pages/Debrief");
-    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/ --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerts: 3, blocked: 0,
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/ --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerted_requests: 3, blocked: 0,
       actions: [{ at: null, method: "GET", path: "/search/?q=1", status: 200 }, { at: null, method: "GET", path: "/search/?q=1%27", status: 500 }], rest: 1298 };
     const said = rowParts(row);
     expect(said.main).toBe("clear; sqlmap -u http://board.com/ --dump | tail -30");

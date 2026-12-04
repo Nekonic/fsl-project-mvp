@@ -140,8 +140,12 @@ def scored_matches(found: Round, acted: Sequence[ActionRecord],
     return {action.marker: list(index.matching(action.as_case())) for action in kept if action.marker}
 
 
+def alerted_requests(held: Iterable[DetectionRecord]) -> int:
+    return len({request_of(one) for one in held if not access_refusal(one)})
+
+
 def alerts_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
-    return {marker: sum(1 for one in matched if not access_refusal(one)) for marker, matched in matches.items()}
+    return {marker: alerted_requests(matched) for marker, matched in matches.items()}
 
 
 def refusals_in(held: Iterable[DetectionRecord]) -> dict[str, int]:
@@ -403,8 +407,7 @@ def logged_detail(request: waf_log.OriginRequest) -> dict:
 
 def alerts_on(markers: Sequence[str], matches: Mapping[str, Sequence[DetectionRecord]]) -> tuple[int, dict[str, int]]:
     held = [one for marker in markers for one in matches.get(marker, ())]
-    alerts = {one.detection_id for one in held if not access_refusal(one)}
-    return len(alerts), refusals_in(held)
+    return alerted_requests(held), refusals_in(held)
 
 
 def with_requests(row: dict, details: Sequence[dict]) -> dict:
@@ -440,7 +443,8 @@ def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: 
         if went:
             alerts, refusals = alerts_on([one.marker for one in went], matches)
             row = with_requests({**row, "tool": line["tool"] or program_of(line["command"]),
-                                 "origin": went[0].source_ip, **origins_of(went), "alerts": alerts, **refusals},
+                                 "origin": went[0].source_ip, **origins_of(went), "alerted_requests": alerts,
+                                 **refusals},
                                 [request_detail(one) for one in went])
         rows.append(row)
     return rows
@@ -468,7 +472,7 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
             rows.append(with_requests(
                 {"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
                  "tool": action.meta.get("tool"), "origin": action.source_ip,
-                 "alerts": alerted.get(action.marker, 0), **refusals_in(()),
+                 "alerted_requests": alerted.get(action.marker, 0), **refusals_in(()),
                  **(refused or {}).get(action.marker, {})},
                 case_requests(action, marked or {})))
         else:
@@ -487,7 +491,7 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                   else free_alerts.get(origin, 0))
         rows.append(with_requests(
             {"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
-             "until": when(max(action[1] or action[0] for action in actions)), "alerts": alerts,
+             "until": when(max(action[1] or action[0] for action in actions)), "alerted_requests": alerts,
              **({"via": via} if via else {})},
             [action_detail(at, given) for at, _, given, _, _ in actions]))
     return rows
@@ -553,7 +557,7 @@ def with_taking_rows(timeline: Sequence[dict], markers: Mapping[str, Mapping[str
 
 
 def free_alerts_of(score: dict) -> dict[str, int]:
-    return {origin["ip"]: origin["alerts"] for origin in score["free_actions"]["by_origin"]}
+    return {origin["ip"]: origin["alerted_requests"] for origin in score["free_actions"]["by_origin"]}
 
 
 def alert_group(detection: DetectionRecord, owners: frozenset[str], line: str | None = None) -> tuple:
@@ -642,14 +646,15 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         first = min(held, key=lambda one: one.timestamp)
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
+        named = {one.rule or one.signature for one in held}
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
         row = {"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
                      "requests": len({request_of(one) for one in held}),
                      **refusals_in(one for request in {request_of(mine) for mine in held}
                                    for one in refused_by_request.get(request, ())),
-                     "rules": len({one.rule or one.signature for one in held}),
-                     "matched": matched_rules(held),
+                     "rules": len(named), "matched": matched_rules(held),
+                     "other_rules": max(0, len(named) - MATCHED_SHOWN),
                      "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})}
         rows.append(with_refused_requests(held, row))
     return rows
@@ -820,7 +825,7 @@ def run_requests(found: Round, marked: Mapping[str, Sequence[waf_log.OriginReque
         marker = run.action.marker or ""
         logged = sorted(marked.get(marker, ()), key=lambda one: one.logged_order)
         alerts, refusals = alerts_on([marker], matches)
-        held[run.pk] = with_requests({"origin": run.action.source_ip, "alerts": alerts, **refusals},
+        held[run.pk] = with_requests({"origin": run.action.source_ip, "alerted_requests": alerts, **refusals},
                                      [logged_detail(one) for one in logged])
     return held
 

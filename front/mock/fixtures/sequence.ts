@@ -155,7 +155,7 @@ function scoreOf(step: SequenceStep) {
     free_actions: {
       by_origin: ORIGINS.slice(0, 3).map((origin, index) => ({
         ip: origin.ip, actions: 20 - index * 5, alerts: 6 - index * 2, refused: index === 0 ? 3 : 0, cases: 0, case_alerts: 0, case_refused: 0,
-        requests: 20 - index * 5, all_alerts: 6 - index * 2, rule_refused: index === 0 ? 3 : 0, denied: 0, limited: 0,
+        requests: 20 - index * 5, all_alerts: 6, alerted_requests: 6 - index * 2, rule_refused: index === 0 ? 3 : 0, denied: 0, limited: 0,
         spent_at: index < 2 ? minutesFromNow(-3 + index) : null, spent_by: index < 2 ? (index === 0 ? "deny" as const : "limit_req" as const) : null,
       })),
     },

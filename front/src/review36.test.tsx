@@ -294,7 +294,7 @@ describe("backend r36 wiring", () => {
   });
 
   it("keeps the deny row out of the attack cases (A5)", () => {
-    const attack = { case: "a1", title: "A1", malicious: true, sent: true, denied: false, refused: true, alerted: false, alerts: [], corroborated: null, recorded_run: false };
+    const attack = { case: "a1", title: "A1", malicious: true, sent: true, denied: false, refused: true, alerted: false, alerts: [], corroborated: null, recorded_run: false, kind: "attack" as const };
     expect(shownCases([attack, { ...attack, case: "a2" }] as never).map((row) => row.case)).toEqual(["a1", "a2"]);
   });
 

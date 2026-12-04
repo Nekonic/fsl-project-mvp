@@ -214,7 +214,7 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
     rows = [{key: value for key, value in row.items() if key != "id"} for row in composed["timeline"]
             if row["kind"] == "free_actions"]
     assert rows == [{"lane": "attack", "kind": "free_actions", "at": AT.isoformat(), "origin": ORIGIN, "count": 2,
-                     "until": (AT + timedelta(seconds=30)).isoformat(), "alerts": 1,
+                     "until": (AT + timedelta(seconds=30)).isoformat(), "alerted_requests": 1,
                      "actions": [{"at": (AT + timedelta(seconds=offset)).isoformat(), "method": "GET", "path": "/search/"}
                                  for offset in (0, 30)], "rest": 0}]
     assert [origin["alerts"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
@@ -266,7 +266,7 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
                      "rule": "403",
                      "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 0, "denied": 3,
                      "limited": 0, "rules": 1,
-                     "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1", "count": 3}],
+                     "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1", "count": 3}], "other_rules": 0,
                      "until": (AT + timedelta(seconds=2)).isoformat(),
                      "actions": [{"at": (AT + timedelta(seconds=n)).isoformat(), "method": "GET", "path": f"/p{n}",
                                   "status": 403} for n in range(3)], "rest": 0}]
@@ -787,6 +787,8 @@ def test_one_origin_s_free_waf_alerts_in_one_waf_version_are_one_row_whatever_ru
     assert [(row["origin"], row["requests"], row["rules"]) for row in rows] == [(ORIGIN, 8, 8)], (
         "review r31 A3: one origin's requests in one second sat on 8 rows, 58 rows and 17,708 px in round 993")
     assert len(rows[0]["matched"]) == debrief.MATCHED_SHOWN
+    assert rows[0]["other_rules"] == 8 - debrief.MATCHED_SHOWN, (
+        "review r51 T4: the card's rule lines added up to less than its total with no 외 룰 line")
 
 
 def test_a_case_row_names_its_tool_and_how_many_of_its_requests_the_waf_blocked_in_their_own_fields(monkeypatch):
@@ -800,7 +802,7 @@ def test_a_case_row_names_its_tool_and_how_many_of_its_requests_the_waf_blocked_
     [row] = [row for row in debrief.action_rows(found, {}, {"m-1": 2}, (),
                                                                          refused={"m-1": {"blocked": 1, "denied": 0, "limited": 0}}) if row["kind"] == "case"]
 
-    assert (row["tool"], row["origin"], row["alerts"], row["blocked"]) == ("sqlmap", ORIGIN, 2, 1), (
+    assert (row["tool"], row["origin"], row["alerted_requests"], row["blocked"]) == ("sqlmap", ORIGIN, 2, 1), (
         "review r31 A4: the row said … 실행 · 출발지 IP … · 알림 1건 as one sentence")
 
 
@@ -1005,7 +1007,7 @@ def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(m
 
     rows = command_rows(debrief.compose(found)["timeline"])
 
-    assert [(row["tool"], [one["path"] for one in row["actions"]], row["alerts"]) for row in rows] == [
+    assert [(row["tool"], [one["path"] for one in row["actions"]], row["alerted_requests"]) for row in rows] == [
         ("curl", ["/search/?q=1' OR '1'='1"], 1), ("curl", ["/?sort=id"], 0),
         ("curl", ["/", "/?page=2"], 0)], (
         "review r33 A2: round 1006's three curls were one row 공격 행동 5건 and no alert could be tied to a curl")
@@ -1347,3 +1349,13 @@ def test_a_starting_version_takes_no_intent_line_and_a_waf_rule_test_row_names_t
     assert debrief.own_action_row(setup_row, "defence") is False
     assert debrief.intent_line("IDS 버전을 올리려고 함", frozenset({"ids"})) is not None
     assert debrief.intent_line("탐지 룰 버전을 올리려고 함", frozenset({"ids"})) is None
+
+
+def test_an_action_row_counts_the_requests_that_drew_an_alert_not_the_rule_matches_on_them():
+    matched = [DetectionRecord(detection_id=f"d{n}", timestamp=AT, src_ip=ORIGIN, marker="m-1", engine="waf",
+                               rule=rule, signature=f"rule {rule}", uri="/?sort=id)")
+               for n, rule in enumerate(("942100", "942100", "949110"))]
+
+    alerted, _ = debrief.alerts_on(["m-1"], {"m-1": matched})
+
+    assert alerted == 1, "review r51 T3: 알림 9,661건 on a tool row counted rule matches on 2,747 requests"

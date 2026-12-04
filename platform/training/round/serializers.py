@@ -257,6 +257,7 @@ class OriginActivity(serializers.Serializer):
     case_refused = serializers.IntegerField(default=0)
     requests = serializers.IntegerField(allow_null=True, default=None)
     all_alerts = serializers.SerializerMethodField()
+    alerted_requests = serializers.IntegerField(allow_null=True, default=None)
     rule_refused = serializers.IntegerField(allow_null=True, default=None)
     denied = serializers.IntegerField(allow_null=True, default=None)
     limited = serializers.IntegerField(allow_null=True, default=None)

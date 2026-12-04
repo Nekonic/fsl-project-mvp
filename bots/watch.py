@@ -51,7 +51,8 @@ SENT_PATH_MAX = 160
 TIMELINE_TRIES = 4
 SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"
-TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "run", "spent_at", "intents"})
+TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "alerted_requests", "run", "spent_at",
+                              "intents"})
 BY_THE_PLAYER = "player"
 BY_THE_SETUP = "setup"
 SCREEN_ENGINES = {"waf": "WAF", "ids": "IDS"}

@@ -159,18 +159,17 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     case_markers = case_markers_of(sent)
     fired = set(case_markers)
     ran = list(sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().select_related("run"))
-    titled["cases"] = [{**row, "sent": bool(row.get("malicious")) and row.get("case") in fired,
-                        "denied": bool(row.get("malicious")) and denied_case(case_markers.get(row.get("case")),
-                                                                             origin_denied)}
+    titled["cases"] = [with_kind({**row, "sent": bool(row.get("malicious")) and row.get("case") in fired,
+                                  "denied": bool(row.get("malicious"))
+                                  and denied_case(case_markers.get(row.get("case")), origin_denied)})
                        for row in titled["cases"]]
     titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
     refused = sum(1 for one in actions if one["refused"])
     requests = {"count": len(replayed), "replayed": len(actions), "refused": refused,
                 "origin_denied": len(replayed) - len(actions), "passed": len(actions) - refused,
                 "tool_runs": len(ran), **request_lines(result, case_runs, origin_denied)}
-    sections = {"attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
-                "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
-                "benign_cases": case_counts(row for row in titled["cases"] if not row.get("malicious"))}
+    sections = {f"{kind}_cases": case_counts(row for row in titled["cases"] if row["kind"] == kind)
+                for kind in CASE_KINDS}
     runs = runs_by_tool(ran, denying)
     summary = {**sections, "attacker_requests": {"count": requests["count"], "refused": requests["refused"],
                                                  "denied": requests["origin_denied"], "passed": requests["passed"]},
@@ -193,6 +192,21 @@ def case_markers_of(sent) -> dict[str, set[str]]:
 
 def denied_case(markers: set[str] | None, origin_denied: set[str]) -> bool:
     return bool(markers) and markers <= origin_denied
+
+
+CASE_ATTACK, CASE_TOOL, CASE_PROBE, CASE_BENIGN = "attack", "tool", "probe", "benign"
+CASE_KINDS = (CASE_ATTACK, CASE_TOOL, CASE_PROBE, CASE_BENIGN)
+REQUEST_LINES_SHOWN = 20
+
+
+def with_kind(row: dict) -> dict:
+    if not row.get("malicious"):
+        kind = CASE_BENIGN
+    elif row.get("recorded_run"):
+        kind = CASE_TOOL
+    else:
+        kind = CASE_ATTACK if row["sent"] else CASE_PROBE
+    return {**row, "kind": kind}
 
 
 REQUEST_REFUSED = "refused"
@@ -221,7 +235,8 @@ def request_lines(result: Mapping[str, Any], case_runs: set[str], origin_denied:
              for (outcome, method, host, path), count in ranked]
     passed = [{key: line[key] for key in ("method", "host", "path", "count")}
               for line in lines if line["outcome"] == REQUEST_PASSED]
-    return {"lines": lines, "passed_requests": passed}
+    return {"lines": lines[:REQUEST_LINES_SHOWN], "rest": sum(line["count"] for line in lines[REQUEST_LINES_SHOWN:]),
+            "passed_requests": passed}
 
 
 def case_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:

@@ -299,7 +299,7 @@ describe("r34 B5-B11, C2", () => {
   });
 
   it("names a site pane row by the site pane, with its origin and alerts", () => {
-    const row = { lane: "attack", kind: "free_actions", via: "site", at: "2026-01-01T00:36:26Z", until: "2026-01-01T00:37:18Z", origin: "5.188.10.10", count: 3, alerts: 0,
+    const row = { lane: "attack", kind: "free_actions", via: "site", at: "2026-01-01T00:36:26Z", until: "2026-01-01T00:37:18Z", origin: "5.188.10.10", count: 3, alerted_requests: 0,
       actions: [{ method: "GET", path: "/", status: 200 }] };
     const said = rowParts(row);
     expect(said.main).toBe(t("r35.debrief.site_requests", { count: "3" }));
@@ -307,7 +307,7 @@ describe("r34 B5-B11, C2", () => {
   });
 
   it("lists the rules a command's own requests drew under that command", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "curl -s http://board.com/?file=../../etc/passwd", origin: "5.188.10.10", count: 1, alerts: 2,
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl -s http://board.com/?file=../../etc/passwd", origin: "5.188.10.10", count: 1, alerted_requests: 2,
       matched: [{ rule: "930110", signature: "Path Traversal Attack" }, { rule: "932160", signature: "Remote Command Execution" }] };
     expect(rowParts(row).rules).toEqual([t("r23.debrief.row.alerts_rule", { rule: "930110", signature: "Path Traversal Attack" }), t("r23.debrief.row.alerts_rule", { rule: "932160", signature: "Remote Command Execution" })]);
   });

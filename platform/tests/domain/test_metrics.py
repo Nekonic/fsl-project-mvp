@@ -132,3 +132,19 @@ def test_each_origin_counts_the_requests_it_sent_and_its_refusals_by_the_rules_a
     assert (row.requests, row.all_alerts, row.rule_refused, row.denied, row.limited) == (42, 1, 1, 1, 1), (
         "review r39 2.2, 2.3: the result's 행동 column held 2,244 requests and its WAF 차단 column counted deny's "
         "refusals as the rules'")
+
+
+def test_each_origin_counts_the_requests_that_drew_an_alert_apart_from_the_rule_matches_on_them():
+    cases = [CaseRecord(case_id="run", name="tool", malicious=None, correlation="marker", marker="run",
+                        source_ip="10.0.0.7", started_at=T0, ended_at=T0 + timedelta(seconds=5), requests=3)]
+    one_request = [DetectionRecord(detection_id=f"m1-{n}", timestamp=T0 + timedelta(seconds=1), src_ip="10.0.0.7",
+                                   marker="run", engine="waf", rule=rule, signature=f"rule {rule}", uri="/?id=1")
+                   for n, rule in enumerate(("942100", "942100", "949110"))]
+    other = DetectionRecord(detection_id="m2", timestamp=T0 + timedelta(seconds=2), src_ip="10.0.0.7", marker="run",
+                            engine="waf", rule="942100", signature="rule 942100", uri="/?id=2")
+    alerts = [*one_request, other]
+
+    [row] = free_actions(correlate(cases, alerts), cases, alerts)
+
+    assert (row.all_alerts, row.alerted_requests) == (4, 2), (
+        "review r51 T3: the result read 알림 23,318 beside 3,054 requests; it counted rule matches, not requests")

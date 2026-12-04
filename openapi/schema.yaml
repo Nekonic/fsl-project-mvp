@@ -3217,6 +3217,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AttackerRequestLine'
+        rest:
+          type: integer
+          default: 0
       required:
       - refused
       - replayed
@@ -4557,6 +4560,9 @@ components:
         all_alerts:
           type: integer
           readOnly: true
+        alerted_requests:
+          type: integer
+          nullable: true
         rule_refused:
           type: integer
           nullable: true
@@ -5213,6 +5219,8 @@ components:
             $ref: '#/components/schemas/ProbeAlert'
         recorded_run:
           type: boolean
+        kind:
+          $ref: '#/components/schemas/ReplayedCaseKindEnum'
         sent:
           type: boolean
           default: false
@@ -5226,9 +5234,22 @@ components:
       - alerts
       - case
       - corroborated
+      - kind
       - malicious
       - recorded_run
       - refused
+    ReplayedCaseKindEnum:
+      enum:
+      - attack
+      - tool
+      - probe
+      - benign
+      type: string
+      description: |-
+        * `attack` - attack
+        * `tool` - tool
+        * `probe` - probe
+        * `benign` - benign
     RequestSummary:
       type: object
       properties:
@@ -5605,6 +5626,8 @@ components:
       properties:
         attack_cases:
           $ref: '#/components/schemas/CaseSummary'
+        tool_cases:
+          $ref: '#/components/schemas/CaseSummary'
         probe_cases:
           $ref: '#/components/schemas/CaseSummary'
         benign_cases:
@@ -5618,6 +5641,7 @@ components:
       - attacker_requests
       - benign_cases
       - probe_cases
+      - tool_cases
     RunLine:
       type: object
       properties:

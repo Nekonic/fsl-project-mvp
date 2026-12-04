@@ -59,8 +59,8 @@ describe("WAF alert card with more than one rule (review r49 F5)", () => {
     ]);
   });
 
-  it("leaves the count off a card of one rule, where the card's own count already says it", () => {
-    expect(matchedRuleLines(card([{ rule: "1001001", signature: "Sort", count: 4 }]))).toEqual([t("r23.debrief.row.alerts_rule", { rule: "1001001", signature: "Sort" })]);
+  it("counts the matches of a card of one rule too, since the card's own count is of requests (review r51 T5)", () => {
+    expect(matchedRuleLines(card([{ rule: "1001001", signature: "Sort", count: 4 }]))).toEqual([t("r49.debrief.rule_alerts", { rule: "1001001", signature: "Sort", count: "4" })]);
   });
 });
 
@@ -80,8 +80,8 @@ describe("WAF rule test of the attacker's requests (review r49 F7)", () => {
   const tally = (count: number, refused: number, denied: number, passed: number) => ({ count, refused, denied, passed, alerted: 0 });
   const result = {
     test: 801, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [],
-    cases: [{ case: "a", title: "attack a", malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, alerts: [] }],
-    summary: { attack_cases: tally(1, 0, 0, 1), probe_cases: tally(0, 0, 0, 0), benign_cases: tally(0, 0, 0, 0), attacker_requests: tally(3, 1, 1, 1) },
+    cases: [{ case: "a", title: "attack a", malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, kind: "attack" as const, alerts: [] }],
+    summary: { attack_cases: tally(1, 0, 0, 1), tool_cases: tally(0, 0, 0, 0), probe_cases: tally(0, 0, 0, 0), benign_cases: tally(0, 0, 0, 0), attacker_requests: tally(3, 1, 1, 1) },
     attacker_requests: { count: 3, replayed: 2, refused: 1, origin_denied: 1, passed: 1, tool_runs: 0, passed_requests: [{ method: "GET", host: "board.com", path: "/a", count: 1 }],
       lines: [
         { method: "GET", host: "board.com", path: "/a", outcome: "passed", count: 1 },
@@ -106,7 +106,7 @@ describe("WAF rule test of the attacker's requests (review r49 F7)", () => {
 
 describe("rule test changes against the applied version (review r49 F9)", () => {
   it("names the comparison once, as the column head, not on every row", () => {
-    const row = (name: string) => ({ case: name, title: `title ${name}`, malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, alerts: [] });
+    const row = (name: string) => ({ case: name, title: `title ${name}`, malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, kind: "attack" as const, alerts: [] });
     render(<RuleTestSection engine="waf" stale={false} result={{
       test: 802, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [],
       cases: [row("one"), row("two"), row("three")],

@@ -100,7 +100,7 @@ def test_the_waf_test_result_counts_the_attackers_own_requests_apart_from_the_ca
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
     assert shown["attacker_requests"] == {"count": 1, "replayed": 1, "refused": 1, "origin_denied": 0, "passed": 0,
-                                          "tool_runs": 0, "passed_requests": [],
+                                          "tool_runs": 0, "passed_requests": [], "rest": 0,
                                           "lines": [{"method": "POST", "host": "board.com", "path": FREE_LINE,
                                                      "outcome": "refused", "count": 1}]}
     assert {one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]} == {"m-case", "m-free"}
@@ -167,7 +167,7 @@ def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_a
 
     assert {key: value for key, value in shown["attacker_requests"].items() if key != "lines"} == {
         "count": 1, "replayed": 0, "refused": 0, "origin_denied": 1, "passed": 0, "tool_runs": 0,
-        "passed_requests": []}, (
+        "passed_requests": [], "rest": 0}, (
         "review r28 A2: the replay comes from the scratch instance, so a deny of the attacker's origin refused none "
         "of its replayed requests and the console showed 0/1")
     assert [line["outcome"] for line in shown["attacker_requests"]["lines"]] == ["denied"], (
@@ -231,7 +231,7 @@ def test_the_waf_test_counts_each_attacker_request_once_and_lists_the_ones_that_
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
     assert shown["attacker_requests"] == {"count": 4, "replayed": 3, "refused": 1, "origin_denied": 1, "passed": 2,
-                                          "tool_runs": 0,
+                                          "tool_runs": 0, "rest": 0,
                                           "passed_requests": [{"method": "GET", "host": "board.com", "path": "/board/",
                                                                "count": 2}],
                                           "lines": shown["attacker_requests"]["lines"]}, (
@@ -262,11 +262,10 @@ def test_the_rule_test_sends_one_closed_summary_per_section_equal_to_the_sum_of_
                              format="json").json()
     summary, rows = shown["summary"], shown["cases"]
 
-    assert summary["attack_cases"] == recount(row for row in rows if row["malicious"] and row["sent"]), (
-        "review r37 A1: the summary read 차단한 공격 0/1 beside a denied row; the counts were made twice, "
-        "in the API and again in the console")
-    assert summary["probe_cases"] == recount(row for row in rows if row["malicious"] and not row["sent"])
-    assert summary["benign_cases"] == recount(row for row in rows if not row["malicious"])
+    for kind in ("attack", "tool", "probe", "benign"):
+        assert summary[f"{kind}_cases"] == recount(row for row in rows if row["kind"] == kind), (
+            "review r37 A1, r51 T2: every summary line counts exactly the rows of its group in the table")
+    assert [row["case"] for row in rows if row["kind"] == "attack"] == ["board-sqli-search"]
     requests = summary["attacker_requests"]
     assert requests["count"] == requests["refused"] + requests["denied"] + requests["passed"]
     assert requests["passed"] == sum(line["count"] for line in shown["attacker_requests"]["passed_requests"])
@@ -274,7 +273,23 @@ def test_the_rule_test_sends_one_closed_summary_per_section_equal_to_the_sum_of_
     for outcome in ("refused", "denied", "passed"):
         assert requests[outcome] == sum(line["count"] for line in lines if line["outcome"] == outcome), (
             "review r49 F7: every summary line of the attacker's requests has its rows")
+    assert shown["attacker_requests"]["rest"] == 0
     assert requests["denied"] >= 1 and summary["attack_cases"]["denied"] == 1
-    for section in ("attack_cases", "probe_cases", "benign_cases"):
+    for section in ("attack_cases", "tool_cases", "probe_cases", "benign_cases"):
         one = summary[section]
         assert one["count"] == one["refused"] + one["denied"] + one["passed"]
+
+
+def test_the_waf_test_lists_the_first_twenty_attacker_request_lines_and_counts_the_rest_in_requests(
+        as_defender, board_round, defender, cyber_range):
+    for n in range(23):
+        for repeat in range(2):
+            sent(board_round, defender, f"m-{n}-{repeat}", "request",
+                 meta={**FREE, "method": "GET", "path": f"/p{n}/", "query": {}, "body": None})
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    requests = shown["attacker_requests"]
+    assert len(requests["lines"]) == service.REQUEST_LINES_SHOWN, (
+        "review r51 T1: the WAF test listed all 2,073 attacker request rows, 91,056 px")
+    assert sum(line["count"] for line in requests["lines"]) + requests["rest"] == requests["count"] == 46
