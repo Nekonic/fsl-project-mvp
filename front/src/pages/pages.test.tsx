@@ -5,7 +5,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
+import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, mistakesOnTheirTest, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
 import { byEndDescending, playerOf, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -861,29 +861,34 @@ describe("debrief row facts", () => {
   });
 });
 
-describe("debrief defender mistake", () => {
-  it("says which mistake the defender made and how many chances are left", () => {
-    const said = rowParts({ lane: "defence", kind: "defence.mistake", at: null, mistake: "customer_denied", engine: "waf", count: 2, left: 1 });
-    expect(said.main).toBe(t("debrief.row.defence.mistake", { mistake: t("debrief.mistake.customer_denied") }));
-    expect(said.facts).toEqual([[t("r32.debrief.fact.left"), "1"]]);
+describe("debrief defender mistake (review r51 U3)", () => {
+  const tested = (engine: string, test: number) => ({ lane: "defence", kind: "rule.tested", at: "2026-12-04T16:39:23Z", test, engine, ok: true, passed: false });
+  const mistake = (engine: string, test: number, more: Record<string, unknown> = {}) => ({ lane: "defence", kind: "defence.mistake", at: "2026-12-04T16:39:23Z", mistake: "benign_refused", engine, test, count: 1, left: 2, ...more });
+
+  it("shows one row for the failed test, with the mistake count and the chances left", () => {
+    const rows = mistakesOnTheirTest([tested("ids", 7), mistake("ids", 7)]);
+    expect(rows).toHaveLength(1);
+    const said = rowParts(rows[0]!);
+    expect(said.main).toBe(t("debrief.row.rule.tested", { engine: "IDS", result: t("debrief.test.failed") }));
+    expect(said.sub).toEqual([]);
+    expect(said.facts).toEqual([[t("r51.debrief.fact.mistake"), "1회"], [t("r32.debrief.fact.left"), "2/3"]]);
+  });
+
+  it("names a customer deny under the failed WAF test", () => {
+    const rows = mistakesOnTheirTest([tested("waf", 8), mistake("waf", 8, { mistakes: ["benign_refused", "customer_denied"], count: 3, left: 0 })]);
+    const said = rowParts(rows[0]!);
+    expect(said.sub).toEqual([t("debrief.mistake.customer_denied")]);
+    expect(said.facts[1]).toEqual([t("r32.debrief.fact.left"), "0/3"]);
+  });
+
+  it("still shows a mistake whose test row is missing as a failed test", () => {
+    const rows = mistakesOnTheirTest([mistake("ids", 9)]);
+    expect(rowText(rows[0]!)).toContain(t("debrief.test.failed"));
+    expect(rowText(rows[0]!)).not.toMatch(/막|차단|실수로 셈/);
   });
 });
 
-describe("debrief mistake of two kinds", () => {
-  it("names both kinds when one WAF test refused a benign case and denied a customer", () => {
-    const said = rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "benign_refused", mistakes: ["benign_refused", "customer_denied"], engine: "waf", count: 3, left: 0 });
-    expect(said).toContain(t("debrief.mistake.benign_refused"));
-    expect(said).toContain(t("debrief.mistake.customer_denied"));
-  });
-});
-
-describe("debrief IDS mistake and free action span", () => {
-  it("says an IDS rule test alerted on a benign case and never that it blocked one", () => {
-    const said = rowText({ lane: "defence", kind: "defence.mistake", at: null, mistake: "benign_refused", engine: "ids", count: 1, left: 2 });
-    expect(said).toContain("알림");
-    expect(said).not.toMatch(/막|차단/);
-  });
-
+describe("debrief free action span", () => {
   it("says until when the free actions of one origin ran instead of folding them into the first one's time", () => {
     const said = rowText({ lane: "attack", kind: "free_actions", at: "2026-12-01T09:44:31Z", until: "2026-12-01T09:53:13Z", origin: "5.188.10.10", count: 4, alerts: 3 });
     expect(said).toContain("18:53:13");
