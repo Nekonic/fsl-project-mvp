@@ -18,7 +18,7 @@ from django.utils import timezone
 from cr import errors
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
-from domain.scoring.metrics import access_refusal, folded_into_page_loads, request_of
+from domain.scoring.metrics import access_refusal, request_of
 from domain.traffic import readable_path
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
 from sandbox import crs
@@ -249,8 +249,50 @@ def tool_of(text: str, names: Sequence[str]) -> str | None:
             if inner:
                 return inner
             continue
+        inside = substitutions(part)
+        if inside and not names_a_target(outside_of(part, inside), names):
+            inner = next((tool for start, end in inside if (tool := tool_of(part[start:end], names))), None)
+            if inner:
+                return inner
         return PurePosixPath(words[0]).name if words else None
     return None
+
+
+def substitutions(text: str) -> list[tuple[int, int]]:
+    spans, opened, quote, at = [], [], "", 0
+    while at < len(text):
+        char = text[at]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            at += 1
+        elif char == "'" and not quote and not opened:
+            quote = char
+        elif text[at:at + 2] == "$(":
+            opened.append(at + 2)
+            at += 1
+        elif char == "(" and opened:
+            opened.append(-1)
+        elif char == ")" and opened:
+            start = opened.pop()
+            if start >= 0 and not opened:
+                spans.append((start, at))
+        elif char == "`" and not opened:
+            close = text.find("`", at + 1)
+            if close < 0:
+                break
+            spans.append((at + 1, close))
+            at = close
+        at += 1
+    return spans
+
+
+def outside_of(text: str, spans: Sequence[tuple[int, int]]) -> str:
+    kept, last = [], 0
+    for start, end in spans:
+        kept.append(text[last:start])
+        last = end
+    return "".join(kept) + text[last:]
 
 
 def program_of(text: str) -> str | None:
@@ -412,18 +454,15 @@ def origins_of(went: Sequence[ActionRecord]) -> dict:
 
 
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
-                requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset(),
+                requests: Sequence[ActionRecord],
                 refused: dict[str, dict[str, int]] | None = None, sent_by: Mapping[str, int] | None = None,
                 matches: Mapping[str, Sequence[DetectionRecord]] | None = None,
                 marked: Mapping[str, Sequence[waf_log.OriginRequest]] | None = None) -> list[dict]:
-    rows, free, unlisted = [], defaultdict(list), Counter()
+    rows, free = [], defaultdict(list)
     run_actions = set(ToolRun.objects.filter(action__round=found, action__case_id=None)
                       .values_list("action_id", flat=True))
     for action in Action.objects.filter(round=found).order_by("started", "id"):
         if action.pk in run_actions:
-            continue
-        if str(action.pk) in folded:
-            unlisted[(action.source_ip or "", via_of(action))] += 1
             continue
         if action.case_id:
             rows.append(with_requests(
@@ -449,8 +488,7 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
         rows.append(with_requests(
             {"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
              "until": when(max(action[1] or action[0] for action in actions)), "alerts": alerts,
-             **({"via": via} if via else {}),
-             **({"requests": len(actions) + unlisted[(origin, via)]} if unlisted[(origin, via)] else {})},
+             **({"via": via} if via else {})},
             [action_detail(at, given) for at, _, given, _, _ in actions]))
     return rows
 
@@ -647,6 +685,21 @@ def alerts_by_site_row(found: Round, matches: Mapping[str, Sequence[DetectionRec
                      .values_list("marker", "source_ip"))
     return {one.detection_id: site_rows[sent_from[marker] or None] for marker, held in matches.items()
             if marker in sent_from and (sent_from[marker] or None) in site_rows for one in held}
+
+
+def alerts_by_action_row(found: Round, matches: Mapping[str, Sequence[DetectionRecord]],
+                         rows: Sequence[dict]) -> dict[str, str]:
+    case_rows = {(row.get("case"), row.get("at"), row.get("origin")): row_id(row) for row in rows
+                 if row["kind"] == "case"}
+    run_rows = {row.get("run"): row_id(row) for row in rows if row["kind"] == TOOL_STARTED}
+    owned: dict[str, str] = {}
+    for action in Action.objects.filter(round=found).exclude(case_id=None).exclude(marker=None):
+        owned[action.marker] = case_rows.get((action.case_id, when(action.started), action.source_ip), "")
+    for run, marker in (ToolRun.objects.filter(action__round=found, action__case_id=None)
+                        .exclude(action__marker=None).values_list("pk", "action__marker")):
+        owned[marker] = run_rows.get(run, "")
+    return {one.detection_id: owned[marker] for marker, held in matches.items() if owned.get(marker)
+            for one in held}
 
 
 def live_at(found: Round) -> dict[tuple[str, int], datetime]:
@@ -1091,13 +1144,14 @@ def compose(found: Round) -> dict[str, Any]:
     sent_by = sent_by_lines(lines, requests)
     submitted = submissions(found)
     line_rows = command_rows(lines, requests, sent_by, matches)
-    acted_rows = action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused,
-                             sent_by, matches, marked)
+    acted_rows = action_rows(found, free_alerts_of(score), alerted, requests, refused, sent_by, matches, marked)
+    happened = event_rows(found, marked, matches)
     timeline = (acted_rows + line_rows + submission_rows(submitted)
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen),
                              {**alerts_by_site_row(found, matches, acted_rows),
+                              **alerts_by_action_row(found, matches, [*acted_rows, *happened]),
                               **alerts_by_line(matches, sent_by, line_rows)})
-                + event_rows(found, marked, matches) + note_rows(found))
+                + happened + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)
     timeline = with_taking_rows(timeline, marker_rows(found, requests, sent_by, lines), score, submitted)

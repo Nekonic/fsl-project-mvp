@@ -496,7 +496,10 @@ def test_a_site_pane_page_load_is_one_action_in_the_attack_lane_however_many_ass
 
     composed = debrief.compose(found)
 
-    assert [row["count"] for row in composed["timeline"] if row["kind"] == "free_actions"] == [1]
+    [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
+    assert (row["count"], [one["path"] for one in row["actions"]]) == (
+        4, ["/", "/static/site.css", "/static/logo.png", "/static/font.woff2"]), (
+        "review r47 D2: round 1049's 사이트 창 요청 2건 listed one request")
     assert [origin["actions"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
 
 
@@ -1318,7 +1321,7 @@ def test_a_site_pane_row_counts_the_asset_requests_folded_into_its_page_loads_li
     composed = debrief.compose(found)
 
     [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
-    assert (row["count"], row["requests"]) == (1, 2), (
+    assert (row["count"], row.get("requests"), len(row["actions"])) == (2, None, 2), (
         "review r43 R2: round 1038's result counted 2,354 requests and its debrief rows 2,353")
 
 

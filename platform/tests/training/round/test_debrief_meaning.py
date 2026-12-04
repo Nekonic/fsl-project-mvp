@@ -5,7 +5,7 @@ import pytest
 from domain.types import DetectionRecord
 from telemetry import events as log
 from tests import rounds
-from training.models import Origin, RuleSet
+from training.models import Action, Origin, RuleSet
 from training.round import debrief
 
 pytestmark = pytest.mark.django_db
@@ -22,6 +22,10 @@ BOARD = ("board.com",)
     ("timeout 10 curl http://board.com/", "curl"),
     ("while true; do wget -q -O- http://board.com/; done", "wget"),
     ("sqlmap -u 'http://board.com/?sort=id' --batch", "sqlmap"),
+    ("clear; bash -c 'for i in $(seq 1 90); do echo $i $(curl -s -o /dev/null -w \"%{http_code}\" "
+     "\"http://board.com/?sort=title&page=$i\"); sleep 1; done'", "curl"),
+    ("echo `wget -qO- http://board.com/`", "wget"),
+    ("curl \"http://board.com/?q=$(echo x)\"", "curl"),
 ])
 def test_the_tool_cell_names_the_program_that_sent_the_traffic_inside_loops_and_bash_c(typed, tool):
     assert debrief.tool_of(typed, BOARD) == tool, (
@@ -122,3 +126,27 @@ def test_an_intent_line_on_a_rule_test_row_that_says_the_test_was_started_is_dro
     assert debrief.intent_line("5.188.10.10 출발지 IP를 deny하려고 WAF 룰 테스트를 시작함", words, row) is None
     assert debrief.intent_line("정상 요청을 막지 않는지 보려고 테스트함", words, row) == "정상 요청을 막지 않는지 보려고 테스트함", (
         "review r45 D5: round 1046's WAF 룰 테스트 통과 row carried 테스트를 시작함, the step before it")
+
+
+def test_a_case_row_s_alerts_are_one_card_per_origin_and_engine_under_that_row_across_waf_versions(monkeypatch):
+    from telemetry import alerts as alert_feed
+
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="case", case_id="board-sqli-orderby-sqlmap",
+                          malicious=True, marker="m-1", correlation="marker", source_ip=ORIGIN, started=AT,
+                          ended=AT + timedelta(minutes=3), meta={"tool": "sqlmap"})
+    went_live = AT + timedelta(minutes=2)
+    RuleSet.objects.create(round=found, engine="waf", version=2, sha="b" * 64, source="console",
+                           applied_at=went_live, reloaded=went_live.timestamp())
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id=f"d{n}", timestamp=AT + timedelta(seconds=40 * n), src_ip=ORIGIN, marker="m-1",
+                        engine="waf", rule="942100", signature="SQL Injection", uri=f"/?sort={n}")
+        for n in range(5)])
+
+    timeline = debrief.compose(found)["timeline"]
+
+    [case] = [row for row in timeline if row["kind"] == "case"]
+    assert [(row.get("for_row"), row["count"]) for row in timeline if row["kind"] == "alerts"] == [(case["id"], 5)], (
+        "review r47 D3: round 1048's sqlmap row had WAF cards of 6,926 and 254 for 5.188.10.10, split at version 2")
