@@ -374,6 +374,7 @@ def close_round(found: Round, reason: str, by=None) -> Round:
     if found.phase != RUNNING:
         return finish(found, reason, by=by)
     mark_ending(found)
+    log.append(found.pk, "round.ending", {"reason": reason})
     timed(found, "cutting the attacker off", cut_attacker)
     return timed(found, "setting the round ended", lambda one: finish(one, reason, ending=True, by=by))
 

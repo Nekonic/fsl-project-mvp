@@ -1,12 +1,21 @@
 import { useEffect, useState } from "preact/hooks";
-import { useResource } from "../api/hooks";
+import { useEvents, useResource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
-import { rememberRound, rememberedEndReason, rememberedRound } from "../roundMemory";
+import { rememberEndReason, rememberRound, rememberedEndReason, rememberedRound } from "../roundMemory";
 
 type RoundShown = Schemas["RoundShown"];
 
-const OVER_EVENTS = ["round.started", "round.ended"];
+export const ROUND_ENDING = "round.ending";
+const END_EVENTS = [ROUND_ENDING, "round.ended"];
+const OVER_EVENTS = ["round.started", ...END_EVENTS];
+
+export function useEndReasonHeard(round: number): void {
+  useEvents(round, END_EVENTS, (events) => {
+    const reason = events[events.length - 1]?.body?.reason;
+    if (typeof reason === "string" && reason) rememberEndReason(round, reason);
+  }, true);
+}
 
 export function pastEndsAt(shown: Pick<RoundShown, "phase" | "ends_at"> | undefined, now: number): boolean {
   return Boolean(shown && shown.phase === "running" && shown.ends_at && Date.parse(shown.ends_at) <= now);
@@ -37,6 +46,7 @@ function usePastEnd(endsAt: string | null | undefined, onPassed: () => void): nu
 }
 
 export function useRoundOver(round: number) {
+  useEndReasonHeard(round);
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: OVER_EVENTS } });
   rememberRound(read.data);
   const shown = read.data ?? rememberedRound(round);

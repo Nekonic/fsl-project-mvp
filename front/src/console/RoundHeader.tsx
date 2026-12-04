@@ -13,13 +13,14 @@ import { api } from "../api/client";
 import { useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
 import { rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
+import { ROUND_ENDING, useEndReasonHeard } from "./roundOver";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
   defence: "/api/rounds/{round_id}/defence/forfeit/",
 } as const;
 
-const ROUND_EVENTS = ["round.started", "round.ended", "player.joined", "objective.lost"];
+const ROUND_EVENTS = ["round.started", ROUND_ENDING, "round.ended", "player.joined", "objective.lost"];
 const BOT_RUN_UNSETTLED = new Set(["queued", "running"]);
 export const BOT_RUN_READ_EVERY_MS = 15_000;
 export const NOT_STARTED_READ_EVERY_MS = 5_000;
@@ -48,6 +49,7 @@ export function shownPhase(round: Pick<Schemas["RoundShown"], "phase" | "ends_at
 }
 
 export function useRound(round: number) {
+  useEndReasonHeard(round);
   const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
   const problemId = shown.data?.problem;
   rememberRound(shown.data);
