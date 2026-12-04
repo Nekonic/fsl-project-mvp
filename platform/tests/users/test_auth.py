@@ -1,5 +1,6 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from rest_framework.test import APIClient
 
 from tests.conftest import CALLER, PASSWORD
@@ -165,3 +166,12 @@ def test_a_csrf_refusal_leaves_the_request_anonymous_rather_than_failing_again_o
 
     assert refused.value.get_codes() == "csrf_failed"
     assert isinstance(request.user, AnonymousUser)
+
+
+
+def test_passwords_are_stored_at_owasp_s_pbkdf2_iterations_and_older_hashes_move_there_on_sign_in(browser, learner):
+    accounts = get_user_model().objects.filter(username="learner")
+    accounts.update(password=PBKDF2PasswordHasher().encode(PASSWORD, "oldsaltoldsalt", 1_500_000))
+
+    assert sign_in(browser, "learner").status_code == 200
+    assert accounts.get().password.startswith("pbkdf2_sha256$600000$")

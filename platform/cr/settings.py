@@ -67,6 +67,10 @@ CSRF_COOKIE_HTTPONLY = False
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_FAILURE_VIEW = "cr.handler.csrf_refused"
 
+PASSWORD_HASHERS = [
+    "cr.passwords.Pbkdf2AtOwaspIterations",
+]
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{name}"}
     for name in (
