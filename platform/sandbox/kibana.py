@@ -28,6 +28,7 @@ SPACE_SETTINGS = {
     "metaFields": ["_source"], "dateFormat:tz": "Asia/Seoul",
     "enableESQL": False, "defaultColumns": list(SESSION_COLUMNS), "bfetch:disable": True,
     "dateFormat": "MM-DD HH:mm:ss.SSS", "discover:rowHeightOption": SINGLE_LINE_ROWS, "doc_table:highlight": False,
+    "timepicker:timeDefaults": json.dumps({"from": "now-1h", "to": "now"}),
 }
 SPACE_FEATURES_OFF = (
     "enterpriseSearch", "dashboard", "canvas", "maps", "ml", "logs", "visualize", "infrastructure", "apm", "uptime",

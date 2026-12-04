@@ -19,8 +19,8 @@ import requests
 
 from bots import play, rest, signin, tools
 from bots.relay import Relay
-from bots.watch import (INTENT_LINES, TIMELINE_ROWS_MAX, EndWatch, SeatGone, Unread, Watch, interval_of, next_start,
-                        own_rows)
+from bots.watch import (INTENT_LINE, INTENT_LINES, TIMELINE_ROWS_MAX, EndWatch, SeatGone, Unread, Watch, interval_of,
+                        lines_to_rewrite, next_start, own_rows)
 
 PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 KEY_FILE_VARIABLE = "CR_BOT_LAUNCHER_KEY_FILE"
@@ -96,7 +96,6 @@ ASK_NOTE = ("Your run is over. Write your intent note now as your last message, 
             "against, with no status or progress report, no score, no budget or turns, and no caveat nobody asked "
             "for. " + INTENT_LINES + " The rows are the debrief timeline rows you were given; write 알림 (never 경보) "
             "and say what your requests did (never 케이스 or a case id). Then stop.")
-INTENT_LINE = re.compile(r"^\s*(?:[-*\u2022]\s*)?`?\[?([0-9a-f]{8})\]?`?\s*[:\uff1a]\s*(\S.*?)\s*$")
 INTENT_LINES_MAX = 40
 INTENT_TEXT_MAX = 300
 RESUMED = ("An earlier session of yours in this round stopped part-way, so this one carries on from it: read "
@@ -387,14 +386,32 @@ def state_of(settings: Settings, claimed: Mapping):
         return {"unread": str(unreadable)}
 
 
-def given_rows(settings: Settings, claimed: Mapping) -> frozenset[str]:
+def debrief_rows(settings: Settings, claimed: Mapping) -> list | None:
     session = signin.playing(settings.platform_url, claimed["token"], 30.0)
     try:
-        rows = rest.request(session, "round_debrief", round_id=claimed["round"]).json().get("timeline") or []
+        return rest.request(session, "round_debrief", round_id=claimed["round"]).json().get("timeline") or []
     except (requests.RequestException, ValueError, AttributeError) as unreadable:
         log(f"run {claimed['run']}: the timeline rows were not read for the intent lines: {unreadable}")
-        return frozenset()
-    return frozenset(str(row["id"]) for row in own_rows(rows, claimed["side"])[:TIMELINE_ROWS_MAX])
+        return None
+
+
+def given_rows(settings: Settings, claimed: Mapping) -> frozenset[str]:
+    rows = debrief_rows(settings, claimed)
+    return frozenset(str(row["id"]) for row in own_rows(rows or [], claimed["side"])[:TIMELINE_ROWS_MAX])
+
+
+def rewrite_asked(settings: Settings, claimed: Mapping) -> Callable[[str], str | None]:
+    def asked(note: str) -> str | None:
+        rows = debrief_rows(settings, claimed)
+        return lines_to_rewrite(note, rows, claimed["side"]) if rows else None
+
+    return asked
+
+
+def with_earlier_lines(note: str, earlier: str) -> str:
+    rewritten = {found[1] for line in note.splitlines() if (found := INTENT_LINE.match(line))}
+    kept = [line for line in earlier.splitlines() if (found := INTENT_LINE.match(line)) and found[1] not in rewritten]
+    return "\n".join([note.strip(), *kept]) if kept else note
 
 
 def intent_lines(note: str, given: frozenset[str]) -> list[dict]:
@@ -502,8 +519,9 @@ class Conversation:
 
 class Closing:
     def __init__(self, say: Callable[[str], None], close: Callable[[], None],
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, check: Callable[[str], str | None] | None = None):
         self.speak = say
+        self.check = check
         self.close = close
         self.clock = clock
         self.lock = threading.Lock()
@@ -578,9 +596,21 @@ class Closing:
                      and self.results > self.results_before_end)
             text = self.last.get("result")
             text = text if heard and isinstance(text, str) and not self.last.get("is_error") else ""
+            checking = self.check is not None and not self.asked and bool(korean_closing(text))
+        rewrite = self.check(text) if checking else None
+        with self.lock:
+            if self.done:
+                return
             ask = None
-            if korean_closing(text):
+            if rewrite and not self.asked:
                 self.note = text
+                self.asked = True
+                self.said += 1
+                self.end_message = self.said
+                self.results_before_end = self.results
+                ask = rewrite
+            elif korean_closing(text):
+                self.note = with_earlier_lines(text, self.note)
                 self.done = True
             elif not self.asked and not self.last.get("is_error"):
                 self.asked = True
@@ -594,6 +624,8 @@ class Closing:
             log("the closing is not in Korean; asking once more")
         elif ask == ASK_NOTE:
             log("the last answer came before the end was announced; asking for the intent note")
+        elif ask:
+            log("intent lines name words no row shows; asking for those lines again")
         if ask:
             self.speak(ask)
         else:
@@ -655,7 +687,7 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         system = system_text(claimed)
         environment = child_environment(settings, relay_url, run_key, claimed, scratch.name if scratch else None)
         conversation = Conversation(None)
-        closing = Closing(conversation.say, conversation.close)
+        closing = Closing(conversation.say, conversation.close, check=rewrite_asked(settings, claimed))
         reader = CheckReader(settings, claimed)
         watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
         watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), state.get("phase"))

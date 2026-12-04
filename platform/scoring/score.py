@@ -18,6 +18,7 @@ ORIGIN_SPENT = "origin_spent"
 WAF_VERSION = "waf_version"
 ORIGIN_GIVEN_UP = "player"
 RESPONSE_KINDS = (ORIGIN_SPENT, WAF_VERSION)
+REFUSING_SPENDS = frozenset({"deny", "limit_req"})
 
 
 @dataclass(frozen=True)
@@ -127,7 +128,7 @@ def response_shown(response: ResponseRecord | None, responses: Sequence[Response
 
 def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
           correlation: str | None = None, responses: Sequence[ResponseRecord] = (),
-          worn: Sequence[tuple[str, datetime | None, str]] = (), used: Sequence[str] = ()) -> RoundScore:
+          worn: Sequence[tuple[str, datetime | None, str]] = ()) -> RoundScore:
     actions, detections = up_to_the_end(found, actions, detections)
     cases = [action.as_case() for action in actions]
     result = correlate(cases, detections, correlation)
@@ -151,7 +152,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                    for record in records if record.key not in fallen),
         weighted=tally(lost).damage,
         free_actions=with_dropped(with_spends(free_actions(result, cases, detections, folded_into_page_loads(actions)),
-                                              responses), worn, used),
+                                              responses), worn),
     )
 
 
@@ -162,17 +163,15 @@ def with_spends(origins: Sequence[OriginActivity], responses: Sequence[ResponseR
                  if origin.ip in spent else origin for origin in origins)
 
 
-def with_dropped(origins: Sequence[OriginActivity], worn: Sequence[tuple[str, datetime | None, str]],
-                 used: Sequence[str] = ()) -> tuple[OriginActivity, ...]:
+def with_dropped(origins: Sequence[OriginActivity],
+                 worn: Sequence[tuple[str, datetime | None, str]]) -> tuple[OriginActivity, ...]:
     dropped = {ip: (at, by) for ip, at, by in worn if at is not None and by == ORIGIN_GIVEN_UP}
     listed = {origin.ip for origin in origins}
     kept = [replace(origin, spent_at=dropped[origin.ip][0], spent_by=ORIGIN_GIVEN_UP)
             if origin.ip in dropped and origin.spent_at is None else origin for origin in origins]
-    unused = [OriginActivity(ip=ip, actions=0, alerts=0, refused=0, spent_at=at, spent_by=by)
-              for ip, at, by in worn if at is not None and ip not in listed]
-    listed |= {origin.ip for origin in unused}
-    unused += [OriginActivity(ip=ip, actions=0, alerts=0, refused=0) for ip in dict.fromkeys(used) if ip not in listed]
-    return tuple(sorted(kept + unused, key=lambda origin: origin.ip))
+    refused_only = [OriginActivity(ip=ip, actions=0, alerts=0, refused=0, spent_at=at, spent_by=by)
+                    for ip, at, by in worn if at is not None and by in REFUSING_SPENDS and ip not in listed]
+    return tuple(sorted(kept + refused_only, key=lambda origin: origin.ip))
 
 
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],

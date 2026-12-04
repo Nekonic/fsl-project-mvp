@@ -79,7 +79,8 @@ SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "eng
 TIMED_KEYS = ("at", "until", "spent_at")
 CARD_KEYS = ("id", "technique")
 ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "version", "run", "key", "command",
-               "session", "note", "text")
+               "session", "note", "text", "via")
+SITE_PANE = "site"
 ROW_ID_LENGTH = 8
 MATCHED_SHOWN = 5
 ACTIONS_SHOWN = 20
@@ -91,6 +92,9 @@ TYPED_TOGETHER = timedelta(seconds=1)
 SHELL_BREAK = re.compile(r"\|\||&&|[|;&\n]")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "proxychains", "proxychains4", "torsocks"})
+ESCAPED_QUOTE = "'\"'\"'"
+SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
+EXPANDS_IN_DOUBLE_QUOTES = frozenset('"$`\\!')
 INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
 INTENT_TEXT_MAX = 160
 NUMBER = re.compile(r"\d")
@@ -194,11 +198,20 @@ def command_lines(found: Round) -> list[dict]:
     names = target_names(found)
     for line in lines:
         reaching = [part for part in line["parts"] if tool_of(part, names)]
-        line["command"] = line["typed"] or (line["parts"][0] if len(line["parts"]) == 1
-                                            else reaching[0] if reaching else "; ".join(line["parts"]))
+        line["command"] = line["typed"] or as_typed(line["parts"][0] if len(line["parts"]) == 1
+                                                    else reaching[0] if reaching else "; ".join(line["parts"]))
         line["tool"] = tool_of(line["typed"], names) if line["typed"] else None
         line["tool"] = line["tool"] or next((tool_of(part, names) for part in reaching), None)
     return lines
+
+
+def double_quoted(found: re.Match) -> str:
+    argument = found[1].replace(ESCAPED_QUOTE, "'")
+    return found[0] if EXPANDS_IN_DOUBLE_QUOTES & set(argument) else f'"{argument}"'
+
+
+def as_typed(command: str) -> str:
+    return SINGLE_QUOTED_WITH_QUOTES.sub(double_quoted, command)
 
 
 def sent_by_lines(lines: Sequence[dict], requests: Sequence[ActionRecord]) -> dict[str, int]:
@@ -289,23 +302,28 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                  "alerts": alerted.get(action.marker, 0), "blocked": (refused or {}).get(action.marker, 0)},
                 case_requests(action, marked or {})))
         else:
-            free[action.source_ip or ""].append((action.started, action.ended, with_query(action.meta),
-                                                 action.marker))
+            free[(action.source_ip or "", via_of(action))].append((action.started, action.ended,
+                                                                    with_query(action.meta), action.marker))
     for request in sorted(requests, key=lambda record: record.started_at):
         if request.marker in (sent_by or {}):
             continue
-        free[request.source_ip or ""].append((request.started_at, request.ended_at,
+        free[(request.source_ip or "", None)].append((request.started_at, request.ended_at,
                                               {"method": request.method, "path": request.path,
                                                "status": request.status}, request.marker))
-    for origin, actions in free.items():
+    for (origin, via), actions in sorted(free.items(), key=lambda pair: min(action[0] for action in pair[1])):
         actions.sort(key=lambda action: action[0])
         alerts = (alerts_on([action[3] for action in actions if action[3]], matches)[0] if matches is not None
                   else free_alerts.get(origin, 0))
         rows.append(with_requests(
             {"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
-             "until": when(max(action[1] or action[0] for action in actions)), "alerts": alerts},
+             "until": when(max(action[1] or action[0] for action in actions)), "alerts": alerts,
+             **({"via": via} if via else {})},
             [action_detail(at, given) for at, _, given, _ in actions]))
     return rows
+
+
+def via_of(action: Action) -> str | None:
+    return SITE_PANE if action.kind == SITE_PANE else None
 
 
 def taking_row(timeline: Sequence[dict], held: Mapping[str, Any]) -> dict | None:
@@ -319,12 +337,13 @@ def marker_rows(found: Round, requests: Sequence[ActionRecord],
     for action in Action.objects.filter(round=found).exclude(marker=None):
         held[action.marker] = ({"kind": "case", "case": action.case_id, "origin": action.source_ip,
                                 "at": when(action.started)} if action.case_id
-                               else {"kind": "free_actions", "origin": action.source_ip or None})
+                               else {"kind": "free_actions", "origin": action.source_ip or None,
+                                     "via": via_of(action)})
     for request in requests:
         index = (sent_by or {}).get(request.marker)
         held.setdefault(request.marker, {"kind": COMMAND_RUN, "at": when(lines[index]["at"]),
                                          "session": lines[index]["session"] or None} if index is not None
-                        else {"kind": "free_actions", "origin": request.source_ip or None})
+                        else {"kind": "free_actions", "origin": request.source_ip or None, "via": None})
     return held
 
 
@@ -366,8 +385,8 @@ def free_alerts_of(score: dict) -> dict[str, int]:
     return {origin["ip"]: origin["alerts"] for origin in score["free_actions"]["by_origin"]}
 
 
-def alert_group(detection: DetectionRecord, owners: frozenset[str]) -> tuple:
-    owner = detection.marker if detection.marker in owners else None
+def alert_group(detection: DetectionRecord, owners: frozenset[str], line: str | None = None) -> tuple:
+    owner = line or (detection.marker if detection.marker in owners else None)
     if access_refusal(detection):
         return owner, detection.engine, detection.rule
     if owner or detection.engine == ENGINE_WAF:
@@ -428,7 +447,8 @@ def matched_rules(held: Sequence[DetectionRecord]) -> list[dict]:
 def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset(),
                applied: dict[str, Sequence[datetime]] | None = None,
                refusing: Mapping[datetime, bool] | None = None,
-               access: Mapping[datetime, tuple[frozenset[str], bool]] | None = None) -> list[dict]:
+               access: Mapping[datetime, tuple[frozenset[str], bool]] | None = None,
+               lines: Mapping[str, str] | None = None) -> list[dict]:
     went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
     matched = rules_per_request(seen)
@@ -440,9 +460,10 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         span = spans.get(request_of(detection)) if detection.engine == ENGINE_WAF else None
         if span is None:
             span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
-        grouped[(*alert_group(detection, owners), span, detection.src_ip or None)].append(detection)
+        line = (lines or {}).get(detection.detection_id)
+        grouped[(*alert_group(detection, owners, line), span, detection.src_ip or None, line)].append(detection)
     rows = []
-    for (_, engine, _, span, origin), held in grouped.items():
+    for (_, engine, _, span, origin, line), held in grouped.items():
         first = min(held, key=lambda one: one.timestamp)
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
@@ -453,12 +474,24 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
                      "blocked": len({request_of(one) for one in held} & refused),
                      "rules": len({one.rule or one.signature for one in held}),
                      "matched": matched_rules(held),
-                     "until": when(max(one.timestamp for one in held))})
+                     "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})})
     return rows
+
+
+def alerts_by_line(matches: Mapping[str, Sequence[DetectionRecord]], sent_by: Mapping[str, int],
+                   line_rows: Sequence[dict]) -> dict[str, str]:
+    ids = [row_id(row) for row in line_rows]
+    return {one.detection_id: ids[sent_by[marker]] for marker, held in matches.items() if marker in sent_by
+            for one in held}
 
 
 def live_at(found: Round) -> dict[tuple[str, int], datetime]:
     return {(held.engine, held.version): held.took_effect for held in RuleSet.objects.filter(round=found)}
+
+
+def in_round_from(found: Round) -> dict[tuple[str, int], datetime]:
+    return {(held.engine, held.version): held.in_round_from
+            for held in RuleSet.objects.filter(round=found).select_related("round")}
 
 
 def waf_refusing(found: Round) -> dict[datetime, bool]:
@@ -520,7 +553,7 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
                matches: Mapping[str, Sequence[DetectionRecord]] | None = None) -> list[dict]:
     end = found.ended or found.ends_at
     rows = []
-    live = live_at(found)
+    live = in_round_from(found)
     events = [event for event in events_of(found) if event["kind"] != COMMAND_RUN]
     runs = tool_runs(found, events)
     sent = run_requests(found, marked or {}, matches or {})
@@ -533,8 +566,6 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
         if lane is None:
             continue
         at = fired_at(event, end, live)
-        if event["kind"] == "rule.applied" and found.started and at < found.started:
-            at = found.started
         named = runs.get(event["body"]["run"], {}) if event["kind"] in TOOL_KINDS else {}
         if event["kind"] == TOOL_STARTED and named.get("case"):
             continue
@@ -809,10 +840,12 @@ def compose(found: Round) -> dict[str, Any]:
     lines = command_lines(found)
     sent_by = sent_by_lines(lines, requests)
     submitted = submissions(found)
+    line_rows = command_rows(lines, requests, sent_by, matches)
     timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused,
                             sent_by, matches, marked)
-                + command_rows(lines, requests, sent_by, matches) + submission_rows(submitted)
-                + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen))
+                + line_rows + submission_rows(submitted)
+                + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen),
+                             alerts_by_line(matches, sent_by, line_rows))
                 + event_rows(found, marked, matches) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)

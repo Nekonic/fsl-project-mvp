@@ -122,21 +122,22 @@ def test_a_slow_request_s_alert_logged_at_its_start_belongs_to_it_though_the_acc
     assert origin["alerts"] == 1, "review r23 A2: 9 alerts of SLEEP requests counted on the debrief, not the result"
 
 
-def test_every_origin_worn_is_listed_and_one_the_attacker_dropped_by_hand_says_so():
+def test_an_origin_the_attacker_dropped_by_hand_says_so_and_one_that_sent_nothing_is_not_listed():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     denied_at, dropped_at = AT - timedelta(minutes=2), AT - timedelta(minutes=1)
     actions = [tunnelled("a1", AT - timedelta(minutes=3))]
     spent = [ResponseRecord(at=denied_at, kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
-    worn = [(ORIGIN, denied_at, "deny"), ("181.8.0.10", dropped_at, "player"), ("1.128.0.10", None, "")]
+    worn = [(ORIGIN, denied_at, "deny"), ("181.8.0.10", dropped_at, "player"), ("1.128.0.10", None, ""),
+            ("90.0.0.10", dropped_at, "limit_req")]
 
     by_origin = service.score(found, actions, [], responses=spent, worn=worn).shown()["free_actions"]["by_origin"]
 
     assert [(one["ip"], one["actions"], one["spent_by"]) for one in by_origin] == [
-        ("181.8.0.10", 0, "player"), (ORIGIN, 1, "deny")], (
-        "review r23 A6: 181.8.0.10, dropped by hand with no request, was missing from the result")
+        (ORIGIN, 1, "deny"), ("90.0.0.10", 0, "limit_req")], (
+        "review r34 A3: 181.8.0.10, which sent nothing, was listed as 0 0 0 in round 1011's result")
 
 
-def test_the_origin_worn_when_the_loot_went_in_is_listed_though_it_sent_nothing_through_the_waf():
+def test_the_origin_worn_when_the_loot_went_in_is_not_listed_when_it_sent_nothing_through_the_waf():
     from training.models import Origin
     from training.round import lifecycle
 
@@ -150,5 +151,5 @@ def test_the_origin_worn_when_the_loot_went_in_is_listed_though_it_sent_nothing_
 
     by_origin = lifecycle.shown_score(found, lifecycle.score_over(found, actions, []))["free_actions"]["by_origin"]
 
-    assert [one["ip"] for one in by_origin] == ["1.128.0.10", "181.8.0.10", ORIGIN], (
-        "review r24 A2: round 958 left out 1.128.0.10, worn when the loot went in")
+    assert [one["ip"] for one in by_origin] == ["181.8.0.10", ORIGIN], (
+        "review r34 A3: round 1011 listed 181.8.0.10, worn when the loot went in, as 0 0 0")
