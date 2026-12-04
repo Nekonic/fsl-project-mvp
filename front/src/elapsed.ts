@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 export const ELAPSED_TICK_MS = 1_000;
 
@@ -37,4 +37,17 @@ export function useSecondsSince(since: number): number {
     return () => clearInterval(timer);
   }, [since]);
   return Math.max(0, Math.floor((Date.now() - since) / 1000));
+}
+
+export function useSecondsWhile(active: boolean): number {
+  const since = useRef<number | null>(null);
+  const [, setTick] = useState(0);
+  if (active && since.current === null) since.current = Date.now();
+  if (!active) since.current = null;
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setInterval(() => setTick((was) => was + 1), ELAPSED_TICK_MS);
+    return () => clearInterval(timer);
+  }, [active]);
+  return since.current === null ? 0 : Math.max(0, Math.floor((Date.now() - since.current) / 1000));
 }

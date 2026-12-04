@@ -44,7 +44,7 @@ describe("console wording", () => {
 
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
-    for (const key of ["lobby.starting", "lobby.closing"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
+    for (const key of ["lobby.starting", "lobby.closing_elapsed"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
   });
 
   it("keeps none of the WAF pane's mechanism sentences: what a terminal reload needs, what the rule test leaves unchecked", () => {
@@ -394,7 +394,7 @@ const BUTTON_KEYS = [
   "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
   "cases.fire", "common.cancel", "common.reload", "common.to_home", "common.validate", "debrief.card_link",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
-  "lobby.close", "lobby.close_confirm", "lobby.closing", "lobby.copied", "lobby.copy", "lobby.create_submit",
+  "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
   "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",

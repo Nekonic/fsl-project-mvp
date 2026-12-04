@@ -185,3 +185,24 @@ describe("an account that must change its password", () => {
     expect(asked.filter((one) => one.url === "/api/me/")).toHaveLength(1);
   });
 });
+
+describe("a result page opened by its address (review r45 C8)", () => {
+  it("asks for the round and its score while it still asks who is signed in", async () => {
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    history.replaceState(null, "", "/rounds/77/result");
+    const asked: string[] = [];
+    let answerMe: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (url === "/api/me/") return new Promise<Response>((resolve) => { answerMe = resolve; });
+      return json(404, { errors: [{ path: "", code: "not_found" }] });
+    }));
+    render(<App />);
+    await settle();
+    expect(asked).toEqual(expect.arrayContaining(["/api/me/", "/api/rounds/77/", "/api/rounds/77/score/"]));
+    answerMe(json(200, { user: "learner", is_staff: false, must_change_password: false }));
+    await settle();
+    expect(asked.filter((url) => url === "/api/rounds/77/score/").length).toBe(1);
+  });
+});

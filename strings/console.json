@@ -322,7 +322,7 @@
   "lobby.close": "반납",
   "lobby.close_confirm": "반납 확인",
   "lobby.close_warning_running": "진행 중인 라운드 {round}도 끝납니다.",
-  "lobby.closing": "반납하는 중…",
+  "lobby.closing_elapsed": "반납 중 {seconds}초",
   "lobby.rounds": "라운드",
   "lobby.player.bot": "봇",
   "lobby.start": "시작",

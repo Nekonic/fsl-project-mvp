@@ -5,7 +5,7 @@ import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Password } from "./pages/Password";
 import { RecordPage, Records } from "./pages/Records";
-import { Result } from "./pages/Result";
+import { Result, readResultAhead } from "./pages/Result";
 import { RoundAttack } from "./pages/RoundAttack";
 import { RoundDefence } from "./pages/RoundDefence";
 import { RoundLobby } from "./pages/RoundLobby";
@@ -26,6 +26,7 @@ export interface Route {
   path: string;
   page: FunctionComponent<PageProps>;
   access: Access;
+  readAhead?: (params: Params) => void;
 }
 
 export const routes: Route[] = [
@@ -37,7 +38,7 @@ export const routes: Route[] = [
   { path: "/allocations/:allocation", page: RoundLobby, access: "member" },
   { path: "/rounds/:round/attack", page: RoundAttack, access: "member" },
   { path: "/rounds/:round/defence", page: RoundDefence, access: "member" },
-  { path: "/rounds/:round/result", page: Result, access: "member" },
+  { path: "/rounds/:round/result", page: Result, access: "member", readAhead: readResultAhead },
   { path: "/rounds/:round/debrief", page: Debrief, access: "member" },
   { path: "/records", page: Records, access: "member" },
   { path: "/records/:record", page: RecordPage, access: "member" },

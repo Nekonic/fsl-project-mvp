@@ -322,6 +322,26 @@ describe("result next round", () => {
   });
 });
 
+describe("result page reads (review r45 C8)", () => {
+  it("paints the score as soon as it arrives, before the range's own read answers", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/rounds/86/") {
+        return json({ round: 86, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", players: [],
+          started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
+      }
+      if (url === "/api/allocations/9/") return new Promise<Response>(() => undefined);
+      if (url === "/api/rounds/86/score/") return json(score);
+      if (url.startsWith("/api/rounds/86/events/")) return json({ events: [], next: 0 });
+      return json({});
+    }));
+    render(<Result params={{ round: "86" }} />);
+    expect(await screen.findByText(t("round.name", { round: 86 }))).toBeTruthy();
+    await vi.waitFor(() => expect(document.querySelector(".page-body table")).not.toBeNull());
+    expect(screen.queryByText(t("result.next_round"))).toBeNull();
+  });
+});
+
 describe("RoundLobby seats asked", () => {
   it("names the players the result page carried in their seats", async () => {
     history.replaceState(null, "", "/allocations/65?matchup=pvp&attack=red-one&defence=blue-one");
@@ -427,8 +447,8 @@ describe("RoundLobby return", () => {
     fireEvent.click(screen.getByText(t("lobby.close")));
     expect(screen.getByText(t("lobby.close_warning_running", { round: 85 }))).toBeTruthy();
     fireEvent.click(screen.getByText(t("lobby.close_confirm")));
-    expect(await screen.findByText(t("lobby.closing"))).toBeTruthy();
-    expect(screen.getAllByText(t("lobby.closing")).length).toBe(1);
+    expect(await screen.findByText(t("lobby.closing_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(screen.getAllByText(t("lobby.closing_elapsed", { seconds: 0 })).length).toBe(1);
     expect(screen.getByText(tFor("phase", "ending"))).toBeTruthy();
     expect(screen.queryByText(tFor("phase", "running"))).toBeNull();
     answer(json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] }));
