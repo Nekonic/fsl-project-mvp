@@ -1336,14 +1336,21 @@ function roundAnswering(round: number, phases: string[]) {
 }
 
 describe("RoundHeader before the round runs", () => {
-  it("shows nothing but the opponent while waiting, then that it is starting, without a reload", async () => {
-    roundAnswering(91, ["created", "starting"]);
+  it("shows nothing but the opponent while waiting and while the range is prepared", async () => {
+    const asked = roundAnswering(91, ["created", "starting"]);
     const page = render(<RoundHeader round={91} side="defence" />);
     await settle();
     await settle();
     expect(page.container.querySelector(".roundbar-meta")?.textContent ?? "").toBe("");
-    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
-    expect(await screen.findByText(t("phase.starting"))).toBeTruthy();
+    const roundReads = () => asked.filter((url) => url.endsWith("/api/rounds/91/")).length;
+    for (let turn = 0; turn < 20 && roundReads() < 2; turn += 1) {
+      vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
+      await settle();
+    }
+    await settle();
+    expect(roundReads()).toBeGreaterThan(1);
+    expect(page.container.querySelector(".roundbar-meta")?.textContent ?? "").toBe("");
+    expect(screen.queryByText(t("phase.starting"))).toBeNull();
   });
 
   it("holds only the opponent, the remaining time and the forfeit in the attack header's last minute", async () => {

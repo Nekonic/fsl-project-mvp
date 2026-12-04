@@ -186,9 +186,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const reason = over ? knownEndReason(read, round, now) : "";
   const phaseFacts: RoundFact[] = over
     ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
-    : shown?.phase === "starting" || (startAsked && shown?.phase === "created")
-      ? [{ label: "", value: t("phase.starting") }]
-      : [];
+    : [];
   const actions = over
     ? reason && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
     : phase === "running"
@@ -197,8 +195,8 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           {t("round.forfeit")}
         </ConfirmButton>
       )
-      : shown?.phase === "created" && operated && !startAsked && (
-        <Button tone="primary" small onClick={() => void startRound()}>{t("lobby.start")}</Button>
+      : shown?.phase === "created" && operated && (
+        <Button tone="primary" small busy={startAsked} disabled={startAsked} onClick={() => void startRound()}>{t("lobby.start")}</Button>
       );
 
   return (
