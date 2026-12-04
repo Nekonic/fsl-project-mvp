@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DebriefReport, freeActionLines, LISTED_REQUESTS_AT_MOST, matchedRuleLines } from "./pages/Debrief";
+import { DebriefReport, freeActionLines, LISTED_REQUESTS_AT_MOST, lootRefusedText, matchedRuleLines } from "./pages/Debrief";
 import { t } from "./strings";
 
 function json(body: unknown, status = 200): Response {
@@ -58,5 +58,17 @@ describe("WAF alert card with more than one rule (review r49 F5)", () => {
 
   it("leaves the count off a card of one rule, where the card's own count already says it", () => {
     expect(matchedRuleLines(card([{ rule: "1001001", signature: "Sort", count: 4 }]))).toEqual([t("r23.debrief.row.alerts_rule", { rule: "1001001", signature: "Sort" })]);
+  });
+});
+
+describe("refused loot in the debrief (review r49 F6)", () => {
+  it("says what the loot pane said: the accounts whose hash did not match", () => {
+    expect(lootRefusedText({ lane: "attack", kind: "loot.refused", at: null, reason: "no_match", matched: 0, wrong: ["admin"] })).toBe(t("r28.loot.wrong_rows", { names: "admin" }));
+  });
+
+  it("keeps the same words for a refusal recorded before the accounts were kept", () => {
+    expect(lootRefusedText({ lane: "attack", kind: "loot.refused", at: null, reason: "no_match", matched: 0 })).toBe(t("debrief.row.loot.refused.no_match"));
+    expect(t("debrief.row.loot.refused.no_match")).toContain("해시가 맞지 않음");
+    expect(t("r28.loot.wrong_rows", { names: "admin" })).toContain("해시가 맞지 않음");
   });
 });

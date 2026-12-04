@@ -639,7 +639,7 @@
   "debrief.row.loot.submitted": "탈취 데이터 제출",
   "debrief.row.loot.refused": "제출한 탈취 데이터로 새로 달성한 목표 없음",
   "debrief.row.loot.refused.format": "받는 형식이 아니라서 탈취 데이터 제출이 거부됨",
-  "debrief.row.loot.refused.no_match": "제출한 해시와 맞는 대상 사이트 계정 없음",
+  "debrief.row.loot.refused.no_match": "제출한 해시가 맞지 않음",
   "debrief.row.loot.refused.already_lost": "제출한 계정 {matched}개가 맞았지만 모두 이미 달성한 목표",
   "debrief.row.objective.lost": "달성한 목표 {name}",
   "debrief.row.objective.lost_by_penalty": "방어 실패로 잃은 목표 {name}",

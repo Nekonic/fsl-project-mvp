@@ -310,9 +310,19 @@ function eventText(row: TimelineRow, params: StringParams): string {
     && clockSeconds(row.until) !== clockSeconds(row.at)) {
     return t("debrief.row.free_actions_span", { ...params, until: clockSeconds(row.until) });
   }
-  if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
+  if (row.kind === "loot.refused") return lootRefusedText(row, params);
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
   return tFor("debrief.row", row.kind, params, row.kind.startsWith("loot.") ? "debrief.row.loot.submitted" : undefined);
+}
+
+function wrongAccounts(row: TimelineRow): string[] {
+  return Array.isArray(row.wrong) ? row.wrong.filter((one): one is string => typeof one === "string" && one.trim() !== "") : [];
+}
+
+export function lootRefusedText(row: TimelineRow, params: StringParams = {}): string {
+  const wrong = wrongAccounts(row);
+  if (text(row, "reason") === "no_match" && wrong.length) return t("r28.loot.wrong_rows", { names: wrong.join(", ") });
+  return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
 }
 
 export interface IntentLine {

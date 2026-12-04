@@ -174,7 +174,7 @@ def test_a_submission_that_takes_no_new_objective_is_kept_as_an_event_the_attack
 
     refusals = [event["body"] for event in log.after(found.pk, 0, Viewer(sides=frozenset({"attack"}))).events
                 if event["kind"] == "loot.refused"]
-    assert refusals == [{"reason": "no_match", "matched": 0}, {"reason": "already_lost", "matched": len(TRUTH)},
+    assert refusals == [{"reason": "no_match", "matched": 0, "wrong": ["admin"]}, {"reason": "already_lost", "matched": len(TRUTH)},
                         {"reason": "format", "matched": 0}]
     assert not [event for event in log.after(found.pk, 0, Viewer(sides=frozenset({"defence"}))).events
                 if event["kind"] == "loot.refused"]
