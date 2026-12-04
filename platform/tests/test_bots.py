@@ -382,7 +382,7 @@ def test_the_bot_note_is_one_line_per_row_it_names_by_id_and_leaves_out_what_the
     assert "never on -다 or -습니다" in prompt and "never a thing" in prompt
     assert "잃은 IP로 잃었습니다" in prompt and "never apologize" in prompt
     assert "never 공격 면" in prompt and "never 공격 측" in prompt and "레드팀" in prompt
-    assert "one line per timeline row you acted in" in watch.INTENT_LINES and "never quotes the row's title" in (
+    assert "one line per timeline row below" in watch.INTENT_LINES and "never quotes the row's title" in (
         watch.INTENT_LINES)
 
 
@@ -879,7 +879,7 @@ def test_an_attack_turn_that_ends_while_the_round_runs_is_told_to_carry_on_and_t
     watching.tick()
 
     assert said[0] == watch.KEEP_PLAYING and len(said) == 2 and "The round has ended (end_reason time)" in said[1]
-    assert "one line per timeline row you acted in" in said[1] and watching.announced and closed == [True]
+    assert "one line per timeline row below" in said[1] and watching.announced and closed == [True]
 
 
 DEBRIEF_ROWS = [
@@ -1592,7 +1592,7 @@ def test_the_timeline_handed_at_the_end_keeps_the_note_to_its_rows_and_says_each
         watch.TIMELINE_HEAD)
     assert "names no time, no count, no number" in watch.INTENT_LINES, (
         "review r22 A9: the note wrote 15:36:39 and a 500 answer that no row carries")
-    assert "give a row at most one line" in watch.INTENT_LINES
+    assert "Write exactly one line for every row below" in watch.INTENT_LINES
 
 
 def test_the_rows_handed_for_intent_lines_are_the_bot_s_own_actions_only():
@@ -1722,3 +1722,25 @@ def test_an_intent_line_with_an_english_word_no_row_shows_is_asked_for_again_and
     assert [line["row"] for line in launcher.intent_lines(gate.note, frozenset(row["id"] for row in ROUND_1009_ROWS))
             ] == ["59ce982a", "4d25040c", "fcadd6d4"]
     assert "auth_user" not in gate.note
+
+
+ROUND_1028_ROWS = [
+    {"lane": "defence", "kind": "rule.tested", "at": "2026-12-04T07:51:33+00:00", "id": "aa11bb22", "engine": "waf",
+     "test": 3, "ok": True, "passed": True},
+    {"lane": "defence", "kind": "rule.applied", "at": "2026-12-04T07:52:06+00:00", "id": "cc33dd44", "engine": "waf",
+     "version": 2, "source": "console", "denies": ["5.188.10.10"]}]
+
+
+def test_a_defender_s_intent_line_may_name_its_row_s_address_and_version_and_every_own_row_gets_a_line():
+    from bots import watch
+
+    named = "cc33dd44: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함"
+    asked = watch.lines_to_rewrite(named, ROUND_1028_ROWS, "defence")
+
+    assert asked is not None and "aa11bb22" in asked and "cc33dd44" not in asked, (
+        "review r39 2.7: round 1028's bot wrote 그 출발지 IP with no address, and left its rule test row without a line")
+    assert watch.lines_to_rewrite(named + "\naa11bb22: 정렬 파라미터의 인젝션 요청을 룰 엔진으로 막을 수 있는지 보려고 "
+                                  "룰 테스트를 돌림", ROUND_1028_ROWS, "defence") is None
+    assert "cc33dd44" in (watch.lines_to_rewrite("cc33dd44: 출발지 IP 181.8.0.10을 deny하려고 적용함\naa11bb22: 룰 테스트를 돌림",
+                                                 ROUND_1028_ROWS, "defence") or "")
+    assert "denies" in watch.INTENT_LINES and "그 or 이" in watch.INTENT_LINES

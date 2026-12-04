@@ -342,27 +342,45 @@ function MistakeCounted({ result }: { result: RuleTestResult }) {
 export const MISTAKES_ALLOWED = 3;
 
 
+interface Outcomes {
+  count: number;
+  refused: number;
+  denied: number;
+  passed: number;
+}
+
+function OutcomeLine({ section, tally, passedKey }: { section: StringKey; tally: Outcomes; passedKey: StringKey }) {
+  return (
+    <Stats>
+      <Stat label={t(section)} value={t("r30.rule_test.count.denied_value", { count: count(tally.count) })} />
+      <Stat label={t("rule_test.refused")} value={count(tally.refused)} />
+      <Stat label={t("r30.rule_test.deny")} value={count(tally.denied)} />
+      <Stat label={t(passedKey)} value={count(tally.passed)} />
+    </Stats>
+  );
+}
+
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const summary = result.summary;
   if (!summary) return null;
-  const waf = engine === "waf";
   const { attack_cases: attacks, probe_cases: probes, benign_cases: benign, attacker_requests: sent } = summary;
-  const ofCases = (caught: number, tally: { count: number }) => `${count(caught)}/${count(tally.count)}`;
-  const requests = (value: number) => t("r30.rule_test.count.denied_value", { count: count(value) });
+  if (engine === "ids") {
+    const ofCases = (caught: number, tally: { count: number }) => `${count(caught)}/${count(tally.count)}`;
+    return (
+      <Stats>
+        {attacks.count > 0 && <Stat label={t("rule_test.count.attack_alerted")} value={ofCases(attacks.alerted, attacks)} />}
+        {probes.count > 0 && <Stat label={t("r26.rule_test.count.probe_alerted")} value={ofCases(probes.alerted, probes)} />}
+        <Stat label={t("rule_test.count.benign_alerted")} value={ofCases(benign.alerted, benign)} />
+      </Stats>
+    );
+  }
   return (
-    <Stats>
-      {attacks.count > 0 && <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={ofCases(waf ? attacks.refused : attacks.alerted, attacks)} />}
-      {waf && attacks.count > 0 && <Stat label={t("r38.rule_test.count.attack_denied")} value={ofCases(attacks.denied, attacks)} />}
-      {probes.count > 0 && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={ofCases(waf ? probes.refused : probes.alerted, probes)} />}
-      <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={ofCases(waf ? benign.refused + benign.denied : benign.alerted, benign)} />
-      {waf && sent.count > 0 && (
-        <>
-          <Stat label={t("rule_test.count.attacker_refused")} value={requests(sent.refused)} />
-          <Stat label={t("r37.rule_test.count.attacker_denied")} value={requests(sent.denied)} />
-          <Stat label={t("r37.rule_test.count.attacker_passed")} value={requests(sent.passed)} />
-        </>
-      )}
-    </Stats>
+    <Stack gap="sm">
+      {attacks.count > 0 && <OutcomeLine section="case_kind.attack" tally={attacks} passedKey="rule_test.missed" />}
+      {probes.count > 0 && <OutcomeLine section="r25.case_kind.probe" tally={probes} passedKey="rule_test.missed" />}
+      <OutcomeLine section="case_kind.benign" tally={benign} passedKey="rule_test.let_through" />
+      {sent.count > 0 && <OutcomeLine section="r40.rule_test.section.attacker" tally={sent} passedKey="rule_test.let_through" />}
+    </Stack>
   );
 }
 
@@ -376,7 +394,8 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
   if (stale && staleShownAbove && !ended) return null;
   return (
     <PaneSection ruled title={t("rule_test.title")}
-      meta={result.ok ? <CaughtCounts result={result} engine={engine} /> : undefined}>
+      meta={result.ok && engine === "ids" ? <CaughtCounts result={result} engine={engine} /> : undefined}>
+      {result.ok && engine === "waf" && <CaughtCounts result={result} engine={engine} />}
       <Verdict result={result} stale={stale} engine={engine} ended={ended} staleShownAbove={staleShownAbove} />
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}

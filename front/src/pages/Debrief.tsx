@@ -211,11 +211,15 @@ export function actionFacts(row: TimelineRow): Fact[] {
   const requests = numberOf(row, "requests") ?? (Array.isArray(row.actions) && row.kind !== "free_actions" ? numberOf(row, "count") : null);
   const alerts = row.kind === "alerts" ? null : numberOf(row, "alerts");
   const blocked = numberOf(row, "blocked");
+  const denied = numberOf(row, "denied");
+  const limited = numberOf(row, "limited");
   if (tool && row.kind !== "tool.started" && row.kind !== "tool.ended") facts.push([t("r32.debrief.fact.tool"), tool]);
   if (origin) facts.push([t("col.origin_ip"), origin]);
   if (requests !== null) facts.push([t("r32.debrief.fact.requests"), t("r32.debrief.fact.times", { count: requests })]);
   if (alerts !== null) facts.push([t("col.alerts"), t("r32.debrief.fact.times", { count: alerts })]);
   if (blocked !== null && (row.kind !== "alerts" || requestGroup(row) || blocked > 0)) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
+  if (denied) facts.push([t("r40.debrief.fact.denied"), t("r32.debrief.fact.times", { count: denied })]);
+  if (limited) facts.push([t("r40.debrief.fact.limited"), t("r32.debrief.fact.times", { count: limited })]);
   return facts;
 }
 
@@ -223,7 +227,8 @@ function alertParts(row: TimelineRow, params: StringParams): RowParts {
   const main = t("r32.debrief.alerts", { engine: engineOf(row), count: count(Number(row.count)) });
   if (requestGroup(row)) return parts(main, { facts: actionFacts(row), rules: matchedRuleLines(row) });
   if (accessRefusal(row)) {
-    return parts(t("r32.debrief.access_refusals", { engine: engineOf(row), count: count(Number(row.count)) }), { facts: [[t("r32.debrief.fact.status"), text(row, "rule")]] });
+    const key = numberOf(row, "limited") ? "r40.debrief.limited_requests" : "r40.debrief.denied_requests";
+    return parts(t(key, { engine: engineOf(row), count: count(Number(row.count)) }), { facts: [[t("r32.debrief.fact.status"), text(row, "rule")]] });
   }
   const others = typeof row.rules === "number" && row.rules > 1 ? t("r32.debrief.other_rules", { others: row.rules - 1 }) : "";
   const rule = typeof row.rule === "string" && row.rule ? t("r23.debrief.row.alerts_rule", { rule: row.rule, signature: text(row, "signature") }) : text(row, "signature");

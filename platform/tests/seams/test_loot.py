@@ -67,7 +67,14 @@ def test_csv_and_json_text_are_read_too():
     assert loot.canonicalize("username,password\nadmin,h1\n\"jiwoo\",\"h,2\"\n") == {("admin", "h1"), ("jiwoo", "h,2")}
     assert loot.canonicalize('{"admin": "h1"}') == {("admin", "h1")}
     assert loot.canonicalize('[{"username": "admin", "hash": "h1"}]') == {("admin", "h1")}
-    assert loot.canonicalize("| a | b |\n| c | d |") == set()
+    assert loot.canonicalize("| a | b | c |\n| d | e | f |") == set()
+
+
+def test_sqlmap_s_rows_pasted_without_the_header_are_read_by_position_as_sqlmap_prints_them():
+    rows_only = "\n".join(line for line in SQLMAP_DUMP.splitlines() if line.startswith("| ") and "username" not in line)
+    assert loot.canonicalize(rows_only) == DUMPED, (
+        "review r39 2.8: round 1030's learner pasted sqlmap's rows without the header line and was refused")
+    assert loot.canonicalize("| minseo   | h1 |") == {("minseo", "h1")}
 
 
 def test_matched_requires_the_exact_stored_hash():

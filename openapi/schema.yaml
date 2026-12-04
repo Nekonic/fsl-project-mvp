@@ -3042,6 +3042,7 @@ components:
         applied_at:
           type: string
           format: date-time
+          nullable: true
         tested:
           type: integer
           nullable: true
@@ -4515,6 +4516,21 @@ components:
         case_refused:
           type: integer
           default: 0
+        requests:
+          type: integer
+          nullable: true
+        all_alerts:
+          type: integer
+          readOnly: true
+        rule_refused:
+          type: integer
+          nullable: true
+        denied:
+          type: integer
+          nullable: true
+        limited:
+          type: integer
+          nullable: true
         spent_at:
           type: string
           format: date-time
@@ -4525,6 +4541,7 @@ components:
       required:
       - actions
       - alerts
+      - all_alerts
       - ip
       - refused
     OriginLine:
@@ -6258,6 +6275,7 @@ components:
         applied_at:
           type: string
           format: date-time
+          nullable: true
         tested:
           type: integer
           nullable: true

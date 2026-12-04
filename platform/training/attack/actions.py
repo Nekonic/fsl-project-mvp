@@ -552,11 +552,12 @@ def finished_runs(found: Round) -> int:
     return done
 
 
-def record_of(action: Action) -> ActionRecord:
+def record_of(action: Action, sent: int = 1) -> ActionRecord:
     return ActionRecord(action_id=str(action.pk), kind=action.kind, marker=action.marker,
                         correlation=action.correlation, source_ip=action.source_ip, started_at=action.started,
                         ended_at=action.ended, case_id=action.case_id, malicious=action.malicious,
-                        expect=action.expect, method=action.meta.get("method"), path=action.meta.get("path"))
+                        expect=action.expect, method=action.meta.get("method"), path=action.meta.get("path"),
+                        requests=sent)
 
 
 def origin_record(request: waf_log.OriginRequest) -> ActionRecord:
@@ -575,7 +576,10 @@ def origin_records(found: Round) -> tuple[ActionRecord, ...]:
 
 
 def actions(found: Round) -> tuple[ActionRecord, ...]:
-    return logged_actions(found) + origin_records(found)
+    marked = waf_log.marked_requests(found)
+    sent = tuple(record_of(action, len(marked.get(action.marker or "", ())))
+                 for action in Action.objects.filter(round=found))
+    return sent + origin_records(found)
 
 
 def running(found: Round) -> set[str]:

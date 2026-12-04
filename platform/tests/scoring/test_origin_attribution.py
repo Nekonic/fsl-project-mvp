@@ -35,8 +35,10 @@ def test_an_origin_request_is_a_free_action():
 
     assert scored["free_actions"] == {"by_origin": [
         {"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0, "cases": 1, "case_alerts": 0,
-         "case_refused": 0, "spent_at": None, "spent_by": None},
+         "case_refused": 0, "requests": 1, "all_alerts": 0, "rule_refused": 0, "denied": 0, "limited": 0,
+         "spent_at": None, "spent_by": None},
         {"ip": ORIGIN, "actions": 2, "alerts": 1, "refused": 0, "cases": 0, "case_alerts": 0, "case_refused": 0,
+         "requests": 2, "all_alerts": 1, "rule_refused": 0, "denied": 0, "limited": 0,
          "spent_at": None, "spent_by": None}]}
 
 

@@ -5,7 +5,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
+import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
 import { byEndDescending, playerOf } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -953,8 +953,15 @@ describe("debrief while a bot writes its intent lines", () => {
 
 describe("debrief alert lines", () => {
   it("names a WAF access refusal by its status rather than the raw request line", () => {
-    const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET / HTTP/1.1", count: 1, rules: 1 };
-    expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 접근 차단 1건`, sub: [], facts: [[t("r32.debrief.fact.status"), "403"]], rules: [], rulesMore: "" });
+    const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET / HTTP/1.1", count: 1, rules: 1, blocked: 0, denied: 1, limited: 0 };
+    expect(rowParts(row)).toEqual({ main: t("r40.debrief.denied_requests", { engine: tFor("engine", "waf"), count: "1" }), sub: [], facts: [[t("r32.debrief.fact.status"), "403"]], rules: [], rulesMore: "" });
+    expect(rowParts(row).main).toContain(t("r30.rule_test.deny"));
+    expect(rowParts({ ...row, rule: "503", signature: "503 GET / HTTP/1.1", denied: 0, limited: 1 }).main).toBe(t("r40.debrief.limited_requests", { engine: tFor("engine", "waf"), count: "1" }));
+  });
+
+  it("names a request line's refusals by the rules apart from deny, in the rule test's words (review r39 2.2)", () => {
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerts: 2, blocked: 1, denied: 2, limited: 0 };
+    expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("col.alerts"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
   });
 
   it("says how many other rules a case's alert line folds in, apart from the rule lines (r34 B8)", () => {

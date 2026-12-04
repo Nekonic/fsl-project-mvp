@@ -18,7 +18,7 @@ const VERSIONS_PATH = {
   waf: "/api/rounds/{round_id}/defence/waf/versions/",
 } as const;
 
-const APPLY_EVENTS = ["rule.applied", "round.ended"];
+const APPLY_EVENTS = ["rule.applied", "round.started", "round.ended"];
 export const UNRECORDED_REREAD_MS = 5_000;
 
 const versionReaders = new Map<string, Set<() => void>>();
@@ -74,7 +74,7 @@ export function VersionNote({ version }: { version: AppliedVersion }) {
 const ENGINE_ORDER: Engine[] = ["waf", "ids"];
 
 function appliedSecond(row: EngineVersion): number {
-  return Math.floor(Date.parse(row.applied_at) / 1000);
+  return row.applied_at ? Math.floor(Date.parse(row.applied_at) / 1000) : 0;
 }
 
 export function appliedOrder(rows: EngineVersion[]): EngineVersion[] {

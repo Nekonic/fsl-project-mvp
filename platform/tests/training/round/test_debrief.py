@@ -264,7 +264,8 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
 
     assert rows == [{"lane": "defence", "kind": "alerts", "at": AT.isoformat(), "engine": "waf", "origin": ORIGIN,
                      "rule": "403",
-                     "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 3, "rules": 1,
+                     "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 0, "denied": 3,
+                     "limited": 0, "rules": 1,
                      "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1"}],
                      "until": (AT + timedelta(seconds=2)).isoformat()}]
 
@@ -400,8 +401,8 @@ def test_a_deny_logged_in_the_second_its_version_went_live_takes_its_request_s_a
                               {detection_only: False, deny: False},
                               {detection_only: (frozenset(), False), deny: (frozenset({ORIGIN}), False)})
 
-    assert sorted((row["at"] >= deny.isoformat(), row["rule"], row["requests"], row["blocked"]) for row in rows) == [
-        (False, "942100", 3, 0), (True, "942100", 4, 4)], (
+    assert sorted((row["at"] >= deny.isoformat(), row["rule"], row["requests"], row["blocked"], row["denied"])
+                  for row in rows) == [(False, "942100", 3, 0, 0), (True, "942100", 4, 0, 4)], (
         "review r25 A2: round 965's DetectionOnly line showed 차단 20건 the deny of WAF 2 refused at 20:03:06; "
         "review r27 A4: the deny's own row counted the same four requests again")
 
@@ -554,7 +555,7 @@ def test_a_case_line_counts_a_deny_refusal_as_refused_not_as_an_alert(monkeypatc
 
     assert debrief.scored_alerts(found, (fired,), [denied]) == {"m1": 0}, (
         "review r22 A5: the attack row said 알림 1건 for the deny that the defence lane shows as 접근 차단")
-    assert debrief.scored_refused(found, (fired,), [denied]) == {"m1": 1}
+    assert debrief.scored_refused(found, (fired,), [denied]) == {"m1": {"blocked": 0, "denied": 1, "limited": 0}}
 
 
 def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked_and_no_second_row_counts_them_again():
@@ -567,8 +568,8 @@ def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked_and_no_se
 
     rows = debrief.alert_rows(seen)
 
-    assert sorted((row["rule"], row["requests"], row["blocked"]) for row in rows) == [
-        ("403", 2, 2), ("913100", 3, 3)], (
+    assert sorted((row["rule"], row["requests"], row["blocked"], row["denied"]) for row in rows) == [
+        ("403", 2, 0, 2), ("913100", 3, 0, 3)], (
         "review r23 A1: 요청 41건 · 차단 0건 beside WAF 접근 차단 41건; review r27 A4: 접근 차단 159건 and the "
         "group's 차단 159건 counted the same requests twice")
 
@@ -775,7 +776,8 @@ def test_a_case_row_names_its_tool_and_how_many_of_its_requests_the_waf_blocked_
                           malicious=True, marker="m-1", correlation="marker", source_ip=ORIGIN, started=AT, ended=AT,
                           meta={"tool": "sqlmap", "args": ["-p", "sort"]})
 
-    [row] = [row for row in debrief.action_rows(found, {}, {"m-1": 2}, (), refused={"m-1": 1}) if row["kind"] == "case"]
+    [row] = [row for row in debrief.action_rows(found, {}, {"m-1": 2}, (),
+                                                                         refused={"m-1": {"blocked": 1, "denied": 0, "limited": 0}}) if row["kind"] == "case"]
 
     assert (row["tool"], row["origin"], row["alerts"], row["blocked"]) == ("sqlmap", ORIGIN, 2, 1), (
         "review r31 A4: the row said … 실행 · 출발지 IP … · 알림 1건 as one sentence")

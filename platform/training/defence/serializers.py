@@ -115,7 +115,7 @@ class IdsRules(serializers.Serializer):
 
 class AppliedVersion(serializers.Serializer):
     version = serializers.IntegerField()
-    applied_at = serializers.DateTimeField(source="in_round_from")
+    applied_at = serializers.DateTimeField(source="shown_from", allow_null=True)
     tested = serializers.IntegerField(source="tested_id", allow_null=True)
     same_as_tested = serializers.BooleanField()
     sha = serializers.CharField()

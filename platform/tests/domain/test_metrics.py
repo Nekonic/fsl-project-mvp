@@ -111,3 +111,24 @@ def test_the_origin_table_lists_the_origins_in_the_order_they_were_first_used():
 
     assert [row.ip for row in rows] == ["5.188.10.10", "36.128.0.10", "1.128.0.10"], (
         "review r37 A5: round 1024's origin table read 1.128 → 36.128 → 5.188, sorted as strings")
+
+
+def test_each_origin_counts_the_requests_it_sent_and_its_refusals_by_the_rules_apart_from_deny_and_limit_req():
+    cases = [CaseRecord(case_id="run", name="tool", malicious=None, correlation="marker", marker="run",
+                        source_ip="10.0.0.7", started_at=T0, ended_at=T0 + timedelta(seconds=5), requests=40),
+             CaseRecord(case_id="r1", name="origin_request", malicious=None, correlation="window", marker="r1",
+                        source_ip="10.0.0.7", started_at=T0, ended_at=T0 + timedelta(seconds=1)),
+             case("sqli", True, source_ip="10.0.0.7")]
+    refused = DetectionRecord(detection_id="d1", timestamp=T0 + timedelta(seconds=1), src_ip="10.0.0.7", marker="run",
+                              engine="waf", rule="949110", signature="Inbound Anomaly Score Exceeded", blocked=True)
+    denied = DetectionRecord(detection_id="d2", timestamp=T0 + timedelta(seconds=2), src_ip="10.0.0.7", marker="sqli",
+                             engine="waf", rule="403", signature="403 GET / HTTP/1.1", blocked=True)
+    limited = DetectionRecord(detection_id="d3", timestamp=T0 + timedelta(seconds=3), src_ip="10.0.0.7", marker="run",
+                              engine="waf", rule="503", signature="503 GET / HTTP/1.1", blocked=True)
+    alerts = [refused, denied, limited]
+
+    [row] = free_actions(correlate(cases, alerts), cases, alerts)
+
+    assert (row.requests, row.all_alerts, row.rule_refused, row.denied, row.limited) == (42, 1, 1, 1, 1), (
+        "review r39 2.2, 2.3: the result's 행동 column held 2,244 requests and its WAF 차단 column counted deny's "
+        "refusals as the rules'")

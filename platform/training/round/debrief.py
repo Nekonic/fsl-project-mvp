@@ -5,7 +5,7 @@ import json
 import re
 from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from datetime import timezone as fixed_offset
 from pathlib import PurePosixPath
@@ -26,15 +26,15 @@ from scoring import score as referee
 from telemetry import events as log
 from telemetry import waf_log
 from training.content import bot_catalog
-from training.models import Action, Player, Round, RuleSet, ToolRun
+from training.models import Action, Origin, Player, Round, RuleSet, ToolRun
 from training.round import bot_runs
 from training.round import lifecycle
 
 ATTACK, DEFENCE, BOTH = "attack", "defence", "both"
 TOOL_STARTED = "tool.started"
 TOOL_KINDS = (TOOL_STARTED, "tool.ended")
-ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped", "commands.unmarked",
-                "origin.spent", "origin.switched", "loot.refused")
+ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped", "origin.spent", "origin.switched",
+                "loot.refused")
 DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
@@ -83,6 +83,7 @@ ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "
                "session", "note", "text", "via")
 SITE_PANE = "site"
 ROW_ID_LENGTH = 8
+VERSIONED_KINDS = frozenset({"rule.applied", "rule.tested", "rule.refused"})
 MATCHED_SHOWN = 5
 ACTIONS_SHOWN = 20
 ACTION_DETAIL = ("method", "path", "status", "tool", "command")
@@ -92,7 +93,10 @@ COMMAND_QUIET = timedelta(seconds=10)
 TYPED_TOGETHER = timedelta(seconds=1)
 SHELL_BREAK = re.compile(r"\|\||&&|[|;&\n]")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "proxychains", "proxychains4", "torsocks"})
+WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "proxychains", "proxychains4", "torsocks", "exec",
+                      "xargs", "watch", "bash", "sh", "dash", "zsh"})
+SHELL_KEYWORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{", "("})
+OPENING_QUOTES = "'\"({`$"
 ESCAPED_QUOTE = "'\"'\"'"
 SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
 EXPANDS_IN_DOUBLE_QUOTES = frozenset('"$`\\!')
@@ -105,7 +109,7 @@ RESULT_WORDS = re.compile(r"(?:확보|획득|탈취|달성|성공|실패)(?!\s?(
                           r"잡음|잡았|얻음|얻었|알아냄|알아냈|찾아냄|찾아냈|"
                           r"덤프함|덤프했|덤프됨|뚫음|뚫었|뚫림|우회함|우회했|우회됨|막힘|막혔|차단됨|차단당")
 OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
-                                       "commands.unmarked", "origin.switched", "loot.refused", LOOT_SUBMITTED}),
+                                       "origin.switched", "loot.refused", LOOT_SUBMITTED}),
                     DEFENCE: frozenset(DEFENCE_KINDS) - {"defence.mistake"}}
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit",
@@ -133,15 +137,24 @@ def alerts_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
     return {marker: sum(1 for one in matched if not access_refusal(one)) for marker, matched in matches.items()}
 
 
-def refused_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
-    return {marker: len({request_of(one) for one in matched if one.blocked}) for marker, matched in matches.items()}
+def refusals_in(held: Iterable[DetectionRecord]) -> dict[str, int]:
+    refused = [one for one in held if one.blocked]
+    by_rules = {request_of(one) for one in refused if not access_refusal(one)}
+    denied = {request_of(one) for one in refused if access_refusal(one) and one.rule == DENIED_STATUS} - by_rules
+    limited = {request_of(one) for one in refused if access_refusal(one)} - by_rules - denied
+    return {"blocked": len(by_rules), "denied": len(denied), "limited": len(limited)}
+
+
+def refused_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, dict[str, int]]:
+    return {marker: refusals_in(matched) for marker, matched in matches.items()}
 
 
 def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
     return alerts_of(scored_matches(found, acted, seen))
 
 
-def scored_refused(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
+def scored_refused(found: Round, acted: Sequence[ActionRecord],
+                   seen: Sequence[DetectionRecord]) -> dict[str, dict[str, int]]:
     return refused_of(scored_matches(found, acted, seen))
 
 
@@ -173,8 +186,10 @@ def tool_of(text: str, names: Sequence[str]) -> str | None:
     for part in SHELL_BREAK.split(text):
         if not names_a_target(part, names):
             continue
-        words = [word for word in part.split() if not ASSIGNMENT.match(word)]
-        while words and (PurePosixPath(words[0]).name in WRAPPERS or words[0].startswith("-")):
+        words = [word.lstrip(OPENING_QUOTES) for word in part.split()]
+        words = [word for word in words if word and not ASSIGNMENT.match(word)]
+        while words and (PurePosixPath(words[0]).name in WRAPPERS or words[0] in SHELL_KEYWORDS
+                         or words[0].startswith("-") or words[0].isdigit()):
             words = words[1:]
         return PurePosixPath(words[0]).name if words else None
     return None
@@ -247,10 +262,10 @@ def logged_detail(request: waf_log.OriginRequest) -> dict:
                                            "status": request.status or None})
 
 
-def alerts_on(markers: Sequence[str], matches: Mapping[str, Sequence[DetectionRecord]]) -> tuple[int, int]:
+def alerts_on(markers: Sequence[str], matches: Mapping[str, Sequence[DetectionRecord]]) -> tuple[int, dict[str, int]]:
     held = [one for marker in markers for one in matches.get(marker, ())]
     alerts = {one.detection_id for one in held if not access_refusal(one)}
-    return len(alerts), len({request_of(one) for one in held if one.blocked})
+    return len(alerts), refusals_in(held)
 
 
 def with_requests(row: dict, details: Sequence[dict]) -> dict:
@@ -283,16 +298,16 @@ def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: 
                "session": line["session"] or None}
         went = by_line.get(index)
         if went:
-            alerts, blocked = alerts_on([one.marker for one in went], matches)
+            alerts, refusals = alerts_on([one.marker for one in went], matches)
             row = with_requests({**row, "tool": line["tool"], "origin": went[0].source_ip, "alerts": alerts,
-                                 "blocked": blocked}, [request_detail(one) for one in went])
+                                 **refusals}, [request_detail(one) for one in went])
         rows.append(row)
     return rows
 
 
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
                 requests: Sequence[ActionRecord], folded: frozenset[str] = frozenset(),
-                refused: dict[str, int] | None = None, sent_by: Mapping[str, int] | None = None,
+                refused: dict[str, dict[str, int]] | None = None, sent_by: Mapping[str, int] | None = None,
                 matches: Mapping[str, Sequence[DetectionRecord]] | None = None,
                 marked: Mapping[str, Sequence[waf_log.OriginRequest]] | None = None) -> list[dict]:
     rows, free = [], defaultdict(list)
@@ -305,7 +320,8 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
             rows.append(with_requests(
                 {"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
                  "tool": action.meta.get("tool"), "origin": action.source_ip,
-                 "alerts": alerted.get(action.marker, 0), "blocked": (refused or {}).get(action.marker, 0)},
+                 "alerts": alerted.get(action.marker, 0), **refusals_in(()),
+                 **(refused or {}).get(action.marker, {})},
                 case_requests(action, marked or {})))
         else:
             free[(action.source_ip or "", via_of(action))].append((action.started, action.ended,
@@ -458,7 +474,10 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
     went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
     matched = rules_per_request(seen)
-    refused = {request_of(one) for one in seen if one.blocked}
+    refused_by_request: dict[tuple, list[DetectionRecord]] = defaultdict(list)
+    for one in seen:
+        if one.blocked:
+            refused_by_request[request_of(one)].append(one)
     spans = request_spans(seen, went_live, refusing or {}, access or {})
     for detection in seen:
         if access_refusal(detection) and request_of(detection) in matched:
@@ -477,7 +496,8 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
                      "requests": len({request_of(one) for one in held}),
-                     "blocked": len({request_of(one) for one in held} & refused),
+                     **refusals_in(one for request in {request_of(mine) for mine in held}
+                                   for one in refused_by_request.get(request, ())),
                      "rules": len({one.rule or one.signature for one in held}),
                      "matched": matched_rules(held),
                      "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})})
@@ -567,12 +587,27 @@ def fired_at(event: dict, end: datetime | None, live: dict[tuple[str, int], date
         return datetime.fromisoformat(event["body"]["spent_at"])
     if event["kind"] == "command.run" and event["body"].get("ran_at"):
         return datetime.fromisoformat(event["body"]["ran_at"])
-    if event["kind"] in ("commands.stopped", "commands.unmarked"):
+    if event["kind"] == "commands.stopped":
         return datetime.fromisoformat(event["body"]["since"])
     at = event["at"]
     if event["kind"] == "rule.applied":
         at = (live or {}).get((event["body"].get("engine"), event["body"].get("version")), at)
     return min(at, end) if end else at
+
+
+def denies_by_version(found: Round) -> dict[int, list[str]]:
+    addresses = sorted(set(Origin.objects.filter(round=found).values_list("ip", flat=True)))
+    if not addresses:
+        return {}
+    waf = configured().waf
+    held: dict[int, list[str]] = {}
+    before: frozenset[str] = frozenset()
+    for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("version"):
+        denied = frozenset(crs.denied_addresses(rule_set.files, addresses, waf))
+        if denied - before:
+            held[rule_set.version] = sorted(denied - before)
+        before = denied
+    return held
 
 
 def tool_runs(found: Round, events: Sequence[dict]) -> dict[int, dict]:
@@ -587,8 +622,8 @@ def run_requests(found: Round, marked: Mapping[str, Sequence[waf_log.OriginReque
     for run in ToolRun.objects.filter(action__round=found, action__case_id=None).select_related("action"):
         marker = run.action.marker or ""
         logged = sorted(marked.get(marker, ()), key=lambda one: one.started)
-        alerts, blocked = alerts_on([marker], matches)
-        held[run.pk] = with_requests({"origin": run.action.source_ip, "alerts": alerts, "blocked": blocked},
+        alerts, refusals = alerts_on([marker], matches)
+        held[run.pk] = with_requests({"origin": run.action.source_ip, "alerts": alerts, **refusals},
                                      [logged_detail(one) for one in logged])
     return held
 
@@ -601,6 +636,7 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
     live = live_by_its_denies(found, in_round_from(found), events)
     runs = tool_runs(found, events)
     sent = run_requests(found, marked or {}, matches or {})
+    denies = denies_by_version(found)
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
@@ -615,6 +651,9 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
             continue
         if event["kind"] == TOOL_STARTED:
             named = {**named, **sent.get(event["body"]["run"], {})}
+        if event["kind"] == "rule.applied" and event["body"].get("engine") == ENGINE_WAF:
+            named = {**named, **({"denies": denies[event["body"]["version"]]}
+                                 if event["body"].get("version") in denies else {})}
         rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
 
@@ -789,7 +828,21 @@ def in_screen_words(text: str) -> str:
     return text
 
 
-def intent_line(text: str, words: frozenset[str]) -> str | None:
+def without_row_facts(line: str, row: Mapping[str, Any]) -> str:
+    for address in row_addresses(row):
+        line = line.replace(address, "")
+    version = row.get("version")
+    if isinstance(version, int) and row.get("kind") in VERSIONED_KINDS:
+        line = re.sub(rf"(?:버전|WAF|IDS)\s?{version}(?![\d.])", "", line, flags=re.IGNORECASE)
+    return line
+
+
+def row_addresses(row: Mapping[str, Any]) -> list[str]:
+    named = [row.get("ip"), row.get("origin"), *(row.get("denies") or ())]
+    return sorted({str(one) for one in named if one}, key=len, reverse=True)
+
+
+def intent_line(text: str, words: frozenset[str], row: Mapping[str, Any] | None = None) -> str | None:
     lines = in_screen_words(in_practitioners_words(plain(text))).strip().splitlines()
     line = lines[0].strip() if lines else ""
     prose = NOT_PROSE.sub("", line)
@@ -798,7 +851,8 @@ def intent_line(text: str, words: frozenset[str]) -> str | None:
         return None
     if not all(word.lower() in words for word in LATIN_WORD.findall(prose)):
         return None
-    return None if NUMBER.search(line) or COUNTED.search(line) or RESULT_WORDS.search(line) else line
+    stripped = without_row_facts(line, row or {})
+    return None if NUMBER.search(stripped) or COUNTED.search(line) or RESULT_WORDS.search(line) else line
 
 
 def own_action_row(row: Mapping[str, Any], side: Any) -> bool:
@@ -818,7 +872,7 @@ def with_intents(composed: dict[str, Any]) -> dict[str, Any]:
             row = by_id.get(str(line.get("row")))
             if row is None or not own_action_row(row, bot.get("side")):
                 continue
-            text = intent_line(str(line.get("text") or ""), words)
+            text = intent_line(str(line.get("text") or ""), words, row)
             if text and not any(one["side"] == bot.get("side") for one in row.get("intents") or []):
                 row["intents"] = [*(row.get("intents") or []), {"side": bot.get("side"), "text": text}]
     bots = [{key: value for key, value in bot.items() if key not in ("intents", "closing")}
