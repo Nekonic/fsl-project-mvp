@@ -119,7 +119,7 @@ export function Waf({ round }: PaneProps) {
   useRereadUntilChecked(read.data, ended, reload);
   const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
     read.data && !read.data.recorded && read.data.version > 0 && !ended ? { params: { round_id: round, version: read.data.version } } : null);
-  const outside = read.data && !read.data.recorded && running && appliedRead.data ? changedFiles(read.data.files, appliedRead.data.files) : null;
+  const outside = running && !rereading ? filesOutsideApplied(read.data, appliedRead.data) : null;
   const content = draft === null ? null : contentOf(draft);
   const edited = Object.keys(changed).length > 0;
   const liveContent = appliedOver?.content ?? (read.data?.recorded ? contentOf(live) : null);
@@ -183,6 +183,11 @@ export function Waf({ round }: PaneProps) {
       </div>
     </Pane>
   );
+}
+
+export function filesOutsideApplied(live: WafRead | undefined, applied: { version: number; files: WafFile[] } | undefined): string[] | null {
+  if (!live || live.recorded || !applied || applied.version !== live.version) return null;
+  return changedFiles(live.files, applied.files);
 }
 
 export function changedFiles(live: WafFile[], applied: WafFile[] | undefined): string[] {
