@@ -96,8 +96,7 @@ def _named_rows(cells: list[list[str]]) -> list[dict[str, str]]:
     return []
 
 
-def canonicalize(submitted: Any) -> set[tuple[str, str]]:
-    pairs: set[tuple[str, str]] = set()
+def submitted_rows(submitted: Any) -> list[tuple[str, str]]:
     if isinstance(submitted, str):
         submitted = rows_of_text(submitted)
     if isinstance(submitted, dict):
@@ -105,12 +104,13 @@ def canonicalize(submitted: Any) -> set[tuple[str, str]]:
     elif isinstance(submitted, list):
         rows = submitted
     else:
-        return pairs
-    for row in rows:
-        username, digest = _row(row)
-        if isinstance(username, str) and isinstance(digest, str):
-            pairs.add((username, digest))
-    return pairs
+        return []
+    return [(username, digest) for username, digest in map(_row, rows)
+            if isinstance(username, str) and isinstance(digest, str)]
+
+
+def canonicalize(submitted: Any) -> set[tuple[str, str]]:
+    return set(submitted_rows(submitted))
 
 
 def _row(row: Any):
@@ -125,7 +125,11 @@ BLANK_HASHES = frozenset({"", "<blank>", "null", "none"})
 
 
 def blank_hashes(submitted: Any) -> int:
-    return sum(1 for _, digest in canonicalize(submitted) if digest.strip().lower() in BLANK_HASHES)
+    return sum(1 for _, digest in submitted_rows(submitted) if digest.strip().lower() in BLANK_HASHES)
+
+
+def blank_usernames(submitted: Any) -> int:
+    return sum(1 for username, _ in submitted_rows(submitted) if not username.strip())
 
 
 def matched(submitted: Any, truth: dict[str, str]) -> set[str]:

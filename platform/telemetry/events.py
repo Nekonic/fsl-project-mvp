@@ -107,6 +107,7 @@ PAGE = 200
 class Page:
     events: list[dict]
     next: int
+    more: bool = False
 
 
 def checked(round_id: int, kind: str, body: dict | None = None, player_side: str | None = None) -> Event:
@@ -150,15 +151,18 @@ def newest(round_id: int, cursor: int) -> Page:
 def after(round_id: int, cursor: int, viewer: Viewer, limit: int = PAGE, kinds: frozenset[str] | None = None) -> Page:
     wanted = visible_kinds(viewer) if kinds is None else sorted(frozenset(visible_kinds(viewer)) & kinds)
     if kinds is None:
-        found = list(Event.objects.filter(round_id=round_id, id__gt=cursor, kind__in=wanted).order_by("id")[:limit])
-        return Page(events=[shown(event, viewer) for event in found], next=found[-1].id if found else cursor)
+        found = list(Event.objects.filter(round_id=round_id, id__gt=cursor, kind__in=wanted).order_by("id")[:limit + 1])
+        held = found[:limit]
+        return Page(events=[shown(event, viewer) for event in held], next=held[-1].id if held else cursor,
+                    more=len(found) > limit)
     newest = Event.objects.filter(round_id=round_id, id__gt=cursor).order_by("-id").values_list("id", flat=True).first()
     if newest is None:
         return Page(events=[], next=cursor)
     found = list(Event.objects.filter(round_id=round_id, id__gt=cursor, id__lte=newest, kind__in=wanted)
-                 .order_by("id")[:limit])
-    reached = found[-1].id if len(found) == limit else newest
-    return Page(events=[shown(event, viewer) for event in found], next=reached)
+                 .order_by("id")[:limit + 1])
+    held = found[:limit]
+    more = len(found) > limit
+    return Page(events=[shown(event, viewer) for event in held], next=held[-1].id if more else newest, more=more)
 
 
 def every(round_id: int, viewer: Viewer, kinds: frozenset[str]) -> list[dict]:

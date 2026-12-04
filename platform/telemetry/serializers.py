@@ -28,6 +28,7 @@ class Event(serializers.Serializer):
 class Page(serializers.Serializer):
     events = Event(many=True)
     next = serializers.IntegerField()
+    more = serializers.BooleanField(default=False)
     judged = serializers.BooleanField(default=False)
 
 

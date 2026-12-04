@@ -3066,16 +3066,26 @@ components:
     AttackerRequests:
       type: object
       properties:
+        count:
+          type: integer
+          default: 0
         replayed:
           type: integer
         refused:
           type: integer
-        tool_runs:
-          type: integer
-          default: 0
         origin_denied:
           type: integer
           default: 0
+        passed:
+          type: integer
+          default: 0
+        tool_runs:
+          type: integer
+          default: 0
+        passed_requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/PassedRequest'
       required:
       - refused
       - replayed
@@ -3202,6 +3212,9 @@ components:
         alerted:
           type: integer
         denied:
+          type: integer
+          default: 0
+        passed:
           type: integer
           default: 0
       required:
@@ -3959,6 +3972,8 @@ components:
           - $ref: '#/components/schemas/NullEnum'
         blank:
           type: integer
+        blank_usernames:
+          type: integer
         remaining:
           $ref: '#/components/schemas/Remaining'
       required:
@@ -4408,12 +4423,32 @@ components:
             $ref: '#/components/schemas/Event'
         next:
           type: integer
+        more:
+          type: boolean
+          default: false
         judged:
           type: boolean
           default: false
       required:
       - events
       - next
+    PassedRequest:
+      type: object
+      properties:
+        method:
+          type: string
+        host:
+          type: string
+          nullable: true
+        path:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - host
+      - method
+      - path
     PhaseShown:
       type: object
       properties:
@@ -4873,11 +4908,13 @@ components:
       enum:
       - no_match
       - blank_hashes
+      - blank_usernames
       - already_lost
       type: string
       description: |-
         * `no_match` - no_match
         * `blank_hashes` - blank_hashes
+        * `blank_usernames` - blank_usernames
         * `already_lost` - already_lost
     RefusedRequest:
       type: object

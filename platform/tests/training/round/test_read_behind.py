@@ -108,6 +108,26 @@ def test_a_request_answers_after_the_spend_it_started_so_a_deny_seen_moves_the_o
         "answer went out before the spend it had started")
 
 
+def test_the_target_s_own_record_is_read_on_the_once_a_second_read_after_the_spend_without_holding_the_answer(
+        monkeypatch, settings):
+    done = []
+    monkeypatch.setattr(reading.Round.objects, "select_related", lambda *names: SimpleNamespace(
+        filter=lambda pk: SimpleNamespace(first=lambda: SimpleNamespace(pk=pk))))
+    monkeypatch.setattr(reading.lifecycle, "spend_now", lambda found: done.append("spend"))
+    monkeypatch.setattr(reading.lifecycle, "observe_now", lambda found: done.append(
+        ("observe", reading._spent.get(found.pk) is None or reading._spent[found.pk].is_set())))
+    monkeypatch.setattr(reading.lifecycle, "reload_now", lambda found: done.append("reload"))
+    monkeypatch.setattr(reading.connection, "close", lambda: None)
+    monkeypatch.setattr(reading, "_spending", {12})
+    monkeypatch.setattr(reading, "_spent", {12: reading.threading.Event()})
+
+    reading.spend_apart(12)
+
+    assert done == ["spend", ("observe", True), "reload"], (
+        "review r36 A2: corp round 1018 showed the fallen objective 10.9 s after the target recorded it, "
+        "because the target was read only on the whole read, five seconds apart")
+
+
 class HeldTimer:
     started: list = []
 

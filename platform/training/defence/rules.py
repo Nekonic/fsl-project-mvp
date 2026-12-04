@@ -164,10 +164,14 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
                                                                              origin_denied)}
                        for row in titled["cases"]]
     titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
-    return {**result, **titled, "attacker_requests": {"replayed": len(actions),
-                                                     "refused": sum(1 for one in actions if one["refused"]),
+    refused = sum(1 for one in actions if one["refused"])
+    return {**result, **titled, "attacker_requests": {"count": len(replayed), "replayed": len(actions),
+                                                     "refused": refused,
+                                                     "origin_denied": len(replayed) - len(actions),
+                                                     "passed": len(actions) - refused,
                                                      "tool_runs": len(ran),
-                                                     "origin_denied": len(replayed) - len(actions)},
+                                                     "passed_requests": passed_requests(result, case_runs,
+                                                                                        origin_denied)},
             "attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
             "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
             "untested_tools": runs_by_tool(ran, denying)}
@@ -184,11 +188,19 @@ def denied_case(markers: set[str] | None, origin_denied: set[str]) -> bool:
     return bool(markers) and markers <= origin_denied
 
 
+def passed_requests(result: Mapping[str, Any], case_runs: set[str], origin_denied: set[str]) -> list[dict]:
+    lines = Counter((one["method"], one.get("host"), one["path"]) for one in result.get("passed_lines") or ()
+                    if one["marker"] not in case_runs and one["marker"] not in origin_denied)
+    return [{"method": method, "host": host, "path": path, "count": count}
+            for (method, host, path), count in lines.most_common()]
+
+
 def case_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     held = list(rows)
-    return {"count": len(held), "refused": sum(1 for row in held if row.get("refused")),
-            "alerted": sum(1 for row in held if row.get("alerted")),
-            "denied": sum(1 for row in held if row.get("denied"))}
+    denied = sum(1 for row in held if row.get("denied"))
+    refused = sum(1 for row in held if row.get("refused") and not row.get("denied"))
+    return {"count": len(held), "refused": refused, "alerted": sum(1 for row in held if row.get("alerted")),
+            "denied": denied, "passed": len(held) - refused - denied}
 
 
 def tool_of(action: Action) -> str:

@@ -195,6 +195,7 @@ class Looted:
     matched: int = 0
     refused: str | None = None
     blank: int = 0
+    blank_usernames: int = 0
 
 
 @dataclass(frozen=True)
@@ -581,7 +582,7 @@ def submit_loot(found: Round, player: Player, value: Any) -> Looted:
     fell = sorted(verdict.fell, key=lambda fallen: fallen.difficulty, reverse=True)
     return Looted(lost=verdict.lost, objective=LostObjective(key=chosen.key, name=chosen.name) if chosen else None,
                   objectives=tuple(LostObjective(key=one.key, name=one.name) for one in fell), matched=verdict.matched,
-                  refused=verdict.refused, blank=verdict.blank)
+                  refused=verdict.refused, blank=verdict.blank, blank_usernames=verdict.blank_usernames)
 
 
 logger = logging.getLogger(__name__)

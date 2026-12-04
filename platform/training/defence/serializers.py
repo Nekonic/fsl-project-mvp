@@ -187,11 +187,21 @@ class Change(serializers.Serializer):
     now = serializers.BooleanField()
 
 
+class PassedRequest(serializers.Serializer):
+    method = serializers.CharField()
+    host = serializers.CharField(allow_null=True)
+    path = serializers.CharField()
+    count = serializers.IntegerField()
+
+
 class AttackerRequests(serializers.Serializer):
+    count = serializers.IntegerField(default=0)
     replayed = serializers.IntegerField()
     refused = serializers.IntegerField()
-    tool_runs = serializers.IntegerField(default=0)
     origin_denied = serializers.IntegerField(default=0)
+    passed = serializers.IntegerField(default=0)
+    tool_runs = serializers.IntegerField(default=0)
+    passed_requests = PassedRequest(many=True, default=list)
 
 
 class CaseCount(serializers.Serializer):
@@ -199,6 +209,7 @@ class CaseCount(serializers.Serializer):
     refused = serializers.IntegerField()
     alerted = serializers.IntegerField()
     denied = serializers.IntegerField(default=0)
+    passed = serializers.IntegerField(default=0)
 
 
 class ToolRuns(serializers.Serializer):

@@ -510,6 +510,34 @@ def in_round_from(found: Round) -> dict[tuple[str, int], datetime]:
             for held in RuleSet.objects.filter(round=found).select_related("round")}
 
 
+def denies_seen(events: Sequence[dict]) -> dict[str, datetime]:
+    seen: dict[str, datetime] = {}
+    for event in events:
+        if event["kind"] == "origin.spent" and event["body"].get("by") == "deny" and event["body"].get("spent_at"):
+            at = datetime.fromisoformat(event["body"]["spent_at"])
+            seen[event["body"]["ip"]] = min(at, seen.get(event["body"]["ip"], at))
+    return seen
+
+
+def live_by_its_denies(found: Round, live: Mapping[tuple[str, int], datetime],
+                       events: Sequence[dict]) -> dict[tuple[str, int], datetime]:
+    refused = denies_seen(events)
+    if not refused:
+        return dict(live)
+    waf = configured().waf
+    held = dict(live)
+    before: datetime | None = None
+    denying: frozenset[str] = frozenset()
+    for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("version"):
+        key = (ENGINE_WAF, rule_set.version)
+        denied = frozenset(crs.denied_addresses(rule_set.files, sorted(refused), waf))
+        earliest = [refused[ip] for ip in denied - denying if before is None or refused[ip] > before]
+        if key in held and earliest:
+            held[key] = min(held[key], min(earliest))
+        before, denying = held.get(key, before), denied
+    return held
+
+
 def waf_refusing(found: Round) -> dict[datetime, bool]:
     waf = configured().waf
     return {held.took_effect: crs.rule_engine(held.files, waf) == crs.ENGINE_MODES["on"]
@@ -569,8 +597,8 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
                matches: Mapping[str, Sequence[DetectionRecord]] | None = None) -> list[dict]:
     end = found.ended or found.ends_at
     rows = []
-    live = in_round_from(found)
     events = [event for event in events_of(found) if event["kind"] != COMMAND_RUN]
+    live = live_by_its_denies(found, in_round_from(found), events)
     runs = tool_runs(found, events)
     sent = run_requests(found, marked or {}, matches or {})
     for event in events:

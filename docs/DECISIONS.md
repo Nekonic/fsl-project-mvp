@@ -14011,3 +14011,41 @@ Tests: `platform/tests/seams/test_loot.py`, `platform/tests/training/attack/test
 `platform/tests/domain/test_readable_path.py` (A3), `platform/tests/training/round/test_panes.py` (A3),
 `platform/tests/training/round/test_catch_up_and_score.py` (A6), `platform/tests/test_acceptance_accounts.py` (A7),
 `platform/tests/training/defence/test_waf_terminal_reload.py` (the WAF file list).
+
+## 2026-12-04 — Review r36, backend: one count per thing in the rule test, the target read every second, the version before its deny, blank loot rows, the event page says more
+
+A1. Round 1018's WAF rule test counted the case sent only from a denied origin twice: as refused by the rules
+(차단한 공격 1/1) and as denied (deny로 막힘), and the summary added the denied case to the denied attacker request
+(2건 against the line's 1건). Round 1021 said 90/97 attacker requests refused with no row for the 7 that passed.
+Each thing is now counted once, deny first because nginx refuses a denied origin before the rules see it:
+`attack_cases` and `probe_cases` carry `count` = `refused` (by the rules, not denied) + `denied` + `passed`;
+`attacker_requests` carries `count` = `refused` (by the rules) + `origin_denied` + `passed`, `replayed` (the ones
+the rules saw) and `passed_requests`, one row per method, host and path with how many times it was sent. Case
+requests stay out of `attacker_requests`, as before. A test stored before today has no passed rows.
+
+A2. Corp round 1018: the target recorded the change at 12:24:12, the `objective.lost` event came at 12:24:20 and the
+console showed it at 12:24:23 (r35: 4.35 s). The target's record was read only on the whole read, which starts at
+least 5 s after the last one ended. It is now also read on the once-a-second read that spends origins, after the
+spend is answered, so no request waits for it; a lock keeps the two reads from running at once, and the final reads
+wait for it. The rules of a loss are unchanged.
+
+A3. Round 1020's debrief showed "IP 5.188.10.10을 deny로 잃음" at 12:25:53.76 before "WAF 버전 2 적용됨" at
+12:25:54.01. The reload stamp on the WAF is written after nginx shows a new worker, polled every 0.1 s, so it
+came 0.25 to 0.31 s after the new files were already refusing (rounds 1020 and 1018 alike). The debrief now places
+a WAF version no later than the first deny refusal of an address it denies and the version before it did not; the
+version's live time used by the score (`took_effect`) is unchanged. Stamping before the reload signal is a change of
+the waf role image, left for the next bake.
+
+A4. A loot refusal counted blank hashes over the set of distinct rows, so two rows that were both empty counted
+once, and a blank username was not counted at all. Blank hashes and blank usernames are now counted over the rows
+as sent: `blank` (hashes) and the new `blank_usernames`; the refusal is `blank_hashes` when a hash is blank, else
+the new `blank_usernames` when a username is blank, else `no_match`.
+
+A5. The event page now says `more`: true when more events wait past `next`. A follower that stops on `more: false`
+needs no empty read to know it has caught up, so a poll is one request. Not found on the server: why the blue
+console read 37 times in 15 s; the platform keeps no request log, and round 1018 held only 22 events, so the reads
+were not paging. The poll's pace is the front's.
+
+Tests: `platform/tests/training/defence/test_response_proof.py` (A1), `platform/tests/training/round/test_read_behind.py`
+(A2), `platform/tests/training/round/test_debrief.py` (A3), `platform/tests/scoring/test_loot.py` (A4),
+`platform/tests/telemetry/test_log.py`, `platform/tests/telemetry/test_cursor_view.py` (A5).
