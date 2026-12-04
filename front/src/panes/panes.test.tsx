@@ -10,7 +10,7 @@ import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/Ro
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
-import { IdsRules, notRunningKey } from "./IdsRules";
+import { IdsRules } from "./IdsRules";
 import { mistakeLines } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
 import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
@@ -1062,9 +1062,7 @@ describe("rule panes of an ended round", () => {
     expect(await screen.findByText(t("rule_test.passed.ended.ids"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull();
     const text = document.body.textContent ?? "";
-    for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested"] as const) {
-      expect(text).not.toContain(t(key));
-    }
+    expect(text).not.toContain(t("ids.not_running"));
   });
 
   it("says only that the round ended, with no step to take, on the WAF pane", async () => {
@@ -1121,12 +1119,21 @@ describe("WAF test of the attacker's own requests", () => {
 });
 
 describe("IdsRules", () => {
-  it("sends the learner to reload only after a passed test and otherwise to fix and pass the test first", () => {
-    expect(notRunningKey({ result: { passed: true }, stale: false, applicable: true })).toBe("ids.not_running");
-    expect(notRunningKey({ result: { passed: false }, stale: false, applicable: false })).toBe("ids.not_running.failed");
-    expect(notRunningKey({ result: { passed: true }, stale: true, applicable: false })).toBe("ids.not_running.untested");
-    expect(notRunningKey({ result: undefined, stale: false, applicable: false })).toBe("ids.not_running.untested");
-    expect(t("ids.not_running.failed")).not.toContain("reload하면");
+  it("asks for no reload, and repeats no test result, while the sensor's changed file has not passed a test (review r47 C2)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "running" });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
+      return reply({ text: "alert http any any -> any any (sid:7;)\n", path: "/etc/suricata/rules/local.rules", version: 1, recorded: false, tested: null });
+    }));
+    render(<IdsRules round={63} side="defence" placement="main" />);
+    await screen.findByText("/etc/suricata/rules/local.rules");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.body.textContent).not.toContain(t("ids.not_running"));
+    expect(document.querySelector(".notice")).toBeNull();
   });
 
   it("puts each Suricata error line of a refused rule on its own line", () => {
@@ -1321,10 +1328,11 @@ describe("IdsRules after a terminal reload", () => {
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded });
     }));
     render(<IdsRules round={62} side="defence" placement="main" />);
-    expect(await screen.findByText(t("ids.not_running.untested"))).toBeTruthy();
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
     recorded = true;
+    const before = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await waitFor(() => expect(screen.queryByText(t("ids.not_running.untested"))).toBeNull());
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
     const after = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
     expect(reads).toBe(after);

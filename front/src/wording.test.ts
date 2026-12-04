@@ -142,11 +142,12 @@ const MECHANISM_CUT = [
   "플랫폼이 쓰기 때문에", "CRS가 탐지도 차단도", "{host}로 오는 요청 전체에", "http 블록에 두는 지시어", "평범한 페이지만 요청",
   "모두 잃은 것으로 셉니다", "실수로 세지 않고 적용할 수도", "아직 바뀔 수 있습니다", "키는 바뀌지 않고",
   "-J와 -i만으로는", "두 번 확인하라고", "이 라운드의 Kali", "그사이 실행한 명령은", "직접 입력했든 아니든",
+  "통과하지 않아", "통과하지 못해", "통과한 뒤 터미널에서",
 ];
 const MECHANISM_CUT_KEYS = ["home.pvp_lead", "access.lead", "access.vpn.lead", "records.lead", "records.incomplete_notice", "debrief.card_lead",
   "rule_test.recorded_run_lead", "r20.rules.testing.waf", "r20.rules.testing.ids", "staff.round.probe_cases_empty", "staff.round.objectives_empty",
   "staff.posture.waf_note", "range.recording_lead", "waf.rule_engine.detection_only.nginx", "mistakes.same_text", "round.starting_detail",
-  "home.waiting_range.reason", "lobby.close_warning", "lobby.ending"];
+  "home.waiting_range.reason", "lobby.close_warning", "lobby.ending", "ids.not_running.failed", "ids.not_running.untested"];
 const LEARNER_ONLY = ["result.free_title",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;

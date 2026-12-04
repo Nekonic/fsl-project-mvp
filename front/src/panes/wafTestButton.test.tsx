@@ -231,7 +231,7 @@ describe("WAF and IDS panes before the round starts", () => {
     await screen.findByText("/etc/suricata/rules/local.rules");
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(button("rules.test").disabled).toBe(true);
-    for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested"] as const) expect(document.body.textContent).not.toContain(t(key));
+    expect(document.body.textContent).not.toContain(t("ids.not_running"));
   });
 });
 

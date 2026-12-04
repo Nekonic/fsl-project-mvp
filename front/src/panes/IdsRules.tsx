@@ -2,19 +2,13 @@ import { useState } from "preact/hooks";
 import { api, RULE_TEST_TIMEOUT_MS } from "../api/client";
 import { useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
-import { t, type StringKey } from "../strings";
+import { t } from "../strings";
 import { Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Text } from "../ui";
 import { useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
 import { BenchOutcome, benchDisabled, RuleTestSection, TestProgress, useLatestTest, useResultInView, useRoundPhase, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 const RULE_EVENTS = ["rule.applied", "rule.refused", "round.ended"];
-
-export function notRunningKey(bench: { result: { passed: boolean } | undefined; stale: boolean; applicable: boolean }): StringKey {
-  if (bench.applicable) return "ids.not_running";
-  if (bench.result && !bench.stale && !bench.result.passed) return "ids.not_running.failed";
-  return "ids.not_running.untested";
-}
 
 export function IdsRules({ round }: PaneProps) {
   const rules = useResource("/api/rounds/{round_id}/defence/ids/rules/", { params: { round_id: round } }, { refreshOn: { round, kinds: RULE_EVENTS } });
@@ -25,6 +19,7 @@ export function IdsRules({ round }: PaneProps) {
   useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench, stored: rules.data?.tested ?? null });
 
   const { ended, running } = useRoundPhase(round);
+  const reloadAsked = Boolean(rules.data && !rules.data.recorded && running && bench.applicable);
   const [reread, setReread] = useState(false);
   const { dismissApplied } = bench;
   usePaneShownAgain("ids_rules", () => {
@@ -57,13 +52,13 @@ export function IdsRules({ round }: PaneProps) {
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
-          {!rules.data.recorded && running && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
+          {reloadAsked && <Notice tone="warn">{t("ids.not_running")}</Notice>}
           <Text mono small>{rules.data.path}</Text>
           <Code wrap>{live}</Code>
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.shownResult} stale={bench.stale} staleShownAbove={Boolean(rules.data && !rules.data.recorded && running)} engine="ids" ended={ended} />
+        <RuleTestSection result={bench.shownResult} stale={bench.stale} staleShownAbove={reloadAsked} engine="ids" ended={ended} />
       </div>
     </Pane>
   );
