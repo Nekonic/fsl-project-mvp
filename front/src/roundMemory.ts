@@ -2,12 +2,14 @@ import type { Schemas } from "./api/client";
 
 type RoundShown = Schemas["RoundShown"];
 type AllocationShown = Schemas["AllocationShown"];
+type ScoreShown = Schemas["Score"];
 
 const rounds = new Map<number, RoundShown>();
 const allocations = new Map<number, AllocationShown>();
 const endReasons = new Map<number, string>();
 const matchups = new Map<number, string>();
 const glimpses = new Map<number, RoundGlimpse>();
+const scores = new Map<number, ScoreShown>();
 
 export interface RoundGlimpse {
   round: number;
@@ -171,7 +173,16 @@ export function rememberedAllocation(allocation: number | null | undefined): All
   return allocation ? allocations.get(allocation) : undefined;
 }
 
+export function rememberScore(round: number, score: ScoreShown | undefined): void {
+  if (score) scores.set(round, score);
+}
+
+export function rememberedScore(round: number): ScoreShown | undefined {
+  return scores.get(round);
+}
+
 export function forgetRounds(): void {
+  scores.clear();
   rounds.clear();
   allocations.clear();
   endReasons.clear();

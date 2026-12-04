@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { ApiError, discardRound, waitForAllocation, type Schemas } from "../api/client";
 import { holdAllocation } from "../api/follow";
+import { useServerNow } from "../api/serverClock";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
@@ -523,12 +524,7 @@ export function minutesUntil(at: string, now: number): number {
 }
 
 function useMinutesLeft(at: string | null | undefined): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!at) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), EXPIRY_TICK_MS);
-    return () => clearInterval(timer);
-  }, [at]);
+  const now = useServerNow(Boolean(at), EXPIRY_TICK_MS);
   return at ? minutesUntil(at, now) : null;
 }
 

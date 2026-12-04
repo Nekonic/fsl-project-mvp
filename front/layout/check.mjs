@@ -34,7 +34,7 @@ function chromiumPath() {
 }
 
 function sampler() {
-  const state = { step: "", armed: false, changes: [], last: null, ready: "" };
+  const state = { step: "", armed: false, changes: [], last: null, ready: "", watchFacts: false, watchResult: false, facts: [] };
   window.__layout = state;
   const box = (element, wide) => {
     const rect = element.getBoundingClientRect();
@@ -48,7 +48,13 @@ function sampler() {
     const main = document.querySelector(".console-main");
     if (main) out.main = box(main);
     document.querySelectorAll(".aside .dock-card").forEach((element, index) => { out[`aside ${index}`] = box(element); });
+    document.querySelectorAll(".aside .dock-card").forEach((card, index) => {
+      card.querySelectorAll(".dock-body .aside-card").forEach((inner, at) => {
+        if (inner.getClientRects().length) out[`aside ${index} card ${at}`] = box(inner);
+      });
+    });
   };
+  const headerFacts = () => [...document.querySelectorAll(".roundbar .roundbar-fact")].map((fact) => fact.firstElementChild?.textContent || fact.textContent || "").join(" | ");
   const resultSlots = (out) => {
     const hero = document.querySelector(".hero");
     if (hero) out.hero = box(hero);
@@ -64,8 +70,13 @@ function sampler() {
     return out;
   };
   const tick = () => {
+    if (state.watchFacts) {
+      const facts = headerFacts();
+      if (facts && !state.facts.includes(facts)) state.facts.push(facts);
+    }
     if (!state.armed) {
       if (document.querySelector(".roundbar")) state.ready = "console";
+      if (state.watchResult && document.querySelector(".hero")) state.ready = "result";
       state.armed = state.ready !== "";
     }
     if (state.armed) {
@@ -73,7 +84,8 @@ function sampler() {
       if (state.last) {
         const keys = new Set([...Object.keys(state.last), ...Object.keys(now)]);
         for (const key of keys) {
-          if (state.last[key] !== now[key]) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
+          const firstFill = / card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0"));
+          if (state.last[key] !== now[key] && !firstFill) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
         }
       }
       state.last = now;
@@ -85,6 +97,23 @@ function sampler() {
 
 function signedIn() {
   localStorage.setItem("cr_signed_in", "1");
+}
+
+const FIRST_READS = [/\/(attack|defence)\/state\/$/, /\/versions\/$/, /\/score\/$/, /\/api\/allocations\/\d+\/$/];
+const FIRST_READ_DELAYS_MS = [700, 400, 900, 300];
+const FIRST_PAINT_WATCH_MS = 3_000;
+const FIRST_PAINT_BATCH = 4;
+
+async function slowFirstReads(page) {
+  await page.route((url) => FIRST_READS.some((pattern) => pattern.test(url.pathname)), async (route) => {
+    const index = FIRST_READS.findIndex((pattern) => pattern.test(new URL(route.request().url()).pathname));
+    await new Promise((done) => setTimeout(done, FIRST_READ_DELAYS_MS[index] ?? 500));
+    await route.continue().catch(() => undefined);
+  });
+}
+
+async function watchFirstPaint(page, what) {
+  await page.evaluate((watching) => { Object.assign(window.__layout, watching); }, what);
 }
 
 async function contextFor(browser, base, variant, sampled = true) {
@@ -127,6 +156,7 @@ async function consoleRun(browser, base, colour, side, seat) {
   const problems = [];
   const context = await contextFor(browser, base, `seq-${seat}-waiting`);
   const page = await context.newPage();
+  await slowFirstReads(page);
   await page.route((url) => url.pathname.endsWith("/start/"), async (route) => {
     await new Promise((done) => setTimeout(done, START_TAKES_MS));
     await route.continue().catch(() => undefined);
@@ -144,23 +174,43 @@ async function consoleRun(browser, base, colour, side, seat) {
   return { name: `${name} console`, problems, changes };
 }
 
+function watchResultFromFirstPaint() {
+  Object.assign(window.__layout ?? {}, { step: "pending", watchResult: true });
+}
+
 async function resultRun(browser, base, colour, side, seat) {
   const context = await contextFor(browser, base, `seq-${seat}-pending`);
+  await context.addInitScript(watchResultFromFirstPaint);
   const page = await context.newPage();
+  await slowFirstReads(page);
   const scoreRead = page.waitForResponse((response) => response.url().endsWith("/score/"), { timeout: 10_000 }).catch(() => undefined);
   await page.goto(`${base}/rounds/${ROUND}/result?side=${side}`);
   await scoreRead;
   await page.waitForTimeout(SCORE_RENDER_MS);
-  await page.evaluate(() => { Object.assign(window.__layout, { step: "pending", ready: "result", armed: Boolean(document.querySelector(".page-body table")) }); });
   if (colour === "red" && seat === "opener") await shoot(page, "r38-result-first-read");
   await page.waitForTimeout(RESULT_DWELL_MS);
   await switchTo(page, base, `seq-${seat}-judged`, "judged");
   await page.waitForTimeout(RESULT_DWELL_MS);
   if (colour === "red" && seat === "opener") await shoot(page, "r38-result-judged");
-  const armed = await page.evaluate(() => window.__layout.armed);
+  const tables = await page.evaluate(() => document.querySelectorAll(".page-body table").length);
   const changes = await page.evaluate(() => window.__layout.changes);
   await context.close();
-  return { name: `${colour} ${seat} result`, problems: armed ? [] : ["result: no table rendered"], changes };
+  return { name: `${colour} ${seat} result`, problems: tables ? [] : ["result: no table rendered"], changes };
+}
+
+const FIRST_PAINT_STEPS = ["waiting", "starting", "running", "last-minute"];
+
+async function headerFirstPaint(browser, base, colour, side, seat, step) {
+  const context = await contextFor(browser, base, `seq-${seat}-${step}`);
+  await context.addInitScript(() => { Object.assign(window.__layout ?? {}, { watchFacts: true, step: "first paint" }); });
+  const page = await context.newPage();
+  await slowFirstReads(page);
+  await page.goto(`${base}/rounds/${ROUND}/${side}`);
+  await page.waitForTimeout(FIRST_PAINT_WATCH_MS);
+  const facts = await page.evaluate(() => window.__layout.facts);
+  await context.close();
+  const problems = facts.length > 1 ? [`header: the facts changed after the first paint: ${facts.join("  ->  ")}`] : [];
+  return { name: `${colour} ${seat} header first paint ${step}`, problems, changes: [] };
 }
 
 async function resultFirstPaint(browser, base) {
@@ -219,6 +269,10 @@ try {
     ...RANGE_VARIANTS.map((variant) => rangeRun(browser, base, variant)),
     resultFirstPaint(browser, base).then(() => ({ name: "result first paint shot", problems: [], changes: [] })),
   ]);
+  const firstPaints = SIDES.flatMap(([colour, side]) => SEATS.flatMap((seat) => FIRST_PAINT_STEPS.map((step) => () => headerFirstPaint(browser, base, colour, side, seat, step))));
+  for (let at = 0; at < firstPaints.length; at += FIRST_PAINT_BATCH) {
+    runs.push(...await Promise.all(firstPaints.slice(at, at + FIRST_PAINT_BATCH).map((run) => run())));
+  }
   failed = report(runs);
 } finally {
   await browser.close();

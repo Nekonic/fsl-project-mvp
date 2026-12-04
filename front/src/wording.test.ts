@@ -420,9 +420,12 @@ describe("r32 wording", () => {
     for (const key of ["home.rounds_title", "home.stat.wargames", "users.reject_warning", "r20.staff.postures.acceptance"]) expect(hasString(key)).toBe(false);
   });
 
-  it("counts down to the judge and says who starts a round not yet started", () => {
+  it("counts down to the judge", () => {
     expect(t("r32.score.judge_in", { seconds: 42 })).toBe("판정까지 42초");
-    expect(t("r32.round.waiting_opponent")).toBe("상대가 시작하면 열림");
+  });
+
+  it("keeps no waiting line or last-minute hint for the round header", () => {
+    for (const key of ["r32.round.waiting_opponent", "round.last_minute.attack"]) expect(hasString(key)).toBe(false);
   });
 });
 

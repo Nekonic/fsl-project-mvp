@@ -116,14 +116,15 @@ export function RuleVersions({ round, placement }: PaneProps) {
   if (error) return <AsideCard><ErrorNotice error={error} /></AsideCard>;
   return (
     <AsideCard>
-      {all.length ? all.map((row) => (
+      {all.map((row) => (
         <RowLine key={`${row.engine}-${row.version}`}>
           <span>{t("versions.line", { engine: engineLabel(row.engine), version: row.version })}</span>
           <span class="row-line-time">{clock(row.applied_at)}</span>
           <VersionNote version={row} />
         </RowLine>
-      )) : ENGINE_ORDER.map((engine) => (
-        <div key={engine} class="row-line is-reserved" aria-hidden="true">
+      ))}
+      {ENGINE_ORDER.slice(all.length).map((engine) => (
+        <div key={`reserved-${engine}`} class="row-line is-reserved" aria-hidden="true">
           <span>{"\u00a0"}</span>
         </div>
       ))}

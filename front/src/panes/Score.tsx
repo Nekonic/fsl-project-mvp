@@ -1,7 +1,7 @@
 import type { ComponentChild } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { settleRound } from "../api/follow";
-import { useResource } from "../api/hooks";
+import { useResource, type Resource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
 import { clock, count, responseSeconds } from "../format";
@@ -189,9 +189,11 @@ export function waitingScore(waiting: ScoreWaiting): ScoreShown {
   };
 }
 
-export function useScoreWaiting(round: number, side: Side | undefined): ScoreWaiting | null {
+export function useScoreWaiting(round: number, side: Side | undefined): ScoreWaiting | null | undefined {
   const attack = useResource("/api/rounds/{round_id}/attack/state/", side === "attack" ? { params: { round_id: round } } : null);
   const defence = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null);
+  const sideRead = side === "attack" ? attack : side === "defence" ? defence : undefined;
+  if (sideRead && sideRead.data === undefined && sideRead.error === undefined) return undefined;
   const read: Array<{ key: string; name: string; state: string }> = (side === "attack" ? attack.data?.objectives : defence.data?.objectives) ?? [];
   const objectives = [...read.filter((one) => one.state === "lost"), ...read.filter((one) => one.state !== "lost")];
   if (!objectives.length) return null;
@@ -235,8 +237,21 @@ export function useReadAtJudgeTime(pending: boolean, judgeAt: string | null | un
   }, [pending, judgeAt, readAgain]);
 }
 
-export function Score({ round, side, judgeAt = null, waiting = null, over = false }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null; waiting?: ScoreWaiting | null; over?: boolean }) {
-  const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
+export type ScoreRead = Resource<ScoreShown>;
+
+export function useScoreRead(round: number, asked = true): ScoreRead {
+  return useResource("/api/rounds/{round_id}/score/", asked ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: SCORE_EVENTS } });
+}
+
+export function scoreAnswered(score: ScoreRead, waiting: ScoreWaiting | null | undefined, over: boolean): boolean {
+  if (score.data) return true;
+  if (!score.error) return false;
+  return !(over && score.error.has("round_running")) || waiting !== undefined;
+}
+
+export function Score({ round, side, judgeAt = null, waiting = null, over = false, read }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null; waiting?: ScoreWaiting | null; over?: boolean; read?: ScoreRead }) {
+  const own = useScoreRead(round, read === undefined);
+  const score = read ?? own;
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
   useReadAtJudgeTime(score.data?.pending === true, judgeAt, score.reload);
   useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);

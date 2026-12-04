@@ -164,7 +164,7 @@ export function Site({ round, side }: PaneProps) {
         {host && me
           ? <SiteFrame key={`${host}-${loads}`} frameRef={frame} src={`${siteBase(round, host)}${path}`} title={t("pane.site")} onLoad={loaded}
             waiting={loadedAt === loads ? undefined : t("site.opening")} />
-          : <FrameEmpty title={t("pane.site")}>{error?.has("round_closed") ? null : error ? errorText(error) : t("common.loading")}</FrameEmpty>}
+          : <FrameEmpty>{error?.has("round_closed") ? null : error ? errorText(error) : t("common.loading")}</FrameEmpty>}
         <RequestList round={round} />
       </SiteSplit>
     </Pane>
