@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { roundGlimpse } from "../roundMemory";
 import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
@@ -122,8 +121,8 @@ function poolNotFilled(state: AttackState): boolean {
   return state.phase !== "running" && state.phase !== "ended" && state.remaining.total === 0;
 }
 
-function leftValue(state: AttackState): string {
-  if (poolNotFilled(state)) return t("origins.before_start");
+function leftValue(state: AttackState): string | undefined {
+  if (poolNotFilled(state)) return undefined;
   return `${count(state.remaining.left)} / ${count(state.remaining.total)}`;
 }
 
@@ -131,9 +130,7 @@ export function Origins({ round, placement }: PaneProps) {
   const state = useAttackState(round);
   const switching = useNextOrigin(round, state);
   const shown = state.data;
-  const glimpsed = roundGlimpse(round)?.phase;
-  const notStartedYet = glimpsed === "created" || glimpsed === "starting";
-  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : notStartedYet ? t("origins.before_start") : undefined);
+  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : undefined);
 
   if (placement === "aside-lead") {
     return (
@@ -153,7 +150,7 @@ export function Origins({ round, placement }: PaneProps) {
 
   const remaining = shown.remaining;
   const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin || switching.next.busy ? [t("origins.current"), <CurrentOrigin remaining={remaining} switching={switching} />] : null;
-  const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
+  const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown) ?? "\u00a0"}</Text>]]} />;
   const nextOrigin = <NextOrigin state={shown} switching={switching} />;
   const spent = <SpentCard state={shown} />;
 

@@ -1538,12 +1538,13 @@ describe("r26 console and result fixes", () => {
     });
   });
 
-  it("shows no current IP before the round has given one", async () => {
+  it("shows no current IP and leaves the IPs left empty before the round has given one (review r49 F10)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
       : { phase: "created", origins: [], remaining: { left: 0, total: 0, origin: null } })));
     render(<Origins round={9} side="attack" placement="aside" />);
-    await screen.findByText(t("origins.before_start"));
+    await screen.findByText(t("origins.left"));
     expect(screen.queryByText(t("origins.current"))).toBeNull();
+    expect(document.body.textContent).not.toMatch(/배정|0 \/ 0/);
   });
 
   it("shows no Kibana frame once the round has ended, with no sentence about it", async () => {

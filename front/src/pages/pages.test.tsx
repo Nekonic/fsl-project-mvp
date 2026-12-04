@@ -1202,6 +1202,23 @@ describe("result of a round the viewer only played", () => {
 });
 
 
+describe("access page VPN profile (review r49 F10)", () => {
+  it("names the attached round only when there is one, and leaves the row out otherwise", async () => {
+    const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
+      targets: [], created: "2026-01-01T00:00:00Z", attached_round: null as number | null };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/vpn/profile/" ? json(row) : json([]))));
+    const session = { me: { user: "kim", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined };
+    const view = render(<SessionContext.Provider value={session}><Access params={{}} /></SessionContext.Provider>);
+    await screen.findByText("10.200.0.2");
+    expect(screen.queryByText(t("access.vpn.attached"))).toBeNull();
+    view.unmount();
+    row.attached_round = 12;
+    render(<SessionContext.Provider value={session}><Access params={{}} /></SessionContext.Provider>);
+    expect(await screen.findByText(t("access.vpn.attached"))).toBeTruthy();
+    expect(screen.getByText(t("round.name", { round: 12 }))).toBeTruthy();
+  });
+});
+
 describe("access page profile download", () => {
   it("saves the issued profile as a conf file named after the account, only while it is shown", async () => {
     const profile = "[Interface]\nPrivateKey = secret\n";
