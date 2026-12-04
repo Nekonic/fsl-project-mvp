@@ -108,7 +108,7 @@ bin/
   fetch-geoip                 Elasticsearch ingest-geoip DB(GeoLite2-City)를 deploy/elastic/ingest-geoip/에 받음
   pick-origins                platform/sandbox/declaration.yaml의 internet origins 블록(ranking·origins)을 Cloudflare Radar 비율로 다시 만들어 출력. 비율을 새로 받을 때만 돌리고 출력은 손으로 붙여 넣음
 platform/                     패키지 아님. manage.py와 pytest의 작업 디렉터리
-  cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 권장 PBKDF2 600,000회)  urls.py  wsgi.py  schema.py(쪽별 스키마)
+  cr/          settings.py(CR_DB_HOST가 있으면 PostgreSQL, 없으면 SQLite)  logtime.py(로그 시각 UTC+9)  slow_requests.py(3초 넘은 요청을 로그에 남김)  passwords.py(비밀번호 해시, OWASP 최소 설정 Argon2id; 예전 PBKDF2 해시는 다음 로그인 때 바꿈)  urls.py  wsgi.py  schema.py(쪽별 스키마)
                config.py    경계마다 넘기는 frozen 설정, topology의 센서 목록. 설정을 읽는 유일한 경계 모듈
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나

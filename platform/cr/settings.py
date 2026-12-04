@@ -68,6 +68,7 @@ CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_FAILURE_VIEW = "cr.handler.csrf_refused"
 
 PASSWORD_HASHERS = [
+    "cr.passwords.Argon2idAtOwaspMinimum",
     "cr.passwords.Pbkdf2AtOwaspIterations",
 ]
 
