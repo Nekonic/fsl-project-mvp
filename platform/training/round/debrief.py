@@ -493,15 +493,31 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
-        rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
+        row = {"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
                      "requests": len({request_of(one) for one in held}),
                      **refusals_in(one for request in {request_of(mine) for mine in held}
                                    for one in refused_by_request.get(request, ())),
                      "rules": len({one.rule or one.signature for one in held}),
                      "matched": matched_rules(held),
-                     "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})})
+                     "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})}
+        rows.append(with_refused_requests(held, row))
     return rows
+
+
+def refused_request_detail(detection: DetectionRecord) -> dict:
+    said = detection.signature.split(" ")
+    return action_detail(detection.timestamp, {"method": said[1] if len(said) > 2 else None,
+                                               "path": detection.uri or (said[2] if len(said) > 2 else None),
+                                               "status": int(detection.rule)})
+
+
+def with_refused_requests(held: Sequence[DetectionRecord], row: dict) -> dict:
+    if not all(access_refusal(one) for one in held):
+        return row
+    details = [refused_request_detail(one) for one in sorted(held, key=lambda one: one.timestamp)]
+    shown = details[:ACTIONS_SHOWN]
+    return {**row, "actions": shown, "rest": len(details) - len(shown)}
 
 
 def alerts_by_line(matches: Mapping[str, Sequence[DetectionRecord]], sent_by: Mapping[str, int],

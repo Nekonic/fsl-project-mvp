@@ -959,6 +959,13 @@ describe("debrief alert lines", () => {
     expect(rowParts({ ...row, rule: "503", signature: "503 GET / HTTP/1.1", denied: 0, limited: 1 }).main).toBe(t("r40.debrief.limited_requests", { engine: tFor("engine", "waf"), count: "1" }));
   });
 
+  it("lists the requests a deny refused under its line instead of the status alone (review r41 B3)", () => {
+    const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET /?sort=title' HTTP/1.1", count: 1, rules: 1, blocked: 0, denied: 1, limited: 0,
+      actions: [{ at: null, method: "GET", path: "/?sort=title'", status: 403 }], rest: 0 };
+    expect(rowParts(row).facts).toEqual([]);
+    expect(freeActionLines(row).map((line) => line.text)).toEqual(["GET /?sort=title' 403"]);
+  });
+
   it("names a request line's refusals by the rules apart from deny, in the rule test's words (review r39 2.2)", () => {
     const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerts: 2, blocked: 1, denied: 2, limited: 0 };
     expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("col.alerts"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);

@@ -267,7 +267,9 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
                      "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 0, "denied": 3,
                      "limited": 0, "rules": 1,
                      "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1"}],
-                     "until": (AT + timedelta(seconds=2)).isoformat()}]
+                     "until": (AT + timedelta(seconds=2)).isoformat(),
+                     "actions": [{"at": (AT + timedelta(seconds=n)).isoformat(), "method": "GET", "path": f"/p{n}",
+                                  "status": 403} for n in range(3)], "rest": 0}]
 
 
 def test_a_case_s_alerts_are_one_line_at_its_first_alert_naming_its_most_frequent_rule_and_refusals_stay_apart():
@@ -572,6 +574,20 @@ def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked_and_no_se
         ("403", 2, 0, 2), ("913100", 3, 0, 3)], (
         "review r23 A1: 요청 41건 · 차단 0건 beside WAF 접근 차단 41건; review r27 A4: 접근 차단 159건 and the "
         "group's 차단 159건 counted the same requests twice")
+
+
+def test_a_deny_line_lists_the_requests_it_refused():
+    refused = DetectionRecord(detection_id="d1", timestamp=AT, src_ip=ORIGIN, marker="c1", engine="waf", rule="403",
+                              signature="403 GET /?sort=title' HTTP/1.1", uri="/?sort=title'", blocked=True)
+
+    [row] = debrief.alert_rows([refused])
+
+    assert [(one["method"], one["path"], one["status"]) for one in row["actions"]] == [("GET", "/?sort=title'", 403)], (
+        "review r41 B3: round 1033's deny line said only 응답 코드 403")
+    assert row["rest"] == 0 and row["count"] == 1
+    assert "actions" not in debrief.alert_rows([DetectionRecord(
+        detection_id="a1", timestamp=AT, src_ip=ORIGIN, marker="c1", engine="waf", rule="942100",
+        signature="SQL Injection", uri="/", blocked=False)])[0]
 
 
 def test_a_switch_the_platform_forced_after_a_deny_is_on_the_shared_lane_and_a_hand_switch_on_the_attacker_s():
