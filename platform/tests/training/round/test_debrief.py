@@ -266,7 +266,7 @@ def test_alerts_group_by_rule_so_one_deny_rule_is_one_row_however_many_requests_
                      "rule": "403",
                      "signature": "403 GET /p0 HTTP/1.1", "count": 3, "requests": 3, "blocked": 0, "denied": 3,
                      "limited": 0, "rules": 1,
-                     "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1"}],
+                     "matched": [{"rule": "403", "signature": "403 GET /p0 HTTP/1.1", "count": 3}],
                      "until": (AT + timedelta(seconds=2)).isoformat(),
                      "actions": [{"at": (AT + timedelta(seconds=n)).isoformat(), "method": "GET", "path": f"/p{n}",
                                   "status": 403} for n in range(3)], "rest": 0}]
@@ -548,6 +548,8 @@ def test_one_waf_line_per_request_group_lists_its_rules_and_counts_each_refused_
     assert (row["count"], row["requests"], row["blocked"], row["rules"]) == (12, 4, 4, 3), (
         "review r22 A6: each of the three rules said 그중 2,065건 차단 for the same requests")
     assert [one["rule"] for one in row["matched"]] == ["913100", "942100", "949110"]
+    assert [one["count"] for one in row["matched"]] == [4, 4, 4], (
+        "review r49 F5: one card held two rules with no count of each")
 
 
 def test_a_case_line_counts_a_deny_refusal_as_refused_not_as_an_alert(monkeypatch):

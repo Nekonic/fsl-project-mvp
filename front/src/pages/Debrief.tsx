@@ -150,18 +150,29 @@ export function actionsBeforeSummaries(rows: TimelineRow[]): TimelineRow[] {
 interface MatchedRule {
   rule: string;
   signature: string;
+  count: number | null;
+}
+
+function countOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function requestGroup(row: TimelineRow): MatchedRule[] | null {
   if (row.kind !== "alerts" || row.engine !== "waf" || accessRefusal(row)) return null;
   if (!Array.isArray(row.matched) || !row.matched.length || typeof row.requests !== "number" || typeof row.blocked !== "number") return null;
-  return row.matched.map((one: { rule?: unknown; signature?: unknown }) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? "") }));
+  return row.matched.map((one: { rule?: unknown; signature?: unknown; count?: unknown }) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? ""), count: countOf(one.count) }));
 }
 
 export function matchedRuleLines(row: TimelineRow): string[] {
-  return (requestGroup(row) ?? []).map((one) => (one.rule && one.rule !== one.signature
-    ? t("r23.debrief.row.alerts_rule", { rule: one.rule, signature: one.signature })
-    : one.signature));
+  const matched = requestGroup(row) ?? [];
+  const counted = matched.length > 1;
+  return matched.map((one) => (counted && one.count !== null ? countedRuleLine(one, one.count) : ruleLine(one)));
+}
+
+function countedRuleLine(one: MatchedRule, times: number): string {
+  return one.rule && one.rule !== one.signature
+    ? t("r49.debrief.rule_alerts", { rule: one.rule, signature: one.signature, count: count(times) })
+    : t("r49.debrief.signature_alerts", { signature: one.signature, count: count(times) });
 }
 
 export type Fact = [string, string];
@@ -187,7 +198,7 @@ export function fromSitePane(row: TimelineRow): boolean {
 function matchedOf(row: TimelineRow): MatchedRule[] {
   if (!Array.isArray(row.matched)) return [];
   return row.matched.filter((one): one is Record<string, unknown> => Boolean(one) && typeof one === "object")
-    .map((one) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? "") }))
+    .map((one) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? ""), count: countOf(one.count) }))
     .filter((one) => one.rule || one.signature);
 }
 

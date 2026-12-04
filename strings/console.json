@@ -719,6 +719,8 @@
   "r23.responded_by.origin_spent.limit_req": "{at}에 출발지 IP {ip}에 limit_req 설정함",
   "r23.responded_by.origin_spent.either": "{at}에 출발지 IP {ip}에 deny나 limit_req 설정함",
   "r23.debrief.row.alerts_rule": "룰 {rule} {signature}",
+  "r49.debrief.rule_alerts": "룰 {rule} {signature} {count}건",
+  "r49.debrief.signature_alerts": "{signature} {count}건",
   "r23.loot.json_lead": "JSON으로 낼 때는 아래 형식 가운데 하나로 씁니다.",
   "r23.loot.json.map": "{\"아이디\": \"해시\"}",
   "r23.loot.json.pairs": "[[\"아이디\", \"해시\"]]",

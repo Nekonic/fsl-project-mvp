@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DebriefReport, freeActionLines, LISTED_REQUESTS_AT_MOST } from "./pages/Debrief";
+import { DebriefReport, freeActionLines, LISTED_REQUESTS_AT_MOST, matchedRuleLines } from "./pages/Debrief";
 import { t } from "./strings";
 
 function json(body: unknown, status = 200): Response {
@@ -39,5 +39,24 @@ describe("debrief request lines (review r49 F4)", () => {
     expect(request.classList.contains("ellipsis")).toBe(true);
     const typed = screen.getByText(command);
     expect(typed.classList.contains("clamp")).toBe(true);
+  });
+});
+
+describe("WAF alert card with more than one rule (review r49 F5)", () => {
+  const card = (matched: unknown[]) => ({ lane: "defence", kind: "alerts", at: null, engine: "waf", origin: "181.8.0.10", count: 4, requests: 4, blocked: 4, rules: matched.length, matched });
+
+  it("counts each rule's alerts when the card holds two rules", () => {
+    const lines = matchedRuleLines(card([
+      { rule: "200007", signature: "Failed to fully parse request body due to large argument count", count: 2 },
+      { rule: "1001001", signature: "Non-identifier characters in sort parameter (ORDER BY injection)", count: 2 },
+    ]));
+    expect(lines).toEqual([
+      t("r49.debrief.rule_alerts", { rule: "200007", signature: "Failed to fully parse request body due to large argument count", count: "2" }),
+      t("r49.debrief.rule_alerts", { rule: "1001001", signature: "Non-identifier characters in sort parameter (ORDER BY injection)", count: "2" }),
+    ]);
+  });
+
+  it("leaves the count off a card of one rule, where the card's own count already says it", () => {
+    expect(matchedRuleLines(card([{ rule: "1001001", signature: "Sort", count: 4 }]))).toEqual([t("r23.debrief.row.alerts_rule", { rule: "1001001", signature: "Sort" })]);
   });
 });
