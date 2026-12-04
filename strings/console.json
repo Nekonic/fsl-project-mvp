@@ -102,6 +102,7 @@
   "error.own_account": "내 계정은 사용 중지할 수 없습니다.",
   "error.not_pending": "승인을 기다리는 가입 신청만 거절할 수 있습니다.",
   "error.staff_account": "관리자 계정의 비밀번호는 초기화할 수 없습니다.",
+  "error.loot_not_accounts": "아이디와 해시 열이 없는 표입니다. 계정 정보가 담긴 표를 붙여 넣으세요.",
   "error.loot_format": "아이디와 해시 쌍을 읽지 못했습니다. sqlmap이 화면에 찍은 표나 저장한 CSV, 또는 위의 JSON 형식 가운데 하나로 붙여 넣으세요.",
   "error.loot_not_taken": "이 워게임은 탈취한 데이터를 받지 않습니다.",
   "error.allocation_closed": "이미 반납한 range입니다.",

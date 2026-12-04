@@ -100,7 +100,7 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
         raise errors.Conflict(code="round_not_started")
     if not loot.canonicalize(value):
         log.append(found.pk, "loot.refused", {"reason": "format", "matched": 0}, player_side="attack")
-        raise errors.Invalid(code="loot_format", path="value")
+        raise errors.Invalid(code="loot_not_accounts" if loot.names_no_accounts(value) else "loot_format", path="value")
     at = at or timezone.now()
     rows = loot.checked_rows(value, truth)
     blank, nameless = loot.blanks(rows)

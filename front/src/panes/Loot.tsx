@@ -236,8 +236,9 @@ function LootForm({ round }: { round: number }) {
           <Button tone="danger" small type="submit" busy={loot.busy} disabled={!open || !text.trim()}>{t("loot.submit")}</Button>
         </FormActions>
         {closed && <Text small>{closed}</Text>}
+        {!unreadable && loot.error?.has("loot_not_accounts") && <Text tone="danger" small>{t("error.loot_not_accounts")}</Text>}
         {(unreadable || loot.error?.has("loot_format")) && <Text tone="danger" small>{t("error.loot_format")}</Text>}
-        {!unreadable && loot.error && !loot.error.has("loot_format") && <ErrorNotice error={loot.error} />}
+        {!unreadable && loot.error && !loot.error.has("loot_format") && !loot.error.has("loot_not_accounts") && <ErrorNotice error={loot.error} />}
       </Form>
     </Card>
   );

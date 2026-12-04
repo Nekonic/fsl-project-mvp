@@ -43,6 +43,23 @@ describe("loot box", () => {
     await waitFor(() => expect(box.value).toBe(""));
   });
 
+  it("says a pasted table with no username and hash columns is not an account table (review r51 U4)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ errors: [{ path: "value", code: "loot_not_accounts" }] }, 400);
+      if (url.endsWith("/attack/state/")) return json(running);
+      return json({ events: [], next: 0 });
+    }));
+    render(<Loot round={95} side="attack" placement="main" />);
+    const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.input(box, { target: { value: "| author | title |\n|---|---|\n| minseo | one |" } });
+    fireEvent.click(screen.getByText(t("loot.submit")));
+    await waitFor(() => expect(screen.getByText(t("error.loot_not_accounts"))).toBeTruthy());
+    expect(document.body.textContent).not.toContain("minseo");
+    expect(screen.queryByText(t("error.loot_format"))).toBeNull();
+  });
+
   it("empties the box when the paste is not a shape it reads, and says so", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

@@ -6,7 +6,7 @@ from django.contrib.auth.hashers import make_password
 
 from cr import errors
 from scoring import baseline as baselines
-from scoring import losses
+from scoring import loot, losses
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.events import Viewer
@@ -241,3 +241,26 @@ def test_a_refused_paste_names_each_row_s_verdict_and_judges_none_of_the_filled_
     verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["", "h2"]], at=AT)
 
     assert [(row.username, row.verdict) for row in verdict.rows] == [("admin", "unchecked"), ("", "blank_username")]
+
+
+@pytest.mark.parametrize("value", [
+    "+--------+-------+\n| author | title |\n+--------+-------+\n| minseo | one   |\n| jiwoo  | two   |\n+--------+-------+\n",
+    "| author | title |\n|---|---|\n| minseo | one |\n",
+    "author,title\nminseo,one\njiwoo,two\n",
+])
+def test_a_table_with_no_username_and_hash_columns_is_refused_as_not_an_account_table(board_target, value):
+    found = started(board_target)
+
+    with pytest.raises(errors.Invalid) as refused:
+        losses.submit_loot(found, value, at=AT)
+
+    assert refused.value.code == "loot_not_accounts", "review r51 U4: author, minseo, jiwoo were read as usernames"
+
+
+def test_a_table_with_a_header_never_reads_the_header_as_a_row(board_target):
+    found = started(board_target)
+    table = f"| username | password |\n|---|---|\n| admin | {TRUTH['admin']} |\n"
+
+    assert loot.submitted_rows(table) == [("admin", TRUTH["admin"])]
+    assert loot.submitted_rows("| admin | h1 |\n| jiwoo | h2 |\n") == [("admin", "h1"), ("jiwoo", "h2")]
+    assert losses.submit_loot(found, table, at=AT).lost
