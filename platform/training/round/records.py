@@ -87,6 +87,20 @@ def prune(now: datetime | None = None) -> int:
     return deleted
 
 
+OPERATOR_END = "ended_by_operator"
+OPENER = "opener"
+
+
+def as_forfeit(found: RoundRecord) -> RoundRecord:
+    if found.end_reason != OPERATOR_END or found.ended_by_role != OPENER:
+        return found
+    sides = (("attack", found.attack_user), ("defence", found.defence_user))
+    side = next((side for side, user in sides if user is not None and user.username == found.ended_by), None)
+    if side is not None:
+        found.end_reason, found.ended_by, found.ended_by_role = f"forfeit_{side}", "", ""
+    return found
+
+
 LISTED_WITHOUT = ("score", "debrief", "bot")
 LISTED_AT_MOST = 200
 
@@ -98,7 +112,7 @@ def listed_for(user, problem_id: int | None = None, limit: int | None = None) ->
         found = found.filter(Q(problem=None) | Q(problem__published=True))
     if problem_id is not None:
         found = found.filter(problem_id=problem_id)
-    return list(found[:min(limit or LISTED_AT_MOST, LISTED_AT_MOST)])
+    return [as_forfeit(one) for one in found[:min(limit or LISTED_AT_MOST, LISTED_AT_MOST)]]
 
 
 def record(record_id: int, user) -> RoundRecord:
@@ -111,7 +125,7 @@ def record(record_id: int, user) -> RoundRecord:
         found.debrief = debrief.seen_by(debrief.cleaned(found.debrief), bool(user.is_staff))
     if found.score:
         found.score = lifecycle.score_seen_by(found.score, bool(user.is_staff))
-    return found
+    return as_forfeit(found)
 
 
 def kept_score(found: Round) -> dict | None:

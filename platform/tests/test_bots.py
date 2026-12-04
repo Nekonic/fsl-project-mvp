@@ -1664,3 +1664,36 @@ def test_the_intent_prompt_keeps_case_and_table_names_out_of_a_line():
 
     assert "never 케이스" in watch.INTENT_LINES and "table or column name" in watch.INTENT_LINES, (
         "review r32 A2: round 997's lines on its sqlmap and case rows named auth_user and 케이스 and were dropped")
+
+
+ROUND_1009_ROWS = [
+    {"lane": "attack", "kind": "case", "at": "2026-12-04T00:30:54+00:00", "id": "4d25040c", "tool": "sqlmap",
+     "title": "정렬 파라미터 SQL 인젝션: sqlmap 취약점 점검", "actions": [{"method": "GET", "path": "/?sort=id"}]},
+    {"lane": "attack", "kind": "case", "at": "2026-12-04T00:31:48+00:00", "id": "59ce982a", "tool": "sqlmap",
+     "title": "정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프", "actions": [{"method": "GET", "path": "/?sort=id"}]},
+    {"lane": "attack", "kind": "loot.submitted", "at": "2026-12-04T00:35:40+00:00", "id": "fcadd6d4"}]
+ROUND_1009_NOTE = ("4d25040c: 정렬 파라미터에 sqlmap으로 SQL 인젝션이 되는 지점을 찾으려고 노림\n"
+                   "59ce982a: 같은 파라미터에 sqlmap으로 auth_user 계정 테이블을 뽑으려고 노림\n"
+                   "fcadd6d4: 뽑은 아이디와 해시를 묶어 제출함")
+
+
+def test_an_intent_line_with_an_english_word_no_row_shows_is_asked_for_again_and_the_kept_lines_stay():
+    from bots import watch
+
+    said, closed = [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True),
+                            check=lambda note: watch.lines_to_rewrite(note, ROUND_1009_ROWS, "attack"))
+    gate.say("opening")
+    gate.want(announced=True)
+
+    gate.answered(result_of(ROUND_1009_NOTE))
+
+    assert len(said) == 2 and "59ce982a" in said[1] and "auth_user" in said[1] and "4d25040c" not in said[1], (
+        "review r34 A6: round 1009's line on the sqlmap 계정 덤프 row named auth_user, which no row shows, and the "
+        "debrief dropped it")
+    gate.answered(result_of("59ce982a: 같은 파라미터에 sqlmap으로 계정 테이블을 뽑으려고 노림"))
+
+    assert closed == [True]
+    assert [line["row"] for line in launcher.intent_lines(gate.note, frozenset(row["id"] for row in ROUND_1009_ROWS))
+            ] == ["59ce982a", "4d25040c", "fcadd6d4"]
+    assert "auth_user" not in gate.note

@@ -777,11 +777,14 @@ def test_a_free_actions_row_lists_each_of_its_actions_with_the_site_pane_request
 
     composed = debrief.compose(found)
 
-    [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
-    assert row["count"] == 4 and [(one["method"], one["path"], one.get("status")) for one in row["actions"]] == [
-        ("GET", "/", None), ("GET", "/?sort=id", None), ("GET", "/robots.txt", 200), ("POST", "/login/", None)], (
+    rows = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
+    assert [(row.get("via"), row["count"], [(one["method"], one["path"], one.get("status")) for one in row["actions"]])
+            for row in rows] == [
+        ("site", 2, [("GET", "/", None), ("GET", "/?sort=id", None)]),
+        (None, 2, [("GET", "/robots.txt", 200), ("POST", "/login/", None)])], (
         "review r31 A5: 공격 행동 3건 showed one line; the site-pane requests were not on the row; round 992's bot "
-        "row 공격 행동 4건 showed only the count")
+        "row 공격 행동 4건 showed only the count; review r34 A4: round 1011's site-pane row could not say it was the "
+        "site pane")
 
 
 def test_an_intent_line_names_a_file_by_its_own_name_not_a_korean_rendering_of_it():
@@ -1026,3 +1029,68 @@ def test_the_bot_writes_intent_lines_for_the_same_rows_of_its_own_the_debrief_ke
     assert {side: set(kinds) for side, kinds in watch.OWN_ACTION_KINDS.items()} == {
         side: set(kinds) for side, kinds in debrief.OWN_ACTION_KINDS.items()}, (
         "review r33 A3: the loot submission row is the attacker's own action")
+
+
+def waf_alert(doc_id, at, rule, signature, uri):
+    return DetectionRecord(detection_id=doc_id, timestamp=at, src_ip=ORIGIN, marker=None, engine="waf", rule=rule,
+                           signature=signature, uri=uri)
+
+
+def test_the_waf_alerts_of_two_curls_are_two_rows_each_at_its_own_curl_s_requests_with_its_own_rules(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    ran(found, "curl -s 'http://board.com/search/?q=1%27'", AT)
+    ran(found, "curl -s 'http://board.com/?file=../../etc/passwd'", AT + timedelta(seconds=7))
+    sqli, traversal = "/search/?q=1%27", "/?file=../../etc/passwd"
+    sent = (logged("a1", AT + timedelta(milliseconds=50), sqli), logged("a2", AT + timedelta(seconds=7, milliseconds=50),
+                                                                         traversal))
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: sent)
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        waf_alert("d1", AT + timedelta(milliseconds=60), "942100", "SQL Injection Attack Detected via libinjection",
+                  sqli),
+        waf_alert("d2", AT + timedelta(seconds=7, milliseconds=60), "930110", "Path Traversal Attack (/../)",
+                  traversal),
+        waf_alert("d3", AT + timedelta(seconds=7, milliseconds=60), "932160", "Remote Command Execution",
+                  traversal)])
+
+    timeline = debrief.compose(found)["timeline"]
+
+    rows = [row for row in timeline if row["kind"] == "alerts" and row["engine"] == "waf"]
+    assert [(row["at"], sorted(one["rule"] for one in row["matched"])) for row in rows] == [
+        ((AT + timedelta(milliseconds=60)).isoformat(), ["942100"]),
+        ((AT + timedelta(seconds=7, milliseconds=60)).isoformat(), ["930110", "932160"])], (
+        "review r34 A1: round 1010's two curls had one WAF line at the first curl's time with the second's rules")
+    lines = command_rows(timeline)
+    assert [row["for_row"] for row in rows] == [line["id"] for line in lines]
+
+
+def test_the_console_s_starting_rules_time_is_the_debrief_s():
+    from datetime import datetime as moment
+
+    from training.defence import rules, serializers
+
+    found = rounds.opened(rounds.problem(), started=AT)
+    RuleSet.objects.create(round=found, engine="waf", version=1, sha="a" * 64, source="setup",
+                           applied_at=AT - timedelta(seconds=6), reloaded=(AT - timedelta(seconds=6)).timestamp())
+    log.append(found.pk, "rule.applied", {"engine": "waf", "version": 1, "source": "setup"}, player_side="defence")
+
+    [listed] = serializers.AppliedVersion(rules.versions(found, "waf"), many=True).data
+    [row] = [row for row in debrief.event_rows(found) if row["kind"] == "rule.applied"]
+
+    assert moment.fromisoformat(listed["applied_at"].replace("Z", "+00:00")) == moment.fromisoformat(row["at"]), (
+        "review r34 A4: round 1011's console listed 시작 룰 at 09:33 and the debrief at 09:34:02")
+
+
+def test_a_line_recorded_without_its_typed_text_shows_a_quote_inside_an_argument_without_shell_escaping(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    escaped = ("curl -s -o /dev/null -w '%{http_code}\\n' "
+               "'http://board.com/search/?q=1'\"'\"'%20OR%20'\"'\"'1'\"'\"'='\"'\"'1' | head -1")
+    ran(found, escaped, AT, typed="", line="0:856")
+    ran(found, "echo 'it'\"'\"'s $HOME'", AT + timedelta(seconds=20), typed="", line="0:860")
+
+    rows = command_rows(composed_with(monkeypatch, found)["timeline"])
+
+    assert [row["command"] for row in rows] == [
+        "curl -s -o /dev/null -w '%{http_code}\\n' \"http://board.com/search/?q=1'%20OR%20'1'='1\" | head -1",
+        "echo 'it'\"'\"'s $HOME'"], "review r34 A2: round 1010's curl line showed '\"'\"' for each quote"

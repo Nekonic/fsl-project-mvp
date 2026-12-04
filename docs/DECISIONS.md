@@ -111,7 +111,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
-- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed; case and tool-run rows list their requests the same way; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
+- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, and the alerts those requests drew on rows of their own that name the line's row (`for_row`); case and tool-run rows list their requests the same way; the site pane's requests are a row of their own (`via: site`); a loot submission is its own row and the objectives it took point at it. (2026-12-04)
+- The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 
 ### Process
 
@@ -13910,3 +13911,52 @@ could take as a description of the code in place of the code is one; name
 the thing instead. A comment-like token the scan misreads (a regex literal
 such as `/\/x\//` read as `//`) is written another way, not exempted.
 
+
+## 2026-12-04 — Review r34, backend: alerts under their own line, the line as typed, origins that sent something, the site pane row, the starting rules' time, intent lines asked again, the old forfeit, Kibana's time range
+
+A1. Round 1010's two curls had one WAF alert row at the first curl's time holding the second curl's rules (930xxx,
+932160): the requests of free shell lines carry no marker, so their alerts were grouped by origin and WAF version
+only. An alert on a request a typed line sent is now grouped by that line, and its row names the line's row in
+`for_row`. The IDS alerts of one line are one row with their rules in `matched`, as for a case. Checked in memory on
+rounds 1010 and 1011: each curl and the sqlmap line have their own WAF and IDS rows.
+
+A2. A line recorded without its typed text (the kali image before the rebake sends none) showed shlex's form,
+`'"'"'` for each quote. Such an argument is now shown in double quotes when it holds nothing that expands inside
+them (`"`, `$`, backquote, backslash, `!`); otherwise it stays as recorded. The typed text itself comes with the
+kali rebake.
+
+A3. Round 1011's result listed 181.8.0.10, worn when the loot went in, as 0 0 0. The origin table lists only origins
+that sent something: free actions, cases, or a deny or `limit_req` that spent them. This replaces r23 A6 (an origin
+dropped by hand with no request is listed) and r24 A2 (every origin worn at a command, a loot submission or a fall is
+listed); an origin dropped by hand after it sent something still says `player`.
+
+A4. The site pane's requests are a `free_actions` row of their own with `via: "site"` (the origin's other free
+requests stay on a row without `via`), so the front can name it. The starting rules' time: the console listed the
+version's `applied_at` (09:33, the platform's setup before the round) and the debrief the round's start (09:34:02).
+Both now read `RuleSet.in_round_from`, the moment the version took effect but not before the round started; the
+versions API sends it as `applied_at`.
+
+A5. The IP card switched 3.7 s after the 403. Not changed: there is no spent event at the edge to read; the platform
+learns of the deny only from the nginx error log. Round 1011: refusal 00:41:27.858 (the WAF's time), `origin.spent`
+written 00:41:30.554 (+2.7 s), `origin.switched` 00:41:31.106 (+3.2 s). The floor is the log path: rsyslog to the
+collector, Filebeat's queue flush (1 s), the index refresh (1 s), the spend read (at most every 1 s), then the
+console's next read.
+
+A6. Round 1009's bot did write a line for the sqlmap 계정 덤프 row; the debrief dropped it because it named
+`auth_user`, a word no row shows. The launcher now checks the closing's intent lines against the debrief rows once:
+a line with a digit or an English word none of the rows shows is sent back with the words named, the bot rewrites
+only those lines, and the rewritten lines replace them while the others stay. One such ask per run, as for a
+closing not in Korean.
+
+C1. Rounds before forfeits had their own reason stored a player's end from the console as `ended_by_operator` by the
+opener ("○○ 님이 중간에 끝냄"). The records list and record now read such a round as that player's side's forfeit
+(`forfeit_attack` or `forfeit_defence`, no `ended_by`), as a forfeit is stored today. An end by staff is unchanged.
+
+Rounds 1008 and 1012: Kibana's default time range, the last 15 minutes, equals a pvp round, so near the end Discover
+showed no results for the round's early events. Each session space's `timepicker:timeDefaults` is now the last hour
+(the longest round in use is 30 minutes).
+
+Tests: `platform/tests/training/round/test_debrief.py` (alerts per curl, the line as typed, the site row, the
+starting rules' time), `platform/tests/scoring/test_origin_attribution.py` (origins that sent nothing),
+`platform/tests/test_bots.py` (the rewrite ask), `platform/tests/training/round/test_records.py` (the old forfeit),
+`platform/tests/seams/test_kibana_setup.py` (the time range).

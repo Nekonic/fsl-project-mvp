@@ -48,7 +48,6 @@ from training.round import player_tokens
 from users import vpn as tunnels
 
 SIDES = ("attack", "defence")
-ATTACKER_MOMENTS = frozenset({"command.run", "loot.refused"})
 ENDED = Phase.ENDED.value
 RUNNING = Phase.RUNNING.value
 CREATED = Phase.CREATED.value
@@ -703,22 +702,10 @@ def kept_while_settled(found: Round, what: str, make):
     return made
 
 
-def attacker_moments(found: Round) -> list[datetime]:
-    events = log.every(found.pk, log.Viewer(sides=log.SIDES, staff=True), ATTACKER_MOMENTS)
-    taken = [loss.achieved_at for loss in losses.losses(found).values() if not loss.penalty]
-    return taken + [datetime.fromisoformat(event["body"]["ran_at"]) if event["body"].get("ran_at") else event["at"]
-                    for event in events]
-
-
-def used_origins(found: Round, held) -> tuple[str, ...]:
-    return tuple(sorted({ip for at in attacker_moments(found) if (ip := origins.worn_at(held, at))}))
-
-
 def score_over(found: Round, acted, seen, correlation: str | None = None) -> referee.RoundScore:
     held = origins.rows(found)
     return referee.score(found, acted, seen, correlation, responses(found),
-                         [(line.ip, line.spent_at, line.spent_by) for line in origins.lines(held)],
-                         used_origins(found, held))
+                         [(line.ip, line.spent_at, line.spent_by) for line in origins.lines(held)])
 
 
 def wargame_objectives(held: Allocation) -> list[dict[str, str]]:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -39,6 +40,16 @@ BY_THE_PLAYER = "player"
 OWN_ACTION_KINDS = {"attack": frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
                                          "commands.unmarked", "origin.switched", "loot.refused", "loot.submitted"}),
                     "defence": frozenset({"rule.tested", "rule.applied", "rule.refused"})}
+INTENT_LINE = re.compile(r"^\s*(?:[-*\u2022]\s*)?`?\[?([0-9a-f]{8})\]?`?\s*[:\uff1a]\s*(\S.*?)\s*$")
+LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
+DIGIT = re.compile(r"\d")
+SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limit", "kibana", "crs", "debrief",
+                          "forfeit", "signature", "range", "http", "https", "url"})
+REWRITE_HEAD = ("These lines of your intent note would not be shown, because each holds a digit or an English word that "
+                "none of the rows shows (the words are after the line):")
+REWRITE_TAIL = ("Write only these lines again, each starting with its row's id and a colon, with no digit, naming the "
+                "thing in Korean words rather than by a table, column, parameter or path name. Then stop.")
 KEEP_PLAYING = ("The round is still running, so your run is not over. Read round_events after your last next cursor "
                 "and carry on with your next action; the launcher tells you when the round has ended.")
 TRAFFIC_HEAD = ("Requests and refusals per source address since the last feed. These count every client alike, the "
@@ -162,6 +173,36 @@ def own_rows(rows, side: str) -> list[Mapping]:
            and row.get("kind") in kinds and started_by_the_player(row) and screen_clock(row.get("at"))]
     own.sort(key=lambda row: datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")))
     return own
+
+
+def strings_in(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        return [text for one in value.values() for text in strings_in(one)]
+    if isinstance(value, (list, tuple)):
+        return [text for one in value for text in strings_in(one)]
+    return []
+
+
+def shown_words(rows) -> frozenset[str]:
+    texts = [text for row in rows if isinstance(row, Mapping)
+             for text in strings_in({key: value for key, value in row.items() if key not in ("id", "intents")})]
+    return frozenset(word.lower() for text in texts for word in LATIN_WORD.findall(text)) | SCREEN_TERMS
+
+
+def lines_to_rewrite(note: str, rows, side: str) -> str | None:
+    own = {str(row["id"]) for row in own_rows(rows, side)}
+    words = shown_words(rows)
+    unshown = []
+    for line in note.splitlines():
+        found = INTENT_LINE.match(line)
+        if not found or found[1] not in own:
+            continue
+        missing = [word for word in LATIN_WORD.findall(NOT_PROSE.sub("", found[2])) if word.lower() not in words]
+        if missing or DIGIT.search(found[2]):
+            unshown.append(f"{found[1]}: {found[2]} ({', '.join(dict.fromkeys(missing)) or 'digit'})")
+    return "\n".join([REWRITE_HEAD, *unshown, REWRITE_TAIL]) if unshown else None
 
 
 def timeline_text(read: Read, side: str) -> str | None:

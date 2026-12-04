@@ -290,7 +290,8 @@ def waf_files(found: Round) -> dict:
 
 
 def versions(found: Round, engine: str) -> list[RuleSet]:
-    return list(RuleSet.objects.filter(round=found, engine=engine_given(engine)).order_by("version"))
+    return list(RuleSet.objects.filter(round=found, engine=engine_given(engine)).select_related("round")
+                .order_by("version"))
 
 
 def applied(found: Round, attacker_addresses: Sequence[str] = ()) -> list[ResponseRecord]:

@@ -305,6 +305,11 @@ class RuleSet(models.Model):
             return self.applied_at
         return min(self.applied_at, datetime.fromtimestamp(self.reloaded, UTC))
 
+    @property
+    def in_round_from(self) -> datetime:
+        started = self.round.started
+        return max(self.took_effect, started) if started else self.took_effect
+
     class Meta:
         ordering = ["round_id", "engine", "version"]
         constraints = [models.UniqueConstraint(fields=["round", "engine", "version"], name="one_rule_set_per_version")]

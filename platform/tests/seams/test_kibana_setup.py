@@ -360,3 +360,9 @@ def test_a_waf_record_s_rule_id_comes_from_doc_values_so_a_rule_id_query_never_r
 def test_discover_highlights_nothing_so_a_rule_query_never_reads_a_runtime_field_s_source_in_the_highlight_phase():
     assert kibana.SPACE_SETTINGS["doc_table:highlight"] is False and kibana.SETTINGS["doc_table:highlight"] is False, (
         "review r31 A2: rule : * failed with index_out_of_bounds reading _source while Discover highlighted the hits")
+
+
+def test_discover_opens_on_a_time_range_that_holds_a_whole_round_not_kibana_s_last_15_minutes():
+    assert json.loads(kibana.SPACE_SETTINGS["timepicker:timeDefaults"]) == {"from": "now-1h", "to": "now"}, (
+        "review r34, rounds 1008 and 1012: Discover's default last 15 minutes, a pvp round's length, left the "
+        "round's early events out near its end; the longest round is 30 minutes")

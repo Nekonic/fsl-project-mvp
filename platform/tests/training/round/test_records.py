@@ -166,3 +166,24 @@ def test_the_home_page_asks_for_only_the_latest_few_records(as_learner, learner)
 
     assert [line["round_number"] for line in latest.json()] == [9, 7]
     assert as_learner.get("/api/records/", {"limit": 0}).status_code == 400
+
+
+def test_a_round_a_player_ended_from_the_console_before_forfeits_had_their_own_reason_reads_as_that_side_s_forfeit(
+        as_learner, learner, staff, make_user):
+    rival = make_user("rival")
+    RoundRecord.objects.create(round_number=941, matchup="pvp", attack_user=rival, defence_user=learner,
+                               end_reason="ended_by_operator", ended_by="learner", ended_by_role="opener")
+    RoundRecord.objects.create(round_number=1010, matchup="pvp", attack_user=rival, defence_user=learner,
+                               end_reason="forfeit_attack")
+    RoundRecord.objects.create(round_number=900, matchup="pvp", attack_user=rival, defence_user=learner,
+                               end_reason="ended_by_operator", ended_by="operator", ended_by_role="staff")
+    as_learner.force_authenticate(staff)
+
+    listed = {line["round_number"]: (line["end_reason"], line["ended_by"], line["ended_by_role"])
+              for line in as_learner.get("/api/records/").json()}
+    record = as_learner.get(f"/api/records/{RoundRecord.objects.get(round_number=941).pk}/").json()
+
+    assert listed == {941: ("forfeit_defence", "", ""), 1010: ("forfeit_attack", "", ""),
+                      900: ("ended_by_operator", "operator", "staff")}, (
+        "review r34 C1: the staff records showed one forfeit as ○○ 님이 중간에 끝냄 and another as 공격 기권")
+    assert (record["end_reason"], record["ended_by"]) == ("forfeit_defence", "")
