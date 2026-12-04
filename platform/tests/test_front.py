@@ -161,6 +161,15 @@ def every_block(where):
         yield from every_block(one)
 
 
+def test_the_console_s_own_files_go_out_compressed_because_no_transform_stops_the_proxy_in_front_from_compressing_them():
+    for path in ("/assets/", "/"):
+        served = console().child("location", path)
+        assert served.values("gzip") == [["on"]], f"location {path} sends the bundle uncompressed"
+        assert {"text/css", "application/javascript"} <= set(served.values("gzip_types")[0])
+        assert served.values("gzip_vary") == [["on"]]
+    assert "gzip" not in {one.name for one in http().block} | {one.name for one in console().block}
+
+
 def test_no_answer_may_be_rewritten_by_a_proxy_in_front_so_no_analytics_beacon_lands_in_kibana_or_the_console():
     merged = http().child("map", "$upstream_http_cache_control", "$cache_control_kept_whole")
     assert {one.name: one.args[0] for one in merged.block} == {"": "no-transform", "default": "$upstream_http_cache_control, no-transform"}

@@ -549,7 +549,7 @@ export function Debrief({ params }: PageProps) {
   const side: Side | undefined = asked === "attack" || asked === "defence" ? asked : undefined;
   const shown = useResource("/api/rounds/{round_id}/debrief/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   const debrief = shown.data;
-  const ended = useResource("/api/rounds/{round_id}/", debrief ? { params: { round_id: round } } : null);
+  const ended = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
   useReadAgainWhilePending(readsAgain(debrief), shown.reload);
   useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
   return (
