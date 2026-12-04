@@ -639,8 +639,9 @@ export function appliedNote(applied: { same_as_tested: boolean }, withTest: bool
   return withTest && !applied.same_as_tested ? "versions.not_same_as_tested" : null;
 }
 
-export function useRoundEnded(round: number): boolean {
-  return useRoundOver(round).over;
+export function useRoundPhase(round: number): { ended: boolean; running: boolean } {
+  const { over, shown } = useRoundOver(round);
+  return { ended: over, running: shown?.phase === "running" && !over };
 }
 
 const PROGRESS_LABEL = { test: "r20.rules.testing_elapsed", apply: "r21.rules.applying_elapsed" } as const;
@@ -668,7 +669,9 @@ function nextApplyPress(): number {
 }
 
 export interface BenchState {
+  running: boolean;
   inFlight: boolean;
+  liveBeingRead: boolean;
   passed: boolean;
   differsFromLive: boolean;
 }
@@ -679,8 +682,9 @@ export interface BenchDisabled {
   apply: boolean;
 }
 
-export function benchDisabled({ inFlight, passed, differsFromLive }: BenchState): BenchDisabled {
-  return { check: inFlight, test: inFlight, apply: inFlight || !passed || !differsFromLive };
+export function benchDisabled({ running, inFlight, liveBeingRead, passed, differsFromLive }: BenchState): BenchDisabled {
+  const idle = !running || inFlight;
+  return { check: idle, test: idle, apply: idle || liveBeingRead || !passed || !differsFromLive };
 }
 
 function ApplyButton({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled: boolean }) {

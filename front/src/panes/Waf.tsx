@@ -5,7 +5,7 @@ import { usePaneShownAgain } from "../router";
 import { t } from "../strings";
 import { Badge, Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Row, Select, Text } from "../ui";
 import { showAnsweredVersion, useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
-import { BenchButtons, BenchOutcome, benchDisabled, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
+import { BenchButtons, BenchOutcome, benchDisabled, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundPhase, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 type WafFile = Schemas["WafFile"];
@@ -73,7 +73,7 @@ export function Waf({ round }: PaneProps) {
   const [base, setBase] = useState(0);
   const [appliedOver, setAppliedOver] = useState<{ read: WafRead; content: string } | null>(null);
   const live = read.data ? asMap(read.data.files) : {};
-  const ended = useRoundEnded(round);
+  const { ended, running } = useRoundPhase(round);
   const shownFiles = ended ? live : draft;
   const changed = draft && !ended ? changedOf(draft, live) : {};
   const body = JSON.stringify(changed);
@@ -84,6 +84,13 @@ export function Waf({ round }: PaneProps) {
   useEffect(() => {
     if (appliedOver !== null && !rereading) setAppliedOver(null);
   }, [appliedOver, rereading]);
+
+  const [awaitedLive, setAwaitedLive] = useState<number | null>(null);
+  const liveRead = read.data;
+  useEffect(() => {
+    if (awaitedLive === null) return;
+    if (ended || (liveRead?.recorded && liveRead.version >= awaitedLive)) setAwaitedLive(null);
+  }, [awaitedLive, liveRead, ended]);
 
   const liveSeen = useRef<string | null>(null);
   const { forget } = bench;
@@ -112,12 +119,14 @@ export function Waf({ round }: PaneProps) {
   useRereadUntilChecked(read.data, ended, reload);
   const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
     read.data && !read.data.recorded && !ended ? { params: { round_id: round, version: read.data.version } } : null);
-  const outside = read.data && !read.data.recorded && !ended && appliedRead.data ? changedFiles(read.data.files, appliedRead.data.files) : null;
+  const outside = read.data && !read.data.recorded && running && appliedRead.data ? changedFiles(read.data.files, appliedRead.data.files) : null;
   const content = draft === null ? null : contentOf(draft);
   const edited = Object.keys(changed).length > 0;
   const liveContent = appliedOver?.content ?? (read.data?.recorded ? contentOf(live) : null);
   const disabled = benchDisabled({
+    running,
     inFlight: bench.inFlight,
+    liveBeingRead: rereading || awaitedLive !== null,
     passed: bench.verdict ?? (!edited && read.data?.tested != null),
     differsFromLive: content !== null && content !== liveContent,
   });
@@ -134,6 +143,7 @@ export function Waf({ round }: PaneProps) {
       const said = await api.post("/api/rounds/{round_id}/defence/waf/apply/", { params: { round_id: round }, body: { files: changed, base_version: base, tested } });
       keepDraft(round, said.version, {});
       if (read.data && content !== null) setAppliedOver({ read: read.data, content });
+      setAwaitedLive(said.version);
       setBase(said.version);
       showAnsweredVersion(round, "waf", { ...said, tested, source: "console" });
       read.reload();

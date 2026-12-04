@@ -694,6 +694,7 @@ describe("Waf", () => {
     const sent: Array<{ url: string; body: unknown }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (init?.method === "POST") {
         sent.push({ url, body: JSON.parse(String(init.body)) });
@@ -802,6 +803,7 @@ describe("Waf", () => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       if (init?.method === "POST" && url.endsWith("/waf/test/")) {
         return json({ test: 5, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
       }
@@ -882,6 +884,7 @@ describe("Waf", () => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       if (init?.method === "POST" && url.endsWith("/waf/test/")) {
         return json({ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
       }
@@ -1208,6 +1211,7 @@ describe("IdsRules", () => {
     const tested: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
@@ -1305,6 +1309,7 @@ describe("IdsRules after a terminal reload", () => {
     let reads = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
