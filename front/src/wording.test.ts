@@ -32,13 +32,9 @@ describe("console wording", () => {
     expect(allEntries().filter(([, text]) => /\d+~\d+분쯤/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
-  it("states the 1:1 mistake rules one per item on the round create form", () => {
-    const rules = ["r30.lobby.mistake.waf", "r30.lobby.mistake.ids", "r30.lobby.mistake.deny", "r30.lobby.mistake.end"] as const;
-    for (const key of rules) {
-      expect(t(key).split(/하면|내면|면 /).length).toBe(2);
-      expect(t(key)).not.toMatch(/[.,]|다$/);
-    }
-    expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
+  it("states the 1:1 mistake rules in one line on the round create form (user-orders #104)", () => {
+    expect(t("r35.lobby.mistake_rule")).not.toMatch(/[.\n]|다$/);
+    expect(allEntries().filter(([key]) => key.startsWith("r30.lobby.mistake.") || key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
   });
 
   it("shows an open seat as 빈 자리, with no sentence on how another learner joins", () => {

@@ -332,8 +332,7 @@ describe("RoundLobby seats asked", () => {
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
-    expect(screen.getByText(t("r30.lobby.mistake.waf"))).toBeTruthy();
-    expect(screen.getByText(t("r30.lobby.mistake.end"))).toBeTruthy();
+    expect(screen.getByText(t("r35.lobby.mistake_rule"))).toBeTruthy();
     expect(screen.queryByText("준비됨")).toBeNull();
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
@@ -457,9 +456,9 @@ describe("Home range wait", () => {
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
-    expect(screen.getByText(t("home.waiting_range"))).toBeTruthy();
+    expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-    await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range"))).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
   });
 });
 
@@ -599,9 +598,9 @@ describe("Home range wait", () => {
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
-    expect(screen.getByText(t("home.waiting_range"))).toBeTruthy();
+    expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-    await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range"))).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
   });
 });
 
@@ -900,7 +899,7 @@ describe("debrief tool end", () => {
     const free = rowText({ lane: "attack", kind: "tool.ended", at: null, run: 4, exit_code: 0, stopped_by: null, tool: "sqlmap" });
     expect(ofCase).toBe("sqlmap 끝남");
     expect(rowParts({ lane: "attack", kind: "tool.ended", at: null, run: 3, exit_code: 0, stopped_by: null, tool: "sqlmap", case: "board-sqli-orderby-sqlmap", title: "정렬 sqlmap" }))
-      .toEqual({ main: "sqlmap 끝남", sub: ["정렬 sqlmap"], facts: [[t("r32.debrief.fact.exit_code"), "0"]], rules: [] });
+      .toEqual({ main: "sqlmap 끝남", sub: ["정렬 sqlmap"], facts: [[t("r32.debrief.fact.exit_code"), "0"]], rules: [], rulesMore: "" });
     expect(rowParts({ lane: "attack", kind: "tool.ended", at: null, run: 4, exit_code: 0, stopped_by: null, tool: "sqlmap" }).sub).toEqual(["실행 #4"]);
     expect(free).toBe("sqlmap 끝남");
   });
@@ -937,12 +936,12 @@ describe("debrief while a bot writes its intent lines", () => {
 describe("debrief alert lines", () => {
   it("names a WAF access refusal by its status rather than the raw request line", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET / HTTP/1.1", count: 1, rules: 1 };
-    expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 접근 차단 1건`, sub: [], facts: [[t("r32.debrief.fact.status"), "403"]], rules: [] });
+    expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 접근 차단 1건`, sub: [], facts: [[t("r32.debrief.fact.status"), "403"]], rules: [], rulesMore: "" });
   });
 
-  it("says how many other rules a case's alert line folds in", () => {
+  it("says how many other rules a case's alert line folds in, apart from the rule lines (r34 B8)", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
-    expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 알림 1,982건`, sub: [], facts: [], rules: ["룰 949110 Anomaly Score", "외 룰 3개"] });
+    expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 알림 1,982건`, sub: [], facts: [], rules: ["룰 949110 Anomaly Score"], rulesMore: "외 룰 3개" });
   });
 
   it("gives one line per WAF request group with its requests and refused requests, and lists each rule it matched", () => {

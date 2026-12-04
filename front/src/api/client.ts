@@ -1,5 +1,6 @@
 import type { components, paths } from "./schema";
 import type { ShownError } from "../strings";
+import { noteServerDate } from "./serverClock";
 
 export type Schemas = components["schemas"];
 export type ErrorCode = Schemas["ErrorCodeEnum"] | "timeout" | "network";
@@ -152,6 +153,7 @@ async function send(method: Method, url: string, body: unknown, signal: AbortSig
     const headers: Record<string, string> = { Accept: "application/json" };
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (writes) headers[CSRF_HEADER] = cookie(CSRF_COOKIE);
+    const sentAt = Date.now();
     const response = await fetch(url, {
       method: method.toUpperCase(),
       headers,
@@ -159,6 +161,7 @@ async function send(method: Method, url: string, body: unknown, signal: AbortSig
       credentials: "same-origin",
       signal: timeout.signal,
     });
+    noteServerDate(response.headers?.get?.("Date") ?? null, sentAt, Date.now());
     if (response.ok) return response.status === 204 ? undefined : bodyOf(await response.text(), response.status);
     const { errors } = await errorsOf(response);
     error = new ApiError(response.status, errors);

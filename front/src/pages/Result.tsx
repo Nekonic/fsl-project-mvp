@@ -11,6 +11,7 @@ import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, matchupTileLook, type Crumb } from "../ui";
 import { closeWarningOf, endReasonText } from "./roundText";
+import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound } from "../roundMemory";
 
 const ROUND_EVENTS = ["round.ended"];
 
@@ -20,6 +21,10 @@ export function viewerSide(asked: string | null, shown: RoundDetail | undefined,
   if (asked === "attack" || asked === "defence") return asked;
   const seated = shown?.players.find((player) => player.client === "human" && username && player.username === username);
   return seated?.side === "attack" || seated?.side === "defence" ? seated.side : undefined;
+}
+
+export function endReasonOfResult(shown: RoundDetail, round: number): string {
+  return endReasonText(shown) || endReasonText({ end_reason: rememberedEndReason(round) ?? "" });
 }
 
 export function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
@@ -38,17 +43,22 @@ export function askAgain(shown: RoundDetail): RoundAsk {
 }
 
 function useResultRound(round: number) {
-  const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
-  const allocationId = shown.data?.operated ? shown.data.allocation : undefined;
-  const allocation = useResource("/api/allocations/{allocation_id}/", allocationId ? { params: { allocation_id: allocationId } } : null);
-  const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, Date.now()) === "ending"));
-  const readAgain = shown.reload;
+  const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
+  rememberRound(read.data);
+  const shown = read.data ?? rememberedRound(round);
+  const allocationId = shown?.operated ? shown.allocation : undefined;
+  const allocationRead = useResource("/api/allocations/{allocation_id}/", allocationId ? { params: { allocation_id: allocationId } } : null);
+  rememberAllocation(allocationRead.data);
+  const allocation = allocationRead.data ?? rememberedAllocation(allocationId);
+  const forfeited = Boolean(rememberedEndReason(round));
+  const ending = Boolean(shown && (shown.ending || shownPhase(shown, Date.now()) === "ending" || (shown.phase === "running" && forfeited)));
+  const readAgain = read.reload;
   useEffect(() => {
     if (!ending) return undefined;
     const timer = setInterval(readAgain, NOT_STARTED_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [ending, readAgain]);
-  return { round: shown.data, allocation: allocation.data, error: shown.error, ending };
+  return { round: shown, allocation, error: read.data ? undefined : read.error, ending };
 }
 
 export function Result({ params }: PageProps) {
@@ -77,7 +87,7 @@ export function Result({ params }: PageProps) {
         <Hero
           look={matchupTileLook(shown.matchup)}
           title={t("round.name", { round })}
-          lead={over && endReasonText(shown) ? [endReasonText(shown)] : []}
+          lead={over && endReasonOfResult(shown, round) ? [endReasonOfResult(shown, round)] : []}
           actions={<>
             {over && nextRound}
             {over && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}

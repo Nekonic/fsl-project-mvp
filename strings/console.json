@@ -293,7 +293,6 @@
   "home.past_all": "모두 보기",
   "home.target": "대상 사이트",
   "home.open_range": "range 열기",
-  "home.waiting_range": "빈 range를 기다리는 중",
   "home.waiting_range.stop": "취소",
   "player.join": "참여",
   "wargame.board": "커뮤니티 게시판",
@@ -735,11 +734,6 @@
   "r30.rule_test.count.denied": "deny로 막힘",
   "r30.rule_test.count.denied_value": "{count}건",
   "r30.score.col.spent": "IP를 잃음",
-  "r30.lobby.mistake.title": "방어 플레이어 실수",
-  "r30.lobby.mistake.waf": "WAF 룰 테스트에서 정상 요청을 차단하면 실수 1회",
-  "r30.lobby.mistake.ids": "IDS 룰 테스트에서 정상 요청에 알림을 내면 실수 1회",
-  "r30.lobby.mistake.deny": "정상 고객 IP를 deny하면 실수 1회",
-  "r30.lobby.mistake.end": "실수 3회면 라운드가 방어 실패로 끝남",
   "r31.debrief.intent": "봇 의도",
   "r31.debrief.intent_of": "{side} 봇 의도",
   "r31.debrief.writing": "의도 쓰는 중",
@@ -760,5 +754,9 @@
   "r32.debrief.fact.exit_code": "종료 코드",
   "r32.debrief.fact.left": "남은 기회",
   "r32.round.waiting_opponent": "상대가 시작하면 열림",
-  "r32.home.range_held.go": "돌아가기"
+  "r32.home.range_held.go": "돌아가기",
+  "r35.lobby.mistake_rule": "정상 고객 IP를 deny하거나 룰 테스트에서 정상 요청을 차단하거나 정상 요청에 알림을 내면 실수 1회, 실수 3회면 방어 실패",
+  "r35.debrief.site_requests": "사이트 창 요청 {count}건",
+  "r35.kibana.ended": "끝난 라운드",
+  "r35.home.waiting_range_elapsed": "빈 range를 기다리는 중 {seconds}초"
 }

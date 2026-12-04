@@ -14,6 +14,10 @@ type WafRead = Schemas["WafRead"];
 const BELOW_FLOOR = "limit.below_floor";
 const SHARED_KEY = "limit.shared_key";
 
+export function inFileOrder(files: WafFile[]): WafFile[] {
+  return [...files].sort((one, other) => one.path.localeCompare(other.path));
+}
+
 function asMap(files: WafFile[]): Record<string, string> {
   return Object.fromEntries(files.map((one) => [one.path, one.text]));
 }
@@ -90,7 +94,7 @@ export function Waf({ round }: PaneProps) {
     liveSeen.current = liveNow;
     setDraft(keptDraft(round, read.data.version, asMap(read.data.files)));
     setBase(read.data.version);
-    setPath((was) => was || read.data?.files[0]?.path || "");
+    setPath((was) => was || inFileOrder(read.data?.files ?? [])[0]?.path || "");
   }, [read.data]);
 
   usePaneShownAgain("waf", read.reload);
@@ -121,7 +125,7 @@ export function Waf({ round }: PaneProps) {
 
   const badLines = new Set(bench.problems.filter((problem) => problem.path === path).map((problem) => problem.line)
     .filter((line): line is number => typeof line === "number"));
-  const fileOptions = (read.data?.files ?? []).map((one) => ({
+  const fileOptions = inFileOrder(read.data?.files ?? []).map((one) => ({
     value: one.path,
     label: changed[one.path] !== undefined ? `${fileName(one.path)} *` : fileName(one.path),
   }));

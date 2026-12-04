@@ -7,6 +7,9 @@ import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
 import { Banner, Button, ConfirmButton, ErrorNotice, RoundBar } from "../ui";
+import { api } from "../api/client";
+import { endedReason } from "../pages/roundText";
+import { rememberAllocation, rememberEndReason, rememberRound, rememberedEndReason } from "../roundMemory";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -53,6 +56,7 @@ function useNow(ticking: boolean): number {
 export function useRound(round: number) {
   const shown = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
   const problemId = shown.data?.problem;
+  rememberRound(shown.data);
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   useEffect(() => holdAllocation(round, shown.data?.allocation), [round, shown.data?.allocation]);
   const gone = shown.error?.has("unknown_round") === true;
@@ -86,6 +90,22 @@ export function opponentFacts(players: PlayerLine[], side: Side) {
     .map((player) => ({ label: t("round.opponent"), value: playerWho(player), mono: player.client !== "bot" && player.username !== null }));
 }
 
+const allocationsRead = new Set<number>();
+
+export function readAllocationAhead(allocation: number | null | undefined): Promise<void> {
+  if (!allocation || allocationsRead.has(allocation)) return Promise.resolve();
+  allocationsRead.add(allocation);
+  return api.get("/api/allocations/{allocation_id}/", { params: { allocation_id: allocation } })
+    .then(rememberAllocation)
+    .catch(() => undefined)
+    .finally(() => allocationsRead.delete(allocation));
+}
+
+export function endFact(reason: string): Array<{ label: string; value: string }> {
+  const said = reason ? endedReason(reason, "") : "";
+  return said ? [{ label: "", value: said }] : [];
+}
+
 export interface RoundHeaderProps {
   round: number;
   side: Side;
@@ -98,8 +118,20 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const ended = shown?.phase === "ended";
   const phase = shown ? shownPhase(shown, now) : undefined;
 
+  const over = ended || phase === "ending";
+  const operated = shown?.operated === true;
+  const allocation = shown?.allocation;
+  useEffect(() => {
+    if (over && operated) void readAllocationAhead(allocation);
+  }, [over, operated, allocation]);
+
   const giveUp = async () => {
-    if (await forfeit.run({ params: { round_id: round } })) navigate(to.result(round, side));
+    const ahead = operated ? readAllocationAhead(allocation) : Promise.resolve();
+    if (await forfeit.run({ params: { round_id: round } })) {
+      rememberEndReason(round, `forfeit_${side}`);
+      await ahead;
+      navigate(to.result(round, side));
+    }
   };
 
   return (
@@ -109,8 +141,9 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
         facts={[
           ...(shown ? opponentFacts(shown.players, side) : []),
           ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
+          ...(over ? endFact(shown?.end_reason || rememberedEndReason(round) || "") : []),
         ]}
-        actions={ended || phase === "ending" ? <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button> : phase === "running" && (
+        actions={over ? <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button> : phase === "running" && (
           <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
             {t("round.forfeit")}
           </ConfirmButton>

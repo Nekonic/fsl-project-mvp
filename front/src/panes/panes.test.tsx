@@ -1198,8 +1198,8 @@ describe("staff objective label", () => {
 });
 
 describe("staff wargame label", () => {
-  it("names the wargame in Korean beside its id", () => {
-    expect(wargameLabel([{ id: "board", title: "Board" } as Parameters<typeof wargameLabel>[0][number]], "board")).toBe(`${t("wargame.board")} · board`);
+  it("names the wargame by its Korean name alone (r34 B5)", () => {
+    expect(wargameLabel([{ id: "board", title: "Board" } as Parameters<typeof wargameLabel>[0][number]], "board")).toBe(t("wargame.board"));
   });
 });
 
@@ -1266,7 +1266,7 @@ describe("r26 console and result fixes", () => {
     expect(screen.queryByText(t("origins.current"))).toBeNull();
   });
 
-  it("shows an empty Kibana pane once the round has ended, with no sentence about it", async () => {
+  it("shows no Kibana frame once the round has ended, with no sentence about it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "ended" })));
     render(<Kibana round={9} side="defence" placement="main" />);
     await waitFor(() => expect(document.querySelector("iframe")).toBeNull());

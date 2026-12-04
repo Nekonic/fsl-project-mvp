@@ -15,6 +15,7 @@ import {
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { useElapsedSeconds } from "../elapsed";
+import { rememberAllocation, rememberMatchup } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
@@ -530,6 +531,8 @@ export function RoundLobby({ params }: PageProps) {
   const allocation = useResource("/api/allocations/{allocation_id}/", { params: { allocation_id: allocationId } }, {
     refreshOn: liveRound ? { round: liveRound, kinds: ROUND_KINDS_THAT_CHANGE } : undefined,
   });
+  rememberAllocation(allocation.data);
+  for (const line of allocation.data?.rounds ?? []) rememberMatchup(line.round, line.matchup);
   const problems = useResource("/api/problems/", {});
   const steps = useResource("/api/bot-steps/", {});
   const search = usePlace().search;
@@ -618,15 +621,6 @@ export function RoundLobby({ params }: PageProps) {
   );
 }
 
-const MISTAKE_RULES = ["r30.lobby.mistake.waf", "r30.lobby.mistake.ids", "r30.lobby.mistake.deny", "r30.lobby.mistake.end"] as const;
-
 function MistakeRules() {
-  return (
-    <Card pad="md">
-      <Stack gap="sm">
-        <Text strong tone="heading" small>{t("r30.lobby.mistake.title")}</Text>
-        {MISTAKE_RULES.map((key) => <Text key={key}>{t(key)}</Text>)}
-      </Stack>
-    </Card>
-  );
+  return <Text>{t("r35.lobby.mistake_rule")}</Text>;
 }

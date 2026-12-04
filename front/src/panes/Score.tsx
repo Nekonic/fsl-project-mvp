@@ -2,6 +2,7 @@ import type { ComponentChild } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { settleRound } from "../api/follow";
 import { useResource } from "../api/hooks";
+import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { to } from "../links";
@@ -141,13 +142,13 @@ export function judgeWaitText(judgeAt: string | null | undefined, now: number): 
 }
 
 export function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
-  const [now, setNow] = useState(() => Date.now());
+  const [, setTicks] = useState(0);
   useEffect(() => {
     if (!judgeAt) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), JUDGE_TICK_MS);
+    const timer = setInterval(() => setTicks((was) => was + 1), JUDGE_TICK_MS);
     return () => clearInterval(timer);
   }, [judgeAt]);
-  return <Notice>{judgeWaitText(judgeAt, now)}</Notice>;
+  return <Notice>{judgeWaitText(judgeAt, serverNow())}</Notice>;
 }
 
 export function judgeAtOf(...said: Array<JudgeTime | null | undefined>): string | null {
@@ -180,9 +181,24 @@ export function useReadAgainWhilePending(pending: boolean, readAgain: () => void
   }, [pending, readAgain]);
 }
 
+export const JUDGE_READ_AFTER_MS = 500;
+
+export function useReadAtJudgeTime(pending: boolean, judgeAt: string | null | undefined, readAgain: () => void): void {
+  useEffect(() => {
+    if (!pending || !judgeAt) return undefined;
+    const at = Date.parse(judgeAt);
+    if (Number.isNaN(at)) return undefined;
+    const wait = at - serverNow() + JUDGE_READ_AFTER_MS;
+    if (wait <= 0) return undefined;
+    const timer = setTimeout(readAgain, wait);
+    return () => clearTimeout(timer);
+  }, [pending, judgeAt, readAgain]);
+}
+
 export function Score({ round, side, judgeAt = null }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null }) {
   const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
+  useReadAtJudgeTime(score.data?.pending === true, judgeAt, score.reload);
   useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
   if (score.error?.has("round_running")) {
     return (

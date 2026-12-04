@@ -1,4 +1,5 @@
 import { useResource } from "../api/hooks";
+import { useRoundOver } from "../console/roundOver";
 import { errorText, t } from "../strings";
 import { Frame, FrameEmpty, Pane } from "../ui";
 import type { PaneProps } from "./types";
@@ -30,13 +31,14 @@ const SPACE_EVENTS = ["round.started"];
 
 export function Kibana({ round }: PaneProps) {
   const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
-  const ended = state.data?.phase === "ended";
+  const { over } = useRoundOver(round);
+  const ended = state.data?.phase === "ended" || over;
   const asking = state.data?.phase === "running" ? { params: { round_id: round } } : null;
   const space = useResource("/api/rounds/{round_id}/defence/kibana/", asking, { refreshOn: { round, kinds: SPACE_EVENTS } });
   const shown = ended || space.error ? undefined : space.data;
   if (shown) presetKibana();
   const closed = ended || space.error?.has("round_closed") === true;
-  if (closed && !shown) return <Pane title={t("pane.kibana")}>{null}</Pane>;
+  if (closed) return <Pane scroll={false}><FrameEmpty title={t("pane.kibana")}>{t("r35.kibana.ended")}</FrameEmpty></Pane>;
   return (
     <Pane scroll={false}>
       {shown

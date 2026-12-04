@@ -1,5 +1,6 @@
 import { useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
+import { rememberMatchup, rememberRound, rememberedMatchup, rememberedRound } from "../roundMemory";
 import { wargameAbout, wargameLead, wargameName } from "../wargame";
 import { t } from "../strings";
 import { ErrorNotice, KeyValue, Loading, Pane, Stack, Text, Written } from "../ui";
@@ -27,9 +28,13 @@ export function ProblemText({ problem }: { problem: ProblemWords }) {
 
 export function Brief({ round, side, placement }: PaneProps) {
   const state = useResource(STATE_PATH[side], { params: { round_id: round } });
-  const pvp = state.data?.matchup === "pvp";
+  rememberMatchup(round, state.data?.matchup);
+  const matchup = state.data ? state.data.matchup : rememberedMatchup(round);
+  const titleKnown = state.data !== undefined || matchup !== undefined;
+  const pvp = matchup === "pvp";
   const detail = useResource("/api/rounds/{round_id}/", pvp ? { params: { round_id: round } } : null);
-  const wargame = detail.data?.wargame;
+  rememberRound(detail.data);
+  const wargame = detail.data?.wargame ?? rememberedRound(round)?.wargame;
   const brief = pvp
     ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameAbout(wargame) || wargameLead(wargame) } : undefined)
     : state.data?.brief;
@@ -41,8 +46,8 @@ export function Brief({ round, side, placement }: PaneProps) {
   const shown = address
     ? <Stack gap="sm"><KeyValue items={[[t("home.target"), <Text mono>{address}</Text>]]} />{text}</Stack>
     : text;
-  const title = state.data ? t(pvp ? "pane.brief_pvp" : "pane.brief") : "";
-  useDockTitle(title, brief?.title, !state.data && !error);
+  const title = titleKnown ? t(pvp ? "pane.brief_pvp" : "pane.brief") : "";
+  useDockTitle(title, brief?.title, !titleKnown && !error);
   if (placement === "main") return <Pane title={title} meta={brief?.title}>{shown}</Pane>;
   return shown;
 }

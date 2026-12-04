@@ -6,6 +6,9 @@ import { t } from "../strings";
 import { ConsoleLayout, KeptPane, Rail, type Crumb } from "../ui";
 import { AsideDock } from "./AsideDock";
 import { AppPage } from "../shell/AppPage";
+import { useResource } from "../api/hooks";
+import { to } from "../links";
+import { rememberRound, rememberedRound } from "../roundMemory";
 import { isPaneId, panes, type PaneId } from "../panes/registry";
 import type { Placement, Side } from "../panes/types";
 
@@ -29,6 +32,10 @@ function PaneSlot({ id, round, side, placement }: { id: PaneId; round: number; s
 
 export function Console({ spec, round, side = spec.side, title, crumbs, header, rail = spec.rail, asideLead = spec.asideLead, aside = spec.aside, open }: ConsoleProps) {
   const place = usePlace();
+  const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
+  rememberRound(read.data);
+  const shown = read.data ?? rememberedRound(round);
+  const rangeCrumb: Crumb[] = shown?.operated && shown.allocation ? [{ label: t("allocation.name", { allocation: shown.allocation }), href: to.allocation(shown.allocation) }] : [];
   const onRail = (id: string) => rail.some((entry) => entry.pane === id);
   const asideShown = asideLead ? [asideLead, ...aside] : aside;
   const fromHash = isPaneId(place.hash) && onRail(place.hash) ? place.hash : undefined;
@@ -39,7 +46,7 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
   if (mounted !== visited) setVisited(mounted);
 
   return (
-    <AppPage console title={title} crumbs={crumbs ?? [{ label: title }]}>
+    <AppPage console title={title} crumbs={crumbs ?? [...rangeCrumb, { label: title }]}>
       {header}
       <ConsoleLayout
         rail={rail.length > 0 && active

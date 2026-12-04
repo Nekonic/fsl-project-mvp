@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 function shownCardTitles(): string[] {
-  return [...document.querySelectorAll<HTMLElement>(".dock-card")].filter((card) => !card.hidden).map((card) => card.querySelector(".dock-handle")?.textContent ?? "");
+  return [...document.querySelectorAll<HTMLElement>(".dock-card")].filter((card) => !card.hidden).map((card) => card.querySelector(".dock-handle h2")?.textContent ?? "");
 }
 
 const pvpState = (round: number) => ({
@@ -274,15 +274,14 @@ describe("ended console while the judge is pending (round 1007)", () => {
     expect(document.querySelector(".is-lost, [data-lost]")).toBeNull();
   });
 
-  it("shows an ended Kibana pane with no blank frame", async () => {
+  it("shows an ended Kibana pane as an ended round, with no blank frame", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       return json({ phase: "ended", objectives: [] });
     }));
     render(<Kibana round={73} side="defence" placement="main" />);
-    await waitFor(() => expect(document.querySelector(".pane")).toBeTruthy());
-    await settle();
-    expect(document.querySelector(".frame-empty, .term-empty, iframe")).toBeNull();
+    await screen.findByText(t("r35.kibana.ended"));
+    expect(document.querySelector("iframe")).toBeNull();
   });
 });

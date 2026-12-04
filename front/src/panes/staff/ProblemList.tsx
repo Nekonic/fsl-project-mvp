@@ -10,6 +10,14 @@ export interface ProblemListProps {
   version: number;
 }
 
+type StaffProblemLine = { id: number; wargame: string; title: string; published: boolean };
+
+export function latestPerTitle<Problem extends StaffProblemLine>(problems: Problem[], current: number | null): Problem[] {
+  const sameTitle = (one: Problem, other: Problem) => one.wargame === other.wargame && one.title.trim() === other.title.trim();
+  return problems.filter((problem) => problem.id === current || problem.published
+    || !problems.some((other) => other !== problem && sameTitle(problem, other) && other.id > problem.id));
+}
+
 export function ProblemList({ current, version }: ProblemListProps) {
   const problems = useStaffProblems();
   const { wargames } = useWargames();
@@ -20,7 +28,7 @@ export function ProblemList({ current, version }: ProblemListProps) {
   }, [version, reload]);
   if (problems.loading && !problems.data) return <Loading>{t("common.loading")}</Loading>;
   if (problems.error) return <ErrorNotice error={problems.error} />;
-  const kept = seen.filter((problem) => problem.id === current || !leftByTests(problem.title));
+  const kept = latestPerTitle(seen.filter((problem) => problem.id === current || !leftByTests(problem.title)), current);
   const groups = grouped(kept.slice().sort((one, two) => one.id - two.id), (problem) => problem.wargame, wargames).map((group) => ({
     title: wargameLabel(wargames, group.wargame),
     items: group.items.map((problem) => ({

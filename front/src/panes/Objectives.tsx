@@ -3,6 +3,7 @@ import { useResource } from "../api/hooks";
 import { count } from "../format";
 import { errorText, t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
+import { useRoundOver } from "../console/roundOver";
 import { AsideCard, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
 import type { PaneProps, Side } from "./types";
 
@@ -62,7 +63,8 @@ export function useObjectives(round: number, side: Side) {
     const timer = setInterval(reload, OBJECTIVES_SETTLING_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [settling, reload]);
-  const ended = state.data?.phase === "ended";
+  const { over } = useRoundOver(round);
+  const ended = state.data?.phase === "ended" || over;
   return { objectives, ended, error: state.error, loading: state.loading && !state.data };
 }
 
@@ -73,14 +75,14 @@ type Marks = Map<string, { detected: boolean; responded: boolean; penalty: boole
 
 function useJudgedMarks(round: number, ended: boolean): { marks: Marks | null; judging: boolean } {
   const score = useResource("/api/rounds/{round_id}/score/", ended ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: JUDGING_EVENTS } });
-  const pending = !ended || !score.data || score.data.pending;
+  const judged = ended && score.data?.pending === false;
   const { reload } = score;
   useEffect(() => {
-    if (!ended || !score.data?.pending) return undefined;
+    if (!ended || judged) return undefined;
     const timer = setInterval(reload, JUDGED_READ_EVERY_MS);
     return () => clearInterval(timer);
-  }, [ended, score.data?.pending, reload]);
-  if (pending || !score.data) return { marks: null, judging: ended };
+  }, [ended, judged, reload]);
+  if (!judged || !score.data) return { marks: null, judging: ended };
   return { judging: false, marks: new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: lost.response_seconds }])) };
 }
 

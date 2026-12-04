@@ -11,6 +11,8 @@ import {
   Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
+import { rememberMatchup } from "../roundMemory";
+import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { wargameHost, wargameLead, wargameName } from "../wargame";
@@ -214,8 +216,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
               )}
               {waiting === group.wargame && (
                 <InView when={waiting}>
-                  <Notice tone="info" title={t("home.waiting_range")}
-                    action={<Button small onClick={() => under?.stop.abort()}>{t("home.waiting_range.stop")}</Button>} />
+                  <WaitingRange wargame={group.wargame} onStop={() => under?.stop.abort()} />
                 </InView>
               )}
             </Group>
@@ -223,6 +224,13 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
         ))}
     </Stack>
   );
+}
+
+function WaitingRange({ wargame, onStop }: { wargame: string; onStop: () => void }) {
+  const key = `range-wait-${wargame}`;
+  const seconds = useElapsedSeconds(key);
+  useEffect(() => () => forgetElapsed(key), [key]);
+  return <Notice tone="info" title={t("r35.home.waiting_range_elapsed", { seconds })} action={<Button small onClick={onStop}>{t("home.waiting_range.stop")}</Button>} />;
 }
 
 function problemLabel(problem: Problem): string {
@@ -266,6 +274,7 @@ export function Home(_props: PageProps) {
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
   const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
 
+  for (const line of [...(mineRounds.data ?? []), ...(joinable.data ?? [])]) rememberMatchup(line.round, line.matchup);
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended").sort((one, other) => other.round - one.round);

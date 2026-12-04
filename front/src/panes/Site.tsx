@@ -19,10 +19,22 @@ export function siteBase(round: number, host: string): string {
   return `/site/${round}/${host}`;
 }
 
-function shownAddress(round: number, host: string, framePath: string): string {
+export function readableAddress(address: string): string {
+  try {
+    return decodeURI(address);
+  } catch {
+    return address;
+  }
+}
+
+function framedRest(round: number, host: string, framePath: string): string {
   const prefix = `/site/${round}/${host}`;
   const rest = framePath.startsWith(prefix) ? framePath.slice(prefix.length) : framePath;
-  return `http://${host}${rest.startsWith("/") ? rest : `/${rest}`}`;
+  return rest.startsWith("/") ? rest : `/${rest}`;
+}
+
+function shownAddress(round: number, host: string, framePath: string): string {
+  return readableAddress(`http://${host}${framedRest(round, host, framePath)}`);
 }
 
 function pathFromAddress(host: string, typed: string): string {
@@ -144,8 +156,8 @@ export function Site({ round, side }: PaneProps) {
     setLoads((was) => was + 1);
   };
 
-  const address = host ? (shownPath ? shownAddress(round, host, shownPath) : `http://${host}${path}`) : "";
-  const reload = () => go(host && shownPath ? pathFromAddress(host, shownAddress(round, host, shownPath)) : path);
+  const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`http://${host}${path}`)) : "";
+  const reload = () => go(host && shownPath ? framedRest(round, host, shownPath) : path);
 
   return (
     <Pane scroll={false}>

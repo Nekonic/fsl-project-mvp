@@ -156,10 +156,32 @@ export interface RowParts {
   sub: string[];
   facts: Fact[];
   rules: string[];
+  rulesMore: string;
 }
 
 function parts(main: string, more: Partial<Omit<RowParts, "main">> = {}): RowParts {
-  return { main, sub: more.sub ?? [], facts: more.facts ?? [], rules: more.rules ?? [] };
+  return { main, sub: more.sub ?? [], facts: more.facts ?? [], rules: more.rules ?? [], rulesMore: more.rulesMore ?? "" };
+}
+
+export const SITE_PANE = "site";
+
+export function fromSitePane(row: TimelineRow): boolean {
+  return row.via === SITE_PANE;
+}
+
+function matchedOf(row: TimelineRow): MatchedRule[] {
+  if (!Array.isArray(row.matched)) return [];
+  return row.matched.filter((one): one is Record<string, unknown> => Boolean(one) && typeof one === "object")
+    .map((one) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? "") }))
+    .filter((one) => one.rule || one.signature);
+}
+
+function ruleLine(one: MatchedRule): string {
+  return one.rule && one.rule !== one.signature ? t("r23.debrief.row.alerts_rule", { rule: one.rule, signature: one.signature }) : one.signature;
+}
+
+export function ownRuleLines(row: TimelineRow): string[] {
+  return row.kind === "alerts" ? [] : matchedOf(row).map(ruleLine);
 }
 
 function numberOf(row: TimelineRow, field: string): number | null {
@@ -188,9 +210,9 @@ function alertParts(row: TimelineRow, params: StringParams): RowParts {
   if (accessRefusal(row)) {
     return parts(t("r32.debrief.access_refusals", { engine: engineOf(row), count: count(Number(row.count)) }), { facts: [[t("r32.debrief.fact.status"), text(row, "rule")]] });
   }
-  const others = typeof row.rules === "number" && row.rules > 1 ? [t("r32.debrief.other_rules", { others: row.rules - 1 })] : [];
+  const others = typeof row.rules === "number" && row.rules > 1 ? t("r32.debrief.other_rules", { others: row.rules - 1 }) : "";
   const rule = typeof row.rule === "string" && row.rule ? t("r23.debrief.row.alerts_rule", { rule: row.rule, signature: text(row, "signature") }) : text(row, "signature");
-  return parts(main, { rules: [rule, ...others].filter(Boolean), facts: actionFacts(row) });
+  return parts(main, { rules: [rule].filter(Boolean), rulesMore: others, facts: actionFacts(row) });
 }
 
 function ranOf(row: TimelineRow): string {
@@ -201,9 +223,9 @@ function ranOf(row: TimelineRow): string {
 export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): RowParts {
   const params = paramsOf(row, marks, pending, endedBy);
   if (row.kind === "alerts") return alertParts(row, params);
-  if (row.kind === "command.run") return parts(text(row, "command") || text(row, "tool"), { facts: actionFacts(row) });
-  if (row.kind === "case") return parts(t("debrief.row.case", params), { facts: actionFacts(row) });
-  if (row.kind === "tool.started") return parts(t("debrief.row.tool.started", params), { sub: [ranOf(row)], facts: actionFacts(row) });
+  if (row.kind === "command.run") return parts(text(row, "command") || text(row, "tool"), { facts: actionFacts(row), rules: ownRuleLines(row) });
+  if (row.kind === "case") return parts(t("debrief.row.case", params), { facts: actionFacts(row), rules: ownRuleLines(row) });
+  if (row.kind === "tool.started") return parts(t("debrief.row.tool.started", params), { sub: [ranOf(row)], facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "tool.ended") {
     const stopped = typeof row.stopped_by === "string" && row.stopped_by;
     if (stopped) return parts(tFor("debrief.row.tool.stopped_by", String(row.stopped_by), params, "debrief.row.tool.ended"), { sub: [ranOf(row)] });
@@ -212,8 +234,15 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("r32.debrief.penalty_rule")] });
   if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
   if (row.kind === "defence.mistake") return parts(t("debrief.row.defence.mistake", params), { facts: [[t("r32.debrief.fact.left"), text(row, "left")]] });
-  if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")) });
-  return parts(eventText(row, params));
+  if (fromSitePane(row)) return parts(t("r35.debrief.site_requests", { count: count(siteRequestCount(row)) }), { facts: actionFacts(row).filter(([label]) => label !== t("r32.debrief.fact.requests")), rules: ownRuleLines(row) });
+  if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
+  return parts(eventText(row, params), { rules: ownRuleLines(row) });
+}
+
+function siteRequestCount(row: TimelineRow): number {
+  const said = numberOf(row, "requests") ?? numberOf(row, "count");
+  if (said !== null) return said;
+  return Array.isArray(row.actions) ? row.actions.length : 0;
 }
 
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): string {
@@ -385,6 +414,7 @@ function laneText(row: TimelineRow, said: RowParts) {
       {said.sub.map((line) => <Text key={line} small>{line}</Text>)}
       {said.facts.length > 0 && <KeyValue inline items={said.facts} />}
       {said.rules.map((line) => <Text key={line} small mono>{line}</Text>)}
+      {said.rulesMore && <Text small>{said.rulesMore}</Text>}
     </>
   );
 }
@@ -406,7 +436,9 @@ function Timeline({ rows, marks, pending, endedBy }: TimelineProps) {
   ];
   return (
     <Task title={t("debrief.timeline")}>
-      <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" />
+      <div class="debrief-timeline">
+        <Table columns={columns} rows={rows} rowKey={(_, index) => index} variant="compact" />
+      </div>
     </Task>
   );
 }
