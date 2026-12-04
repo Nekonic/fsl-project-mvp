@@ -930,7 +930,7 @@ describe("Waf", () => {
     }));
     await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    expect(rereads).toBe(1);
+    await vi.waitFor(() => expect(rereads).toBe(1));
     expect(screen.queryByRole("button", { name: "읽는 중" })).toBeNull();
     expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false);
     vi.useRealTimers();
