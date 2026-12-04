@@ -14,12 +14,16 @@ INTENT_TEXT_MAX = 80
 INTENT_LINES = ("Your intent note is one line per timeline row below and nothing else: the row's id, a "
                 "colon, and one short Korean item of at most " + str(INTENT_TEXT_MAX) + " characters on one aim: "
                 "what you went after with that action, and why when it fits, for example "
-                "3f9a2c1e: 관리자 계정 해시를 노리고 정렬 파라미터에 SQL 인젝션 요청을 보냄 or "
+                "3f9a2c1e: 관리자 계정 해시를 노리고 SQL 인젝션 요청을 보냄, "
+                "7b2e4d10: 데이터베이스 버전을 알아내려고 오류를 일으킴 or "
                 "9c1d2e3f: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함. Write exactly one "
                 "line for every row below, the rule test rows included, and use no other id. Each line names the "
-                "thing it is about itself, by the row's own facts (its ip, origin, denies or version), names a "
+                "thing it is about itself, by the address its row denies or its version, names a "
                 "version by the row's name as the screen shows it (WAF 버전 2, IDS 버전 1), and never "
-                "points back with 그 or 이 to something another row names. One item holds one fact: never pack the "
+                "points back with 그 or 이 to something another row names. A line never repeats the origin or the "
+                "ip its row already shows beside it: the learner reads the line right under that row. Say the aim "
+                "with a verb, ~하려고 ~함 or ~을 노림, never as a long noun phrase stacked before 요청을 보냄 (not "
+                "데이터베이스 버전을 드러내는 오류 유발 요청을 보냄). One item holds one fact: never pack the "
                 "technique, the tool, the address, the parameter and the purpose into one item, and never use one "
                 "word twice in it (not 기법을 써서 … 스크립트를 쓴 sqlmap). End each item the way "
                 "a debrief row ends, on ~함, ~음 or ~됨 (보냄, 노림, 시도함), never on -다 or -습니다. 보냄 takes what "
@@ -28,7 +32,7 @@ INTENT_LINES = ("Your intent note is one line per timeline row below and nothing
                 "out, since it is you, and never make a thing the subject (not 요청이 막힘을 확인했다). An item says "
                 "only what you meant that action to do, never what came of it: no 확보, 탈취, 달성, 덤프함, 잡음 or "
                 "막힘, since the rows and the objectives show the outcome. An item names no time, no count, no "
-                "number other than its row's own ip, origin, denies or version, and no counted word (세 번째, "
+                "number other than an address its row denies or its version, and no counted word (세 번째, "
                 "세 계정, 전체), since its row shows them, and never quotes the "
                 "row's title. Any English word in an item is one the rows below show (sqlmap, tamper), never a "
                 "parameter, path, header, table or column name; say what the requests did, never 케이스 or a case "
@@ -72,7 +76,8 @@ REWRITE_HEAD = ("These lines of your intent note would not be shown, because eac
                 "none of the rows shows, or is longer than " + str(INTENT_TEXT_MAX) + " characters (the reason is "
                 "after the line):")
 REWRITE_TAIL = ("Write only these lines again, each starting with its row's id and a colon, one short item of one aim, "
-                "with no digit other than the row's own ip, origin, denies or version, naming the thing in Korean "
+                "with no digit other than an address the row denies or its version, never the origin or ip the "
+                "row already shows, naming the thing in Korean "
                 "words rather than by a table, column, parameter or path name. Then stop.")
 MISSING_HEAD = "These rows of yours have no intent line yet:"
 MISSING_TAIL = "Write one line for each of them, starting with its row's id and a colon. Then stop."
@@ -222,9 +227,12 @@ def shown_words(rows) -> frozenset[str]:
     return frozenset(word.lower() for text in texts for word in LATIN_WORD.findall(text)) | SCREEN_TERMS
 
 
+def shown_addresses(row: Mapping) -> list[str]:
+    return [str(one) for one in (row.get("origin"), row.get("ip")) if one]
+
+
 def without_row_facts(text: str, row: Mapping) -> str:
-    named = [row.get("ip"), row.get("origin"), *(row.get("denies") or ())]
-    for address in sorted({str(one) for one in named if one}, key=len, reverse=True):
+    for address in sorted({str(one) for one in row.get("denies") or () if one}, key=len, reverse=True):
         text = text.replace(address, "")
     version = row.get("version")
     if isinstance(version, int) and row.get("kind") in VERSIONED_KINDS:
@@ -245,9 +253,11 @@ def lines_to_rewrite(note: str, rows, side: str) -> str | None:
         missing = [word for word in LATIN_WORD.findall(NOT_PROSE.sub("", found[2])) if word.lower() not in words]
         too_long = len(found[2]) > INTENT_TEXT_MAX
         off_name = OFF_SCREEN_VERSION.search(found[2]) is not None
-        if missing or too_long or off_name or DIGIT.search(without_row_facts(found[2], own[found[1]])):
+        repeated = [address for address in shown_addresses(own[found[1]]) if address in found[2]]
+        if missing or too_long or off_name or repeated or DIGIT.search(without_row_facts(found[2], own[found[1]])):
             why = ", ".join([*dict.fromkeys(missing), *(["too long"] if too_long else []),
-                             *(["a version not named as the screen names it"] if off_name else [])]) or "digit"
+                             *(["a version not named as the screen names it"] if off_name else []),
+                             *(f"{address}, which the row already shows" for address in repeated)]) or "digit"
             unshown.append(f"{found[1]}: {found[2]} ({why})")
     unwritten = [json.dumps(timeline_row(row), ensure_ascii=False) for key, row in own.items() if key not in written]
     asked = ([REWRITE_HEAD, *unshown, REWRITE_TAIL] if unshown else []) + ([MISSING_HEAD, *unwritten, MISSING_TAIL] if unwritten else [])

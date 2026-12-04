@@ -57,7 +57,7 @@ export function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
   return origins.filter((origin) => origin.spent_at).sort((a, b) => Date.parse(b.spent_at ?? "") - Date.parse(a.spent_at ?? ""));
 }
 
-function SpentList({ state, capped }: { state: AttackState; capped: boolean }) {
+function SpentList({ state, capped, oneLine = false }: { state: AttackState; capped: boolean; oneLine?: boolean }) {
   const lines = newestSpentFirst(state.origins);
   const list = useRef<HTMLDivElement>(null);
   const newest = lines[0]?.ip ?? "";
@@ -65,7 +65,7 @@ function SpentList({ state, capped }: { state: AttackState; capped: boolean }) {
     if (list.current) list.current.scrollTop = 0;
   }, [newest, lines.length]);
   return (
-    <div ref={list} class={capped ? "spent-list is-capped" : "spent-list"}>
+    <div ref={list} class={["spent-list", capped ? "is-capped" : "", oneLine ? "is-one-line" : ""].filter(Boolean).join(" ")}>
       {lines.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
     </div>
   );
@@ -117,6 +117,11 @@ export function SpentCard({ state, capped = false }: { state: AttackState; cappe
   );
 }
 
+export function spentLabel(state: AttackState | undefined): string {
+  const lost = state ? newestSpentFirst(state.origins).length : 0;
+  return lost ? `${t("origins.spent")} ${t("common.count", { count: lost })}` : t("origins.spent");
+}
+
 function poolNotFilled(state: AttackState): boolean {
   return state.phase !== "running" && state.phase !== "ended" && state.remaining.total === 0;
 }
@@ -135,10 +140,12 @@ export function Origins({ round, placement }: PaneProps) {
   if (placement === "aside-lead") {
     return (
       <>
-        <KeyValue items={[[t("origins.current"), <CurrentOrigin remaining={shown?.remaining} switching={switching} />]]} />
+        <KeyValue items={[
+          [t("origins.current"), <CurrentOrigin remaining={shown?.remaining} switching={switching} />],
+          [spentLabel(shown), shown ? <SpentList state={shown} capped oneLine /> : null],
+        ]} />
         <NextOrigin state={shown} switching={switching} />
         {state.error && !shown && <ErrorNotice error={state.error} />}
-        {shown && <SpentCard state={shown} capped />}
       </>
     );
   }

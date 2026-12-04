@@ -13,8 +13,6 @@ import { PAST_LIMIT_CHECK_EVERY_MS } from "../console/RoundHeader";
 import { attackWritesOpen, useAttackState, type AttackState } from "./Origins";
 import type { PaneProps } from "./types";
 
-const JSON_FORMATS = ["r23.loot.json.map", "r23.loot.json.pairs", "r23.loot.json.records"] as const;
-
 export interface LootSubmission {
   at: string;
   lost: boolean;
@@ -262,12 +260,7 @@ export function Loot({ round, placement }: PaneProps) {
     <Pane>
       <PaneColumn>
         <PaneSection title={t("loot.title")}>
-          <Text small>{t("loot.lead")}</Text>
-          <Text small>{t("r37.loot.table_lead")}</Text>
-          <Stack gap="sm">
-            <Text small>{t("r23.loot.json_lead")}</Text>
-            {JSON_FORMATS.map((key) => <Text key={key} small mono>{t(key)}</Text>)}
-          </Stack>
+          <Text small>{t("r54.loot.lead")}</Text>
           <LootForm round={round} />
         </PaneSection>
         {submissions.length > 0 && (

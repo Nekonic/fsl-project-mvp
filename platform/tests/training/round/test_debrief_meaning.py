@@ -150,3 +150,12 @@ def test_a_case_row_s_alerts_are_one_card_per_origin_and_engine_under_that_row_a
     [case] = [row for row in timeline if row["kind"] == "case"]
     assert [(row.get("for_row"), row["count"]) for row in timeline if row["kind"] == "alerts"] == [(case["id"], 5)], (
         "review r47 D3: round 1048's sqlmap row had WAF cards of 6,926 and 254 for 5.188.10.10, split at version 2")
+
+
+def test_an_attack_intent_line_that_repeats_its_row_s_origin_is_dropped():
+    row = {"kind": "case", "lane": "attack", "origin": ORIGIN, "title": "SQL injection"}
+    words = frozenset({"ip", "sql"})
+
+    assert debrief.intent_line(f"출발지 IP {ORIGIN}에서 관리자 계정 해시를 노림", words, row) is None, (
+        "review r53 W7: the bot's line repeated the origin IP its row shows right above it")
+    assert debrief.intent_line("관리자 계정 해시를 노림", words, row) == "관리자 계정 해시를 노림"

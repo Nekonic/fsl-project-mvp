@@ -411,7 +411,9 @@ def test_starting_freezes_the_snapshot_applies_the_posture_takes_the_baseline_an
     assert loaded.stdin.splitlines()[2] == f"add element ip edge pool {{ {', '.join(RU_US_BR)} }}"
     assert cloud.in_slot(1).defence.gateway.files[CRS_SETUP] == factories.WAF_FILES[CRS_SETUP] + "SecRuleEngine DetectionOnly\n"
     assert [(one.version, one.source) for one in rules.versions(found, "waf")] == [(1, "setup")]
-    assert "round.started" in kinds(found)
+    shown = kinds(found)
+    assert shown.index("round.starting") < shown.index("round.started"), (
+        "review r53 W1: the other seat learned of the start only from its next round read")
     refused(as_operator.post(url(found, "start/")), 409, "round_started")
 
 
@@ -801,3 +803,44 @@ def test_both_consoles_read_the_same_objectives_and_the_loot_form_while_the_roun
         "snapshot was made only at start")
     assert red["takes_loot"] is True
     assert all(set(one) <= {"key", "name", "state", "penalty", "seen"} for one in blue["objectives"] + red["objectives"])
+
+
+def test_reads_of_one_score_at_once_work_it_out_once_and_share_it(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+
+    waiting = []
+    others_waiting = threading.Condition()
+
+    class Counted(threading.Event):
+        def wait(self, timeout=None):
+            with others_waiting:
+                waiting.append(True)
+                others_waiting.notify_all()
+            return super().wait(timeout)
+
+    flight = service.Flight
+    monkeypatch.setattr(service, "Flight", lambda: flight(done=Counted()))
+    ended = SimpleNamespace(pk=9301, phase="ended", ending_since=None, ended=timezone.now(), read_at=None, judged_at=None)
+    ending = SimpleNamespace(pk=9302, phase="running", ending_since=timezone.now(), ended=None, read_at=None,
+                             judged_at=None)
+    for found in (ended, ending):
+        made, answers = [], []
+        waiting.clear()
+
+        def make():
+            made.append(True)
+            with others_waiting:
+                others_waiting.wait_for(lambda: len(waiting) == 3, timeout=5)
+            return "worked out"
+
+        readers = [threading.Thread(target=lambda: answers.append(service.kept_while_settled(found, "score", make)))
+                   for _ in range(4)]
+        for reader in readers:
+            reader.start()
+        for reader in readers:
+            reader.join(10)
+
+        assert (len(made), answers) == (1, ["worked out"] * 4), (
+            "review r53 W2: round 1069's score was worked out by every read at once, 10 to 16 s each")
+        assert not service.making
