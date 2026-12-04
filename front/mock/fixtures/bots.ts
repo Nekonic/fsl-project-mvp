@@ -62,7 +62,7 @@ const debrief = {
   round: 40, matchup: "def_vs_bot", pending: false, steps: { attack: "2", defence: null }, card,
   bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0, writing: true }],
   objectives: [
-    { key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 42.4 },
+    { key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 43 },
     { key: "board-auth-user-admin", name: "Board admin account", detected: true, responded: false, response_seconds: null },
   ],
   timeline, score,

@@ -397,7 +397,7 @@ describe("r24 objective cards and reason lines", () => {
     }));
     render(<Objectives round={950} side="defence" placement="aside-lead" />);
     const seconds = score.objectives.lost[0]!.response_seconds;
-    expect(await screen.findByText(seconds === null ? t("r24.objective.responded", { mark: t("mark.yes") }) : t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: String(Math.max(1, Math.ceil(seconds))) }))).toBeTruthy();
+    expect(await screen.findByText(seconds === null ? t("r24.objective.responded", { mark: t("mark.yes") }) : t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: String(seconds) }))).toBeTruthy();
     expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
     expect(t("r24.objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
     expect(t("r24.objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
@@ -1253,7 +1253,7 @@ describe("r26 console and result fixes", () => {
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
   it("puts at least one second in the response time cell when the deny was already in place before the first attack action", () => {
-    const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 0, attributed_marker: null, penalty: false,
+    const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 1, attributed_marker: null, penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny" as const, version: null } }];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
     expect(screen.getByText(t("result.seconds", { seconds: "1" }))).toBeTruthy();

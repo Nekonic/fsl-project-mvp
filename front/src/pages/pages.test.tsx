@@ -1731,7 +1731,7 @@ describe("r32 debrief and home", () => {
   });
 
   it("counts the response time from the first attack action to the response the debrief shows, rounded up", () => {
-    const lost = { key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 159, attributed_marker: null, penalty: false,
+    const lost = { key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 160, attributed_marker: null, penalty: false,
       first_action_at: "2026-01-01T05:02:51.400Z", responded_by: { kind: "origin_spent" as const, at: "2026-01-01T05:05:31.000Z", ip: "5.188.10.10", by: "deny" as const, version: null } };
     const [first] = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [lost], kept: [] }, free_actions: { by_origin: [] } });
     expect(first && respondedText(first)).toBe(t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: 160 }));

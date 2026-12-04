@@ -4,7 +4,7 @@ export const score = {
   pending: false,
   objectives: {
     lost: [{
-      key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 42.4, attributed_marker: "m-7f3a", penalty: false,
+      key: "board-auth-user-partial", name: "Board accounts, partial", difficulty: 2, detected: true, responded: true, response_seconds: 43, attributed_marker: "m-7f3a", penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:03:00Z", ip: "5.188.10.10", by: "deny" as const, version: null },
     }],
     kept: [
