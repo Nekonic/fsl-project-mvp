@@ -18,6 +18,7 @@ from cr import errors
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
 from domain.scoring.metrics import access_refusal, folded_into_page_loads, request_of
+from domain.traffic import readable_path
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
 from sandbox import crs
 from scoring import losses
@@ -145,7 +146,10 @@ def scored_refused(found: Round, acted: Sequence[ActionRecord], seen: Sequence[D
 
 
 def action_detail(at: datetime, given: Mapping[str, Any]) -> dict:
-    return {"at": when(at), **{key: given[key] for key in ACTION_DETAIL if given.get(key)}}
+    shown = {key: given[key] for key in ACTION_DETAIL if given.get(key)}
+    if "path" in shown:
+        shown["path"] = readable_path(str(shown["path"]))
+    return {"at": when(at), **shown}
 
 
 def with_query(meta: Mapping[str, Any]) -> dict:
@@ -189,18 +193,20 @@ def command_lines(found: Round) -> list[dict]:
              and at - line["last"] <= TYPED_TOGETHER), None)
         if held is None:
             held = {"at": at, "last": at, "session": session, "mark": mark, "typed": str(body.get("typed") or ""),
-                    "parts": []}
+                    "whole": "", "parts": []}
             lines.append(held)
             if mark:
                 by_mark[(session, mark)] = held
         held["parts"].append(str(body["command"]))
+        held["whole"] = str(body.get("whole") or "") or held["whole"]
         held["last"] = max(held["last"], at)
     names = target_names(found)
     for line in lines:
         reaching = [part for part in line["parts"] if tool_of(part, names)]
-        line["command"] = line["typed"] or as_typed(line["parts"][0] if len(line["parts"]) == 1
-                                                    else reaching[0] if reaching else "; ".join(line["parts"]))
-        line["tool"] = tool_of(line["typed"], names) if line["typed"] else None
+        shown = line["whole"] or (line["parts"][0] if len(line["parts"]) == 1
+                                  else reaching[0] if reaching else "; ".join(line["parts"]))
+        line["command"] = line["typed"] or as_typed(shown)
+        line["tool"] = tool_of(line["typed"] or line["whole"], names) if line["typed"] or line["whole"] else None
         line["tool"] = line["tool"] or next((tool_of(part, names) for part in reaching), None)
     return lines
 

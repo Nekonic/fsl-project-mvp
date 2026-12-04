@@ -10,6 +10,7 @@ from http.cookies import CookieError, SimpleCookie
 from django.utils import timezone
 
 from cr import errors
+from domain.traffic import readable_path
 from training.attack import actions as attack
 from training.attack import origins
 from training.models import Round, Player
@@ -83,7 +84,7 @@ def browse_source(found: Round) -> str:
 def remember(found: Round, pane: str, method: str, host: str, path: str, status: int, size: int) -> None:
     with guard:
         kept.setdefault((found.pk, pane), deque(maxlen=KEPT_PER_ROUND)).append({
-            "id": next(numbers), "at": timezone.now(), "method": method, "url": f"http://{host}{path}",
+            "id": next(numbers), "at": timezone.now(), "method": method, "url": f"http://{host}{readable_path(path)}",
             "status": status, "size": size})
 
 

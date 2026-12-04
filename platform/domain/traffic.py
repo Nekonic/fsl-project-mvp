@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Mapping
+from urllib.parse import unquote_to_bytes
 
 DEFAULT_RATE = 1.0
 FLOOR_FACTOR = 2
@@ -32,3 +34,23 @@ def busiest_per_minute(declared: Mapping) -> float:
 
 def limit_floor(declared: Mapping) -> int:
     return math.ceil(FLOOR_FACTOR * busiest_per_minute(declared))
+
+
+ENCODED_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
+
+
+def readable_path(path: str) -> str:
+    where, mark, query = path.partition("?")
+    return _decoded(where) + mark + _decoded(query.replace("+", " "))
+
+
+def _decoded(part: str) -> str:
+    return ENCODED_RUN.sub(_decoded_run, part)
+
+
+def _decoded_run(found: re.Match) -> str:
+    try:
+        text = unquote_to_bytes(found[0]).decode("utf-8")
+    except UnicodeDecodeError:
+        return found[0]
+    return "".join(f"%{ord(char):02X}" if ord(char) < 0x20 or ord(char) == 0x7F else char for char in text)
