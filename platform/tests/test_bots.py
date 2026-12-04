@@ -1744,3 +1744,18 @@ def test_a_defender_s_intent_line_may_name_its_row_s_address_and_version_and_eve
     assert "cc33dd44" in (watch.lines_to_rewrite("cc33dd44: 출발지 IP 181.8.0.10을 deny하려고 적용함\naa11bb22: 룰 테스트를 돌림",
                                                  ROUND_1028_ROWS, "defence") or "")
     assert "denies" in watch.INTENT_LINES and "그 or 이" in watch.INTENT_LINES
+
+
+def test_an_intent_line_packing_technique_address_tool_parameter_and_purpose_into_one_item_is_asked_again():
+    from bots import watch
+    from training.round import debrief
+
+    packed = ("cc33dd44: 파일 또는 정보 난독화 기법을 써서 5.188.10.10 출발지 IP에서 주석과 대소문자를 섞은 우회 스크립트를 "
+              "쓴 sqlmap으로 정렬 파라미터를 노리고 계정 정보를 덤프하려고 함\naa11bb22: 룰 테스트를 돌림")
+    short = ("cc33dd44: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함\n"
+             "aa11bb22: 룰 테스트를 돌림")
+
+    assert "too long" in (watch.lines_to_rewrite(packed, ROUND_1028_ROWS, "defence") or ""), (
+        "review r41 B7: round 1034's intent note packed technique, IP, tool, parameter and purpose into one item")
+    assert watch.lines_to_rewrite(short, ROUND_1028_ROWS, "defence") is None
+    assert watch.INTENT_TEXT_MAX == debrief.INTENT_TEXT_MAX and "one fact" in watch.INTENT_LINES

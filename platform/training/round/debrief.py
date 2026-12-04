@@ -101,7 +101,7 @@ ESCAPED_QUOTE = "'\"'\"'"
 SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
 EXPANDS_IN_DOUBLE_QUOTES = frozenset('"$`\\!')
 INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
-INTENT_TEXT_MAX = 160
+INTENT_TEXT_MAX = 80
 NUMBER = re.compile(r"\d")
 COUNTED = re.compile(r"(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|첫|몇|여러)\s?"
                      r"(?:번째|번|개|건|명|줄|행|차례|가지|계정|곳)|전체|모든|모두")
