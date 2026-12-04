@@ -9,7 +9,7 @@ import pytest
 PLATFORM = Path(__file__).resolve().parents[2]
 SKIPPED = ("tests", ".venv", "node_modules")
 HTTP = ("*/views*.py", "*/serializers.py", "*/urls.py", "cr/urls.py", "cr/handler.py", "cr/schema.py", "cr/settings.py",
-        "cr/strings.py", "cr/wsgi.py", "cr/slow_requests.py", "cr/secure_cookies.py", "*/management/commands/*.py", "*/management/*.py", "manage.py",
+        "cr/strings.py", "cr/wsgi.py", "cr/slow_requests.py", "cr/secure_cookies.py", "cr/passwords.py", "*/management/commands/*.py", "*/management/*.py", "manage.py",
         "terminal_shell.py",
         "*/apps.py", "*/migrations/*.py")
 HTTP_LAYER = 10

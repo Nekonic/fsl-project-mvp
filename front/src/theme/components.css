@@ -203,6 +203,9 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .cell-end { text-align: right; }
 .cell-mono { font-family: var(--font-mono); white-space: nowrap; }
 .spent-part, .spent-line { white-space: nowrap; }
+.spent-list { display: flex; flex-direction: column; gap: 8px; }
+.spent-list > * { flex: none; scroll-snap-align: start; }
+.spent-list.is-capped { max-height: calc(2lh + 8px); overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
 .parts { display: inline-flex; flex-wrap: wrap; column-gap: 0.75em; row-gap: 0.125em; }
 .parts > .part { white-space: nowrap; }
 .cell-key { font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; word-break: normal; }

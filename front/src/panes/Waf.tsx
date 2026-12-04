@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { api, RULE_TEST_TIMEOUT_MS, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
 import { t } from "../strings";
 import { Badge, Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Row, Select, Text } from "../ui";
-import { reloadRuleVersions, useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
+import { showAnsweredVersion, useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
 import { BenchButtons, BenchOutcome, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundEnded, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
 
@@ -107,8 +107,19 @@ export function Waf({ round }: PaneProps) {
   useEffect(() => {
     if (appliedVersion !== undefined && newestVersion > appliedVersion) dismissApplied();
   }, [appliedVersion, newestVersion, dismissApplied]);
-  useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, read.reload);
-  useRereadUntilChecked(read.data, ended, read.reload);
+  const quietRead = useRef(false);
+  const { reload } = read;
+  const rereadQuietly = useCallback(() => {
+    quietRead.current = true;
+    reload();
+  }, [reload]);
+  useEffect(() => {
+    if (!read.loading) quietRead.current = false;
+  }, [read.loading]);
+  const testing = bench.busy !== null || bench.running;
+  useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, rereadQuietly, testing);
+  useRereadUntilChecked(read.data, ended, rereadQuietly);
+  const reading = (read.loading && read.data !== undefined && !quietRead.current) || read.data?.checked === false;
   const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
     read.data && !read.data.recorded && !ended ? { params: { round_id: round, version: read.data.version } } : null);
   const outside = read.data && !read.data.recorded && !ended && appliedRead.data ? changedFiles(read.data.files, appliedRead.data.files) : null;
@@ -127,7 +138,7 @@ export function Waf({ round }: PaneProps) {
       keepDraft(round, said.version, {});
       if (read.data) setAppliedOver(read.data);
       setBase(said.version);
-      reloadRuleVersions(round, "waf");
+      showAnsweredVersion(round, "waf", { ...said, tested, source: "console" });
       read.reload();
       return said;
     },
@@ -142,7 +153,7 @@ export function Waf({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.waf")}
-      actions={!ended && <BenchButtons bench={bench} calls={calls} reading={(read.loading && read.data !== undefined) || read.data?.checked === false} disabled={draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
+      actions={!ended && <BenchButtons bench={bench} calls={calls} reading={reading} disabled={draft === null || (!Object.keys(changed).length && !(read.data && !read.data.recorded && read.data.tested == null))} />}>
       {read.error && <ErrorNotice error={read.error} />}
       <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />
       {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null || shownFiles === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (

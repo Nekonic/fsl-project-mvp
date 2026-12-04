@@ -155,6 +155,25 @@ def test_every_answer_carries_the_security_headers_even_where_a_location_sets_it
         assert headers["Content-Security-Policy"] == "frame-ancestors 'self'"
 
 
+def every_block(where):
+    yield where
+    for one in where.children("location"):
+        yield from every_block(one)
+
+
+def test_no_answer_may_be_rewritten_by_a_proxy_in_front_so_no_analytics_beacon_lands_in_kibana_or_the_console():
+    merged = http().child("map", "$upstream_http_cache_control", "$cache_control_kept_whole")
+    assert {one.name: one.args[0] for one in merged.block} == {"": "no-transform", "default": "$upstream_http_cache_control, no-transform"}
+    for block in every_block(console()):
+        if not block.values("add_header"):
+            continue
+        cache = [args for args in block.values("add_header") if args[0] == "Cache-Control"]
+        assert len(cache) == 1 and ("no-transform" in cache[0][1] or cache[0][1] == "$cache_control_kept_whole"), f"{block.args} sends no Cache-Control: no-transform"
+        if block.values("proxy_hide_header") or block is console():
+            assert ["Cache-Control"] in block.values("proxy_hide_header"), f"{block.args} lets the upstream Cache-Control through beside its own"
+            assert cache[0][1:] == ["$cache_control_kept_whole", "always"]
+
+
 def proxied_to_the_api(where):
     for one in where.children("location"):
         if any("127.0.0.1:8001" in value for args in one.values("proxy_pass") + one.values("set") for value in args):

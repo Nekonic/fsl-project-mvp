@@ -241,6 +241,9 @@ async function rangeRun(browser, base, variant) {
   await page.waitForTimeout(1_000);
   const box = await button.boundingBox().catch(() => null);
   if (box && box.y + box.height > VIEWPORT.height) problems.push(`range: the create button ends at y=${Math.round(box.y + box.height)}, below the ${VIEWPORT.height} px view`);
+  const picks = await page.locator(".task .columns-two").first().boundingBox().catch(() => null);
+  if (!picks) problems.push("range: no player pickers");
+  else if (picks.y + picks.height > VIEWPORT.height) problems.push(`range: the player pickers end at y=${Math.round(picks.y + picks.height)}, below the ${VIEWPORT.height} px view`);
   await context.close();
   return { name: `range page ${variant || "default"}`, problems, changes: [] };
 }

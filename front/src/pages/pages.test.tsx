@@ -1659,7 +1659,7 @@ describe("r24 debrief", () => {
   it("names a hand origin change with the button's words, and a forced one as the next IP", () => {
     expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toContain(t("origins.next"));
     expect(t("r23.result.spent_by.player")).toContain(t("origins.next"));
-    expect(t("origins.next_confirm")).toBe("확인");
+    expect(t("origins.next_confirm")).toBe("넘기기 확인");
     expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("debrief.row.origin.switched", { ip: "181.8.0.10" }));
   });
 });

@@ -437,6 +437,11 @@ describe("button labels", () => {
     expect(tooLong).toEqual([]);
   });
 
+  it("name what a second press confirms, never a bare 확인", () => {
+    const bare = BUTTON_KEYS.filter((key) => key.endsWith("_confirm") && !/\S\s+확인$/.test(t(key)));
+    expect(bare).toEqual([]);
+  });
+
   it("says 다시하기 for the next round on the same range", () => {
     expect(t("result.next_round")).toBe("다시하기");
   });
