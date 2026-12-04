@@ -1281,3 +1281,25 @@ def test_a_site_pane_row_counts_the_asset_requests_folded_into_its_page_loads_li
     [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
     assert (row["count"], row["requests"]) == (1, 2), (
         "review r43 R2: round 1038's result counted 2,354 requests and its debrief rows 2,353")
+
+
+def test_a_starting_version_takes_no_intent_line_and_a_waf_rule_test_row_names_the_addresses_its_files_deny(
+        monkeypatch):
+    from training.models import Origin, RuleTest
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    Origin.objects.create(round=found, origin_id="o1", ip=ORIGIN, label="o1")
+    test = RuleTest.objects.create(round=found, engine="waf", sha="b" * 64, syntax_ok=True,
+                                   files={"deny.conf": "deny"})
+    log.append(found.pk, "rule.tested", {"engine": "waf", "test": test.pk, "ok": True, "passed": True},
+               player_side="defence")
+    monkeypatch.setattr(debrief.crs, "denied_addresses",
+                        lambda files, addresses, waf: [one for one in addresses if "deny" in "".join(files.values())])
+
+    [row] = [row for row in debrief.event_rows(found) if row["kind"] == "rule.tested"]
+
+    assert row["denies"] == [ORIGIN], (
+        "review r43 R8: round 1040's rule test rows held no address, so the AI defender wrote 공격 출발지를 막는 설정")
+    setup_row = {"lane": "defence", "kind": "rule.applied", "source": "setup", "engine": "ids", "version": 1}
+    assert debrief.own_action_row(setup_row, "defence") is False
+    assert debrief.intent_line("IDS 버전을 올리려고 함", frozenset({"ids"})) is not None
+    assert debrief.intent_line("탐지 룰 버전을 올리려고 함", frozenset({"ids"})) is None

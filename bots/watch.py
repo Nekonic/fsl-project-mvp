@@ -17,7 +17,8 @@ INTENT_LINES = ("Your intent note is one line per timeline row below and nothing
                 "3f9a2c1e: 관리자 계정 해시를 노리고 정렬 파라미터에 SQL 인젝션 요청을 보냄 or "
                 "9c1d2e3f: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함. Write exactly one "
                 "line for every row below, the rule test rows included, and use no other id. Each line names the "
-                "thing it is about itself, by the row's own facts (its ip, origin, denies or version), and never "
+                "thing it is about itself, by the row's own facts (its ip, origin, denies or version), names a "
+                "version by the row's name as the screen shows it (WAF 버전 2, IDS 버전 1), and never "
                 "points back with 그 or 이 to something another row names. One item holds one fact: never pack the "
                 "technique, the tool, the address, the parameter and the purpose into one item, and never use one "
                 "word twice in it (not 기법을 써서 … 스크립트를 쓴 sqlmap). End each item the way "
@@ -52,6 +53,9 @@ SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"
 TIMELINE_DROPPED = frozenset({"id", "lane", "at", "until", "case", "alerts", "run", "spent_at", "intents"})
 BY_THE_PLAYER = "player"
+BY_THE_SETUP = "setup"
+SCREEN_ENGINES = {"waf": "WAF", "ids": "IDS"}
+OFF_SCREEN_VERSION = re.compile(r"(?:탐지 ?룰|룰셋|설정|정책|규칙)\s?버전")
 OWN_ACTION_KINDS = {"attack": frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
                                          "origin.switched", "loot.refused", "loot.submitted"}),
                     "defence": frozenset({"rule.tested", "rule.applied", "rule.refused"})}
@@ -176,10 +180,14 @@ def timeline_row(row: Mapping) -> dict:
     if row.get("until") and (until := screen_clock(row["until"])) and until != shown["screen_time"]:
         shown["until"] = until
     shown.update({key: value for key, value in row.items() if key not in TIMELINE_DROPPED})
+    if row.get("kind") in VERSIONED_KINDS and isinstance(row.get("version"), int) and row.get("engine") in SCREEN_ENGINES:
+        shown["name"] = f"{SCREEN_ENGINES[row['engine']]} 버전 {row['version']}"
     return shown
 
 
 def started_by_the_player(row: Mapping) -> bool:
+    if row.get("kind") == "rule.applied" and row.get("source") == BY_THE_SETUP:
+        return False
     if row.get("kind") == "tool.ended":
         return row.get("stopped_by") == BY_THE_PLAYER
     if row.get("kind") == "origin.switched":
@@ -233,8 +241,10 @@ def lines_to_rewrite(note: str, rows, side: str) -> str | None:
         written.add(found[1])
         missing = [word for word in LATIN_WORD.findall(NOT_PROSE.sub("", found[2])) if word.lower() not in words]
         too_long = len(found[2]) > INTENT_TEXT_MAX
-        if missing or too_long or DIGIT.search(without_row_facts(found[2], own[found[1]])):
-            why = ", ".join([*dict.fromkeys(missing), *(["too long"] if too_long else [])]) or "digit"
+        off_name = OFF_SCREEN_VERSION.search(found[2]) is not None
+        if missing or too_long or off_name or DIGIT.search(without_row_facts(found[2], own[found[1]])):
+            why = ", ".join([*dict.fromkeys(missing), *(["too long"] if too_long else []),
+                             *(["a version not named as the screen names it"] if off_name else [])]) or "digit"
             unshown.append(f"{found[1]}: {found[2]} ({why})")
     unwritten = [json.dumps(timeline_row(row), ensure_ascii=False) for key, row in own.items() if key not in written]
     asked = ([REWRITE_HEAD, *unshown, REWRITE_TAIL] if unshown else []) + ([MISSING_HEAD, *unwritten, MISSING_TAIL] if unwritten else [])

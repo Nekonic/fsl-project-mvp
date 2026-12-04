@@ -26,7 +26,7 @@ from scoring import score as referee
 from telemetry import events as log
 from telemetry import waf_log
 from training.content import bot_catalog
-from training.models import Action, Origin, Player, Round, RuleSet, ToolRun
+from training.models import Action, Origin, Player, Round, RuleSet, RuleTest, ToolRun
 from training.round import bot_runs
 from training.round import lifecycle
 
@@ -72,7 +72,7 @@ ZONE_GLOSS = re.compile(r"\s?\((?:Korean time|KST|UTC\+?9?|UTC\+09:00)\s*[\d:]*\
 WENT_LIVE = re.compile(r"라이브(?:가|로)?\s?(?=되|된|됨)")
 LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 CLOCK_MINUTE = re.compile(r"(?<![\d:])([01]\d|2[0-3]):([0-5]\d)(?![\d:])")
-OFF_THE_SCREEN = re.compile("케이스|브리프|브리핑")
+OFF_THE_SCREEN = re.compile(r"케이스|브리프|브리핑|(?:탐지 ?룰|룰셋|설정|정책|규칙)\s?버전")
 SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limit", "kibana", "crs", "debrief",
                           "forfeit", "signature", "range", "http", "https", "url"})
 SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched",
@@ -82,6 +82,7 @@ CARD_KEYS = ("id", "technique")
 ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "version", "run", "key", "command",
                "session", "note", "text", "via")
 SITE_PANE = "site"
+SETUP = "setup"
 ROW_ID_LENGTH = 8
 VERSIONED_KINDS = frozenset({"rule.applied", "rule.tested", "rule.refused"})
 MATCHED_SHOWN = 5
@@ -667,6 +668,22 @@ def denies_by_version(found: Round) -> dict[int, list[str]]:
     return held
 
 
+def denies_by_test(found: Round) -> dict[int, list[str]]:
+    addresses = sorted(set(Origin.objects.filter(round=found).values_list("ip", flat=True)))
+    if not addresses:
+        return {}
+    waf = configured().waf
+    live = [(rule_set.applied_at, frozenset(crs.denied_addresses(rule_set.files, addresses, waf)))
+            for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("applied_at")]
+    held: dict[int, list[str]] = {}
+    for test in RuleTest.objects.filter(round=found, engine=ENGINE_WAF):
+        before = next((denied for at, denied in reversed(live) if at <= test.created), frozenset())
+        added = frozenset(crs.denied_addresses(test.files, addresses, waf)) - before
+        if added:
+            held[test.pk] = sorted(added)
+    return held
+
+
 def tool_runs(found: Round, events: Sequence[dict]) -> dict[int, dict]:
     asked = {event["body"]["run"] for event in events if event["kind"] in TOOL_KINDS}
     return {run.pk: {"tool": run.tool, **({"case": run.action.case_id} if run.action.case_id else {})}
@@ -694,6 +711,7 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
     runs = tool_runs(found, events)
     sent = run_requests(found, marked or {}, matches or {})
     denies = denies_by_version(found)
+    tested_denies = denies_by_test(found)
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
@@ -711,6 +729,8 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
         if event["kind"] == "rule.applied" and event["body"].get("engine") == ENGINE_WAF:
             named = {**named, **({"denies": denies[event["body"]["version"]]}
                                  if event["body"].get("version") in denies else {})}
+        if event["kind"] == "rule.tested" and event["body"].get("test") in tested_denies:
+            named = {**named, "denies": tested_denies[event["body"]["test"]]}
         rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
 
@@ -913,6 +933,8 @@ def intent_line(text: str, words: frozenset[str], row: Mapping[str, Any] | None 
 
 
 def own_action_row(row: Mapping[str, Any], side: Any) -> bool:
+    if row.get("kind") == "rule.applied" and row.get("source") == SETUP:
+        return False
     if row.get("kind") == "tool.ended" and row.get("stopped_by") != GIVEN_UP:
         return False
     if row.get("kind") == ORIGIN_SWITCHED and row.get("by") not in (None, GIVEN_UP):
