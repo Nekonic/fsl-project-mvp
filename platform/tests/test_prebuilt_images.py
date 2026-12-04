@@ -1101,9 +1101,10 @@ def test_a_standing_stack_whose_address_cannot_be_read_is_never_deleted(monkeypa
 
 
 class StandingPlatform(NewPlatform):
-    def __init__(self, handed_over=True):
+    def __init__(self, handed_over=True, turnstile_kept=False):
         super().__init__()
         self.handed_over = handed_over
+        self.turnstile_kept = turnstile_kept
 
     def wait(self):
         self.ran.append("wait")
@@ -1111,7 +1112,8 @@ class StandingPlatform(NewPlatform):
     def ssh(self, command, stdin=None, check=True):
         super().ssh(command, stdin, check)
         handed = "openstack-password" not in command or self.handed_over
-        return subprocess.CompletedProcess([], 0 if handed else 1, b"")
+        kept = "grep -q '^CR_TURNSTILE" not in command or self.turnstile_kept
+        return subprocess.CompletedProcess([], 0 if handed and kept else 1, b"")
 
 
 def refreshing(monkeypatch, module, host, published=lambda name, tag: None):
@@ -1189,6 +1191,47 @@ def test_a_hand_over_writes_the_turnstile_keys_from_the_work_file_into_the_platf
 
     assert settings.endswith("CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n")
     assert "CR_OPENSTACK_PASSWORD" not in settings
+
+
+def test_turnstile_keys_written_with_spaces_around_them_are_read(tmp_path):
+    module = rebuild()
+    keys = tmp_path / "turnstile.txt"
+    keys.write_text("site = site-placeholder\nsecret =secret-placeholder \n")
+
+    assert module.turnstile_settings(keys) == (
+        "CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n"
+    )
+
+
+def test_a_refresh_without_the_key_file_never_erases_keys_the_platform_holds(monkeypatch, tmp_path):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    host = StandingPlatform(turnstile_kept=True)
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="would close public sign-up"):
+        refresh()
+    assert not [command for command in host.ran if "checkout" in command or ".kept" in command]
+    assert waited == []
+
+
+def test_a_refresh_without_keys_anywhere_says_turnstile_is_off(monkeypatch, tmp_path, capsys):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    host = StandingPlatform()
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    refresh()
+
+    assert "Turnstile is off" in capsys.readouterr().out
+    [rewrite] = [command for command in host.ran if "openstack.env.kept" in command]
+    assert host.fed[rewrite] == b""
+
+
+def test_a_hand_over_without_keys_says_turnstile_is_off(monkeypatch, tmp_path, capsys):
+    rewritten_settings(monkeypatch, tmp_path, None)
+
+    assert "Turnstile is off" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("given", [None, "site=only-the-site-key\n", "secret=only-the-secret\n"])
