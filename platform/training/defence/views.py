@@ -91,6 +91,8 @@ class IdsTestResult(DefenceView):
 
 
 class Waf(DefenceView):
+    waits_for_spend = False
+
     @extend_schema(tags=TAGS, responses=serializers.WafRead, operation_id="defence_waf")
     def get(self, request, round_id: int):
         return Response(serializers.WafRead(service.waf_files(request.round)).data)

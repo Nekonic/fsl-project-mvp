@@ -6208,7 +6208,10 @@ components:
           nullable: true
         rule_engine:
           $ref: '#/components/schemas/RuleEngineEnum'
+        checked:
+          type: boolean
       required:
+      - checked
       - files
       - recorded
       - rule_engine

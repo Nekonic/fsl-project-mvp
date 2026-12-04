@@ -9,11 +9,12 @@ ALERTS_READ = lifecycle.ALERTS_READ
 class CatchingUpView(APIView):
     needs_reads: tuple[str, ...] = ()
     reads_logs = True
+    waits_for_spend = True
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
         if self.reads_logs:
-            catch_up(request)
+            catch_up(request, waits_for_spend=self.waits_for_spend)
         for what in self.needs_reads:
             lifecycle.refuse_if_unread(request.round, what)
 
