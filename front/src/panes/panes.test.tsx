@@ -18,7 +18,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
 import { benignTitles, caseColumns, linesByKind, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
-import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
+import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, useRereadUntilRecorded, versionNoteKey } from "./RuleVersions";
 import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
@@ -812,6 +812,60 @@ describe("Waf", () => {
     expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
   });
 
+  it("keeps the test button ready while it re-reads a WAF changed from the terminal", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    wafAnswering(false);
+    render(<Waf round={15} side="defence" placement="main" />);
+    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
+    await waitFor(() => expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false));
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    let rereads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/defence/waf/")) {
+        rereads += 1;
+        return new Promise<Response>(() => undefined);
+      }
+      return answered(input, init);
+    }));
+    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
+    expect(rereads).toBe(1);
+    expect(screen.queryByRole("button", { name: t("rules.reading") })).toBeNull();
+    expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("lists the applied version as soon as the apply answers, before the versions are read again", async () => {
+    document.cookie = "cr_csrf=token";
+    localStorage.clear();
+    wafAnswering(true);
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    let applied = false;
+    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.endsWith("/waf/test/")) {
+        return json({ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
+      }
+      if (init?.method === "POST" && url.endsWith("/waf/apply/")) {
+        applied = true;
+        return json({ version: 3, applied_at: "2026-11-21T10:05:00Z", same_as_tested: true, sha: "c0ffee00c0ffee00aa" });
+      }
+      if (url.endsWith("/ids/rules/versions/")) return json([]);
+      if (applied && (url.endsWith("/waf/versions/") || url.endsWith("/defence/waf/"))) return new Promise<Response>(() => undefined);
+      return answered(input, init);
+    }));
+    render(<><Waf round={16} side="defence" placement="main" /><RuleVersions round={16} side="defence" placement="aside" /></>);
+    const third = t("versions.line", { engine: tFor("engine", "waf"), version: 3 });
+
+    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.7;\n" } });
+    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
+    await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.queryByText(third)).toBeNull();
+    fireEvent.click(screen.getByText(t("rules.apply")));
+
+    expect(await screen.findByText(third)).toBeTruthy();
+  });
+
   it("says when the files on the WAF are not the recorded version", async () => {
     wafAnswering(false);
     render(<Waf round={7} side="defence" placement="main" />);
@@ -1165,6 +1219,24 @@ describe("rule versions after an apply", () => {
     applied = 2;
     reloadRuleVersions(61, "waf");
     expect(await screen.findByText("sha2")).toBeTruthy();
+  });
+});
+
+describe("re-reading rules changed from the terminal", () => {
+  it("does not re-read while a rule test runs", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const reread = vi.fn();
+    function Reader({ paused }: { paused: boolean }) {
+      useRereadUntilRecorded(70, "waf", false, false, reread, paused);
+      return null;
+    }
+    const shown = render(<Reader paused />);
+    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 3);
+    expect(reread).not.toHaveBeenCalled();
+    shown.rerender(<Reader paused={false} />);
+    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
+    expect(reread).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });
 
