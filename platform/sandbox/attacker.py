@@ -30,6 +30,7 @@ LOGIN_START = frozenset({
     ("run-parts", "--list", "--regex", "^[a-zA-Z0-9_][a-zA-Z0-9._-]*\\.sh$", "/etc/profile.d"),
 })
 HELPERS = frozenset({"/usr/sbin/unix_chkpwd"})
+SHELL_HANDLERS = frozenset({"command-not-found"})
 SYSTEM_DIRS = ("/usr/", "/bin/", "/sbin/", "/lib/", "/etc/")
 USER_MANAGER = ("/usr/lib/systemd/systemd", "--user")
 LINEAGE_DEPTH = 64
@@ -270,11 +271,15 @@ class _Lineage:
         lines: dict[tuple[tuple[str, str], int], list[tuple[int, tuple[str, str], int]]] = {}
         typed: dict[tuple[tuple[str, str], int], str] = {}
         still_typing: set[tuple[tuple[str, str], int]] = set()
+        nested: dict[tuple[tuple[str, str], int], list[int]] = {}
         rows = []
         for order in found:
             line = self._typed_line(order)
             if line is None:
                 rows.append(([(order, ("", ""), order)], None, None, ""))
+                continue
+            if line[5]:
+                nested.setdefault(line[:2], []).append(order)
                 continue
             lines.setdefault(line[:2], []).append((line[2], line[3], order))
             if line[4]:
@@ -288,6 +293,8 @@ class _Lineage:
                 typed[key] = text
             joined = self._row(members).text
             rows.extend((part, typed.get(key) if part is parts[0] else None, key, joined) for part in parts)
+            rows.extend(([(order, ("", ""), order)], None, key, joined) for order in nested.pop(key, ()))
+        rows.extend(([(order, ("", ""), order)], None, None, "") for orders in nested.values() for order in orders)
         return [self._row(members, text, self._typed_as(key), joined)
                 for members, text, key, joined in sorted(rows, key=lambda row: min(m[2] for m in row[0]))]
 
@@ -310,26 +317,33 @@ class _Lineage:
             return later[0] < earlier[2] and later[1] == earlier[1]
         return jobs[0] == jobs[1]
 
-    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int, tuple[str, str], bool] | None:
+    def _typed_line(self, order: int) -> tuple[tuple[str, str], int, int, tuple[str, str], bool, bool] | None:
         one = self.ran[order]
         process = (one.scope, one.pid)
-        if self.execs[process][0] != order:
-            return None
+        execs = self.execs[process]
+        if execs[0] != order:
+            replaced = self.ran[execs[bisect_left(execs, order) - 1]]
+            found = self._typed_line(execs[0]) if _runs_a_command_string(replaced) else None
+            return None if found is None else (*found[:5], True)
         link = self._parent(process, order)
         if link is None:
             return None
         node, forked = link
         forked_by = node
         at = forked
+        inside = False
         for _ in range(LINEAGE_DEPTH):
             if node in self.marks:
                 marks = self.marks[node]
                 before = bisect_right(marks, at)
                 if not before or _mark(self.ran[marks[before - 1]])[0] != TYPED:
                     return None
-                return node, marks[before - 1], forked, forked_by, before == len(marks)
-            if bisect_right(self.execs.get(node, []), at):
-                return None
+                return node, marks[before - 1], forked, forked_by, before == len(marks), inside
+            started = bisect_right(self.execs.get(node, []), at)
+            if started:
+                if not _runs_a_command_string(self.ran[self.execs[node][started - 1]]):
+                    return None
+                inside = True
             link = self._parent(node, at)
             if link is None:
                 return None
@@ -377,7 +391,7 @@ class _Lineage:
 
     def _counts(self, process: tuple[str, str], order: int, before: int | None) -> bool:
         one = self.ran[order]
-        if one.exe in HELPERS or self._starting_up(process, order, one):
+        if one.exe in HELPERS or _shell_handler(one) or self._starting_up(process, order, one):
             return False
         if before is not None:
             return _shell_of_its_own(self.ran[before])
@@ -487,6 +501,15 @@ def _operands(one: Exec) -> list[str]:
 
 def _interactive_shell(one: Exec) -> bool:
     return _shell_name(one) and "-c" not in one.argv[1:] and not _operands(one)
+
+
+def _shell_handler(one: Exec) -> bool:
+    started = _as_started(one)
+    return bool(started) and PurePosixPath(started[0]).name in SHELL_HANDLERS
+
+
+def _runs_a_command_string(one: Exec) -> bool:
+    return _shell_name(one) and "-c" in one.argv[1:]
 
 
 def _runs_a_system_script(one: Exec) -> bool:

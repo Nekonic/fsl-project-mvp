@@ -944,6 +944,23 @@ def test_a_line_whose_commands_came_apart_without_its_typed_text_shows_the_whole
         "review r35 A2: the second sqlmap line lost clear; and | tail -30 while the first kept them")
 
 
+def test_a_command_string_s_loop_is_one_row_with_every_request_its_programs_sent(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    looped = "bash -c 'for i in 1 2; do curl -s -o /dev/null -w \"%{http_code}\\n\" \"http://board.com/?q=$i\"; done'"
+    ran(found, looped, AT, session="9", typed="", line="0:748", whole=looped)
+    for offset, number in ((8, 1), (108, 2)):
+        ran(found, f"curl -s -o /dev/null -w '%{{http_code}}\\n' 'http://board.com/?q={number}'",
+            AT + timedelta(milliseconds=offset), session="9", typed="", line="0:748", whole=looped)
+
+    timeline = composed_with(monkeypatch, found, (logged("q1", AT - timedelta(milliseconds=800), "/?q=1"),
+                                                  logged("q2", AT - timedelta(milliseconds=790), "/?q=2")))["timeline"]
+
+    assert [(row["command"], row.get("tool"), row.get("count"), [one["path"] for one in row.get("actions") or ()])
+            for row in command_rows(timeline)] == [(looped, "curl", 2, ["/?q=1", "/?q=2"])], (
+        "review r41 B1: round 1033 showed an empty bash -c row and a curl row with only ?q=1 counting 2")
+
+
 def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
