@@ -68,12 +68,12 @@ export function PostureEditor({ postureId, onSaved }: PostureEditorProps) {
     onSaved(said.id);
   };
 
-  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameLabel(wargames, wargame.id) }));
+  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameLabel(wargame.id) }));
   const generalErrors = errors.filter((error) => !error.path);
 
   return (
     <EditorCard>
-      <EditorHead eyebrow={wargameLabel(wargames, draft.wargame)} title={draft.name || t("staff.posture.new_title")}
+      <EditorHead eyebrow={wargameLabel(draft.wargame)} title={draft.name || t("staff.posture.new_title")}
         actions={<Button tone="primary" busy={create.busy || update.busy} onClick={() => void runSave()}>{t("staff.save")}</Button>} />
       {generalErrors.length > 0 && <EditorStrip tone="danger" title={errorText({ errors: generalErrors })} />}
       {saved && <EditorStrip tone="ok" title={t("staff.saved")} />}

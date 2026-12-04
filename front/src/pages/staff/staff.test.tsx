@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
+import { Problems } from "./Problems";
 import { Range } from "./Range";
 import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
 
@@ -112,6 +113,33 @@ describe("Users", () => {
     const account = { username: "x", email: "x@example.com", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
     expect(standingOf({ ...account, disabled: true })).toBe("disabled");
     expect(standingOf({ ...account, disabled: false })).toBe("pending");
+  });
+});
+
+describe("Problems", () => {
+  it("shows the problem list only once the wargames are read, under the wargame's screen name and never its internal id (review r49 B6)", async () => {
+    let answerWargames: (() => void) | undefined;
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/problems/") return json([{ id: 4, wargame: "board", title: "Search", side: "defence", published: true }]);
+      if (url === "/api/staff/wargames/") {
+        await new Promise<void>((done) => { answerWargames = done; });
+        return json([{ id: "board", title: "board", cards: [], objectives: [] }]);
+      }
+      return new Promise<Response>(() => undefined);
+    }));
+    const page = render(<Problems params={{}} />);
+    const watch = new MutationObserver(() => seen.push(page.container.textContent ?? ""));
+    watch.observe(page.container, { childList: true, subtree: true, characterData: true });
+    await vi.waitFor(() => expect(answerWargames).toBeDefined());
+    await new Promise((done) => setTimeout(done, 20));
+    expect(page.container.textContent).not.toContain("Search");
+    answerWargames?.();
+    await vi.waitFor(() => expect(page.container.textContent).toContain("Search"));
+    watch.disconnect();
+    expect(page.container.textContent).toContain(t("wargame.board"));
+    expect(seen.some((text) => /(^|[^.])board(?!\.com)/.test(text.replaceAll(t("wargame.board"), "")))).toBe(false);
   });
 });
 

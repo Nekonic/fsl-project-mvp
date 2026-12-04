@@ -24,12 +24,12 @@ export interface PostureListProps {
 
 export function PostureList({ current, version, hrefOf }: PostureListProps) {
   const postures = usePostures();
-  const { wargames } = useWargames();
+  const { wargames, loading: wargamesLoading } = useWargames();
   const { reload } = postures;
   useEffect(() => {
     if (version) reload();
   }, [version, reload]);
-  if (postures.loading && !postures.data) return <Loading>{t("common.loading")}</Loading>;
+  if ((postures.loading && !postures.data) || wargamesLoading) return <Loading>{t("common.loading")}</Loading>;
   if (postures.error) return <ErrorNotice error={postures.error} />;
   const seen = postures.data ?? [];
   const item = (posture: Posture) => ({
@@ -41,7 +41,7 @@ export function PostureList({ current, version, hrefOf }: PostureListProps) {
   });
   const kept = seen.filter((posture) => !leftByAcceptance(posture));
   const groups = grouped(kept, (posture) => posture.wargame, wargames).map((group) => ({
-    title: wargameLabel(wargames, group.wargame),
+    title: wargameLabel(group.wargame),
     items: group.items.map(item),
   }));
   if (!kept.length) return null;

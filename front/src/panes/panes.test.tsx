@@ -1432,7 +1432,7 @@ describe("staff objective label", () => {
 
 describe("staff wargame label", () => {
   it("names the wargame by its Korean name alone (r34 B5)", () => {
-    expect(wargameLabel([{ id: "board", title: "Board" } as Parameters<typeof wargameLabel>[0][number]], "board")).toBe(t("wargame.board"));
+    expect(wargameLabel("board")).toBe(t("wargame.board"));
   });
 });
 

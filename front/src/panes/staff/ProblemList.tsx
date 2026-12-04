@@ -20,17 +20,17 @@ export function latestPerTitle<Problem extends StaffProblemLine>(problems: Probl
 
 export function ProblemList({ current, version }: ProblemListProps) {
   const problems = useStaffProblems();
-  const { wargames } = useWargames();
+  const { wargames, loading: wargamesLoading } = useWargames();
   const seen = problems.data ?? [];
   const { reload } = problems;
   useEffect(() => {
     if (version) reload();
   }, [version, reload]);
-  if (problems.loading && !problems.data) return <Loading>{t("common.loading")}</Loading>;
+  if ((problems.loading && !problems.data) || wargamesLoading) return <Loading>{t("common.loading")}</Loading>;
   if (problems.error) return <ErrorNotice error={problems.error} />;
   const kept = latestPerTitle(seen.filter((problem) => problem.id === current || !leftByTests(problem.title)), current);
   const groups = grouped(kept.slice().sort((one, two) => one.id - two.id), (problem) => problem.wargame, wargames).map((group) => ({
-    title: wargameLabel(wargames, group.wargame),
+    title: wargameLabel(group.wargame),
     items: group.items.map((problem) => ({
       id: problem.id,
       no: problem.id,
