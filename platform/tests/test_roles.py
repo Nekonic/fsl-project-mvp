@@ -328,6 +328,18 @@ def test_the_waf_ships_the_audit_access_and_error_logs_under_the_tags_filebeat_r
     assert assigned("waf/install.sh")["ERROR_LOG"] == error
 
 
+@pytest.mark.parametrize("role", ["waf", "infra", "kali"])
+def test_every_role_that_ships_logs_keeps_each_identical_line_instead_of_folding_repeats(role, tmp_path):
+    stock = tmp_path / "rsyslog.conf"
+    stock.write_text("$RepeatedMsgReduction on\n$FileOwner syslog\n")
+    folding = re.search(r"^  (sed -i 's/\^\\\$RepeatedMsgReduction[^\n]*) /etc/rsyslog\.conf$",
+                        text(f"{role}/install.sh"), re.M)
+
+    assert folding, f"{role}/install.sh leaves rsyslog folding identical log lines into one"
+    subprocess.run(["sh", "-c", f"{folding[1]} {shlex.quote(str(stock))}"], check=True)
+    assert stock.read_text() == "$RepeatedMsgReduction off\n$FileOwner syslog\n"
+
+
 def test_the_waf_ships_to_the_slot_log_server_by_tcp_on_the_port_the_infra_listens_on():
     shipper = filled("waf/log-shipper.conf", log_server="10.40.0.10")
 

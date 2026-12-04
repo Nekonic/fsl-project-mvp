@@ -61,6 +61,7 @@ commands_audited_for() {
   printf 'active = yes\ndirection = out\npath = %s\ntype = always\nargs = LOG_INFO\nformat = string\n' \
     "$(command -v audisp-syslog)" > /etc/audit/plugins.d/syslog.conf
   sed "s/@router@/$ROUTER/" command-shipper.conf > /etc/rsyslog.d/60-commands.conf
+  sed -i 's/^\$RepeatedMsgReduction on$/$RepeatedMsgReduction off/' /etc/rsyslog.conf
   rsyslogd -N1 -f /etc/rsyslog.conf
   install -m 0644 command-heartbeat.service command-heartbeat.timer /etc/systemd/system/
   rm -f /usr/local/lib/shell-hook.sh /var/log/commands.log
