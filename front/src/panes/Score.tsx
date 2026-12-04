@@ -173,7 +173,7 @@ export function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
     const timer = setInterval(() => setTicks((was) => was + 1), JUDGE_TICK_MS);
     return () => clearInterval(timer);
   }, [judgeAt]);
-  return <Notice>{judgeWaitText(judgeAt, serverNow())}</Notice>;
+  return <div class="judge-wait"><Notice>{judgeWaitText(judgeAt, serverNow())}</Notice></div>;
 }
 
 export function judgeAtOf(...said: Array<JudgeTime | null | undefined>): string | null {
