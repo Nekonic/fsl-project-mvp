@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import { followNow } from "../api/follow";
 import { useAction } from "../api/hooks";
+import type { Schemas } from "../api/client";
 import { clock } from "../format";
 import { setHash } from "../router";
 import { t } from "../strings";
@@ -22,7 +23,10 @@ export interface LootSubmission {
   blank?: number;
   blankUsernames?: number;
   rows?: LootRow[];
+  checked?: CheckedRow[];
 }
+
+export type CheckedRow = Schemas["LootRow"];
 
 export interface LootRow {
   username: string;
@@ -131,7 +135,24 @@ export function isBlankHash(hash: string): boolean {
   return BLANK_HASHES.has(hash.trim().toLowerCase());
 }
 
+function checkedLines(submission: LootSubmission, checked: CheckedRow[]): string[] {
+  const named = (verdict: CheckedRow["verdict"]) => checked.filter((row) => row.verdict === verdict);
+  const blankNames = named("blank_username").length;
+  const blankHashes = named("blank_hash");
+  const wrong = named("wrong");
+  const unchecked = named("unchecked").length;
+  const matched = named("matched").length;
+  const lines: string[] = [];
+  if (blankNames) lines.push(t("r38.loot.blank_usernames", { count: blankNames }));
+  if (blankHashes.length) lines.push(t("r28.loot.blank_rows", { names: blankHashes.map((row) => row.username).join(", ") }));
+  if (unchecked) lines.push(t("r38.loot.unchecked_count", { count: unchecked }));
+  if (wrong.length) lines.push(matched ? t("r28.loot.wrong_count", { count: wrong.length }) : t("r28.loot.wrong_rows", { names: wrong.map((row) => row.username).join(", ") }));
+  if (matched) lines.push(t("loot.already_lost", { matched }));
+  return lines.length ? lines : [noNewObjective(submission)];
+}
+
 export function submissionLines(submission: LootSubmission): string[] {
+  if (submission.checked?.length) return checkedLines(submission, submission.checked);
   if (submission.refused === "blank_usernames") return [blankUsernamesLine(submission)];
   const rows = submission.rows ?? [];
   if (!rows.length) return [noNewObjective(submission)];
@@ -208,7 +229,7 @@ function LootForm({ round }: { round: number }) {
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
     if (said.lost || (said.matched ?? 0) > 0) setText("");
-    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value) });
+    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value), checked: said.rows });
     if (said.lost) {
       state.reload();
       objectivesChanged(round);

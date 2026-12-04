@@ -4,7 +4,7 @@ import { settleRound } from "../api/follow";
 import { useResource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
-import { clock, count } from "../format";
+import { clock, count, responseSeconds } from "../format";
 import { to } from "../links";
 import { t } from "../strings";
 import {
@@ -39,7 +39,7 @@ function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
       key: objective.key, name: objective.name, lost: true, detected: objective.detected, responded: objective.responded,
-      responseSeconds: objective.response_seconds, penalty: objective.penalty,
+      responseSeconds: responseSeconds(objective), penalty: objective.penalty,
     })),
     ...score.objectives.kept.map((objective) => ({
       key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false,
@@ -57,7 +57,7 @@ function Dash() {
 
 function responseTimeCell(line: ObjectiveLine): ComponentChild {
   if (!line.lost) return null;
-  return line.responseSeconds === null ? <Dash /> : t("result.seconds", { seconds: count(Math.round(line.responseSeconds)) });
+  return line.responseSeconds === null ? <Dash /> : t("result.seconds", { seconds: count(line.responseSeconds) });
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {

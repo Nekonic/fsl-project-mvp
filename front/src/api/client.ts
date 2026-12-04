@@ -270,13 +270,16 @@ export interface OpenInit extends WaitInit<Schemas["AllocationDetail"]> {
 export async function openAllocation(wargame: string, init: OpenInit = {}) {
   const until = Date.now() + (init.within ?? SLOT_WAIT_LIMIT_MS);
   for (;;) {
-    try {
-      return await api.post("/api/allocations/", { body: { wargame } });
-    } catch (error) {
-      if (!(error instanceof ApiError) || !error.has("range_unavailable") || Date.now() > until) throw error;
-      const retryAfter = Number(error.param("retry_after")) || SLOT_WAIT_EVERY_MS / 1000;
-      init.onWaiting?.();
-      await pause(retryAfter * 1000, init.signal);
+    const room = await api.get("/api/allocations/free/", { query: { wargame }, signal: init.signal });
+    if (room.free) {
+      try {
+        return await api.post("/api/allocations/", { body: { wargame } });
+      } catch (error) {
+        if (!(error instanceof ApiError) || !error.has("range_unavailable")) throw error;
+      }
     }
+    if (Date.now() > until) throw new ApiError(503, [{ path: "", code: "range_unavailable" }]);
+    init.onWaiting?.();
+    await pause((room.retry_after || SLOT_WAIT_EVERY_MS / 1000) * 1000, init.signal);
   }
 }

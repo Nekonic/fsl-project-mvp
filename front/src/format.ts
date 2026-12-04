@@ -59,3 +59,18 @@ export function ga(word: string): string {
   if (code >= HANGUL_FIRST && code <= HANGUL_LAST) return (code - HANGUL_FIRST) % 28 === 0 ? "가" : "이";
   return DIGITS_TAKING_EUL.has(last) ? "이" : "가";
 }
+
+export interface ResponseTiming {
+  responded: boolean;
+  response_seconds?: number | null;
+  first_action_at?: string | null;
+  responded_by?: { at?: string | null } | null;
+}
+
+export function responseSeconds(timing: ResponseTiming): number | null {
+  if (!timing.responded) return null;
+  const from = timing.first_action_at ? Date.parse(timing.first_action_at) : Number.NaN;
+  const to = timing.responded_by?.at ? Date.parse(timing.responded_by.at) : Number.NaN;
+  const seconds = Number.isNaN(from) || Number.isNaN(to) ? timing.response_seconds ?? null : (to - from) / 1000;
+  return seconds === null ? null : Math.max(1, Math.ceil(seconds));
+}

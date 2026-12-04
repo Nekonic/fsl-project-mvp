@@ -1,6 +1,6 @@
 import { useEffect } from "preact/hooks";
 import { useResource } from "../api/hooks";
-import { count } from "../format";
+import { count, responseSeconds } from "../format";
 import { t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
 import { useRoundOver } from "../console/roundOver";
@@ -87,7 +87,7 @@ function useJudgedMarks(round: number, ended: boolean): { marks: Marks | null; j
     return () => clearInterval(timer);
   }, [ended, judged, reload]);
   if (!judged || !score.data) return { marks: null, judging: ended };
-  return { judging: false, marks: new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: lost.response_seconds }])) };
+  return { judging: false, marks: new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: responseSeconds(lost) }])) };
 }
 
 function MarkBadge({ label, on }: { label: StringKey; on: boolean }) {
@@ -97,7 +97,7 @@ function MarkBadge({ label, on }: { label: StringKey; on: boolean }) {
 export function respondedText(responded: boolean, seconds: number | null): string {
   const mark = t(responded ? "mark.yes" : "mark.no");
   if (!responded || seconds === null) return t("r24.objective.responded", { mark });
-  return t("r31.objective.responded_in", { mark, seconds: count(Math.round(seconds)) });
+  return t("r31.objective.responded_in", { mark, seconds: count(seconds) });
 }
 
 const BLANK = "\u00a0";

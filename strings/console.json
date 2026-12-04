@@ -758,5 +758,7 @@
   "r35.debrief.site_requests": "사이트 창 요청 {count}건",
   "r35.home.waiting_range_elapsed": "빈 range를 기다리는 중 {seconds}초",
   "rules.reading": "읽는 중",
-  "r38.rule_test.count.attack_denied": "deny로 막힌 공격"
+  "r38.rule_test.count.attack_denied": "deny로 막힌 공격",
+  "r38.loot.blank_usernames": "아이디가 빈 줄 {count}개",
+  "r38.loot.unchecked_count": "빈 칸 때문에 확인하지 않은 계정 {count}개"
 }

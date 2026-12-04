@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
-import { Loot, lootOf, SubmissionRow } from "./Loot";
+import { Loot, lootOf, SubmissionRow, submissionLines } from "./Loot";
 
 afterEach(() => {
   cleanup();
@@ -104,5 +104,15 @@ describe("loot result row", () => {
     expect(row.container.textContent).toContain("Board admin account");
     expect(row.container.textContent).toContain(t("objective.lost"));
     expect(row.container.textContent).not.toContain(t("loot.no_match"));
+  });
+});
+
+describe("a refused loot paste", () => {
+  it("names each row by the field the platform found blank, and counts the rows it left unchecked", () => {
+    const lines = submissionLines({
+      at: "", lost: false, objectives: [], refused: "blank_usernames",
+      checked: [{ username: "", verdict: "blank_username" }, { username: "alice", verdict: "blank_hash" }, { username: "bob", verdict: "unchecked" }, { username: "carol", verdict: "unchecked" }],
+    });
+    expect(lines).toEqual([t("r38.loot.blank_usernames", { count: 1 }), t("r28.loot.blank_rows", { names: "alice" }), t("r38.loot.unchecked_count", { count: 2 })]);
   });
 });

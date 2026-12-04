@@ -56,7 +56,6 @@ function roundOf(round: number, seat: SequenceSeat, step: SequenceStep) {
 }
 
 function objectivesOf(step: SequenceStep, judged: boolean) {
-  if (!reached(step, "starting")) return [];
   return OBJECTIVES.map((objective, index) => {
     const lost = index === 0 && reached(step, "last-minute");
     return { ...objective, state: lost ? "lost" as const : "kept" as const, seen: lost ? (judged ? true : null) : false, penalty: false };
@@ -91,7 +90,7 @@ function attackStateOf(round: number, step: SequenceStep) {
     })) : [],
     remaining: filled ? { origin: ORIGINS[spent]!, left: ORIGINS.length - spent, total: ORIGINS.length, spent: ORIGINS.slice(0, spent).map((one) => one.ip) }
       : { origin: null, left: 0, total: 0, spent: [] },
-    takes_loot: filled,
+    takes_loot: true,
   };
 }
 

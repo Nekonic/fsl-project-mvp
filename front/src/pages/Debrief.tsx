@@ -1,7 +1,7 @@
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
-import { clockSeconds, count, eul } from "../format";
+import { clockSeconds, count, eul, responseSeconds } from "../format";
 import { to } from "../links";
 import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, useReadAgainWhilePending, useSettledWhenJudged, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
@@ -365,7 +365,7 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
 
 export function respondedText(objective: ObjectiveMark): string {
   const seconds = objective.response_seconds;
-  if (objective.responded && typeof seconds === "number") return t("r31.objective.responded_in", { mark: mark(true), seconds: Math.round(seconds) });
+  if (objective.responded && typeof seconds === "number") return t("r31.objective.responded_in", { mark: mark(true), seconds: Math.max(1, Math.ceil(seconds)) });
   return t("r24.objective.responded", { mark: mark(objective.responded) });
 }
 
@@ -515,7 +515,7 @@ export function marksWithSeconds(marks: ObjectiveMark[], score: ScoreShown | nul
   return marks.map((one) => {
     if (typeof one.response_seconds === "number") return one;
     const scored = lost.find((objective) => objective.key === one.key);
-    return scored ? { ...one, response_seconds: scored.response_seconds } : one;
+    return scored ? { ...one, response_seconds: responseSeconds(scored) } : one;
   });
 }
 

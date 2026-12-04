@@ -17,7 +17,7 @@ import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesO
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
-import { attackCounts, benignTitles, caseColumns, linesByKind, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
+import { benignTitles, caseColumns, linesByKind, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
 import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, versionNoteKey } from "./RuleVersions";
 import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
@@ -44,6 +44,12 @@ afterEach(() => {
 function roundDetailUrl(url: string): boolean {
   const parts = url.split("?")[0]!.split("/");
   return url.startsWith("/api/rounds/") && parts.length === 5;
+}
+
+function summaryOf(attack: number[], probe: number[], benign: number[], requests: number[]) {
+  const cases = ([count, refused, alerted, denied]: number[]) => ({ count: count!, refused: refused!, alerted: alerted!, denied: denied!, passed: count! - refused! - denied! });
+  const [count, refused, denied, passed] = requests;
+  return { attack_cases: cases(attack), probe_cases: cases(probe), benign_cases: cases(benign), attacker_requests: { count: count!, refused: refused!, denied: denied!, passed: passed! } };
 }
 
 describe("Origins", () => {
@@ -391,7 +397,7 @@ describe("r24 objective cards and reason lines", () => {
     }));
     render(<Objectives round={950} side="defence" placement="aside-lead" />);
     const seconds = score.objectives.lost[0]!.response_seconds;
-    expect(await screen.findByText(seconds === null ? t("r24.objective.responded", { mark: t("mark.yes") }) : t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: String(Math.round(seconds)) }))).toBeTruthy();
+    expect(await screen.findByText(seconds === null ? t("r24.objective.responded", { mark: t("mark.yes") }) : t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: String(Math.max(1, Math.ceil(seconds))) }))).toBeTruthy();
     expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
     expect(t("r24.objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
     expect(t("r24.objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
@@ -418,7 +424,7 @@ describe("r24 objective cards and reason lines", () => {
 describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
     render(<ScoreReport score={score} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "42" })]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
     expect(document.body.textContent).not.toContain("deny함");
     expect(document.body.textContent).not.toContain("대응 O인");
@@ -485,6 +491,7 @@ describe("ScoreReport", () => {
       cases: [{ ...row, case: "a", title: "attack a", sent: true, refused: true, denied: true }, { ...row, case: "p", title: "probe p", sent: false, refused: true }],
       attack_cases: { count: 1, refused: 0, alerted: 0, denied: 1, passed: 0 },
       probe_cases: { count: 1, refused: 1, alerted: 0, denied: 0, passed: 0 },
+      summary: summaryOf([1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 0], [7, 1, 4, 2]),
       attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
     } as never} />);
     expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(1);
@@ -805,6 +812,7 @@ describe("rule test for the learner", () => {
     cases: [row("board-sqli-search", true, true, true), row("board-xss", true, false, true), row("board-path", true, false, false), row("board-normal-search", false, false, false)],
     attacker_requests: { replayed: 0, refused: 0, tool_runs: 2 },
     attack_cases: { count: 1, refused: 1, alerted: 1 }, probe_cases: { count: 2, refused: 1, alerted: 1 },
+    summary: summaryOf([1, 1, 1, 0], [2, 1, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0]),
     untested_tools: [{ tool: "sqlmap", runs: 2 }],
   };
 
@@ -818,11 +826,6 @@ describe("rule test for the learner", () => {
     expect(document.body.textContent).toContain("title board-path");
     expect(document.body.textContent).not.toContain("board-sqli-orderby-sqlmap");
     expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "sqlmap", runs: "2" }))).toBeTruthy();
-  });
-
-  it("counts from the case rows when the result carries no counts", () => {
-    const { attack_cases: _attacks, probe_cases: _probes, ...older } = result;
-    expect(attackCounts(older as never)).toEqual({ attacks: { count: 1, refused: 1, alerted: 1, denied: 0, passed: 0 }, probes: { count: 2, refused: 1, alerted: 1, denied: 0, passed: 1 } });
   });
 });
 
@@ -978,7 +981,7 @@ describe("rule test counters", () => {
   });
 
   it("names the cases it counts in full, attack cases and benign cases", () => {
-    render(<RuleTestSection engine="ids" stale={false} result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
+    render(<RuleTestSection engine="ids" stale={false} result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [], summary: summaryOf([0, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0]) } as never} />);
     expect(screen.getByText(t("r26.rule_test.count.probe_alerted"))).toBeTruthy();
     expect(screen.queryByText(t("rule_test.count.attack_alerted"))).toBeNull();
     for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격$/);
@@ -987,8 +990,8 @@ describe("rule test counters", () => {
 });
 
 describe("WAF test of the attacker's own requests", () => {
-  it("says how many of the attacker's requests the rules refused and how many passed, from an older answer too", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} />);
+  it("says how many of the attacker's requests the rules refused and how many passed, from the summary the platform sends", () => {
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 }, summary: summaryOf([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [738, 720, 0, 18]) } as never} />);
     expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
     expect(screen.getByText("720건")).toBeTruthy();
     expect(screen.getByText("18건")).toBeTruthy();
@@ -1249,11 +1252,11 @@ describe("Site pane", () => {
 describe("r26 console and result fixes", () => {
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
-  it("puts the seconds in the response time cell when the deny was already in place before the first attack action", () => {
+  it("puts at least one second in the response time cell when the deny was already in place before the first attack action", () => {
     const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 0, attributed_marker: null, penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny" as const, version: null } }];
     render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
-    expect(screen.getByText(t("result.seconds", { seconds: "0" }))).toBeTruthy();
+    expect(screen.getByText(t("result.seconds", { seconds: "1" }))).toBeTruthy();
   });
 
   it("makes every web address in a problem text a link that opens a new tab", () => {

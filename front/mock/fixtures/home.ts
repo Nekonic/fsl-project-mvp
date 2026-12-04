@@ -18,6 +18,8 @@ const joinable = [
 ];
 
 export const fixtures = [
+  reply("get", "/api/allocations/free/", { free: true, retry_after: 5 }),
+  reply("get", "/api/allocations/free/", { free: false, retry_after: 5 }, { variant: "range-wait" }),
   reply("get", "/api/wargames/", [{ id: "board", title: "Community board" }, { id: "corp", title: "Corp" }]),
   reply("get", "/api/problems/", problems),
   reply("get", "/api/problems/", [], { variant: "empty-home" }),

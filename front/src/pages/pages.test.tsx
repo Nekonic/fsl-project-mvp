@@ -56,6 +56,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function freeRangeFirst(answer: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/api/allocations/free/")) return new Response(JSON.stringify({ free: true, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
+    return answer(input, init);
+  });
+}
+
 describe("RoundLobby", () => {
   it("holds an open allocation from load until it leaves the page", async () => {
     const beats = allocationAnswering(61, null);
@@ -450,13 +457,18 @@ describe("RoundLobby start", () => {
 });
 
 describe("Home range wait", () => {
-  it("says it is waiting for a free range and why while the platform has none", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [{ path: "", code: "range_unavailable", params: { retry_after: 5 } }] }),
-      { status: 503, headers: { "Content-Type": "application/json" } })));
+  it("says it is waiting for a free range while the platform has none, reading whether one is free without asking to open", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+      return new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
     expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
+    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
     await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
   });
@@ -465,7 +477,7 @@ describe("Home range wait", () => {
 describe("Home range open", () => {
   it("sends one open however fast the button is pressed twice", async () => {
     const posts: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await new Promise((resolve) => setTimeout(resolve, 20));
       return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
@@ -484,7 +496,7 @@ describe("Home range open", () => {
     const posts: string[] = [];
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await answered;
       return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
@@ -511,7 +523,7 @@ describe("Home range open across a page shown again", () => {
     history.replaceState(null, "", "/");
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", vi.fn(async () => {
+    vi.stubGlobal("fetch", freeRangeFirst(async () => {
       await answered;
       return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
         { status: 201, headers: { "Content-Type": "application/json" } });
@@ -533,7 +545,7 @@ describe("Home range open across a page shown again", () => {
 describe("Home range open with a lost answer", () => {
   it("moves to the range the platform made though the answer to the open never arrived", async () => {
     history.replaceState(null, "", "/");
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
       if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
       return json([]);
@@ -592,13 +604,18 @@ describe("Home for any approved learner", () => {
 });
 
 describe("Home range wait", () => {
-  it("says it is waiting for a free range and why while the platform has none", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ errors: [{ path: "", code: "range_unavailable", params: { retry_after: 5 } }] }),
-      { status: 503, headers: { "Content-Type": "application/json" } })));
+  it("says it is waiting for a free range while the platform has none, reading whether one is free without asking to open", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+      return new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
     expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
+    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
     await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
   });
@@ -607,7 +624,7 @@ describe("Home range wait", () => {
 describe("Home range open", () => {
   it("sends one open however fast the button is pressed twice", async () => {
     const posts: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await new Promise((resolve) => setTimeout(resolve, 20));
       return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
@@ -626,7 +643,7 @@ describe("Home range open", () => {
     const posts: string[] = [];
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await answered;
       return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
@@ -653,7 +670,7 @@ describe("Home range open across a page shown again", () => {
     history.replaceState(null, "", "/");
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", vi.fn(async () => {
+    vi.stubGlobal("fetch", freeRangeFirst(async () => {
       await answered;
       return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
         { status: 201, headers: { "Content-Type": "application/json" } });
@@ -675,7 +692,7 @@ describe("Home range open across a page shown again", () => {
 describe("Home range open with a lost answer", () => {
   it("moves to the range the platform made though the answer to the open never arrived", async () => {
     history.replaceState(null, "", "/");
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
       if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
       return json([]);
@@ -1667,8 +1684,15 @@ describe("r32 debrief and home", () => {
   it("writes the response seconds beside 대응 O on an achieved objective, taken from the score when the mark lacks them", () => {
     const marks = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [{ key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 12.4, attributed_marker: null, penalty: false }], kept: [], weighted: 1 }, free_actions: { by_origin: [] } } as never);
     const [first] = marks;
-    expect(first && respondedText(first)).toBe(t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: 12 }));
+    expect(first && respondedText(first)).toBe(t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: 13 }));
     expect(respondedText({ key: "k", detected: true, responded: false })).toBe(t("r24.objective.responded", { mark: t("mark.no") }));
+  });
+
+  it("counts the response time from the first attack action to the response the debrief shows, rounded up", () => {
+    const lost = { key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 159, attributed_marker: null, penalty: false,
+      first_action_at: "2026-01-01T05:02:51.400Z", responded_by: { kind: "origin_spent" as const, at: "2026-01-01T05:05:31.000Z", ip: "5.188.10.10", by: "deny" as const, version: null } };
+    const [first] = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [lost], kept: [] }, free_actions: { by_origin: [] } });
+    expect(first && respondedText(first)).toBe(t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: 160 }));
   });
 
   it("lists the site-pane requests of an action row under it", () => {
