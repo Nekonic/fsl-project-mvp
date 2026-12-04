@@ -13,7 +13,7 @@ import {
 } from "../ui";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
-import { forgetElapsed, useElapsedSeconds } from "../elapsed";
+import { localNow, useSecondsSince } from "../elapsed";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { wargameHost, wargameLead, wargameName } from "../wargame";
@@ -119,6 +119,7 @@ interface RangeOpening {
   key: string;
   wargame: string;
   waiting: boolean;
+  waitingSince: number;
   stop: AbortController;
 }
 
@@ -168,7 +169,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const openRange = async (wargame: string, problem?: number) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
-    const mine: RangeOpening = { key: problem ? String(problem) : wargame, wargame, waiting: false, stop };
+    const mine: RangeOpening = { key: problem ? String(problem) : wargame, wargame, waiting: false, waitingSince: 0, stop };
     setRangeOpening(mine);
     setOpenError(undefined);
     try {
@@ -176,7 +177,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
         signal: stop.signal,
         onWaiting: () => {
           const now = currentOpening();
-          if (now?.stop === stop && !now.waiting) setRangeOpening({ ...now, waiting: true });
+          if (now?.stop === stop && !now.waiting) setRangeOpening({ ...now, waiting: true, waitingSince: localNow() });
         },
       });
       navigate(to.allocation(allocation.allocation, { problem }));
@@ -220,7 +221,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
               )}
               {waiting === group.wargame && (
                 <InView when={waiting}>
-                  <WaitingRange wargame={group.wargame} onStop={() => under?.stop.abort()} />
+                  <WaitingRange since={under?.waitingSince ?? localNow()} onStop={() => under?.stop.abort()} />
                 </InView>
               )}
             </Group>
@@ -230,10 +231,8 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   );
 }
 
-function WaitingRange({ wargame, onStop }: { wargame: string; onStop: () => void }) {
-  const key = `range-wait-${wargame}`;
-  const seconds = useElapsedSeconds(key);
-  useEffect(() => () => forgetElapsed(key), [key]);
+function WaitingRange({ since, onStop }: { since: number; onStop: () => void }) {
+  const seconds = useSecondsSince(since);
   return <Notice tone="info" title={t("r35.home.waiting_range_elapsed", { seconds })} action={<Button small onClick={onStop}>{t("home.waiting_range.stop")}</Button>} />;
 }
 

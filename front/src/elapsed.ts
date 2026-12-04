@@ -25,3 +25,16 @@ export function useElapsedSeconds(key: string | null): number {
   }, [key]);
   return key === null ? 0 : elapsedSince(key);
 }
+
+export function localNow(): number {
+  return Date.now();
+}
+
+export function useSecondsSince(since: number): number {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((was) => was + 1), ELAPSED_TICK_MS);
+    return () => clearInterval(timer);
+  }, [since]);
+  return Math.max(0, Math.floor((Date.now() - since) / 1000));
+}

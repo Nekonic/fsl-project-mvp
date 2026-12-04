@@ -475,6 +475,23 @@ describe("Home range wait", () => {
   });
 });
 
+describe("Home range wait counter", () => {
+  it("counts from when this wait began, so a wait shown and closed before its effects ran leaves nothing for the next one", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    for (let wait = 0; wait < 2; wait += 1) {
+      const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+      fireEvent.click(screen.getByText(t("home.open_range")));
+      await settle();
+      expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
+      vi.setSystemTime(Date.now() + 3_000);
+      fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
+      await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range.stop"))).toBeNull());
+      page.unmount();
+    }
+  });
+});
+
 describe("Home range open", () => {
   it("sends one open however fast the button is pressed twice", async () => {
     const posts: string[] = [];
@@ -601,133 +618,6 @@ describe("Home for any approved learner", () => {
     for (const shown of [".hero", ".hero-art", ".tile-band", ".tile-icon"]) expect(page.container.querySelector(shown)).not.toBeNull();
     expect(page.container.querySelector(".hero-stats")).toBeNull();
     expect(page.container.textContent).toContain(t("home.target"));
-  });
-});
-
-describe("Home range wait", () => {
-  it("says it is waiting for a free range while the platform has none, reading whether one is free without asking to open", async () => {
-    const asked: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
-      return new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
-    expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
-    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
-    fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
-  });
-});
-
-describe("Home range open", () => {
-  it("sends one open however fast the button is pressed twice", async () => {
-    const posts: string[] = [];
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") posts.push(String(input));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
-        { status: 201, headers: { "Content-Type": "application/json" } });
-    }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
-    const button = screen.getByText(t("home.open_range"));
-    fireEvent.click(button);
-    fireEvent.click(button);
-    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/626"));
-    expect(posts).toEqual(["/api/allocations/"]);
-  });
-
-  it("sends no second open from a page shown again while the first is still under way", async () => {
-    history.replaceState(null, "", "/");
-    const posts: string[] = [];
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") posts.push(String(input));
-      await answered;
-      return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
-        { status: 201, headers: { "Content-Type": "application/json" } });
-    }));
-    const catalogue = { wargames: [{ wargame: "corp", rounds: [] }] };
-    const first = render(<ProblemTiles catalogue={catalogue} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    first.unmount();
-
-    render(<ProblemTiles catalogue={catalogue} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    answer();
-    await settle();
-
-    expect(posts).toEqual(["/api/allocations/"]);
-  });
-});
-
-describe("Home range open across a page shown again", () => {
-  it("moves to the range once it exists, though the page was shown again while the open was under way", async () => {
-    history.replaceState(null, "", "/");
-    let answer: () => void = () => undefined;
-    const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", freeRangeFirst(async () => {
-      await answered;
-      return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
-        { status: 201, headers: { "Content-Type": "application/json" } });
-    }));
-    const catalogue = { wargames: [{ wargame: "board", rounds: [] }] };
-    const first = render(<ProblemTiles catalogue={catalogue} />);
-    fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    first.unmount();
-    render(<ProblemTiles catalogue={catalogue} />);
-
-    answer();
-
-    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/888"));
-    await vi.waitFor(() => expect(screen.getByText(t("home.open_range")).closest("button")?.disabled).toBe(false));
-  });
-});
-
-describe("Home range open with a lost answer", () => {
-  it("moves to the range the platform made though the answer to the open never arrived", async () => {
-    history.replaceState(null, "", "/");
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
-      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
-      return json([]);
-    }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [] }] }} />);
-
-    fireEvent.click(screen.getByText(t("home.open_range")));
-
-    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/889"));
-  });
-});
-
-describe("Home held range", () => {
-  it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0 }]);
-      return json([]);
-    }));
-    render(<Home params={{}} />);
-    const back = await screen.findByText(t("home.held_range.back"));
-    expect(back.closest("a")?.getAttribute("href")).toBe("/allocations/625");
-    expect(screen.getByText(t("home.held_range"))).toBeTruthy();
-  });
-
-  it("names how many rounds ended in a held range instead of calling it a range with no round", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 2 }]);
-      return json([]);
-    }));
-    render(<Home params={{}} />);
-    expect(await screen.findByText(t("home.held_range.ended", { count: 2 }))).toBeTruthy();
-    expect(screen.queryByText(t("home.held_range"))).toBeNull();
   });
 });
 
