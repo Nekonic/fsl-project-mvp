@@ -160,6 +160,7 @@ export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = 
   return (
     <Stack gap="sm">
       {score.pending && !pendingShownAbove && <JudgeWait judgeAt={judgeAtOf(score as ScoreShown & JudgeTime) ?? judgeAt} />}
+      {!score.pending && !pendingShownAbove && <div class="is-reserved" aria-hidden="true"><Notice>{"\u00a0"}</Notice></div>}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
       {score.free_actions.by_origin.length > 0 && <FreeActions score={score} />}
@@ -232,7 +233,8 @@ export function Score({ round, side, judgeAt = null, waiting = null, over = fals
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
   useReadAtJudgeTime(score.data?.pending === true, judgeAt, score.reload);
   useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
-  if (over && !score.data && (!score.error || score.error.has("round_running"))) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
+  if (over && !score.data && !score.error) return <JudgeWait judgeAt={judgeAt} />;
+  if (over && !score.data && score.error?.has("round_running")) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
   if (score.error?.has("round_running")) {
     return (
       <Notice

@@ -7,11 +7,12 @@ export interface BadgeProps {
   tone?: BadgeTone;
   mono?: boolean;
   title?: string;
+  reserved?: boolean;
   children: ComponentChildren;
 }
 
-export function Badge({ tone = "neutral", mono, title, children }: BadgeProps) {
-  return <span class={cx("badge", `badge-${tone}`, mono && "badge-mono")} title={title}>{children}</span>;
+export function Badge({ tone = "neutral", mono, title, reserved, children }: BadgeProps) {
+  return <span class={cx("badge", `badge-${tone}`, mono && "badge-mono", reserved && "is-reserved")} title={title} aria-hidden={reserved ? true : undefined}>{children}</span>;
 }
 
 export function Badges({ children }: { children: ComponentChildren }) {

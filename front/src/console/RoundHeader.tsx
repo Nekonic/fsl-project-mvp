@@ -6,10 +6,11 @@ import { navigate } from "../router";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
-import { Banner, Button, ConfirmButton, ErrorNotice, RoundBar, type RoundFact } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, RoundBar, type RoundFact } from "../ui";
+import { useOriginsSpent } from "../panes/Origins";
 import { api } from "../api/client";
 import { endedReason } from "../pages/roundText";
-import { rememberAllocation, rememberEndReason, rememberRound, rememberedEndReason, roundGlimpse } from "../roundMemory";
+import { rememberAllocation, rememberEndReason, rememberObjectives, rememberRound, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -101,6 +102,28 @@ export function readAllocationAhead(allocation: number | null | undefined): Prom
     .finally(() => allocationsRead.delete(allocation));
 }
 
+const roundsRead = new Set<number>();
+
+const SIDE_STATE_PATH = {
+  attack: "/api/rounds/{round_id}/attack/state/",
+  defence: "/api/rounds/{round_id}/defence/state/",
+} as const;
+
+export function readRoundAhead(round: number, again = false, side?: Side): Promise<void> {
+  if ((!again && rememberedRound(round)) || roundsRead.has(round)) return Promise.resolve();
+  roundsRead.add(round);
+  const objectives = side
+    ? api.get(SIDE_STATE_PATH[side], { params: { round_id: round } }).then((state) => state.objectives).catch(() => undefined)
+    : Promise.resolve(undefined);
+  return api.get("/api/rounds/{round_id}/", { params: { round_id: round } })
+    .then(async (shown) => {
+      rememberRound(shown);
+      rememberObjectives(shown.wargame, await objectives);
+    })
+    .catch(() => undefined)
+    .finally(() => roundsRead.delete(round));
+}
+
 export function endFact(reason: string): Array<{ label: string; value: string }> {
   const said = reason ? endedReason(reason, "") : "";
   return said ? [{ label: "", value: said }] : [];
@@ -134,6 +157,8 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const ended = shown?.phase === "ended";
   const phase = read ? shownPhase(read, now) : shown?.ending && shown.phase === "running" ? "ending" : shown?.phase;
   const mistakesFact = useMistakesFact(round, side, phase);
+  const originsSpent = useOriginsSpent(round, side);
+  const lastMinute = side === "attack" && phase === "running" && inLastMinute(read?.ends_at, now);
 
   const over = ended || phase === "ending";
   const operated = shown?.operated === true;
@@ -175,18 +200,17 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
         side={side}
         facts={[
           ...(shown?.players ? opponentFacts(shown.players, side) : []),
-          ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now), mono: true }] : []),
+          ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
           ...mistakesFact,
+          ...(originsSpent && phase === "running" ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
+          ...(lastMinute ? [{ label: "", value: t("round.last_minute.attack"), tone: "danger" as const }] : []),
         ]}
         actions={actions || undefined}
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && <ErrorNotice error={error} />}
       {start.error && <ErrorNotice error={start.error} />}
-      {side === "attack" && phase === "running" && inLastMinute(read?.ends_at, now) && (
-        <Banner tone="danger" title={t("round.last_minute.attack")} />
-      )}
     </>
   );
 }

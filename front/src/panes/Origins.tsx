@@ -4,7 +4,7 @@ import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
-import { AsideCard, Banner, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
+import { AsideCard, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.refused", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -60,19 +60,16 @@ function SpentList({ state }: { state: AttackState }) {
   );
 }
 
-function NextOrigin({ state, round, onChanged }: { state: AttackState; round: number; onChanged: () => void }) {
+function NextOrigin({ state, round, onChanged }: { state: AttackState | undefined; round: number; onChanged: () => void }) {
   const next = useAction("post", "/api/rounds/{round_id}/attack/origins/next/");
   const giveUpOrigin = async () => {
     if (await next.run({ params: { round_id: round } })) onChanged();
   };
-  if (!attackWritesOpen(state) && !next.error) return null;
   return (
     <Stack gap="sm">
-      {attackWritesOpen(state) && (
-        <span>
-          <ConfirmButton small busy={next.busy} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>
-        </span>
-      )}
+      <span>
+        <ConfirmButton small busy={next.busy} disabled={!attackWritesOpen(state)} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>
+      </span>
       {next.error && <ErrorNotice error={next.error} />}
     </Stack>
   );
@@ -104,6 +101,17 @@ export function Origins({ round, placement }: PaneProps) {
   const shown = state.data;
   useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : undefined);
 
+  if (placement === "aside-lead") {
+    return (
+      <>
+        <KeyValue items={[[t("origins.current"), <Text mono>{shown?.remaining.origin ? originName(shown.remaining) : "\u00a0"}</Text>]]} />
+        <NextOrigin state={shown} round={round} onChanged={state.reload} />
+        {state.error && !shown && <ErrorNotice error={state.error} />}
+        {shown && <SpentCard state={shown} />}
+      </>
+    );
+  }
+
   if (!shown) {
     const waiting = state.error ? <ErrorNotice error={state.error} /> : <Loading>{t("common.loading")}</Loading>;
     return placement === "main" ? <Pane title={t("pane.origins")}>{waiting}</Pane> : <AsideCard>{waiting}</AsideCard>;
@@ -115,15 +123,6 @@ export function Origins({ round, placement }: PaneProps) {
   const nextOrigin = <NextOrigin state={shown} round={round} onChanged={state.reload} />;
   const spent = <SpentCard state={shown} />;
 
-  if (placement === "aside-lead") {
-    return (
-      <>
-        {currentLine && <KeyValue items={[currentLine]} />}
-        {nextOrigin}
-        {spent}
-      </>
-    );
-  }
   if (placement === "aside") {
     return (
       <>
@@ -141,8 +140,7 @@ export function Origins({ round, placement }: PaneProps) {
   );
 }
 
-export function OriginsSpentBanner({ round }: { round: number }) {
-  const state = useAttackState(round);
-  if (state.data?.phase !== "running" || state.data.remaining.left > 0) return null;
-  return <Banner tone="danger" title={t("error.origins_spent")} />;
+export function useOriginsSpent(round: number, side: "attack" | "defence"): boolean {
+  const state = useResource("/api/rounds/{round_id}/attack/state/", side === "attack" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: ORIGIN_EVENTS } });
+  return state.data?.phase === "running" && state.data.remaining.left === 0;
 }

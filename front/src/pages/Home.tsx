@@ -12,6 +12,7 @@ import {
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rememberRoundLine } from "../roundMemory";
+import { readRoundAhead } from "../console/RoundHeader";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
@@ -94,7 +95,9 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
   const join = useAction("post", "/api/rounds/{round_id}/players/{side}/join/");
   const take = async (round: number, side: Side) => {
     const joined = await join.run({ params: { round_id: String(round), side } });
-    if (joined) navigate(to.player(round, joined.side), true);
+    if (!joined) return;
+    await readRoundAhead(round, true, joined.side);
+    navigate(to.player(round, joined.side), true);
   };
   return (
     <Stack gap="sm">
@@ -280,6 +283,14 @@ export function Home(_props: PageProps) {
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended").sort((one, other) => other.round - one.round);
   const mineIds = new Set(roundsMine.map((line) => line.round));
+  const username = useSession().me?.user;
+  const openSeats = roundsOpen.map((line) => `${line.round}:${mySides(line, username)[0] ?? ""}`).join(",");
+  useEffect(() => {
+    for (const seat of openSeats.split(",").filter(Boolean)) {
+      const [id, side] = seat.split(":");
+      void readRoundAhead(Number(id), false, side === "attack" || side === "defence" ? side : undefined);
+    }
+  }, [openSeats]);
   const joinableShown = (joinable.data ?? []).filter((line) => !mineIds.has(line.round) && openSides(line).length > 0).sort((one, other) => other.round - one.round);
 
   return (

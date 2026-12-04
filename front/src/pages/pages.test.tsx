@@ -1088,7 +1088,7 @@ describe("forfeit", () => {
 });
 
 describe("result of a round still ending", () => {
-  it("says it is ending, then waits for the judge, then shows the score, without a reload", async () => {
+  it("says it is ending with both tables from the first score read, then shows the judged score, without a reload (r36 B11)", async () => {
     const phases = [{ phase: "running", ending: true }, { phase: "ended", ending: false }];
     const scores = [{ ...score, pending: true }, { ...score, pending: false }];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -1106,18 +1106,21 @@ describe("result of a round still ending", () => {
     render(<Result params={{ round: "94" }} />);
     expect((await screen.findAllByText(t("score.pending"))).length).toBeGreaterThan(0);
     expect(screen.queryByText(t("error.round_running"))).toBeNull();
-    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
     await vi.waitFor(() => expect(scores).toHaveLength(1));
+    expect(await screen.findByText("5.188.10.10")).toBeTruthy();
+    vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
     expect((await screen.findAllByText(t("score.pending"))).length).toBeGreaterThan(0);
-    vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
-    await vi.waitFor(() => expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0));
+    await vi.waitFor(() => {
+      vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
+      expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0);
+    });
     expect(screen.getAllByText(t("result.objectives_title")).length).toBeGreaterThan(0);
     history.replaceState(null, "", "/");
   });
 });
 
 describe("result of a round ended but still reading its end", () => {
-  it("shows the end reason and the buttons at once, and asks for no score while phase is ended and ending is set", async () => {
+  it("shows the end reason, the buttons and the pending score at once while phase is ended and ending is set (r36 B11)", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -1127,7 +1130,7 @@ describe("result of a round ended but still reading its end", () => {
         return json({ round: 95, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: true, players: [],
           started: null, ends_at: null, ended: null, end_reason: "time_limit", operated: false });
       }
-      return json(score);
+      return json({ ...score, pending: true });
     }));
     render(<Result params={{ round: "95" }} />);
     expect(await screen.findByText(t("score.pending"))).toBeTruthy();
@@ -1136,7 +1139,8 @@ describe("result of a round ended but still reading its end", () => {
     for (let turn = 0; turn < 4; turn += 1) await settle();
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
     for (let turn = 0; turn < 4; turn += 1) await settle();
-    expect(asked.filter((url) => url.includes("/score/"))).toEqual([]);
+    expect(asked.filter((url) => url.includes("/score/")).length).toBeGreaterThan(0);
+    expect(screen.getByText("5.188.10.10")).toBeTruthy();
     expect(asked.filter((url) => url === "/api/rounds/95/").length).toBeGreaterThan(1);
     expect(screen.getByText(t("result.debrief"))).toBeTruthy();
     expect(screen.getByText(t("end_reason.time_limit"))).toBeTruthy();

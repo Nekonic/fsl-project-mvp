@@ -24,11 +24,11 @@ function rememberSignedIn(signedIn: boolean): void {
   }
 }
 
-function useMe(publicPage: boolean): Session {
+function useMe(): Session {
   const [me, setMe] = useState<Schemas["Me"] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [asked, setAsked] = useState(0);
-  const ask = !publicPage || asked > 0 || signedInBefore();
+  const ask = asked > 0 || signedInBefore();
   useEffect(() => {
     if (!ask) {
       setMe(undefined);
@@ -61,7 +61,7 @@ function useMe(publicPage: boolean): Session {
 export function App() {
   const place = usePlace();
   const found = resolve(place.path);
-  const session = useMe(found?.route.access === "public");
+  const session = useMe();
 
   const access = found?.route.access ?? "member";
   const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));

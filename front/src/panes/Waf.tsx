@@ -97,12 +97,21 @@ export function Waf({ round }: PaneProps) {
     setPath((was) => was || inFileOrder(read.data?.files ?? [])[0]?.path || "");
   }, [read.data]);
 
-  usePaneShownAgain("waf", read.reload);
+  const { dismissApplied } = bench;
+  usePaneShownAgain("waf", () => {
+    dismissApplied();
+    read.reload();
+  });
+  const appliedVersion = bench.applied?.version;
+  const newestVersion = Math.max(read.data?.version ?? 0, versions.head?.version ?? 0);
+  useEffect(() => {
+    if (appliedVersion !== undefined && newestVersion > appliedVersion) dismissApplied();
+  }, [appliedVersion, newestVersion, dismissApplied]);
   useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, read.reload);
   useRereadUntilChecked(read.data, ended, read.reload);
   const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
     read.data && !read.data.recorded && !ended ? { params: { round_id: round, version: read.data.version } } : null);
-  const outside = read.data && !read.data.recorded && !ended ? changedFiles(read.data.files, appliedRead.data?.files) : null;
+  const outside = read.data && !read.data.recorded && !ended && appliedRead.data ? changedFiles(read.data.files, appliedRead.data.files) : null;
   const content = draft === null ? null : contentOf(draft);
   useLatestTest({ round, engine: "waf", content, body, liveBody: JSON.stringify({}), head: versions.head, recorded: read.data?.recorded, bench });
 
@@ -139,7 +148,6 @@ export function Waf({ round }: PaneProps) {
       {rereading ? <Loading>{t("waf.reading_applied")}</Loading> : draft === null || shownFiles === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {outside && <Notice tone="warn">{outside.length ? t("r31.waf.changed_files", { files: outside.join(", ") }) : t("waf.not_running")}</Notice>}
-          {read.data && ended && read.data.rule_engine && <Text small>{t("r25.waf.ended_mode", { mode: read.data.rule_engine })}</Text>}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
           <Row><Text small mono>{path}</Text>{changed[path] !== undefined && <Badge tone="info">{t("waf.file.edited")}</Badge>}</Row>
           {includedWhere(path) && <Text small>{includedWhere(path)}</Text>}

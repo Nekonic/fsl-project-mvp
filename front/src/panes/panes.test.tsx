@@ -473,22 +473,25 @@ describe("ScoreReport", () => {
     expect(screen.queryByText(t("origins.spent"))).toBeNull();
   });
 
-  it("shows a deny row as deny and counts denied rows and the attacker's denied requests", () => {
+  it("shows a deny row as deny and counts each attacker request once: by the rules, by deny or passed (review r36 A1)", () => {
     const row = { malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, alerts: [] };
     render(<RuleTestSection engine="waf" stale={false} result={{
       test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [],
       cases: [{ ...row, case: "a", title: "attack a", sent: true, refused: true, denied: true }, { ...row, case: "p", title: "probe p", sent: false, refused: true }],
-      attack_cases: { count: 1, refused: 1, alerted: 0, denied: 1 },
-      probe_cases: { count: 1, refused: 1, alerted: 0, denied: 0 },
-      attacker_requests: { replayed: 0, refused: 0, tool_runs: 3, origin_denied: 4 },
+      attack_cases: { count: 1, refused: 0, alerted: 0, denied: 1, passed: 0 },
+      probe_cases: { count: 1, refused: 1, alerted: 0, denied: 0, passed: 0 },
+      attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
     } as never} />);
     expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(1);
-    expect(screen.getByText(t("r31.rule_test.denied_requests", { count: "4" }))).toBeTruthy();
     expect(screen.getByText("probe p")).toBeTruthy();
     expect(screen.queryByText(t("rule_test.missed"))).toBeNull();
-    expect(screen.getByText(t("r30.rule_test.count.denied"))).toBeTruthy();
-    expect(screen.getByText(t("r30.rule_test.count.denied_value", { count: 5 }))).toBeTruthy();
-    expect(screen.getAllByText("1/1")).toHaveLength(2);
+    expect(screen.getByText("0/1")).toBeTruthy();
+    expect(screen.getByText("1/1")).toBeTruthy();
+    const stat = (key: "rule_test.count.attacker_refused" | "r37.rule_test.count.attacker_denied" | "r37.rule_test.count.attacker_passed") => [...document.querySelectorAll(".stat")].find((one) => one.querySelector(".stat-label")?.textContent === t(key))?.textContent;
+    expect(stat("rule_test.count.attacker_refused")).toContain(t("r30.rule_test.count.denied_value", { count: "1" }));
+    expect(stat("r37.rule_test.count.attacker_denied")).toContain(t("r30.rule_test.count.denied_value", { count: "4" }));
+    expect(stat("r37.rule_test.count.attacker_passed")).toContain(t("r30.rule_test.count.denied_value", { count: "2" }));
+    expect(screen.getByText("GET board.com/board/")).toBeTruthy();
     expect(document.body.textContent).not.toContain("다시 보내지 않습니다");
   });
 
@@ -978,12 +981,11 @@ describe("rule test counters", () => {
 });
 
 describe("WAF test of the attacker's own requests", () => {
-  it("says how many of the attacker's requests the WAF test sent again and how many it refused", () => {
+  it("says how many of the attacker's requests the rules refused and how many passed, from an older answer too", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 } } as never} />);
     expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
-    expect(screen.getByText("720/738")).toBeTruthy();
-    expect(document.body.textContent).not.toContain("738건");
-    expect(document.body.textContent).not.toContain("deny");
+    expect(screen.getByText("720건")).toBeTruthy();
+    expect(screen.getByText("18건")).toBeTruthy();
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {

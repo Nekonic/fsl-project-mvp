@@ -44,5 +44,6 @@ export function PostureList({ current, version, hrefOf }: PostureListProps) {
     title: wargameLabel(wargames, group.wargame),
     items: group.items.map(item),
   }));
+  if (!kept.length) return null;
   return <PickList count={t("common.count", { count: kept.length })} groups={groups} />;
 }

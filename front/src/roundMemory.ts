@@ -43,14 +43,76 @@ export function rememberedLootTaken(wargame: string | undefined): boolean | unde
   }
 }
 
+function glimpseKey(round: number): string {
+  return `cr.round.glimpse.${round}`;
+}
+
+function keepGlimpse(glimpse: RoundGlimpse): void {
+  try {
+    const { round, phase, matchup, wargame, ending, players, allocation, operated } = glimpse;
+    globalThis.localStorage?.setItem(glimpseKey(round), JSON.stringify({ round, phase, matchup, wargame, ending, players, allocation, operated }));
+  } catch {
+    return;
+  }
+}
+
+function keptGlimpse(round: number): RoundGlimpse | undefined {
+  try {
+    const stored = JSON.parse(globalThis.localStorage?.getItem(glimpseKey(round)) ?? "null") as RoundGlimpse | null;
+    return stored && stored.round === round ? stored : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function rememberRoundLine(line: RoundGlimpse): void {
-  const before = glimpses.get(line.round);
-  glimpses.set(line.round, { ...before, ...line, allocation: line.allocation ?? before?.allocation, operated: line.operated ?? before?.operated });
+  const before = glimpses.get(line.round) ?? keptGlimpse(line.round);
+  const merged = { ...before, ...line, allocation: line.allocation ?? before?.allocation, operated: line.operated ?? before?.operated };
+  glimpses.set(line.round, merged);
+  keepGlimpse(merged);
   rememberMatchup(line.round, line.matchup);
 }
 
 export function roundGlimpse(round: number): RoundGlimpse | undefined {
-  return rounds.get(round) ?? glimpses.get(round);
+  const known = rounds.get(round) ?? glimpses.get(round);
+  if (known) return known;
+  const kept = keptGlimpse(round);
+  if (kept) glimpses.set(round, kept);
+  return kept;
+}
+
+export interface NamedObjective {
+  key: string;
+  name: string;
+}
+
+function objectivesKey(wargame: string): string {
+  return `cr.wargame.objectives.${wargame}`;
+}
+
+const objectiveNames = new Map<string, string>();
+
+export function rememberObjectives(wargame: string | undefined, objectives: NamedObjective[] | undefined): void {
+  if (!wargame || !objectives?.length) return;
+  const shown = JSON.stringify(objectives.map(({ key, name }) => ({ key, name })));
+  if (objectiveNames.get(wargame) === shown) return;
+  objectiveNames.set(wargame, shown);
+  try {
+    globalThis.localStorage?.setItem(objectivesKey(wargame), shown);
+  } catch {
+    return;
+  }
+}
+
+export function rememberedObjectives(wargame: string | undefined): NamedObjective[] {
+  if (!wargame) return [];
+  try {
+    const stored = objectiveNames.get(wargame) ?? globalThis.localStorage?.getItem(objectivesKey(wargame)) ?? "[]";
+    const read = JSON.parse(stored) as unknown;
+    return Array.isArray(read) ? read.filter((one): one is NamedObjective => typeof one?.key === "string" && typeof one?.name === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 function matchupKey(round: number): string {
@@ -81,8 +143,10 @@ export function rememberedMatchup(round: number): string | undefined {
 
 export function rememberRound(shown: RoundShown | undefined): void {
   if (!shown) return;
+  const before = rounds.get(shown.round);
   rounds.set(shown.round, shown);
   rememberMatchup(shown.round, shown.matchup);
+  if (before !== shown) keepGlimpse({ ...shown });
 }
 
 export function rememberedRound(round: number): RoundShown | undefined {
@@ -97,8 +161,10 @@ export function rememberedEndReason(round: number): string | undefined {
   return endReasons.get(round);
 }
 
-export function rememberAllocation(shown: AllocationShown | undefined): void {
-  if (shown) allocations.set(shown.allocation, shown);
+export function rememberAllocation(shown: (AllocationShown & { objectives?: NamedObjective[] }) | undefined): void {
+  if (!shown) return;
+  allocations.set(shown.allocation, shown);
+  rememberObjectives(shown.wargame, shown.objectives);
 }
 
 export function rememberedAllocation(allocation: number | null | undefined): AllocationShown | undefined {
@@ -111,4 +177,5 @@ export function forgetRounds(): void {
   endReasons.clear();
   matchups.clear();
   glimpses.clear();
+  objectiveNames.clear();
 }

@@ -100,7 +100,7 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
           {t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation })}
         </Button>,
     },
-    { key: "servers", label: t("range.col.servers"), cell: (slot) => <Servers standing={pool.get(slot.slot)} reading={poolReading} /> },
+    { key: "servers", label: t("range.col.servers"), cell: (slot) => (slotStateOf(slot) === "running" ? null : <Servers standing={pool.get(slot.slot)} reading={poolReading} />) },
   ];
   return (
     <Card>

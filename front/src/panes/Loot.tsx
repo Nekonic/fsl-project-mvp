@@ -200,7 +200,7 @@ function LootForm({ round }: { round: number }) {
     if (value === undefined) return;
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
-    setText("");
+    if (said.lost || (said.matched ?? 0) > 0) setText("");
     remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, rows: lootRows(value) });
     if (said.lost) {
       state.reload();
@@ -243,6 +243,7 @@ export function Loot({ round, placement }: PaneProps) {
       <PaneColumn>
         <PaneSection title={t("loot.title")}>
           <Text small>{t("loot.lead")}</Text>
+          <Text small>{t("r37.loot.table_lead")}</Text>
           <Stack gap="sm">
             <Text small>{t("r23.loot.json_lead")}</Text>
             {JSON_FORMATS.map((key) => <Text key={key} small mono>{t(key)}</Text>)}

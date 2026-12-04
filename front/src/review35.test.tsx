@@ -65,6 +65,16 @@ function shownMarks(): string[] {
   return MARK_WORDS().filter((word) => text.includes(word));
 }
 
+const JUDGED_WORDS = () => [
+  ...["mark.yes", "mark.no"].flatMap((mark) => [t("r24.objective.detected", { mark: t(mark as "mark.yes") }), t("r24.objective.responded", { mark: t(mark as "mark.yes") })]),
+  "343",
+];
+
+function shownJudgedMarks(): string[] {
+  const text = [...document.querySelectorAll(".objective-marks")].map((marks) => marks.textContent ?? "").join(" ");
+  return JUDGED_WORDS().filter((word) => text.includes(word));
+}
+
 type Answer = (url: string) => Response | Promise<Response> | undefined;
 
 function serve(answer: Answer) {
@@ -75,7 +85,7 @@ function serve(answer: Answer) {
   }));
 }
 
-describe("no mark on any objective card while the result is not judged (r34 B1)", () => {
+describe("achieved marks kept and no detection or response mark while the result is not judged (r36 B1, replaces r34 B1)", () => {
   const cases: Array<[string, (round: number) => Answer]> = [
     ["ending after a forfeit, the side's read still running", (round) => (url) => {
       if (url === `/api/rounds/${round}/`) return json(roundDetail(round, { ending: true }));
@@ -104,21 +114,22 @@ describe("no mark on any objective card while the result is not judged (r34 B1)"
   ];
 
   it.each(cases.flatMap(([name, answer]) => (["attack", "defence"] as const).flatMap((side) => (["aside", "aside-lead", "main"] as const).map((placement) => [name, side, placement, answer] as const))))(
-    "%s: %s %s card shows no mark", async (_name, side, placement, answer) => {
+    "%s: %s %s card keeps the achieved mark only", async (_name, side, placement, answer) => {
       serve(answer(101));
       render(<Objectives round={101} side={side} placement={placement} />);
       await screen.findByText("Objective A");
       await settle();
-      expect(shownMarks()).toEqual([]);
-      expect(document.querySelector(".is-lost, [data-lost]")).toBeNull();
+      expect(shownJudgedMarks()).toEqual([]);
+      expect(shownMarks()).toEqual(expect.arrayContaining([t("objective.lost")]));
+      expect(document.querySelectorAll(".objective-line.is-lost")).toHaveLength(1);
     });
 
-  it.each([["attack", RoundAttack], ["defence", RoundDefence]] as const)("shows no mark anywhere on the whole %s console while it is pending", async (side, Page) => {
+  it.each([["attack", RoundAttack], ["defence", RoundDefence]] as const)("shows no detection or response mark anywhere on the whole %s console while it is pending", async (side, Page) => {
     serve(cases[1]![1](102));
     render(<Page params={{ round: "102" }} />);
     await screen.findAllByText("Objective A");
     await settle();
-    expect(shownMarks()).toEqual([]);
+    expect(shownJudgedMarks()).toEqual([]);
     expect(document.body.textContent).toContain(t("end_reason.forfeit_attack"));
     expect(side).toBeTruthy();
   });

@@ -158,10 +158,39 @@ export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
   return [...cases.filter((row) => row.malicious), ...cases.filter((row) => !row.malicious)];
 }
 
-export function DeniedRequests({ result }: { result: Pick<RuleTestResult, "attacker_requests"> }) {
-  const denied = result.attacker_requests?.origin_denied ?? 0;
-  if (denied < 1) return null;
-  return <Text>{t("r31.rule_test.denied_requests", { count: count(denied) })}</Text>;
+export interface PassedRequest {
+  method: string;
+  host: string | null;
+  path: string;
+  count: number;
+}
+
+export interface AttackerRequestCounts {
+  byRules: number;
+  byDeny: number;
+  passed: number;
+  total: number;
+  rows: PassedRequest[];
+}
+
+type AttackerRequestsSent = AttackerRequests & { count?: number; passed?: number; passed_requests?: PassedRequest[] };
+
+export function attackerRequestCounts(result: Pick<RuleTestResult, "attacker_requests">): AttackerRequestCounts | null {
+  const sent = result.attacker_requests as AttackerRequestsSent | undefined;
+  if (!sent) return null;
+  const byDeny = sent.origin_denied ?? 0;
+  const passed = sent.passed ?? Math.max(0, sent.replayed - sent.refused);
+  return { byRules: sent.refused, byDeny, passed, total: sent.count ?? sent.replayed + byDeny, rows: sent.passed_requests ?? [] };
+}
+
+export function PassedRequests({ result }: { result: Pick<RuleTestResult, "attacker_requests"> }) {
+  const rows = attackerRequestCounts(result)?.rows ?? [];
+  if (!rows.length) return null;
+  const columns: Column<PassedRequest>[] = [
+    { key: "request", label: t("r37.rule_test.passed_requests"), kind: "mono", cell: (row) => `${row.method} ${row.host ?? ""}${row.path}` },
+    { key: "count", label: "", kind: "num", cell: (row) => t("r37.rule_test.passed_request_count", { count: count(row.count) }) },
+  ];
+  return <Table columns={columns} rows={rows} rowKey={(row) => `${row.method} ${row.host ?? ""}${row.path}`} />;
 }
 
 const FILLED_ONLY: Record<string, (row: ReplayedCase) => boolean> = {
@@ -340,11 +369,6 @@ function countOf(rows: ReplayedCase[]): CaseCount {
   return { count: rows.length, refused: rows.filter((row) => row.refused === true).length, alerted: rows.filter((row) => row.alerted).length, denied: rows.filter(deniedRow).length };
 }
 
-export function deniedCount(result: RuleTestResult): number {
-  const { attacks, probes } = attackCounts(result);
-  return attacks.denied + probes.denied + (result.attacker_requests?.origin_denied ?? 0);
-}
-
 export function attackCounts(result: RuleTestResult): { attacks: CaseCount; probes: CaseCount } {
   const malicious = result.cases.filter((row) => row.malicious);
   return {
@@ -357,16 +381,23 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
   const waf = engine === "waf";
   const { attacks, probes } = attackCounts(result);
   const benign = result.cases.filter((row) => !row.malicious);
-  const sent = result.attacker_requests;
+  const sent = attackerRequestCounts(result);
   const malicious = result.cases.filter((row) => row.malicious);
-  const caughtOf = (counted: CaseCount, sent: boolean) => (waf ? malicious.filter((row) => Boolean(row.sent) === sent && caught(row)).length : counted.alerted);
+  const refusedByRules = (row: ReplayedCase) => !deniedRow(row) && row.refused === true;
+  const counted = (given: CaseCount | undefined, sentRows: boolean) => given?.refused ?? malicious.filter((row) => Boolean(row.sent) === sentRows && refusedByRules(row)).length;
+  const caughtOf = (tally: CaseCount, sentRows: boolean) => (waf ? counted(sentRows ? result.attack_cases : result.probe_cases, sentRows) : tally.alerted);
   return (
     <Stats>
       {attacks.count > 0 && <Stat label={t(waf ? "rule_test.count.attack_refused" : "rule_test.count.attack_alerted")} value={`${caughtOf(attacks, true)}/${attacks.count}`} />}
       {probes.count > 0 && malicious.some((row) => !row.sent) && <Stat label={t(waf ? "r26.rule_test.count.probe_refused" : "r26.rule_test.count.probe_alerted")} value={`${caughtOf(probes, false)}/${probes.count}`} />}
       <Stat label={t(waf ? "rule_test.count.benign_refused" : "rule_test.count.benign_alerted")} value={`${benign.filter(caught).length}/${benign.length}`} />
-      {waf && sent && sent.replayed > 0 && <Stat label={t("rule_test.count.attacker_refused")} value={`${sent.refused}/${sent.replayed}`} />}
-      {waf && deniedCount(result) > 0 && <Stat label={t("r30.rule_test.count.denied")} value={t("r30.rule_test.count.denied_value", { count: deniedCount(result) })} />}
+      {waf && sent && sent.total > 0 && (
+        <>
+          <Stat label={t("rule_test.count.attacker_refused")} value={t("r30.rule_test.count.denied_value", { count: count(sent.byRules) })} />
+          <Stat label={t("r37.rule_test.count.attacker_denied")} value={t("r30.rule_test.count.denied_value", { count: count(sent.byDeny) })} />
+          <Stat label={t("r37.rule_test.count.attacker_passed")} value={t("r30.rule_test.count.denied_value", { count: count(sent.passed) })} />
+        </>
+      )}
     </Stats>
   );
 }
@@ -387,7 +418,7 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       {!stale && <MistakeCounted result={result} />}
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
-      <DeniedRequests result={result} />
+      <PassedRequests result={result} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );
@@ -491,6 +522,7 @@ export function useRuleBench(body: string) {
   }, []);
 
   const finishedRunning = useCallback(() => setFinished((was) => was + 1), []);
+  const dismissApplied = useCallback(() => setApplied(undefined), []);
 
   const shownProblems = problemsFor === body ? problems : [];
   return {
@@ -512,6 +544,7 @@ export function useRuleBench(body: string) {
     apply,
     seed,
     forget,
+    dismissApplied,
     finishedRunning,
   };
 }

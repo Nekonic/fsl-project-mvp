@@ -2,7 +2,7 @@ import { useEffect } from "preact/hooks";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { NOT_STARTED_READ_EVERY_MS, knownEndReason, shownPhase } from "../console/RoundHeader";
 import { to, type RoundAsk } from "../links";
-import { Score, WaitingScore, judgeAtOf, useScoreWaiting, type JudgeTime } from "../panes/Score";
+import { Score, judgeAtOf, useScoreWaiting, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { navigate, usePlace } from "../router";
@@ -102,9 +102,7 @@ export function Result({ params }: PageProps) {
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
         {!shown && !error && <Loading>{t("common.loading")}</Loading>}
-        {shown && (ending
-          ? <WaitingScore waiting={waiting} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} />
-          : <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting} over={ended} />)}
+        {shown && <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting} over={over} />}
       </PageBody>
     </AppPage>
   );

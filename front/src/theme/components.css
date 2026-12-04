@@ -500,3 +500,11 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .bot-note { display: flex; flex-direction: column; gap: 2px; margin-left: 16px; padding-left: 10px; border-left: 2px solid var(--accent-line); }
 .debrief-timeline table { table-layout: fixed; }
 .debrief-timeline th:first-child { width: 88px; }
+.is-reserved { visibility: hidden; }
+.objective-list { display: flex; flex-direction: column; }
+.objective-line { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 8px 10px; border-top: 1px solid var(--border-subdued); border-left: 3px solid transparent; }
+.objective-line:first-child { border-top: 0; }
+.objective-line.is-lost { border-left-color: var(--danger); }
+.objective-head { display: flex; align-items: center; gap: 8px; }
+.objective-head > :first-child { flex: 1; min-width: 0; color: var(--text); }
+.objective-marks { flex-wrap: nowrap; }

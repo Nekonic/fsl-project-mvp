@@ -259,7 +259,7 @@ describe("range page reloaded with no query (round 1007)", () => {
 });
 
 describe("ended console while the judge is pending (round 1007)", () => {
-  it.each(["aside", "aside-lead", "main"] as const)("shows no achieved mark on the %s objective cards until the result is judged", async (placement) => {
+  it.each(["aside", "aside-lead", "main"] as const)("keeps the achieved mark on the %s objective cards and shows no detection mark until the result is judged (r36 B1)", async (placement) => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
@@ -269,9 +269,9 @@ describe("ended console while the judge is pending (round 1007)", () => {
     render(<Objectives round={72} side="defence" placement={placement} />);
     await screen.findByText("Objective A");
     await settle();
-    expect(document.body.textContent).not.toContain(t("objective.lost.defence"));
-    expect(document.body.textContent).not.toContain(t("objective.kept.defence"));
-    expect(document.querySelector(".is-lost, [data-lost]")).toBeNull();
+    expect(document.body.textContent).toContain(t("objective.lost.defence"));
+    expect(document.body.textContent).toContain(t("objective.kept.defence"));
+    expect(document.querySelector(".objective-marks")?.textContent).not.toContain(t("r24.objective.detected", { mark: t("mark.yes") }));
   });
 
   it("shows an ended Kibana pane as an ended round, with no blank frame", async () => {

@@ -37,8 +37,8 @@ describe("console wording", () => {
     expect(allEntries().filter(([key]) => key.startsWith("r30.lobby.mistake.") || key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
   });
 
-  it("shows an open seat as 빈 자리, with no sentence on how another learner joins", () => {
-    expect(t("lobby.empty_seat")).toBe("빈 자리");
+  it("leaves an open seat empty, with no sentence on how another learner joins (review r36 B10)", () => {
+    expect(allEntries().filter(([key]) => key === "lobby.empty_seat").map(([key]) => key)).toEqual([]);
     expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.seat_open.")).map(([key]) => key)).toEqual([]);
   });
 
@@ -105,7 +105,7 @@ describe("console wording", () => {
   });
 
   it("writes the range table's state cells as 개조식", () => {
-    for (const key of ["lobby.starting", "lobby.empty_seat"] as const) {
+    for (const key of ["lobby.starting"] as const) {
       expect(t(key)).not.toMatch(POLITE);
     }
   });

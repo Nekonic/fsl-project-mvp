@@ -26,7 +26,11 @@ export function IdsRules({ round }: PaneProps) {
 
   const ended = useRoundEnded(round);
   const [reread, setReread] = useState(false);
-  usePaneShownAgain("ids_rules", rules.reload);
+  const { dismissApplied } = bench;
+  usePaneShownAgain("ids_rules", () => {
+    dismissApplied();
+    rules.reload();
+  });
   useRereadUntilRecorded(round, "ids", rules.data?.recorded, ended, rules.reload);
 
   const test = async () => {

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { App, SIGNED_IN_KEY } from "./App";
 import { t } from "./strings";
 
 interface Asked {
@@ -58,8 +58,18 @@ describe("an anonymous visitor", () => {
     expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
   });
 
+  it("sends a new visitor of a member page to sign in without asking who is signed in, so the browser logs no 401 (review r36 B13)", async () => {
+    const asked = server({ value: false });
+    history.replaceState(null, "", "/records");
+    render(<App />);
+    await settle();
+    expect(location.pathname).toBe("/login");
+    expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
+  });
+
   it("still leaves the sign-in page for one who signed in on this browser before", async () => {
     server({ value: true });
+    localStorage.setItem(SIGNED_IN_KEY, "1");
     render(<App />);
     await settle();
     cleanup();
@@ -74,6 +84,7 @@ describe("signing out", () => {
   it("ends the session, lands on the sign-in page once and asks for nothing more", async () => {
     const signedIn = { value: true };
     const asked = server(signedIn);
+    localStorage.setItem(SIGNED_IN_KEY, "1");
     render(<App />);
     await settle();
     fireEvent.click(await screen.findByText(t("auth.sign_out")));
@@ -102,6 +113,7 @@ describe("signing out", () => {
   it("sends the viewer to sign in once when any call says the session is gone", async () => {
     const signedIn = { value: true };
     const asked = server(signedIn, (url) => url.startsWith("/api/rounds/"));
+    localStorage.setItem(SIGNED_IN_KEY, "1");
     render(<App />);
     await settle();
     await settle();

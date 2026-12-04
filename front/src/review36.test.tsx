@@ -7,7 +7,7 @@ import { RoundAttack } from "./pages/RoundAttack";
 import { RoundDefence } from "./pages/RoundDefence";
 import { RoundLobby } from "./pages/RoundLobby";
 import { Postures } from "./pages/staff/Postures";
-import { DeniedRequests, shownCases } from "./panes/RuleBench";
+import { shownCases } from "./panes/RuleBench";
 import { appliedOrder, type EngineVersion } from "./panes/RuleVersions";
 import { requestPath } from "./panes/Site";
 import { UNCHECKED_REREAD_MS, useRereadUntilChecked } from "./panes/Waf";
@@ -64,7 +64,7 @@ function sideStateOf(round: number, state: ConsoleState) {
   return {
     round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
     brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] },
-    objectives: state === "waiting" ? [] : [{ key: "a", name: "Objective A", state: "kept", seen: null }],
+    objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
     mistakes: { counted: true, allowed: 3, left: 3, made: [] },
@@ -141,8 +141,7 @@ describe("one layout from the first paint to the settled paint (r35 B1-B3)", () 
     if (seat === "opener") expect(settled.crumbs).toEqual(first.crumbs);
     expect(settled.crumbs).toContain(t("allocation.name", { allocation: 960 }));
     expect(settled.header).toEqual(["roundbar"]);
-    if (state === "waiting") expect(settled.cards).not.toContain(t("pane.objectives"));
-    else expect(settled.cards).toContain(t("pane.objectives"));
+    expect(settled.cards).toContain(t("pane.objectives"));
   });
 
   it("links the range step for the opener and names it without a link for the joiner, who cannot open the range page", async () => {
@@ -294,11 +293,9 @@ describe("backend r36 wiring", () => {
     expect(underTheirRows(rows as never).map((row) => (row as { id?: string; for_row?: string }).id ?? (row as { for_row?: string }).for_row)).toEqual(["s1", "s1", "c1"]);
   });
 
-  it("keeps the deny row out of the attack cases, below the table (A5)", () => {
+  it("keeps the deny row out of the attack cases (A5)", () => {
     const attack = { case: "a1", title: "A1", malicious: true, sent: true, denied: false, refused: true, alerted: false, alerts: [], corroborated: null, recorded_run: false };
     expect(shownCases([attack, { ...attack, case: "a2" }] as never).map((row) => row.case)).toEqual(["a1", "a2"]);
-    render(<DeniedRequests result={{ attacker_requests: { replayed: 0, refused: 0, tool_runs: 0, origin_denied: 1 } } as never} />);
-    expect(screen.getByText(t("r31.rule_test.denied_requests", { count: "1" }))).toBeTruthy();
   });
 
   it("reads the WAF files again a second later while the disk read is behind (WAF)", () => {
