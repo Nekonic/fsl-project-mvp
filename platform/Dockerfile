@@ -33,5 +33,5 @@ RUN useradd --system --create-home --uid 10001 cr \
  && mkdir -p /data && chown cr /data \
  && chmod +x entrypoint.sh
 
-EXPOSE 8000 2222
+EXPOSE 80 443 8000 2222
 ENTRYPOINT ["/app/entrypoint.sh"]

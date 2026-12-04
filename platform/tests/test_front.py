@@ -111,11 +111,103 @@ def django_route(path):
         return None
 
 
-def test_the_config_is_one_well_formed_nginx_file_with_one_listener():
+def test_the_config_is_one_well_formed_nginx_file_with_the_console_and_the_acme_listener():
     whole = config()
 
     assert [one.name for one in whole.block] == ["worker_processes", "pid", "error_log", "events", "http"]
-    assert sorted(one.values("listen")[0][0] for one in http().children("server")) == ["8000"]
+    assert sorted(one.values("listen")[0][0] for one in http().children("server")) == ["80", "8000"]
+
+
+def test_port_80_answers_only_the_acme_challenge_and_sends_the_rest_to_https():
+    plain = server("80")
+
+    assert [one.args for one in plain.children("location")] == [["/.well-known/acme-challenge/"], ["/"]]
+    assert location(plain, "/.well-known/acme-challenge/").values("root") == [["/data/acme"]]
+    assert location(plain, "/").values("return") == [["301", "https://$host$request_uri"]]
+
+
+def test_tls_is_included_into_the_console_server_so_every_route_and_limit_holds_over_https():
+    assert console().values("include") == [["/tmp/nginx-tls.conf"]]
+    assert http().values("server_tokens") == [["off"]]
+
+
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
+
+def headers_of(where):
+    return {one[0]: one[1] for one in where.values("add_header")}
+
+
+@pytest.mark.parametrize("where", ["server", "/", "/assets/", "site"])
+def test_every_answer_carries_the_security_headers_even_where_a_location_sets_its_own(where):
+    found = {"server": console, "/": lambda: location(console(), "/"), "/assets/": lambda: location(console(), "/assets/"),
+             "site": lambda: regex_location(console(), "/site/3/board/")}[where]()
+    headers = headers_of(found)
+
+    assert SECURITY_HEADERS.items() <= headers.items()
+    if where == "site":
+        assert headers["Content-Security-Policy"].startswith("sandbox allow-forms allow-same-origin; script-src 'none'")
+    else:
+        assert headers["Content-Security-Policy"] == "frame-ancestors 'self'"
+
+
+def proxied_to_the_api(where):
+    for one in where.children("location"):
+        if any("127.0.0.1:8001" in value for args in one.values("proxy_pass") + one.values("set") for value in args):
+            yield one
+
+
+def test_every_route_to_django_overwrites_the_forwarded_address_and_scheme_with_nginx_s_own():
+    routes = list(proxied_to_the_api(console()))
+
+    assert len(routes) >= 6
+    for one in routes:
+        assert ["X-Forwarded-Proto", "$forwarded_proto"] in one.values("proxy_set_header"), one.args
+        if one.args != ["/kibana/"]:
+            assert ["X-Forwarded-For", "$remote_addr"] in one.values("proxy_set_header"), one.args
+
+
+def forwarded_proto(trusted, sent, scheme="http"):
+    chosen = next(one for one in http().children("map") if one.args[1] == "$forwarded_proto")
+    assert chosen.args[0] == "$from_a_trusted_proxy:$http_x_forwarded_proto"
+    table = {one.name: one.args[0] for one in chosen.block}
+    value = table.get(f"{trusted}:{sent}", table["default"])
+    return scheme if value == "$scheme" else value
+
+
+def test_the_learner_s_address_is_taken_from_x_forwarded_for_only_when_a_trusted_proxy_sent_it():
+    assert ["/tmp/nginx-trusted-proxies.conf"] in http().values("include")
+    assert http().values("real_ip_header") == [["X-Forwarded-For"]]
+    assert "real_ip_recursive" not in http().text(), (
+        "the main web server overwrites X-Forwarded-For with the one address it saw, so the last entry is the learner")
+    trusted = next(one for one in http().children("geo") if one.args[-1] == "$from_a_trusted_proxy")
+
+    assert trusted.args[0] == "$realip_remote_addr", "the proxy is the connection's own address, not the header's"
+    assert trusted.values("default") == [["0"]]
+    assert trusted.values("include") == [["/tmp/nginx-trusted-proxy-addresses.conf"]]
+
+
+@pytest.mark.parametrize("trusted, sent, scheme, wanted", [
+    (1, "https", "http", "https"), (1, "http", "http", "http"), (1, "", "http", "http"),
+    (1, "gopher", "http", "http"), (0, "https", "http", "http"), (0, "http", "https", "https"),
+])
+def test_the_forwarded_scheme_is_believed_only_from_a_trusted_proxy(trusted, sent, scheme, wanted):
+    assert forwarded_proto(trusted, sent, scheme) == wanted
+
+
+def test_every_limit_keyed_on_an_address_takes_the_one_realip_set():
+    zones = {one[1]: one[0] for one in http().values("limit_req_zone")}
+    keys = {one.args[1]: [[entry.name, *entry.args] for entry in one.block] for one in http().children("map")}
+
+    assert zones["zone=sign_up:1m"] == zones["zone=sign_in:1m"] == "$limited_poster"
+    assert ["0:POST", "$binary_remote_addr"] in keys["$limited_poster"]
+    assert ["default", "$binary_remote_addr"] in keys["$limited_address"]
+    assert http().child("geo", "$from_the_platform_host").args == ["$from_the_platform_host"], (
+        "the platform host's own exemption is read from $remote_addr after realip, so the proxy itself is not exempt")
 
 
 def test_the_well_formedness_check_catches_a_missing_semicolon_and_an_unclosed_block():
@@ -151,6 +243,7 @@ def test_the_entrypoint_starts_each_side_s_ttyd_where_nginx_hands_it_with_the_si
     assert "-a" in words, "without -a ttyd drops the round nginx passes as ?arg="
     assert words[-3:] == ["/app/vm-terminal.sh", TERMINAL_HOSTS[side], side]
     assert words[words.index("-i") + 1] == "127.0.0.1"
+    assert "-O" in words, "without -O a page on another site opens the player's shell over its signed-in cookie"
 
 
 def test_the_kali_shell_is_never_reachable_through_the_defence_path_or_the_waf_through_the_attack_path():
@@ -256,7 +349,7 @@ def test_waitress_answers_the_front_alone_and_trusts_only_it():
 
     assert "--listen=127.0.0.1:8001" in text
     assert "--trusted-proxy=127.0.0.1" in text
-    assert "--trusted-proxy-headers=x-forwarded-for" in text
+    assert '--trusted-proxy-headers="x-forwarded-for x-forwarded-proto"' in text
     assert "--clear-untrusted-proxy-headers" in text
 
 

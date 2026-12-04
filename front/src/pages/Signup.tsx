@@ -1,15 +1,19 @@
 import { useState } from "preact/hooks";
-import { useAction } from "../api/hooks";
+import { useAction, useResource } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
 import { fieldErrors, formErrors, t } from "../strings";
 import { Button, Field, Form, FormErrorLines, Input, Prose } from "../ui";
 import { AuthCard, useLeaveWhenSignedIn } from "../shell/AuthCard";
+import { Turnstile } from "../shell/Turnstile";
 
 const SIGN_UP_FIELDS = ["email", "username", "password"];
 
 export function Signup(_props: PageProps) {
   const signUp = useAction("post", "/api/auth/signup/");
+  const settings = useResource("/api/auth/signup/", {});
+  const siteKey = settings.data?.turnstile_site_key ?? "";
+  const [token, setToken] = useState("");
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +25,7 @@ export function Signup(_props: PageProps) {
   const byField = Object.fromEntries(Object.entries(told).filter(([field]) => !(field in typed) || typed[field] === sent[field]));
   const submit = () => {
     setSent(typed);
-    void signUp.run({ body: { email, username, password } });
+    void signUp.run({ body: { email, username, password, turnstile: token } });
   };
   return (
     <AuthCard page={t("page.signup")} title={t("signup.title")} foot={<Button tone="link" href={to.login()}>{t("signup.to_login")}</Button>}>
@@ -41,6 +45,7 @@ export function Signup(_props: PageProps) {
               <Input value={password} onValue={setPassword} name="password" type="password" autoComplete="new-password" required
                 bad={Boolean(byField.password)} />
             </Field>
+            {siteKey && <Turnstile siteKey={siteKey} onToken={setToken} resetOn={signUp.error} />}
             <FormErrorLines lines={formErrors(signUp.error, SIGN_UP_FIELDS)} />
             <Button tone="primary" type="submit" block busy={signUp.busy}>{t("signup.submit")}</Button>
           </Form>

@@ -1380,6 +1380,48 @@ describe("signup field errors", () => {
   });
 });
 
+describe("signup with Turnstile", () => {
+  it("renders the widget with the site key the API gives and sends its token with the sign-up", async () => {
+    const sent: unknown[] = [];
+    const rendered: Record<string, unknown>[] = [];
+    window.turnstile = {
+      render: (_where, options) => {
+        rendered.push(options);
+        (options.callback as (token: string) => void)("token-placeholder");
+        return "widget-1";
+      },
+      reset: () => undefined,
+      remove: () => undefined,
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        sent.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ user: "newcomer", approved: false }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ turnstile_site_key: "site-placeholder" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    const page = render(<Signup params={{}} />);
+    await vi.waitFor(() => expect(rendered).toHaveLength(1));
+    expect(rendered[0]).toMatchObject({ sitekey: "site-placeholder", action: "signup" });
+    fireEvent.input(page.container.querySelector("input[name=email]") as HTMLInputElement, { target: { value: "a@example.com" } });
+    fireEvent.input(page.container.querySelector("input[name=username]") as HTMLInputElement, { target: { value: "newcomer" } });
+    fireEvent.input(page.container.querySelector("input[name=password]") as HTMLInputElement, { target: { value: "long-enough-pass" } });
+    fireEvent.submit(page.container.querySelector("form") as HTMLFormElement);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ username: "newcomer", turnstile: "token-placeholder" });
+    delete window.turnstile;
+  });
+
+  it("shows no widget and loads no script while the API gives no site key", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ turnstile_site_key: "" }),
+      { status: 200, headers: { "Content-Type": "application/json" } })));
+    const page = render(<Signup params={{}} />);
+    await settle();
+    expect(page.container.querySelector(".turnstile")).toBeNull();
+    expect(document.querySelector("script[src*='challenges.cloudflare.com']")).toBeNull();
+  });
+});
+
 describe("debrief while the final judge is pending", () => {
   it("reads the debrief again until it is final, like the result page's score", async () => {
     let reads = 0;

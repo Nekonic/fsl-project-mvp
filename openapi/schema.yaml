@@ -265,6 +265,26 @@ paths:
               schema:
                 $ref: '#/components/schemas/Errors'
   /api/auth/signup/:
+    get:
+      operationId: auth_signup_settings
+      tags:
+      - accounts
+      security:
+      - cr_session: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignUpSettings'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
     post:
       operationId: auth_signup
       tags:
@@ -5685,10 +5705,21 @@ components:
           format: email
           minLength: 1
           maxLength: 254
+        turnstile:
+          type: string
+          default: ''
+          maxLength: 2048
       required:
       - email
       - password
       - username
+    SignUpSettings:
+      type: object
+      properties:
+        turnstile_site_key:
+          type: string
+      required:
+      - turnstile_site_key
     SignedIn:
       type: object
       properties:
@@ -6552,6 +6583,8 @@ components:
       - test_busy
       - too_many
       - tool_unavailable
+      - turnstile_failed
+      - turnstile_unavailable
       - unavailable
       - unknown_account
       - unknown_allocation

@@ -69,8 +69,5 @@ export interface ResponseTiming {
 
 export function responseSeconds(timing: ResponseTiming): number | null {
   if (!timing.responded) return null;
-  const from = timing.first_action_at ? Date.parse(timing.first_action_at) : Number.NaN;
-  const to = timing.responded_by?.at ? Date.parse(timing.responded_by.at) : Number.NaN;
-  const seconds = Number.isNaN(from) || Number.isNaN(to) ? timing.response_seconds ?? null : (to - from) / 1000;
-  return seconds === null ? null : Math.max(1, Math.ceil(seconds));
+  return timing.response_seconds ?? null;
 }

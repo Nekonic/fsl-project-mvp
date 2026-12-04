@@ -1962,6 +1962,89 @@ message from `strings/server.json`); a path nginx itself refuses is answered
 by the same gate. An operator
 reaches Elasticsearch and Kibana over an ssh tunnel.
 
+### 5.7 The public address over HTTPS
+
+The documented path puts the platform behind the main web server's nginx,
+which ends TLS; the platform's own nginx keeps serving plain HTTP on 8000.
+
+```
+learner -> Cloudflare (proxied) -> main web server's nginx (TLS, certbot) -> http://<platform VM>:8000
+```
+
+1. The domain's DNS record points at Cloudflare, which forwards to the main
+   web server. Forward to the platform VM only tcp 2222 (the SSH jump) and
+   udp 51820-51919 (WireGuard); tcp 80 and 443 go to the main web server. Do
+   not forward 22 or 8000; the main web server reaches 8000 inside the
+   network.
+2. The main web server's nginx restores the visitor's address from Cloudflare
+   (`set_real_ip_from` each Cloudflare range, `real_ip_header
+   CF-Connecting-IP`) and, in the domain's `location /`, sends:
+
+   ```nginx
+   proxy_pass http://<platform VM>:8000;
+   proxy_http_version 1.1;
+   proxy_set_header Host $host;
+   proxy_set_header X-Real-IP $remote_addr;
+   proxy_set_header X-Forwarded-For $remote_addr;
+   proxy_set_header X-Forwarded-Proto $scheme;
+   proxy_set_header Upgrade $http_upgrade;
+   proxy_set_header Connection "upgrade";
+   proxy_read_timeout 3600s;
+   proxy_send_timeout 3600s;
+   ```
+
+   `X-Forwarded-For` is overwritten with the one address, not appended to
+   (`$proxy_add_x_forwarded_for` would pass on whatever the visitor wrote
+   there). The terminals and Kibana need the WebSocket lines.
+3. In `cloud.yaml` set `platform.public_url: https://<domain>` and
+   `platform.trusted_proxies: [<the address the main web server connects
+   from>]`, then run `bin/cloud up --refresh`. The platform's nginx takes
+   the learner's address from `X-Forwarded-For` (`set_real_ip_from` each
+   trusted proxy), so the rate limits, the sign-up and sign-in blocks and
+   Turnstile's `remoteip` key on the learner, and passes `X-Forwarded-Proto`
+   to Django only from a trusted proxy; from any other address both headers
+   are ignored. Django takes the host and the CSRF origin from `public_url`
+   and Kibana its public base URL; cookies set over https are Secure. Check:
+   `curl -s https://<domain>/api/auth/csrf/` answers 200.
+4. Turnstile: put `site=<site key>` and `secret=<secret key>` in
+   `~/.cache/fsl-work/turnstile.txt` (never in the repository). Every
+   `up --refresh` and rebuild writes them into `openstack.env` as
+   `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`; with both set, sign-up
+   asks for the challenge and is open to every address unless
+   `CR_SIGNUP_FROM` names networks. In the Turnstile widget settings, list
+   the domain as its hostname.
+
+**Alternative: TLS on the platform VM.** With no web server in front, the
+platform's own nginx can end TLS; it stays off until a certificate is in
+`/data/tls`, and `trusted_proxies` stays empty.
+
+1. Point the domain's A record at the router's public address. Forward to
+   the platform VM: tcp 80, tcp 443, tcp 2222 and udp 51820-51919. Do not
+   forward 22 or 8000.
+2. The platform VM runs a stack made from the current template (`bin/cloud
+   up --replace`): its security group opens 80 and 443, certbot is installed,
+   `cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00 (up to an hour
+   later), and the deploy hook `/usr/local/sbin/cr-tls-install` copies the
+   certificate into the data volume's `tls/` and reloads nginx.
+3. Take the first certificate on the platform VM (HTTP-01 through the
+   container's port 80):
+
+   ```sh
+   sudo certbot certonly --webroot \
+     -w "$(sudo docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)/acme" \
+     -d <domain> --deploy-hook /usr/local/sbin/cr-tls-install
+   ```
+
+   The hook writes `/data/tls/fullchain.pem` and `/data/tls/privkey.pem`,
+   regenerates `/tmp/nginx-tls.conf` (`platform/nginx-tls.sh`) and reloads
+   nginx, which then also listens on 443.
+4. Only then set `platform.public_url: https://<domain>` and run `bin/cloud
+   up --refresh`. 8000 keeps plain HTTP for the bots and internal use.
+5. Turnstile as in step 4 above.
+
+A rebuild (`up --replace`) makes a new VM with a new data volume and no
+`/etc/letsencrypt`: take the certificate again with step 3.
+
 ## 6. The range (substrate openstack)
 
 Everything goes through the platform's staff range API, as `fsl-range`; a

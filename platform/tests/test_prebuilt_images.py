@@ -56,6 +56,7 @@ def rebuild():
         importlib.util.spec_from_loader("platform_rebuild", loader)
     )
     loader.exec_module(module)
+    module.TURNSTILE = ROOT / "no-turnstile-keys-in-tests.txt"
     return module
 
 
@@ -1100,9 +1101,10 @@ def test_a_standing_stack_whose_address_cannot_be_read_is_never_deleted(monkeypa
 
 
 class StandingPlatform(NewPlatform):
-    def __init__(self, handed_over=True):
+    def __init__(self, handed_over=True, turnstile_kept=False):
         super().__init__()
         self.handed_over = handed_over
+        self.turnstile_kept = turnstile_kept
 
     def wait(self):
         self.ran.append("wait")
@@ -1110,11 +1112,13 @@ class StandingPlatform(NewPlatform):
     def ssh(self, command, stdin=None, check=True):
         super().ssh(command, stdin, check)
         handed = "openstack-password" not in command or self.handed_over
-        return subprocess.CompletedProcess([], 0 if handed else 1, b"")
+        kept = "grep -q '^CR_TURNSTILE" not in command or self.turnstile_kept
+        return subprocess.CompletedProcess([], 0 if handed and kept else 1, b"")
 
 
 def refreshing(monkeypatch, module, host, published=lambda name, tag: None):
-    cloud = Namespace(repository="https://example.invalid/cr.git", ref="dev", key_file="~/.ssh/key")
+    cloud = Namespace(repository="https://example.invalid/cr.git", ref="dev", key_file="~/.ssh/key", public_url="",
+                      trusted_proxies=("192.0.2.10/32",))
     waited = []
     monkeypatch.setattr(module, "commit_of", lambda repository, ref: HEAD)
     monkeypatch.setattr(module, "published", published)
@@ -1136,8 +1140,8 @@ def test_a_refresh_moves_the_checkout_to_the_ref_pulls_and_recreates_the_platfor
     checkout = next(i for i, command in enumerate(ran) if f"checkout -q --detach {HEAD}" in command)
     assert "fetch -q origin dev" in ran[checkout] and not ran[checkout].startswith("sudo")
     [tag] = [command for command in ran if "/opt/cr/.env.kept" in command]
-    assert "-e '^CR_IMAGE_TAG='" in tag and not tag.startswith("sudo")
-    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\n".encode()
+    assert "-e '^CR_IMAGE_TAG='" in tag and "-e '^CR_TRUSTED_PROXIES='" in tag and not tag.startswith("sudo")
+    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\nCR_PUBLIC_URL=\nCR_TRUSTED_PROXIES=192.0.2.10/32\n".encode()
     assert ran[-1] == module.refresh_command()
     assert ran.index(tag) > checkout and "pull --quiet" in ran[-1]
     assert "up -d --force-recreate --no-deps platform refill bots collector" in ran[-1], (
@@ -1171,3 +1175,86 @@ def test_a_refresh_refuses_a_vm_that_never_took_its_hand_over(monkeypatch):
         refresh()
     assert not [command for command in host.ran if "checkout" in command or "compose" in command]
     assert waited == []
+
+
+def test_a_hand_over_writes_the_turnstile_keys_from_the_work_file_into_the_platform_settings(monkeypatch, tmp_path):
+    keys = tmp_path / "turnstile.txt"
+    keys.write_text("site=site-placeholder\nsecret=secret-placeholder\n")
+    original = rebuild
+
+    def with_keys():
+        module = original()
+        module.TURNSTILE = keys
+        return module
+
+    monkeypatch.setitem(globals(), "rebuild", with_keys)
+    _, settings = rewritten_settings(monkeypatch, tmp_path, None)
+
+    assert settings.endswith("CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n")
+    assert "CR_OPENSTACK_PASSWORD" not in settings
+
+
+def test_turnstile_keys_written_with_spaces_around_them_are_read(tmp_path):
+    module = rebuild()
+    keys = tmp_path / "turnstile.txt"
+    keys.write_text("site = site-placeholder\nsecret =secret-placeholder \n")
+
+    assert module.turnstile_settings(keys) == (
+        "CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n"
+    )
+
+
+def test_a_refresh_without_the_key_file_never_erases_keys_the_platform_holds(monkeypatch, tmp_path):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    host = StandingPlatform(turnstile_kept=True)
+    refresh, waited = refreshing(monkeypatch, module, host)
+
+    with pytest.raises(module.Refused, match="would close public sign-up"):
+        refresh()
+    assert not [command for command in host.ran if "checkout" in command or ".kept" in command]
+    assert waited == []
+
+
+def test_a_refresh_without_keys_anywhere_says_turnstile_is_off(monkeypatch, tmp_path, capsys):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    host = StandingPlatform()
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    refresh()
+
+    assert "Turnstile is off" in capsys.readouterr().out
+    [rewrite] = [command for command in host.ran if "openstack.env.kept" in command]
+    assert host.fed[rewrite] == b""
+
+
+def test_a_hand_over_without_keys_says_turnstile_is_off(monkeypatch, tmp_path, capsys):
+    rewritten_settings(monkeypatch, tmp_path, None)
+
+    assert "Turnstile is off" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("given", [None, "site=only-the-site-key\n", "secret=only-the-secret\n"])
+def test_without_both_turnstile_keys_none_is_written_and_sign_up_stays_internal(tmp_path, given):
+    module = rebuild()
+    keys = tmp_path / "turnstile.txt"
+    if given is not None:
+        keys.write_text(given)
+
+    assert module.turnstile_settings(keys) == ""
+
+
+def test_a_refresh_rewrites_the_turnstile_lines_of_the_platform_settings(monkeypatch, tmp_path):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    module.TURNSTILE.write_text("site=site-placeholder\nsecret=secret-placeholder\n")
+    host = StandingPlatform()
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    refresh()
+
+    [rewrite] = [command for command in host.ran if "openstack.env.kept" in command]
+    assert "-e '^CR_TURNSTILE_SITE_KEY=' -e '^CR_TURNSTILE_SECRET='" in rewrite and not rewrite.startswith("sudo")
+    assert host.fed[rewrite] == b"CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n"
+    assert host.ran.index(rewrite) < len(host.ran) - 1

@@ -28,6 +28,8 @@ WORKFLOW = ROOT / ".github/workflows/images.yml"
 LOADER = ROOT / "platform/sandbox/cloud_config.py"
 BACKUP = ROOT / "bin/backup"
 BACKUPS = ROOT / "backups"
+TURNSTILE = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "turnstile.txt"
+TURNSTILE_NAMES = {"site": "CR_TURNSTILE_SITE_KEY", "secret": "CR_TURNSTILE_SECRET"}
 PLATFORM_KEY = "/data/ssh/id_ed25519"
 PLATFORM_UID = 10001
 CHECKOUT = "/opt/cr"
@@ -690,8 +692,31 @@ def lines_rewrite(settings: str, owned: tuple[str, ...]) -> str:
     return f"umask 077 && {{ grep -v {unowned} {settings} > {kept}; cat {kept} - > {settings} && rm {kept}; }}"
 
 
+def turnstile_settings(kept: Path | None = None) -> str:
+    kept = kept or TURNSTILE
+    if not kept.is_file():
+        return ""
+    given = {name.strip(): value for name, value in
+             (line.split("=", 1) for line in kept.read_text().splitlines() if "=" in line)}
+    named = {setting: given.get(short, given.get(setting, "")).strip() for short, setting in TURNSTILE_NAMES.items()}
+    if not all(named.values()):
+        return ""
+    return "".join(f"{setting}={value}\n" for setting, value in named.items())
+
+
+def turnstile_kept_on(host) -> bool:
+    settings = f"{CHECKOUT}/openstack.env"
+    present = " && ".join(f"grep -q '^{name}=.' {settings}" for name in TURNSTILE_NAMES.values())
+    return host.ssh(present, check=False).returncode == 0
+
+
+def turnstile_off_said() -> None:
+    print(f"Turnstile is off on this platform: {TURNSTILE} gives no site= and secret= lines, "
+          f"so sign-up is open only to the private ranges", flush=True)
+
+
 def settings_rewrite(sideload: Sideload | None) -> str:
-    owned = ("CR_OPENSTACK_PASSWORD",) + (("CR_SIDELOADED",) if sideload else ())
+    owned = ("CR_OPENSTACK_PASSWORD", *TURNSTILE_NAMES.values()) + (("CR_SIDELOADED",) if sideload else ())
     return lines_rewrite(f"{CHECKOUT}/openstack.env", owned)
 
 
@@ -740,7 +765,10 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
         new.copy(store, f"{CHECKOUT}/backups/{store.name}")
         restored = new.ssh(f"cd {CHECKOUT} && {compose} stop {STORE_SERVICES} && {restore_command(store)}")
         print_what_the_restore_said(restored)
-    new.ssh(settings_rewrite(sideload), platform_settings(sideload).encode())
+    turnstile = turnstile_settings()
+    if not turnstile:
+        turnstile_off_said()
+    new.ssh(settings_rewrite(sideload), (platform_settings(sideload) + turnstile).encode())
     new.ssh(password_write(), password.encode())
     new.ssh(f"cd {CHECKOUT} && {compose} up -d --force-recreate" + ("" if sideload else f" {STORE_SERVICES}"))
 
@@ -830,8 +858,19 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
         if not hand_over_done(host):
             raise Refused(f"cloud: the platform VM at {address} never took its hand-over, so it was not "
                           f"refreshed; run up without --refresh")
+        turnstile = turnstile_settings()
+        if not turnstile and turnstile_kept_on(host):
+            raise Refused(f"cloud: the platform at {address} has Turnstile keys but {TURNSTILE} gives no "
+                          f"site= and secret= lines, so the refresh would close public sign-up; the platform "
+                          f"was left as it was; write both lines there and run the refresh again")
+        if not turnstile:
+            turnstile_off_said()
         host.ssh(checkout_command(f"origin {shlex.quote(cloud.ref)}", commit))
-        host.ssh(lines_rewrite(f"{CHECKOUT}/.env", ("CR_IMAGE_TAG",)), f"CR_IMAGE_TAG={commit}\n".encode())
+        host.ssh(lines_rewrite(f"{CHECKOUT}/.env", ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES")),
+                 f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
+                 f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\n".encode())
+        host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
+                 turnstile.encode())
         sync_venv(host, check=False)
         host.ssh(refresh_command())
     wait_for_api(address)

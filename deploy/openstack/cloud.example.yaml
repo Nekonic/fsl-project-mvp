@@ -11,7 +11,7 @@ network:
   dns: [8.8.8.8, 8.8.4.4]
   platform: 10.20.0.0/24                # the platform VM's network
   mgmt: 10.31.0.0/24                    # cr-mgmt: every slot VM's control port; ssh from the platform, syslog and NTP to it
-  allowed: [0.0.0.0/0]                  # source networks the platform VM takes ssh, 2222 (the Kali jump) and 8000 from; keep the one bin/cloud runs in
+  allowed: [0.0.0.0/0]                  # source networks the platform VM takes ssh, 80, 443, 2222 (the Kali jump) and 8000 from; keep the one bin/cloud runs in
 
 compute:
   base_image: ubuntu-24.04              # the stock noble-server-cloudimg-amd64.img, uploaded as is
@@ -42,6 +42,8 @@ platform:
   stack: cr-platform
   repository: https://github.com/Nekonic/fsl-project-mvp.git
   ref: dev                              # only pushed commits are cloned
+  public_url: ""                        # the address learners open, such as https://<domain>; empty: plain http on 8000 only (docs/OPENSTACK.md 5.7)
+  trusted_proxies: []                   # the web servers in front that forward learners to 8000, such as [192.0.2.10]; the platform takes the learner's address from their X-Forwarded-For and the scheme from their X-Forwarded-Proto, and from no one else
 
 backups:
   keep: 1                               # store backups left in backups/ after each rebuild or down, the new one included

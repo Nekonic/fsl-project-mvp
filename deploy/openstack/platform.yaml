@@ -58,6 +58,10 @@ parameters:
     type: string
   allowed:
     type: comma_delimited_list
+  public_url:
+    type: string
+  trusted_proxies:
+    type: string
 
 conditions:
   zoned: {not: {equals: [{get_param: availability_zone}, ""]}}
@@ -100,7 +104,7 @@ resources:
           - repeat:
               for_each:
                 "<%cidr%>": {get_param: allowed}
-                "<%port%>": ["22", "2222", "8000"]
+                "<%port%>": ["22", "80", "443", "2222", "8000"]
               template: {protocol: tcp, port_range_min: "<%port%>", port_range_max: "<%port%>", remote_ip_prefix: "<%cidr%>"}
           - repeat:
               for_each:
@@ -157,6 +161,8 @@ resources:
             "%fixed_ip%": {get_attr: [port, fixed_ips, 0, ip_address]}
             "%floating_ip%": {if: [reserved, {get_param: floating_address}, {get_attr: [floating_ip, floating_ip_address]}]}
             "%network%": {get_resource: network}
+            "%public_url%": {get_param: public_url}
+            "%trusted_proxies%": {get_param: trusted_proxies}
           template: |
             #cloud-config
             apt:
@@ -213,6 +219,12 @@ resources:
                 content: |
                   CR_PUBLISH=%fixed_ip%
                   CR_SYSLOG_PUBLISH=0.0.0.0
+                  CR_PUBLIC_URL=%public_url%
+                  CR_TRUSTED_PROXIES=%trusted_proxies%
+              - path: /etc/ssh/sshd_config.d/10-cr-platform.conf
+                content: |
+                  PermitRootLogin no
+                  X11Forwarding no
               - path: /etc/systemd/system/cr-platform.service
                 content: |
                   [Unit]
@@ -236,6 +248,32 @@ resources:
                   Type=oneshot
                   User=ubuntu
                   ExecStart=/usr/bin/python3 /opt/cr/bin/fetch-geoip
+              - path: /usr/local/sbin/cr-tls-install
+                permissions: "0755"
+                content: |
+                  #!/bin/sh
+                  set -e
+                  data="$(docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)"
+                  install -d -m 0755 "$data/tls"
+                  install -m 0644 "$RENEWED_LINEAGE/fullchain.pem" "$data/tls/fullchain.pem"
+                  install -m 0600 "$RENEWED_LINEAGE/privkey.pem" "$data/tls/privkey.pem"
+                  docker exec cr-platform sh -c 'sh /app/nginx-tls.sh > /tmp/nginx-tls.conf && nginx -c /app/nginx.conf -s reload'
+              - path: /etc/systemd/system/cr-certbot.service
+                content: |
+                  [Unit]
+                  Wants=network-online.target
+                  After=network-online.target docker.service
+                  [Service]
+                  Type=oneshot
+                  ExecStart=/usr/bin/certbot renew --quiet --deploy-hook /usr/local/sbin/cr-tls-install
+              - path: /etc/systemd/system/cr-certbot.timer
+                content: |
+                  [Timer]
+                  OnCalendar=*-*-* 00,12:00:00
+                  RandomizedDelaySec=1h
+                  Persistent=true
+                  [Install]
+                  WantedBy=timers.target
               - path: /etc/systemd/system/cr-geoip.timer
                 content: |
                   [Timer]
@@ -245,8 +283,9 @@ resources:
                   [Install]
                   WantedBy=timers.target
             runcmd:
-              - [sh, -c, "for attempt in 1 2 3 4 5 6 7 8 9 10; do apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git nodejs chrony && exit 0; sleep 15; done; exit 1"]
+              - [sh, -c, "for attempt in 1 2 3 4 5 6 7 8 9 10; do apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git nodejs chrony certbot && exit 0; sleep 15; done; exit 1"]
               - [sysctl, --system]
+              - [systemctl, try-reload-or-restart, ssh.service]
               - [git, clone, --branch, "%ref%", "%repository%", /opt/cr]
               - [mv, /root/openstack.env, /opt/cr/openstack.env]
               - [mv, /root/compose.env, /opt/cr/.env]
@@ -263,6 +302,8 @@ resources:
               - [systemctl, daemon-reload]
               - [systemctl, enable, --now, cr-platform.service]
               - [systemctl, enable, --now, cr-geoip.timer]
+              - [systemctl, disable, --now, certbot.timer]
+              - [systemctl, enable, --now, cr-certbot.timer]
               - [sh, -c, "curl -fsSL -o /tmp/uv.tar.gz https://github.com/astral-sh/uv/releases/download/0.13.8/uv-x86_64-unknown-linux-gnu.tar.gz && echo '5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91  /tmp/uv.tar.gz' | sha256sum -c - && tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1 uv-x86_64-unknown-linux-gnu/uv && rm /tmp/uv.tar.gz"]
               - [systemd-run, --collect, --no-block, --unit=cr-venv, --uid=ubuntu, --gid=ubuntu, sh, -c, "exec 9>/tmp/cr-venv.lock && flock 9 && /usr/local/bin/uv sync --quiet --frozen --project /opt/cr --python /usr/bin/python3"]
 

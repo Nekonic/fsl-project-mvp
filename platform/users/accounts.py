@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from urllib.parse import urlsplit
 
 from django.contrib import auth
 from django.contrib.auth import get_user_model, password_validation
@@ -10,7 +11,7 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import sign_up_from
-from users import blocks
+from users import blocks, turnstile
 from users.models import DisabledAccount
 
 SIGN_UPS_PER_ADDRESS_PER_HOUR = 5
@@ -73,13 +74,19 @@ def refuse_from_outside(request) -> None:
         raise errors.NotAPlayer(code="sign_up_internal_only")
 
 
-def sign_up(request, email: str, username: str, password: str):
+def sign_up_settings() -> dict[str, str]:
+    return {"turnstile_site_key": turnstile.site_key()}
+
+
+def sign_up(request, email: str, username: str, password: str, turnstile_token: str = ""):
     refuse_from_outside(request)
     users = get_user_model().objects
     if users.filter(is_active=False, disabled_account=None).count() >= PENDING_AT_MOST:
         raise errors.Unavailable(code="sign_ups_closed")
     if blocks.sign_ups_from(request) >= SIGN_UPS_PER_ADDRESS_PER_HOUR:
         raise errors.TooMany(code="sign_ups_throttled", params={"retry_after": blocks.COUNTED_FOR})
+    if not (request.user.is_authenticated and request.user.is_staff):
+        turnstile.check(turnstile_token, blocks.address(request), urlsplit("//" + request.get_host()).hostname or "")
     refusals = []
     if users.filter(email__iexact=email).exists():
         refusals.append(errors.FieldError(path="email", code="email_taken"))

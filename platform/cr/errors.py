@@ -46,6 +46,7 @@ class Invalid(DomainError):
     codes = frozenset({
         "invalid", "malformed", "required", "null", "blank", "max_length", "min_length", "max_value", "min_value",
         "invalid_choice", "not_a_list", "empty", "does_not_exist", "unknown_account", "username_taken", "email_taken", "password_too_short",
+        "turnstile_failed",
         "password_too_common", "password_entirely_numeric", "password_too_similar",
         "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
         "unknown_field", "unknown_wargame",
@@ -129,7 +130,7 @@ class Unavailable(DomainError):
     codes = frozenset({
         "unavailable", "range_unavailable", "range_drifted", "attacker_unavailable", "sensor_unavailable",
         "waf_unavailable", "elastic_unavailable", "kibana_unavailable", "ground_truth_unavailable",
-        "tool_unavailable", "sign_ups_closed",
+        "tool_unavailable", "sign_ups_closed", "turnstile_unavailable",
     })
 
 

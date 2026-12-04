@@ -36,15 +36,25 @@ Settings it runs with:
 - One port. The site pane is `/site/<round>/<host>/` on 8000 under
   `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`
   (`docs/DECISIONS.md` 2026-11-28 "One port"). The platform's security
-  group opens 22, 2222, 8000 and udp 51820-51919; the user forwards 8000,
-  2222 and udp 51820-51919. Going down to TCP 8000 and UDP 51820 comes with
-  the external opening, user-orders #27.
+  group opens 22, 2222, 8000 and udp 51820-51919 (the template now also opens
+  80 and 443; the live group takes them at the next `up --replace`); the user
+  forwards 8000, 2222 and udp 51820-51919. The public address
+  `https://fsl.aps.or.kr` goes Cloudflare, then the main web server's nginx
+  (TLS), then plain HTTP to 8000 from 192.168.1.80; the router forwards only
+  2222 and udp 51820-51919 to the VM for it, 80 and 443 go to the main web
+  server (`docs/OPENSTACK.md` 5.7). The local `cloud.yaml` names that
+  address in `platform.public_url` and 192.168.1.80 in
+  `platform.trusted_proxies`; the VM takes them at the next deploy.
+  Going down to TCP 8000 and UDP 51820 comes with the external opening,
+  user-orders #27.
 - The pvp time limit is 15 minutes and the judge waits 30 s, the code
   defaults: the VM sets neither `CR_PVP_TIME_LIMIT_SECONDS` nor
   `CR_JUDGE_AFTER_SECONDS`. Round reads run in the background
   (`CR_READ_IN_BACKGROUND: "1"` in `compose.yaml`).
 - Sign-up needs an email and is accepted only from `CR_SIGNUP_FROM`
-  internal ranges (`docs/DECISIONS.md` 2026-11-29 "Sign-up only from inside").
+  internal ranges (`docs/DECISIONS.md` 2026-11-29 "Sign-up only from inside");
+  with Turnstile keys in the VM's settings it is open to every address through
+  the challenge (2026-12-04).
 - The terminals run with `TZ='<+09>-9'`, so `date` shows `+09`.
 - The guardrails (`docs/DECISIONS.md` 2026-11-28 "Six checks" and 2026-11-30
   "Seven more checks"). Each clone turns the hooks on once:

@@ -30,6 +30,7 @@ NGINX_PID = "/tmp/nginx.pid"
 RELOAD_SNAPSHOTS = "/var/lib/cr-reloaded"
 SUBSTRATE = "sandbox.openstack.connect"
 SIGN_UP_FROM = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
+SIGN_UP_FROM_ANYWHERE = ("0.0.0.0/0", "::/0")
 
 
 @dataclass(frozen=True)
@@ -279,9 +280,26 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
     )
 
 
+@dataclass(frozen=True)
+class TurnstileConfig:
+    site_key: str = ""
+    secret: str = ""
+
+    @property
+    def on(self) -> bool:
+        return bool(self.site_key and self.secret)
+
+
+def turnstile(environ: Mapping[str, str] = os.environ) -> TurnstileConfig:
+    return TurnstileConfig(site_key=environ.get("CR_TURNSTILE_SITE_KEY", "").strip(),
+                           secret=environ.get("CR_TURNSTILE_SECRET", "").strip())
+
+
 def sign_up_from(environ: Mapping[str, str] = os.environ) -> tuple[str, ...]:
     given = [network.strip() for network in environ.get("CR_SIGNUP_FROM", "").split(",") if network.strip()]
-    return tuple(given) or SIGN_UP_FROM
+    if given:
+        return tuple(given)
+    return SIGN_UP_FROM_ANYWHERE if turnstile(environ).on else SIGN_UP_FROM
 
 
 def stamps(paths) -> tuple:

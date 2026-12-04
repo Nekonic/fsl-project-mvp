@@ -202,3 +202,31 @@ def test_the_wargame_tag_the_target_image_was_baked_at_is_explicit_and_reaches_t
     older = dataclasses.replace(cloud.parse(changed(compute__target_tag=None)), signed_in=entry)
     assert older.heat_parameters()["target_tag"] == cloud.TARGET_TAG
     assert "compute.target_tag: must be the full commit" in refusal(changed(compute__target_tag="cf8d735e"))
+
+
+def test_the_public_address_is_optional_and_reaches_the_stack_without_its_trailing_slash(tmp_path):
+    assert cloud.parse(changed(platform__public_url=None)).public_url == ""
+    given = dataclasses.replace(cloud.parse(changed(platform__public_url="https://range.example.org/")),
+                                signed_in=cloud.signed_in("fsl-range", written_clouds(tmp_path, **{"fsl-range": ENTRY})))
+
+    assert given.public_url == "https://range.example.org"
+    assert given.heat_parameters()["public_url"] == "https://range.example.org"
+
+
+@pytest.mark.parametrize("given", ["range.example.org", "https://range.example.org/console", "ftp://range.example.org"])
+def test_a_public_address_with_a_path_or_no_scheme_is_refused(given):
+    assert "public http:// or https:// address" in refusal(changed(platform__public_url=given))
+
+
+def test_the_trusted_proxies_are_optional_and_reach_the_stack_as_networks(tmp_path):
+    assert cloud.parse(changed(platform__trusted_proxies=None)).trusted_proxies == ()
+    given = dataclasses.replace(cloud.parse(changed(platform__trusted_proxies=["192.0.2.10", "198.51.100.0/24"])),
+                                signed_in=cloud.signed_in("fsl-range", written_clouds(tmp_path, **{"fsl-range": ENTRY})))
+
+    assert given.trusted_proxies == ("192.0.2.10/32", "198.51.100.0/24")
+    assert given.heat_parameters()["trusted_proxies"] == "192.0.2.10/32,198.51.100.0/24"
+
+
+@pytest.mark.parametrize("given", ["192.0.2.10", ["not-an-address"], ["192.0.2.1/24"], ["2001:db8::1"]])
+def test_a_trusted_proxy_that_is_not_an_ipv4_address_or_network_is_refused(given):
+    assert "platform.trusted_proxies" in refusal(changed(platform__trusted_proxies=given))
