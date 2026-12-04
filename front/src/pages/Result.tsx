@@ -4,16 +4,16 @@ import { serverNow } from "../api/serverClock";
 import { NOT_STARTED_READ_EVERY_MS, knownEndReason } from "../console/RoundHeader";
 import { isOver } from "../console/roundOver";
 import { to, type RoundAsk } from "../links";
-import { Score, judgeAtOf, useScoreWaiting, type JudgeTime } from "../panes/Score";
+import { Score, judgeAtOf, scoreAnswered, useScoreRead, useScoreWaiting, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, matchupTileLook, type Crumb } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, Hero, PageBody, matchupTileLook, type Crumb } from "../ui";
 import { closeWarningOf, endReasonText } from "./roundText";
-import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound } from "../roundMemory";
+import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
 
 const ROUND_EVENTS = ["round.ended"];
 
@@ -62,17 +62,21 @@ function useResultRound(round: number) {
     const timer = setInterval(readAgain, NOT_STARTED_READ_EVERY_MS);
     return () => clearInterval(timer);
   }, [ending, readAgain]);
-  return { round: shown, allocation, error: read.data ? undefined : read.error, ending };
+  const allocationAnswered = !allocationId || allocation !== undefined || allocationRead.error !== undefined;
+  return { round: shown, allocation, allocationAnswered, error: read.data ? undefined : read.error, ending };
 }
 
 export function Result({ params }: PageProps) {
   const round = Number(params.round);
   const place = usePlace();
-  const { round: shown, allocation, error, ending } = useResultRound(round);
+  const { round: shown, allocation, allocationAnswered, error, ending } = useResultRound(round);
   const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
   const ended = shown?.phase === "ended" && !ending;
   const over = ended || ending;
   const waiting = useScoreWaiting(round, side);
+  const read = useScoreRead(round);
+  const score = read.data || read.error ? read : { ...read, data: rememberedScore(round) };
+  const painted = Boolean(shown) && allocationAnswered && scoreAnswered(score, waiting, over);
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
@@ -88,7 +92,7 @@ export function Result({ params }: PageProps) {
       title={t("page.result")}
       crumbs={[...rangeCrumbs(shown), { label: t("result.crumb") }]}
     >
-      {shown && (
+      {shown && painted && (
         <Hero
           look={matchupTileLook(shown.matchup)}
           title={t("round.name", { round })}
@@ -103,8 +107,7 @@ export function Result({ params }: PageProps) {
       <PageBody>
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
-        {!shown && !error && <Loading>{t("common.loading")}</Loading>}
-        {shown && <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting} over={over} />}
+        {shown && painted && <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
       </PageBody>
     </AppPage>
   );

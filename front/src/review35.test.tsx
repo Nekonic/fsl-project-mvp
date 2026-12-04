@@ -14,7 +14,7 @@ import { JudgeWait } from "./panes/Score";
 import { readableAddress } from "./panes/Site";
 import { inFileOrder } from "./panes/Waf";
 import { latestPerTitle } from "./panes/staff/ProblemList";
-import { forgetRounds, rememberAllocation, rememberEndReason, rememberMatchup, rememberRound } from "./roundMemory";
+import { forgetRounds, rememberAllocation, rememberEndReason, rememberMatchup, rememberRound, rememberScore } from "./roundMemory";
 import { t } from "./strings";
 
 function json(body: unknown, status = 200): Response {
@@ -189,16 +189,44 @@ describe("description card from the first paint (r34 B2)", () => {
 });
 
 describe("result right after a forfeit (r34 B3)", () => {
-  it("shows the end reason, the wait and both buttons at the first paint, before any read answers", () => {
+  it("shows the end reason, the wait, the tables and both buttons at the first paint, before any read answers", () => {
     rememberRound(roundDetail(107) as never);
     rememberAllocation({ allocation: 1007, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
     rememberEndReason(107, "forfeit_attack");
+    rememberScore(107, {
+      pending: true,
+      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Board admin account" }] },
+      free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, spent_at: null, spent_by: null }] },
+    } as never);
     vi.stubGlobal("fetch", vi.fn(never));
     render(<Result params={{ round: "107" }} />);
     expect(document.querySelector(".hero")?.textContent).toContain(t("end_reason.forfeit_attack"));
     expect(screen.getByText(t("result.next_round"))).toBeTruthy();
     expect(screen.getByText(t("result.debrief"))).toBeTruthy();
     expect(screen.getByText(t("score.pending"))).toBeTruthy();
+    expect(document.querySelectorAll(".page-body table")).toHaveLength(2);
+  });
+
+  it("paints nothing of the result until its reads answer, then all of it at once", async () => {
+    let answerScore: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/score/")) return new Promise<Response>((done) => { answerScore = done; });
+      if (url.endsWith("/api/rounds/109/")) return Promise.resolve(json(roundDetail(109, { phase: "ended", end_reason: "time_limit", allocation: null, operated: false })));
+      if (url.includes("/state/")) return Promise.resolve(json(sideState(109)));
+      return never();
+    }));
+    render(<Result params={{ round: "109" }} />);
+    await new Promise((done) => setTimeout(done, 30));
+    expect(document.querySelector(".hero")).toBeNull();
+    expect(document.querySelector(".page-body table")).toBeNull();
+    answerScore(json({
+      pending: true, judge_at: null,
+      objectives: { lost: [], kept: [{ key: "board-auth-user-admin", name: "Board admin account" }] },
+      free_actions: { by_origin: [] },
+    }));
+    await waitFor(() => expect(document.querySelector(".hero")).not.toBeNull());
+    expect(document.querySelectorAll(".page-body table")).toHaveLength(2);
   });
 
   it("counts down from the server's clock, not the browser's", () => {
