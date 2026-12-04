@@ -39,12 +39,7 @@ export function showAnsweredVersion(round: number, engine: Engine, version: Appl
 export function withAnsweredVersions(key: string, read: AppliedVersion[] | undefined): AppliedVersion[] {
   const answered = answeredVersions.get(key) ?? [];
   const known = new Set((read ?? []).map((one) => one.version));
-  const waiting = answered.filter((one) => !known.has(one.version));
-  if (read !== undefined && waiting.length !== answered.length) {
-    if (waiting.length) answeredVersions.set(key, waiting);
-    else answeredVersions.delete(key);
-  }
-  return [...(read ?? []), ...waiting];
+  return [...(read ?? []), ...answered.filter((one) => !known.has(one.version))];
 }
 
 export function useRereadUntilRecorded(round: number, engine: Engine, recorded: boolean | undefined, ended: boolean, reread: () => void, paused = false): void {

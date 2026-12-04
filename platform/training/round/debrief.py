@@ -121,7 +121,8 @@ OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "
 HANGUL_SPELLINGS = {"디브리핑": "debrief", "디버리핑": "debrief", "워드프레스": "WordPress", "페이로드": "payload",
                     "브루트포스": "brute force", "레이트 리밋": "rate limit", "레이트리밋": "rate limit",
                     "로봇 배제 파일": "robots.txt"}
-INTENT_SPELLINGS = {"케이스를": "공격을", "케이스가": "공격이", "케이스는": "공격은", "케이스와": "공격과",
+INTENT_SPELLINGS = {"스캐닝을 보냄": "스캔함", "스캐닝을 함": "스캔함", "스캐닝을": "스캔을", "스캐닝": "스캔",
+                    "케이스를": "공격을", "케이스가": "공격이", "케이스는": "공격은", "케이스와": "공격과",
                     "케이스로": "공격으로", "케이스": "공격"}
 
 

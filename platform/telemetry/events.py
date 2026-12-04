@@ -44,6 +44,7 @@ class Viewer:
 
 KINDS: dict[str, Kind] = {
     "round.started": Kind({"ends_at": MAYBE_TEXT}, BOTH),
+    "round.ending": Kind({"reason": TEXT}, BOTH),
     "round.ended": Kind({"reason": TEXT}, BOTH),
     "round.judged": Kind({}, BOTH),
     "player.joined": Kind({"side": TEXT, "client": TEXT}, BOTH),

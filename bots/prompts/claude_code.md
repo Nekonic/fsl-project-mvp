@@ -107,7 +107,8 @@ Hangul (not 디브리핑 or 워드프레스), and never put English in parenthes
 포기(forfeit)); write the one word practitioners use. Your last message is the intent lines themselves, one per
 line as `<row id>: <item>`, from its first line: no heading or lead-in such as "의도 노트:" before them, no sentence
 outside a line, and no working notes about your budget, turns, cost or what you checked before stopping. An item is
-short and ends the way a debrief row ends, on ~함, ~음 or ~됨 (보냄, 노림, 시도함), never on -다 or -습니다; its subject is
+short and ends the way a debrief row ends, on ~함, ~음 or ~됨 (보냄, 노림, 시도함), never on -다 or -습니다; 보냄 takes
+what you sent, requests or a payload, never a technique, so a scan is 스캔함 or 스캐너를 돌림, never 스캐닝을 보냄; its subject is
 you and is left out, never a thing (not 요청이 막힘을 확인함). It says only what you meant that action to do, never
 what came of it (no 확보, 탈취, 달성, 덤프함, 잡음 or 막힘) and no number or counted word (세 번째, 세 계정, 전체): the
 rows and the objectives show the outcome and the counts. The rows you are given are your own actions only, not an

@@ -14282,3 +14282,38 @@ S2. User ruling 2026-12-03 (user-orders #100): the loot box empties on every sub
 paste it cannot read; the result or the refusal stays under it. Review r36 B7 had kept refused text, against the
 ruling. Cause: a review brief overrode a recorded ruling; one-off. Prevention: `front/src/panes/loot.test.tsx` checks
 the box is empty after a refused and an unreadable submission.
+
+## 2026-12-05 — Review r51 lane U: screens and wording (rounds 1060-1064)
+
+U1. The WAF and IDS consoles no longer say "WAF 버전 2를 적용했습니다." after an apply; the applied-history card
+already lists the version and its "테스트한 룰과 다름" note.
+
+U2. The WAF console says a file differs from the applied version only when the live read and the version read name
+the same version and no reread is in flight, and an applied version answered by the apply stays in every reader's
+history until the page leaves (one reader no longer drops it for the others), so the count does not dip after an
+apply.
+
+U3. The debrief folds a counted mistake into the rule test row it names (engine and test number): one row
+"IDS 룰 테스트 실패" with the facts 실수 1회 and 남은 기회 2/3, and 정상 고객 IP deny under it only when a customer was
+denied. The mechanism sentence ("…를 실수로 셈") is gone.
+
+U4. Loot text: a pipe table whose first row is followed by a rule line (sqlmap's `+---+`, Markdown's `|---|`) is
+headed and is read only by its column names; a headed table or CSV whose header names no username and hash column is
+refused as `loot_not_accounts` ("아이디와 해시 열이 없는 표입니다."), never read with its header as a username.
+Other unreadable values stay `loot_format`.
+
+U5. Sign-up's button is off while the sign-up settings are read and while Turnstile has given no token.
+
+U6. The terminal's connecting line counts its seconds like the other waits.
+
+U7. Every `useResource` answer reaches every reader of the same path and parameters (the newest read asked wins),
+so a pane that re-reads the round only on events shows what the header's poll already read. `close_round` logs
+`round.ending` with the reason as soon as the round is marked ending, before the attacker is cut off; the console
+re-reads on it and remembers the reason, so the other player sees 공격 기권 without waiting for the cut and the
+`round.ended` event.
+
+U8. Not reproduced in the front: with every API read held 5 s in the mock, clicking 결과 보기 changed the address at
+once and the result page showed "불러오는 중…" at 100 ms. The live 4.7-6.0 s blank needs a trace on the platform.
+
+U10. Both attack bot prompts say 보냄 takes requests or a payload, never a technique, and a scan is 스캔함 or 스캐너를
+돌림; the debrief rewrites a kept line's 스캐닝을 보냄 to 스캔함.

@@ -423,6 +423,16 @@ def test_a_forfeit_answers_before_the_attacker_is_cut_off_and_the_cut_and_the_en
     assert ended.ended >= held.ending_since
 
 
+def test_the_end_reason_is_told_to_both_sides_before_the_attacker_is_cut_off(monkeypatch, running):
+    told = []
+    monkeypatch.setattr(origins, "close_edge", lambda found: told.extend(
+        Event.objects.filter(round_id=found.pk, kind__startswith="round.end").values_list("kind", "body")))
+
+    service.close_round(running, "forfeit_attack")
+
+    assert told == [("round.ending", {"reason": "forfeit_attack"})], "review r51 U7: the defender saw 공격 기권 8.7 s late"
+
+
 def test_an_ended_round_s_score_is_worked_out_once_until_a_read_or_the_judge_changes_it(monkeypatch, running):
     service.end_round(running, "ended_by_operator")
     ended = Round.objects.get(pk=running.pk)

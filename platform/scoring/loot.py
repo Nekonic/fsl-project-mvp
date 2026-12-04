@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -62,6 +63,9 @@ USERNAME_COLUMNS = ("username", "user_login")
 HASH_COLUMNS = ("password", "user_pass", "hash")
 
 
+TABLE_RULE = re.compile(r"^[|+]?[\s:|+-]*-[\s:|+-]*$")
+
+
 def rows_of_text(text: str) -> list | dict:
     try:
         parsed = json.loads(text)
@@ -70,13 +74,41 @@ def rows_of_text(text: str) -> list | dict:
     if isinstance(parsed, (list, dict)):
         return parsed
     table = _table_cells(text)
+    if _headed(text):
+        return _named_rows(table)
     return _named_rows(table) or _named_rows(_csv_cells(text)) or _paired_rows(table)
 
 
+def names_no_accounts(submitted: Any) -> bool:
+    if not isinstance(submitted, str):
+        return False
+    table = _table_cells(submitted)
+    if table and _headed(submitted):
+        header = table[0]
+    else:
+        cells = _csv_cells(submitted)
+        if len(cells) < 2 or len(cells[0]) < 2:
+            return False
+        header = cells[0]
+    return _column(header, USERNAME_COLUMNS) is None or _column(header, HASH_COLUMNS) is None
+
+
+def _lines(text: str) -> list[str]:
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def _is_row(line: str) -> bool:
+    return len(line) > 1 and line.startswith("|") and line.endswith("|") and not TABLE_RULE.match(line)
+
+
+def _headed(text: str) -> bool:
+    lines = _lines(text)
+    first = next((at for at, line in enumerate(lines) if _is_row(line)), None)
+    return first is not None and first + 1 < len(lines) and bool(TABLE_RULE.match(lines[first + 1]))
+
+
 def _table_cells(text: str) -> list[list[str]]:
-    lines = (line.strip() for line in text.splitlines())
-    return [[cell.strip() for cell in line[1:-1].split("|")]
-            for line in lines if len(line) > 1 and line.startswith("|") and line.endswith("|")]
+    return [[cell.strip() for cell in line[1:-1].split("|")] for line in _lines(text) if _is_row(line)]
 
 
 def _csv_cells(text: str) -> list[list[str]]:

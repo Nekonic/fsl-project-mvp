@@ -1359,3 +1359,16 @@ def test_an_action_row_counts_the_requests_that_drew_an_alert_not_the_rule_match
     alerted, _ = debrief.alerts_on(["m-1"], {"m-1": matched})
 
     assert alerted == 1, "review r51 T3: 알림 9,661건 on a tool row counted rule matches on 2,747 requests"
+
+
+
+def test_an_intent_line_that_sends_a_technique_says_it_scanned_instead():
+    timeline = [{"lane": "attack", "kind": "case", "at": AT.isoformat(), "case": "board-nikto", "tool": "nikto",
+                 "origin": ORIGIN, "title": "취약점 스캔"}]
+    ids = [debrief.row_id(row) for row in timeline]
+    bots = [{"side": "attack", "intents": [{"row": ids[0], "text": "게시판 서버의 취약점 스캐닝을 보냄"}]}]
+
+    shown = debrief.with_intents({"timeline": timeline, "bots": bots})["timeline"]
+
+    assert [one["text"] for one in shown[0]["intents"]] == ["게시판 서버의 취약점 스캔함"], (
+        "review r51 U10: the bot wrote 취약점 스캐닝을 보냄")

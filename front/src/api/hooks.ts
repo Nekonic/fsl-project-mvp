@@ -110,6 +110,37 @@ function sharedRead(key: string, read: (signal: AbortSignal) => Promise<unknown>
   return mine.said;
 }
 
+type Answered = (said: unknown, asked: number) => void;
+
+const answeredReaders = new Map<string, Set<Answered>>();
+let readsAsked = 0;
+
+function tellReaders(key: string, said: unknown, asked: number): void {
+  answeredReaders.get(key)?.forEach((reader) => reader(said, asked));
+}
+
+function useNewestAnswer(key: string | null, take: (said: unknown) => void): { current: number } {
+  const newest = useRef(0);
+  const taking = useRef(take);
+  taking.current = take;
+  useEffect(() => {
+    if (key === null) return undefined;
+    const reader: Answered = (said, asked) => {
+      if (asked <= newest.current) return;
+      newest.current = asked;
+      taking.current(said);
+    };
+    const readers = answeredReaders.get(key) ?? new Set<Answered>();
+    answeredReaders.set(key, readers);
+    readers.add(reader);
+    return () => {
+      readers.delete(reader);
+      if (!readers.size) answeredReaders.delete(key);
+    };
+  }, [key]);
+  return newest;
+}
+
 export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<P, "get"> | null, options: ResourceOptions = {}): Resource<Ok<P, "get">> {
   const [data, setData] = useState<Ok<P, "get"> | undefined>(undefined);
   const [error, setError] = useState<ApiError | undefined>(undefined);
@@ -119,6 +150,10 @@ export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<
   const key = init === null ? null : resourceKey(path, init);
   const latest = useRef(init);
   latest.current = init;
+  const newest = useNewestAnswer(key, (said) => {
+    setData(said as Ok<P, "get">);
+    setError(undefined);
+  });
 
   useEffect(() => {
     if (key === null || latest.current === null) {
@@ -128,11 +163,17 @@ export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<
     const abort = new AbortController();
     setLoading(true);
     const asking = latest.current;
+    readsAsked += 1;
+    const order = readsAsked;
     sharedRead(key, (signal) => call("get", path, { ...asking, signal }), abort.signal, asked === 0 && changed === 0)
       .then((said) => {
         if (abort.signal.aborted) return;
-        setData(said as Ok<P, "get">);
-        setError(undefined);
+        if (order > newest.current) {
+          newest.current = order;
+          setData(said as Ok<P, "get">);
+          setError(undefined);
+        }
+        tellReaders(key, said, order);
       })
       .catch((failed: unknown) => {
         const shown = asApiError(failed);
