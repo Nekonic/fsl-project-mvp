@@ -1054,7 +1054,7 @@ describe("RuleTestTable", () => {
     const alert = { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" };
     render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
     expect(screen.getAllByText("942100").length).toBe(1);
-    expect(screen.getByText(t("r53.rule_test.rule_matches", { count: "3" }))).toBeTruthy();
+    expect(screen.getByText(t("r53.rule_test.rule_matches", { count: "3" }).replace(/\u00a0/g, " "))).toBeTruthy();
     expect(screen.getByText("949110")).toBeTruthy();
   });
 

@@ -47,8 +47,8 @@ describe("IDS rule test: one name for the tool runs, a reason, a count on every 
     const many = Array.from({ length: 2085 }, () => ({ rule: "9000001", signature: "SQLi attempt - URI" }));
     render(<RuleTestTable cases={[{ case: "sqlmap", malicious: true, alerted: true, refused: null, corroborated: null, recorded_run: true, kind: "tool" as const, sent: false, denied: false,
       alerts: [...many, { rule: "9000003", signature: "SQLi UNION" }, { rule: "9000004", signature: "SQLi sleep" }] }]} />);
-    expect(screen.getByText(t("r53.rule_test.rule_matches", { count: "2,085" }))).toBeTruthy();
-    expect(screen.getAllByText(t("r53.rule_test.rule_matches", { count: "1" }))).toHaveLength(2);
+    expect(screen.getByText(t("r53.rule_test.rule_matches", { count: "2,085" }).replace(/\u00a0/g, " "))).toBeTruthy();
+    expect(screen.getAllByText(t("r53.rule_test.rule_matches", { count: "1" }).replace(/\u00a0/g, " "))).toHaveLength(2);
   });
 });
 
