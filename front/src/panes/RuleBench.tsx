@@ -449,7 +449,9 @@ export function useRuleBench(body: string) {
   const [busy, setBusy] = useState<BenchStep | null>(null);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(0);
+  const [answered, setAnswered] = useState(0);
   const testedHere = useRef(false);
+  const resultTakesTheAnswer = useRef(false);
 
   const showProblems = (found: RuleProblem[]) => {
     setProblems(found);
@@ -470,6 +472,8 @@ export function useRuleBench(body: string) {
       return undefined;
     } finally {
       setBusy(null);
+      if (!resultTakesTheAnswer.current) setAnswered((was) => was + 1);
+      resultTakesTheAnswer.current = false;
     }
   };
 
@@ -487,7 +491,10 @@ export function useRuleBench(body: string) {
     setResult(said);
     setTestedBody(body);
     setPassedFor(null);
-    setFinished((was) => was + 1);
+    if (!said.errors.length) {
+      resultTakesTheAnswer.current = true;
+      setFinished((was) => was + 1);
+    }
     return said;
   });
 
@@ -536,6 +543,7 @@ export function useRuleBench(body: string) {
     busy,
     running,
     finished,
+    answered,
     setRunning,
     check,
     test,
@@ -559,6 +567,19 @@ export function useResultInView(finished: number) {
       shown.current?.scrollIntoView?.();
     }
   }, [finished]);
+  return shown;
+}
+
+export function useOutcomeInView(answered: number) {
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!answered || !shown.current?.firstElementChild) return;
+    try {
+      shown.current.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    } catch {
+      shown.current.scrollIntoView?.();
+    }
+  }, [answered]);
   return shown;
 }
 
@@ -720,8 +741,9 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
 export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false, engine = "waf" }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean; engine?: Engine }) {
   const loose = problemsShownInline ? bench.problems.filter((problem) => !problemsShownInline(problem)) : bench.problems;
   const stale = bench.failure?.has("stale_version");
+  const shown = useOutcomeInView(bench.answered);
   return (
-    <>
+    <div ref={shown} class="outcome-anchor">
       {bench.busy === "check" && <Notice tone="info">{t("rules.checking")}</Notice>}
       <RuleProblems problems={loose} />
       {bench.failure && (
@@ -734,6 +756,6 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
           {noteText(appliedNote(bench.applied, bench.appliedWithTest))}
         </Notice>
       )}
-    </>
+    </div>
   );
 }

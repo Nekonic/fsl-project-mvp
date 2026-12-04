@@ -88,6 +88,38 @@ describe("RoundLobby", () => {
   });
 });
 
+describe("RoundHeader holding the range", () => {
+  function roundAnswering(phase: string) {
+    const beats: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/heartbeat/") && init?.method === "POST") {
+        beats.push(url);
+        return json({ expires_at: "2026-01-01T00:30:00Z" });
+      }
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/state/")) return json({ phase, objectives: [], origins: [] });
+      return json({ round: 84, wargame: "board", allocation: 65, operated: true, matchup: "pvp", phase, players: [], ends_at: null, started: null, ending: false, end_reason: phase === "ended" ? "time_limit" : "" });
+    }));
+    return beats;
+  }
+
+  it("holds the range while the round has not ended", async () => {
+    const beats = roundAnswering("running");
+    render(<RoundHeader round={84} side="defence" />);
+    await vi.waitFor(() => expect(beats).toEqual(["/api/allocations/65/heartbeat/"]));
+  });
+
+  it("sends no heartbeat from an ended round's console, so a returned range answers no 409 (review r47 C4)", async () => {
+    const beats = roundAnswering("ended");
+    const page = render(<RoundHeader round={84} side="defence" />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("round.see_result")));
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS * 2);
+    await settle();
+    expect(beats).toEqual([]);
+  });
+});
+
 describe("RoundLobby rounds", () => {
   const learner = { user: "learner-one", approved: true, is_staff: false, must_change_password: false };
 
@@ -698,6 +730,29 @@ describe("RoundLobby start", () => {
     expect(screen.getByText(tFor("phase", "starting"))).toBeTruthy();
     expect(screen.queryByText(tFor("phase", "created"))).toBeNull();
     started(json({ round: 81, phase: "running" }));
+  });
+});
+
+describe("console start", () => {
+  it("counts the start's seconds in the console header from the press until the round runs (review r47 C1)", async () => {
+    let phase = "created";
+    const players = [{ side: "attack", client: "human", username: "a", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+      { side: "defence", client: "human", username: "b", bot_name: "", step: "", bot_run: null, left_of_round_s: null }];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/start/") && init?.method === "POST") {
+        phase = "starting";
+        return json({ round: 83, phase });
+      }
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/state/")) return json({ phase, objectives: [], origins: [] });
+      if (url.includes("/origins/")) return json({ origins: [] });
+      return json({ round: 83, wargame: "board", allocation: null, operated: true, matchup: "pvp", phase, players, ends_at: null, started: null, ending: false, end_reason: "" });
+    }));
+    render(<RoundHeader round={83} side="attack" />);
+    fireEvent.click(await screen.findByRole("button", { name: t("lobby.start") }));
+    expect(await screen.findByText(t("r33.lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t("lobby.start") })).toBeNull();
   });
 });
 
@@ -1846,6 +1901,22 @@ describe("result page while its reads are out (r43 R4)", () => {
       started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", operated: false }));
     await vi.waitFor(() => expect(screen.queryByText(t("common.loading"))).toBeNull());
     expect(page.container.querySelector(".is-reserved")).toBeNull();
+    history.replaceState(null, "", "/");
+  });
+  it("draws the objectives from the round and side state while the score read after a forfeit is still out (review r47 C10)", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
+      if (url.startsWith("/api/rounds/99/score/")) return new Promise<Response>(() => undefined);
+      if (url === "/api/rounds/99/attack/state/") return Promise.resolve(json({ round: 99, phase: "ended", objectives: [{ key: "admin", name: "Admin account", state: "lost" }, { key: "posts", name: "Posts", state: "kept" }], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] } }));
+      if (url === "/api/rounds/99/") return Promise.resolve(json({ round: 99, allocation: null, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+        started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", operated: false }));
+      return Promise.resolve(json([]));
+    }));
+    history.replaceState(null, "", "/rounds/99/result?side=attack");
+    render(<Result params={{ round: "99" }} />);
+    expect(await screen.findByText("Admin account")).toBeTruthy();
+    expect(screen.queryByText(t("common.loading"))).toBeNull();
     history.replaceState(null, "", "/");
   });
 });

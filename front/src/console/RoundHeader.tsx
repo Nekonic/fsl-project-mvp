@@ -6,7 +6,8 @@ import { navigate } from "../router";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, RoundBar, type RoundFact } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, RoundBar, Text, type RoundFact } from "../ui";
+import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { useOriginsSpent } from "../panes/Origins";
 import { api } from "../api/client";
 import { useServerNow } from "../api/serverClock";
@@ -51,7 +52,8 @@ export function useRound(round: number) {
   const problemId = shown.data?.problem;
   rememberRound(shown.data);
   const problem = useResource("/api/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
-  useEffect(() => holdAllocation(round, shown.data?.allocation), [round, shown.data?.allocation]);
+  const roundOver = shown.data?.phase === "ended";
+  useEffect(() => (roundOver ? undefined : holdAllocation(round, shown.data?.allocation)), [round, shown.data?.allocation, roundOver]);
   const gone = shown.error?.has("unknown_round") === true;
   const botUnsettled = !gone && Boolean(shown.data?.players.some((player) => player.bot_run !== null && BOT_RUN_UNSETTLED.has(player.bot_run)));
   const reloadRound = shown.reload;
@@ -129,6 +131,11 @@ export function endFact(reason: string): Array<{ label: string; value: string }>
   return said ? [{ label: "", value: said }] : [];
 }
 
+export function StartingFor({ round }: { round: number }) {
+  const seconds = useElapsedSeconds(`start-${round}`);
+  return <Text small>{t("r33.lobby.starting_elapsed", { seconds })}</Text>;
+}
+
 export interface RoundHeaderProps {
   round: number;
   side: Side;
@@ -160,7 +167,10 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const startRound = async () => {
     setStartAsked(true);
     const started = await start.run({ params: { round_id: round } });
-    if (!started) setStartAsked(false);
+    if (!started) {
+      setStartAsked(false);
+      forgetElapsed(`start-${round}`);
+    }
     reload();
   };
   const ended = shown?.phase === "ended";
@@ -201,8 +211,9 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           {t("round.forfeit")}
         </ConfirmButton>
       )
+      : (startAsked || shown?.phase === "starting") ? <StartingFor round={round} />
       : shown?.phase === "created" && operated && (
-        <Button tone="primary" small busy={startAsked} disabled={startAsked} onClick={() => void startRound()}>{t("lobby.start")}</Button>
+        <Button tone="primary" small onClick={() => void startRound()}>{t("lobby.start")}</Button>
       );
 
   return (

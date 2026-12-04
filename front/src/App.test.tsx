@@ -155,7 +155,7 @@ describe("signing in", () => {
 });
 
 describe("an account that must change its password", () => {
-  it("is sent to the password form from any page, can sign out there, is told the change took and goes home", async () => {
+  it("is sent to the password form from any page, can sign out there, is told the change took with the full menu like a normal change, and goes home (review r47 C8)", async () => {
     let mustChange = true;
     const asked: Asked[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -180,6 +180,7 @@ describe("an account that must change its password", () => {
     fireEvent.submit(shown.container.querySelector("form") as HTMLFormElement);
     await vi.waitFor(() => expect(screen.getByText(t("password.changed"))).toBeTruthy());
     expect(location.pathname).toBe("/password");
+    expect(screen.getByText(t("nav.records"))).toBeTruthy();
     await vi.waitFor(() => expect(location.pathname).toBe("/"), { timeout: 4000 });
     expect(asked.filter((one) => one.url === "/api/auth/password/").map((one) => one.method)).toEqual(["POST"]);
     expect(asked.filter((one) => one.url === "/api/me/")).toHaveLength(1);

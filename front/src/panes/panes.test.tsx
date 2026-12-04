@@ -10,7 +10,7 @@ import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/Ro
 import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
-import { IdsRules, notRunningKey } from "./IdsRules";
+import { IdsRules } from "./IdsRules";
 import { mistakeLines } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
 import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
@@ -73,6 +73,30 @@ describe("Origins", () => {
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
     expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^\d\d:\d\d$/), "deny"]);
     expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
+  });
+});
+
+describe("next IP", () => {
+  it("shows the handover at once and the new IP the moment the call answers (review r47 C7)", async () => {
+    document.cookie = "cr_csrf=token";
+    let answer: (value: Response) => void = () => undefined;
+    const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    const first = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 2, total: 2, spent: [] };
+    const second = { origin: { id: "br-1", label: "BR", ip: "181.8.0.10" }, left: 1, total: 2, spent: ["5.188.10.10"] };
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/origins/next/") && init?.method === "POST") return new Promise<Response>((resolve) => { answer = resolve; });
+      if (url.includes("/events/")) return Promise.resolve(reply({ events: [], next: 0 }));
+      return Promise.resolve(reply({ round: 9, phase: "running", objectives: [], takes_loot: false, origins: [], remaining: first }));
+    }));
+    render(<Origins round={9} side="attack" placement="aside-lead" />);
+    await screen.findByText("5.188.10.10");
+    fireEvent.click(screen.getByRole("button", { name: t("origins.next") }));
+    fireEvent.click(await screen.findByRole("button", { name: t("origins.next_confirm") }));
+    expect(await screen.findByText(t("origins.switching", { seconds: 0 }))).toBeTruthy();
+    expect(screen.queryByText("5.188.10.10")).toBeNull();
+    answer(reply({ origin: second.origin, remaining: second }));
+    expect(await screen.findByText("181.8.0.10")).toBeTruthy();
   });
 });
 
@@ -729,6 +753,23 @@ describe("Waf", () => {
     expect(sent[0]?.body).toEqual({ files: { [SETUP]: "deny 203.0.113.9;\n" } });
   });
 
+  it("brings the check's answer into view after an edit far down the file (review r47 C6)", async () => {
+    document.cookie = "cr_csrf=token";
+    wafAnswering(true);
+    const scrolled: Element[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrolledTo(this: Element) { scrolled.push(this); };
+    try {
+      render(<Waf round={7} side="defence" placement="main" />);
+      fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
+      fireEvent.click(screen.getByText(t("rules.check")));
+      await waitFor(() => expect(screen.getByText(t("rules.check_ok"))).toBeTruthy());
+      await waitFor(() => expect(scrolled.some((element) => element.classList.contains("outcome-anchor"))).toBe(true));
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
   it.each([true, false])("offers apply only after a test of the edited files passed (passed: %s)", async (passed) => {
     document.cookie = "cr_csrf=token";
     wafAnswering(true);
@@ -908,6 +949,23 @@ describe("Waf", () => {
     expect(await screen.findByText(third)).toBeTruthy();
   });
 
+  it("asks for no applied version before the round's first one exists (review r47 C4)", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "created" });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/waf/versions/")) return reply([]);
+      return reply({ files: [{ path: SETUP, text: "deny all;\n" }], sha: "9be1c04f7a3d2e58aa", version: 0, recorded: false });
+    }));
+    render(<Waf round={8} side="defence" placement="main" />);
+    await screen.findByLabelText("crs-setup.conf");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked.filter((url) => /\/waf\/versions\/\d+\/$/.test(url))).toEqual([]);
+  });
+
   it("says when the files on the WAF are not the recorded version", async () => {
     wafAnswering(false);
     render(<Waf round={7} side="defence" placement="main" />);
@@ -1062,9 +1120,7 @@ describe("rule panes of an ended round", () => {
     expect(await screen.findByText(t("rule_test.passed.ended.ids"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull();
     const text = document.body.textContent ?? "";
-    for (const key of ["ids.not_running", "ids.not_running.failed", "ids.not_running.untested"] as const) {
-      expect(text).not.toContain(t(key));
-    }
+    expect(text).not.toContain(t("ids.not_running"));
   });
 
   it("says only that the round ended, with no step to take, on the WAF pane", async () => {
@@ -1121,12 +1177,21 @@ describe("WAF test of the attacker's own requests", () => {
 });
 
 describe("IdsRules", () => {
-  it("sends the learner to reload only after a passed test and otherwise to fix and pass the test first", () => {
-    expect(notRunningKey({ result: { passed: true }, stale: false, applicable: true })).toBe("ids.not_running");
-    expect(notRunningKey({ result: { passed: false }, stale: false, applicable: false })).toBe("ids.not_running.failed");
-    expect(notRunningKey({ result: { passed: true }, stale: true, applicable: false })).toBe("ids.not_running.untested");
-    expect(notRunningKey({ result: undefined, stale: false, applicable: false })).toBe("ids.not_running.untested");
-    expect(t("ids.not_running.failed")).not.toContain("reload하면");
+  it("asks for no reload, and repeats no test result, while the sensor's changed file has not passed a test (review r47 C2)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "running" });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
+      return reply({ text: "alert http any any -> any any (sid:7;)\n", path: "/etc/suricata/rules/local.rules", version: 1, recorded: false, tested: null });
+    }));
+    render(<IdsRules round={63} side="defence" placement="main" />);
+    await screen.findByText("/etc/suricata/rules/local.rules");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.body.textContent).not.toContain(t("ids.not_running"));
+    expect(document.querySelector(".notice")).toBeNull();
   });
 
   it("puts each Suricata error line of a refused rule on its own line", () => {
@@ -1321,10 +1386,12 @@ describe("IdsRules after a terminal reload", () => {
       return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded });
     }));
     render(<IdsRules round={62} side="defence" placement="main" />);
-    expect(await screen.findByText(t("ids.not_running.untested"))).toBeTruthy();
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
     recorded = true;
+    const before = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await waitFor(() => expect(screen.queryByText(t("ids.not_running.untested"))).toBeNull());
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const after = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
     expect(reads).toBe(after);

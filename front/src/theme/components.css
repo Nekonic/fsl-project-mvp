@@ -328,6 +328,8 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .pane-section { display: flex; flex-direction: column; gap: 8px; }
 .pane-section + .pane-section.is-ruled, .result-anchor, .result-anchor + .pane-section.is-ruled { border-top: 1px solid var(--border); padding-top: 16px; }
 .result-anchor { scroll-margin-top: 8px; }
+.outcome-anchor { display: flex; flex-direction: column; gap: 20px; scroll-margin: 8px; }
+.outcome-anchor:empty { display: none; }
 .pane-section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .pane-section-head h2 { font-weight: 700; color: var(--text); font-size: var(--text-lg); }
 .pane-section-head .pane-actions { margin-left: auto; }

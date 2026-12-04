@@ -16,6 +16,7 @@ const SIDES = [["red", "attack"], ["blue", "defence"]];
 const SEATS = ["opener", "joiner"];
 const START_LABEL = "시작";
 const STARTING_LABEL = "준비 중";
+const STARTING_COUNTER = /^시작하는 중 \d+초$/;
 const LABEL_SWITCH_MS = 150;
 const START_TAKES_MS = 3_000;
 
@@ -95,8 +96,11 @@ function sampler() {
       const now = read();
       if (state.last) {
         const keys = new Set([...Object.keys(state.last), ...Object.keys(now)]);
+        const bottomBefore = Math.max(0, ...Object.entries(state.last).filter(([key]) => key.startsWith("block ")).map(([, value]) => value.split(",").map(Number)).map(([top, height]) => top + height));
+        const topOf = (key, value) => Number(value.split(",")[key.startsWith("table ") ? 1 : 0]);
         for (const key of keys) {
-          const firstFill = / card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0"));
+          const attachedBelow = state.ready === "result" && state.last[key] === undefined && now[key] !== undefined && /^(block|table) /.test(key) && topOf(key, now[key]) >= bottomBefore;
+          const firstFill = attachedBelow || (/ card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0")));
           const was = state.last[key];
           const changedText = / head$/.test(key) && was !== undefined && now[key] !== undefined && !(now[key].startsWith(was) && now[key] !== was);
           if (state.last[key] !== now[key] && !firstFill && !changedText) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
@@ -167,9 +171,10 @@ async function clickStart(page, problems) {
   await button.waitFor({ timeout: 5_000 });
   await button.click();
   await page.waitForTimeout(LABEL_SWITCH_MS);
-  const idle = await page.locator(".roundbar button:not([aria-busy])").getByText(START_LABEL, { exact: true }).count();
+  const idle = await page.locator(".roundbar button").getByText(START_LABEL, { exact: true }).count();
+  const counting = await page.locator(".roundbar").getByText(STARTING_COUNTER).count();
   const starting = await page.locator(".roundbar").getByText(STARTING_LABEL).count();
-  if (idle) problems.push(`start: the button was not busy within ${LABEL_SWITCH_MS} ms of the click`);
+  if (idle || !counting) problems.push(`start: the header did not count the start's seconds within ${LABEL_SWITCH_MS} ms of the click`);
   if (starting) problems.push(`start: the header says "${STARTING_LABEL}"; it holds only the opponent, the time left and the forfeit`);
 }
 

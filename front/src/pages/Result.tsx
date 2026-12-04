@@ -84,7 +84,7 @@ export function Result({ params }: PageProps) {
   const waiting = useScoreWaiting(round, side);
   const read = useScoreRead(round);
   const score = read.data || read.error ? read : { ...read, data: rememberedScore(round) };
-  const painted = Boolean(shown) && scoreAnswered(score, waiting, over);
+  const painted = Boolean(shown) && (scoreAnswered(score, waiting, over) || (over && Boolean(waiting)));
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const closingFor = useSecondsWhile(close.busy);
   const open = allocation && !allocation.closed ? allocation : undefined;

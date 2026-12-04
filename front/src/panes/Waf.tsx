@@ -118,7 +118,7 @@ export function Waf({ round }: PaneProps) {
   useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, reload, bench.inFlight);
   useRereadUntilChecked(read.data, ended, reload);
   const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
-    read.data && !read.data.recorded && !ended ? { params: { round_id: round, version: read.data.version } } : null);
+    read.data && !read.data.recorded && read.data.version > 0 && !ended ? { params: { round_id: round, version: read.data.version } } : null);
   const outside = read.data && !read.data.recorded && running && appliedRead.data ? changedFiles(read.data.files, appliedRead.data.files) : null;
   const content = draft === null ? null : contentOf(draft);
   const edited = Object.keys(changed).length > 0;
