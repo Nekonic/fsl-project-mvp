@@ -20,6 +20,7 @@ export interface LootSubmission {
   matched?: number;
   refused?: string | null;
   blank?: number;
+  blankUsernames?: number;
   rows?: LootRow[];
 }
 
@@ -131,6 +132,7 @@ export function isBlankHash(hash: string): boolean {
 }
 
 export function submissionLines(submission: LootSubmission): string[] {
+  if (submission.refused === "blank_usernames") return [blankUsernamesLine(submission)];
   const rows = submission.rows ?? [];
   if (!rows.length) return [noNewObjective(submission)];
   const matched = submission.matched ?? 0;
@@ -149,7 +151,12 @@ export function fallenNames(said: { objective: { name: string } | null; objectiv
   return said.objective ? [said.objective.name] : [];
 }
 
+function blankUsernamesLine(submission: LootSubmission): string {
+  return t("r37.loot.blank_usernames", { count: submission.blankUsernames ?? (submission.rows ?? []).filter((row) => !row.username.trim()).length });
+}
+
 export function noNewObjective(submission: LootSubmission): string {
+  if (submission.refused === "blank_usernames") return blankUsernamesLine(submission);
   if (submission.refused === "blank_hashes") return t("r26.loot.blank_hashes", { blank: submission.blank ?? 0 });
   if (submission.refused === "no_match") return t("loot.no_match");
   return submission.matched ? t("loot.already_lost", { matched: submission.matched }) : t("loot.no_match");
@@ -201,7 +208,7 @@ function LootForm({ round }: { round: number }) {
     const said = await loot.run({ params: { round_id: round }, body: { value } });
     if (!said) return;
     if (said.lost || (said.matched ?? 0) > 0) setText("");
-    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, rows: lootRows(value) });
+    remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value) });
     if (said.lost) {
       state.reload();
       objectivesChanged(round);

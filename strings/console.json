@@ -714,6 +714,7 @@
   "r26.rule_test.count.probe_alerted": "알림이 난 probes",
   "r26.rule_test.tool_runs": "{tool} {runs}회",
   "r26.loot.blank_hashes": "제출한 해시 {blank}개가 비어 있습니다.",
+  "r37.loot.blank_usernames": "아이디가 빈 줄이 {count}개 있습니다.",
   "r28.loot.blank_rows": "{names}의 해시가 비어 있음",
   "r28.loot.wrong_rows": "{names}의 해시가 맞지 않음",
   "r28.loot.wrong_count": "맞지 않는 계정 {count}개",

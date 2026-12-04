@@ -173,7 +173,7 @@ export interface AttackerRequestCounts {
   rows: PassedRequest[];
 }
 
-type AttackerRequestsSent = AttackerRequests & { count?: number; passed?: number; passed_requests?: PassedRequest[] };
+type AttackerRequestsSent = Partial<AttackerRequests> & Pick<AttackerRequests, "replayed" | "refused">;
 
 export function attackerRequestCounts(result: Pick<RuleTestResult, "attacker_requests">): AttackerRequestCounts | null {
   const sent = result.attacker_requests as AttackerRequestsSent | undefined;
@@ -366,7 +366,9 @@ export const MISTAKES_ALLOWED = 3;
 
 
 function countOf(rows: ReplayedCase[]): CaseCount {
-  return { count: rows.length, refused: rows.filter((row) => row.refused === true).length, alerted: rows.filter((row) => row.alerted).length, denied: rows.filter(deniedRow).length };
+  const refused = rows.filter((row) => !deniedRow(row) && row.refused === true).length;
+  const denied = rows.filter(deniedRow).length;
+  return { count: rows.length, refused, alerted: rows.filter((row) => row.alerted).length, denied, passed: rows.length - refused - denied };
 }
 
 export function attackCounts(result: RuleTestResult): { attacks: CaseCount; probes: CaseCount } {

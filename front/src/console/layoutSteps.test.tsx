@@ -1,6 +1,6 @@
 import { act, cleanup, render, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { followNow } from "../api/follow";
+import { FOLLOW_AT_MOST_EVERY_MS, followNow } from "../api/follow";
 import { forgetServerClock } from "../api/serverClock";
 import { RoundAttack } from "../pages/RoundAttack";
 import { RoundDefence } from "../pages/RoundDefence";
@@ -167,6 +167,7 @@ async function settle(): Promise<void> {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   forgetRounds();
   forgetServerClock();
   try {
@@ -182,6 +183,7 @@ describe("every console slot keeps its height from the first paint to the judged
 
   it.each(cases)("%s console, %s", async (_team, seat, Page) => {
     const round = 3800 + SEATS.indexOf(seat) * 2 + (Page === RoundAttack ? 0 : 1);
+    vi.useFakeTimers({ toFake: ["Date"] });
     primeAsTheAppDoes(round, seat);
     const range: Range = { step: "waiting", queued: [], next: 0 };
     let open!: () => void;
@@ -201,6 +203,7 @@ describe("every console slot keeps its height from the first paint to the judged
         range.next += 1;
         range.queued.push({ id: range.next, kind, at: "2026-01-01T00:00:00Z", player_side: null, body: {} });
       }
+      vi.setSystemTime(Date.now() + FOLLOW_AT_MOST_EVERY_MS);
       await act(async () => {
         followNow(round);
         await settle();

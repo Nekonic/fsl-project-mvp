@@ -816,7 +816,7 @@ describe("rule test for the learner", () => {
 
   it("counts from the case rows when the result carries no counts", () => {
     const { attack_cases: _attacks, probe_cases: _probes, ...older } = result;
-    expect(attackCounts(older as never)).toEqual({ attacks: { count: 1, refused: 1, alerted: 1, denied: 0 }, probes: { count: 2, refused: 1, alerted: 1, denied: 0 } });
+    expect(attackCounts(older as never)).toEqual({ attacks: { count: 1, refused: 1, alerted: 1, denied: 0, passed: 0 }, probes: { count: 2, refused: 1, alerted: 1, denied: 0, passed: 1 } });
   });
 });
 

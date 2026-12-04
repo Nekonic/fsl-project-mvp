@@ -64,9 +64,9 @@ function idsResult(test: number, errors: RuleError[]): RuleTestResult {
     ],
     untested: [],
     against_applied: [{ case: "board-sqli-orderby-sqlmap-detect", was: false, now: true }],
-    attacker_requests: { replayed: 0, refused: 0, tool_runs: 1, origin_denied: 0 },
-    attack_cases: { count: 1, refused: 0, alerted: 1, denied: 0 },
-    probe_cases: { count: 3, refused: 0, alerted: 3, denied: 0 },
+    attacker_requests: { count: 0, replayed: 0, refused: 0, tool_runs: 1, origin_denied: 0, passed: 0, passed_requests: [] },
+    attack_cases: { count: 1, refused: 0, alerted: 1, denied: 0, passed: 1 },
+    probe_cases: { count: 3, refused: 0, alerted: 3, denied: 0, passed: 3 },
     untested_tools: [{ tool: "sqlmap", runs: 1, denied: 0 }],
   };
 }
@@ -93,9 +93,9 @@ function wafResult(test: number, errors: RuleError[]): RuleTestResult {
     ],
     untested: [{ case: "board-sqli-orderby-sqlmap", reason: "tool_case" }],
     against_applied: [],
-    attacker_requests: { replayed: 46, refused: 41, tool_runs: 2, origin_denied: 3 },
-    attack_cases: { count: 2, refused: 1, alerted: 1, denied: 1 },
-    probe_cases: { count: 2, refused: 2, alerted: 2, denied: 0 },
+    attacker_requests: { count: 49, replayed: 46, refused: 41, tool_runs: 2, origin_denied: 3, passed: 5, passed_requests: [{ method: "GET", host: "board.com", path: "/board/?page=2", count: 3 }, { method: "POST", host: "board.com", path: "/login/", count: 2 }] },
+    attack_cases: { count: 2, refused: 1, alerted: 1, denied: 1, passed: 0 },
+    probe_cases: { count: 2, refused: 2, alerted: 2, denied: 0, passed: 0 },
     untested_tools: [{ tool: "nikto", runs: 1, denied: 0 }, { tool: "sqlmap", runs: 1, denied: 0 }],
   };
 }

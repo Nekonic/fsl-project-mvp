@@ -61,6 +61,13 @@ describe("loot box", () => {
   });
 });
 
+describe("loot refused for blank usernames (review r36 A4)", () => {
+  it("names the field that is blank and how many rows", () => {
+    render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [], matched: 0, refused: "blank_usernames", blankUsernames: 3, rows: [] }} />);
+    expect(screen.getByText(t("r37.loot.blank_usernames", { count: 3 }))).toBeTruthy();
+  });
+});
+
 describe("loot format", () => {
   it("reads the three accepted shapes", () => {
     expect(lootOf(`{"admin": "h1"}`)).toEqual({ admin: "h1" });

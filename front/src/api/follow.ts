@@ -4,6 +4,7 @@ export type RoundEvent = Schemas["Event"];
 export type EventListener = (events: RoundEvent[], backlog: boolean) => void;
 
 export const FOLLOW_EVERY_MS = 3_000;
+export const FOLLOW_AT_MOST_EVERY_MS = 2_000;
 export const FOLLOW_AFTER_END_EVERY_MS = 10_000;
 const ROUND_CLOSING = ["round.ended", "round.judged"];
 export const FOLLOW_BACKOFF_LIMIT_MS = 30_000;
@@ -25,6 +26,7 @@ class Follower {
   private running = false;
   private polling = false;
   private askedAgain = false;
+  private lastPollAt = 0;
 
   constructor(round: number) {
     this.round = round;
@@ -79,7 +81,8 @@ class Follower {
   private next(delay: number): void {
     if (!this.running || this.judged) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
-    this.pollTimer = setTimeout(() => void this.poll(), delay);
+    const sinceLast = Date.now() - this.lastPollAt;
+    this.pollTimer = setTimeout(() => void this.poll(), Math.max(delay, FOLLOW_AT_MOST_EVERY_MS - sinceLast));
   }
 
   now(): void {
@@ -115,14 +118,15 @@ class Follower {
       });
       this.cursor = said.next;
       if (said.judged) this.judged = true;
-      if (!said.events.length) return { fresh, drained: true };
       fresh.push(...said.events);
+      if (!said.events.length || said.more === false) return { fresh, drained: true };
     }
     return { fresh, drained: false };
   }
 
   private async poll(): Promise<void> {
     this.polling = true;
+    this.lastPollAt = Date.now();
     try {
       const { fresh, drained } = await this.readBacklog();
       this.failures = 0;
