@@ -230,7 +230,7 @@
   "terminal.attack.title": "Kali 터미널",
   "terminal.waf.title": "WAF 터미널",
   "terminal.ids.title": "IDS 터미널",
-  "terminal.connecting": "터미널에 연결하는 중입니다…",
+  "terminal.connecting": "터미널에 연결하는 중 {seconds}초",
   "terminal.unreachable": "터미널에 연결하지 못했습니다.",
   "terminal.retry": "다시 연결",
   "terminal.closed": "라운드가 끝나 터미널 접속을 닫았습니다.",

@@ -1,9 +1,10 @@
-import { cleanup, render } from "@testing-library/preact";
+import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BenchOutcome, type RuleBench } from "./panes/RuleBench";
 import { showAnsweredVersion, withAnsweredVersions, type AppliedVersion } from "./panes/RuleVersions";
 import { filesOutsideApplied } from "./panes/Waf";
-import { hasString } from "./strings";
+import { ShellFrame } from "./panes/Terminal";
+import { hasString, t } from "./strings";
 
 afterEach(() => {
   cleanup();
@@ -34,5 +35,13 @@ describe("right after a version is applied (review r51 U2)", () => {
     showAnsweredVersion(5101, "waf", version(3));
     expect(withAnsweredVersions("5101:waf", [version(1), version(2), version(3)])).toHaveLength(3);
     expect(withAnsweredVersions("5101:waf", [version(1), version(2)])).toHaveLength(3);
+  });
+});
+
+describe("while the terminal connects (review r51 U6)", () => {
+  it("counts the seconds on the connecting line", async () => {
+    render(<ShellFrame src="about:blank" title="kali" />);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 0 }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 1 })), { timeout: 3_000 });
   });
 });

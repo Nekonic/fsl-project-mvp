@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
+import { useSecondsWhile } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
 import { Button, FrameEmpty, Pane } from "../ui";
 import type { PaneProps } from "./types";
@@ -70,6 +71,7 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ShellState>("connecting");
   const [gaveUp, setGaveUp] = useState(false);
+  const seconds = useSecondsWhile(state !== "ready" && !gaveUp);
   useEffect(() => {
     setState("connecting");
     setGaveUp(false);
@@ -100,7 +102,7 @@ export function ShellFrame({ src, title }: { src: string; title: string }) {
         <div class="term-connecting" role="status">
           {gaveUp
             ? <>{t("terminal.unreachable")} <Button small tone="ghost" onClick={() => setAttempt((was) => was + 1)}>{t("terminal.retry")}</Button></>
-            : t("terminal.connecting")}
+            : t("terminal.connecting", { seconds })}
         </div>
       )}
     </div>
