@@ -535,7 +535,6 @@
   "waf.file.edited": "수정함",
   "ids.not_running": "센서의 룰 파일이 마지막으로 적용된 버전과 다릅니다. 적용하려면 터미널에서 sudo suricatasc -c reload-rules를 실행하세요.",
   "waf.not_running": "WAF 파일이 적용된 버전과 다릅니다.",
-  "waf.reading_applied": "적용한 버전을 WAF에서 다시 읽는 중입니다…",
   "bot_step.1": "1단계",
   "bot_step.2": "2단계",
   "bot_step.3": "3단계",

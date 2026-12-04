@@ -849,7 +849,7 @@ describe("Waf", () => {
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
   });
 
-  it("shows no old mode notice or edited mark between an apply and the fresh read of the WAF", async () => {
+  it("keeps the editor with the applied files, and no sentence, old mode notice or edited mark, between an apply and the fresh read of the WAF (review r49 F8)", async () => {
     document.cookie = "cr_csrf=token";
     localStorage.clear();
     wafAnswering(true);
@@ -881,12 +881,15 @@ describe("Waf", () => {
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByText(t("rules.apply")));
 
-    await waitFor(() => expect(screen.getByText(t("waf.reading_applied"))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(t("rules.apply")).closest("button")?.getAttribute("aria-busy")).not.toBe("true"));
+    expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).value).toBe("deny 203.0.113.7;\n");
+    expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(document.body.textContent).not.toContain(t("common.loading"));
     expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
     expect(document.body.textContent).not.toContain(t("waf.file.edited"));
 
     landFresh();
-    await waitFor(() => expect(screen.queryByText(t("waf.reading_applied"))).toBeNull());
+    await waitFor(() => expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(false));
     expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On"].join(""));
   });
 
