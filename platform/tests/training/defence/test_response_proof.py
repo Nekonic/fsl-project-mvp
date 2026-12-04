@@ -98,7 +98,8 @@ def test_the_waf_test_result_counts_the_attackers_own_requests_apart_from_the_ca
 
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
-    assert shown["attacker_requests"] == {"replayed": 1, "refused": 1, "tool_runs": 0, "origin_denied": 0}
+    assert shown["attacker_requests"] == {"count": 1, "replayed": 1, "refused": 1, "origin_denied": 0, "passed": 0,
+                                          "tool_runs": 0, "passed_requests": []}
     assert {one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]} == {"m-case", "m-free"}
 
 
@@ -129,7 +130,7 @@ def test_the_learner_s_test_summary_counts_only_sent_attacks_names_no_unsent_cas
     malicious = [row for row in shown["cases"] if row["malicious"]]
     assert shown["attack_cases"] == {"count": 1, "refused": sum(1 for row in malicious if row["sent"] and row["refused"]),
                                      "alerted": sum(1 for row in malicious if row["sent"] and row["alerted"]),
-                                     "denied": 0}
+                                     "denied": 0, "passed": 1 - shown["attack_cases"]["refused"]}
     assert shown["probe_cases"]["count"] == len(malicious) - 1, "review r25 A3: 차단한 공격 6/6 counted probes"
     assert RuleTest.objects.get(pk=shown["test"]).result["untested"]
     assert all(row["case"] == "board-sqli-search" for row in shown["untested"]), (
@@ -159,7 +160,8 @@ def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_a
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
                              format="json").json()
 
-    assert shown["attacker_requests"] == {"replayed": 0, "refused": 0, "tool_runs": 0, "origin_denied": 1}, (
+    assert shown["attacker_requests"] == {"count": 1, "replayed": 0, "refused": 0, "origin_denied": 1, "passed": 0,
+                                          "tool_runs": 0, "passed_requests": []}, (
         "review r28 A2: the replay comes from the scratch instance, so a deny of the attacker's origin refused none "
         "of its replayed requests and the console showed 0/1")
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-free", "refused": False}]
@@ -192,3 +194,36 @@ def test_a_waf_test_does_not_mark_a_case_denied_while_one_of_its_sends_came_from
     row = next(row for row in shown["cases"] if row["case"] == "board-sqli-search")
     assert row["denied"] is False
     assert shown["attack_cases"]["denied"] == 0
+
+
+def test_a_case_refused_by_deny_is_counted_once_as_denied_not_also_as_refused_by_the_rules(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    cyber_range.gateway.refused_paths = ("/search/",)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
+                             format="json").json()
+
+    assert shown["attack_cases"] == {"count": 1, "refused": 0, "alerted": shown["attack_cases"]["alerted"],
+                                     "denied": 1, "passed": 0}, (
+        "review r36 A1: round 1018 counted the deny row in 차단한 공격 1/1 and again in deny로 막힘")
+
+
+def test_the_waf_test_counts_each_attacker_request_once_and_lists_the_ones_that_passed(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-free", "request", meta=FREE)
+    sent(board_round, defender, "m-pass", "request", meta={**FREE, "method": "GET", "path": "/board/", "query": {},
+                                                           "body": None})
+    sent(board_round, defender, "m-pass-2", "request", meta={**FREE, "method": "GET", "path": "/board/", "query": {},
+                                                             "body": None})
+    denied = sent(board_round, defender, "m-denied", "request", meta={**FREE, "path": "/other/"})
+    Action.objects.filter(pk=denied.pk).update(source_ip="203.0.113.9")
+    cyber_range.gateway.refused_paths = ("/search/?q=%27+or+2%3D2--",)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
+
+    assert shown["attacker_requests"] == {"count": 4, "replayed": 3, "refused": 1, "origin_denied": 1, "passed": 2,
+                                          "tool_runs": 0,
+                                          "passed_requests": [{"method": "GET", "host": "board.com", "path": "/board/",
+                                                               "count": 2}]}, (
+        "review r36 A1: round 1021 showed 차단한 공격자 요청 90/97 with no row for the 7 that passed")

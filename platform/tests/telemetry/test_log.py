@@ -96,6 +96,20 @@ def test_a_page_stops_at_the_limit_and_the_next_page_carries_on():
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("kinds", [None, frozenset({"rule.applied"})])
+def test_a_page_says_whether_more_events_wait_so_a_follower_needs_no_empty_read_to_know_it_caught_up(kinds):
+    for order in range(5):
+        log.append(ROUND, "rule.applied", {"engine": "ids", "version": order, "source": "console"})
+
+    first = log.after(ROUND, 0, STAFF, limit=3, kinds=kinds)
+    rest = log.after(ROUND, first.next, STAFF, limit=3, kinds=kinds)
+    exact = log.after(ROUND, 0, STAFF, limit=5, kinds=kinds)
+
+    assert (first.more, rest.more, exact.more) == (True, False, False), (
+        "review r36 A5: the blue console read /events/ 37 times in 15 s, every read ending on an empty page")
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("kind, body, player_side, raised", [
     ("round.paused", {}, None, LookupError),
     ("round.ended", {}, None, TypeError),

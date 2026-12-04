@@ -191,3 +191,16 @@ def test_a_submission_whose_hashes_are_blank_is_refused_as_blank_not_as_another_
     assert refusals == [{"reason": "blank_hashes", "matched": 0}], (
         "review r25 A6: sqlmap's <blank> hashes were answered with 비밀번호는 라운드마다 바뀌므로")
     assert losses.submit_loot(found, {"admin": "x" * 20}, at=AT).refused == "no_match"
+
+
+def test_a_refusal_counts_every_blank_row_and_names_the_blank_usernames_apart_from_the_blank_hashes(board_target):
+    found = started(board_target)
+    table = ("+----------+-----------+\n| username | password  |\n+----------+-----------+\n"
+             "|          |           |\n|          |           |\n|          | h3        |\n"
+             "| nobody   | h4        |\n+----------+-----------+\n")
+
+    verdict = losses.submit_loot(found, table, at=AT)
+
+    assert (verdict.refused, verdict.blank, verdict.blank_usernames) == ("blank_hashes", 2, 3), (
+        "review r36 A4: 2 empty hashes and 3 empty usernames were refused as 제출한 해시 1개가 비어 있습니다.")
+    assert losses.submit_loot(found, [["", "h1"], ["", "h2"]], at=AT).refused == "blank_usernames"

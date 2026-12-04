@@ -20,7 +20,7 @@ def test_staff_follow_a_round_s_events_by_cursor(as_staff, found):
 
     assert [event["kind"] for event in page["events"]] == ["round.started", "player.joined"]
     assert set(page["events"][0]) == {"id", "kind", "at", "player_side", "body"}
-    assert after == {"events": [], "next": page["next"], "judged": False}
+    assert after == {"events": [], "next": page["next"], "more": False, "judged": False}
 
 
 @pytest.mark.parametrize("cursor, code", [("-1", "min_value"), ("soon", "invalid")])
@@ -44,7 +44,7 @@ def test_the_tail_skips_the_backlog_and_names_the_newest_event(as_staff, found):
 
     page = as_staff.get(f"/api/rounds/{found.pk}/events/?tail=true").json()
 
-    assert page == {"events": [], "next": last.pk, "judged": False}
+    assert page == {"events": [], "next": last.pk, "more": False, "judged": False}
 
 
 def test_a_learner_without_a_player_is_refused_the_feed(as_learner, found):

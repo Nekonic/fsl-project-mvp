@@ -516,15 +516,24 @@ def close_behind(round_id: int, reason: str) -> None:
         connection.close()
 
 
-def observe(found: Round) -> None:
-    losses.observe_effects(found, reach(found), attack.logged_actions(found))
+def observe(found: Round, wait: bool = False) -> None:
+    with spend_locks_held:
+        lock = observe_locks.setdefault(found.pk, threading.Lock())
+    if not lock.acquire(blocking=wait):
+        return
+    try:
+        losses.observe_effects(found, reach(found), attack.logged_actions(found))
+    finally:
+        lock.release()
 
 
 ALERTS_READ = "ingesting alerts"
 TERMINAL_RELOAD = "recording a reload done in a defence terminal"
 EDGE_KEPT = "keeping the edge's address sets"
 SPENDING = "spending origins from the WAF error log"
+OBSERVING = "observing effects"
 spend_locks: dict[int, threading.Lock] = {}
+observe_locks: dict[int, threading.Lock] = {}
 spend_locks_held = threading.Lock()
 
 
@@ -542,7 +551,7 @@ def spend_alone(found: Round, wait: bool = False) -> None:
 READS = (
     (SPENDING, spend_alone),
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
-    ("observing effects", observe),
+    (OBSERVING, observe),
     ("reading commands", lambda found: attack.read_commands(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: defence.record_terminal_reload(found)),
@@ -550,13 +559,18 @@ READS = (
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),
 )
-FINAL_READS = tuple((what, lambda found: spend_alone(found, wait=True)) if what == SPENDING else (what, step)
-                    for what, step in READS if what not in ("the customers", EDGE_KEPT))
+WAITING_READS = {SPENDING: lambda found: spend_alone(found, wait=True), OBSERVING: lambda found: observe(found, wait=True)}
+FINAL_READS = tuple((what, WAITING_READS.get(what, step)) for what, step in READS if what not in ("the customers", EDGE_KEPT))
 
 
 def spend_now(found: Round) -> None:
     if found.phase == RUNNING and not is_ending(found):
         stepped(found, SPENDING, spend_alone)
+
+
+def observe_now(found: Round) -> None:
+    if found.phase == RUNNING and not is_ending(found):
+        stepped(found, OBSERVING, observe)
 
 
 def reload_now(found: Round) -> None:

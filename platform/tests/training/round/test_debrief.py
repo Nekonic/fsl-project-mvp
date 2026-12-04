@@ -178,6 +178,27 @@ def test_a_waf_version_is_placed_when_its_reload_made_it_live_so_the_deny_it_hol
                                                           ("origin.spent", (AT + timedelta(seconds=10)).isoformat())]
 
 
+def test_a_waf_version_whose_deny_refused_a_request_before_its_reload_was_stamped_is_placed_no_later_than_that_refusal():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    RuleSet.objects.create(round=found, engine="waf", version=1, sha="a" * 64, source="setup",
+                           applied_at=AT - timedelta(minutes=5), reloaded=(AT - timedelta(minutes=5)).timestamp())
+    refused = AT + timedelta(seconds=53, milliseconds=760)
+    reloaded = AT + timedelta(seconds=54, milliseconds=8)
+    RuleSet.objects.create(round=found, engine="waf", version=2, sha="b" * 64, source="console",
+                           files={"/etc/nginx/defence/http.conf": f"deny {ORIGIN};\n"},
+                           applied_at=AT + timedelta(seconds=54, milliseconds=734), reloaded=reloaded.timestamp())
+    log.append(found.pk, "rule.applied", {"engine": "waf", "version": 2, "source": "console"}, player_side="defence")
+    log.append(found.pk, "origin.spent", {"ip": ORIGIN, "by": "deny", "spent_at": refused.isoformat()},
+               player_side="attack")
+
+    rows = sorted((row for row in debrief.event_rows(found) if row["kind"] in ("rule.applied", "origin.spent")),
+                  key=debrief.in_order)
+
+    assert [row["kind"] for row in rows] == ["rule.applied", "origin.spent"], (
+        "review r36 A3: round 1020 showed IP 5.188.10.10을 deny로 잃음 at 12:25:53 before WAF 버전 2 적용됨 at 12:25:54")
+    assert rows[0]["at"] == refused.isoformat()
+
+
 def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_score_s_alert_count(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     tunnelled = tuple(origin_record(OriginRequest(id=doc_id, at=AT + timedelta(seconds=offset), ip=ORIGIN,
