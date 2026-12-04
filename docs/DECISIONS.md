@@ -14317,3 +14317,38 @@ once and the result page showed "불러오는 중…" at 100 ms. The live 4.7-6.
 
 U10. Both attack bot prompts say 보냄 takes requests or a payload, never a technique, and a scan is 스캔함 or 스캐너를
 돌림; the debrief rewrites a kept line's 스캐닝을 보냄 to 스캔함.
+
+## 2026-12-05 — Review r53 lane W: waits and screens (rounds 1065-1070)
+
+W1. `start_round` logs `round.starting` with the start time as soon as the snapshot is saved, and the round header
+and range page re-read the round on it, so the other seat shows 시작하는 중 within one event poll instead of its next
+5 s round read. Both seats count the seconds from the round's `started` on the server clock, not from when each page
+first saw the starting phase.
+
+W2. Measured on the platform (round 1069: 5,536 actions, 43,752 alerts): one score alone takes 1.7 s to read and
+2.1 s to work out, but every score read, the debrief and the judge worked it out at once in the one platform
+process, 10 to 16 s each, and the judge's settle took 10.3 s beside them. Reads of one score, one debrief or one set
+of reads now work it out once: a read that finds the same work under way waits for it and takes its answer (ended
+rounds keep it as before; a running or ending round shares it only while it is under way). The debrief takes the
+score from the same place. The wait after the judge time says 판정 중 N초.
+
+W3. Not reproduced: since the platform restart at 02:47 UTC+9 no range return took 3 s or more (the slow request
+log), and the home page's reads take under 0.3 s each. The return button already counts 반납 중 N초 while the call
+is out. The likely cause is the same CPU contention as W2 (round 1066's debrief took 19.8 s at 03:05:49), unverified.
+
+W4. Round 1065's site pane sent its page at 03:05:49 UTC+9 and the target answered in 0.11 s, its stylesheet 1 s
+later; no request of that round took 3 s. The wait coincided with round 1066's 19.8 s debrief and 8-11 s score reads
+in the same process (W2), unverified. The pane's wait now says 사이트 여는 중 N초.
+
+W5. The IP card has no fixed height: 현재 IP, 잃은 IP (the newest lost IP on one line, older ones by scrolling) and
+the 다음 IP로 button, so nothing is left to grow and no band is reserved. `npm run layout` fails when the lead aside
+card leaves more than 16 px empty below its content.
+
+W6. The loot guidance is one line, "빼낸 계정이 담긴 sqlmap 표나 CSV를 붙여 넣으세요."; JSON is still read but no
+longer described.
+
+W7. An intent line never repeats the origin or the IP its row shows; the bot is asked to write it again, and the
+debrief drops one that still does. Both prompts ask for the aim as a verb (데이터베이스 버전을 알아내려고 오류를
+일으킴), not a noun phrase stacked before 요청을 보냄.
+
+W8. The debrief's rule lines join the count and 일치 with a no-break space; a test fails on any `}회 ` in the strings.
