@@ -4,6 +4,12 @@ Pretendard
   src/main.tsx and bundled by the front build as the console font. Copyright (c) 2021, Kil Hyung-jin, with Reserved
   Font Name Pretendard. SIL Open Font License, Version 1.1 (licenses/Pretendard-OFL.txt).
 
+JetBrains Mono
+  npm package @fontsource-variable/jetbrains-mono 5.3.0 (https://github.com/fontsource/font-files), the variable
+  font's upright faces (wght.css and its woff2 files), imported by src/main.tsx and bundled by the front build as
+  the console's monospace font. Copyright 2020 The JetBrains Mono Project Authors
+  (https://github.com/JetBrains/JetBrainsMono). SIL Open Font License, Version 1.1 (licenses/JetBrainsMono-OFL.txt).
+
 cytoscape
   npm package pinned in package.json (MIT), bundled by the front build; draws the learner map.
 
