@@ -14317,3 +14317,39 @@ once and the result page showed "불러오는 중…" at 100 ms. The live 4.7-6.
 
 U10. Both attack bot prompts say 보냄 takes requests or a payload, never a technique, and a scan is 스캔함 or 스캐너를
 돌림; the debrief rewrites a kept line's 스캐닝을 보냄 to 스캔함.
+
+## 2026-12-05 — Review r53 lane N: numbers (rounds 1065-1070)
+
+N1. An alerted request counts once whichever engines alerted on it. The WAF logs a request to the whole second
+at its start; Suricata stamps its alert to the microsecond when it inspects the same request on the way to the
+target, so the two keys never met and r51 T3 summed them (1,094 of 1,094 = 934 + 160). `alerted_requests()` in
+`domain/scoring/metrics.py` gives an IDS alert the WAF record of the same origin, marker and URI logged in the same
+second or the one beside it (rounds 1065-1069: 0 s or 1 s apart in every pair), else its own second; the result,
+the debrief rows and the IDS cards count through it.
+
+N2. The WAF card's request count was a counting bug, not rsyslog's repeat suppression: eleven sqlmap requests for
+`/?sort=title` logged in one second (round 1065) shared one (origin, marker, second, URI) key. A WAF alert's
+request is its audit entry, the part of its `detection_id` before `:position` that `telemetry/elastic.py` writes
+(and the rule test's `marker:position`); an id without that form falls back to the old key.
+
+N3. Suricata raised round 1069's 03:16:40 alert 254 s after sqlmap's request (flow start 03:12:26), when the flow
+closed, so the score's correlation (unchanged) ties it to no action. The debrief puts such an IDS alert under the
+command row that sent a request from the same origin with the same URI before it; the row's 알림이 난 요청 stays
+the score's count.
+
+N4. An action names the origin kali wore when it was sent: `origins.wearing` returns the last `origin.switched`
+IP (the first origin before any switch), not the first unspent row, since the log reader marks an origin spent
+seconds before `cut` moves kali (round 1067: action 5511). The rule that a marked request belongs to its action
+only from the same origin stays.
+
+N5. The IDS rule test lists the tool runs its summary counts under the same heading, 도구 실행, with the reason
+they were not replayed; every rule line in the test table ends N회 일치, the debrief's unit, one match included.
+
+N6. A debrief action row that shows 룰로 차단 also shows deny로 막힘, 0 included.
+
+N7. `useResource` re-reads on an event only when the event happened after its own read was sent, less 2 s for
+clock and commit lag; a page opened after the console heard `round.ended` reads the round and the score once.
+
+N8. The round bar takes the chances left from the rule test answer that counted the mistake, before the next
+read of the defence state.
+

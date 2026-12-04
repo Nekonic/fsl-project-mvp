@@ -22,6 +22,7 @@ ATTACKER = box.ATTACKER_ROLE
 PROXY = "proxy"
 ERROR_PAGES = 10
 GIVEN_UP = "player"
+ORIGIN_SWITCHED = "origin.switched"
 
 
 @dataclass(frozen=True)
@@ -94,15 +95,20 @@ def allow_writes(found: Round) -> None:
         raise errors.Conflict(code="origins_spent")
 
 
+def worn_by_the_box(found: Round, held: Sequence[Origin]) -> Origin | None:
+    switched = log.last_body(found.pk, ORIGIN_SWITCHED)
+    ip = switched.get("ip") if switched else held[0].ip
+    return next((row for row in held if row.ip == ip), None)
+
+
 def wearing(found: Round) -> Origin:
     held = rows(found)
     if not held:
         fill_pool(found)
         held = rows(found)
-    worn = current_of(held)
-    if worn is None:
+    if current_of(held) is None:
         raise errors.Conflict(code="origins_spent")
-    return worn
+    return worn_by_the_box(found, held) or current_of(held)
 
 
 def fill_pool(found: Round) -> Remaining:
@@ -184,7 +190,7 @@ def cut(found: Round, fallen: Sequence[Origin], reached) -> list[errors.Unavaila
     if following is None:
         log.append(found.pk, "origins.spent", {}, player_side="attack")
     else:
-        log.append(found.pk, "origin.switched", {"ip": following.ip, "by": fallen[-1].spent_by or GIVEN_UP},
+        log.append(found.pk, ORIGIN_SWITCHED, {"ip": following.ip, "by": fallen[-1].spent_by or GIVEN_UP},
                    player_side="attack")
     return refused
 

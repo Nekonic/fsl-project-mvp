@@ -134,6 +134,11 @@ def append_all(round_id: int, kind: str, bodies: list[dict], player_side: str | 
     return Event.objects.bulk_create(made) if made else []
 
 
+def last_body(round_id: int, kind: str) -> dict | None:
+    return (Event.objects.filter(round_id=round_id, kind=kind).order_by("-id")
+            .values_list("body", flat=True).first())
+
+
 def forget(round_ids: list[int]) -> int:
     deleted, _ = Event.objects.filter(round_id__in=list(round_ids)).delete()
     return deleted

@@ -791,6 +791,19 @@ def test_one_origin_s_free_waf_alerts_in_one_waf_version_are_one_row_whatever_ru
         "review r51 T4: the card's rule lines added up to less than its total with no 외 룰 line")
 
 
+def test_a_waf_card_counts_identical_requests_logged_in_one_second_apart_by_their_audit_entries():
+    second = AT.replace(microsecond=0)
+    seen = [DetectionRecord(detection_id=f"entry{n}:{position}", timestamp=second, src_ip=ORIGIN, marker=None,
+                            engine="waf", rule=rule, signature=f"rule {rule}", uri="/?sort=title")
+            for n in range(11) for position, rule in enumerate(("913100", "949110"))]
+
+    [row] = debrief.alert_rows(seen)
+
+    assert (row["requests"], [one["count"] for one in row["matched"]]) == (11, [11, 11]), (
+        "review r53 N2: round 1065's card read 38건 over 913100 at 48회 일치; 11 sqlmap requests for /?sort=title "
+        "in one second counted as one")
+
+
 def test_a_case_row_names_its_tool_and_how_many_of_its_requests_the_waf_blocked_in_their_own_fields(monkeypatch):
     end = AT + timedelta(minutes=10)
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
@@ -1011,6 +1024,50 @@ def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(m
         ("curl", ["/search/?q=1' OR '1'='1"], 1), ("curl", ["/?sort=id"], 0),
         ("curl", ["/", "/?page=2"], 0)], (
         "review r33 A2: round 1006's three curls were one row 공격 행동 5건 and no alert could be tied to a curl")
+
+
+def test_a_request_both_engines_alerted_on_counts_once_and_no_row_has_more_alerted_requests_than_requests(
+        monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    ran(found, "curl -s 'http://board.com/search/?q=1%27%20OR%20%271%27=%271' 'http://board.com/?page=2'", AT)
+    attack = "/search/?q=1%27%20OR%20%271%27=%271"
+    sent = (logged("a1", AT + timedelta(milliseconds=50), attack, 200),
+            logged("a2", AT + timedelta(milliseconds=90), "/?page=2"))
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: sent)
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id="w1", timestamp=AT.replace(microsecond=0), src_ip=ORIGIN, marker=None,
+                        engine="waf", rule="942100", signature="SQL Injection Attack Detected via libinjection",
+                        uri=attack),
+        DetectionRecord(detection_id="w2", timestamp=AT.replace(microsecond=0), src_ip=ORIGIN, marker=None,
+                        engine="waf", rule="949110", signature="Inbound Anomaly Score Exceeded", uri=attack),
+        DetectionRecord(detection_id="i1", timestamp=AT + timedelta(milliseconds=70), src_ip=ORIGIN, marker=None,
+                        engine="ids", rule="9000001", signature="SQLi attempt - URI", uri=attack)])
+
+    rows = command_rows(debrief.compose(found)["timeline"])
+
+    assert [(len(row["actions"]), row["alerted_requests"]) for row in rows] == [(2, 1)], (
+        "review r53 N1: a request the WAF and the IDS both alerted on counted twice, 1,094 of 1,094 = 934 + 160")
+
+
+def test_an_ids_alert_raised_minutes_after_its_request_sits_under_the_command_that_sent_the_request(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    attack = "/?sort=posts_post.id%29%20AND%202629%3D1"
+    ran(found, f"sqlmap -u 'http://board.com{attack}'", AT)
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records",
+                        lambda round_: (logged("a1", AT + timedelta(milliseconds=50), attack),))
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id="late", timestamp=AT + timedelta(seconds=254), src_ip=ORIGIN, marker=None,
+                        engine="ids", rule="9000001", signature="SQLi attempt - URI", uri=attack)])
+
+    timeline = debrief.compose(found)["timeline"]
+
+    [line] = command_rows(timeline)
+    [card] = [row for row in timeline if row["kind"] == "alerts"]
+    assert card.get("for_row") == line["id"], (
+        "review r53 N3: round 1069's IDS alert at 03:16:40, raised 254 s after sqlmap's request when its flow "
+        "closed, sat under no row")
 
 
 def test_a_loot_submission_is_its_own_row_and_the_objectives_it_took_name_it(monkeypatch):

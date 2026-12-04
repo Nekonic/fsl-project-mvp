@@ -18,9 +18,9 @@ from django.utils import timezone
 from cr import errors
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
-from domain.scoring.metrics import access_refusal, request_of
+from domain.scoring.metrics import access_refusal, alerted_requests, request_of, waf_entry
 from domain.traffic import readable_path
-from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_WAF, ActionRecord, DetectionRecord
+from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_IDS, ENGINE_WAF, ActionRecord, DetectionRecord
 from sandbox import crs
 from scoring import losses
 from scoring import score as referee
@@ -139,10 +139,6 @@ def scored_matches(found: Round, acted: Sequence[ActionRecord],
     kept, detections = referee.up_to_the_end(found, acted, seen)
     index = DetectionIndex.of(detections)
     return {action.marker: list(index.matching(action.as_case())) for action in kept if action.marker}
-
-
-def alerted_requests(held: Iterable[DetectionRecord]) -> int:
-    return len({request_of(one) for one in held if not access_refusal(one)})
 
 
 def alerts_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, int]:
@@ -651,7 +647,8 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
         row = {"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
-                     "requests": len({request_of(one) for one in held}),
+                     "requests": (alerted_requests(held) if engine == ENGINE_IDS
+                                  else len({waf_entry(one) for one in held})),
                      **refusals_in(one for request in {request_of(mine) for mine in held}
                                    for one in refused_by_request.get(request, ())),
                      "rules": len(named), "matched": matched_rules(held),
@@ -681,6 +678,25 @@ def alerts_by_line(matches: Mapping[str, Sequence[DetectionRecord]], sent_by: Ma
     ids = [row_id(row) for row in line_rows]
     return {one.detection_id: ids[sent_by[marker]] for marker, held in matches.items() if marker in sent_by
             for one in held}
+
+
+def alerts_by_sent_request(seen: Sequence[DetectionRecord], matches: Mapping[str, Sequence[DetectionRecord]],
+                           requests: Sequence[ActionRecord], sent_by: Mapping[str, int],
+                           line_rows: Sequence[dict]) -> dict[str, str]:
+    ids = [row_id(row) for row in line_rows]
+    matched = {one.detection_id for held in matches.values() for one in held}
+    sent: dict[tuple, list[tuple[datetime, str]]] = defaultdict(list)
+    for request in requests:
+        if request.marker in sent_by and request.path:
+            sent[(request.source_ip, request.path)].append((request.started_at, ids[sent_by[request.marker]]))
+    owned = {}
+    for one in seen:
+        if one.engine != ENGINE_IDS or one.detection_id in matched:
+            continue
+        before = [held for held in sent.get((one.src_ip, one.uri), ()) if held[0] <= one.timestamp]
+        if before:
+            owned[one.detection_id] = max(before)[1]
+    return owned
 
 
 def alerts_by_site_row(found: Round, matches: Mapping[str, Sequence[DetectionRecord]],
@@ -1154,7 +1170,8 @@ def compose(found: Round) -> dict[str, Any]:
     happened = event_rows(found, marked, matches)
     timeline = (acted_rows + line_rows + submission_rows(submitted)
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen),
-                             {**alerts_by_site_row(found, matches, acted_rows),
+                             {**alerts_by_sent_request(seen, matches, requests, sent_by, line_rows),
+                              **alerts_by_site_row(found, matches, acted_rows),
                               **alerts_by_action_row(found, matches, [*acted_rows, *happened]),
                               **alerts_by_line(matches, sent_by, line_rows)})
                 + happened + note_rows(found))

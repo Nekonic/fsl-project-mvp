@@ -183,3 +183,17 @@ def test_the_box_wears_the_next_origin_before_the_edge_drops_the_spent_one(frail
     assert done == ["wear", "drop"], (
         "review r43 R13: round 1040's curl sent between the edge drop and the switch kept the spent source in "
         "kali's conntrack and stalled 2 min 16 s")
+
+
+def test_a_case_sent_after_its_origin_was_refused_but_before_the_box_moved_names_the_origin_it_left_from(
+        frail, browser, cloud):
+    origins.marked_spent(frail, RU, after_start(frail, 1), "deny")
+
+    browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
+    origins.cut(frail, [origins.Origin.objects.get(round=frail, ip=RU)], origins.range_of(frail))
+    browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
+
+    assert [action.source_ip for action in frail.actions.order_by("id")] == [RU, BR], (
+        "review r53 N4: round 1067's action 5511 left from 5.188.10.10 before the box moved, was named 181.8.0.10 "
+        "and lost its own GET / 403 to a separate row")
+    assert cloud.worn() == [RU, BR]

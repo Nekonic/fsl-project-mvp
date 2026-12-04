@@ -1,17 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 
 from domain.scoring.corroborate import corroborated, indiscriminate_signatures
-from domain.types import ENGINE_WAF, ActionRecord, CaseRecord, CorrelationResult, DetectionRecord
+from domain.types import ENGINE_IDS, ENGINE_WAF, ActionRecord, CaseRecord, CorrelationResult, DetectionRecord
 
 SITE_PANE = "site"
 PAGE_ASSETS = frozenset({".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp",
                          ".avif", ".bmp", ".woff", ".woff2", ".ttf", ".otf", ".eot"})
 PAGE_LOAD_SPAN = timedelta(seconds=10)
+WAF_LOG_SECOND_OFFSETS = (0, -1, 1)
 DENIED_STATUS = "403"
 
 
@@ -83,6 +84,32 @@ def request_of(detection: DetectionRecord) -> tuple:
     return detection.src_ip, detection.marker, detection.timestamp, detection.uri
 
 
+def waf_entry(detection: DetectionRecord) -> tuple:
+    entry, position = detection.detection_id.rpartition(":")[::2]
+    return (*request_of(detection), entry if entry and position.isdigit() else None)
+
+
+def logged_second(detection: DetectionRecord, offset: int = 0) -> tuple:
+    second = detection.timestamp.replace(microsecond=0) + timedelta(seconds=offset)
+    return detection.src_ip, detection.marker, second, detection.uri
+
+
+def alerted_request_keys(detections: Iterable[DetectionRecord]) -> set[tuple]:
+    alerting = [one for one in detections if not access_refusal(one)]
+    logged = {logged_second(one): waf_entry(one) for one in alerting if one.engine != ENGINE_IDS}
+    keys = {waf_entry(one) for one in alerting if one.engine != ENGINE_IDS}
+    for one in alerting:
+        if one.engine == ENGINE_IDS:
+            seen = next((logged[key] for offset in WAF_LOG_SECOND_OFFSETS
+                         if (key := logged_second(one, offset)) in logged), None)
+            keys.add(seen or logged_second(one))
+    return keys
+
+
+def alerted_requests(detections: Iterable[DetectionRecord]) -> int:
+    return len(alerted_request_keys(detections))
+
+
 def page_asset(path: str | None) -> bool:
     return PurePosixPath((path or "").split("?", 1)[0]).suffix.lower() in PAGE_ASSETS
 
@@ -111,7 +138,7 @@ def free_actions(
     folded: frozenset[str] = frozenset(),
 ) -> tuple[OriginActivity, ...]:
     refusals = {d.detection_id: request_of(d) for d in detections if d.blocked}
-    requests_of = {d.detection_id: request_of(d) for d in detections}
+    by_id = {d.detection_id: d for d in detections}
     refusing_access = {d.detection_id for d in detections if access_refusal(d)}
     denying = {d.detection_id for d in detections if access_refusal(d) and d.rule == DENIED_STATUS}
     actions: dict[str, int] = {}
@@ -138,19 +165,20 @@ def free_actions(
             refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
             case_alerts=len(run_alerts.get(ip, set()) - refusing_access),
             case_refused=refused_requests(run_alerts.get(ip, set()), refusals), requests=sent.get(ip, 0)),
-            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying, requests_of)
+            alerts.get(ip, set()) | run_alerts.get(ip, set()), refusals, refusing_access, denying, by_id)
         for ip in sorted(actions.keys() | runs.keys(), key=lambda ip: (first_used[ip], ip))
     )
 
 
 def with_refusals(origin: OriginActivity, matched: set[str], refusals: dict[str, tuple],
-                  refusing_access: set[str], denying: set[str], requests_of: dict[str, tuple]) -> OriginActivity:
+                  refusing_access: set[str], denying: set[str],
+                  by_id: dict[str, DetectionRecord]) -> OriginActivity:
     by_rules = {refusals[one] for one in matched - refusing_access if one in refusals}
     by_deny = {refusals[one] for one in matched & denying if one in refusals} - by_rules
     by_limit = {refusals[one] for one in matched & (refusing_access - denying) if one in refusals} - by_rules - by_deny
     alerting = matched - refusing_access
-    alerted = {requests_of.get(one, one) for one in alerting}
-    return replace(origin, all_alerts=len(alerting), alerted_requests=len(alerted), rule_refused=len(by_rules),
+    alerted = alerted_requests(by_id[one] for one in alerting if one in by_id)
+    return replace(origin, all_alerts=len(alerting), alerted_requests=alerted, rule_refused=len(by_rules),
                    denied=len(by_deny), limited=len(by_limit))
 
 
