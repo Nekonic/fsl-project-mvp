@@ -1347,3 +1347,15 @@ def test_a_starting_version_takes_no_intent_line_and_a_waf_rule_test_row_names_t
     assert debrief.own_action_row(setup_row, "defence") is False
     assert debrief.intent_line("IDS 버전을 올리려고 함", frozenset({"ids"})) is not None
     assert debrief.intent_line("탐지 룰 버전을 올리려고 함", frozenset({"ids"})) is None
+
+
+def test_an_intent_line_that_sends_a_technique_says_it_scanned_instead():
+    timeline = [{"lane": "attack", "kind": "case", "at": AT.isoformat(), "case": "board-nikto", "tool": "nikto",
+                 "origin": ORIGIN, "title": "취약점 스캔"}]
+    ids = [debrief.row_id(row) for row in timeline]
+    bots = [{"side": "attack", "intents": [{"row": ids[0], "text": "게시판 서버의 취약점 스캐닝을 보냄"}]}]
+
+    shown = debrief.with_intents({"timeline": timeline, "bots": bots})["timeline"]
+
+    assert [one["text"] for one in shown[0]["intents"]] == ["게시판 서버의 취약점 스캔함"], (
+        "review r51 U10: the bot wrote 취약점 스캐닝을 보냄")
