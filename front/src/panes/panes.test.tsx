@@ -908,6 +908,23 @@ describe("Waf", () => {
     expect(await screen.findByText(third)).toBeTruthy();
   });
 
+  it("asks for no applied version before the round's first one exists (review r47 C4)", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "created" });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/waf/versions/")) return reply([]);
+      return reply({ files: [{ path: SETUP, text: "deny all;\n" }], sha: "9be1c04f7a3d2e58aa", version: 0, recorded: false });
+    }));
+    render(<Waf round={8} side="defence" placement="main" />);
+    await screen.findByLabelText("crs-setup.conf");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked.filter((url) => /\/waf\/versions\/\d+\/$/.test(url))).toEqual([]);
+  });
+
   it("says when the files on the WAF are not the recorded version", async () => {
     wafAnswering(false);
     render(<Waf round={7} side="defence" placement="main" />);

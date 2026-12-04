@@ -88,6 +88,38 @@ describe("RoundLobby", () => {
   });
 });
 
+describe("RoundHeader holding the range", () => {
+  function roundAnswering(phase: string) {
+    const beats: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/heartbeat/") && init?.method === "POST") {
+        beats.push(url);
+        return json({ expires_at: "2026-01-01T00:30:00Z" });
+      }
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/state/")) return json({ phase, objectives: [], origins: [] });
+      return json({ round: 84, wargame: "board", allocation: 65, operated: true, matchup: "pvp", phase, players: [], ends_at: null, started: null, ending: false, end_reason: phase === "ended" ? "time_limit" : "" });
+    }));
+    return beats;
+  }
+
+  it("holds the range while the round has not ended", async () => {
+    const beats = roundAnswering("running");
+    render(<RoundHeader round={84} side="defence" />);
+    await vi.waitFor(() => expect(beats).toEqual(["/api/allocations/65/heartbeat/"]));
+  });
+
+  it("sends no heartbeat from an ended round's console, so a returned range answers no 409 (review r47 C4)", async () => {
+    const beats = roundAnswering("ended");
+    const page = render(<RoundHeader round={84} side="defence" />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("round.see_result")));
+    vi.advanceTimersByTime(HEARTBEAT_EVERY_MS * 2);
+    await settle();
+    expect(beats).toEqual([]);
+  });
+});
+
 describe("RoundLobby rounds", () => {
   const learner = { user: "learner-one", approved: true, is_staff: false, must_change_password: false };
 
