@@ -59,9 +59,20 @@ function sampler() {
   const resultSlots = (out) => {
     const hero = document.querySelector(".hero");
     if (hero) out.hero = box(hero);
-    document.querySelectorAll(".page-body .notice, .page-body .card, .page-body .task").forEach((element, index) => { out[`block ${index} ${element.className}`] = box(element); });
+    const judge = document.querySelector(".page-body .judge-wait");
+    const judgeTop = judge ? judge.getBoundingClientRect().top : Infinity;
+    const after = judge?.nextElementSibling;
+    const judgeTakes = judge ? (after ? after.getBoundingClientRect().top - judgeTop : judge.getBoundingClientRect().height) : 0;
+    const placed = (element, wide) => {
+      const rect = element.getBoundingClientRect();
+      const top = rect.top >= judgeTop ? rect.top - judgeTakes : rect.top;
+      const parts = wide ? [rect.left, top, rect.width, rect.height] : [top, rect.height];
+      return parts.map((value) => Math.round(value)).join(",");
+    };
+    [...document.querySelectorAll(".page-body .notice, .page-body .card, .page-body .task")].filter((element) => !element.closest(".judge-wait"))
+      .forEach((element, index) => { out[`block ${index} ${element.className}`] = placed(element); });
     document.querySelectorAll(".page-body table").forEach((table, tableIndex) => {
-      table.querySelectorAll("th").forEach((cell, index) => { out[`table ${tableIndex} column ${index}`] = box(cell, true); });
+      table.querySelectorAll("th").forEach((cell, index) => { out[`table ${tableIndex} column ${index}`] = placed(cell, true); });
     });
   };
   const read = () => {

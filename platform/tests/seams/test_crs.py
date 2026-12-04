@@ -195,6 +195,15 @@ def test_nginx_and_modsecurity_errors_name_the_file_and_line():
         {"file": HTTP, "line": 2, "message": 'unknown directive "denyy"'}]
 
 
+def test_an_nginx_error_log_line_loses_its_process_and_connection_numbers():
+    said = ('2026/12/04 20:49:51 [emerg] 7784#7784: unknown directive "denyy" in /var/lib/cr-crstest/test-7/sites/http.conf:2\n'
+            '2026/12/04 20:49:52 [error] 7784#7784: *12 access forbidden by rule\n')
+
+    assert crs.nginx_errors(said, {"/var/lib/cr-crstest/test-7/sites": WAF.sites}) == [
+        {"file": HTTP, "line": 2, "message": 'unknown directive "denyy"'},
+        {"file": None, "line": None, "message": "access forbidden by rule"}]
+
+
 def test_an_unfinished_chain_is_named_at_the_end_of_the_shown_file_before_the_one_libmodsecurity_names():
     said = ('nginx: [emerg] "modsecurity_rules_file" directive Rules error. '
             'File: /var/lib/cr-crstest/test-7/modsecurity/crs/rules/REQUEST-901-INITIALIZATION.conf. Line: 1. '

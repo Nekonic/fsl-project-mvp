@@ -1,5 +1,5 @@
 import { useEffect } from "preact/hooks";
-import { useAction, useResource, useSession } from "../api/hooks";
+import { readAhead, useAction, useResource, useSession } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import { NOT_STARTED_READ_EVERY_MS, knownEndReason } from "../console/RoundHeader";
 import { isOver } from "../console/roundOver";
@@ -13,6 +13,7 @@ import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, matchupTileLook, type Crumb } from "../ui";
 import { closeWarningOf, endReasonText } from "./roundText";
+import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
 
 const ROUND_EVENTS = ["round.ended"];
@@ -46,6 +47,13 @@ export function askAgain(shown: RoundDetail): RoundAsk {
   };
 }
 
+export function readResultAhead(params: { round?: string }): void {
+  const round = Number(params.round);
+  if (!Number.isInteger(round) || round <= 0) return;
+  readAhead("/api/rounds/{round_id}/", { params: { round_id: round } });
+  readAhead("/api/rounds/{round_id}/score/", { params: { round_id: round } });
+}
+
 function useResultRound(round: number) {
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: ROUND_EVENTS } });
   rememberRound(read.data);
@@ -76,15 +84,16 @@ export function Result({ params }: PageProps) {
   const waiting = useScoreWaiting(round, side);
   const read = useScoreRead(round);
   const score = read.data || read.error ? read : { ...read, data: rememberedScore(round) };
-  const painted = Boolean(shown) && allocationAnswered && scoreAnswered(score, waiting, over);
+  const painted = Boolean(shown) && scoreAnswered(score, waiting, over);
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
+  const closingFor = useSecondsWhile(close.busy);
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
   const giveBack = async () => {
     if (open && await close.run({ params: { allocation_id: open.allocation } })) navigate(to.home(), true);
   };
   const nextRound = !open || !shown ? null : spent
-    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarningOf(open.rounds)} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+    ? <ConfirmButton tone="primary" busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarningOf(open.rounds)} onConfirm={() => void giveBack()}>{close.busy ? t("lobby.closing_elapsed", { seconds: closingFor }) : t("lobby.close")}</ConfirmButton>
     : <Button tone="primary" href={to.allocation(open.allocation, askAgain(shown))}>{t("result.next_round")}</Button>;
 
   return (
@@ -98,7 +107,7 @@ export function Result({ params }: PageProps) {
           title={t("round.name", { round })}
           lead={over && endReasonOfResult(shown, round) ? [endReasonOfResult(shown, round)] : []}
           actions={<>
-            {over && nextRound}
+            {over && allocationAnswered && nextRound}
             {over && <Button tone="ghost" href={to.debrief(round, side)}>{t("result.debrief")}</Button>}
             <Button tone="ghost" href={to.home()}>{t("common.to_home")}</Button>
           </>}

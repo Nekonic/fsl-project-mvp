@@ -44,7 +44,7 @@ describe("console wording", () => {
 
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
-    for (const key of ["lobby.starting", "lobby.closing"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
+    for (const key of ["lobby.starting", "lobby.closing_elapsed"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
   });
 
   it("keeps none of the WAF pane's mechanism sentences: what a terminal reload needs, what the rule test leaves unchecked", () => {
@@ -182,7 +182,7 @@ describe("console wording per side and per row", () => {
 
   it("names the customers' side one way: 정상 고객 for the people, 정상 요청 for their recorded requests", () => {
     expect(t("rule_test.denied_customers", { addresses: "x" })).toContain("정상 고객 IP");
-    expect(t("rule_test.failed_benign.waf", { cases: "x" })).toContain("정상 요청");
+    expect(t("rule_test.failed_benign.waf", { count: 1 })).toContain("정상 요청");
   });
 });
 
@@ -225,12 +225,12 @@ describe("one name for each thing", () => {
     expect(t("objective.kept.defence")).toBe("달성 X");
   });
 
-  it("says 실수 for one mistake and 남은 기회 for the count, never both in one sentence, and counts a mistake as 실수 N회째", () => {
+  it("says 실수 for one mistake and 남은 기회 for the count, never both in one sentence, and counts a mistake as 실수 N회", () => {
     const mixed = entries.filter(([, text]) => text.split(/\. |·/).some((part) => part.includes("실수") && part.includes("기회")));
     expect(mixed.map(([key]) => key)).toEqual([]);
     expect(t("mistakes.left", { left: 2, allowed: 3 })).toBe("남은 기회 2/3");
-    expect(t("rule_test.mistake.counted", { count: 1, left: 2, allowed: 3 })).toContain("실수 1회째");
-    expect(t("rule_test.mistake.last")).toContain("실수 3회째");
+    expect(t("rule_test.mistake.counted", { count: 1 })).toBe("실수 1회");
+    expect(t("rule_test.mistake.last", { count: 3 })).toContain("실수 3회");
   });
 });
 
@@ -394,7 +394,7 @@ const BUTTON_KEYS = [
   "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
   "cases.fire", "common.cancel", "common.reload", "common.to_home", "common.validate", "debrief.card_link",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
-  "lobby.close", "lobby.close_confirm", "lobby.closing", "lobby.copied", "lobby.copy", "lobby.create_submit",
+  "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
   "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",

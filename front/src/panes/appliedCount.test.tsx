@@ -1,7 +1,6 @@
 import { cleanup, render, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DockTitle, type DockHead } from "../console/dockTitle";
-import { APPLIED_LINES_FIT } from "../layouts";
 import { t } from "../strings";
 import { RuleVersions } from "./RuleVersions";
 
@@ -32,14 +31,11 @@ async function headOf(round: number, waf: number, ids: number): Promise<DockHead
 }
 
 describe("applied-history card", () => {
-  it("names how many versions it holds once they no longer fit", async () => {
-    const heads = await headOf(61, 3, 1);
-    expect(APPLIED_LINES_FIT).toBeLessThan(4);
-    expect(heads.at(-1)).toEqual({ title: t("pane.applied"), meta: t("common.count", { count: 4 }), empty: false });
-  });
-
-  it("adds no count while every line fits", async () => {
-    const heads = await headOf(62, 1, 1);
-    expect(heads.at(-1)?.meta).toBeUndefined();
+  it("names how many versions it holds from the first one, so the header does not change when the list starts to scroll (review r45 C5)", async () => {
+    const few = await headOf(62, 1, 1);
+    expect(few.at(-1)).toEqual({ title: t("pane.applied"), meta: t("common.count", { count: 2 }), empty: false });
+    cleanup();
+    const many = await headOf(61, 3, 1);
+    expect(many.at(-1)).toEqual({ title: t("pane.applied"), meta: t("common.count", { count: 4 }), empty: false });
   });
 });

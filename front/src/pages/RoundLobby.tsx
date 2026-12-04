@@ -15,7 +15,7 @@ import {
   InView, Parts, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
-import { useElapsedSeconds } from "../elapsed";
+import { useElapsedSeconds, useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { readRoundAhead } from "../console/RoundHeader";
@@ -603,6 +603,7 @@ export function RoundLobby({ params }: PageProps) {
 
   const name = t("allocation.name", { allocation: allocationId });
   const closing = close.busy && shown?.closed === null;
+  const closingFor = useSecondsWhile(closing);
   const state = !shown ? null : shown.closed !== null
     ? <Badge>{t("lobby.closed")}</Badge>
     : shown.ready ? null : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
@@ -620,7 +621,7 @@ export function RoundLobby({ params }: PageProps) {
         lead={shown ? [<Parts items={[wargameName(shown.wargame), host].filter(Boolean)} />] : []}
         facts={facts}
         actions={shown && shown.closed === null
-          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarning} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing") : t("lobby.close")}</ConfirmButton>
+          ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarning} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing_elapsed", { seconds: closingFor }) : t("lobby.close")}</ConfirmButton>
           : undefined} />
       <PageBody>
         <Stack>

@@ -51,7 +51,7 @@ describe("a rule test around the round's end", () => {
   it("says a test that finished after the end was not counted and still states its result", () => {
     render(<RuleTestSection engine="ids" stale ended result={{ ...failed, after_end: true } as never} />);
     expect(screen.getByText(t("rule_test.after_end"))).toBeTruthy();
-    expect(document.body.textContent).toContain("board-normal-search");
+    expect(screen.getByText(t("rule_test.failed_benign.ids", { count: 1 }))).toBeTruthy();
   });
 
   it("leaves the running test to the header's elapsed seconds, with no banner", () => {

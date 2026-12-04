@@ -5,7 +5,7 @@ import { usePaneShownAgain } from "../router";
 import { t, type StringKey } from "../strings";
 import { Button, Code, ErrorNotice, Loading, Notice, Pane, PaneSection, Text } from "../ui";
 import { useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
-import { BenchOutcome, benchDisabled, RuleTestSection, TestProgress, useLatestTest, useResultInView, useRoundEnded, useRuleBench } from "./RuleBench";
+import { BenchOutcome, benchDisabled, RuleTestSection, TestProgress, useLatestTest, useResultInView, useRoundPhase, useRuleBench } from "./RuleBench";
 import type { PaneProps } from "./types";
 
 const RULE_EVENTS = ["rule.applied", "rule.refused", "round.ended"];
@@ -24,7 +24,7 @@ export function IdsRules({ round }: PaneProps) {
   const resultShown = useResultInView(bench.shownResult ? bench.finished : 0);
   useLatestTest({ round, engine: "ids", content: rules.data ? live : null, body: live, liveBody: live, head: versions.head, recorded: rules.data?.recorded, bench, stored: rules.data?.tested ?? null });
 
-  const ended = useRoundEnded(round);
+  const { ended, running } = useRoundPhase(round);
   const [reread, setReread] = useState(false);
   const { dismissApplied } = bench;
   usePaneShownAgain("ids_rules", () => {
@@ -51,19 +51,19 @@ export function IdsRules({ round }: PaneProps) {
 
   return (
     <Pane title={t("pane.ids_rules")}
-      actions={!ended && <><TestProgress bench={bench} /><Button small tone="primary" busy={bench.busy === "test"} disabled={benchDisabled({ inFlight: bench.inFlight, passed: false, differsFromLive: false }).test} onClick={() => void test()}>{t("rules.test")}</Button></>}>
+      actions={!ended && <><TestProgress bench={bench} /><Button small tone="primary" busy={bench.busy === "test"} disabled={benchDisabled({ running, inFlight: bench.inFlight, liveBeingRead: false, passed: false, differsFromLive: false }).test} onClick={() => void test()}>{t("rules.test")}</Button></>}>
       {rules.error && <ErrorNotice error={rules.error} />}
       <BenchOutcome bench={bench} onReload={rules.reload} ended={ended} engine="ids" />
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
-          {!rules.data.recorded && !ended && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
+          {!rules.data.recorded && running && <Notice tone="warn">{t(notRunningKey(bench))}</Notice>}
           <Text mono small>{rules.data.path}</Text>
           <Code wrap>{live}</Code>
         </PaneSection>
       )}
       <div ref={resultShown} class="result-anchor">
-        <RuleTestSection result={bench.shownResult} stale={bench.stale} staleShownAbove={Boolean(rules.data && !rules.data.recorded && !ended)} engine="ids" ended={ended} />
+        <RuleTestSection result={bench.shownResult} stale={bench.stale} staleShownAbove={Boolean(rules.data && !rules.data.recorded && running)} engine="ids" ended={ended} />
       </div>
     </Pane>
   );

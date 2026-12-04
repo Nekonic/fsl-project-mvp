@@ -73,6 +73,10 @@ export function App() {
   const place = usePlace();
   const found = resolve(place.path);
   const session = useMe();
+  const readingAhead = session.loading && found?.route.access !== "public" ? found : undefined;
+  useEffect(() => {
+    readingAhead?.route.readAhead?.(readingAhead.params);
+  }, [readingAhead?.route, place.path]);
 
   const access = found?.route.access ?? "member";
   const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));

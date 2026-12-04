@@ -11,7 +11,7 @@ import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
-import { mistakeText } from "./Mistakes";
+import { mistakeLines } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
 import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
@@ -694,6 +694,7 @@ describe("Waf", () => {
     const sent: Array<{ url: string; body: unknown }> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (init?.method === "POST") {
         sent.push({ url, body: JSON.parse(String(init.body)) });
@@ -746,7 +747,7 @@ describe("Waf", () => {
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
 
     if (passed) await waitFor(() => expect(screen.getByText(t("rule_test.passed.waf"))).toBeTruthy());
-    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign.waf", { cases: "board-normal-search" }))).toBeTruthy());
+    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign.waf", { count: 1 }))).toBeTruthy());
     expect(apply.disabled).toBe(!passed);
   });
 
@@ -802,6 +803,7 @@ describe("Waf", () => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       if (init?.method === "POST" && url.endsWith("/waf/test/")) {
         return json({ test: 5, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
       }
@@ -882,6 +884,7 @@ describe("Waf", () => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       if (init?.method === "POST" && url.endsWith("/waf/test/")) {
         return json({ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
       }
@@ -1137,25 +1140,28 @@ describe("IdsRules", () => {
     expect(first.closest(".mono")).not.toBe(second.closest(".mono"));
   });
 
-  it("names both the benign case refused and the customer denied by one WAF test", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 627, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: ["175.192.0.11"], errors: [], cases: [], untested: [], against_applied: [], mistake: { kinds: ["benign_refused", "customer_denied"], counted: true, left: 0 } } as never} />);
-    const said = document.body.textContent ?? "";
-    expect(said).toContain("board-normal-search");
-    expect(said).toContain("175.192.0.11");
+  it("says a failed WAF test in one line with the counts and the mistake, leaving the request names to the table (review r45 C7)", () => {
+    const benign = { case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색", malicious: false, outcome: "refused", alerts: [] };
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 627, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: ["175.192.0.11"], errors: [], cases: [benign], untested: [], against_applied: [], mistake: { kinds: ["benign_refused", "customer_denied"], counted: true, left: 1 } } as never} />);
+    const line = [t("rule_test.failed_benign.waf", { count: 1 }), t("rule_test.denied_customers", { addresses: "175.192.0.11" }), t("rule_test.mistake.counted", { count: 2 })].join(t("rule_test.failed.and"));
+    const notice = screen.getByText(line);
+    expect(notice.textContent).not.toContain("작은따옴표");
+    expect(document.body.textContent).toContain("작은따옴표가 들어간 일반 검색");
   });
 
-  it("names both kinds of one counted mistake in the chances left", () => {
-    const said = mistakeText({ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
-      cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }], addresses: ["175.192.0.11"] });
-    expect(said).toContain("작은따옴표가 들어간 일반 검색");
-    expect(said).toContain("175.192.0.11");
+  it("names how many benign requests one counted mistake refused and lists each request on its own row", () => {
+    const [made] = mistakeLines([{ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
+      cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }, { case: "board-normal-list", title: "글 목록" }], addresses: ["175.192.0.11"] }]);
+    expect(made?.line).toContain(t("mistakes.benign_refused.waf", { count: 2 }));
+    expect(made?.line).toContain("175.192.0.11");
+    expect(made?.requests).toEqual(["작은따옴표가 들어간 일반 검색", "글 목록"]);
   });
 
   it("words a failed IDS test as alerting on a benign case, not blocking it", () => {
     render(<RuleTestSection engine="ids" stale={false} result={{ test: 4, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [] } as never} />);
     const said = document.body.textContent ?? "";
-    expect(said).toContain("알림을 냈습니다");
-    expect(said).not.toMatch(/막았|차단했/);
+    expect(said).toContain("알림");
+    expect(said).not.toMatch(/막았|차단/);
   });
 
   it("shows the last test of the rules on the sensor in a browser that never ran it", async () => {
@@ -1208,6 +1214,7 @@ describe("IdsRules", () => {
     const tested: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
@@ -1305,6 +1312,7 @@ describe("IdsRules after a terminal reload", () => {
     let reads = 0;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
       if (url.endsWith("/versions/")) return reply([]);
@@ -1442,14 +1450,31 @@ describe("r26 console and result fixes", () => {
       : { phase: "ended", ended: new Date().toISOString(), judge_at: judgeAt })));
     const page = render(<Kibana round={12} side="defence" placement="main" />);
     const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
-    await waitFor(() => expect(page.container.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
+    await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
     page.unmount();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
       : { phase: "ended", ended: new Date().toISOString(), judge_at: new Date(Date.now() - 1_000).toISOString() })));
     const judged = render(<Kibana round={13} side="defence" placement="main" />);
     await waitFor(() => expect(document.querySelector(".frame-empty")).not.toBeNull());
     await new Promise((done) => setTimeout(done, 20));
-    expect(judged.container.textContent).toBe("");
+    expect(judged.container.querySelector(".frame-empty")?.textContent).toBe("");
+    expect(judged.container.textContent).toBe(t("pane.kibana"));
+  });
+
+  it("reads the round again at its time limit so the judge countdown starts there (review r45 C3)", async () => {
+    const endsAt = new Date(Date.now() + 300).toISOString();
+    const judgeAt = new Date(Date.now() + 30_300).toISOString();
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/events/")) return reply({ events: [], next: 0 });
+      if (String(input).includes("/kibana/")) return reply({ space_url: "about:blank#kibana" });
+      reads += 1;
+      return reply(reads === 1 ? { phase: "running", ends_at: endsAt, judge_at: null } : { phase: "running", ends_at: endsAt, judge_at: judgeAt });
+    }));
+    const page = render(<Kibana round={14} side="defence" placement="main" />);
+    const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
+    await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)), { timeout: 2000 });
+    expect(reads).toBe(2);
   });
 
   it("asks for no Kibana space and no shell before the round runs", async () => {

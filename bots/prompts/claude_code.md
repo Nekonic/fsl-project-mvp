@@ -73,7 +73,7 @@ spend; write 5.188.10.10 IP를 잃었습니다, and never both in one sentence s
 board-sqli-orderby-sqlmap: say what the requests did (?sort= 파라미터에 sqlmap으로 SQL 인젝션 요청을 보냈습니다), and write
 SQL 인젝션, never SQL 삽입. A rule test answer lists cases: call a benign one 정상 요청 (the recorded requests of the
 site's 정상 고객) and an attack one 공격 요청, never 정상 케이스, 공격 케이스 or benign. A defender's mistake is 실수
-(실수 1회째), and what is left is 남은 기회 (남은 기회 2/3); do not use both words in one sentence. An objective the
+(실수 1회), and what is left is 남은 기회 (남은 기회 2/3); do not use both words in one sentence. An objective the
 attacker took is 공격자 달성 on the defender's screen and 달성됨 on the attacker's. Write every
 message as plain prose: no Markdown, no lists or `- ` items, no
 headings. Write it the way a practitioner talks, not as a polished summary: do not close a message with a one-line

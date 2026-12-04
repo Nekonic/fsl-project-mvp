@@ -59,12 +59,33 @@ interface SharedRead {
 }
 
 const readsThisPass = new Map<string, SharedRead>();
+const readsAhead = new Map<string, { said: Promise<unknown>; at: number }>();
+export const READ_AHEAD_KEPT_MS = 10_000;
+
+function resourceKey(path: string, init: { params?: unknown; query?: unknown }): string {
+  return JSON.stringify({ path, params: init.params, query: init.query });
+}
+
+export function readAhead<P extends PathsWith<"get">>(path: P, init: CallInit<P, "get">): void {
+  const key = resourceKey(path, init);
+  const held = readsAhead.get(key);
+  if (held && performance.now() - held.at < READ_AHEAD_KEPT_MS) return;
+  const said = call("get", path, init);
+  said.catch(() => undefined);
+  readsAhead.set(key, { said, at: performance.now() });
+}
+
+function takenAhead(key: string): Promise<unknown> | undefined {
+  const held = readsAhead.get(key);
+  readsAhead.delete(key);
+  return held && performance.now() - held.at < READ_AHEAD_KEPT_MS ? held.said : undefined;
+}
 
 function sharedRead(key: string, read: (signal: AbortSignal) => Promise<unknown>, signal: AbortSignal): Promise<unknown> {
   let shared = readsThisPass.get(key);
   if (!shared) {
     const abort = new AbortController();
-    const made: SharedRead = { said: read(abort.signal), abort, holders: 0 };
+    const made: SharedRead = { said: takenAhead(key) ?? read(abort.signal), abort, holders: 0 };
     readsThisPass.set(key, made);
     setTimeout(() => {
       if (readsThisPass.get(key) === made) readsThisPass.delete(key);
@@ -88,7 +109,7 @@ export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<
   const [loading, setLoading] = useState(init !== null);
   const [asked, setAsked] = useState(0);
   const changed = useEventCount(options.refreshOn);
-  const key = init === null ? null : JSON.stringify({ path, params: init.params, query: init.query });
+  const key = init === null ? null : resourceKey(path, init);
   const latest = useRef(init);
   latest.current = init;
 
