@@ -267,3 +267,17 @@ def test_kali_s_address_on_the_map_is_its_current_origin_for_the_attacker_and_no
 
 def test_recording_is_for_staff(as_learner, cloud):
     refused(as_learner.post("/api/staff/wargames/board/probes/record/"), 403, "not_staff")
+
+
+def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_debrief_counts_it(
+        browser, running, other):
+    browser.force_authenticate(other)
+    browser.get(site(running))
+    browser.get(site(running, "static/bootstrap.css"))
+    browser.get(site(running, "search/?q=hello"))
+
+    listed = browser.get(url(running, "site/requests/")).json()
+
+    assert [one["url"] for one in listed] == ["http://board.com/", "http://board.com/search/?q=hello"], (
+        "review r41 B2: the site pane listed 3 requests with bootstrap.css while the debrief said 2")
+    assert len(Action.objects.filter(round=running, kind="site")) == 3
