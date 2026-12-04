@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { clock } from "../format";
 import { AsideDock } from "../console/AsideDock";
-import { t, tFor } from "../strings";
+import { t, tFor, type StringKey } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/RoundHeader";
 import { FiredBadge } from "./AttackCases";
@@ -44,6 +44,11 @@ afterEach(() => {
 function roundDetailUrl(url: string): boolean {
   const parts = url.split("?")[0]!.split("/");
   return url.startsWith("/api/rounds/") && parts.length === 5;
+}
+
+function outcomeLine(section: StringKey): string[] {
+  const line = [...document.querySelectorAll(".stats")].find((one) => one.querySelector(".stat-label")?.textContent === t(section));
+  return line ? [...line.querySelectorAll(".stat")].map((one) => one.textContent ?? "") : [];
 }
 
 function summaryOf(attack: number[], probe: number[], benign: number[], requests: number[]) {
@@ -477,9 +482,10 @@ describe("ScoreReport", () => {
     expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" })).toBe(`${clock("2026-01-01T06:30:00Z")} deny`);
     expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "player" })).toBe(`${clock("2026-01-01T06:30:00Z")} ${t("r23.result.spent_by.player")}`);
     expect(spentText({ spent_at: null, spent_by: null })).toBe("");
-    render(<ScoreReport score={{ ...score, free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" }, { ip: "181.8.0.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0 }] } }} />);
-    expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "3", "1", "0", `${clock("2026-01-01T06:30:00Z")} deny`]);
-    expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", ""]);
+    const counts = { requests: 3, all_alerts: 1, rule_refused: 0, denied: 2, limited: 0 };
+    render(<ScoreReport score={{ ...score, free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 2, cases: 0, case_alerts: 0, case_refused: 0, ...counts, spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" }, { ip: "181.8.0.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 1, all_alerts: 0, rule_refused: 0, denied: 0, limited: 0 }] } }} />);
+    expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "3", "1", "0", "2", `${clock("2026-01-01T06:30:00Z")} deny`]);
+    expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", "0", ""]);
     expect(screen.getByText(t("r30.score.col.spent"))).toBeTruthy();
     expect(screen.queryByText(t("origins.spent"))).toBeNull();
   });
@@ -494,16 +500,17 @@ describe("ScoreReport", () => {
       summary: summaryOf([1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 0], [7, 1, 4, 2]),
       attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
     } as never} />);
-    expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(1);
+    const badges = [...document.querySelectorAll(".badge")].map((one) => one.textContent);
+    expect(badges.filter((one) => one === t("r30.rule_test.deny"))).toHaveLength(1);
     expect(screen.getByText("probe p")).toBeTruthy();
-    expect(screen.queryByText(t("rule_test.missed"))).toBeNull();
-    const stat = (key: "rule_test.count.attack_refused" | "r38.rule_test.count.attack_denied" | "r26.rule_test.count.probe_refused" | "rule_test.count.attacker_refused" | "r37.rule_test.count.attacker_denied" | "r37.rule_test.count.attacker_passed") => [...document.querySelectorAll(".stat")].find((one) => one.querySelector(".stat-label")?.textContent === t(key))?.textContent;
-    expect(stat("rule_test.count.attack_refused")).toContain("0/1");
-    expect(stat("r38.rule_test.count.attack_denied")).toContain("1/1");
-    expect(stat("r26.rule_test.count.probe_refused")).toContain("1/1");
-    expect(stat("rule_test.count.attacker_refused")).toContain(t("r30.rule_test.count.denied_value", { count: "1" }));
-    expect(stat("r37.rule_test.count.attacker_denied")).toContain(t("r30.rule_test.count.denied_value", { count: "4" }));
-    expect(stat("r37.rule_test.count.attacker_passed")).toContain(t("r30.rule_test.count.denied_value", { count: "2" }));
+    expect(badges).not.toContain(t("rule_test.missed"));
+    const of = (section: StringKey, total: string, refused: string, denied: string, passedKey: StringKey, passed: string) => [
+      `${t(section)}${t("r30.rule_test.count.denied_value", { count: total })}`, `${t("rule_test.refused")}${refused}`,
+      `${t("r30.rule_test.deny")}${denied}`, `${t(passedKey)}${passed}`];
+    expect(outcomeLine("case_kind.attack")).toEqual(of("case_kind.attack", "1", "0", "1", "rule_test.missed", "0"));
+    expect(outcomeLine("r25.case_kind.probe")).toEqual(of("r25.case_kind.probe", "1", "1", "0", "rule_test.missed", "0"));
+    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual(of("r40.rule_test.section.attacker", "7", "1", "4", "rule_test.let_through", "2"));
+    expect(document.body.textContent).not.toMatch(/\d\/\d/);
     expect(screen.getByText("GET board.com/board/")).toBeTruthy();
     expect(document.body.textContent).not.toContain("다시 보내지 않습니다");
   });
@@ -518,17 +525,30 @@ describe("ScoreReport", () => {
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();
   });
 
-  it("counts the attacker's case runs in each origin's actions, so a round with only case runs is no empty table", () => {
-    const by_origin = [{ ip: "5.188.10.10", actions: 0, alerts: 0, refused: 0, cases: 4, case_alerts: 3, case_refused: 2 }];
+  it("prints each origin's requests, alerts and refusals as the platform counts them, so a round with only case runs is no empty table", () => {
+    const by_origin = [{ ip: "5.188.10.10", actions: 0, alerts: 0, refused: 0, cases: 4, case_alerts: 3, case_refused: 2, requests: 4, all_alerts: 3, rule_refused: 2, denied: 0, limited: 0 }];
     render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
     expect(document.querySelector(".empty")).toBeNull();
-    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2", ""]);
+    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["4", "3", "2", "0", ""]);
+  });
+
+  it("leaves an older record's request and refusal cells empty rather than guessing them", () => {
+    const by_origin = [{ ip: "5.188.10.10", actions: 2, alerts: 1, refused: 1, cases: 0, case_alerts: 0, case_refused: 0, requests: null, all_alerts: 1, rule_refused: null, denied: null, limited: null }];
+    render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
+    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["", "1", "", "", ""]);
+  });
+
+  it("adds a limit_req column only when some origin was refused by limit_req", () => {
+    const by_origin = [{ ip: "5.188.10.10", actions: 2, alerts: 0, refused: 3, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 0, rule_refused: 0, denied: 0, limited: 3 }];
+    render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
+    expect(screen.getByRole("columnheader", { name: t("r40.result.limited") })).toBeTruthy();
+    expect(cellsOf("5.188.10.10").slice(1)).toEqual(["9", "0", "0", "0", "3", ""]);
   });
 
 
-  it("counts the free actions per origin", () => {
+  it("counts the requests per origin", () => {
     render(<ScoreReport score={score} />);
-    expect(screen.getByRole("columnheader", { name: t("result.actions") })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: t("r40.result.requests") })).toBeTruthy();
     expect(cellsOf("5.188.10.10")[1]).toBe("998");
     expect(cellsOf("181.8.0.10")[1]).toBe("12");
     expect(document.body.textContent).not.toContain("one_case_one_decision");
@@ -536,11 +556,16 @@ describe("ScoreReport", () => {
 });
 
 describe("free actions labels", () => {
-  it("counts actions, not requests, and names the blocked column as alerts, since one tool run draws thousands", () => {
+  it("names the refusals in the rule test's words: by the rules apart from deny (review r39 2.2, 2.3)", () => {
     render(<ScoreReport score={score} />);
-    expect(t("result.actions")).toBe("행동");
-    expect(screen.getByRole("columnheader", { name: t("result.refused_alerts") })).toBeTruthy();
-    expect(screen.queryByRole("columnheader", { name: t("col.blocked") })).toBeNull();
+    expect(t("r40.result.requests")).toBe(t("r32.debrief.fact.requests"));
+    expect(t("r40.result.rule_refused")).toBe(t("rule_test.refused"));
+    expect(t("r40.result.rule_refused")).toBe(t("r32.debrief.fact.blocked"));
+    expect(t("r40.result.denied")).toBe(t("r30.rule_test.deny"));
+    expect(t("r40.debrief.fact.denied")).toBe(t("r30.rule_test.deny"));
+    expect(screen.getByRole("columnheader", { name: t("r40.result.rule_refused") })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: t("r40.result.denied") })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: t("r40.result.limited") })).toBeNull();
   });
 });
 
@@ -818,9 +843,9 @@ describe("rule test for the learner", () => {
 
   it("counts the attacker's own attacks apart from probes, lists each probe the count names, and names untested work by tool", () => {
     render(<RuleTestSection engine="waf" stale={false} result={result as never} />);
-    expect(screen.getByText("1/1")).toBeTruthy();
-    expect(screen.getByText(t("r26.rule_test.count.probe_refused"))).toBeTruthy();
-    expect(screen.getByText("1/2")).toBeTruthy();
+    expect(outcomeLine("case_kind.attack")).toContain(`${t("rule_test.refused")}1`);
+    expect(outcomeLine("r25.case_kind.probe")).toContain(`${t("r25.case_kind.probe")}${t("r30.rule_test.count.denied_value", { count: "2" })}`);
+    expect(outcomeLine("r25.case_kind.probe")).toContain(`${t("rule_test.missed")}1`);
     expect(document.body.textContent).toContain("title board-sqli-search");
     expect(document.body.textContent).toContain("title board-xss");
     expect(document.body.textContent).toContain("title board-path");
@@ -984,27 +1009,27 @@ describe("rule test counters", () => {
     render(<RuleTestSection engine="ids" stale={false} result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [], summary: summaryOf([0, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0]) } as never} />);
     expect(screen.getByText(t("r26.rule_test.count.probe_alerted"))).toBeTruthy();
     expect(screen.queryByText(t("rule_test.count.attack_alerted"))).toBeNull();
-    for (const key of ["rule_test.count.attack_refused", "rule_test.count.attack_alerted"] as const) expect(t(key)).toMatch(/공격$/);
-    for (const key of ["rule_test.count.benign_refused", "rule_test.count.benign_alerted"] as const) expect(t(key)).toMatch(/정상 요청$/);
+    expect(t("rule_test.count.attack_alerted")).toMatch(/공격$/);
+    expect(t("rule_test.count.benign_alerted")).toMatch(/정상 요청$/);
   });
 });
 
 describe("WAF test of the attacker's own requests", () => {
   it("says how many of the attacker's requests the rules refused and how many passed, from the summary the platform sends", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 }, summary: summaryOf([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [738, 720, 0, 18]) } as never} />);
-    expect(screen.getByText(t("rule_test.count.attacker_refused"))).toBeTruthy();
-    expect(screen.getByText("720건")).toBeTruthy();
-    expect(screen.getByText("18건")).toBeTruthy();
+    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual([
+      `${t("r40.rule_test.section.attacker")}${t("r30.rule_test.count.denied_value", { count: "738" })}`, `${t("rule_test.refused")}720`,
+      `${t("r30.rule_test.deny")}0`, `${t("rule_test.let_through")}18`]);
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 728, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.queryByText(t("rule_test.count.attacker_refused"))).toBeNull();
+    expect(screen.queryByText(t("r40.rule_test.section.attacker"))).toBeNull();
   });
 
   it("shows nothing about the attacker's requests on an IDS test", () => {
     render(<RuleTestSection engine="ids" stale={false} result={{ test: 729, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.queryByText(t("rule_test.count.attacker_refused"))).toBeNull();
+    expect(screen.queryByText(t("r40.rule_test.section.attacker"))).toBeNull();
   });
 });
 
@@ -1149,6 +1174,25 @@ describe("rule versions after an apply", () => {
     applied = 2;
     reloadRuleVersions(61, "waf");
     expect(await screen.findByText("sha2")).toBeTruthy();
+  });
+});
+
+describe("rule versions while the round is preparing", () => {
+  it("shows the starting rules with no time until the server settles the round's start, then the one time it sends (review r39 2.4)", async () => {
+    let settled = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/waf/versions/")) return reply([{ version: 1, applied_at: settled ? "2026-11-21T07:46:00Z" : null, tested: null, same_as_tested: false, sha: "sha1", source: "setup" }]);
+      return reply([]);
+    }));
+    render(<RuleVersions round={62} side="defence" placement="aside" />);
+    await screen.findByText(t("versions.line", { engine: tFor("engine", "waf"), version: 1 }));
+    expect(document.querySelector(".row-line-time")?.textContent).toBe("");
+    settled = true;
+    reloadRuleVersions(62, "waf");
+    await waitFor(() => expect(document.querySelector(".row-line-time")?.textContent).toBe(clock("2026-11-21T07:46:00Z")));
   });
 });
 

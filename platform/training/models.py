@@ -67,6 +67,7 @@ class RoundSetup(models.Model):
 PURPOSES = [(purpose, purpose) for purpose in ("round", "probe")]
 MATCHUPS = [(matchup.value, matchup.value) for matchup in Matchup]
 PHASES = [(phase.value, phase.value) for phase in Phase]
+START_SETTLED = frozenset({Phase.RUNNING.value, Phase.ENDED.value})
 PLAYER_SIDES = [(side, side) for side in ("attack", "defence")]
 CLIENTS = [(client, client) for client in (HUMAN, BOT)]
 REASONS = [(reason, reason) for reason in END_REASONS]
@@ -309,6 +310,10 @@ class RuleSet(models.Model):
     def in_round_from(self) -> datetime:
         started = self.round.started
         return max(self.took_effect, started) if started else self.took_effect
+
+    @property
+    def shown_from(self) -> datetime | None:
+        return self.in_round_from if self.round.phase in START_SETTLED else None
 
     class Meta:
         ordering = ["round_id", "engine", "version"]

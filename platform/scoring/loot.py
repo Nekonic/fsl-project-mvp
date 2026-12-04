@@ -69,7 +69,8 @@ def rows_of_text(text: str) -> list | dict:
         parsed = None
     if isinstance(parsed, (list, dict)):
         return parsed
-    return _named_rows(_table_cells(text)) or _named_rows(_csv_cells(text))
+    table = _table_cells(text)
+    return _named_rows(table) or _named_rows(_csv_cells(text)) or _paired_rows(table)
 
 
 def _table_cells(text: str) -> list[list[str]]:
@@ -95,6 +96,12 @@ def _named_rows(cells: list[list[str]]) -> list[dict[str, str]]:
         return [{"username": row[username], "password": row[digest]} for row in cells[at + 1:]
                 if len(row) == len(header) and row != header]
     return []
+
+
+def _paired_rows(cells: list[list[str]]) -> list[dict[str, str]]:
+    if not cells or any(len(row) != 2 for row in cells):
+        return []
+    return [{"username": row[0], "password": row[1]} for row in cells]
 
 
 def submitted_rows(submitted: Any) -> list[tuple[str, str]]:

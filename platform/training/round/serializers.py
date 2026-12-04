@@ -255,8 +255,17 @@ class OriginActivity(serializers.Serializer):
     cases = serializers.IntegerField(default=0)
     case_alerts = serializers.IntegerField(default=0)
     case_refused = serializers.IntegerField(default=0)
+    requests = serializers.IntegerField(allow_null=True, default=None)
+    all_alerts = serializers.SerializerMethodField()
+    rule_refused = serializers.IntegerField(allow_null=True, default=None)
+    denied = serializers.IntegerField(allow_null=True, default=None)
+    limited = serializers.IntegerField(allow_null=True, default=None)
     spent_at = serializers.DateTimeField(allow_null=True, default=None)
     spent_by = serializers.CharField(allow_null=True, default=None)
+
+    def get_all_alerts(self, origin) -> int:
+        given = origin.get("all_alerts")
+        return int(given) if given is not None else int(origin.get("alerts") or 0) + int(origin.get("case_alerts") or 0)
 
 
 class FreeActions(serializers.Serializer):

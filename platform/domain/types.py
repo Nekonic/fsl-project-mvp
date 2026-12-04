@@ -32,6 +32,7 @@ class CaseRecord:
     ended_at: datetime
     expect: str | None = None
     path: str | None = None
+    requests: int = 1
 
     @property
     def declared(self) -> bool:
@@ -53,6 +54,7 @@ class ActionRecord:
     method: str | None = None
     path: str | None = None
     status: int | None = None
+    requests: int = 1
 
     def as_case(self) -> CaseRecord:
         return CaseRecord(
@@ -66,6 +68,7 @@ class ActionRecord:
             ended_at=self.ended_at,
             expect=self.expect,
             path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
+            requests=self.requests,
         )
 
 
