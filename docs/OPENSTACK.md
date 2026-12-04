@@ -2185,7 +2185,8 @@ the attack player is root there all the same.
 An allocation (`POST /api/allocations/`) is given a slot that no open allocation holds, that
 the pool assigns to its wargame and whose refill is `idle`; the choice runs
 under one lock. When there is none it answers `503 range_unavailable` with
-`retry_after`. No slot of another wargame is retargeted. A learner holds at most one
+`retry_after`; a console waiting for one reads `GET /api/allocations/free/?wargame=`
+instead, which answers `200` with `free` and `retry_after`, and opens once it says free. No slot of another wargame is retargeted. A learner holds at most one
 open range, a round under way or not: opening the same wargame again answers `200` with
 that allocation, another wargame `409 range_held` naming it; the check runs under
 the same lock, before and after the OpenStack read. `GET /api/allocations/` lists every

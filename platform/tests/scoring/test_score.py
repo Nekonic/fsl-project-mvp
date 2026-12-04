@@ -44,7 +44,8 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
                   "penalty": False, "window_actions": 1, "detected_by": "ET WEB SQL Injection",
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": [],
                   "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
-                                   "ip": None, "by": None, "version": 2, "version_at": None}}],
+                                   "ip": None, "by": None, "version": 2, "version_at": None},
+                  "first_action_at": (AT - timedelta(seconds=20)).isoformat()}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취", "difficulty": 5}],
         "weighted": 4,
     }
@@ -237,3 +238,14 @@ def test_a_loss_answered_by_a_deny_names_the_version_that_set_it_and_when_it_wen
     assert lost["responded_by"] == {"kind": "origin_spent", "at": refused.isoformat(), "ip": rounds.ATTACKER_IP,
                                     "by": "deny", "version": 4, "version_at": went_live.isoformat()}, (
         "review r24 A4: deny함 read the first refusal's time, not the time version 4 went live")
+
+
+def test_an_origin_refused_before_it_sent_anything_follows_the_used_ones_in_the_order_it_was_lost(board_target):
+    declared = attack_and_customer()
+    found = lost_admin(board_target, declared)
+    worn = [("9.9.9.9", AT - timedelta(seconds=2), "deny"), ("10.0.0.1", AT - timedelta(seconds=1), "deny")]
+
+    scored = service.score(found, declared, [], worn=worn)
+
+    assert [origin.ip for origin in scored.free_actions] == [rounds.ATTACKER_IP, "9.9.9.9", "10.0.0.1"], (
+        "review r37 A5: the origin table was sorted as strings")

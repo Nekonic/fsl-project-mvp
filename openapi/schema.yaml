@@ -172,6 +172,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/allocations/free/:
+    get:
+      operationId: allocation_free
+      parameters:
+      - in: query
+        name: wargame
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+        required: true
+      tags:
+      - match
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreeRange'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/auth/csrf/:
     get:
       operationId: auth_csrf
@@ -3273,6 +3302,25 @@ components:
       - recorded
       - title
       - tool_case
+    CaseSummary:
+      type: object
+      properties:
+        count:
+          type: integer
+        refused:
+          type: integer
+        denied:
+          type: integer
+        passed:
+          type: integer
+        alerted:
+          type: integer
+      required:
+      - alerted
+      - count
+      - denied
+      - passed
+      - refused
     Change:
       type: object
       properties:
@@ -3733,6 +3781,16 @@ components:
             $ref: '#/components/schemas/OriginActivity'
       required:
       - by_origin
+    FreeRange:
+      type: object
+      properties:
+        free:
+          type: boolean
+        retry_after:
+          type: integer
+      required:
+      - free
+      - retry_after
     IdsRules:
       type: object
       properties:
@@ -3950,6 +4008,16 @@ components:
         value: {}
       required:
       - value
+    LootRow:
+      type: object
+      properties:
+        username:
+          type: string
+        verdict:
+          $ref: '#/components/schemas/VerdictEnum'
+      required:
+      - username
+      - verdict
     Looted:
       type: object
       properties:
@@ -3974,6 +4042,10 @@ components:
           type: integer
         blank_usernames:
           type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/LootRow'
         remaining:
           $ref: '#/components/schemas/Remaining'
       required:
@@ -4031,6 +4103,10 @@ components:
         responded_by:
           allOf:
           - $ref: '#/components/schemas/ResponseEarned'
+          nullable: true
+        first_action_at:
+          type: string
+          format: date-time
           nullable: true
       required:
       - attributed_marker
@@ -4996,6 +5072,22 @@ components:
       - malicious
       - recorded_run
       - refused
+    RequestSummary:
+      type: object
+      properties:
+        count:
+          type: integer
+        refused:
+          type: integer
+        denied:
+          type: integer
+        passed:
+          type: integer
+      required:
+      - count
+      - denied
+      - passed
+      - refused
     ResponseEarned:
       type: object
       properties:
@@ -5332,6 +5424,8 @@ components:
           $ref: '#/components/schemas/CaseCount'
         probe_cases:
           $ref: '#/components/schemas/CaseCount'
+        summary:
+          $ref: '#/components/schemas/RuleTestSummary'
         untested_tools:
           type: array
           items:
@@ -5349,6 +5443,22 @@ components:
       - test
       - untested
       - untested_benign
+    RuleTestSummary:
+      type: object
+      properties:
+        attack_cases:
+          $ref: '#/components/schemas/CaseSummary'
+        probe_cases:
+          $ref: '#/components/schemas/CaseSummary'
+        benign_cases:
+          $ref: '#/components/schemas/CaseSummary'
+        attacker_requests:
+          $ref: '#/components/schemas/RequestSummary'
+      required:
+      - attack_cases
+      - attacker_requests
+      - benign_cases
+      - probe_cases
     RunLine:
       type: object
       properties:
@@ -6013,6 +6123,20 @@ components:
       required:
       - errors
       - ok
+    VerdictEnum:
+      enum:
+      - matched
+      - wrong
+      - blank_hash
+      - blank_username
+      - unchecked
+      type: string
+      description: |-
+        * `matched` - matched
+        * `wrong` - wrong
+        * `blank_hash` - blank_hash
+        * `blank_username` - blank_username
+        * `unchecked` - unchecked
     Version:
       type: object
       properties:

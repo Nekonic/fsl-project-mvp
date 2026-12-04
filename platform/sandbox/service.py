@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from cr import errors
 from cr.config import configured
@@ -145,7 +147,44 @@ def remove_leftovers() -> list[Removed]:
     return removed(cloud_range().clean_leftovers())
 
 
+class SharedRead:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.running: dict | None = None
+
+    def __call__(self, read: Callable[[], Any]) -> Any:
+        with self.lock:
+            joined = self.running
+            if joined is None:
+                joined = self.running = {"done": threading.Event()}
+                leading = True
+            else:
+                leading = False
+        if not leading:
+            joined["done"].wait()
+            if "failed" in joined:
+                raise joined["failed"]
+            return joined["answer"]
+        try:
+            joined["answer"] = read()
+        except BaseException as failed:
+            joined["failed"] = failed
+            raise
+        finally:
+            with self.lock:
+                self.running = None
+            joined["done"].set()
+        return joined["answer"]
+
+
+pool_read = SharedRead()
+
+
 def pool_standing() -> list[SlotStanding]:
+    return pool_read(read_pool_standing)
+
+
+def read_pool_standing() -> list[SlotStanding]:
     whole = cloud_range()
     return [SlotStanding(slot=number, wargame=plan.wargame or assigned(whole, number),
                          servers=tuple(Server(host=host, server=server, status=status, state=pool.server_state(status))

@@ -72,6 +72,7 @@ class Breach:
     window_origins: tuple[str, ...] = ()
     missed: tuple[Missed, ...] = ()
     response: ResponseRecord | None = None
+    first_action_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -317,6 +318,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
                 missed=missed_responses(objective.achieved_at, inside, responses,
                                         answered.at if answered is not None else None),
                 response=answered,
+                first_action_at=inside[0].started_at if inside else None,
             )
         )
     return tuple(found)

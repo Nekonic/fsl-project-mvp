@@ -136,6 +136,19 @@ def test_a_full_range_answers_range_unavailable_with_a_retry_hint(as_learner, cl
     assert corp.status_code == 201 and corp.json()["slot"] == 2
 
 
+def test_waiting_for_a_free_range_reads_200_with_a_waiting_state_and_no_error(as_learner, cloud, make_user):
+    allocations.open_allocation(make_user("first"), "board")
+
+    waiting = as_learner.get("/api/allocations/free/", {"wargame": "board"})
+    free = as_learner.get("/api/allocations/free/", {"wargame": "corp"})
+
+    assert waiting.status_code == 200, (
+        "review r37 A6: waiting for a free range logged 503 in the console three times")
+    assert waiting.json()["free"] is False and waiting.json()["retry_after"] > 0
+    assert free.status_code == 200 and free.json()["free"] is True
+    refused(as_learner.get("/api/allocations/free/", {"wargame": "nowhere"}), 400, "unknown_wargame", path="wargame")
+
+
 def test_an_unknown_wargame_is_refused_by_path(as_learner, cloud):
     refused(as_learner.post("/api/allocations/", {"wargame": "nowhere"}, format="json"), 400, "unknown_wargame",
             path="wargame")
@@ -726,3 +739,21 @@ def test_the_range_opener_or_staff_discards_a_round_that_never_started_and_no_on
     started = pvp(allocation, other, learner)
     service.start_round(started)
     refused(browser.post(url(started, "discard/")), 409, "round_started")
+
+
+def test_both_consoles_read_the_same_objectives_and_the_loot_form_while_the_round_waits_to_start(
+        browser, allocation, other, make_user):
+    defender = make_user("waiting-defender")
+    waiting = pvp(allocation, other, defender)
+
+    browser.force_authenticate(defender)
+    blue = browser.get(url(waiting, "defence/state/")).json()
+    browser.force_authenticate(other)
+    red = browser.get(url(waiting, "attack/state/")).json()
+
+    assert waiting.phase == "created"
+    assert [one["name"] for one in blue["objectives"]] == [one["name"] for one in red["objectives"]] != [], (
+        "review r37 B1: the blue waiting console's objectives card was empty while red showed three; the round "
+        "snapshot was made only at start")
+    assert red["takes_loot"] is True
+    assert all(set(one) <= {"key", "name", "state", "penalty", "seen"} for one in blue["objectives"] + red["objectives"])

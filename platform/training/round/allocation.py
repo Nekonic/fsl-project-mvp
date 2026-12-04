@@ -66,6 +66,17 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
                                          expires_at=timezone.now() + idle(), browse_marker=uuid.uuid4().hex), True
 
 
+def range_free(user, wargame_id: str) -> bool:
+    if wargame_id not in {wargame.pk for wargame in content.wargames()}:
+        raise errors.Invalid(code="unknown_wargame", path="wargame")
+    expire()
+    if any(one.wargame_id == wargame_id for one in held_open(user)) and not getattr(user, "is_staff", False):
+        return True
+    whole = substrate.whole_range()
+    with choosing:
+        return sandbox.free_slot(whole, wargame_id, held_slots()) is not None
+
+
 def held_open(user) -> list[Allocation]:
     if not getattr(user, "pk", None):
         return []

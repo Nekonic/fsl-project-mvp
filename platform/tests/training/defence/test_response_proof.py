@@ -227,3 +227,39 @@ def test_the_waf_test_counts_each_attacker_request_once_and_lists_the_ones_that_
                                           "passed_requests": [{"method": "GET", "host": "board.com", "path": "/board/",
                                                                "count": 2}]}, (
         "review r36 A1: round 1021 showed 차단한 공격자 요청 90/97 with no row for the 7 that passed")
+
+
+def recount(rows):
+    rows = list(rows)
+    denied = sum(1 for row in rows if row.get("denied"))
+    refused = sum(1 for row in rows if row.get("refused") and not row.get("denied"))
+    return {"count": len(rows), "refused": refused, "denied": denied, "passed": len(rows) - refused - denied,
+            "alerted": sum(1 for row in rows if row.get("alerted"))}
+
+
+def test_the_rule_test_sends_one_closed_summary_per_section_equal_to_the_sum_of_its_rows(
+        as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-case", "case", case_id="board-sqli-search", malicious=True)
+    sent(board_round, defender, "m-free", "request", meta=FREE)
+    sent(board_round, defender, "m-pass", "request", meta={**FREE, "method": "GET", "path": "/board/", "query": {},
+                                                           "body": None})
+    denied = sent(board_round, defender, "m-denied", "request", meta={**FREE, "path": "/other/"})
+    Action.objects.filter(pk=denied.pk).update(source_ip="203.0.113.9")
+    cyber_range.gateway.refused_paths = ("/search/",)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n" + DENY}},
+                             format="json").json()
+    summary, rows = shown["summary"], shown["cases"]
+
+    assert summary["attack_cases"] == recount(row for row in rows if row["malicious"] and row["sent"]), (
+        "review r37 A1: the summary read 차단한 공격 0/1 beside a denied row; the counts were made twice, "
+        "in the API and again in the console")
+    assert summary["probe_cases"] == recount(row for row in rows if row["malicious"] and not row["sent"])
+    assert summary["benign_cases"] == recount(row for row in rows if not row["malicious"])
+    requests = summary["attacker_requests"]
+    assert requests["count"] == requests["refused"] + requests["denied"] + requests["passed"]
+    assert requests["passed"] == sum(line["count"] for line in shown["attacker_requests"]["passed_requests"])
+    assert requests["denied"] >= 1 and summary["attack_cases"]["denied"] == 1
+    for section in ("attack_cases", "probe_cases", "benign_cases"):
+        one = summary[section]
+        assert one["count"] == one["refused"] + one["denied"] + one["passed"]

@@ -37,6 +37,7 @@ class LostObjective:
     window_origins: tuple[str, ...] = ()
     missed: tuple[dict[str, Any], ...] = ()
     responded_by: dict[str, Any] | None = None
+    first_action_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -56,7 +57,9 @@ class RoundScore:
     def shown(self) -> dict[str, Any]:
         return {
             "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
-                                     "missed": list(one.missed)} for one in self.lost], "kept": [vars(one) for one in self.kept],
+                                     "missed": list(one.missed),
+                                     "first_action_at": one.first_action_at.isoformat()
+                                     if one.first_action_at else None} for one in self.lost], "kept": [vars(one) for one in self.kept],
                            "weighted": self.weighted},
             "free_actions": {"by_origin": [{**vars(origin), "spent_at": origin.spent_at.isoformat()
                                             if origin.spent_at else None} for origin in self.free_actions]},
@@ -146,7 +149,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  detected_by_rule=firsts[breach.key].rule or None if firsts[breach.key] else None,
                                  window_origins=breach.window_origins,
                                  missed=tuple(missed_shown(one) for one in breach.missed),
-                                 responded_by=response_shown(breach.response, responses))
+                                 responded_by=response_shown(breach.response, responses),
+                                 first_action_at=breach.first_action_at)
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
                    for record in records if record.key not in fallen),
@@ -171,7 +175,7 @@ def with_dropped(origins: Sequence[OriginActivity],
             if origin.ip in dropped and origin.spent_at is None else origin for origin in origins]
     refused_only = [OriginActivity(ip=ip, actions=0, alerts=0, refused=0, spent_at=at, spent_by=by)
                     for ip, at, by in worn if at is not None and by in REFUSING_SPENDS and ip not in listed]
-    return tuple(sorted(kept + refused_only, key=lambda origin: origin.ip))
+    return tuple(kept + sorted(refused_only, key=lambda origin: (origin.spent_at, origin.ip)))
 
 
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],

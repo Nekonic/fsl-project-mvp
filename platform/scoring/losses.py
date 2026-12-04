@@ -43,6 +43,7 @@ class LootVerdict:
     refused: str | None = None
     blank: int = 0
     blank_usernames: int = 0
+    rows: tuple[loot.CheckedRow, ...] = ()
 
     @property
     def lost(self) -> bool:
@@ -101,17 +102,22 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
         log.append(found.pk, "loot.refused", {"reason": "format", "matched": 0}, player_side="attack")
         raise errors.Invalid(code="loot_format", path="value")
     at = at or timezone.now()
-    matched = loot.matched(value, truth)
+    rows = loot.checked_rows(value, truth)
+    blank, nameless = loot.blanks(rows)
+    if blank or nameless:
+        reason = "blank_hashes" if blank else "blank_usernames"
+        log.append(found.pk, "loot.refused", {"reason": reason, "matched": 0}, player_side="attack")
+        return LootVerdict(fell=(), refused=reason, blank=blank, blank_usernames=nameless,
+                           rows=tuple(loot.unjudged(rows)))
+    matched = {row.username for row in rows if row.verdict == loot.ROW_MATCHED}
     fired, _ = loot.tiers_fired(tiers(found), matched, truth)
     credited = attribute(at, [attempt_of(action) for action in actions])
     fell = lose(found, fired, at, None, None, credited.marker if credited else None)
-    blank, nameless = loot.blank_hashes(value), loot.blank_usernames(value)
     if fell:
-        return LootVerdict(fell=fell, matched=len(matched), blank=blank, blank_usernames=nameless)
-    reason = ("already_lost" if matched else "blank_hashes" if blank else "blank_usernames" if nameless
-              else "no_match")
+        return LootVerdict(fell=fell, matched=len(matched), rows=tuple(rows))
+    reason = "already_lost" if matched else "no_match"
     log.append(found.pk, "loot.refused", {"reason": reason, "matched": len(matched)}, player_side="attack")
-    return LootVerdict(fell=fell, matched=len(matched), refused=reason, blank=blank, blank_usernames=nameless)
+    return LootVerdict(fell=fell, matched=len(matched), refused=reason, rows=tuple(rows))
 
 
 def window_of(at: datetime, actions: Sequence[ActionRecord]) -> tuple[ActionRecord, ...]:

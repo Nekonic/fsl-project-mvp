@@ -168,7 +168,8 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
     problem = problem_of(held, problem_id, matchup)
-    setup = content.round_snapshot(problem, held.wargame_id).get("round") or {}
+    frozen = content.round_snapshot(problem, held.wargame_id)
+    setup = frozen.get("round") or {}
     if matchup not in (setup.get("matchups") or []):
         raise errors.Invalid(code="matchup_not_allowed", path="matchup")
     if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
@@ -178,7 +179,7 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     players = seated_creator(players, matchup, users_of(players), by)
     tokens: dict[str, str] = {}
     with transaction.atomic():
-        found = Round.objects.create(allocation=held, problem=problem, matchup=matchup)
+        found = Round.objects.create(allocation=held, problem=problem, matchup=matchup, snapshot=frozen)
         made = [player_of(found, side.value, client, dict(players.get(side.value) or {}), setup, by)
                 for side, client in round_rules.PLAYERS[Matchup(matchup)].items()]
         for player in made:

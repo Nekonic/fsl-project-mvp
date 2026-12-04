@@ -975,6 +975,31 @@ def test_the_end_hands_the_defence_bot_its_own_timeline_rows():
     assert "MySQL 버전 주석 우회" not in seen.said[-1]
 
 
+def test_the_end_hands_the_defence_bot_the_method_path_and_query_each_attacker_origin_sent():
+    seen = RoundSeen(phase="ended")
+    original = seen.read
+    sent = {"id": "d0c00006", "lane": "attack", "kind": "command.run", "at": "2026-12-03T04:53:00+00:00",
+            "command": "sqlmap -u 'http://board.com/?sort=id*'", "origin": "5.188.10.10", "count": 2,
+            "actions": [{"at": "2026-12-03T04:53:01+00:00", "method": "GET", "path": "/?sort=posts_post.id",
+                         "status": 200},
+                        {"at": "2026-12-03T04:53:02+00:00", "method": "GET",
+                         "path": "/?sort=posts_post.id AND 1=1", "status": 403}]}
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            return {"pending": True, "timeline": [*DEBRIEF_ROWS, sent]}
+        return original(operation, params)
+
+    watching = watch.Watch(read, seen.said.append, lambda: None, "running")
+    watching.checked()
+    told = seen.said[-1]
+
+    assert '"origin": "5.188.10.10"' in told and '"method": "GET", "path": "/?sort=posts_post.id"' in told, (
+        "review r37 A4: round 1024's defence note said 검색창과 댓글 쪽 for an origin that sent sort-parameter "
+        "requests; it was never shown what each origin sent")
+    assert "MySQL 버전 주석 우회" not in told and "sqlmap -u" not in told
+
+
 class Ticking:
     def __init__(self):
         self.now = 0.0

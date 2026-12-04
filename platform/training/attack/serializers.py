@@ -169,6 +169,15 @@ class LootedObjective(serializers.Serializer):
     name = serializers.CharField()
 
 
+LOOT_ROW_VERDICTS = [(verdict, verdict) for verdict in ("matched", "wrong", "blank_hash", "blank_username",
+                                                        "unchecked")]
+
+
+class LootRow(serializers.Serializer):
+    username = serializers.CharField(allow_blank=True)
+    verdict = serializers.ChoiceField(choices=LOOT_ROW_VERDICTS)
+
+
 class Looted(serializers.Serializer):
     lost = serializers.BooleanField()
     objective = LootedObjective(allow_null=True)
@@ -177,6 +186,7 @@ class Looted(serializers.Serializer):
     refused = serializers.ChoiceField(choices=LOOT_REFUSALS, allow_null=True, required=False)
     blank = serializers.IntegerField(required=False)
     blank_usernames = serializers.IntegerField(required=False)
+    rows = LootRow(many=True, default=list)
     remaining = Remaining()
 
 

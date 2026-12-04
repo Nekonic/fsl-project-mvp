@@ -16,6 +16,15 @@ class OpenAllocation(serializers.Serializer):
     wargame = serializers.CharField(max_length=64)
 
 
+class FreeRangeQuery(serializers.Serializer):
+    wargame = serializers.CharField(max_length=64)
+
+
+class FreeRange(serializers.Serializer):
+    free = serializers.BooleanField()
+    retry_after = serializers.IntegerField()
+
+
 class PlayerLine(serializers.Serializer):
     side = serializers.ChoiceField(choices=PLAYER_SIDES)
     client = serializers.CharField()
@@ -223,6 +232,7 @@ class LostObjective(serializers.Serializer):
     window_origins = serializers.ListField(child=serializers.CharField(), default=list)
     missed = MissedResponse(many=True, default=list)
     responded_by = ResponseEarned(allow_null=True, default=None)
+    first_action_at = serializers.DateTimeField(allow_null=True, default=None)
 
 
 class KeptObjective(serializers.Serializer):

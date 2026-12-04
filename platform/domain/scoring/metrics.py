@@ -104,11 +104,13 @@ def free_actions(
     alerts: dict[str, set[str]] = {}
     runs: dict[str, int] = {}
     run_alerts: dict[str, set[str]] = {}
+    first_used: dict[str, datetime] = {}
     for case, match in zip(cases, result.matches, strict=True):
         ip = case.source_ip or ""
+        if match.declared and (case.malicious is False or not case.source_ip):
+            continue
+        first_used[ip] = min(first_used.get(ip, case.started_at), case.started_at)
         if match.declared:
-            if case.malicious is False or not case.source_ip:
-                continue
             runs[ip] = runs.get(ip, 0) + 1
             run_alerts.setdefault(ip, set()).update(match.detection_ids)
             continue
@@ -119,7 +121,7 @@ def free_actions(
                        refused=refused_requests(alerts.get(ip, set()), refusals), cases=runs.get(ip, 0),
                        case_alerts=len(run_alerts.get(ip, set()) - refusing_access),
                        case_refused=refused_requests(run_alerts.get(ip, set()), refusals))
-        for ip in sorted(actions.keys() | runs.keys())
+        for ip in sorted(actions.keys() | runs.keys(), key=lambda ip: (first_used[ip], ip))
     )
 
 
