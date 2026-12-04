@@ -14046,6 +14046,78 @@ needs no empty read to know it has caught up, so a poll is one request. Not foun
 console read 37 times in 15 s; the platform keeps no request log, and round 1018 held only 22 events, so the reads
 were not paging. The poll's pace is the front's.
 
+B1 (backend part). The blue waiting console showed no objectives while red showed three. Cause: the round's
+snapshot (problem, wargame, objectives) was frozen only at start, so before it the round's reads had empty
+`objectives` and `takes_loot` false on both sides, and the red console filled the card from the problem on its
+own. Structural: one fact had two sources depending on the phase. The snapshot is now frozen when the round is
+created and again at start; `defence/state` and `attack/state` carry the objectives (key, name, state) and
+`takes_loot` from creation, so both consoles print the same list. Writes stay refused until start by the phase.
+
 Tests: `platform/tests/training/defence/test_response_proof.py` (A1), `platform/tests/training/round/test_read_behind.py`
 (A2), `platform/tests/training/round/test_debrief.py` (A3), `platform/tests/scoring/test_loot.py` (A4),
 `platform/tests/telemetry/test_log.py`, `platform/tests/telemetry/test_cursor_view.py` (A5).
+
+## 2026-12-04 — Review r37, backend: blank loot fields refused before judging, the instant a response time counts from, origins in order of first use, a read for a free range, one pool read at a time
+
+Each item names its cause, whether a structure lay behind it, and what keeps its kind from coming back (the
+user's rule of 2026-12-04).
+
+A1. Round 1026's rule test read "차단한 공격 0/1" beside a row marked denied. The API sent the denied count apart
+since r36 A1, but the console made its own counts again from the rows and its summary read only `refused`; the
+same kind of defect came back for 12 rounds. Structural: the counts were computed twice, in the API and in the
+console. The rule test now sends one closed `summary` per section: `summary.attack_cases`, `summary.probe_cases`
+and `summary.benign_cases`, each `{count, refused, denied, passed, alerted}` with `count` = `refused` + `denied` +
+`passed`, and `summary.attacker_requests` `{count, refused, denied, passed}` under the same rule. A contract test
+holds the case summaries equal to a recount of the `cases` rows and the attacker requests' `passed` equal to the
+sum of `passed_requests`; the console only prints them.
+
+A2. Round 1022 took a paste with one blank hash and dropped the blank row; two blank hashes were refused; a blank
+username read "의 해시가 맞지 않음". Cause: the blank counts were made after the paste was judged and used only to
+choose a reason when nothing fell (`if fell:` returned first), so whether a blank field was refused depended on
+whether the other rows matched. Structural: a check of the paste's form ran after its effect, in a second pass.
+Now one parse classifies every row as sent (`scoring/loot.py` `checked_rows`: `matched`, `wrong`, `blank_hash`,
+`blank_username`) before any objective is checked; any blank hash or blank username refuses the whole paste with
+`blank` and `blank_usernames` (`blank_hashes` first, then `blank_usernames`), its filled rows marked `unchecked`,
+and nothing falls. The answer carries `rows`, `{username, verdict}` per row as sent, so the console names a blank
+username from the verdict rather than from its own parse. The rule of a loss is unchanged: loot that exactly
+matches the round-start snapshot.
+
+A3. Round 1024 said 159 s while the debrief's command row read 14:02:51 and the deny 14:05:31. The score is
+right: it counts from the first attack action, the request the WAF logged at 14:02:52.966 (inside that command
+row's own request list), to the deny at 14:05:31.140; 158.17 s rounds up to 159. The command row shows when the
+command was typed, 1.8 s earlier. Structural: the score gave a duration without the instant it counts from, so a
+reader matched it against the nearest time on screen. Each lost objective now carries `first_action_at` beside
+`responded_by.at` (score and debrief objectives), so the screen can show both ends the number is made from. The
+rounding is unchanged.
+
+A4. Round 1024's defence bot wrote "검색창과 댓글 쪽" for an origin that had sent sort-parameter requests. Cause:
+the defender's closing prompt held only its own rows (rule tests and applies), which carry no request, so the bot
+named what an origin sent from memory. Structural: the prompt asked for a fact it gave no source for. The defence
+closing now also lists the attacker's rows (case, free actions, command runs) by origin with the method and path,
+query included, of the first three requests of each, and the note is told to name only what these paths show.
+
+A5. Round 1024's origin table read 1.128 → 36.128 → 5.188. Cause: both the domain and the score layer sorted
+origins by their address string. Structural: one order written in two places. The domain now orders by the first
+action of each origin; the score layer keeps that order and puts an origin refused before it sent anything after
+them, in the order it was lost.
+
+A6. Waiting for a free range logged 503 three times. Cause: the only way to learn whether a slot was free was to
+try to open one, and a full range answers that with 503. Structural: a wait built on an error. New read
+`GET /api/allocations/free/?wargame=` (`allocation_free`) answers 200 with `free` and `retry_after`; the console
+waits on it and opens once it says free. Opening still answers 503 `range_unavailable` when a slot is taken between
+the two.
+
+A7. The staff range page waited 22.8 s on "서버 상태 읽는 중…". Measured on the platform: the pool read takes
+2.2 s warm (the OpenStack stack and server lists, 1.5 s and 1.9 s, read side by side) and 5.5 s on the first read
+after a restart, when each server's set-up is checked over SSH; the review's two reads arrived together and took
+28.1 s and 28.8 s while WAF tests were running. Causes: a slot's servers were checked one after another, and two
+reads at once each did the whole work. Now a slot's servers are checked side by side, and a pool read that arrives
+while one is running waits for it and takes its answer. One-off in kind, but the duplicate request is also the
+front's (r37 B9).
+
+Tests: `platform/tests/training/defence/test_response_proof.py` (A1), `platform/tests/scoring/test_loot.py`,
+`platform/tests/seams/test_loot.py`, `platform/tests/training/round/test_catch_up_and_score.py` (A2),
+`platform/tests/domain/test_objectives.py` (A3),
+`platform/tests/test_bots.py` (A4), `platform/tests/domain/test_metrics.py`, `platform/tests/scoring/test_score.py`
+(A5), `platform/tests/training/round/test_lifecycle.py` (A6), `platform/tests/test_pool.py`,
+`platform/tests/test_pool_reads.py` (A7), `platform/tests/training/round/test_lifecycle.py` (B1).

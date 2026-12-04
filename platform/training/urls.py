@@ -57,6 +57,7 @@ attack_urls = [
 
 round_urls = [
     path("allocations/", rounds.Allocations.as_view()),
+    path("allocations/free/", rounds.FreeRange.as_view()),
     path("allocations/<int:allocation_id>/", rounds.Allocation.as_view()),
     path("allocations/<int:allocation_id>/heartbeat/", rounds.Heartbeat.as_view()),
     path("allocations/<int:allocation_id>/close/", rounds.CloseAllocation.as_view()),

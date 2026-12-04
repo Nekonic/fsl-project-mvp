@@ -761,6 +761,19 @@ def test_a_loot_that_leaves_an_objective_standing_keeps_the_round_running(browse
     assert running.phase == service.RUNNING
 
 
+def test_a_loot_refused_for_a_blank_username_names_every_row_s_verdict(browser, running, other):
+    from testing.fakes import BOARD_TRUTH
+
+    browser.force_authenticate(other)
+    loot = {"value": [{"username": "admin", "hash": BOARD_TRUTH["admin"]}, {"username": "", "hash": "h2"}]}
+    shown = browser.post(url(running, "attack/loot/"), loot, format="json").json()
+
+    assert (shown["lost"], shown["refused"], shown["blank_usernames"]) == (False, "blank_usernames", 1)
+    assert shown["rows"] == [{"username": "admin", "verdict": "unchecked"},
+                             {"username": "", "verdict": "blank_username"}], (
+        "review r37 A2: a row with a blank username read 의 해시가 맞지 않음")
+
+
 def test_the_judge_logs_how_long_each_of_its_reads_took(monkeypatch, running, settings, caplog):
     alerts_read(monkeypatch)
     settings.JUDGE_AFTER_SECONDS = 0

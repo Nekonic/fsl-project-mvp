@@ -204,3 +204,40 @@ def test_a_refusal_counts_every_blank_row_and_names_the_blank_usernames_apart_fr
     assert (verdict.refused, verdict.blank, verdict.blank_usernames) == ("blank_hashes", 2, 3), (
         "review r36 A4: 2 empty hashes and 3 empty usernames were refused as 제출한 해시 1개가 비어 있습니다.")
     assert losses.submit_loot(found, [["", "h1"], ["", "h2"]], at=AT).refused == "blank_usernames"
+
+
+def test_a_paste_with_one_blank_hash_beside_a_matching_row_is_refused_with_the_count_and_loses_nothing(board_target):
+    found = started(board_target)
+
+    verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["jiwoo", ""]], at=AT)
+
+    assert (verdict.lost, verdict.refused, verdict.blank, verdict.blank_usernames) == (False, "blank_hashes", 1, 0), (
+        "review r37 A2: one blank hash beside admin's was accepted and the blank row silently dropped")
+    assert not ObjectiveLoss.objects.filter(round=found).exists()
+
+
+def test_a_paste_with_a_blank_username_beside_a_matching_row_is_refused_as_blank_usernames(board_target):
+    found = started(board_target)
+
+    verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["", "h2"]], at=AT)
+
+    assert (verdict.lost, verdict.refused, verdict.blank_usernames) == (False, "blank_usernames", 1), (
+        "review r37 A2: a row with a blank username read 의 해시가 맞지 않음")
+    assert not ObjectiveLoss.objects.filter(round=found).exists()
+
+
+def test_a_blank_field_is_refused_as_blank_even_when_the_other_rows_match_an_objective_already_lost(board_target):
+    found = started(board_target)
+    losses.submit_loot(found, [["admin", TRUTH["admin"]]], at=AT)
+
+    verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["jiwoo", "<blank>"]], at=AT)
+
+    assert (verdict.refused, verdict.blank) == ("blank_hashes", 1)
+
+
+def test_a_refused_paste_names_each_row_s_verdict_and_judges_none_of_the_filled_rows(board_target):
+    found = started(board_target)
+
+    verdict = losses.submit_loot(found, [["admin", TRUTH["admin"]], ["", "h2"]], at=AT)
+
+    assert [(row.username, row.verdict) for row in verdict.rows] == [("admin", "unchecked"), ("", "blank_username")]

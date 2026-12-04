@@ -165,16 +165,16 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
                        for row in titled["cases"]]
     titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
     refused = sum(1 for one in actions if one["refused"])
-    return {**result, **titled, "attacker_requests": {"count": len(replayed), "replayed": len(actions),
-                                                     "refused": refused,
-                                                     "origin_denied": len(replayed) - len(actions),
-                                                     "passed": len(actions) - refused,
-                                                     "tool_runs": len(ran),
-                                                     "passed_requests": passed_requests(result, case_runs,
-                                                                                        origin_denied)},
-            "attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
-            "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
-            "untested_tools": runs_by_tool(ran, denying)}
+    requests = {"count": len(replayed), "replayed": len(actions), "refused": refused,
+                "origin_denied": len(replayed) - len(actions), "passed": len(actions) - refused,
+                "tool_runs": len(ran), "passed_requests": passed_requests(result, case_runs, origin_denied)}
+    sections = {"attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
+                "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
+                "benign_cases": case_counts(row for row in titled["cases"] if not row.get("malicious"))}
+    summary = {**sections, "attacker_requests": {"count": requests["count"], "refused": requests["refused"],
+                                                 "denied": requests["origin_denied"], "passed": requests["passed"]}}
+    return {**result, **titled, "attacker_requests": requests, "attack_cases": sections["attack_cases"],
+            "probe_cases": sections["probe_cases"], "summary": summary, "untested_tools": runs_by_tool(ran, denying)}
 
 
 def case_markers_of(sent) -> dict[str, set[str]]:

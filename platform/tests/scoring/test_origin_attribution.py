@@ -151,5 +151,5 @@ def test_the_origin_worn_when_the_loot_went_in_is_not_listed_when_it_sent_nothin
 
     by_origin = lifecycle.shown_score(found, lifecycle.score_over(found, actions, []))["free_actions"]["by_origin"]
 
-    assert [one["ip"] for one in by_origin] == ["181.8.0.10", ORIGIN], (
+    assert [one["ip"] for one in by_origin] == [ORIGIN, "181.8.0.10"], (
         "review r34 A3: round 1011 listed 181.8.0.10, worn when the loot went in, as 0 0 0")

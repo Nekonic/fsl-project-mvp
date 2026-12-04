@@ -32,6 +32,13 @@ TIMELINE_HEAD = ("These are the debrief timeline's rows of your player, as the l
                  "id names the row, screen_time is the time the timeline shows for the row, until the time it shows "
                  "for the row's end, and title the name it shows for a run. Your intent lines go beside these rows:")
 TIMELINE_ROWS_MAX = 60
+SENT_HEAD = ("These are the requests the attacker's origins sent, as the debrief shows them: each line is one "
+             "timeline row of the attacker with its screen_time, its origin and the method and path (with the "
+             "query) of its first requests. When a line of yours names what an origin sent, name the part of the "
+             "site and the parameter these paths show for that origin, never one you remember or guess:")
+SENT_KINDS = frozenset({"case", "free_actions", "command.run"})
+SENT_REQUESTS_MAX = 3
+SENT_PATH_MAX = 160
 TIMELINE_TRIES = 4
 SCREEN_ZONE = timezone(timedelta(hours=9))
 SCREEN_CLOCK = "%H:%M:%S"
@@ -218,7 +225,28 @@ def timeline_text(read: Read, side: str) -> str | None:
     lines = [json.dumps(timeline_row(row), ensure_ascii=False) for row in own[:TIMELINE_ROWS_MAX]]
     if len(own) > TIMELINE_ROWS_MAX:
         lines.append(f"... and {len(own) - TIMELINE_ROWS_MAX} later rows not listed here.")
-    return "\n".join([TIMELINE_HEAD, *lines])
+    sent = sent_text(rows) if side == "defence" else ""
+    return "\n".join([TIMELINE_HEAD, *lines, *([sent] if sent else [])])
+
+
+def sent_row(row: Mapping) -> dict:
+    requests = [{"method": one.get("method"), "path": str(one.get("path") or "")[:SENT_PATH_MAX]}
+                for one in row.get("actions") or [] if isinstance(one, Mapping) and one.get("path")]
+    return {"screen_time": screen_clock(row.get("at")), "origin": row.get("origin"),
+            "requests": requests[:SENT_REQUESTS_MAX]}
+
+
+def sent_text(rows) -> str:
+    sent = [row for row in rows if isinstance(row, Mapping) and row.get("lane") == "attack"
+            and row.get("kind") in SENT_KINDS and row.get("origin") and row.get("actions")
+            and screen_clock(row.get("at"))]
+    sent.sort(key=lambda row: datetime.fromisoformat(str(row["at"]).replace("Z", "+00:00")))
+    if not sent:
+        return ""
+    lines = [json.dumps(sent_row(row), ensure_ascii=False) for row in sent[:TIMELINE_ROWS_MAX]]
+    if len(sent) > TIMELINE_ROWS_MAX:
+        lines.append(f"... and {len(sent) - TIMELINE_ROWS_MAX} later rows not listed here.")
+    return "\n".join([SENT_HEAD, *lines])
 
 
 def with_rows(text: str, rows: str | None) -> str:

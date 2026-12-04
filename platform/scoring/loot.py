@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+from dataclasses import dataclass, replace
 from typing import Any
 
 from cr.config import GroundTruthConfig
@@ -124,16 +125,49 @@ def _row(row: Any):
 BLANK_HASHES = frozenset({"", "<blank>", "null", "none"})
 
 
+ROW_MATCHED = "matched"
+ROW_WRONG = "wrong"
+ROW_BLANK_HASH = "blank_hash"
+ROW_BLANK_USERNAME = "blank_username"
+ROW_UNCHECKED = "unchecked"
+
+
+@dataclass(frozen=True)
+class CheckedRow:
+    username: str
+    verdict: str
+    blank_hash: bool = False
+
+
+def checked_rows(submitted: Any, truth: dict[str, str]) -> list[CheckedRow]:
+    rows = []
+    for username, digest in submitted_rows(submitted):
+        empty = digest.strip().lower() in BLANK_HASHES
+        if not username.strip():
+            verdict = ROW_BLANK_USERNAME
+        elif empty:
+            verdict = ROW_BLANK_HASH
+        else:
+            verdict = ROW_MATCHED if truth.get(username) == digest else ROW_WRONG
+        rows.append(CheckedRow(username=username, verdict=verdict, blank_hash=empty))
+    return rows
+
+
+def blanks(rows: list[CheckedRow]) -> tuple[int, int]:
+    return (sum(1 for row in rows if row.blank_hash),
+            sum(1 for row in rows if row.verdict == ROW_BLANK_USERNAME))
+
+
+def unjudged(rows: list[CheckedRow]) -> list[CheckedRow]:
+    return [replace(row, verdict=ROW_UNCHECKED) if row.verdict in (ROW_MATCHED, ROW_WRONG) else row for row in rows]
+
+
 def blank_hashes(submitted: Any) -> int:
-    return sum(1 for _, digest in submitted_rows(submitted) if digest.strip().lower() in BLANK_HASHES)
-
-
-def blank_usernames(submitted: Any) -> int:
-    return sum(1 for username, _ in submitted_rows(submitted) if not username.strip())
+    return blanks(checked_rows(submitted, {}))[0]
 
 
 def matched(submitted: Any, truth: dict[str, str]) -> set[str]:
-    return {name for name, digest in canonicalize(submitted) if truth.get(name) == digest}
+    return {row.username for row in checked_rows(submitted, truth) if row.verdict == ROW_MATCHED}
 
 
 def tiers_fired(spec: dict, matched_usernames: set[str], truth: dict[str, str]):

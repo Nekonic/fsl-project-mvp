@@ -1052,6 +1052,12 @@ class OpenStack:
         rendered = template(plan, self.build.availability_zone)
         return plan, rendered, stack_digest(rendered, self._chosen(plan))
 
+    def _provisioned_all(self, servers: list[dict], status: str) -> list[str]:
+        if status != pool.COMPLETE or not servers:
+            return ["" for _ in servers]
+        with ThreadPoolExecutor(max_workers=len(servers)) as checking:
+            return list(checking.map(self._provisioned, servers))
+
     def _provisioned(self, server: dict) -> str:
         if server["id"] in _set_up:
             return pool.ACTIVE
@@ -1093,9 +1099,9 @@ class OpenStack:
         mine = sorted((server for server in servers if _metadata(server, SLOT_KEY) == str(self.slot)),
                       key=known_as)
         standing = tuple((known_as(server), server["id"],
-                          pool.server_status(status, str(server.get("status") or ""),
-                                             self._provisioned(server) if status == pool.COMPLETE else ""))
-                         for server in mine) or ((name, stack["id"], pool.stack_state(status)),)
+                          pool.server_status(status, str(server.get("status") or ""), provisioned))
+                         for server, provisioned in zip(mine, self._provisioned_all(mine, status))
+                         ) or ((name, stack["id"], pool.stack_state(status)),)
         failures = ((f"{name} is {status}: {stack.get('stack_status_reason') or 'Heat gave no reason'}",)
                     if pool.stack_state(status) == pool.FAILED else ())
         self._hold(str(stack["id"]), mine if status == pool.COMPLETE and standing and all(

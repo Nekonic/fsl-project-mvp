@@ -123,3 +123,15 @@ def test_a_board_that_cannot_be_reached_from_inside_is_unavailable_ground_truth(
     with pytest.raises(loot.GroundTruthUnavailable) as refused:
         loot.ground_truth(READ, BOARD, inside=inside)
     assert refused.value.code == "ground_truth_unavailable"
+
+
+def test_one_parse_classifies_every_row_as_sent_before_any_objective_is_checked():
+    submitted = [["admin", TRUTH["admin"]], ["jiwoo", "wrong"], ["minsu", "<blank>"], ["", "h4"], ["", ""]]
+
+    rows = loot.checked_rows(submitted, TRUTH)
+
+    assert [(row.username, row.verdict) for row in rows] == [
+        ("admin", loot.ROW_MATCHED), ("jiwoo", loot.ROW_WRONG), ("minsu", loot.ROW_BLANK_HASH),
+        ("", loot.ROW_BLANK_USERNAME), ("", loot.ROW_BLANK_USERNAME)], (
+        "review r37 A2: blank rows were counted after the paste was judged, so a fall skipped the blank check")
+    assert loot.blanks(rows) == (2, 2)

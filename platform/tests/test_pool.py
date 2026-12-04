@@ -69,6 +69,28 @@ def test_the_slots_are_read_side_by_side_so_one_slow_setup_check_does_not_hold_t
     assert [plan.wargame for plan in fakecloud.adapter(cloud, slots=3).plan_slots()] == ["board", "corp", "board"]
 
 
+def test_the_servers_of_one_slot_are_checked_side_by_side_so_a_cold_read_waits_for_one_check_not_four(
+        cloud, monkeypatch):
+    import threading
+
+    fakecloud.adapter(cloud, slots=1).ensure_slot()
+    openstack.forget()
+    mine = [server for server in cloud.servers if (server.get("metadata") or {}).get(openstack.SLOT_KEY) == "1"]
+    together = threading.Barrier(len(mine), timeout=5)
+    checked = openstack.OpenStack._provisioned
+
+    def meeting_the_other_servers(self, server):
+        together.wait()
+        return checked(self, server)
+
+    monkeypatch.setattr(openstack.OpenStack, "_provisioned", meeting_the_other_servers)
+
+    assert len(mine) > 1
+    assert fakecloud.adapter(cloud, slots=1).plan_slot().standing, (
+        "review r37 A7: the staff range page read 서버 상태 읽는 중… for 22.8 s; a slot's servers were checked "
+        "one after another over SSH")
+
+
 def test_the_slots_share_three_lan_security_groups_and_the_fabric_teardown_removes_them(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
     for one in adapter.every_slot():

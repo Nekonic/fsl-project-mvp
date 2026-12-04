@@ -212,6 +212,24 @@ class CaseCount(serializers.Serializer):
     passed = serializers.IntegerField(default=0)
 
 
+class RequestSummary(serializers.Serializer):
+    count = serializers.IntegerField()
+    refused = serializers.IntegerField()
+    denied = serializers.IntegerField()
+    passed = serializers.IntegerField()
+
+
+class CaseSummary(RequestSummary):
+    alerted = serializers.IntegerField()
+
+
+class RuleTestSummary(serializers.Serializer):
+    attack_cases = CaseSummary()
+    probe_cases = CaseSummary()
+    benign_cases = CaseSummary()
+    attacker_requests = RequestSummary()
+
+
 class ToolRuns(serializers.Serializer):
     tool = serializers.CharField()
     runs = serializers.IntegerField()
@@ -235,6 +253,7 @@ class RuleTestResult(serializers.Serializer):
     attacker_requests = AttackerRequests(required=False)
     attack_cases = CaseCount(required=False)
     probe_cases = CaseCount(required=False)
+    summary = RuleTestSummary(required=False)
     untested_tools = ToolRuns(many=True, required=False)
 
 

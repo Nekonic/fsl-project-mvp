@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -518,3 +519,14 @@ def test_a_version_live_before_the_attack_says_whether_its_test_refused_that_att
     assert (missed.why, missed.refused_attack) == (VERSION_BEFORE_ATTACK, False), (
         "review r22 A3: the line says the version did not stop this attack")
     assert (stopped.why, stopped.refused_attack) == (VERSION_BEFORE_ATTACK, True)
+
+
+def test_a_response_time_counts_from_the_first_action_instant_the_breach_names():
+    found = scored([sqli("m-early", 5.966, source_ip=ORIGIN_A), sqli("m-attack", 9, source_ip=ORIGIN_A)],
+                   [DetectionRecord("d1", at(9), ORIGIN_A, "m-attack")],
+                   [ResponseRecord(at(164.14), RESPONSE_ORIGIN, ORIGIN_A)], taken=300)
+
+    assert found.first_action_at == at(5.966), (
+        "review r37 A3: round 1024 showed 159초 beside a debrief whose command row read 14:02:51 for a request "
+        "the WAF logged at 14:02:52.966; the result names the instant it counts from")
+    assert found.response_seconds == 159 == math.ceil((found.response.at - found.first_action_at).total_seconds())

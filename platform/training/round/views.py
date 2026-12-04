@@ -75,6 +75,16 @@ class Allocations(MatchView):
         return Response(shown_allocation(held), status=status.HTTP_201_CREATED if made else status.HTTP_200_OK)
 
 
+class FreeRange(MatchView):
+    permission_classes = [auth.Approved]
+
+    @extend_schema(tags=TAGS, parameters=[serializers.FreeRangeQuery], responses=serializers.FreeRange,
+                   operation_id="allocation_free")
+    def get(self, request):
+        free = allocations.range_free(request.user, given(serializers.FreeRangeQuery, request.query_params)["wargame"])
+        return Response(serializers.FreeRange({"free": free, "retry_after": sandbox.RETRY_AFTER}).data)
+
+
 class Allocation(MatchView):
     permission_classes = [auth.IsOperator]
 

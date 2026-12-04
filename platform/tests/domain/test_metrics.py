@@ -98,3 +98,16 @@ def test_a_deny_refusal_counts_as_a_refused_request_and_not_as_an_alert_of_its_o
 
     assert (row.case_alerts, row.case_refused) == (1, 1), (
         "review r22 A5: the origin table counted the deny's 403 as an alert beside the WAF refusal")
+
+
+def test_the_origin_table_lists_the_origins_in_the_order_they_were_first_used():
+    cases = [CaseRecord(case_id=f"a{n}", name=f"a{n}", malicious=None, correlation="window", marker=f"a{n}",
+                        source_ip=ip, started_at=T0 + timedelta(seconds=second),
+                        ended_at=T0 + timedelta(seconds=second + 1))
+             for n, (ip, second) in enumerate([("1.128.0.10", 20), ("5.188.10.10", 0), ("36.128.0.10", 10),
+                                               ("5.188.10.10", 30)])]
+
+    rows = free_actions(correlate(cases, []), cases, [])
+
+    assert [row.ip for row in rows] == ["5.188.10.10", "36.128.0.10", "1.128.0.10"], (
+        "review r37 A5: round 1024's origin table read 1.128 → 36.128 → 5.188, sorted as strings")
