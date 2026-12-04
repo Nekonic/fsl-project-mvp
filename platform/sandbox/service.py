@@ -90,7 +90,7 @@ def unavailable() -> errors.Unavailable:
 
 
 def hold_for_refill(slot: int | None) -> bool:
-    return bool(slot) and refill.hold_for_refill(store(), slot)
+    return bool(slot) and refill.hold_for_refill(store(), slot, clock)
 
 
 def let_go_of_refill(slot: int | None) -> None:
@@ -204,7 +204,7 @@ def fill_pool(held: set[int]) -> None:
     ready = {number for number, plan in zip(idle, whole.plan_slots(idle))
              if standing_ready(kept, number, plan, assigned(whole, number))}
     for number in free:
-        if number not in ready:
+        if number not in ready and not refill.held_while_closing(kept, number, clock):
             refill.claim(kept, clock, number, assigned(whole, number), wait=configured().refill.wait)
 
 

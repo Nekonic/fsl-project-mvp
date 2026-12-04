@@ -195,6 +195,30 @@ def test_closing_an_allocation_ends_its_rounds_and_the_refill_job_refills_the_sl
     assert cloud.in_slot(1).ensured and cloud.in_slot(1).configured == 1
 
 
+def test_returning_a_range_answers_before_the_round_s_last_read_and_resets_the_slot_only_after_it(
+        as_operator, cloud, allocation, learner, other, settings, monkeypatch):
+    found = pvp(allocation, other, learner)
+    service.start_round(found)
+    settings.READ_IN_BACKGROUND = True
+    behind = []
+    monkeypatch.setattr(allocations.threading, "Thread",
+                        lambda target, args, daemon: type("Held", (), {"start": lambda self: behind.append((target, args))})())
+    read = []
+    monkeypatch.setattr(service, "end_reads", lambda one, wait=False: read.append(cloud.in_slot(1).resets))
+
+    answer = as_operator.post(f"/api/allocations/{allocation.pk}/close/")
+    found.refresh_from_db()
+
+    assert answer.status_code == 200 and answer.json()["closed"] is not None, (
+        "review r49 B3: the return waited for the ended round's last read before it answered")
+    assert found.phase == "ended" and read == [] and cloud.in_slot(1).resets == 0
+    assert refill.held_while_closing(sandbox.store(), 1)
+    [(allocation_id, closed, holding)] = [args for target, args in behind if target is allocations.finish_closing_behind]
+    allocations.finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding)
+    assert read == [0] and cloud.in_slot(1).resets == 1
+    assert refill.standing(sandbox.store(), 1).state == refill.BUILDING
+
+
 def test_a_heartbeat_pushes_the_expiry_and_a_closed_allocation_takes_none(as_operator, allocation):
     Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() + timedelta(minutes=1))
 

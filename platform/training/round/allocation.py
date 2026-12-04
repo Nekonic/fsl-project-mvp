@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from django.conf import settings
+from django.db import connection
 from django.utils import timezone
 
 from cr import errors
@@ -19,6 +21,7 @@ from training.round import lifecycle
 ROUND = "round"
 ENDED = Phase.ENDED.value
 
+logger = logging.getLogger(__name__)
 choosing = threading.Lock()
 kept_open: set[int] = set()
 
@@ -111,19 +114,38 @@ def keeping_open(held: Allocation):
         kept_open.discard(held.pk)
 
 
-def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None) -> Allocation:
+def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None, behind: bool = False) -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
-        lifecycle.end_round(found, reason, by)
-    for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
-        lifecycle.end_reads(found, wait=True)
+        lifecycle.close_round(found, reason, by)
     holding = sandbox.hold_for_refill(held.slot)
-    closed = Allocation.objects.filter(pk=held.pk, closed=None).update(closed=timezone.now())
+    closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(closed=timezone.now()))
     held.refresh_from_db()
-    if closed:
-        sandbox.refill_slot(held.slot, held.wargame_id)
-    elif holding:
-        sandbox.let_go_of_refill(held.slot)
+    if behind and settings.READ_IN_BACKGROUND:
+        threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding), daemon=True).start()
+    else:
+        finish_closing(held, closed, holding)
     return held
+
+
+def finish_closing(held: Allocation, closed: bool, holding: bool) -> None:
+    try:
+        for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
+            lifecycle.timed(found, "reading the round before its range is returned",
+                            lambda one: lifecycle.end_reads(one, wait=True))
+    finally:
+        if closed:
+            sandbox.refill_slot(held.slot, held.wargame_id)
+        elif holding:
+            sandbox.let_go_of_refill(held.slot)
+
+
+def finish_closing_behind(allocation_id: int, closed: bool, holding: bool) -> None:
+    try:
+        finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding)
+    except Exception:
+        logger.exception("allocation %s: finishing the return failed", allocation_id)
+    finally:
+        connection.close()
 
 
 def expire(at: datetime | None = None) -> list[int]:

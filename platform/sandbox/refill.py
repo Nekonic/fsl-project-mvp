@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -17,6 +18,7 @@ FAILED = "failed"
 REFILLING = "refilling"
 RUNNING = (BUILDING, CONFIGURING)
 WAIT = 1800.0
+CLOSING_HOLD = 600.0
 
 Clock = Callable[[], float]
 
@@ -115,12 +117,17 @@ def claim(store: Store, clock: Clock, slot: int, wargame: str = "", replaced: tu
         return True
 
 
-def hold_for_refill(store: Store, slot: int) -> bool:
+def hold_for_refill(store: Store, slot: int, clock: Clock = time.time) -> bool:
     with _claiming:
         if standing(store, slot).state != IDLE:
             return False
-        store.put(Refill(slot=slot, state=REFILLING))
+        store.put(Refill(slot=slot, state=REFILLING, deadline=clock() + CLOSING_HOLD))
         return True
+
+
+def held_while_closing(store: Store, slot: int, clock: Clock = time.time) -> bool:
+    held = standing(store, slot)
+    return held.state == REFILLING and held.deadline > clock()
 
 
 def let_go_of_refill(store: Store, slot: int) -> None:

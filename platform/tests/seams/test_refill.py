@@ -144,6 +144,16 @@ def test_a_slot_emptied_while_its_refill_step_runs_stays_empty(store):
     assert refill.owed(store) == []
 
 
+def test_a_slot_held_while_its_range_is_returned_is_held_only_until_the_hold_runs_out(store):
+    clock = Clock()
+    assert refill.hold_for_refill(store, 1, clock)
+
+    assert refill.held_while_closing(store, 1, clock)
+    clock.now += refill.CLOSING_HOLD + 1
+    assert not refill.held_while_closing(store, 1, clock)
+    assert not refill.held_while_closing(store, 2, clock)
+
+
 def test_a_slot_held_for_its_reset_is_not_ready_not_rebuilt_and_shown_running(store):
     assert refill.hold_for_refill(store, 1)
     assert refill.hold_for_refill(store, 1) is False

@@ -107,7 +107,7 @@ class CloseAllocation(MatchView):
 
     @extend_schema(tags=TAGS, request=None, responses=serializers.Closed, operation_id="allocation_close")
     def post(self, request, allocation_id: int):
-        return Response(serializers.Closed(allocations.close_allocation(request.allocation, by=request.user)).data)
+        return Response(serializers.Closed(allocations.close_allocation(request.allocation, by=request.user, behind=True)).data)
 
 
 class AllocationRounds(MatchView):
