@@ -83,13 +83,14 @@ def test_one_player_never_sees_the_other_player_s_site_requests_or_cookies(brows
     box, customers = cloud.in_slot(1).box, cloud.in_slot(1).customers
     box.answer("cr.status=", "HTTP/1.1 200 OK\r\nSet-Cookie: sessionid=attacker\r\n\r\npost\ncr.status=200\n")
     browser.force_authenticate(other)
-    browser.get(site(running, "posts/1/"))
+    browser.get(site(running, "posts/1/?q=%EB%AA%A8%EC%9D%98+%ED%95%B4%ED%82%B9"))
     attack_listed = browser.get(url(running, "site/requests/")).json()
     browser.force_authenticate(learner)
     defence_listed = browser.get(url(running, "site/requests/")).json()
     browser.get(site(running))
 
-    assert [one["url"] for one in attack_listed] == ["http://board.com/posts/1/"]
+    assert [one["url"] for one in attack_listed] == ["http://board.com/posts/1/?q=모의 해킹"], (
+        "review r35 A3: the site pane's request list showed the path percent-encoded")
     assert defence_listed == []
     assert "sessionid=attacker" not in customers.matching(running.allocation.browse_marker)[-1].text
 

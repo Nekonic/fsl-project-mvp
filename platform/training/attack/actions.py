@@ -673,7 +673,7 @@ def read_commands(found: Round) -> int:
     for command in fresh:
         log.append(found.pk, "command.run", {"command": command.text, "ran_at": command.at.isoformat(),
                                              "session": command.session,
-                                             **({"typed": command.typed, "line": command.line}
+                                             **({"typed": command.typed, "line": command.line, "whole": command.whole}
                                                 if command.line else {})}, player_side="attack")
     for stop in stopped:
         log.append(found.pk, "commands.stopped", {"since": stop.since.isoformat(),

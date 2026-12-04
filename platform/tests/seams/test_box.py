@@ -437,6 +437,24 @@ def test_a_pipeline_still_running_shows_as_typed_but_a_list_still_running_keeps_
     assert [one.text for one in box.shipped(still_listing).commands] == ["sleep 30"]
 
 
+def test_the_programs_of_a_list_still_running_carry_the_whole_line_when_the_mark_holds_no_text():
+    whole = "clear; sqlmap -u 'http://board.com/?id=1' --dump | tail -30"
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
+        forked(3, 100, 103, second=2), *ran(4, 103, 100, "/usr/bin/clear", "clear", second=2),
+        forked(5, 100, 104, second=3), grouped(6, 100, 104, 104, second=3),
+        forked(7, 100, 105, second=3), grouped(8, 100, 105, 104, second=3),
+        *ran(9, 104, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", "--dump", second=3),
+        *ran(10, 105, 100, "/usr/bin/tail", "tail", "-30", second=3),
+    ]
+
+    commands = box.shipped(records).commands
+
+    assert [one.text for one in commands] == ["clear", "sqlmap -u 'http://board.com/?id=1' --dump", "tail -30"]
+    assert {(one.typed, one.whole) for one in commands} == {("", whole)}, (
+        "review r35 A2: round 1013's second sqlmap line lost clear; and | tail -30 in the debrief")
+
+
 def test_the_programs_of_a_list_still_running_carry_the_line_typed_and_one_mark_of_it():
     typed = "clear; sqlmap -u 'http://board.com/?id=1' --dump | tail -30"
     records = [

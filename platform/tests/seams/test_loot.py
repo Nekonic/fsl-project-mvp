@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from cr.config import GroundTruthConfig
@@ -33,6 +35,39 @@ def test_canonicalize_accepts_dicts_pairs_and_mappings():
     assert loot.canonicalize({"admin": "h1"}) == {("admin", "h1")}
     assert loot.canonicalize("garbage") == set()
     assert loot.canonicalize([{"username": "admin"}, 7, None]) == set()
+
+
+SQLMAP_DUMP = (Path(__file__).resolve().parents[1] / "fixtures" / "sqlmap-orderby-dump.out").read_text()
+DUMPED = {
+    ("admin", "pbkdf2_sha256$260000$NzjS44iZXo36rs43PeMe1a$GAGObvRNjv8oeVlJZjdQhjXkw5y2rjnEt5Pgtry3vLI="),
+    ("jiwoo", "pbkdf2_sha256$260000$qlyC5jWXiy2xOOq62CRP7v$AN0icP51NM0zIkRBTb3HQKuXWtpz0faJwK+xWsPY8yc="),
+    ("minseo", "pbkdf2_sha256$260000$UNz69g527hJj0fXMo9rq7d$foxacxncYYEP2gnJdOpeSldynlbyrnlzU8mDp8/8DzM="),
+}
+
+
+def test_the_table_sqlmap_prints_is_read_from_its_whole_output():
+    assert loot.canonicalize(SQLMAP_DUMP) == DUMPED
+
+
+def test_the_table_sqlmap_prints_is_read_from_the_last_thirty_lines_and_without_borders():
+    last_thirty = "\n".join(SQLMAP_DUMP.splitlines()[-30:])
+    assert loot.canonicalize(last_thirty) == DUMPED
+    rows_only = "\n".join(line for line in SQLMAP_DUMP.splitlines() if line.startswith("| "))
+    assert loot.canonicalize(rows_only) == DUMPED
+
+
+def test_the_columns_are_found_by_their_names_in_any_order():
+    table = ("+----+----------+-----------+\n| id | password | username  |\n+----+----------+-----------+\n"
+             "| 1  | h1       | admin     |\n| 2  | <blank>  | jiwoo     |\n+----+----------+-----------+\n")
+    assert loot.canonicalize(table) == {("admin", "h1"), ("jiwoo", "<blank>")}
+    assert loot.blank_hashes(table) == 1
+
+
+def test_csv_and_json_text_are_read_too():
+    assert loot.canonicalize("username,password\nadmin,h1\n\"jiwoo\",\"h,2\"\n") == {("admin", "h1"), ("jiwoo", "h,2")}
+    assert loot.canonicalize('{"admin": "h1"}') == {("admin", "h1")}
+    assert loot.canonicalize('[{"username": "admin", "hash": "h1"}]') == {("admin", "h1")}
+    assert loot.canonicalize("| a | b |\n| c | d |") == set()
 
 
 def test_matched_requires_the_exact_stored_hash():

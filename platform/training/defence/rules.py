@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import logging
 import threading
+import time
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import contextmanager
@@ -272,21 +274,79 @@ def round_files(found: Round, files: Mapping[str, str]) -> dict[str, str]:
     return crs.without_sites(files, other_wargames_hosts(found), configured().waf)
 
 
+logger = logging.getLogger(__name__)
+LIVE_FRESH_SECONDS = 3.0
+
+
+@dataclass(frozen=True)
+class LiveRead:
+    files: dict[str, str]
+    version: int
+    at: float
+
+
+_live_reads: dict[int, LiveRead] = {}
+_live_reading: set[int] = set()
+_live_lock = threading.Lock()
+
+
+def start_behind(work) -> None:
+    threading.Thread(target=work, daemon=True).start()
+
+
+def kept_live(round_id: int, version: int, files: dict[str, str]) -> dict[str, str]:
+    with _live_lock:
+        _live_reads[round_id] = LiveRead(files=files, version=version, at=time.monotonic())
+    return files
+
+
+def read_live_behind(round_id: int, version: int, gateway, waf) -> None:
+    with _live_lock:
+        if round_id in _live_reading:
+            return
+        _live_reading.add(round_id)
+
+    def read() -> None:
+        try:
+            kept_live(round_id, version, crs.read(gateway, waf))
+        except (crs.WafUnreadable, errors.Unavailable, OSError):
+            logger.exception("round %s: reading the WAF files behind the console failed", round_id)
+        finally:
+            with _live_lock:
+                _live_reading.discard(round_id)
+
+    start_behind(read)
+
+
+def live_waf(found: Round, head: RuleSet | None) -> tuple[dict[str, str], bool]:
+    gateway, waf = gateway_of(found)
+    version = head.version if head else 0
+    if not settings.READ_IN_BACKGROUND or head is None:
+        return kept_live(found.pk, version, crs.read(gateway, waf)), True
+    with _live_lock:
+        held = _live_reads.get(found.pk)
+    usable = held is not None and held.version == version
+    if usable and time.monotonic() - held.at < LIVE_FRESH_SECONDS:
+        return held.files, True
+    read_live_behind(found.pk, version, gateway, waf)
+    return (held.files if usable else dict(head.files)), False
+
+
 def waf_files(found: Round) -> dict:
     kept = ended_with(found, ENGINE_WAF)
     if kept is not None:
         return {"files": [{"path": path, "text": text} for path, text in round_files(found, kept.files).items()],
                 "sha": kept.sha,
                 "version": kept.version, "recorded": True, "tested": kept.tested_id,
-                "rule_engine": crs.rule_engine(kept.files, configured().waf)}
-    gateway, waf = gateway_of(found)
-    live = crs.read(gateway, waf)
+                "rule_engine": crs.rule_engine(kept.files, configured().waf), "checked": True}
     head = head_of(found, ENGINE_WAF)
+    live, checked = live_waf(found, head)
     sha = ruletest.files_sha(live)
     tested = passed_test(found, ENGINE_WAF, sha)
     return {"files": [{"path": path, "text": text} for path, text in round_files(found, live).items()], "sha": sha,
             "version": head.version if head else 0, "recorded": head is not None and head.sha == sha,
-            "tested": tested.pk if tested else None, "rule_engine": crs.rule_engine(live, waf)}
+            "tested": tested.pk if tested else None, "rule_engine": crs.rule_engine(live, configured().waf),
+            "checked": checked}
 
 
 def versions(found: Round, engine: str) -> list[RuleSet]:

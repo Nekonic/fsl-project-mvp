@@ -6,9 +6,10 @@ import secrets
 import shlex
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 import requests
 import yaml
@@ -261,21 +262,28 @@ def players_for(matchup: str, humans: dict | None = None) -> dict:
                "pvp": {"attack": human, "defence": human}}[matchup], **named}
 
 
-def human_account() -> tuple[str, Any]:
+@contextmanager
+def human_account() -> Iterator[tuple[str, Any]]:
     username, password = f"acceptance-{secrets.token_hex(4)}", secrets.token_urlsafe(24)
     anonymous = signin.anonymous(PLATFORM_URL)
     ask("auth_csrf", anonymous)
     signed_up = ask("auth_signup", anonymous, {"email": f"{username}@example.com", "username": username,
                                                      "password": password})
     assert signed_up.status == 201, f"could not sign up {username}: {signed_up.text}"
-    done("staff_user_approve", operator(), username=username)
-    session = signin.anonymous(PLATFORM_URL)
-    ask("auth_csrf", session)
-    done("auth_login", session, {"username": username, "password": password})
-    return username, session
+    try:
+        done("staff_user_approve", operator(), username=username)
+        session = signin.anonymous(PLATFORM_URL)
+        ask("auth_csrf", session)
+        done("auth_login", session, {"username": username, "password": password})
+        yield username, session
+    finally:
+        account_removed(username)
 
 
-def account_disabled(username: str) -> Answer:
+def account_removed(username: str) -> Answer:
+    rejected = ask("staff_user_reject", operator(), username=username)
+    if rejected.ok:
+        return rejected
     return ask("staff_user_disable", operator(), username=username)
 
 

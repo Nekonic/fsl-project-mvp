@@ -58,6 +58,7 @@ class Command:
     boot: int = 0
     typed: str = ""
     line: str = ""
+    whole: str = ""
 
 
 @dataclass(frozen=True)
@@ -273,7 +274,7 @@ class _Lineage:
         for order in found:
             line = self._typed_line(order)
             if line is None:
-                rows.append(([(order, ("", ""), order)], None, None))
+                rows.append(([(order, ("", ""), order)], None, None, ""))
                 continue
             lines.setdefault(line[:2], []).append((line[2], line[3], order))
             if line[4]:
@@ -285,9 +286,10 @@ class _Lineage:
             whole = key not in still_typing or (len(parts) == 1 and not _lists_commands(text))
             if text and whole:
                 typed[key] = text
-            rows.extend((part, typed.get(key) if part is parts[0] else None, key) for part in parts)
-        return [self._row(members, text, self._typed_as(key))
-                for members, text, key in sorted(rows, key=lambda row: min(m[2] for m in row[0]))]
+            joined = self._row(members).text
+            rows.extend((part, typed.get(key) if part is parts[0] else None, key, joined) for part in parts)
+        return [self._row(members, text, self._typed_as(key), joined)
+                for members, text, key, joined in sorted(rows, key=lambda row: min(m[2] for m in row[0]))]
 
     def _typed_as(self, key: tuple[tuple[str, str], int] | None) -> tuple[str, str]:
         if key is None:
@@ -346,13 +348,13 @@ class _Lineage:
         return next((group for order, group in self.groups.get((one.scope, one.child), ()) if order > forked), None)
 
     def _row(self, members: list[tuple[int, tuple[str, str], int]], typed: str | None = None,
-             typed_as: tuple[str, str] = ("", "")) -> Command:
+             typed_as: tuple[str, str] = ("", ""), whole: str = "") -> Command:
         first = self.ran[min(member[2] for member in members)]
         text = _shown(self.ran[members[0][2]])
         for earlier, later in zip(members, members[1:]):
             text += (" | " if self._piped(earlier, later) else "; ") + _shown(self.ran[later[2]])
         return Command(at=first.at, session=first.session, boot=first.boot, text=typed or text,
-                       typed=typed_as[0], line=typed_as[1])
+                       typed=typed_as[0], line=typed_as[1], whole=whole if typed_as[1] else "")
 
     def unmarked(self) -> list[Unmarked]:
         marked_scopes = {scope for scope, _ in self.marks}

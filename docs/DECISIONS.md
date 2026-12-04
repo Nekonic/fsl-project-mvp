@@ -111,7 +111,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
-- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, and the alerts those requests drew on rows of their own that name the line's row (`for_row`); case and tool-run rows list their requests the same way; the site pane's requests are a row of their own (`via: site`); a loot submission is its own row and the objectives it took point at it. (2026-12-04)
+- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, and the alerts those requests drew on rows of their own that name the line's row (`for_row`); case and tool-run rows list their requests the same way; the site pane's requests are a row of their own (`via: site`) and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 
 ### Process
@@ -13960,3 +13960,54 @@ Tests: `platform/tests/training/round/test_debrief.py` (alerts per curl, the lin
 starting rules' time), `platform/tests/scoring/test_origin_attribution.py` (origins that sent nothing),
 `platform/tests/test_bots.py` (the rewrite ask), `platform/tests/training/round/test_records.py` (the old forfeit),
 `platform/tests/seams/test_kibana_setup.py` (the time range).
+
+
+## 2026-12-04 — Review r35, backend: sqlmap's table as loot, the whole line, decoded paths, the site pane's alerts, the score at the end, acceptance accounts, the WAF file list
+
+A1. Round 1013: pasting the table sqlmap prints (`| username | password |`, the `tail -30` output) was refused; the
+same rows as CSV were taken. `POST /loot/` now also takes `value` as text: JSON text, an ASCII table (sqlmap's, with
+or without its `+---+` borders, anywhere in the pasted output) or CSV, the columns found by their header names
+(`username` or `user_login`; `password`, `user_pass` or `hash`) in any order. Text with no such columns is refused
+as `loot_format`, as before. Only the formats read changed: the judge is still the exact match against the round's
+start snapshot. Tested with the real sqlmap dump in `platform/tests/fixtures/sqlmap-orderby-dump.out`.
+
+A2. Round 1013's second sqlmap line showed as the sqlmap command alone while the first kept `clear;` and
+`| tail -30`. The kali image does not yet send the typed text (rebake), so a line still running when the record was
+read came apart into its programs, and the debrief showed the one that reached the target. Every program of a marked
+line now carries `whole`, the line rebuilt from all its programs (`;` between commands, `|` within a pipeline, as a
+line read in one piece already is), and the debrief shows the latest `whole` when there is no typed text. One rule
+for every chained or piped line.
+
+A3. The debrief's request paths and the site pane's request list showed `%EB%AA%A8…`, `%3D` and `+`, so one request
+wrapped onto five lines. They are now percent-decoded (`+` as a space in the query only); a sequence that is not
+UTF-8 text or decodes to a control character stays encoded. Nothing learner-facing keeps the raw form.
+
+A4. The site pane's alerts made a timed row of their own (10:52:32). They now name the site pane row in `for_row`, as
+a typed line's alerts name the line.
+
+A5. Not a backend change: the rule test's summary counts the attack cases (`attack_cases`, 2/2); the third row, "deny로
+막힌 공격자 요청 1건", is built in the front from `attacker_requests.origin_denied` and placed among the attack cases.
+
+A6. Round 1015's console read `/score/` as the round was ending and got 409 `round_running`. A player's score read
+now answers 200 with `pending: true` once the round is ending, ended, or past its end time; only a running round
+before its end still refuses.
+
+A7. Acceptance left `acceptance-*` sign-ups pending (11 since 11-23, rejected by hand on 12-04). `plays.human_account`
+is now a context manager: at teardown, and when the approval or sign-in after the sign-up fails, the account is
+rejected while it is pending and disabled otherwise. A played account cannot be deleted (its player rows keep it), so
+it stays disabled.
+
+Round 1014: the WAF file list of a running round took 6.3 s, of an ended one 0.6 s. Measured read-only on the
+platform VM against round 1014's slot: a WAF read over a cold SSH connection took 3.7 s, a warm one 0.06 s, the
+ended path (the stored version) 0.01 s; the slow-request log (3 s) has no `GET …/defence/waf/` today, so the rest
+was the request's wait for the spend read (up to 2 s) and the browser's queue behind slow reads such as Kibana's
+(6.45 s at the same moment). `GET …/defence/waf/` now waits for no spend read and, with reads in the background,
+answers from the last read of the disk (at most 3 s old) or, before one, from the stored head version, reading the
+disk behind the request; the answer's new `checked` says whether the files come from a read of the disk. Terminal
+changes still show: a later read returns the disk's files and `recorded: false` when they differ from the head.
+
+Tests: `platform/tests/seams/test_loot.py`, `platform/tests/training/attack/test_loot_and_state.py` (A1),
+`platform/tests/seams/test_box.py`, `platform/tests/training/round/test_debrief.py` (A2, A3, A4),
+`platform/tests/domain/test_readable_path.py` (A3), `platform/tests/training/round/test_panes.py` (A3),
+`platform/tests/training/round/test_catch_up_and_score.py` (A6), `platform/tests/test_acceptance_accounts.py` (A7),
+`platform/tests/training/defence/test_waf_terminal_reload.py` (the WAF file list).

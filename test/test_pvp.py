@@ -7,8 +7,7 @@ CONTROL = "board-sqli-search"
 
 @pytest.fixture(scope="module")
 def pvp_round(stack_is_up):
-    username, defender = plays.human_account()
-    try:
+    with plays.human_account() as (username, defender):
         with plays.Round("board", matchup="pvp", humans={"defence": (username, defender)}) as played:
             seen = {
                 "attack_reads_defence": plays.ask("defence_state", played.attack, round_id=played.round),
@@ -23,8 +22,6 @@ def pvp_round(stack_is_up):
             plays.end(played)
             seen["scores"] = (plays.score(played, client=played.attack), plays.score(played, client=played.defence))
         yield seen
-    finally:
-        plays.account_disabled(username)
 
 
 def test_each_human_player_is_refused_the_other_side_s_routes(pvp_round):

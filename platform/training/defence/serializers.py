@@ -241,6 +241,7 @@ class WafRead(serializers.Serializer):
     recorded = serializers.BooleanField()
     tested = serializers.IntegerField(allow_null=True)
     rule_engine = serializers.ChoiceField(choices=[(mode, mode) for mode in ("On", "Off", "DetectionOnly")])
+    checked = serializers.BooleanField()
 
 
 class AnalystSsh(serializers.Serializer):

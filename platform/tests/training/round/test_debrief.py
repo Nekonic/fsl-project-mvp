@@ -816,7 +816,7 @@ def test_a_free_action_s_path_carries_its_query_and_a_logged_request_its_status(
 
     [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
     assert [(one["path"], one.get("status")) for one in row["actions"]] == [
-        ("/?sort=%28select+1%29", 500), ("/search/?q=a&sort=id", 200), ("/search/?q=1%27", 500)], (
+        ("/?sort=(select 1)", 500), ("/search/?q=a&sort=id", 200), ("/search/?q=1'", 500)], (
         "review r32 A1: round 997's bot row showed GET / 500 three times, the SQL injection in the query left out")
 
 
@@ -857,7 +857,7 @@ def test_a_shell_command_and_the_request_it_sent_are_one_row(monkeypatch):
     rows = command_rows(timeline)
     assert [(row["command"], row.get("tool"), row.get("count")) for row in rows] == [
         (curl, "curl", 1), ("ls -la", None, None)], "review r32 A3: one curl showed as 공격 행동 2건"
-    assert [(one["path"], one["status"]) for one in rows[0]["actions"]] == [("/search/?q=1%27", 500)]
+    assert [(one["path"], one["status"]) for one in rows[0]["actions"]] == [("/search/?q=1'", 500)]
     [free] = [row for row in timeline if row["kind"] == "free_actions"]
     assert [one["path"] for one in free["actions"]] == ["/"]
 
@@ -901,6 +901,26 @@ def test_a_typed_line_whose_commands_came_apart_is_one_row_showing_the_line_as_t
         (typed, "sqlmap", 1), ("clear", None, None)]
 
 
+def test_a_line_whose_commands_came_apart_without_its_typed_text_shows_the_whole_line_like_one_that_did_not(
+        monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    first = "clear; sqlmap -u 'http://board.com/?sort=id' -p sort --batch --dump | tail -30"
+    second = "clear; sqlmap -u 'http://board.com/?sort=posts_post.id*' --dump --batch | tail -30"
+    ran(found, first, AT, session="9", typed="", line="0:681", whole=first)
+    later = AT + timedelta(minutes=1)
+    for offset, part in ((0, "clear"), (12, "tail -30"), (16, "sqlmap -u 'http://board.com/?sort=posts_post.id*' "
+                                                                "--dump --batch")):
+        ran(found, part, later + timedelta(milliseconds=offset), session="9", typed="", line="0:700", whole=second)
+
+    timeline = composed_with(monkeypatch, found, (logged("s1", AT + timedelta(seconds=1), "/?sort=id"),
+                                                  logged("s2", later + timedelta(seconds=1), "/?sort=posts_post.id"),
+                                                  ))["timeline"]
+
+    assert [row["command"] for row in command_rows(timeline)] == [first, second], (
+        "review r35 A2: the second sqlmap line lost clear; and | tail -30 while the first kept them")
+
+
 def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(monkeypatch):
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     rounds.playing(found, "attack", bot_name="b")
@@ -922,7 +942,7 @@ def test_each_curl_is_its_own_row_with_its_own_requests_and_the_alerts_on_them(m
     rows = command_rows(debrief.compose(found)["timeline"])
 
     assert [(row["tool"], [one["path"] for one in row["actions"]], row["alerts"]) for row in rows] == [
-        ("curl", ["/search/?q=1%27%20OR%20%271%27=%271"], 1), ("curl", ["/?sort=id"], 0),
+        ("curl", ["/search/?q=1' OR '1'='1"], 1), ("curl", ["/?sort=id"], 0),
         ("curl", ["/", "/?page=2"], 0)], (
         "review r33 A2: round 1006's three curls were one row 공격 행동 5건 and no alert could be tied to a curl")
 
@@ -973,7 +993,7 @@ def test_a_case_row_lists_the_requests_its_marker_sent_and_a_case_with_none_logg
     one = row_of(timeline, "case", case="board-sqli-union-search")
     assert (tool["count"], len(tool["actions"]), tool["rest"], tool["actions"][0]["path"]) == (23, 20, 3, "/?sort=id0")
     assert [(line["method"], line["path"], line["status"]) for line in one["actions"]] == [
-        ("GET", "/search/?q=x%27+UNION+SELECT+1--", 200)], "review r33 A4: case rows carried no requests"
+        ("GET", "/search/?q=x' UNION SELECT 1--", 200)], "review r33 A4: case rows carried no requests"
 
 
 def test_a_free_tool_run_lists_its_own_requests_on_its_start_row_and_not_again_in_the_origin_group(monkeypatch):
@@ -1094,3 +1114,25 @@ def test_a_line_recorded_without_its_typed_text_shows_a_quote_inside_an_argument
     assert [row["command"] for row in rows] == [
         "curl -s -o /dev/null -w '%{http_code}\\n' \"http://board.com/search/?q=1'%20OR%20'1'='1\" | head -1",
         "echo 'it'\"'\"'s $HOME'"], "review r34 A2: round 1010's curl line showed '\"'\"' for each quote"
+
+
+def test_the_site_pane_s_alerts_sit_under_the_site_pane_row_like_a_command_s_under_its_line(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    for n, path in enumerate(("/search/?q=1%27", "/search/?q=1%27--")):
+        at = AT + timedelta(seconds=10 * n)
+        Action.objects.create(round=found, player=attacker, kind="site", marker=f"s-{n}", correlation="marker",
+                              source_ip=ORIGIN, started=at, ended=at, meta={"method": "GET", "path": path})
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id=f"d{n}", timestamp=AT + timedelta(seconds=10 * n, milliseconds=40),
+                        src_ip=ORIGIN, marker=f"s-{n}", engine="waf", rule="942100",
+                        signature="SQL Injection Attack Detected via libinjection", uri="/search/?q=1%27")
+        for n in range(2)])
+
+    timeline = debrief.compose(found)["timeline"]
+
+    [site] = [row for row in timeline if row.get("via") == "site"]
+    alerts = [row for row in timeline if row["kind"] == "alerts"]
+    assert [(row.get("for_row"), row["count"]) for row in alerts] == [(site["id"], 2)], (
+        "review r35 A4: the site pane's alerts were a timed row of their own instead of under the site pane row")

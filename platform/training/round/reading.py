@@ -20,14 +20,14 @@ _spend_read_at: dict[int, float] = {}
 _judge_timed: set[int] = set()
 
 
-def catch_up(request) -> None:
+def catch_up(request, waits_for_spend: bool = True) -> None:
     found = getattr(request, "round", None)
     held = getattr(request, "allocation", None) or (found.allocation if found is not None else None)
     if found is not None:
         judge_on_time(found)
     if settings.READ_IN_BACKGROUND:
         spending = read_behind(found.pk if found is not None else None, held.pk if held is not None else None)
-        if spending is not None:
+        if spending is not None and waits_for_spend:
             spending.wait(SPEND_WAIT_SECONDS)
         return
     read_now(found, held)
