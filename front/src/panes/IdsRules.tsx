@@ -48,7 +48,7 @@ export function IdsRules({ round }: PaneProps) {
     <Pane title={t("pane.ids_rules")}
       actions={!ended && <><TestProgress bench={bench} /><Button small tone="primary" busy={bench.busy === "test"} disabled={benchDisabled({ running, inFlight: bench.inFlight, liveBeingRead: false, passed: false, differsFromLive: false }).test} onClick={test}>{t("rules.test")}</Button></>}>
       {rules.error && <ErrorNotice error={rules.error} />}
-      <BenchOutcome bench={bench} onReload={rules.reload} ended={ended} engine="ids" />
+      <BenchOutcome bench={bench} onReload={rules.reload} />
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {reread && <Notice tone="info">{t("ids.reread")}</Notice>}

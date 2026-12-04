@@ -162,7 +162,7 @@ export function Waf({ round }: PaneProps) {
     <Pane title={t("pane.waf")}
       actions={!ended && <BenchButtons bench={bench} calls={calls} disabled={disabled} />}>
       {read.error && <ErrorNotice error={read.error} />}
-      <BenchOutcome bench={bench} onReload={read.reload} ended={ended} />
+      <BenchOutcome bench={bench} onReload={read.reload} />
       {draft === null || shownFiles === null ? (read.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
           {outside && <Notice tone="warn">{outside.length ? t("r31.waf.changed_files", { files: outside.join(", ") }) : t("waf.not_running")}</Notice>}

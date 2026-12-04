@@ -55,7 +55,7 @@ describe("a rule test around the round's end", () => {
   });
 
   it("leaves the running test to the header's elapsed seconds, with no banner", () => {
-    const bench = { busy: null, running: true, problems: [], failure: undefined, passed: false, applied: undefined, appliedWithTest: false } as unknown as RuleBench;
+    const bench = { busy: null, running: true, problems: [], failure: undefined, passed: false, applied: undefined } as unknown as RuleBench;
     render(<BenchOutcome bench={bench} onReload={() => undefined} />);
     expect(document.body.textContent).toBe("");
   });

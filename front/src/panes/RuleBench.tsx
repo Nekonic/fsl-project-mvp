@@ -3,7 +3,7 @@ import { useElapsedSeconds } from "../elapsed";
 import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
 import { useRoundOver } from "../console/roundOver";
-import { caseLabel, count, eul } from "../format";
+import { caseLabel, count } from "../format";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
 import type { Engine } from "./RuleVersions";
@@ -460,7 +460,6 @@ export function useRuleBench(body: string) {
   const [testedBody, setTestedBody] = useState<string | null>(null);
   const [failure, setFailure] = useState<ApiError | undefined>(undefined);
   const [applied, setApplied] = useState<AppliedNow | undefined>(undefined);
-  const [appliedWithTest, setAppliedWithTest] = useState(false);
   const [busy, setBusy] = useState<BenchStep | null>(null);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(0);
@@ -517,7 +516,6 @@ export function useRuleBench(body: string) {
   const apply = (calls: BenchCalls) => step("apply", async () => {
     const said = await calls.apply(result?.test ?? null);
     showProblems([]);
-    setAppliedWithTest(result !== undefined);
     setApplied(said);
     return said;
   });
@@ -555,7 +553,6 @@ export function useRuleBench(body: string) {
     inFlight: busy !== null || running,
     failure,
     applied,
-    appliedWithTest,
     busy,
     running,
     finished,
@@ -674,13 +671,6 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
   }, [round, engine, wanted, remembered !== null, content === null]);
 }
 
-function noteText(key: StringKey | null): string | null {
-  return key === null ? null : t(key);
-}
-
-export function appliedNote(applied: { same_as_tested: boolean }, withTest: boolean): StringKey | null {
-  return withTest && !applied.same_as_tested ? "versions.not_same_as_tested" : null;
-}
 
 export function useRoundPhase(round: number): { ended: boolean; running: boolean } {
   const { over, shown } = useRoundOver(round);
@@ -754,7 +744,7 @@ export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; cal
   );
 }
 
-export function BenchOutcome({ bench, onReload, problemsShownInline, ended = false, engine = "waf" }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean; ended?: boolean; engine?: Engine }) {
+export function BenchOutcome({ bench, onReload, problemsShownInline }: { bench: RuleBench; onReload: () => void; problemsShownInline?: (problem: RuleProblem) => boolean }) {
   const loose = problemsShownInline ? bench.problems.filter((problem) => !problemsShownInline(problem)) : bench.problems;
   const stale = bench.failure?.has("stale_version");
   const shown = useOutcomeInView(bench.answered);
@@ -767,11 +757,6 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
           action={stale ? <Button small onClick={onReload}>{t("common.reload")}</Button> : undefined} />
       )}
       {bench.passed && !bench.applied && bench.busy === null && !bench.failure && <Notice tone="ok">{t("rules.check_ok")}</Notice>}
-      {bench.applied && !ended && (
-        <Notice tone="ok" title={t("rules.applied_now", { engine: tFor("engine", engine), version: bench.applied.version, eul: eul(String(bench.applied.version)) })}>
-          {noteText(appliedNote(bench.applied, bench.appliedWithTest))}
-        </Notice>
-      )}
     </div>
   );
 }
