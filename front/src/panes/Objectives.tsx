@@ -4,6 +4,7 @@ import { count } from "../format";
 import { errorText, t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
 import { useRoundOver } from "../console/roundOver";
+import { roundGlimpse } from "../roundMemory";
 import { AsideCard, Badge, Badges, ErrorNotice, Loading, Pane, RowLine, Stack } from "../ui";
 import type { PaneProps, Side } from "./types";
 
@@ -65,7 +66,9 @@ export function useObjectives(round: number, side: Side) {
   }, [settling, reload]);
   const { over } = useRoundOver(round);
   const ended = state.data?.phase === "ended" || over;
-  return { objectives, ended, error: state.error, loading: state.loading && !state.data };
+  const phase = state.data?.phase ?? roundGlimpse(round)?.phase;
+  const waiting = phase === "created" || phase === "starting";
+  return { objectives, ended, waiting, error: state.error, loading: state.loading && !state.data };
 }
 
 const JUDGING_EVENTS = ["round.ended", "round.judged"];
@@ -126,10 +129,10 @@ function ObjectiveCard({ objective, side, marks, ended }: { objective: Objective
 }
 
 export function Objectives({ round, side, placement }: PaneProps) {
-  const { objectives, ended, error, loading } = useObjectives(round, side);
+  const { objectives, ended, waiting, error, loading } = useObjectives(round, side);
   const { marks, judging } = useJudgedMarks(round, ended);
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
-  useDockTitle(t("pane.objectives"), undefined, !loading && !error && objectives.length === 0);
+  useDockTitle(t("pane.objectives"), undefined, waiting || (!loading && !error && objectives.length === 0));
 
   if (placement === "aside") {
     return (

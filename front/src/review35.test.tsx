@@ -235,9 +235,10 @@ describe("ended consoles (r34 B4)", () => {
 });
 
 describe("r34 B5-B11, C2", () => {
-  it("lifts no home tile on hover, since a tile is no link", () => {
+  it("lifts only a home tile that opens a range on click (r35 B6)", () => {
     const css = readFileSync(join(__dirname, "theme/components.css"), "utf8");
     expect(css).not.toMatch(/\.tile:hover/);
+    expect(css).toMatch(/\.tile-opens:hover/);
   });
 
   it("gives the debrief's two team columns the same width", () => {

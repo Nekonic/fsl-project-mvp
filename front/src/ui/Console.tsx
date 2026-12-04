@@ -9,6 +9,7 @@ export interface RoundFact {
   label: ComponentChildren;
   value: ComponentChildren;
   mono?: boolean;
+  tone?: "danger";
 }
 
 export interface RoundBarProps {
@@ -22,7 +23,7 @@ export function RoundBar({ side, facts = [], actions }: RoundBarProps) {
     <div class="roundbar" data-side={side}>
       <div class="roundbar-meta">
         {facts.map((fact, index) => (
-          <span class="roundbar-fact" key={index}><span>{fact.label}</span><b class={fact.mono ? "mono" : undefined}>{fact.value}</b></span>
+          <span class="roundbar-fact" data-tone={fact.tone} key={index}><span>{fact.label}</span><b class={fact.mono ? "mono" : undefined}>{fact.value}</b></span>
         ))}
       </div>
       {actions && <div class="roundbar-actions">{actions}</div>}

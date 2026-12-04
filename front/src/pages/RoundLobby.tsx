@@ -15,7 +15,7 @@ import {
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { useElapsedSeconds } from "../elapsed";
-import { rememberAllocation, rememberMatchup } from "../roundMemory";
+import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
@@ -171,7 +171,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
         if (line.phase === "created") {
           return (
             <Row>
-              <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready || openSeat(line)} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>
+              {!openSeat(line) && <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>}
               {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
             </Row>
           );
@@ -532,7 +532,7 @@ export function RoundLobby({ params }: PageProps) {
     refreshOn: liveRound ? { round: liveRound, kinds: ROUND_KINDS_THAT_CHANGE } : undefined,
   });
   rememberAllocation(allocation.data);
-  for (const line of allocation.data?.rounds ?? []) rememberMatchup(line.round, line.matchup);
+  for (const line of allocation.data?.rounds ?? []) rememberRoundLine({ ...line, allocation: allocationId, operated: true });
   const problems = useResource("/api/problems/", {});
   const steps = useResource("/api/bot-steps/", {});
   const search = usePlace().search;

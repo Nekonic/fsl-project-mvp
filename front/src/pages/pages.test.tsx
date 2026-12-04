@@ -1312,7 +1312,7 @@ describe("RoundHeader before the round runs", () => {
     render(<RoundHeader round={91} side="defence" />);
     expect(await screen.findByText(t("r32.round.waiting_opponent"))).toBeTruthy();
     vi.advanceTimersByTime(NOT_STARTED_READ_EVERY_MS);
-    expect(await screen.findByText(t("round.starting_banner"))).toBeTruthy();
+    expect(await screen.findByText(t("phase.starting"))).toBeTruthy();
     expect(screen.queryByText(t("r32.round.waiting_opponent"))).toBeNull();
   });
 

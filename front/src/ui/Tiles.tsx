@@ -13,15 +13,23 @@ export interface TileProps {
   text?: ComponentChildren;
   foot?: ComponentChildren;
   action?: ComponentChildren;
+  onOpen?: () => void;
 }
 
 export function Tiles({ children }: { children: ComponentChildren }) {
   return <div class="tiles">{children}</div>;
 }
 
-export function Tile({ icon, tone = "blue", label, title, text, foot, action }: TileProps) {
+function openedFrom(event: MouseEvent, onOpen: (() => void) | undefined): void {
+  if (!onOpen) return;
+  const from = event.target as Element | null;
+  if (from?.closest?.("button, a")) return;
+  onOpen();
+}
+
+export function Tile({ icon, tone = "blue", label, title, text, foot, action, onOpen }: TileProps) {
   return (
-    <div class="tile">
+    <div class={cx("tile", onOpen && "tile-opens")} onClick={(event) => openedFrom(event, onOpen)}>
       <div class="tile-band" />
       <span class="tile-icon" data-tone={tone}><Icon name={icon} size={28} /></span>
       <div class="tile-body">

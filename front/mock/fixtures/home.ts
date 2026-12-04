@@ -27,6 +27,7 @@ export const fixtures = [
     return mine;
   }),
   reply("get", "/api/rounds/", [], { variant: "empty-home" }),
+  reply("get", "/api/rounds/", (asked) => (asked.query.get("state") === "joinable" ? [] : [{ ...mine[0]!, phase: "starting" as const }]), { variant: "r36-waiting" }),
   reply("get", "/api/allocations/", [{ allocation: 6, wargame: "corp", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 2, rounds: [] }], { variant: "held-range" }),
   reply("get", "/api/allocations/", [{
     allocation: 957, wargame: "board", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 1,

@@ -167,6 +167,38 @@ export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = 
   );
 }
 
+export interface ScoreWaiting {
+  objectives: Array<{ key: string; name: string }>;
+  mistakes: Schemas["ScoredMistake"][];
+}
+
+export function waitingScore(waiting: ScoreWaiting): ScoreShown {
+  return {
+    pending: true,
+    objectives: { lost: [], kept: waiting.objectives.map(({ key, name }) => ({ key, name })) },
+    free_actions: { by_origin: [] },
+    mistakes: waiting.mistakes,
+  };
+}
+
+export function useScoreWaiting(round: number, side: Side | undefined): ScoreWaiting | null {
+  const attack = useResource("/api/rounds/{round_id}/attack/state/", side === "attack" ? { params: { round_id: round } } : null);
+  const defence = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null);
+  const read: Array<{ key: string; name: string; state: string }> = (side === "attack" ? attack.data?.objectives : defence.data?.objectives) ?? [];
+  const objectives = [...read.filter((one) => one.state === "lost"), ...read.filter((one) => one.state !== "lost")];
+  if (!objectives.length) return null;
+  const made = side === "defence" ? defence.data?.mistakes?.made ?? [] : [];
+  return {
+    objectives,
+    mistakes: made.map(({ kinds, engine, at, cases, addresses }) => ({ kinds, engine, at, cases: cases.map(({ case: name, title }) => ({ case: name, title })), addresses })),
+  };
+}
+
+export function WaitingScore({ waiting, judgeAt = null }: { waiting: ScoreWaiting | null; judgeAt?: string | null }) {
+  if (!waiting) return <JudgeWait judgeAt={judgeAt} />;
+  return <ScoreReport score={waitingScore(waiting)} judgeAt={judgeAt} />;
+}
+
 export function useSettledWhenJudged(round: number, judged: boolean): void {
   useEffect(() => {
     if (judged) settleRound(round);
@@ -195,11 +227,12 @@ export function useReadAtJudgeTime(pending: boolean, judgeAt: string | null | un
   }, [pending, judgeAt, readAgain]);
 }
 
-export function Score({ round, side, judgeAt = null }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null }) {
+export function Score({ round, side, judgeAt = null, waiting = null, over = false }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null; waiting?: ScoreWaiting | null; over?: boolean }) {
   const score = useResource("/api/rounds/{round_id}/score/", { params: { round_id: round } }, { refreshOn: { round, kinds: SCORE_EVENTS } });
   useReadAgainWhilePending(score.data?.pending === true, score.reload);
   useReadAtJudgeTime(score.data?.pending === true, judgeAt, score.reload);
   useSettledWhenJudged(round, score.data !== undefined && score.data.pending === false);
+  if (over && !score.data && (!score.error || score.error.has("round_running"))) return <WaitingScore waiting={waiting} judgeAt={judgeAt} />;
   if (score.error?.has("round_running")) {
     return (
       <Notice

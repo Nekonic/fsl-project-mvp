@@ -1,8 +1,8 @@
 import { useEffect } from "preact/hooks";
 import { useAction, useResource, useSession } from "../api/hooks";
-import { NOT_STARTED_READ_EVERY_MS, shownPhase } from "../console/RoundHeader";
+import { NOT_STARTED_READ_EVERY_MS, knownEndReason, shownPhase } from "../console/RoundHeader";
 import { to, type RoundAsk } from "../links";
-import { JudgeWait, Score, judgeAtOf, type JudgeTime } from "../panes/Score";
+import { Score, WaitingScore, judgeAtOf, useScoreWaiting, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { navigate, usePlace } from "../router";
@@ -24,11 +24,13 @@ export function viewerSide(asked: string | null, shown: RoundDetail | undefined,
 }
 
 export function endReasonOfResult(shown: RoundDetail, round: number): string {
-  return endReasonText(shown) || endReasonText({ end_reason: rememberedEndReason(round) ?? "" });
+  return endReasonText(shown) || endReasonText({ end_reason: knownEndReason(shown, round, Date.now()) });
 }
 
 export function rangeCrumbs(shown: { allocation?: number | null; operated?: boolean } | undefined): Crumb[] {
-  return shown?.operated && shown.allocation ? [{ label: t("allocation.name", { allocation: shown.allocation }), href: to.allocation(shown.allocation) }] : [];
+  if (!shown?.allocation) return [];
+  const label = t("allocation.name", { allocation: shown.allocation });
+  return [shown.operated ? { label, href: to.allocation(shown.allocation) } : { label }];
 }
 
 export function askAgain(shown: RoundDetail): RoundAsk {
@@ -68,6 +70,7 @@ export function Result({ params }: PageProps) {
   const side = viewerSide(place.search.get("side"), shown, useSession().me?.user);
   const ended = shown?.phase === "ended" && !ending;
   const over = ended || ending;
+  const waiting = useScoreWaiting(round, side);
   const close = useAction("post", "/api/allocations/{allocation_id}/close/");
   const open = allocation && !allocation.closed ? allocation : undefined;
   const spent = Boolean(open?.objective_fallen);
@@ -99,7 +102,9 @@ export function Result({ params }: PageProps) {
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
         {!shown && !error && <Loading>{t("common.loading")}</Loading>}
-        {shown && (ending ? <JudgeWait judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} /> : <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} />)}
+        {shown && (ending
+          ? <WaitingScore waiting={waiting} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} />
+          : <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting} over={ended} />)}
       </PageBody>
     </AppPage>
   );

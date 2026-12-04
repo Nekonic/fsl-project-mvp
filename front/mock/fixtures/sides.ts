@@ -50,6 +50,22 @@ export const fixtures = [
     alerts_total: 2002,
     mistakes: { counted: true, allowed: 3, left: 2, made: [{ kinds: ["benign_refused" as const], engine: "waf" as const, test: 3, at: minutesFromNow(-4), cases: [{ case: "board-normal-comment", title: "일반 댓글 작성" }], addresses: [] }] },
   })),
+  reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
+    ...roundState(Number(asked.params.round_id)), phase: "starting", started: null, ends_at: null,
+    objectives: [],
+    ids: { version: 1 },
+    waf: { version: 1 },
+    alerts_total: 0,
+    mistakes: { counted: true, allowed: 3, left: 3, made: [] },
+  }), { variant: "r36-waiting" }),
+  reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
+    ...roundState(Number(asked.params.round_id)), ends_at: minutesFromNow(-0.1),
+    objectives: objectives.map((objective) => ({ ...objective, seen: true, penalty: false })),
+    ids: { version: 1 },
+    waf: { version: 2 },
+    alerts_total: 120,
+    mistakes: { counted: true, allowed: 3, left: 3, made: [] },
+  }), { variant: "r36-timeout" }),
   reply("get", "/api/rounds/{round_id}/attack/terminal/", (asked) => ({
     ws_url: `/vm-terminal/attack/${asked.params.round_id}/`,
     ssh: { host: "range.example", port: 2222, user: "kali", private_key: "placeholder-key", expires_at: minutesFromNow(10), target_host: "kali", target_user: "kali" },

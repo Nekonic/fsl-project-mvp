@@ -11,7 +11,7 @@ import {
   Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
-import { rememberMatchup } from "../roundMemory";
+import { rememberRoundLine } from "../roundMemory";
 import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
@@ -199,11 +199,12 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
               tag={wargameHost(group.wargame) ? <Badge mono>{wargameHost(group.wargame)}</Badge> : undefined} />
             <Group>
               <Tiles>
-                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} title={t("matchup.pvp")}
+                <Tile icon={pvpTileLook.icon} tone={pvpTileLook.tone} title={t("matchup.pvp")} onOpen={opening === null ? () => void openRange(group.wargame) : undefined}
                   action={<Button tone="primary" small busy={opening === group.wargame} disabled={opening !== null && opening !== group.wargame}
                     onClick={() => void openRange(group.wargame)}>{t("home.open_range")}</Button>} />
                 {group.rounds.map((problem) => (
                   <Tile key={problem.id} icon={sideTileLook(problem.side).icon} tone={sideTileLook(problem.side).tone} label={problemLabel(problem)} title={problem.title}
+                    onOpen={opening === null ? () => void openRange(problem.wargame, problem.id) : undefined}
                     action={<Button tone="primary" small busy={opening === String(problem.id)} disabled={opening !== null && opening !== String(problem.id)}
                       onClick={() => void openRange(problem.wargame, problem.id)}>{t("home.open_range")}</Button>} />
                 ))}
@@ -274,7 +275,7 @@ export function Home(_props: PageProps) {
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });
   const records = useResource("/api/records/", { query: { limit: HOME_PAST_RECORDS } });
 
-  for (const line of [...(mineRounds.data ?? []), ...(joinable.data ?? [])]) rememberMatchup(line.round, line.matchup);
+  for (const line of [...(mineRounds.data ?? []), ...(joinable.data ?? [])]) rememberRoundLine(line);
   const catalogue = useMemo(() => catalogueOf(wargames.data, problems.data), [wargames.data, problems.data]);
   const roundsMine = mineRounds.data ?? [];
   const roundsOpen = roundsMine.filter((line) => line.phase !== "ended").sort((one, other) => other.round - one.round);

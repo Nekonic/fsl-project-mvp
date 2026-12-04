@@ -7,6 +7,51 @@ const rounds = new Map<number, RoundShown>();
 const allocations = new Map<number, AllocationShown>();
 const endReasons = new Map<number, string>();
 const matchups = new Map<number, string>();
+const glimpses = new Map<number, RoundGlimpse>();
+
+export interface RoundGlimpse {
+  round: number;
+  phase: RoundShown["phase"];
+  matchup: string;
+  wargame?: string;
+  ending?: boolean;
+  players?: RoundShown["players"];
+  allocation?: number;
+  operated?: boolean;
+}
+
+function lootKey(wargame: string): string {
+  return `cr.wargame.takes_loot.${wargame}`;
+}
+
+export function rememberLootTaken(wargame: string | undefined, taken: boolean | undefined): void {
+  if (!wargame || taken === undefined) return;
+  try {
+    globalThis.localStorage?.setItem(lootKey(wargame), taken ? "1" : "0");
+  } catch {
+    return;
+  }
+}
+
+export function rememberedLootTaken(wargame: string | undefined): boolean | undefined {
+  if (!wargame) return undefined;
+  try {
+    const stored = globalThis.localStorage?.getItem(lootKey(wargame));
+    return stored === null || stored === undefined ? undefined : stored === "1";
+  } catch {
+    return undefined;
+  }
+}
+
+export function rememberRoundLine(line: RoundGlimpse): void {
+  const before = glimpses.get(line.round);
+  glimpses.set(line.round, { ...before, ...line, allocation: line.allocation ?? before?.allocation, operated: line.operated ?? before?.operated });
+  rememberMatchup(line.round, line.matchup);
+}
+
+export function roundGlimpse(round: number): RoundGlimpse | undefined {
+  return rounds.get(round) ?? glimpses.get(round);
+}
 
 function matchupKey(round: number): string {
   return `cr.round.matchup.${round}`;
@@ -65,4 +110,5 @@ export function forgetRounds(): void {
   allocations.clear();
   endReasons.clear();
   matchups.clear();
+  glimpses.clear();
 }

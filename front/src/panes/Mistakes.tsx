@@ -1,4 +1,3 @@
-import { useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock } from "../format";
 import { t } from "../strings";
@@ -6,8 +5,6 @@ import { Banner } from "../ui";
 
 type Mistakes = Schemas["Mistakes"];
 type MistakeMade = Omit<Schemas["MistakeMade"], "test"> & { test?: number | null };
-
-const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
 function kindText(one: MistakeMade, kind: MistakeMade["kinds"][number]): string {
   const engine = t(one.engine === "waf" ? "mistakes.engine.waf" : "mistakes.engine.ids");
@@ -27,10 +24,4 @@ export function mistakeLines(made: MistakeMade[]): string[] {
 export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {
   if (!mistakes.counted) return null;
   return <Banner tone={mistakes.left <= 1 ? "danger" : "plain"} oneLine title={t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed })} />;
-}
-
-export function MistakesBanner({ round }: { round: number }) {
-  const state = useResource("/api/rounds/{round_id}/defence/state/", { params: { round_id: round } }, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
-  if (!state.data?.mistakes || state.data.phase === "ended") return null;
-  return <MistakesLine mistakes={state.data.mistakes} />;
 }

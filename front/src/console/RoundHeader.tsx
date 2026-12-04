@@ -6,10 +6,10 @@ import { navigate } from "../router";
 import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
-import { Banner, Button, ConfirmButton, ErrorNotice, RoundBar } from "../ui";
+import { Banner, Button, ConfirmButton, ErrorNotice, RoundBar, type RoundFact } from "../ui";
 import { api } from "../api/client";
 import { endedReason } from "../pages/roundText";
-import { rememberAllocation, rememberEndReason, rememberRound, rememberedEndReason } from "../roundMemory";
+import { rememberAllocation, rememberEndReason, rememberRound, rememberedEndReason, roundGlimpse } from "../roundMemory";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -111,12 +111,29 @@ export interface RoundHeaderProps {
   side: Side;
 }
 
+export function knownEndReason(shown: Pick<Schemas["RoundShown"], "phase" | "ends_at" | "end_reason"> | undefined, round: number, now: number): string {
+  const said = shown?.end_reason || rememberedEndReason(round) || "";
+  if (said) return said;
+  return shown?.phase === "running" && shown.ends_at && Date.parse(shown.ends_at) <= now ? "time_limit" : "";
+}
+
+const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
+
+function useMistakesFact(round: number, side: Side, phase: string | undefined): RoundFact[] {
+  const state = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
+  const mistakes = state.data?.mistakes;
+  if (side !== "defence" || !mistakes?.counted || phase === "ended" || state.data?.phase === "ended") return [];
+  return [{ label: "", value: t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed }), tone: mistakes.left <= 1 ? "danger" : undefined }];
+}
+
 export function RoundHeader({ round, side }: RoundHeaderProps) {
-  const { round: shown, error, now, reload } = useRound(round);
+  const { round: read, error, now, reload } = useRound(round);
+  const shown = read ?? roundGlimpse(round);
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const start = useAction("post", "/api/rounds/{round_id}/start/");
   const ended = shown?.phase === "ended";
-  const phase = shown ? shownPhase(shown, now) : undefined;
+  const phase = read ? shownPhase(read, now) : shown?.ending && shown.phase === "running" ? "ending" : shown?.phase;
+  const mistakesFact = useMistakesFact(round, side, phase);
 
   const over = ended || phase === "ending";
   const operated = shown?.operated === true;
@@ -134,32 +151,42 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
     }
   };
 
+  const reason = over ? knownEndReason(read, round, now) : "";
+  const phaseFacts: RoundFact[] = over
+    ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
+    : shown?.phase === "starting"
+      ? [{ label: "", value: t("phase.starting") }]
+      : shown?.phase === "created" && !operated ? [{ label: "", value: t("r32.round.waiting_opponent") }] : [];
+  const actions = over
+    ? reason && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
+    : phase === "running"
+      ? (
+        <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
+          {t("round.forfeit")}
+        </ConfirmButton>
+      )
+      : shown?.phase === "created" && operated && (
+        <Button tone="primary" small busy={start.busy} onClick={() => void start.run({ params: { round_id: round } }).then(reload)}>{t("lobby.start")}</Button>
+      );
+
   return (
     <>
       <RoundBar
         side={side}
         facts={[
-          ...(shown ? opponentFacts(shown.players, side) : []),
-          ...(shown?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(shown.ends_at, now), mono: true }] : []),
-          ...(over ? endFact(shown?.end_reason || rememberedEndReason(round) || "") : []),
+          ...(shown?.players ? opponentFacts(shown.players, side) : []),
+          ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now), mono: true }] : []),
+          ...phaseFacts,
+          ...mistakesFact,
         ]}
-        actions={over ? <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button> : phase === "running" && (
-          <ConfirmButton tone="danger" small busy={forfeit.busy} confirm={t("round.forfeit_confirm")} onConfirm={() => void giveUp()}>
-            {t("round.forfeit")}
-          </ConfirmButton>
-        )}
+        actions={actions || undefined}
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
       {error && <ErrorNotice error={error} />}
-      {side === "attack" && phase === "running" && inLastMinute(shown?.ends_at, now) && (
+      {start.error && <ErrorNotice error={start.error} />}
+      {side === "attack" && phase === "running" && inLastMinute(read?.ends_at, now) && (
         <Banner tone="danger" title={t("round.last_minute.attack")} />
       )}
-      {start.error && <ErrorNotice error={start.error} />}
-      {shown?.phase === "created" && (shown.operated
-        ? <Banner title={t("round.created_banner")}
-          action={<Button tone="primary" small busy={start.busy} onClick={() => void start.run({ params: { round_id: round } }).then(reload)}>{t("lobby.start")}</Button>} />
-        : <Banner title={t("r32.round.waiting_opponent")} />)}
-      {shown?.phase === "starting" && <Banner title={t("round.starting_banner")} />}
     </>
   );
 }

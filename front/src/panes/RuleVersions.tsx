@@ -71,7 +71,19 @@ export function VersionNote({ version }: { version: AppliedVersion }) {
   return <Text tone={NOTE_TONE[key]}>{t(key)}</Text>;
 }
 
+const ENGINE_ORDER: Engine[] = ["waf", "ids"];
 
+function appliedSecond(row: EngineVersion): number {
+  return Math.floor(Date.parse(row.applied_at) / 1000);
+}
+
+export function appliedOrder(rows: EngineVersion[]): EngineVersion[] {
+  const starting = (row: EngineVersion) => (row.source === "setup" ? 1 : 0);
+  return [...rows].sort((a, b) => starting(a) - starting(b)
+    || appliedSecond(b) - appliedSecond(a)
+    || ENGINE_ORDER.indexOf(a.engine) - ENGINE_ORDER.indexOf(b.engine)
+    || b.version - a.version);
+}
 
 function engineLabel(engine: Engine): string {
   return tFor("engine", engine);
@@ -89,7 +101,7 @@ const COLUMNS: Column<EngineVersion>[] = [
 export function RuleVersions({ round, placement }: PaneProps) {
   const ids = useRuleVersions(round, "ids");
   const waf = useRuleVersions(round, "waf");
-  const all = [...ids.versions, ...waf.versions].sort((a, b) => b.applied_at.localeCompare(a.applied_at));
+  const all = appliedOrder([...ids.versions, ...waf.versions]);
   const error = ids.error ?? waf.error;
   const loading = ids.loading || waf.loading;
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;

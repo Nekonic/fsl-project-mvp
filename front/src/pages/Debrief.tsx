@@ -419,10 +419,7 @@ function laneText(row: TimelineRow, said: RowParts) {
   if (row.kind === "bot_note") {
     return <BotNote label={tFor("debrief.note", text(row, "note"))} said={text(row, "text")} />;
   }
-  const head = row.kind === "round.ended"
-    ? <div class="lane-shared"><Stack gap="sm"><Text strong>{said.main}</Text>{said.sub.map((line) => <Text key={line}>{line}</Text>)}</Stack></div>
-    : <Text strong={row.lane === "both"} mono={row.kind === "command.run"} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
-  if (row.kind === "round.ended") return head;
+  const head = <Text strong={row.lane === "both" && row.kind !== "origin.switched"} mono={row.kind === "command.run"} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
   return (
     <>
       {head}
