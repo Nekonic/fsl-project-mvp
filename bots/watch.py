@@ -10,13 +10,17 @@ from datetime import datetime, timedelta, timezone
 DEFAULT_WATCH_S = 30.0
 ENDED = "ended"
 RUNNING = "running"
+INTENT_TEXT_MAX = 80
 INTENT_LINES = ("Your intent note is one line per timeline row below and nothing else: the row's id, a "
-                "colon, and one short Korean item on what you aimed at with that action and why, for example "
+                "colon, and one short Korean item of at most " + str(INTENT_TEXT_MAX) + " characters on one aim: "
+                "what you went after with that action, and why when it fits, for example "
                 "3f9a2c1e: 관리자 계정 해시를 노리고 정렬 파라미터에 SQL 인젝션 요청을 보냄 or "
                 "9c1d2e3f: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함. Write exactly one "
                 "line for every row below, the rule test rows included, and use no other id. Each line names the "
                 "thing it is about itself, by the row's own facts (its ip, origin, denies or version), and never "
-                "points back with 그 or 이 to something another row names. End each item the way "
+                "points back with 그 or 이 to something another row names. One item holds one fact: never pack the "
+                "technique, the tool, the address, the parameter and the purpose into one item, and never use one "
+                "word twice in it (not 기법을 써서 … 스크립트를 쓴 sqlmap). End each item the way "
                 "a debrief row ends, on ~함, ~음 or ~됨 (보냄, 노림, 시도함), never on -다 or -습니다. Leave the subject "
                 "out, since it is you, and never make a thing the subject (not 요청이 막힘을 확인했다). An item says "
                 "only what you meant that action to do, never what came of it: no 확보, 탈취, 달성, 덤프함, 잡음 or "
@@ -58,10 +62,11 @@ DIGIT = re.compile(r"\d")
 SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limit", "kibana", "crs", "debrief",
                           "forfeit", "signature", "range", "http", "https", "url"})
 REWRITE_HEAD = ("These lines of your intent note would not be shown, because each holds a digit or an English word that "
-                "none of the rows shows (the words are after the line):")
-REWRITE_TAIL = ("Write only these lines again, each starting with its row's id and a colon, with no digit other "
-                "than the row's own ip, origin, denies or version, naming the thing in Korean words rather than by a "
-                "table, column, parameter or path name. Then stop.")
+                "none of the rows shows, or is longer than " + str(INTENT_TEXT_MAX) + " characters (the reason is "
+                "after the line):")
+REWRITE_TAIL = ("Write only these lines again, each starting with its row's id and a colon, one short item of one aim, "
+                "with no digit other than the row's own ip, origin, denies or version, naming the thing in Korean "
+                "words rather than by a table, column, parameter or path name. Then stop.")
 MISSING_HEAD = "These rows of yours have no intent line yet:"
 MISSING_TAIL = "Write one line for each of them, starting with its row's id and a colon. Then stop."
 VERSIONED_KINDS = frozenset({"rule.applied", "rule.tested", "rule.refused"})
@@ -227,8 +232,10 @@ def lines_to_rewrite(note: str, rows, side: str) -> str | None:
             continue
         written.add(found[1])
         missing = [word for word in LATIN_WORD.findall(NOT_PROSE.sub("", found[2])) if word.lower() not in words]
-        if missing or DIGIT.search(without_row_facts(found[2], own[found[1]])):
-            unshown.append(f"{found[1]}: {found[2]} ({', '.join(dict.fromkeys(missing)) or 'digit'})")
+        too_long = len(found[2]) > INTENT_TEXT_MAX
+        if missing or too_long or DIGIT.search(without_row_facts(found[2], own[found[1]])):
+            why = ", ".join([*dict.fromkeys(missing), *(["too long"] if too_long else [])]) or "digit"
+            unshown.append(f"{found[1]}: {found[2]} ({why})")
     unwritten = [json.dumps(timeline_row(row), ensure_ascii=False) for key, row in own.items() if key not in written]
     asked = ([REWRITE_HEAD, *unshown, REWRITE_TAIL] if unshown else []) + ([MISSING_HEAD, *unwritten, MISSING_TAIL] if unwritten else [])
     return "\n".join(asked) if asked else None

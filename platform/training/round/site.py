@@ -5,11 +5,13 @@ import threading
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from http.cookies import CookieError, SimpleCookie
 
 from django.utils import timezone
 
 from cr import errors
+from domain.scoring.metrics import page_load_parts
 from domain.traffic import readable_path
 from training.attack import actions as attack
 from training.attack import origins
@@ -81,11 +83,12 @@ def browse_source(found: Round) -> str:
     return sources[0]
 
 
-def remember(found: Round, pane: str, method: str, host: str, path: str, status: int, size: int) -> None:
+def remember(found: Round, pane: str, method: str, host: str, path: str, status: int, size: int,
+             source: str, sent_at: datetime) -> None:
     with guard:
         kept.setdefault((found.pk, pane), deque(maxlen=KEPT_PER_ROUND)).append({
             "id": next(numbers), "at": timezone.now(), "method": method, "url": f"http://{host}{readable_path(path)}",
-            "status": status, "size": size})
+            "status": status, "size": size, "path": path, "source": source, "sent_at": sent_at})
 
 
 def browse(found: Round, playing: Sequence[Player], method: str, host: str, path: str,
@@ -108,14 +111,16 @@ def browse(found: Round, playing: Sequence[Player], method: str, host: str, path
                                        body_limit=PASSED_WHOLE_UP_TO)
         left = None
     keep_cookies(found.pk, pane, host, sent.headers)
-    remember(found, pane, method, host, path, sent.status, len(sent.body))
+    remember(found, pane, method, host, path, sent.status, len(sent.body), sent.source_ip, sent.started)
     returned = tuple((name, value) for name, value in sent.headers if name.lower() not in NOT_RETURNED)
     return Fetched(status=sent.status, headers=returned, body=sent.body, origins_left=left)
 
 
 def requests_of(found: Round, playing: Sequence[Player], after: int = 0) -> list[dict]:
     with guard:
-        return [record for record in kept.get((found.pk, pane_of(found, playing)), ()) if record["id"] > after]
+        held = list(kept.get((found.pk, pane_of(found, playing)), ()))
+    folded = page_load_parts([(str(one["id"]), one["source"], one["sent_at"], one["path"]) for one in held])
+    return [record for record in held if record["id"] > after and str(record["id"]) not in folded]
 
 
 def forget(round_id: int) -> None:

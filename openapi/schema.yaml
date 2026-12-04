@@ -5566,6 +5566,8 @@ components:
           $ref: '#/components/schemas/CaseSummary'
         attacker_requests:
           $ref: '#/components/schemas/RequestSummary'
+        tool_runs:
+          $ref: '#/components/schemas/ToolRunSummary'
       required:
       - attack_cases
       - attacker_requests
@@ -6119,6 +6121,19 @@ components:
       - counted
       - kinds
       - left
+    ToolRunSummary:
+      type: object
+      properties:
+        count:
+          type: integer
+        denied:
+          type: integer
+        untested:
+          type: integer
+      required:
+      - count
+      - denied
+      - untested
     ToolRuns:
       type: object
       properties:

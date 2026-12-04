@@ -101,7 +101,7 @@ ESCAPED_QUOTE = "'\"'\"'"
 SINGLE_QUOTED_WITH_QUOTES = re.compile("'([^']*(?:" + re.escape(ESCAPED_QUOTE) + "[^']*)+)'")
 EXPANDS_IN_DOUBLE_QUOTES = frozenset('"$`\\!')
 INTENT_LINE = re.compile(r"(?m)^\s*(?:[-*\u2022]\s*)?`?\[?[0-9a-f]{8}\]?`?\s*[:\uff1a]")
-INTENT_TEXT_MAX = 160
+INTENT_TEXT_MAX = 80
 NUMBER = re.compile(r"\d")
 COUNTED = re.compile(r"(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|첫|몇|여러)\s?"
                      r"(?:번째|번|개|건|명|줄|행|차례|가지|계정|곳)|전체|모든|모두")
@@ -493,15 +493,31 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         rules = Counter((one.rule, one.signature) for one in held)
         rule, signature = max(rules, key=rules.__getitem__)
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
-        rows.append({"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
+        row = {"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
                      "requests": len({request_of(one) for one in held}),
                      **refusals_in(one for request in {request_of(mine) for mine in held}
                                    for one in refused_by_request.get(request, ())),
                      "rules": len({one.rule or one.signature for one in held}),
                      "matched": matched_rules(held),
-                     "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})})
+                     "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})}
+        rows.append(with_refused_requests(held, row))
     return rows
+
+
+def refused_request_detail(detection: DetectionRecord) -> dict:
+    said = detection.signature.split(" ")
+    return action_detail(detection.timestamp, {"method": said[1] if len(said) > 2 else None,
+                                               "path": detection.uri or (said[2] if len(said) > 2 else None),
+                                               "status": int(detection.rule)})
+
+
+def with_refused_requests(held: Sequence[DetectionRecord], row: dict) -> dict:
+    if not all(access_refusal(one) for one in held):
+        return row
+    details = [refused_request_detail(one) for one in sorted(held, key=lambda one: one.timestamp)]
+    shown = details[:ACTIONS_SHOWN]
+    return {**row, "actions": shown, "rest": len(details) - len(shown)}
 
 
 def alerts_by_line(matches: Mapping[str, Sequence[DetectionRecord]], sent_by: Mapping[str, int],

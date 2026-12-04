@@ -171,10 +171,17 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     sections = {"attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
                 "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
                 "benign_cases": case_counts(row for row in titled["cases"] if not row.get("malicious"))}
+    runs = runs_by_tool(ran, denying)
     summary = {**sections, "attacker_requests": {"count": requests["count"], "refused": requests["refused"],
-                                                 "denied": requests["origin_denied"], "passed": requests["passed"]}}
+                                                 "denied": requests["origin_denied"], "passed": requests["passed"]},
+               "tool_runs": run_counts(runs)}
     return {**result, **titled, "attacker_requests": requests, "attack_cases": sections["attack_cases"],
-            "probe_cases": sections["probe_cases"], "summary": summary, "untested_tools": runs_by_tool(ran, denying)}
+            "probe_cases": sections["probe_cases"], "summary": summary, "untested_tools": runs}
+
+
+def run_counts(runs: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    ran, denied = sum(one["runs"] for one in runs), sum(one["denied"] for one in runs)
+    return {"count": ran, "denied": denied, "untested": ran - denied}
 
 
 def case_markers_of(sent) -> dict[str, set[str]]:

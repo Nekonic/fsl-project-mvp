@@ -472,3 +472,43 @@ def test_the_programs_of_a_list_still_running_carry_the_line_typed_and_one_mark_
     assert {(one.typed, one.line) for one in commands} == {(typed, commands[0].line)} and commands[0].line, (
         "review r33 A1: round 1003's line came apart as clear, tail -30 and sqlmap, and the debrief could not "
         "join them")
+
+
+def test_the_programs_a_command_string_runs_carry_the_line_of_the_command_string():
+    looped = "bash -c 'for i in 1 2; do curl -s \"http://board.com/?q=$i\"; done'"
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
+        forked(3, 100, 103, second=2),
+        syscall(4, 103, 100, "/usr/bin/bash", second=2),
+        execve(4, '"bash"', '"-c"', hexed('for i in 1 2; do curl -s "http://board.com/?q=$i"; done'), second=2),
+        forked(5, 103, 104, second=2), *ran(6, 104, 103, "/usr/bin/curl", "curl", "-s", "http://board.com/?q=1",
+                                            second=2),
+        forked(7, 103, 105, second=2), *ran(8, 105, 103, "/usr/bin/curl", "curl", "-s", "http://board.com/?q=2",
+                                            second=2),
+        *mark(9, 106, 100, "idle", second=3),
+        *mark(10, 107, 100, "typed", second=4), forked(11, 100, 108, second=4),
+        *ran(12, 108, 100, "/usr/bin/bash", "bash", "-c", "curl -s http://board.com/login/", second=4),
+        *ran(13, 108, 100, "/usr/bin/curl", "curl", "-s", "http://board.com/login/", second=4),
+        *mark(14, 109, 100, "idle", second=5),
+    ]
+
+    commands = box.shipped(records).commands
+
+    assert [one.text for one in commands] == [
+        looped, "curl -s 'http://board.com/?q=1'", "curl -s 'http://board.com/?q=2'",
+        "bash -c 'curl -s http://board.com/login/'", "curl -s http://board.com/login/"]
+    assert len({one.line for one in commands[:3]}) == 1 and commands[0].line, (
+        "review r41 B1: round 1033's bash -c loop split into an empty outer row and an inner curl row")
+    assert {one.whole for one in commands[:3]} == {looped}
+    assert len({one.line for one in commands[3:]}) == 1 and commands[3].line != commands[0].line
+
+
+def test_the_shell_s_not_found_handler_is_no_row():
+    records = [
+        *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2), forked(3, 100, 103, second=2),
+        syscall(4, 103, 100, "/usr/bin/python3.13", second=2).replace('comm="python3.13"', 'comm="command-not-fou"'),
+        execve(4, '"/usr/bin/python3"', '"/usr/lib/command-not-found"', '"--"', '"q"', second=2),
+        *mark(5, 104, 100, "idle", second=3),
+    ]
+
+    assert box.shipped(records).commands == (), "review r41 B5: command-not-found -- q showed in round 1033's debrief"

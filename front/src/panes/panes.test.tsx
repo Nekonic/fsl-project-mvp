@@ -536,9 +536,23 @@ describe("ScoreReport", () => {
 
 
 
-  it("titles the free actions per origin", () => {
-    render(<ScoreReport score={score} />);
+  it("counts the tool runs in the rule test summary beside the other sections (review r41 B6)", () => {
+    render(<RuleTestSection engine="waf" stale={false} result={{
+      test: 732, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [], cases: [],
+      summary: { ...summaryOf([0, 0, 0, 0], [6, 0, 6, 0], [9, 0, 0, 0], [0, 0, 0, 0]), tool_runs: { count: 2, denied: 1, untested: 1 } },
+      untested_tools: [{ tool: "sqlmap", runs: 1, denied: 1 }, { tool: "nikto", runs: 1, denied: 0 }],
+    } as never} />);
+    expect(outcomeLine("r42.rule_test.section.tool_runs")).toEqual([
+      `${t("r42.rule_test.section.tool_runs")}${t("r42.rule_test.run_count", { count: "2" })}`, `${t("r30.rule_test.deny")}1`, `${t("rule_test.untested")}1`]);
+  });
+
+  it("titles the free actions per origin, and leaves the table out when no origin sent anything (review r41 B4)", () => {
+    const by_origin = [{ ip: "5.188.10.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 1, all_alerts: 0, rule_refused: 0, denied: 0, limited: 0 }];
+    const { unmount } = render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();
+    unmount();
+    render(<ScoreReport score={{ ...score, free_actions: { by_origin: [] } }} />);
+    expect(screen.queryByText(t("result.free_title"))).toBeNull();
   });
 
   it("prints each origin's requests, alerts and refusals as the platform counts them, so a round with only case runs is no empty table", () => {

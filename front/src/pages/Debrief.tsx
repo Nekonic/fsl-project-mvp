@@ -228,7 +228,7 @@ function alertParts(row: TimelineRow, params: StringParams): RowParts {
   if (requestGroup(row)) return parts(main, { facts: actionFacts(row), rules: matchedRuleLines(row) });
   if (accessRefusal(row)) {
     const key = numberOf(row, "limited") ? "r40.debrief.limited_requests" : "r40.debrief.denied_requests";
-    return parts(t(key, { engine: engineOf(row), count: count(Number(row.count)) }), { facts: [[t("r32.debrief.fact.status"), text(row, "rule")]] });
+    return parts(t(key, { engine: engineOf(row), count: count(Number(row.count)) }), { facts: Array.isArray(row.actions) ? [] : [[t("r32.debrief.fact.status"), text(row, "rule")]] });
   }
   const others = typeof row.rules === "number" && row.rules > 1 ? t("r32.debrief.other_rules", { others: row.rules - 1 }) : "";
   const rule = typeof row.rule === "string" && row.rule ? t("r23.debrief.row.alerts_rule", { rule: row.rule, signature: text(row, "signature") }) : text(row, "signature");

@@ -363,7 +363,7 @@ function OutcomeLine({ section, tally, passedKey }: { section: StringKey; tally:
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const summary = result.summary;
   if (!summary) return null;
-  const { attack_cases: attacks, probe_cases: probes, benign_cases: benign, attacker_requests: sent } = summary;
+  const { attack_cases: attacks, probe_cases: probes, benign_cases: benign, attacker_requests: sent, tool_runs: runs } = summary;
   if (engine === "ids") {
     const ofCases = (caught: number, tally: { count: number }) => `${count(caught)}/${count(tally.count)}`;
     return (
@@ -380,6 +380,13 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
       {probes.count > 0 && <OutcomeLine section="r25.case_kind.probe" tally={probes} passedKey="rule_test.missed" />}
       <OutcomeLine section="case_kind.benign" tally={benign} passedKey="rule_test.let_through" />
       {sent.count > 0 && <OutcomeLine section="r40.rule_test.section.attacker" tally={sent} passedKey="rule_test.let_through" />}
+      {runs && runs.count > 0 && (
+        <Stats>
+          <Stat label={t("r42.rule_test.section.tool_runs")} value={t("r42.rule_test.run_count", { count: count(runs.count) })} />
+          <Stat label={t("r30.rule_test.deny")} value={count(runs.denied)} />
+          <Stat label={t("rule_test.untested")} value={count(runs.untested)} />
+        </Stats>
+      )}
     </Stack>
   );
 }

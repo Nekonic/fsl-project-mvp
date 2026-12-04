@@ -86,16 +86,21 @@ def page_asset(path: str | None) -> bool:
     return PurePosixPath((path or "").split("?", 1)[0]).suffix.lower() in PAGE_ASSETS
 
 
-def folded_into_page_loads(actions: Sequence[ActionRecord]) -> frozenset[str]:
-    pages: dict[str | None, ActionRecord] = {}
+def page_load_parts(loads: Sequence[tuple[str, str | None, datetime, str | None]]) -> frozenset[str]:
+    pages: dict[str | None, datetime] = {}
     folded = set()
-    for action in sorted((one for one in actions if one.kind == SITE_PANE), key=lambda one: one.started_at):
-        page = pages.get(action.source_ip)
-        if not page_asset(action.path):
-            pages[action.source_ip] = action
-        elif page is not None and action.started_at - page.started_at <= PAGE_LOAD_SPAN:
-            folded.add(action.action_id)
+    for key, source, at, path in sorted(loads, key=lambda one: one[2]):
+        page = pages.get(source)
+        if not page_asset(path):
+            pages[source] = at
+        elif page is not None and at - page <= PAGE_LOAD_SPAN:
+            folded.add(key)
     return frozenset(folded)
+
+
+def folded_into_page_loads(actions: Sequence[ActionRecord]) -> frozenset[str]:
+    return page_load_parts([(one.action_id, one.source_ip, one.started_at, one.path)
+                            for one in actions if one.kind == SITE_PANE])
 
 
 def free_actions(

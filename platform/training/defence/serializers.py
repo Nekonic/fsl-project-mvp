@@ -223,11 +223,18 @@ class CaseSummary(RequestSummary):
     alerted = serializers.IntegerField()
 
 
+class ToolRunSummary(serializers.Serializer):
+    count = serializers.IntegerField()
+    denied = serializers.IntegerField()
+    untested = serializers.IntegerField()
+
+
 class RuleTestSummary(serializers.Serializer):
     attack_cases = CaseSummary()
     probe_cases = CaseSummary()
     benign_cases = CaseSummary()
     attacker_requests = RequestSummary()
+    tool_runs = ToolRunSummary(required=False)
 
 
 class ToolRuns(serializers.Serializer):

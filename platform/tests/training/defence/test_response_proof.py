@@ -151,6 +151,8 @@ def test_a_waf_test_whose_files_deny_a_tool_run_s_origin_counts_that_run_as_deni
 
     assert shown["untested_tools"] == [{"tool": "sqlmap", "runs": 2, "denied": 1}], (
         "round 1007: after a deny of the tool's origin the test still listed sqlmap 1회 under 테스트하지 못함")
+    assert shown["summary"]["tool_runs"] == {"count": 2, "denied": 1, "untested": 1}, (
+        "review r41 B6: the summary lines left out the tool run deny refused")
 
 
 def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_attacker_requests_count(
