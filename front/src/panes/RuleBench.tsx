@@ -671,12 +671,12 @@ function ApplyButton({ bench, calls, disabled }: { bench: RuleBench; calls: Benc
   );
 }
 
-export function BenchButtons({ bench, calls, disabled, reading = false }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean; reading?: boolean }) {
+export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
   return (
     <>
       <TestProgress bench={bench} />
-      <Button small busy={bench.busy === "check"} disabled={disabled || reading || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
-      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || reading || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t(reading ? "rules.reading" : "rules.test")}</Button>
+      <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
+      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
       <ApplyButton bench={bench} calls={calls} disabled={disabled} />
     </>
   );

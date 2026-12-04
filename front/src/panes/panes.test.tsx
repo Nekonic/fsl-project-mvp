@@ -854,7 +854,7 @@ describe("Waf", () => {
     }));
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
     expect(rereads).toBe(1);
-    expect(screen.queryByRole("button", { name: t("rules.reading") })).toBeNull();
+    expect(screen.queryByRole("button", { name: "읽는 중" })).toBeNull();
     expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false);
     vi.useRealTimers();
   });
