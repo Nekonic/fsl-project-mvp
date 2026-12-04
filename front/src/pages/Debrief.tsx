@@ -204,6 +204,18 @@ function numberOf(row: TimelineRow, field: string): number | null {
   return typeof value === "number" ? value : null;
 }
 
+interface OriginCount {
+  ip: string;
+  count: number;
+}
+
+export function originsOf(row: TimelineRow): OriginCount[] {
+  if (!Array.isArray(row.origins)) return [];
+  return row.origins.filter((one): one is Record<string, unknown> => Boolean(one) && typeof one === "object")
+    .map((one) => ({ ip: String(one.ip ?? ""), count: Number(one.count) }))
+    .filter((one) => one.ip && Number.isFinite(one.count));
+}
+
 export function actionFacts(row: TimelineRow): Fact[] {
   const facts: Fact[] = [];
   const tool = text(row, "tool");
@@ -214,7 +226,9 @@ export function actionFacts(row: TimelineRow): Fact[] {
   const denied = numberOf(row, "denied");
   const limited = numberOf(row, "limited");
   if (tool && row.kind !== "tool.started" && row.kind !== "tool.ended") facts.push([t("r32.debrief.fact.tool"), tool]);
-  if (origin) facts.push([t("col.origin_ip"), origin]);
+  const origins = originsOf(row);
+  if (origins.length > 1) facts.push([t("col.origin_ip"), origins.map((one) => t("r46.debrief.origin_requests", { ip: one.ip, count: count(one.count) })).join(", ")]);
+  else if (origin) facts.push([t("col.origin_ip"), origin]);
   if (requests !== null) facts.push([t("r32.debrief.fact.requests"), t("r32.debrief.fact.times", { count: requests })]);
   if (alerts !== null) facts.push([t("col.alerts"), t("r32.debrief.fact.times", { count: alerts })]);
   if (blocked !== null && (row.kind !== "alerts" || requestGroup(row) || blocked > 0)) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
@@ -261,7 +275,7 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
 
 function commandRest(row: TimelineRow): string[] {
   const rest = numberOf(row, "command_rest");
-  return rest ? [t("r33.debrief.more_actions", { count: count(rest) })] : [];
+  return rest ? [t("r46.debrief.more_commands", { count: count(rest) })] : [];
 }
 
 function siteRequestCount(row: TimelineRow): number {

@@ -113,7 +113,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
-- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, and the alerts those requests drew on rows of their own that name the line's row (`for_row`); case and tool-run rows list their requests the same way; the site pane's requests are a row of their own (`via: site`) and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
+- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way; the site pane's requests are a row of their own (`via: site`) and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 
 ### Process
@@ -14240,3 +14240,23 @@ Tests: `platform/tests/users/test_passwords.py`, `platform/tests/users/test_auth
 Tests: `platform/tests/users/test_auth.py`, `platform/tests/users/test_passwords.py`,
 `platform/tests/training/round/test_records.py`, `platform/tests/test_front.py`, `front/src/App.test.tsx`,
 `front/src/pages/pages.test.tsx`, `front/src/pages/staff/staff.test.tsx`.
+
+## 2026-12-04 — Review r45 lane D: debrief command rows (rounds 1044, 1046, 1047)
+
+D1. A command row named only the origin of its first request while the result split its requests by origin
+(round 1046's python3 line: 640 from 5.188.10.10, 42 from 181.8.0.10). The row now carries `origins`, each address
+with the requests it sent, when there is more than one. Replaying the three rounds' reads, the rows' counts per origin
+equal the result's `free_actions.by_origin` requests in each.
+D2 and D3. The command text was cut by the audit's own parts and the tool found by splitting on every `;`, `|` and
+`&`, quoted or not: an unrolled line recorded as one part showed all 30 curls, one recorded as 227 parts showed eight
+and "외 219건", and a `python3 -c '...;...'` line was named `?sort=title`. One quote-aware split now serves both: a line
+shows its first eight commands and "외 명령 N개" for the rest (the 120-iteration line: 233), a `bash -c` script is
+read for its tool, and a line that names no target but sent requests is named by the program it ran. The request list
+says "외 요청 N건", so the two counts say what they count.
+D4. Alerts under one command row were split by the WAF version live when they fired, so two cards for the same origin
+and rule sat together with no visible reason (181.8.0.10: 5 and 2). Under a command row they are one card per origin
+and rule; a case's alerts keep the split, where the card's time shows it.
+D5. An AI defender's line "…WAF 룰 테스트를 시작함" sat on the 룰 테스트 통과 row, describing the step before it. The
+prompt now says a line on a rule test row tells what the test was for, and the debrief drops a line on a rule test,
+apply or refusal row that says the step was started.
+

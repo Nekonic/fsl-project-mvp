@@ -100,3 +100,25 @@ def test_the_starting_rules_have_no_time_while_the_round_prepares_and_one_time_o
         "review r39 2.4: round 1030 listed WAF 1 at 16:45 while preparing, kept it while running and showed 16:46 "
         "after the end, because the round's start moved after the first read")
     assert running["applied_at"] == ended["applied_at"]
+
+
+def test_alerts_of_one_command_row_from_one_origin_and_rule_are_one_card_across_waf_versions():
+    went_live = AT + timedelta(seconds=3)
+    seen = [DetectionRecord(detection_id=f"a{n}", timestamp=AT + timedelta(seconds=n), src_ip=ORIGIN, marker=f"m{n}",
+                            engine="waf", rule="942100", signature="SQL Injection", blocked=n >= 3) for n in range(6)]
+
+    rows = debrief.alert_rows(seen, frozenset(), {"waf": [went_live]}, {went_live: True}, {},
+                              {one.detection_id: "row1" for one in seen})
+
+    assert [(row["at"], row["count"], row["blocked"], row["for_row"]) for row in rows] == [
+        (AT.isoformat(), 6, 3, "row1")], (
+        "review r45 D4: round 1046's cards under one command row split 5 and 2 for 181.8.0.10 with no reason shown")
+
+
+def test_an_intent_line_on_a_rule_test_row_that_says_the_test_was_started_is_dropped():
+    row = {"kind": "rule.tested", "engine": "waf", "passed": True}
+    words = frozenset({"waf", "deny", "ip"})
+
+    assert debrief.intent_line("5.188.10.10 출발지 IP를 deny하려고 WAF 룰 테스트를 시작함", words, row) is None
+    assert debrief.intent_line("정상 요청을 막지 않는지 보려고 테스트함", words, row) == "정상 요청을 막지 않는지 보려고 테스트함", (
+        "review r45 D5: round 1046's WAF 룰 테스트 통과 row carried 테스트를 시작함, the step before it")

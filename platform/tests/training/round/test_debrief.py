@@ -1261,9 +1261,48 @@ def test_a_long_unrolled_line_without_its_typed_text_shows_its_first_commands_an
 
     [row] = command_rows(composed_with(monkeypatch, found, (logged("c1", AT + timedelta(seconds=1), "/"),))["timeline"])
 
-    assert row["command"] == "; ".join(parts[:debrief.COMMAND_PARTS_SHOWN])
-    assert row["command_rest"] == len(parts) - debrief.COMMAND_PARTS_SHOWN, (
+    assert row["command"] == "; ".join(parts[:debrief.COMMANDS_SHOWN])
+    assert row["command_rest"] == len(parts) - debrief.COMMANDS_SHOWN, (
         "review r43 R12: round 1040's loop line ran 8,171 characters and made one row 2,304 px tall")
+
+
+def test_a_line_that_spans_an_ip_switch_names_every_origin_its_requests_left_from_with_their_counts(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    ran(found, "python3 x.py admin | tee x.out", AT)
+    sent = ([logged(f"a{n}", AT + timedelta(seconds=n), f"/?p={n}") for n in range(3)]
+            + [logged(f"b{n}", AT + timedelta(seconds=3 + n), f"/?p={n}", ip="181.8.0.10") for n in range(2)])
+
+    [row] = command_rows(composed_with(monkeypatch, found, sent)["timeline"])
+
+    assert (row["tool"], row["origin"], row["origins"]) == ("python3", ORIGIN, [
+        {"ip": ORIGIN, "count": 3}, {"ip": "181.8.0.10", "count": 2}]), (
+        "review r45 D1 and D3: round 1046's python3 line showed one origin for 682 requests the result split "
+        "640 and 42, and no tool")
+
+
+def test_a_long_line_shows_its_first_commands_and_counts_the_commands_it_left_out_in_one_rule(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    curls = [f"curl -s -o /dev/null -w '{n} %{{http_code}}\\n' 'http://board.com/?q={n}'" for n in range(1, 31)]
+    whole = "; ".join(["seq 1 30", *curls])
+    ran(found, whole, AT, line="0:900", whole=whole)
+
+    [row] = command_rows(composed_with(monkeypatch, found, (logged("c1", AT + timedelta(seconds=1), "/?q=1"),))
+                         ["timeline"])
+
+    assert row["command"] == "; ".join(["seq 1 30", *curls[:debrief.COMMANDS_SHOWN - 1]])
+    assert row["command_rest"] == 31 - debrief.COMMANDS_SHOWN, (
+        "review r45 D2: round 1046's 30-iteration line showed all 30 curls while its 120-iteration line showed 8")
+
+
+def test_a_semicolon_inside_a_quoted_program_neither_splits_the_line_nor_names_its_tool():
+    typed = ("python3 -c 'import urllib.request as u;[print(u.urlopen('\"'\"'http://board.com/?sort=title&p=%d'"
+             "\"'\"'%i).status) for i in range(3)]'")
+
+    assert debrief.tool_of(typed, ("board.com",)) == "python3"
+    assert debrief.first_commands(typed) == (typed, 0), (
+        "review r45 D3: round 1044's python3 line named its tool ?sort=title")
 
 
 def test_a_site_pane_row_counts_the_asset_requests_folded_into_its_page_loads_like_the_result_does(monkeypatch):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -92,12 +93,14 @@ COMMAND_RUN = "command.run"
 COMMAND_CLOCK_SKEW = timedelta(seconds=2)
 COMMAND_QUIET = timedelta(seconds=10)
 COMMAND_STARTUP = timedelta(seconds=30)
-COMMAND_PARTS_SHOWN = 8
+COMMANDS_SHOWN = 8
 TYPED_TOGETHER = timedelta(seconds=1)
-SHELL_BREAK = re.compile(r"\|\||&&|[|;&\n]")
+SEPARATORS = frozenset("|;&\n")
+DOUBLED_SEPARATORS = frozenset({"||", "&&", ";;"})
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = frozenset({"sudo", "env", "time", "nohup", "timeout", "proxychains", "proxychains4", "torsocks", "exec",
                       "xargs", "watch", "bash", "sh", "dash", "zsh"})
+SHELLS = frozenset({"bash", "sh", "dash", "zsh"})
 SHELL_KEYWORDS = frozenset({"do", "then", "else", "elif", "if", "while", "until", "!", "{", "("})
 OPENING_QUOTES = "'\"({`$"
 ESCAPED_QUOTE = "'\"'\"'"
@@ -111,6 +114,7 @@ COUNTED = re.compile(r"(?<![가-힣])(?:한|두|세|네|다섯|여섯|일곱|여
 RESULT_WORDS = re.compile(r"(?:확보|획득|탈취|달성|성공|실패)(?!\s?(?:을|를)\s?(?:위한|위해|노림|노려|노리고|목표로)|하려|하기\s?위)|"
                           r"잡음|잡았|얻음|얻었|알아냄|알아냈|찾아냄|찾아냈|"
                           r"덤프함|덤프했|덤프됨|뚫음|뚫었|뚫림|우회함|우회했|우회됨|막힘|막혔|차단됨|차단당")
+STARTED_ONLY = re.compile(r"시작(?:함|했|하려|해|하고|하기|하는)|착수|준비(?:함|했)")
 OWN_ACTION_KINDS = {ATTACK: frozenset({"case", "free_actions", "tool.started", "tool.ended", "command.run",
                                        "origin.switched", "loot.refused", LOOT_SUBMITTED}),
                     DEFENCE: frozenset(DEFENCE_KINDS) - {"defence.mistake"}}
@@ -185,16 +189,77 @@ def names_a_target(part: str, names: Sequence[str]) -> bool:
     return any(re.search(r"(?:://|^|[\s'\"@])" + re.escape(name) + r"(?![\w.-])", part) for name in names)
 
 
+def shell_commands(text: str) -> list[tuple[int, int]]:
+    spans, start, depth, quote, at = [], 0, 0, "", 0
+    while at < len(text):
+        char = text[at]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            at += 1
+        elif quote == '"':
+            quote = "" if char == '"' else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+        elif depth == 0 and char in SEPARATORS and not redirects(text, at):
+            spans.append((start, at))
+            at += 2 if text[at:at + 2] in DOUBLED_SEPARATORS else 1
+            start = at
+            continue
+        at += 1
+    spans.append((start, len(text)))
+    return [(begin + len(text[begin:end]) - len(text[begin:end].lstrip()), begin + len(text[begin:end].rstrip()))
+            for begin, end in spans if text[begin:end].strip()]
+
+
+def redirects(text: str, at: int) -> bool:
+    return text[at] == "&" and ((at > 0 and text[at - 1] in "<>") or text[at + 1:at + 2] == ">")
+
+
+def command_words(command: str) -> list[str]:
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = [word.lstrip(OPENING_QUOTES) for word in command.split()]
+    return [word for word in words if word and not ASSIGNMENT.match(word)]
+
+
+def program_words(command: str) -> list[str]:
+    words = command_words(command)
+    while words and (PurePosixPath(words[0]).name in WRAPPERS or words[0] in SHELL_KEYWORDS
+                     or words[0].startswith("-") or words[0].isdigit()):
+        if PurePosixPath(words[0]).name in SHELLS and "-c" in words[1:-1]:
+            return ["-c", words[words.index("-c", 1) + 1]]
+        words = words[1:]
+    return words
+
+
 def tool_of(text: str, names: Sequence[str]) -> str | None:
-    for part in SHELL_BREAK.split(text):
+    for start, end in shell_commands(text):
+        part = text[start:end]
         if not names_a_target(part, names):
             continue
-        words = [word.lstrip(OPENING_QUOTES) for word in part.split()]
-        words = [word for word in words if word and not ASSIGNMENT.match(word)]
-        while words and (PurePosixPath(words[0]).name in WRAPPERS or words[0] in SHELL_KEYWORDS
-                         or words[0].startswith("-") or words[0].isdigit()):
-            words = words[1:]
+        words = program_words(part)
+        if words[:1] == ["-c"]:
+            inner = tool_of(words[1], names)
+            if inner:
+                return inner
+            continue
         return PurePosixPath(words[0]).name if words else None
+    return None
+
+
+def program_of(text: str) -> str | None:
+    for start, end in shell_commands(text):
+        words = program_words(text[start:end])
+        if words[:1] == ["-c"]:
+            return program_of(words[1])
+        if words:
+            return PurePosixPath(words[0]).name
     return None
 
 
@@ -219,28 +284,24 @@ def command_lines(found: Round) -> list[dict]:
         held["whole"] = str(body.get("whole") or "") or held["whole"]
         held["last"] = max(held["last"], at)
     names = target_names(found)
-    for line in lines:
-        reaching = [part for part in line["parts"] if tool_of(part, names)]
-        shown = line["whole"] or (line["parts"][0] if len(line["parts"]) == 1
-                                  else reaching[0] if reaching else "; ".join(line["parts"]))
-        cut, line["command_rest"] = ((shown, 0) if line["typed"] or line["whole"] != shown
-                                     else first_parts(shown, line["parts"]))
-        line["command"] = line["typed"] or as_typed(cut)
-        line["tool"] = tool_of(line["typed"] or line["whole"], names) if line["typed"] or line["whole"] else None
-        line["tool"] = line["tool"] or next((tool_of(part, names) for part in reaching), None)
-    return lines
+    return [shown_line(line, names) for line in lines]
 
 
-def first_parts(whole: str, parts: Sequence[str]) -> tuple[str, int]:
-    if len(parts) <= COMMAND_PARTS_SHOWN:
-        return whole, 0
-    end = 0
-    for part in parts[:COMMAND_PARTS_SHOWN]:
-        found = whole.find(part, end)
-        if found < 0:
-            return whole, 0
-        end = found + len(part)
-    return whole[:end], len(parts) - COMMAND_PARTS_SHOWN
+def shown_line(line: dict, names: Sequence[str]) -> dict:
+    reaching = [part for part in line["parts"] if tool_of(part, names)]
+    shown = line["typed"] or as_typed(line["whole"] or (line["parts"][0] if len(line["parts"]) == 1
+                                                         else reaching[0] if reaching else "; ".join(line["parts"])))
+    line["command"], line["command_rest"] = first_commands(shown)
+    line["tool"] = tool_of(line["typed"] or line["whole"], names) if line["typed"] or line["whole"] else None
+    line["tool"] = line["tool"] or next((tool_of(part, names) for part in reaching), None)
+    return line
+
+
+def first_commands(shown: str) -> tuple[str, int]:
+    commands = shell_commands(shown)
+    if len(commands) <= COMMANDS_SHOWN:
+        return shown, 0
+    return shown[:commands[COMMANDS_SHOWN - 1][1]], len(commands) - COMMANDS_SHOWN
 
 
 def double_quoted(found: re.Match) -> str:
@@ -336,10 +397,18 @@ def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: 
         went = by_line.get(index)
         if went:
             alerts, refusals = alerts_on([one.marker for one in went], matches)
-            row = with_requests({**row, "tool": line["tool"], "origin": went[0].source_ip, "alerts": alerts,
-                                 **refusals}, [request_detail(one) for one in went])
+            row = with_requests({**row, "tool": line["tool"] or program_of(line["command"]),
+                                 "origin": went[0].source_ip, **origins_of(went), "alerts": alerts, **refusals},
+                                [request_detail(one) for one in went])
         rows.append(row)
     return rows
+
+
+def origins_of(went: Sequence[ActionRecord]) -> dict:
+    sent_from = Counter(one.source_ip or "" for one in went)
+    if len(sent_from) < 2:
+        return {}
+    return {"origins": [{"ip": ip or None, "count": sent} for ip, sent in sent_from.items()]}
 
 
 def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, int],
@@ -528,6 +597,7 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         if span is None:
             span = bisect_right(went_live.get(detection.engine, []), detection.timestamp)
         line = (lines or {}).get(detection.detection_id)
+        span = 0 if line else span
         grouped[(*alert_group(detection, owners, line), span, detection.src_ip or None, line)].append(detection)
     rows = []
     for (_, engine, _, span, origin, line), held in grouped.items():
@@ -929,7 +999,9 @@ def intent_line(text: str, words: frozenset[str], row: Mapping[str, Any] | None 
     if not all(word.lower() in words for word in LATIN_WORD.findall(prose)):
         return None
     stripped = without_row_facts(line, row or {})
-    return None if NUMBER.search(stripped) or COUNTED.search(line) or RESULT_WORDS.search(line) else line
+    if NUMBER.search(stripped) or COUNTED.search(line) or RESULT_WORDS.search(line):
+        return None
+    return None if (row or {}).get("kind") in VERSIONED_KINDS and STARTED_ONLY.search(line) else line
 
 
 def own_action_row(row: Mapping[str, Any], side: Any) -> bool:

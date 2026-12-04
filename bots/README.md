@@ -220,7 +220,7 @@ name one of the row ids it handed the bot, the first line per row (at most 40); 
 and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
 and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row or the card shows, holds
 any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
-is not one of that bot's own actions, or is the bot's working talk; it never shows the closing as text, and a bot text
+is not one of that bot's own actions, says on a rule test, apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
 within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end. The bot's own
 notes (text, calls, refusals) are shown to staff only; a learner's debrief and record carry none of them. The debrief applies the same paragraph test

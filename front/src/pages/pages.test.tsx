@@ -861,9 +861,15 @@ describe("debrief alert lines", () => {
     expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("col.alerts"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
   });
 
+  it("splits a command row's origin by the requests each address sent, as the result does (review r45 D1)", () => {
+    const row = { lane: "attack", kind: "command.run", at: null, command: "python3 x.py admin", tool: "python3", origin: "5.188.10.10", count: 682, actions: [],
+      origins: [{ ip: "5.188.10.10", count: 640 }, { ip: "181.8.0.10", count: 42 }] };
+    expect(actionFacts(row as never).slice(0, 2)).toEqual([[t("r32.debrief.fact.tool"), "python3"], [t("col.origin_ip"), "5.188.10.10 640건, 181.8.0.10 42건"]]);
+  });
+
   it("caps a long unrolled command line and says how many commands it left out (review r43 R12)", () => {
     const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/; seq 150", command_rest: 307, count: 525, actions: [] };
-    expect(rowParts(row as never).sub).toEqual(["외 307건"]);
+    expect(rowParts(row as never).sub).toEqual(["외 명령 307개"]);
     expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
   });
 
