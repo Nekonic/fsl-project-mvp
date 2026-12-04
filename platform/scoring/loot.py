@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 from typing import Any
 
@@ -56,8 +57,49 @@ def _mapped(body, url: str) -> dict[str, str]:
     return {str(name): str(digest) for name, digest in body.items()}
 
 
+USERNAME_COLUMNS = ("username", "user_login")
+HASH_COLUMNS = ("password", "user_pass", "hash")
+
+
+def rows_of_text(text: str) -> list | dict:
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, (list, dict)):
+        return parsed
+    return _named_rows(_table_cells(text)) or _named_rows(_csv_cells(text))
+
+
+def _table_cells(text: str) -> list[list[str]]:
+    lines = (line.strip() for line in text.splitlines())
+    return [[cell.strip() for cell in line[1:-1].split("|")]
+            for line in lines if len(line) > 1 and line.startswith("|") and line.endswith("|")]
+
+
+def _csv_cells(text: str) -> list[list[str]]:
+    return [[cell.strip() for cell in row] for row in csv.reader(line for line in text.splitlines() if line.strip())]
+
+
+def _column(header: list[str], names: tuple[str, ...]) -> int | None:
+    lowered = [cell.lower() for cell in header]
+    return next((lowered.index(name) for name in names if name in lowered), None)
+
+
+def _named_rows(cells: list[list[str]]) -> list[dict[str, str]]:
+    for at, header in enumerate(cells):
+        username, digest = _column(header, USERNAME_COLUMNS), _column(header, HASH_COLUMNS)
+        if username is None or digest is None:
+            continue
+        return [{"username": row[username], "password": row[digest]} for row in cells[at + 1:]
+                if len(row) == len(header) and row != header]
+    return []
+
+
 def canonicalize(submitted: Any) -> set[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
+    if isinstance(submitted, str):
+        submitted = rows_of_text(submitted)
     if isinstance(submitted, dict):
         rows = list(submitted.items())
     elif isinstance(submitted, list):

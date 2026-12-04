@@ -37,6 +37,23 @@ def test_loot_that_takes_several_tiers_names_every_objective_that_fell(as_attack
     assert [one["key"] for one in answer.json()["objectives"]] == ["board-auth-user-admin", "board-auth-user-partial"]
 
 
+def test_the_table_sqlmap_prints_is_taken_as_pasted_text(as_attacker, looted_round):
+    width = max(len(digest) for digest in TRUTH.values())
+    border = "+----------+" + "-" * (width + 2) + "+"
+    table = "\n".join([border, f"| username | {'password'.ljust(width)} |", border,
+                       *(f"| {name.ljust(8)} | {digest.ljust(width)} |" for name, digest in TRUTH.items()), border])
+
+    answer = as_attacker.post(url(looted_round, "loot/"), {"value": f"Table: auth_user\n{table}\n"}, format="json")
+
+    assert answer.status_code == 200 and answer.json()["lost"] is True
+
+
+def test_pasted_text_with_no_username_and_hash_columns_is_refused_as_unreadable(as_attacker, looted_round):
+    answer = as_attacker.post(url(looted_round, "loot/"), {"value": "nothing here"}, format="json")
+
+    assert answer.status_code == 400 and "loot_format" in codes(answer)
+
+
 def test_wrong_loot_loses_nothing(as_attacker, looted_round):
     answer = as_attacker.post(url(looted_round, "loot/"), {"value": [{"username": "admin", "hash": "nope"}]},
                               format="json")
