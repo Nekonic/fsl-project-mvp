@@ -306,3 +306,25 @@ describe("coordinator notes on r34 corp rounds", () => {
     expect(t("r35.home.waiting_range_elapsed", { seconds: 12 })).toBe("빈 range를 기다리는 중 12초");
   });
 });
+
+describe("backend r35 names", () => {
+  it("puts each alert row right under the command row it names in for_row, with no time of its own", async () => {
+    const { underTheirRows } = await import("./pages/Debrief");
+    const rows = [
+      { id: "c1", lane: "attack", kind: "command.run", at: "2026-01-01T00:00:01Z", command: "curl one" },
+      { id: "c2", lane: "attack", kind: "command.run", at: "2026-01-01T00:00:02Z", command: "curl two" },
+      { lane: "defence", kind: "alerts", at: "2026-01-01T00:00:03Z", engine: "waf", count: 1, for_row: "c1" },
+      { lane: "defence", kind: "alerts", at: "2026-01-01T00:00:04Z", engine: "waf", count: 2, for_row: "gone" },
+    ];
+    const placed = underTheirRows(rows);
+    expect(placed.map((row) => row.id ?? row.for_row)).toEqual(["c1", "c1", "c2", "gone"]);
+    expect(placed[1]?.under).toBe(true);
+    expect(placed[3]?.under).toBeUndefined();
+  });
+
+  it("writes an old round's forfeit in the one forfeit wording", async () => {
+    const { endReasonText } = await import("./pages/roundText");
+    expect(endReasonText({ end_reason: "forfeit_attack", ended_by: "", ended_by_role: "" })).toBe(t("end_reason.forfeit_attack"));
+    expect(endReasonText({ end_reason: "forfeit_defence", ended_by: "", ended_by_role: "" })).toBe(t("end_reason.forfeit_defence"));
+  });
+});

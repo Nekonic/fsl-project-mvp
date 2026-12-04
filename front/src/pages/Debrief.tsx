@@ -114,6 +114,21 @@ function secondOf(row: TimelineRow): number | null {
   return Number.isNaN(at) ? null : Math.floor(at / 1000);
 }
 
+export function underTheirRows(rows: TimelineRow[]): TimelineRow[] {
+  const owners = new Set(rows.map((row) => row.id).filter((id): id is string => typeof id === "string" && id !== ""));
+  const owned = (row: TimelineRow) => typeof row.for_row === "string" && owners.has(row.for_row);
+  const placed: TimelineRow[] = [];
+  const ownersSeen = new Set<string>();
+  for (const row of rows) {
+    if (owned(row)) continue;
+    placed.push(row);
+    if (typeof row.id !== "string" || !row.id || ownersSeen.has(row.id)) continue;
+    ownersSeen.add(row.id);
+    placed.push(...rows.filter((one) => owned(one) && one.for_row === row.id).map((one) => ({ ...one, under: true })));
+  }
+  return placed;
+}
+
 export function actionsBeforeSummaries(rows: TimelineRow[]): TimelineRow[] {
   const ordered: TimelineRow[] = [];
   let run: TimelineRow[] = [];
@@ -428,7 +443,7 @@ interface TimelineProps {
 
 function Timeline({ rows, marks, pending, endedBy }: TimelineProps) {
   const columns: Column<TimelineRow>[] = [
-    { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => clockSeconds(row.at) },
+    { key: "at", label: t("debrief.col.at"), kind: "mono", cell: (row) => (row.under === true ? "" : clockSeconds(row.at)) },
     ...LANES.map((lane): Column<TimelineRow> => ({
       key: lane, label: t(`side.${lane}.team`), kind: "wrap", cell: (row) => laneCell(row, lane, marks, pending, endedBy, rows),
       span: (row) => ((row.lane === "both" || row.kind === "round.ended") && lane === LANES[0] ? LANES.length : 1),
@@ -509,7 +524,7 @@ export function marksWithSeconds(marks: ObjectiveMark[], score: ScoreShown | nul
 
 export function DebriefReport({ debrief, side, endedBy = "", judgeAt = null }: { debrief: DebriefShown; side?: Side; endedBy?: string; judgeAt?: string | null }) {
   const bots = debrief.bots as BotLine[];
-  const rows = actionsBeforeSummaries(debrief.timeline as TimelineRow[]);
+  const rows = underTheirRows(actionsBeforeSummaries(debrief.timeline as TimelineRow[]));
   const marks = marksWithSeconds(debrief.objectives as ObjectiveMark[], debrief.score as ScoreShown | null);
   return (
     <Stack gap="lg">
