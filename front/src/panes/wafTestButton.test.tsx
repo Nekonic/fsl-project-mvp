@@ -1,16 +1,34 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "../strings";
+import { benchDisabled } from "./RuleBench";
 import { UNRECORDED_REREAD_MS } from "./RuleVersions";
 import { Waf } from "./Waf";
 
 const SETUP = "/etc/waf/crs-setup.conf";
 const HTTP = "/etc/waf/http.conf";
+const PASSING_TEST = 21;
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("the one table every rule pane button reads its disabled state from", () => {
+  const rows: Array<[boolean, boolean, boolean, { check: boolean; test: boolean; apply: boolean }]> = [
+    [false, false, false, { check: false, test: false, apply: true }],
+    [false, false, true, { check: false, test: false, apply: true }],
+    [false, true, false, { check: false, test: false, apply: true }],
+    [false, true, true, { check: false, test: false, apply: false }],
+    [true, false, false, { check: true, test: true, apply: true }],
+    [true, false, true, { check: true, test: true, apply: true }],
+    [true, true, false, { check: true, test: true, apply: true }],
+    [true, true, true, { check: true, test: true, apply: true }],
+  ];
+  it.each(rows)("in flight %s, shown content passed %s, differs from live %s", (inFlight, passed, differsFromLive, disabled) => {
+    expect(benchDisabled({ inFlight, passed, differsFromLive })).toEqual(disabled);
+  });
 });
 
 interface Served {
@@ -19,41 +37,64 @@ interface Served {
   recorded: boolean;
   checked: boolean;
   tested: number | null;
-  hold: boolean;
 }
 
+type Held = "read" | "test" | "apply";
+
 function serveWaf(served: Served) {
-  const reads: Array<() => void> = [];
+  const holding = new Set<Held>();
+  const waiting: Array<{ what: Held; land: () => void }> = [];
   let readCount = 0;
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  const later = (what: Held, answer: () => Response): Promise<Response> | Response => {
+    if (!holding.has(what)) return answer();
+    return new Promise<Response>((resolve) => waiting.push({ what, land: () => resolve(answer()) }));
+  };
   const wafRead = () => reply({
     files: Object.entries(served.files).map(([path, text]) => ({ path, text })),
     sha: "9be1c04f7a3d2e58aa", version: served.version, recorded: served.recorded, tested: served.tested, rule_engine: "DetectionOnly", checked: served.checked,
   });
+  const passing = { test: PASSING_TEST, ok: true, passed: true, running: false, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (init?.method === "POST" && url.endsWith("/waf/test/")) {
-      return reply({ test: 21, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
+      return later("test", () => {
+        if (!Object.keys((JSON.parse(String(init.body)) as { files: Record<string, string> }).files).length) served.tested = PASSING_TEST;
+        return reply(passing);
+      });
     }
     if (init?.method === "POST" && url.endsWith("/waf/apply/")) {
-      served.files = { ...served.files, ...(JSON.parse(String(init.body)) as { files: Record<string, string> }).files };
-      served.version += 1;
-      served.recorded = true;
-      served.tested = 21;
-      return reply({ version: served.version, applied_at: "2026-12-04T10:05:00Z", same_as_tested: true, sha: "c0ffee00c0ffee00aa" });
+      return later("apply", () => {
+        served.files = { ...served.files, ...(JSON.parse(String(init.body)) as { files: Record<string, string> }).files };
+        served.version += 1;
+        served.recorded = true;
+        served.tested = PASSING_TEST;
+        return reply({ version: served.version, applied_at: "2026-12-04T10:05:00Z", same_as_tested: true, sha: "c0ffee00c0ffee00aa" });
+      });
     }
     if (init?.method === "POST") return reply({ ok: true, errors: [] });
     if (url.includes("/events/")) return reply({ events: [], next: 0 });
+    if (/\/waf\/tests\/\d+\/$/.test(url)) return reply(passing);
     if (url.endsWith("/waf/versions/")) return reply([{ version: served.version, applied_at: "2026-12-04T10:00:00Z", tested: null, same_as_tested: false, sha: "9be1c04f7a3d2e58aa", source: "terminal" }]);
     if (url.endsWith("/defence/waf/")) {
       readCount += 1;
-      if (served.hold) return new Promise<Response>((resolve) => reads.push(() => resolve(wafRead())));
-      return wafRead();
+      return later("read", wafRead);
     }
     if (/\/waf\/versions\/\d+\/$/.test(url)) return wafRead();
     return reply({ phase: "running" });
   }));
-  return { reads, readCount: () => readCount };
+  return {
+    hold: (what: Held) => holding.add(what),
+    land: (what: Held) => {
+      holding.delete(what);
+      for (const one of waiting.filter((held) => held.what === what)) {
+        waiting.splice(waiting.indexOf(one), 1);
+        one.land();
+      }
+    },
+    waitingFor: (what: Held) => waiting.filter((held) => held.what === what).length,
+    readCount: () => readCount,
+  };
 }
 
 async function until(done: () => boolean): Promise<void> {
@@ -63,49 +104,96 @@ async function until(done: () => boolean): Promise<void> {
   }
 }
 
-function testButton(): HTMLButtonElement {
-  expect(screen.queryByRole("button", { name: "읽는 중" })).toBeNull();
-  return screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement;
+async function rereadUntilAsked(server: { waitingFor: (what: "read") => number }): Promise<void> {
+  for (let tries = 0; server.waitingFor("read") === 0; tries += 1) {
+    if (tries > 5) throw new Error("the pane did not re-read");
+    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
-describe("WAF test button through a terminal change and an apply", () => {
-  it("stays ready while the server checks the files, while the pane re-reads them, and after an apply", async () => {
+function button(key: "rules.check" | "rules.test" | "rules.apply"): HTMLButtonElement {
+  return screen.getAllByRole("button").find((one) => one.textContent === t(key) || (key === "rules.apply" && one.textContent?.startsWith("적용"))) as HTMLButtonElement;
+}
+
+function buttons(): { check: boolean; test: boolean; apply: boolean } {
+  return { check: button("rules.check").disabled, test: button("rules.test").disabled, apply: button("rules.apply").disabled };
+}
+
+const READY = { check: false, test: false, apply: true };
+const APPLICABLE = { check: false, test: false, apply: false };
+const IN_FLIGHT = { check: true, test: true, apply: true };
+
+describe("WAF pane buttons through start, mount, terminal change, test pass and apply", () => {
+  it("disables a button only by the table's three conditions", async () => {
     document.cookie = "cr_csrf=token";
     localStorage.clear();
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const served: Served = { files: { [SETUP]: "deny all;\n", [HTTP]: "" }, version: 2, recorded: false, checked: false, tested: null, hold: false };
+    const served: Served = { files: { [SETUP]: "engine detect\n", [HTTP]: "" }, version: 1, recorded: true, checked: false, tested: null };
     const server = serveWaf(served);
-    render(<Waf round={42} side="defence" placement="main" />);
 
+    server.hold("read");
+    render(<Waf round={42} side="defence" placement="main" />);
+    await until(() => server.waitingFor("read") === 1);
+    expect(buttons()).toEqual(READY);
+    server.land("read");
     await screen.findByLabelText("crs-setup.conf");
-    expect(testButton().disabled).toBe(false);
+    expect(buttons()).toEqual(READY);
 
     served.checked = true;
     const before = server.readCount();
     await until(() => server.readCount() > before);
-    expect(testButton().disabled).toBe(false);
+    expect(buttons()).toEqual(READY);
 
-    served.hold = true;
-    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await until(() => server.reads.length === 1);
-    expect(testButton().disabled).toBe(false);
-    served.hold = false;
-    server.reads.splice(0).forEach((land) => land());
+    served.files = { ...served.files, [SETUP]: "engine on\n" };
+    served.recorded = false;
+    cleanup();
+    server.hold("read");
+    render(<Waf round={42} side="defence" placement="main" />);
+    await until(() => server.waitingFor("read") === 1);
+    expect(buttons()).toEqual(READY);
+    server.land("read");
+    await waitFor(() => expect(screen.getByLabelText("crs-setup.conf")).toHaveProperty("value", "engine on\n"));
+    expect(buttons()).toEqual(READY);
 
-    fireEvent.input(screen.getByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.7;\n" } });
-    expect(testButton().disabled).toBe(false);
-    fireEvent.click(testButton());
-    await waitFor(() => expect((screen.getByRole("button", { name: t("rules.apply") }) as HTMLButtonElement).disabled).toBe(false));
+    server.hold("test");
+    fireEvent.click(button("rules.test"));
+    await waitFor(() => expect(buttons()).toEqual(IN_FLIGHT));
+    server.land("test");
+    await waitFor(() => expect(buttons()).toEqual(APPLICABLE));
 
-    served.hold = true;
-    fireEvent.click(screen.getByRole("button", { name: t("rules.apply") }));
-    await until(() => server.reads.length > 0);
-    expect(screen.queryByText("읽는 중")).toBeNull();
-    testButton();
-    served.hold = false;
-    server.reads.splice(0).forEach((land) => land());
+    server.hold("read");
+    await rereadUntilAsked(server);
+    expect(buttons()).toEqual(APPLICABLE);
+    server.land("read");
+    await until(() => server.readCount() > 0 && server.waitingFor("read") === 0);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(buttons()).toEqual(APPLICABLE);
 
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.8;\n" } });
-    expect(testButton().disabled).toBe(false);
+    server.hold("apply");
+    server.hold("read");
+    fireEvent.click(button("rules.apply"));
+    await waitFor(() => expect(buttons()).toEqual(IN_FLIGHT));
+    server.land("apply");
+    await until(() => server.waitingFor("read") > 0);
+    await waitFor(() => expect(buttons()).toEqual(READY));
+    server.land("read");
+    await waitFor(() => expect(served.recorded).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(buttons()).toEqual(READY);
+
+    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "engine on\nallow 203.0.113.7;\n" } });
+    expect(buttons()).toEqual(READY);
+    fireEvent.click(button("rules.test"));
+    await waitFor(() => expect(buttons()).toEqual(APPLICABLE));
+
+    cleanup();
+    server.hold("read");
+    render(<Waf round={42} side="defence" placement="main" />);
+    await until(() => server.waitingFor("read") === 1);
+    expect(buttons()).toEqual(READY);
+    server.land("read");
+    await screen.findByLabelText("crs-setup.conf");
+    await waitFor(() => expect(buttons()).toEqual(APPLICABLE));
   });
 });

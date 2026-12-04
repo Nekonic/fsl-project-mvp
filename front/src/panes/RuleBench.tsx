@@ -522,6 +522,8 @@ export function useRuleBench(body: string) {
     shownResult: busy === "test" || running ? undefined : result,
     stale: result !== undefined && testedBody !== body,
     applicable: result !== undefined && result.passed && testedBody === body,
+    verdict: result !== undefined && testedBody === body ? result.passed : null,
+    inFlight: busy !== null || running,
     failure,
     applied,
     appliedWithTest,
@@ -665,26 +667,42 @@ function nextApplyPress(): number {
   return applyPresses;
 }
 
-function ApplyButton({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
+export interface BenchState {
+  inFlight: boolean;
+  passed: boolean;
+  differsFromLive: boolean;
+}
+
+export interface BenchDisabled {
+  check: boolean;
+  test: boolean;
+  apply: boolean;
+}
+
+export function benchDisabled({ inFlight, passed, differsFromLive }: BenchState): BenchDisabled {
+  return { check: inFlight, test: inFlight, apply: inFlight || !passed || !differsFromLive };
+}
+
+function ApplyButton({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled: boolean }) {
   const applying = bench.busy === "apply";
   const press = useRef<string | null>(null);
   if (applying && press.current === null) press.current = `apply-${nextApplyPress()}`;
   if (!applying) press.current = null;
   const seconds = useElapsedSeconds(press.current);
   return (
-    <Button small tone="dark" busy={applying} disabled={disabled || bench.busy !== null || bench.running || !bench.applicable} onClick={() => void bench.apply(calls)}>
+    <Button small tone="dark" busy={applying} disabled={disabled} onClick={() => void bench.apply(calls)}>
       {applying ? t(PROGRESS_LABEL.apply, { seconds }) : t("rules.apply")}
     </Button>
   );
 }
 
-export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled?: boolean }) {
+export function BenchButtons({ bench, calls, disabled }: { bench: RuleBench; calls: BenchCalls; disabled: BenchDisabled }) {
   return (
     <>
       <TestProgress bench={bench} />
-      <Button small busy={bench.busy === "check"} disabled={disabled || bench.busy !== null} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
-      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled || bench.busy !== null || bench.running} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
-      <ApplyButton bench={bench} calls={calls} disabled={disabled} />
+      <Button small busy={bench.busy === "check"} disabled={disabled.check} onClick={() => void bench.check(calls)}>{t("rules.check")}</Button>
+      <Button small tone="primary" busy={bench.busy === "test"} disabled={disabled.test} onClick={() => void bench.test(calls)}>{t("rules.test")}</Button>
+      <ApplyButton bench={bench} calls={calls} disabled={disabled.apply} />
     </>
   );
 }
