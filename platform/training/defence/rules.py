@@ -167,7 +167,7 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     refused = sum(1 for one in actions if one["refused"])
     requests = {"count": len(replayed), "replayed": len(actions), "refused": refused,
                 "origin_denied": len(replayed) - len(actions), "passed": len(actions) - refused,
-                "tool_runs": len(ran), "passed_requests": passed_requests(result, case_runs, origin_denied)}
+                "tool_runs": len(ran), **request_lines(result, case_runs, origin_denied)}
     sections = {"attack_cases": case_counts(row for row in titled["cases"] if row["sent"]),
                 "probe_cases": case_counts(row for row in titled["cases"] if row.get("malicious") and not row["sent"]),
                 "benign_cases": case_counts(row for row in titled["cases"] if not row.get("malicious"))}
@@ -195,11 +195,33 @@ def denied_case(markers: set[str] | None, origin_denied: set[str]) -> bool:
     return bool(markers) and markers <= origin_denied
 
 
-def passed_requests(result: Mapping[str, Any], case_runs: set[str], origin_denied: set[str]) -> list[dict]:
-    lines = Counter((one["method"], one.get("host"), one["path"]) for one in result.get("passed_lines") or ()
-                    if one["marker"] not in case_runs and one["marker"] not in origin_denied)
-    return [{"method": method, "host": host, "path": path, "count": count}
-            for (method, host, path), count in lines.most_common()]
+REQUEST_REFUSED = "refused"
+REQUEST_DENIED = "denied"
+REQUEST_PASSED = "passed"
+REQUEST_OUTCOME_ORDER = (REQUEST_PASSED, REQUEST_DENIED, REQUEST_REFUSED)
+
+
+def recorded_lines(result: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    if "attack_lines" in result:
+        return list(result.get("attack_lines") or ())
+    return [{**one, "refused": False} for one in result.get("passed_lines") or ()]
+
+
+def request_outcome(line: Mapping[str, Any], origin_denied: set[str]) -> str:
+    if line["marker"] in origin_denied:
+        return REQUEST_DENIED
+    return REQUEST_REFUSED if line.get("refused") else REQUEST_PASSED
+
+
+def request_lines(result: Mapping[str, Any], case_runs: set[str], origin_denied: set[str]) -> dict[str, list[dict]]:
+    counted = Counter((request_outcome(one, origin_denied), one["method"], one.get("host"), one["path"])
+                      for one in recorded_lines(result) if one["marker"] not in case_runs)
+    ranked = sorted(counted.items(), key=lambda pair: (REQUEST_OUTCOME_ORDER.index(pair[0][0]), -pair[1]))
+    lines = [{"method": method, "host": host, "path": path, "outcome": outcome, "count": count}
+             for (outcome, method, host, path), count in ranked]
+    passed = [{key: line[key] for key in ("method", "host", "path", "count")}
+              for line in lines if line["outcome"] == REQUEST_PASSED]
+    return {"lines": lines, "passed_requests": passed}
 
 
 def case_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:

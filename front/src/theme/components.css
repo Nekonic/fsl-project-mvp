@@ -1,5 +1,5 @@
 *, *::before, *::after { box-sizing: border-box; border: 0 solid var(--border); }
-html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; font-family: var(--font-sans); font-feature-settings: "kern"; word-break: keep-all; overflow-wrap: break-word; }
+html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; font-family: var(--font-sans); font-feature-settings: "kern"; font-variant-ligatures: none; word-break: keep-all; overflow-wrap: break-word; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: var(--text-base); }
 h1, h2, h3, h4, h5, h6, p, pre, dl, dd, figure, blockquote { margin: 0; }
 h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; text-wrap: balance; letter-spacing: -0.01em; }
@@ -172,6 +172,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .tone-attack { color: var(--danger-text); }
 .tone-defence { color: var(--primary-text); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .prose { line-height: 1.625; white-space: pre-line; }
 .prose a { color: var(--primary-text); text-decoration: underline; overflow-wrap: anywhere; }
 .written { display: flex; flex-direction: column; gap: 8px; }
@@ -205,7 +206,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .spent-part, .spent-line { white-space: nowrap; }
 .spent-list { display: flex; flex-direction: column; gap: 8px; }
 .spent-list > * { flex: none; scroll-snap-align: start; }
-.spent-list.is-capped { max-height: calc(2lh + 8px); overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
+.spent-list.is-capped { max-height: calc(2lh + 8px); overflow-y: auto; overflow-anchor: none; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
 .parts { display: inline-flex; flex-wrap: wrap; column-gap: 0.75em; row-gap: 0.125em; }
 .parts > .part { white-space: nowrap; }
 .cell-key { font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; word-break: normal; }
@@ -355,7 +356,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .row-line:first-child { border-top: 0; }
 .row-line > :first-child { flex: 1; min-width: 0; }
 .row-line-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.action-nested { padding-left: 16px; }
+.action-nested { display: flex; flex-direction: column; padding-left: 16px; min-width: 0; }
 .choice-lines { display: flex; flex-direction: column; gap: 2px; }
 .choice-lines > :last-child { font-weight: 400; }
 @media (max-width: 1279px) { .aside { width: var(--aside-width-narrow); } }

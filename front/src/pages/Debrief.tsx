@@ -150,18 +150,29 @@ export function actionsBeforeSummaries(rows: TimelineRow[]): TimelineRow[] {
 interface MatchedRule {
   rule: string;
   signature: string;
+  count: number | null;
+}
+
+function countOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 function requestGroup(row: TimelineRow): MatchedRule[] | null {
   if (row.kind !== "alerts" || row.engine !== "waf" || accessRefusal(row)) return null;
   if (!Array.isArray(row.matched) || !row.matched.length || typeof row.requests !== "number" || typeof row.blocked !== "number") return null;
-  return row.matched.map((one: { rule?: unknown; signature?: unknown }) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? "") }));
+  return row.matched.map((one: { rule?: unknown; signature?: unknown; count?: unknown }) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? ""), count: countOf(one.count) }));
 }
 
 export function matchedRuleLines(row: TimelineRow): string[] {
-  return (requestGroup(row) ?? []).map((one) => (one.rule && one.rule !== one.signature
-    ? t("r23.debrief.row.alerts_rule", { rule: one.rule, signature: one.signature })
-    : one.signature));
+  const matched = requestGroup(row) ?? [];
+  const counted = matched.length > 1;
+  return matched.map((one) => (counted && one.count !== null ? countedRuleLine(one, one.count) : ruleLine(one)));
+}
+
+function countedRuleLine(one: MatchedRule, times: number): string {
+  return one.rule && one.rule !== one.signature
+    ? t("r49.debrief.rule_alerts", { rule: one.rule, signature: one.signature, count: count(times) })
+    : t("r49.debrief.signature_alerts", { signature: one.signature, count: count(times) });
 }
 
 export type Fact = [string, string];
@@ -187,7 +198,7 @@ export function fromSitePane(row: TimelineRow): boolean {
 function matchedOf(row: TimelineRow): MatchedRule[] {
   if (!Array.isArray(row.matched)) return [];
   return row.matched.filter((one): one is Record<string, unknown> => Boolean(one) && typeof one === "object")
-    .map((one) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? "") }))
+    .map((one) => ({ rule: String(one.rule ?? ""), signature: String(one.signature ?? ""), count: countOf(one.count) }))
     .filter((one) => one.rule || one.signature);
 }
 
@@ -299,9 +310,19 @@ function eventText(row: TimelineRow, params: StringParams): string {
     && clockSeconds(row.until) !== clockSeconds(row.at)) {
     return t("debrief.row.free_actions_span", { ...params, until: clockSeconds(row.until) });
   }
-  if (row.kind === "loot.refused") return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
+  if (row.kind === "loot.refused") return lootRefusedText(row, params);
   if (row.kind === "origin.spent") return tFor("debrief.row.origin.spent_by", text(row, "by"), params, "debrief.row.origin.spent");
   return tFor("debrief.row", row.kind, params, row.kind.startsWith("loot.") ? "debrief.row.loot.submitted" : undefined);
+}
+
+function wrongAccounts(row: TimelineRow): string[] {
+  return Array.isArray(row.wrong) ? row.wrong.filter((one): one is string => typeof one === "string" && one.trim() !== "") : [];
+}
+
+export function lootRefusedText(row: TimelineRow, params: StringParams = {}): string {
+  const wrong = wrongAccounts(row);
+  if (text(row, "reason") === "no_match" && wrong.length) return t("r28.loot.wrong_rows", { names: wrong.join(", ") });
+  return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
 }
 
 export interface IntentLine {
@@ -319,7 +340,11 @@ export interface FreeActionLine {
   text: string;
   nested?: boolean;
   command?: string;
+  more?: boolean;
+  commandHead?: boolean;
 }
+
+export const LISTED_REQUESTS_AT_MOST = 20;
 
 function requestText(named: Record<string, unknown>): string {
   const path = typeof named.path === "string" ? named.path : "";
@@ -353,7 +378,7 @@ function actionLines(one: unknown, key: string): FreeActionLine[] {
   const nested = Array.isArray(named.requests) ? named.requests.flatMap((inner, index) => actionLines(inner, `${key}.${index}`)) : [];
   const rest = restOf(named);
   const under = [...(request ? [{ key: `${key}.request`, text: request }] : []), ...nested,
-    ...(rest > 0 ? [{ key: `${key}.more`, text: t("r33.debrief.more_actions", { count: count(rest) }) }] : [])];
+    ...(rest > 0 ? [{ key: `${key}.more`, text: t("r33.debrief.more_actions", { count: count(rest) }), more: true }] : [])];
   const head = command || tool;
   if (!head) return under;
   return [{ key, text: head, command: head }, ...under.map((line) => ({ ...line, nested: true }))];
@@ -374,7 +399,7 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
       if (line.command !== undefined) {
         if (line.command === lastCommand) continue;
         lastCommand = line.command;
-        lines.push({ key: line.key, text: line.text });
+        lines.push({ key: line.key, text: line.text, commandHead: true });
       } else {
         if (!line.nested) lastCommand = undefined;
         lines.push(line);
@@ -384,7 +409,24 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
   const listed = row.actions.reduce((sum: number, one: unknown) => sum + requestCount(one), 0);
   const rest = wholeNumber(row.rest);
   const total = rest !== null ? listed + rest : typeof row.count === "number" ? row.count : listed;
-  return total > listed ? [...lines, { key: "more", text: t("r33.debrief.more_actions", { count: count(total - listed) }) }] : lines;
+  if (lines.filter(isRequestLine).length > LISTED_REQUESTS_AT_MOST) return capRequestLines(lines, total);
+  return total > listed ? [...lines, { key: "more", text: t("r33.debrief.more_actions", { count: count(total - listed) }), more: true }] : lines;
+}
+
+function isRequestLine(line: FreeActionLine): boolean {
+  return !line.more && !line.commandHead;
+}
+
+function capRequestLines(lines: FreeActionLine[], total: number): FreeActionLine[] {
+  const kept: FreeActionLine[] = [];
+  let shown = 0;
+  for (const line of lines) {
+    if (line.more) continue;
+    if (shown >= LISTED_REQUESTS_AT_MOST) break;
+    if (isRequestLine(line)) shown += 1;
+    kept.push(line);
+  }
+  return [...kept, { key: "more", text: t("r33.debrief.more_actions", { count: count(Math.max(0, total - shown)) }), more: true }];
 }
 
 export function respondedText(objective: ObjectiveMark): string {
@@ -412,6 +454,12 @@ function BotNote({ label, said }: { label: string; said: string }) {
   );
 }
 
+function ActionLine({ line }: { line: FreeActionLine }) {
+  if (line.more) return <Text small>{line.text}</Text>;
+  if (line.commandHead) return <Text mono small clamp title={line.text}>{line.text}</Text>;
+  return <Text mono small cut title={line.text}>{line.text}</Text>;
+}
+
 function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pending: boolean, endedBy: string, rows: TimelineRow[]) {
   if (row.lane !== lane && row.lane !== "both" && row.kind !== "round.ended") return null;
   const said = rowParts(row, marks, pending, endedBy);
@@ -424,8 +472,8 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
       {laneText(row, said)}
       {objective && <ObjectiveMarks mark={objective} pending={pending} />}
       {actions.map((one) => (one.nested
-        ? <div key={one.key} class="action-nested"><Text mono small>{one.text}</Text></div>
-        : <Text key={one.key} mono small>{one.text}</Text>))}
+        ? <div key={one.key} class="action-nested"><ActionLine line={one} /></div>
+        : <ActionLine key={one.key} line={one} />))}
       {intents.map((one) => (
         <BotNote key={one.side} label={named ? t("r31.debrief.intent_of", { side: tFor("side", one.side) }) : t("r31.debrief.intent")} said={one.text.trim()} />
       ))}
@@ -443,7 +491,8 @@ function laneText(row: TimelineRow, said: RowParts) {
   if (row.kind === "bot_note") {
     return <BotNote label={tFor("debrief.note", text(row, "note"))} said={text(row, "text")} />;
   }
-  const head = <Text strong={row.lane === "both" && row.kind !== "origin.switched"} mono={row.kind === "command.run"} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
+  const command = row.kind === "command.run";
+  const head = <Text strong={row.lane === "both" && row.kind !== "origin.switched"} mono={command} clamp={command} title={command ? said.main : undefined} tone={lossOrBlock(row) ? "danger" : undefined}>{said.main}</Text>;
   return (
     <>
       {head}

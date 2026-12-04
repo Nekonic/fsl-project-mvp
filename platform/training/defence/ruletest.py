@@ -280,10 +280,10 @@ def origin_denied_markers(files: Mapping[str, str], wired: Wired, attacks: Seque
     return [marker for marker, source in sent_from if source in denied]
 
 
-def passed_attack_lines(attacks: Sequence[dict], replayed: Mapping[str, dict], unseen: Mapping[str, str]) -> list[dict]:
-    return [{"marker": marker, "method": attack["method"], "host": attack.get("host"), "path": attack["path"]}
+def attack_lines(attacks: Sequence[dict], replayed: Mapping[str, dict], unseen: Mapping[str, str]) -> list[dict]:
+    return [{"marker": marker, "method": attack["method"], "host": attack.get("host"), "path": attack["path"],
+             "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
             for attack in attacks if not attack.get("body_missing")
-            and not replayed.get(unseen[attack["marker"]], {}).get("refused")
             for marker in attack.get("markers") or [attack["marker"]]]
 
 
@@ -301,7 +301,7 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
         origin_denied = []
-        passed_lines = []
+        lines = []
         refused = frozenset()
         denied = []
         requests = {}
@@ -320,14 +320,14 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
                    for attack in attacks if not attack.get("body_missing")
                    for marker in attack.get("markers") or [attack["marker"]]]
         origin_denied = origin_denied_markers(given, wired, attacks)
-        passed_lines = passed_attack_lines(attacks, replayed, unseen)
+        lines = attack_lines(attacks, replayed, unseen)
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
                            applied_table(round_id, engine), refused)
     return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
-            "actions": actions, "origin_denied": origin_denied, "passed_lines": passed_lines, "errors": [],
+            "actions": actions, "origin_denied": origin_denied, "attack_lines": lines, "errors": [],
             **shown(table, requests)}
 
 

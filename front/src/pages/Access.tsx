@@ -100,7 +100,7 @@ function Profile() {
         {held && <KeyValue items={[
           [t("access.vpn.address"), <Text mono>{held.address}</Text>],
           [t("access.vpn.endpoint"), <Text mono>{held.endpoint}</Text>],
-          [t("access.vpn.attached"), held.attached_round ? t("round.name", { round: held.attached_round }) : t("access.vpn.detached")],
+          ...(held.attached_round ? [[t("access.vpn.attached"), t("round.name", { round: held.attached_round })] as [string, string]] : []),
         ]} />}
         {held && held.targets.length > 0 && <>
           <Text>{t("access.vpn.targets")}</Text>

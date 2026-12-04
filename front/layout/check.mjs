@@ -35,7 +35,8 @@ function chromiumPath() {
 }
 
 function sampler() {
-  const state = { step: "", armed: false, changes: [], last: null, ready: "", watchFacts: false, watchResult: false, facts: [] };
+  const state = { step: "", armed: false, changes: [], last: null, setIn: {}, ready: "", watchFacts: false, watchResult: false, facts: [] };
+  const beforeStart = new Set(["waiting", "starting"]);
   window.__layout = state;
   const box = (element, wide) => {
     const rect = element.getBoundingClientRect();
@@ -103,9 +104,12 @@ function sampler() {
           const firstFill = attachedBelow || (/ card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0")));
           const was = state.last[key];
           const changedText = / head$/.test(key) && was !== undefined && now[key] !== undefined && !(now[key].startsWith(was) && now[key] !== was);
-          if (state.last[key] !== now[key] && !firstFill && !changedText) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
+          const filledAtStart = / head$/.test(key) && was !== undefined && beforeStart.has(state.setIn[key] ?? "") && state.step === "running";
+          if (state.last[key] !== now[key] && !firstFill && !changedText && !filledAtStart) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
+          if (state.last[key] !== now[key]) state.setIn[key] = state.step;
         }
       }
+      if (!state.last) for (const key of Object.keys(now)) state.setIn[key] = state.step;
       state.last = now;
     }
     requestAnimationFrame(tick);

@@ -23,7 +23,7 @@ import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentTe
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { changedFiles, Waf } from "./Waf";
-import { newestSpentFirst, Origins } from "./Origins";
+import { newestSpentFirst, Origins, SpentCard } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
 
@@ -113,6 +113,22 @@ describe("lost IP list", () => {
     await screen.findByText("181.8.0.10");
     expect(document.querySelector(".spent-list.is-capped")).toBeTruthy();
     expect(screen.getByText(`${t("origins.spent")} ${t("common.count", { count: 3 })}`)).toBeTruthy();
+  });
+});
+
+describe("lost IP list scroll", () => {
+  it("brings the newest lost IP into view when one is added, so it never sits above the capped list's top (review r49 F3)", () => {
+    const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
+    const state = (origins: unknown[]) => ({ round: 18, phase: "running", objectives: [], takes_loot: false, origins, remaining: { left: 1, total: 4, current: null } }) as never;
+    const two = [lost("5.188.10.10", 1), lost("181.8.0.10", 2)];
+    const view = render(<SpentCard state={state(two)} capped />);
+    const list = document.querySelector<HTMLDivElement>(".spent-list.is-capped")!;
+    list.scrollTop = 30;
+    view.rerender(<SpentCard state={state([...two, lost("177.54.0.10", 3)])} capped />);
+    expect(list.firstElementChild?.textContent).toContain("177.54.0.10");
+    expect(list.scrollTop).toBe(0);
+    const css = readFileSync(`${process.cwd()}/src/theme/components.css`, "utf-8");
+    expect(css).toMatch(/\.spent-list\.is-capped \{[^}]*overflow-anchor: none;/);
   });
 });
 
@@ -540,16 +556,16 @@ describe("ScoreReport", () => {
       summary: summaryOf([1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 0], [7, 1, 4, 2]),
       attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
     } as never} />);
-    const badges = [...document.querySelectorAll(".badge")].map((one) => one.textContent);
+    const caseTable = screen.getByText("probe p").closest("table")!;
+    const badges = [...caseTable.querySelectorAll(".badge")].map((one) => one.textContent);
     expect(badges.filter((one) => one === t("r30.rule_test.deny"))).toHaveLength(1);
-    expect(screen.getByText("probe p")).toBeTruthy();
     expect(badges).not.toContain(t("rule_test.missed"));
     const of = (section: StringKey, total: string, refused: string, denied: string, passedKey: StringKey, passed: string) => [
       `${t(section)}${t("r30.rule_test.count.denied_value", { count: total })}`, `${t("rule_test.refused")}${refused}`,
       `${t("r30.rule_test.deny")}${denied}`, `${t(passedKey)}${passed}`];
     expect(outcomeLine("case_kind.attack")).toEqual(of("case_kind.attack", "1", "0", "1", "rule_test.missed", "0"));
     expect(outcomeLine("r25.case_kind.probe")).toEqual(of("r25.case_kind.probe", "1", "1", "0", "rule_test.missed", "0"));
-    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual(of("r40.rule_test.section.attacker", "7", "1", "4", "rule_test.let_through", "2"));
+    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual(of("r40.rule_test.section.attacker", "7", "1", "4", "rule_test.missed", "2"));
     expect(document.body.textContent).not.toMatch(/\d\/\d/);
     expect(screen.getByText("GET board.com/board/")).toBeTruthy();
     expect(document.body.textContent).not.toContain("다시 보내지 않습니다");
@@ -833,7 +849,7 @@ describe("Waf", () => {
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
   });
 
-  it("shows no old mode notice or edited mark between an apply and the fresh read of the WAF", async () => {
+  it("keeps the editor with the applied files, and no sentence, old mode notice or edited mark, between an apply and the fresh read of the WAF (review r49 F8)", async () => {
     document.cookie = "cr_csrf=token";
     localStorage.clear();
     wafAnswering(true);
@@ -865,12 +881,15 @@ describe("Waf", () => {
     await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByText(t("rules.apply")));
 
-    await waitFor(() => expect(screen.getByText(t("waf.reading_applied"))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(t("rules.apply")).closest("button")?.getAttribute("aria-busy")).not.toBe("true"));
+    expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).value).toBe("deny 203.0.113.7;\n");
+    expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(document.body.textContent).not.toContain(t("common.loading"));
     expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
     expect(document.body.textContent).not.toContain(t("waf.file.edited"));
 
     landFresh();
-    await waitFor(() => expect(screen.queryByText(t("waf.reading_applied"))).toBeNull());
+    await waitFor(() => expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(false));
     expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On"].join(""));
   });
 
@@ -1163,7 +1182,7 @@ describe("WAF test of the attacker's own requests", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 }, summary: summaryOf([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [738, 720, 0, 18]) } as never} />);
     expect(outcomeLine("r40.rule_test.section.attacker")).toEqual([
       `${t("r40.rule_test.section.attacker")}${t("r30.rule_test.count.denied_value", { count: "738" })}`, `${t("rule_test.refused")}720`,
-      `${t("r30.rule_test.deny")}0`, `${t("rule_test.let_through")}18`]);
+      `${t("r30.rule_test.deny")}0`, `${t("rule_test.missed")}18`]);
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {
@@ -1298,6 +1317,34 @@ describe("IdsRules", () => {
     expect(tested).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
     await waitFor(() => expect(tested).toEqual([sensor]));
+  });
+
+  it("shows the test counter as soon as the test is pressed, while the sensor's rules are still being read again (review r49 F2)", async () => {
+    const rules = "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n";
+    let rulesReads = 0;
+    let releaseReread: () => void = () => undefined;
+    const rereadHeld = new Promise<void>((resolve) => { releaseReread = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "running" });
+      if (url.includes("/events/")) return reply({ events: [], next: 0 });
+      if (url.endsWith("/versions/")) return reply([]);
+      if (url.endsWith("/rules/test/")) return reply({ test: 4, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
+      if (url.endsWith("/ids/rules/")) {
+        rulesReads += 1;
+        if (rulesReads > 1) await rereadHeld;
+      }
+      return reply({ text: rules, version: 1, recorded: true });
+    }));
+    render(<IdsRules round={57} side="defence" placement="main" />);
+    await screen.findByText(/sid:1000001/);
+    await waitFor(() => expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
+    expect(await screen.findByText(t("r20.rules.testing_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(rulesReads).toBe(2);
+    releaseReread();
+    expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
   });
 
   it("turns the test button off once the round has ended instead of waiting for a 409", async () => {
@@ -1491,12 +1538,13 @@ describe("r26 console and result fixes", () => {
     });
   });
 
-  it("shows no current IP before the round has given one", async () => {
+  it("shows no current IP and leaves the IPs left empty before the round has given one (review r49 F10)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
       : { phase: "created", origins: [], remaining: { left: 0, total: 0, origin: null } })));
     render(<Origins round={9} side="attack" placement="aside" />);
-    await screen.findByText(t("origins.before_start"));
+    await screen.findByText(t("origins.left"));
     expect(screen.queryByText(t("origins.current"))).toBeNull();
+    expect(document.body.textContent).not.toMatch(/배정|0 \/ 0/);
   });
 
   it("shows no Kibana frame once the round has ended, with no sentence about it", async () => {

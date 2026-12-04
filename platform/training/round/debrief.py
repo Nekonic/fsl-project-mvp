@@ -612,7 +612,7 @@ def matched_rules(held: Sequence[DetectionRecord]) -> list[dict]:
         named.setdefault(one.rule or one.signature, one.signature)
     times = Counter(one.rule or one.signature for one in held)
     ranked = sorted(named.items(), key=lambda pair: (-times[pair[0]], pair[0]))
-    return [{"rule": rule, "signature": signature} for rule, signature in ranked[:MATCHED_SHOWN]]
+    return [{"rule": rule, "signature": signature, "count": times[rule]} for rule, signature in ranked[:MATCHED_SHOWN]]
 
 
 def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozenset(),

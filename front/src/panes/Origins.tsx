@@ -1,4 +1,4 @@
-import { roundGlimpse } from "../roundMemory";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
@@ -58,9 +58,15 @@ export function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
 }
 
 function SpentList({ state, capped }: { state: AttackState; capped: boolean }) {
+  const lines = newestSpentFirst(state.origins);
+  const list = useRef<HTMLDivElement>(null);
+  const newest = lines[0]?.ip ?? "";
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [newest, lines.length]);
   return (
-    <div class={capped ? "spent-list is-capped" : "spent-list"}>
-      {newestSpentFirst(state.origins).map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
+    <div ref={list} class={capped ? "spent-list is-capped" : "spent-list"}>
+      {lines.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
     </div>
   );
 }
@@ -99,7 +105,7 @@ function NextOrigin({ state, switching }: { state: AttackState | undefined; swit
   );
 }
 
-function SpentCard({ state, capped = false }: { state: AttackState; capped?: boolean }) {
+export function SpentCard({ state, capped = false }: { state: AttackState; capped?: boolean }) {
   if (!state.origins.some((origin) => origin.spent_at)) return null;
   return (
     <AsideCard>
@@ -115,8 +121,8 @@ function poolNotFilled(state: AttackState): boolean {
   return state.phase !== "running" && state.phase !== "ended" && state.remaining.total === 0;
 }
 
-function leftValue(state: AttackState): string {
-  if (poolNotFilled(state)) return t("origins.before_start");
+function leftValue(state: AttackState): string | undefined {
+  if (poolNotFilled(state)) return undefined;
   return `${count(state.remaining.left)} / ${count(state.remaining.total)}`;
 }
 
@@ -124,9 +130,7 @@ export function Origins({ round, placement }: PaneProps) {
   const state = useAttackState(round);
   const switching = useNextOrigin(round, state);
   const shown = state.data;
-  const glimpsed = roundGlimpse(round)?.phase;
-  const notStartedYet = glimpsed === "created" || glimpsed === "starting";
-  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : notStartedYet ? t("origins.before_start") : undefined);
+  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : undefined);
 
   if (placement === "aside-lead") {
     return (
@@ -146,7 +150,7 @@ export function Origins({ round, placement }: PaneProps) {
 
   const remaining = shown.remaining;
   const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin || switching.next.busy ? [t("origins.current"), <CurrentOrigin remaining={remaining} switching={switching} />] : null;
-  const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown)}</Text>]]} />;
+  const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown) ?? "\u00a0"}</Text>]]} />;
   const nextOrigin = <NextOrigin state={shown} switching={switching} />;
   const spent = <SpentCard state={shown} />;
 

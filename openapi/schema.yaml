@@ -3170,6 +3170,26 @@ components:
       - remaining
       - ssh
       - ws_url
+    AttackerRequestLine:
+      type: object
+      properties:
+        method:
+          type: string
+        host:
+          type: string
+          nullable: true
+        path:
+          type: string
+        outcome:
+          $ref: '#/components/schemas/OutcomeEnum'
+        count:
+          type: integer
+      required:
+      - count
+      - host
+      - method
+      - outcome
+      - path
     AttackerRequests:
       type: object
       properties:
@@ -3193,6 +3213,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PassedRequest'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/AttackerRequestLine'
       required:
       - refused
       - replayed
@@ -4576,6 +4600,16 @@ components:
       - label
       - spent_at
       - spent_by
+    OutcomeEnum:
+      enum:
+      - refused
+      - denied
+      - passed
+      type: string
+      description: |-
+        * `refused` - refused
+        * `denied` - denied
+        * `passed` - passed
     PaceLine:
       type: object
       properties:

@@ -116,7 +116,9 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     if fell:
         return LootVerdict(fell=fell, matched=len(matched), rows=tuple(rows))
     reason = "already_lost" if matched else "no_match"
-    log.append(found.pk, "loot.refused", {"reason": reason, "matched": len(matched)}, player_side="attack")
+    wrong = [row.username for row in rows if row.verdict == loot.ROW_WRONG] if reason == "no_match" else []
+    log.append(found.pk, "loot.refused", {"reason": reason, "matched": len(matched), **({"wrong": wrong} if wrong else {})},
+               player_side="attack")
     return LootVerdict(fell=fell, matched=len(matched), refused=reason, rows=tuple(rows))
 
 

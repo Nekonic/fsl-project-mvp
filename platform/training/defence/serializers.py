@@ -194,6 +194,14 @@ class PassedRequest(serializers.Serializer):
     count = serializers.IntegerField()
 
 
+class AttackerRequestLine(serializers.Serializer):
+    method = serializers.CharField()
+    host = serializers.CharField(allow_null=True)
+    path = serializers.CharField()
+    outcome = serializers.ChoiceField(choices=["refused", "denied", "passed"])
+    count = serializers.IntegerField()
+
+
 class AttackerRequests(serializers.Serializer):
     count = serializers.IntegerField(default=0)
     replayed = serializers.IntegerField()
@@ -202,6 +210,7 @@ class AttackerRequests(serializers.Serializer):
     passed = serializers.IntegerField(default=0)
     tool_runs = serializers.IntegerField(default=0)
     passed_requests = PassedRequest(many=True, default=list)
+    lines = AttackerRequestLine(many=True, default=list)
 
 
 class CaseCount(serializers.Serializer):
