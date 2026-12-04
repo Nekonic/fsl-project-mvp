@@ -1447,14 +1447,31 @@ describe("r26 console and result fixes", () => {
       : { phase: "ended", ended: new Date().toISOString(), judge_at: judgeAt })));
     const page = render(<Kibana round={12} side="defence" placement="main" />);
     const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
-    await waitFor(() => expect(page.container.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
+    await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
     page.unmount();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
       : { phase: "ended", ended: new Date().toISOString(), judge_at: new Date(Date.now() - 1_000).toISOString() })));
     const judged = render(<Kibana round={13} side="defence" placement="main" />);
     await waitFor(() => expect(document.querySelector(".frame-empty")).not.toBeNull());
     await new Promise((done) => setTimeout(done, 20));
-    expect(judged.container.textContent).toBe("");
+    expect(judged.container.querySelector(".frame-empty")?.textContent).toBe("");
+    expect(judged.container.textContent).toBe(t("pane.kibana"));
+  });
+
+  it("reads the round again at its time limit so the judge countdown starts there (review r45 C3)", async () => {
+    const endsAt = new Date(Date.now() + 300).toISOString();
+    const judgeAt = new Date(Date.now() + 30_300).toISOString();
+    let reads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/events/")) return reply({ events: [], next: 0 });
+      if (String(input).includes("/kibana/")) return reply({ space_url: "about:blank#kibana" });
+      reads += 1;
+      return reply(reads === 1 ? { phase: "running", ends_at: endsAt, judge_at: null } : { phase: "running", ends_at: endsAt, judge_at: judgeAt });
+    }));
+    const page = render(<Kibana round={14} side="defence" placement="main" />);
+    const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
+    await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)), { timeout: 2000 });
+    expect(reads).toBe(2);
   });
 
   it("asks for no Kibana space and no shell before the round runs", async () => {

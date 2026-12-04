@@ -41,7 +41,7 @@ export function Kibana({ round }: PaneProps) {
   const beforeStart = !ended && (roundShown?.phase === "created" || roundShown?.phase === "starting");
   const line = shownError ? errorText(shownError) : beforeStart ? t("r43.kibana.before_start") : ended ? judgeLine : null;
   return (
-    <Pane scroll={false}>
+    <Pane scroll={false} title={ended ? t("pane.kibana") : undefined}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
         : <FrameEmpty>{line}</FrameEmpty>}

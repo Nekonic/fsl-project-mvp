@@ -21,15 +21,18 @@ export function endReasonOf(shown: Pick<RoundShown, "end_reason"> | undefined, r
   return shown?.end_reason || rememberedEndReason(round) || "";
 }
 
-function usePastEnd(endsAt: string | null | undefined): number {
+function usePastEnd(endsAt: string | null | undefined, onPassed: () => void): number {
   const [, setPassed] = useState(0);
   useEffect(() => {
     if (!endsAt) return undefined;
     const wait = Date.parse(endsAt) - serverNow();
     if (!(wait > 0)) return undefined;
-    const timer = setTimeout(() => setPassed((was) => was + 1), wait + 50);
+    const timer = setTimeout(() => {
+      setPassed((was) => was + 1);
+      onPassed();
+    }, wait + 50);
     return () => clearTimeout(timer);
-  }, [endsAt]);
+  }, [endsAt, onPassed]);
   return serverNow();
 }
 
@@ -37,7 +40,7 @@ export function useRoundOver(round: number) {
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } }, { refreshOn: { round, kinds: OVER_EVENTS } });
   rememberRound(read.data);
   const shown = read.data ?? rememberedRound(round);
-  const now = usePastEnd(shown?.phase === "running" ? shown.ends_at : null);
+  const now = usePastEnd(shown?.phase === "running" ? shown.ends_at : null, read.reload);
   const reason = endReasonOf(shown, round);
   return { shown, over: isOver(shown, now, Boolean(rememberedEndReason(round))), ended: shown?.phase === "ended", reason, error: read.data ? undefined : read.error };
 }

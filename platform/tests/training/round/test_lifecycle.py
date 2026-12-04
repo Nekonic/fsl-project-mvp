@@ -289,6 +289,26 @@ def test_a_round_says_when_its_final_judge_runs_once_it_has_ended(as_staff, allo
         "review r31 B1: the result said 판정 대기 with no time left")
 
 
+def test_a_round_past_its_time_limit_or_ending_says_its_judge_time_before_it_reads_ended(as_staff, allocation, problem,
+                                                                                          learner, settings):
+    settings.JUDGE_AFTER_SECONDS = 30
+    made = as_staff.post(f"/api/allocations/{allocation.pk}/rounds/", {
+        "problem": problem.pk, "matchup": "def_vs_bot",
+        "players": {"attack": {"bot": {"name": "claude"}}, "defence": {"username": learner.username}}}, format="json").json()
+    limit = timezone.now().replace(microsecond=0) - timedelta(seconds=5)
+    Round.objects.filter(pk=made["round"]).update(phase="running", ends_at=limit, ended=None)
+    past_limit = as_staff.get(f"/api/rounds/{made['round']}/").json()
+    asked = timezone.now().replace(microsecond=0) - timedelta(seconds=2)
+    Round.objects.filter(pk=made["round"]).update(ends_at=asked + timedelta(minutes=10), ending_since=asked)
+    ending = as_staff.get(f"/api/rounds/{made['round']}/").json()
+    found = Round.objects.get(pk=made["round"])
+
+    assert datetime.fromisoformat(past_limit["judge_at"]) == limit + timedelta(seconds=30), (
+        "review r45 C3: 판정 대기 had no number between the time limit and the first ended read")
+    assert datetime.fromisoformat(ending["judge_at"]) == asked + timedelta(seconds=30)
+    assert service.end_time(found) == asked
+
+
 def test_players_are_shown_by_username_and_never_by_user_id(as_staff, allocation, problem, learner):
     made = as_staff.post(f"/api/allocations/{allocation.pk}/rounds/", {
         "problem": problem.pk, "matchup": "def_vs_bot",

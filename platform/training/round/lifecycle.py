@@ -349,12 +349,16 @@ def judge_after() -> timedelta:
 
 
 def judge_at(found: Round) -> datetime | None:
-    return found.ended + judge_after() if found.ended else None
+    if found.ended:
+        return found.ended + judge_after()
+    if found.phase == RUNNING and (is_ending(found) or (found.ends_at and found.ends_at <= timezone.now())):
+        return end_time(found) + judge_after()
+    return None
 
 
 def end_time(found: Round) -> datetime:
-    now = timezone.now()
-    return min(now, found.ends_at) if found.ends_at else now
+    asked = found.ending_since if is_ending(found) else timezone.now()
+    return min(asked, found.ends_at) if found.ends_at else asked
 
 
 def end_round(found: Round, reason: str, by=None) -> Round:
