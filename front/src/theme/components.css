@@ -1,5 +1,5 @@
 *, *::before, *::after { box-sizing: border-box; border: 0 solid var(--border); }
-html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; font-family: var(--font-sans); font-feature-settings: "kern"; word-break: keep-all; overflow-wrap: break-word; }
+html { line-height: 1.5; -webkit-text-size-adjust: 100%; tab-size: 4; font-family: var(--font-sans); font-feature-settings: "kern"; font-variant-ligatures: none; word-break: keep-all; overflow-wrap: break-word; }
 body { margin: 0; background: var(--bg); color: var(--text); font-size: var(--text-base); }
 h1, h2, h3, h4, h5, h6, p, pre, dl, dd, figure, blockquote { margin: 0; }
 h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; text-wrap: balance; letter-spacing: -0.01em; }

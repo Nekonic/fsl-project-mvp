@@ -24,4 +24,11 @@ describe("console fonts", () => {
     const bundled = declaredFamilies();
     for (const token of ["--font-sans", "--font-mono"]) expect(bundled).toContain(firstFamily(token));
   });
+
+  it("draws code text glyph by glyph: the root turns ligatures off and nothing turns them back on, so -> in a rule stays two characters (review r49 F1)", () => {
+    const css = read(join(FRONT, "src/theme/components.css"));
+    expect(css).toMatch(/^html \{[^}]*font-variant-ligatures: none;/m);
+    expect(css).not.toMatch(/font-variant-ligatures:\s*(normal|common|contextual|discretionary)/);
+    expect(css).not.toMatch(/"(liga|calt)" 1/);
+  });
 });
