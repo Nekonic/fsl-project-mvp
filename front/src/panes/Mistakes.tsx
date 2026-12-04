@@ -9,16 +9,23 @@ type MistakeMade = Omit<Schemas["MistakeMade"], "test"> & { test?: number | null
 function kindText(one: MistakeMade, kind: MistakeMade["kinds"][number]): string {
   const engine = t(one.engine === "waf" ? "mistakes.engine.waf" : "mistakes.engine.ids");
   if (kind === "customer_denied") return t("mistakes.customer_denied", { engine, addresses: one.addresses.join(", ") });
-  return t(one.engine === "waf" ? "mistakes.benign_refused.waf" : "mistakes.benign_refused.ids",
-    { cases: one.cases.map((row) => row.title).join(", ") });
+  return t(one.engine === "waf" ? "mistakes.benign_refused.waf" : "mistakes.benign_refused.ids", { count: one.cases.length });
 }
 
 export function mistakeText(one: MistakeMade): string {
   return one.kinds.map((kind) => kindText(one, kind)).join(t("mistakes.and"));
 }
 
-export function mistakeLines(made: MistakeMade[]): string[] {
-  return made.map((one, at) => `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`);
+export interface MistakeLine {
+  line: string;
+  requests: string[];
+}
+
+export function mistakeLines(made: MistakeMade[]): MistakeLine[] {
+  return made.map((one, at) => ({
+    line: `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`,
+    requests: one.kinds.includes("benign_refused") ? one.cases.map((row) => row.title || row.case) : [],
+  }));
 }
 
 export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {

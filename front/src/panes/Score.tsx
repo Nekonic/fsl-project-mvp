@@ -120,6 +120,8 @@ function FreeActions({ score }: { score: ScoreShown }) {
   );
 }
 
+const MISTAKE_REQUEST_COLUMNS: Column<string>[] = [{ key: "request", label: t("result.mistake_requests"), cell: (request) => request }];
+
 function DefenceMistakes({ score }: { score: ScoreShown }) {
   const made = score.mistakes ?? [];
   if (!made.length) return null;
@@ -127,7 +129,12 @@ function DefenceMistakes({ score }: { score: ScoreShown }) {
     <Task title={t("result.mistakes_title")} side={<Text strong>{t("result.mistakes_count", { count: made.length, allowed: MISTAKES_ALLOWED })}</Text>}>
       <Stack gap="sm">
         {made.length >= MISTAKES_ALLOWED && <Text tone="danger">{t("result.mistakes_ended", { allowed: MISTAKES_ALLOWED })}</Text>}
-        {mistakeLines(made).map((line) => <Text key={line}>{line}</Text>)}
+        {mistakeLines(made).map(({ line, requests }) => (
+          <Stack key={line} gap="sm">
+            <Text>{line}</Text>
+            {requests.length > 0 && <Table columns={MISTAKE_REQUEST_COLUMNS} rows={requests} rowKey={(request) => request} scroll={false} />}
+          </Stack>
+        ))}
       </Stack>
     </Task>
   );

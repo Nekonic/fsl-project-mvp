@@ -315,28 +315,34 @@ function passedKey(engine: Engine, ended: boolean): StringKey {
   return engine === "waf" ? "rule_test.passed.waf" : "rule_test.passed.ids";
 }
 
-function Passing({ result, engine, ended }: { result: RuleTestResult; engine: Engine; ended: boolean }) {
+type CountedMistake = NonNullable<RuleTestResult["mistake"]>;
+
+function mistakePart(mistake: CountedMistake): string {
+  if (!mistake.counted) return t("rule_test.mistake.repeated");
+  if (mistake.left === 0) return t("rule_test.mistake.last", { count: MISTAKES_ALLOWED });
+  return t("rule_test.mistake.counted", { count: MISTAKES_ALLOWED - mistake.left });
+}
+
+function Passing({ result, engine, ended, mistake }: { result: RuleTestResult; engine: Engine; ended: boolean; mistake?: CountedMistake | null }) {
   if (result.passed) return <Notice tone="ok">{t(passedKey(engine, ended))}</Notice>;
   const denied = result.denied_customers ?? [];
   if (result.failed_benign.length || denied.length) {
-    return (
-      <>
-        {result.failed_benign.length > 0 && <Notice tone="danger">{t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { cases: benignTitles(result, result.failed_benign) })}</Notice>}
-        {denied.length > 0 && <Notice tone="danger">{t("rule_test.denied_customers", { addresses: denied.join(", ") })}</Notice>}
-      </>
-    );
+    const parts = [
+      ...(result.failed_benign.length ? [t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { count: result.failed_benign.length })] : []),
+      ...(denied.length ? [t("rule_test.denied_customers", { addresses: denied.join(", ") })] : []),
+      ...(mistake ? [mistakePart(mistake)] : []),
+    ];
+    return <Notice tone="danger">{parts.join(t("rule_test.failed.and"))}</Notice>;
   }
   if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
   if (result.ok) return <Notice tone="danger">{t(engine === "waf" ? "rule_test.no_benign.waf" : "rule_test.no_benign.ids")}</Notice>;
   return <Notice tone="danger">{t("rule_test.failed_engine")}</Notice>;
 }
 
-function MistakeCounted({ result }: { result: RuleTestResult }) {
+function MistakeApart({ result }: { result: RuleTestResult }) {
   const mistake = result.mistake;
-  if (!mistake) return null;
-  if (!mistake.counted) return <Notice tone="warn">{t("rule_test.mistake.repeated", { left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
-  if (mistake.left === 0) return <Notice tone="danger">{t("rule_test.mistake.last")}</Notice>;
-  return <Notice tone="danger">{t("rule_test.mistake.counted", { count: MISTAKES_ALLOWED - mistake.left, left: mistake.left, allowed: MISTAKES_ALLOWED })}</Notice>;
+  if (!mistake || result.failed_benign.length || (result.denied_customers ?? []).length) return null;
+  return <Notice tone={mistake.counted ? "danger" : "warn"}>{mistakePart(mistake)}</Notice>;
 }
 
 export const MISTAKES_ALLOWED = 3;
@@ -392,7 +398,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
 }
 
 function Verdict({ result, stale, engine, ended, staleShownAbove }: Required<Omit<RuleTestSectionProps, "result">> & { result: RuleTestResult }) {
-  if (!stale || ended) return <Passing result={result} engine={engine} ended={ended} />;
+  if (!stale || ended) return <Passing result={result} engine={engine} ended={ended} mistake={stale ? null : result.mistake} />;
   return staleShownAbove ? null : <Notice tone="warn">{t("rule_test.stale")}</Notice>;
 }
 
@@ -405,7 +411,7 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       {result.ok && engine === "waf" && <CaughtCounts result={result} engine={engine} />}
       <Verdict result={result} stale={stale} engine={engine} ended={ended} staleShownAbove={staleShownAbove} />
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
-      {!stale && <MistakeCounted result={result} />}
+      {!stale && <MistakeApart result={result} />}
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
       <PassedRequests result={result} />

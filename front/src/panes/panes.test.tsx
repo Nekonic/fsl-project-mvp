@@ -11,7 +11,7 @@ import { FiredBadge } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules, notRunningKey } from "./IdsRules";
-import { mistakeText } from "./Mistakes";
+import { mistakeLines } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
 import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
@@ -747,7 +747,7 @@ describe("Waf", () => {
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
 
     if (passed) await waitFor(() => expect(screen.getByText(t("rule_test.passed.waf"))).toBeTruthy());
-    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign.waf", { cases: "board-normal-search" }))).toBeTruthy());
+    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign.waf", { count: 1 }))).toBeTruthy());
     expect(apply.disabled).toBe(!passed);
   });
 
@@ -1140,25 +1140,28 @@ describe("IdsRules", () => {
     expect(first.closest(".mono")).not.toBe(second.closest(".mono"));
   });
 
-  it("names both the benign case refused and the customer denied by one WAF test", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 627, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: ["175.192.0.11"], errors: [], cases: [], untested: [], against_applied: [], mistake: { kinds: ["benign_refused", "customer_denied"], counted: true, left: 0 } } as never} />);
-    const said = document.body.textContent ?? "";
-    expect(said).toContain("board-normal-search");
-    expect(said).toContain("175.192.0.11");
+  it("says a failed WAF test in one line with the counts and the mistake, leaving the request names to the table (review r45 C7)", () => {
+    const benign = { case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색", malicious: false, outcome: "refused", alerts: [] };
+    render(<RuleTestSection engine="waf" stale={false} result={{ test: 627, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: ["175.192.0.11"], errors: [], cases: [benign], untested: [], against_applied: [], mistake: { kinds: ["benign_refused", "customer_denied"], counted: true, left: 1 } } as never} />);
+    const line = [t("rule_test.failed_benign.waf", { count: 1 }), t("rule_test.denied_customers", { addresses: "175.192.0.11" }), t("rule_test.mistake.counted", { count: 2 })].join(t("rule_test.failed.and"));
+    const notice = screen.getByText(line);
+    expect(notice.textContent).not.toContain("작은따옴표");
+    expect(document.body.textContent).toContain("작은따옴표가 들어간 일반 검색");
   });
 
-  it("names both kinds of one counted mistake in the chances left", () => {
-    const said = mistakeText({ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
-      cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }], addresses: ["175.192.0.11"] });
-    expect(said).toContain("작은따옴표가 들어간 일반 검색");
-    expect(said).toContain("175.192.0.11");
+  it("names how many benign requests one counted mistake refused and lists each request on its own row", () => {
+    const [made] = mistakeLines([{ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
+      cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }, { case: "board-normal-list", title: "글 목록" }], addresses: ["175.192.0.11"] }]);
+    expect(made?.line).toContain(t("mistakes.benign_refused.waf", { count: 2 }));
+    expect(made?.line).toContain("175.192.0.11");
+    expect(made?.requests).toEqual(["작은따옴표가 들어간 일반 검색", "글 목록"]);
   });
 
   it("words a failed IDS test as alerting on a benign case, not blocking it", () => {
     render(<RuleTestSection engine="ids" stale={false} result={{ test: 4, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [] } as never} />);
     const said = document.body.textContent ?? "";
-    expect(said).toContain("알림을 냈습니다");
-    expect(said).not.toMatch(/막았|차단했/);
+    expect(said).toContain("알림");
+    expect(said).not.toMatch(/막았|차단/);
   });
 
   it("shows the last test of the rules on the sensor in a browser that never ran it", async () => {
