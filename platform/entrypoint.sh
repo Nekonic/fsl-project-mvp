@@ -7,6 +7,7 @@ for host in $(printf '%s' "${DJANGO_ALLOWED_HOSTS:-}" | tr ',' ' '); do
     *) printf '%s 1;\n' "$host" ;;
   esac
 done > /tmp/nginx-platform-addresses.conf
+sh /app/nginx-proxies.sh /tmp
 install -d -m 0755 /data/acme
 sh /app/nginx-tls.sh > /tmp/nginx-tls.conf
 nginx -t -q -c /app/nginx.conf

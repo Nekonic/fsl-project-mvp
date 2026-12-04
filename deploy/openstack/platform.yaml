@@ -60,6 +60,8 @@ parameters:
     type: comma_delimited_list
   public_url:
     type: string
+  trusted_proxies:
+    type: string
 
 conditions:
   zoned: {not: {equals: [{get_param: availability_zone}, ""]}}
@@ -160,6 +162,7 @@ resources:
             "%floating_ip%": {if: [reserved, {get_param: floating_address}, {get_attr: [floating_ip, floating_ip_address]}]}
             "%network%": {get_resource: network}
             "%public_url%": {get_param: public_url}
+            "%trusted_proxies%": {get_param: trusted_proxies}
           template: |
             #cloud-config
             apt:
@@ -217,6 +220,7 @@ resources:
                   CR_PUBLISH=%fixed_ip%
                   CR_SYSLOG_PUBLISH=0.0.0.0
                   CR_PUBLIC_URL=%public_url%
+                  CR_TRUSTED_PROXIES=%trusted_proxies%
               - path: /etc/ssh/sshd_config.d/10-cr-platform.conf
                 content: |
                   PermitRootLogin no

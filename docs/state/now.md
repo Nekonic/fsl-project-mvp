@@ -38,9 +38,15 @@ Settings it runs with:
   (`docs/DECISIONS.md` 2026-11-28 "One port"). The platform's security
   group opens 22, 2222, 8000 and udp 51820-51919 (the template now also opens
   80 and 443; the live group takes them at the next `up --replace`); the user
-  forwards 8000, 2222 and udp 51820-51919, and for the public address 80, 443,
-  2222 and udp 51820-51919, never 22 or 8000 (`docs/OPENSTACK.md` 5.7). Going down to TCP 8000 and UDP 51820 comes with
-  the external opening, user-orders #27.
+  forwards 8000, 2222 and udp 51820-51919. The public address
+  `https://fsl.aps.or.kr` goes Cloudflare, then the main web server's nginx
+  (TLS), then plain HTTP to 8000 from 192.168.1.80; the router forwards only
+  2222 and udp 51820-51919 to the VM for it, 80 and 443 go to the main web
+  server (`docs/OPENSTACK.md` 5.7). The local `cloud.yaml` names that
+  address in `platform.public_url` and 192.168.1.80 in
+  `platform.trusted_proxies`; the VM takes them at the next deploy.
+  Going down to TCP 8000 and UDP 51820 comes with the external opening,
+  user-orders #27.
 - The pvp time limit is 15 minutes and the judge waits 30 s, the code
   defaults: the VM sets neither `CR_PVP_TIME_LIMIT_SECONDS` nor
   `CR_JUDGE_AFTER_SECONDS`. Round reads run in the background

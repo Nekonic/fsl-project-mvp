@@ -161,12 +161,53 @@ def proxied_to_the_api(where):
             yield one
 
 
-def test_every_route_to_django_overwrites_the_forwarded_scheme_with_nginx_s_own():
+def test_every_route_to_django_overwrites_the_forwarded_address_and_scheme_with_nginx_s_own():
     routes = list(proxied_to_the_api(console()))
 
     assert len(routes) >= 6
     for one in routes:
-        assert ["X-Forwarded-Proto", "$scheme"] in one.values("proxy_set_header"), one.args
+        assert ["X-Forwarded-Proto", "$forwarded_proto"] in one.values("proxy_set_header"), one.args
+        if one.args != ["/kibana/"]:
+            assert ["X-Forwarded-For", "$remote_addr"] in one.values("proxy_set_header"), one.args
+
+
+def forwarded_proto(trusted, sent, scheme="http"):
+    chosen = next(one for one in http().children("map") if one.args[1] == "$forwarded_proto")
+    assert chosen.args[0] == "$from_a_trusted_proxy:$http_x_forwarded_proto"
+    table = {one.name: one.args[0] for one in chosen.block}
+    value = table.get(f"{trusted}:{sent}", table["default"])
+    return scheme if value == "$scheme" else value
+
+
+def test_the_learner_s_address_is_taken_from_x_forwarded_for_only_when_a_trusted_proxy_sent_it():
+    assert ["/tmp/nginx-trusted-proxies.conf"] in http().values("include")
+    assert http().values("real_ip_header") == [["X-Forwarded-For"]]
+    assert "real_ip_recursive" not in http().text(), (
+        "the main web server overwrites X-Forwarded-For with the one address it saw, so the last entry is the learner")
+    trusted = next(one for one in http().children("geo") if one.args[-1] == "$from_a_trusted_proxy")
+
+    assert trusted.args[0] == "$realip_remote_addr", "the proxy is the connection's own address, not the header's"
+    assert trusted.values("default") == [["0"]]
+    assert trusted.values("include") == [["/tmp/nginx-trusted-proxy-addresses.conf"]]
+
+
+@pytest.mark.parametrize("trusted, sent, scheme, wanted", [
+    (1, "https", "http", "https"), (1, "http", "http", "http"), (1, "", "http", "http"),
+    (1, "gopher", "http", "http"), (0, "https", "http", "http"), (0, "http", "https", "https"),
+])
+def test_the_forwarded_scheme_is_believed_only_from_a_trusted_proxy(trusted, sent, scheme, wanted):
+    assert forwarded_proto(trusted, sent, scheme) == wanted
+
+
+def test_every_limit_keyed_on_an_address_takes_the_one_realip_set():
+    zones = {one[1]: one[0] for one in http().values("limit_req_zone")}
+    keys = {one.args[1]: [[entry.name, *entry.args] for entry in one.block] for one in http().children("map")}
+
+    assert zones["zone=sign_up:1m"] == zones["zone=sign_in:1m"] == "$limited_poster"
+    assert ["0:POST", "$binary_remote_addr"] in keys["$limited_poster"]
+    assert ["default", "$binary_remote_addr"] in keys["$limited_address"]
+    assert http().child("geo", "$from_the_platform_host").args == ["$from_the_platform_host"], (
+        "the platform host's own exemption is read from $remote_addr after realip, so the proxy itself is not exempt")
 
 
 def test_the_well_formedness_check_catches_a_missing_semicolon_and_an_unclosed_block():

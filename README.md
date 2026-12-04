@@ -537,7 +537,7 @@ sudo docker compose start platform refill
 | `/api/` 요청량 | 로그인 세션당 초당 20회(버스트 40), IP당 초당 100회(버스트 200). 넘으면 429 |
 | 터미널, 사이트 창 연결 | 로그인 세션당 동시 연결 10개 |
 | 제한 제외 | 플랫폼 VM 자신이 보낸 요청(loopback, Docker 게이트웨이, `DJANGO_ALLOWED_HOSTS`의 IP)은 nginx 제한을 받지 않음. VM에서 도는 `bin/verify` acceptance가 여기에 해당 |
-| HTTPS | `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`와 `CSRF_TRUSTED_ORIGINS`에 넣음. TLS로 온 요청이 받는 쿠키는 모두 Secure. 인증서가 `/data/tls`에 있으면 플랫폼 nginx가 443(`http2`, TLS 1.2·1.3)도 받고, 80은 ACME 경로만 답하고 나머지는 https로 301. 8000은 평문 그대로(내부용, 봇). 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림(ttyd `-O`). 절차는 `docs/OPENSTACK.md` 5.7 |
+| HTTPS | 공개 주소는 메인 웹 서버의 nginx가 TLS를 끝내고 플랫폼 VM의 8000으로 평문 HTTP로 넘김(Cloudflare → 메인 nginx → 8000). `CR_TRUSTED_PROXIES`(`cloud.yaml`의 `platform.trusted_proxies`)에 적힌 주소에서 온 연결만 `X-Forwarded-For`를 학습자 주소로(`set_real_ip_from`), `X-Forwarded-Proto`를 Django에 넘김; 다른 주소에서 온 두 헤더는 무시. `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`와 `CSRF_TRUSTED_ORIGINS`에 넣음. https로 온 요청이 받는 쿠키는 모두 Secure. 앞에 웹 서버가 없을 때의 대안: 인증서가 `/data/tls`에 있으면 플랫폼 nginx가 443(`http2`, TLS 1.2·1.3)도 받고, 80은 ACME 경로만 답하고 나머지는 https로 301. 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림(ttyd `-O`). 절차는 `docs/OPENSTACK.md` 5.7 |
 | `/site/`의 대상 사이트 | 콘솔 쿠키를 지운 뒤 대상에 넘기고, 대상의 `Set-Cookie`는 브라우저로 보내지 않음. 위 CSP로 대상의 스크립트를 막음 |
 | Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 인증은 켜지 않음. space 안의 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘김. Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 그 게이트가 한국어 안내와 함께 403으로 거절 |
 | 프로젝트 비밀번호 | `/opt/cr/openstack-password`(0600)를 compose secret으로 읽기 전용 마운트. 컨테이너 환경 변수에는 없음 |

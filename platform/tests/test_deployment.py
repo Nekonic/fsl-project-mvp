@@ -146,3 +146,40 @@ def test_tls_is_served_only_once_both_certificate_files_are_there(tmp_path):
     assert "listen 443 ssl;" in served and "http2 on;" in served
     assert "ssl_protocols TLSv1.2 TLSv1.3;" in served and "ssl_session_tickets off;" in served
     assert f"ssl_certificate_key {tmp_path}/privkey.pem;" in served
+
+
+def proxy_files(tmp_path, trusted):
+    done = subprocess.run(["sh", str(ROOT / "platform/nginx-proxies.sh"), str(tmp_path)],
+                          env={"CR_TRUSTED_PROXIES": trusted}, capture_output=True, text=True)
+    written = [(tmp_path / name).read_text() if (tmp_path / name).exists() else None
+               for name in ("nginx-trusted-proxies.conf", "nginx-trusted-proxy-addresses.conf")]
+    return done.returncode, *written
+
+
+def test_each_trusted_proxy_becomes_a_realip_source_and_a_trusted_address(tmp_path):
+    assert proxy_files(tmp_path, "192.0.2.10/32,198.51.100.0/24") == (
+        0, "set_real_ip_from 192.0.2.10/32;\nset_real_ip_from 198.51.100.0/24;\n", "192.0.2.10/32 1;\n198.51.100.0/24 1;\n")
+
+
+def test_with_no_trusted_proxy_every_header_from_outside_is_ignored(tmp_path):
+    assert proxy_files(tmp_path, "") == (0, "", "")
+
+
+def test_a_trusted_proxy_that_could_carry_an_nginx_directive_stops_the_start(tmp_path):
+    assert proxy_files(tmp_path, "192.0.2.10; allow all")[0] != 0
+
+
+def test_the_entrypoint_writes_the_trusted_proxies_before_nginx_checks_its_config():
+    steps = ENTRYPOINT.read_text()
+
+    assert steps.index("nginx-proxies.sh /tmp") < steps.index("nginx -t")
+    assert "--trusted-proxy=127.0.0.1 " in steps and "--clear-untrusted-proxy-headers" in steps, (
+        "Django takes the address and scheme only from the platform's own nginx, which set them")
+
+
+def test_the_trusted_proxies_reach_the_platform_from_cloud_yaml_on_a_rebuild_and_a_refresh():
+    template = (ROOT / "deploy/openstack/platform.yaml").read_text()
+
+    assert "CR_TRUSTED_PROXIES=%trusted_proxies%" in template
+    assert composed.services()["platform"]["environment"]["CR_TRUSTED_PROXIES"] == "${CR_TRUSTED_PROXIES:-}"
+    assert "CR_TRUSTED_PROXIES=" in (ROOT / "bin/platform-rebuild").read_text()

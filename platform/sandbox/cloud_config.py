@@ -217,6 +217,7 @@ class Cloud:
     target_tag: str = TARGET_TAG
     allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
     public_url: str = ""
+    trusted_proxies: tuple[str, ...] = ()
     backups_keep: int = 1
     signed_in: Identity | None = None
 
@@ -237,6 +238,7 @@ class Cloud:
             "pool": joined(self.pool), "images": joined(self.images), "target_tag": self.target_tag,
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
             "allowed": ",".join(self.allowed), "public_url": self.public_url,
+            "trusted_proxies": ",".join(self.trusted_proxies),
         }
 
     @property
@@ -259,6 +261,21 @@ def _public_url(value) -> str | None:
         return None
     if _url(value) or "/" in value.split("://", 1)[1].rstrip("/"):
         return "must be the platform's public http:// or https:// address with no path, such as https://range.example.org"
+    return None
+
+
+def _trusted_proxies(value) -> str | None:
+    if value in (None, []):
+        return None
+    if not isinstance(value, list):
+        return "must be a list of the IPv4 addresses or networks of the web servers in front, such as [192.0.2.10]"
+    for entry in value:
+        try:
+            network = ipaddress.ip_network(str(entry), strict=True)
+        except ValueError:
+            return f"holds {entry!r}, which is not an IPv4 address or network such as 192.0.2.10"
+        if network.version != 4:
+            return f"holds {entry!r}, which is not an IPv4 address or network"
     return None
 
 
@@ -372,7 +389,7 @@ SCHEMA = {
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
     "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
-                 "public_url": (_public_url, False)},
+                 "public_url": (_public_url, False), "trusted_proxies": (_trusted_proxies, False)},
     "backups": {"keep": (_keep, False)},
 }
 SETTINGS = ("cloud",)
@@ -483,6 +500,7 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         range_key=keys["range"],
         stack=platform["stack"], repository=platform["repository"], ref=platform["ref"],
         public_url=str(platform.get("public_url") or "").rstrip("/"),
+        trusted_proxies=tuple(str(ipaddress.ip_network(str(entry))) for entry in platform.get("trusted_proxies") or ()),
         backups_keep=backups.get("keep") or 1,
     )
 

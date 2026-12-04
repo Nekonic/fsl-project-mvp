@@ -145,6 +145,7 @@ services:
       CR_ALLOCATION_IDLE_MINUTES: "${CR_ALLOCATION_IDLE_MINUTES:-30}"
       CR_READ_IN_BACKGROUND: "1"
       CR_PUBLIC_URL: "${CR_PUBLIC_URL:-}"
+      CR_TRUSTED_PROXIES: "${CR_TRUSTED_PROXIES:-}"
     env_file: &platform-env-file
       - path: ./openstack.env
         required: false

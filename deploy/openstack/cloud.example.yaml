@@ -42,7 +42,8 @@ platform:
   stack: cr-platform
   repository: https://github.com/Nekonic/fsl-project-mvp.git
   ref: dev                              # only pushed commits are cloned
-  public_url: ""                        # the address learners open, such as https://<domain>; empty: plain http on 8000 only. Set https only once the certificate is in place (docs/OPENSTACK.md)
+  public_url: ""                        # the address learners open, such as https://<domain>; empty: plain http on 8000 only (docs/OPENSTACK.md 5.7)
+  trusted_proxies: []                   # the web servers in front that forward learners to 8000, such as [192.0.2.10]; the platform takes the learner's address from their X-Forwarded-For and the scheme from their X-Forwarded-Proto, and from no one else
 
 backups:
   keep: 1                               # store backups left in backups/ after each rebuild or down, the new one included
