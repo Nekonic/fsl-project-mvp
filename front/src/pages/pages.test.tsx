@@ -1903,4 +1903,20 @@ describe("result page while its reads are out (r43 R4)", () => {
     expect(page.container.querySelector(".is-reserved")).toBeNull();
     history.replaceState(null, "", "/");
   });
+  it("draws the objectives from the round and side state while the score read after a forfeit is still out (review r47 C10)", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
+      if (url.startsWith("/api/rounds/99/score/")) return new Promise<Response>(() => undefined);
+      if (url === "/api/rounds/99/attack/state/") return Promise.resolve(json({ round: 99, phase: "ended", objectives: [{ key: "admin", name: "Admin account", state: "lost" }, { key: "posts", name: "Posts", state: "kept" }], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] } }));
+      if (url === "/api/rounds/99/") return Promise.resolve(json({ round: 99, allocation: null, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+        started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", operated: false }));
+      return Promise.resolve(json([]));
+    }));
+    history.replaceState(null, "", "/rounds/99/result?side=attack");
+    render(<Result params={{ round: "99" }} />);
+    expect(await screen.findByText("Admin account")).toBeTruthy();
+    expect(screen.queryByText(t("common.loading"))).toBeNull();
+    history.replaceState(null, "", "/");
+  });
 });

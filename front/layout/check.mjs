@@ -96,8 +96,11 @@ function sampler() {
       const now = read();
       if (state.last) {
         const keys = new Set([...Object.keys(state.last), ...Object.keys(now)]);
+        const bottomBefore = Math.max(0, ...Object.entries(state.last).filter(([key]) => key.startsWith("block ")).map(([, value]) => value.split(",").map(Number)).map(([top, height]) => top + height));
+        const topOf = (key, value) => Number(value.split(",")[key.startsWith("table ") ? 1 : 0]);
         for (const key of keys) {
-          const firstFill = / card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0"));
+          const attachedBelow = state.ready === "result" && state.last[key] === undefined && now[key] !== undefined && /^(block|table) /.test(key) && topOf(key, now[key]) >= bottomBefore;
+          const firstFill = attachedBelow || (/ card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0")));
           const was = state.last[key];
           const changedText = / head$/.test(key) && was !== undefined && now[key] !== undefined && !(now[key].startsWith(was) && now[key] !== was);
           if (state.last[key] !== now[key] && !firstFill && !changedText) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
