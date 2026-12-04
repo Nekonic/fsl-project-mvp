@@ -102,7 +102,7 @@ services:
       SERVER_NAME: kibana
       SERVER_BASEPATH: "/kibana"
       SERVER_REWRITEBASEPATH: "true"
-      SERVER_PUBLICBASEURL: "http://localhost:8000/kibana"
+      SERVER_PUBLICBASEURL: "${CR_PUBLIC_URL:-http://localhost:8000}/kibana"
       TELEMETRY_ENABLED: "false"
       DATA_SEARCH_SESSIONS_ENABLED: "false"
       SECURITY_SHOWINSECURECLUSTERWARNING: "false"
@@ -127,6 +127,8 @@ services:
       store: {}
     ports:
       - "${CR_PUBLISH:-127.0.0.1}:8000:8000"
+      - "${CR_PUBLISH:-127.0.0.1}:80:80"
+      - "${CR_PUBLISH:-127.0.0.1}:443:443"
       - "${CR_PUBLISH:-127.0.0.1}:2222:2222"
       - "${CR_PUBLISH:-127.0.0.1}:51820-51919:51820-51919/udp"
     environment: &platform-environment
@@ -142,6 +144,7 @@ services:
       CR_RETAIN_CLOSED_MINUTES: "${CR_RETAIN_CLOSED_MINUTES:-60}"
       CR_ALLOCATION_IDLE_MINUTES: "${CR_ALLOCATION_IDLE_MINUTES:-30}"
       CR_READ_IN_BACKGROUND: "1"
+      CR_PUBLIC_URL: "${CR_PUBLIC_URL:-}"
     env_file: &platform-env-file
       - path: ./openstack.env
         required: false

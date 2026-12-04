@@ -43,7 +43,12 @@ class Login(APIView):
 
 
 class SignUp(APIView):
-    permission_classes = [users.CsrfChecked]
+    def get_permissions(self):
+        return [permissions.AllowAny()] if self.request.method == "GET" else [users.CsrfChecked()]
+
+    @extend_schema(tags=ACCOUNTS, responses=serializers.SignUpSettings, operation_id="auth_signup_settings")
+    def get(self, request):
+        return Response(serializers.SignUpSettings(service.sign_up_settings()).data)
 
     @extend_schema(tags=ACCOUNTS, request=serializers.SignUp, responses={201: serializers.SignedUp},
                    operation_id="auth_signup")

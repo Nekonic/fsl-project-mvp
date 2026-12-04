@@ -111,11 +111,62 @@ def django_route(path):
         return None
 
 
-def test_the_config_is_one_well_formed_nginx_file_with_one_listener():
+def test_the_config_is_one_well_formed_nginx_file_with_the_console_and_the_acme_listener():
     whole = config()
 
     assert [one.name for one in whole.block] == ["worker_processes", "pid", "error_log", "events", "http"]
-    assert sorted(one.values("listen")[0][0] for one in http().children("server")) == ["8000"]
+    assert sorted(one.values("listen")[0][0] for one in http().children("server")) == ["80", "8000"]
+
+
+def test_port_80_answers_only_the_acme_challenge_and_sends_the_rest_to_https():
+    plain = server("80")
+
+    assert [one.args for one in plain.children("location")] == [["/.well-known/acme-challenge/"], ["/"]]
+    assert location(plain, "/.well-known/acme-challenge/").values("root") == [["/data/acme"]]
+    assert location(plain, "/").values("return") == [["301", "https://$host$request_uri"]]
+
+
+def test_tls_is_included_into_the_console_server_so_every_route_and_limit_holds_over_https():
+    assert console().values("include") == [["/tmp/nginx-tls.conf"]]
+    assert http().values("server_tokens") == [["off"]]
+
+
+SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+}
+
+
+def headers_of(where):
+    return {one[0]: one[1] for one in where.values("add_header")}
+
+
+@pytest.mark.parametrize("where", ["server", "/", "/assets/", "site"])
+def test_every_answer_carries_the_security_headers_even_where_a_location_sets_its_own(where):
+    found = {"server": console, "/": lambda: location(console(), "/"), "/assets/": lambda: location(console(), "/assets/"),
+             "site": lambda: regex_location(console(), "/site/3/board/")}[where]()
+    headers = headers_of(found)
+
+    assert SECURITY_HEADERS.items() <= headers.items()
+    if where == "site":
+        assert headers["Content-Security-Policy"].startswith("sandbox allow-forms allow-same-origin; script-src 'none'")
+    else:
+        assert headers["Content-Security-Policy"] == "frame-ancestors 'self'"
+
+
+def proxied_to_the_api(where):
+    for one in where.children("location"):
+        if any("127.0.0.1:8001" in value for args in one.values("proxy_pass") + one.values("set") for value in args):
+            yield one
+
+
+def test_every_route_to_django_overwrites_the_forwarded_scheme_with_nginx_s_own():
+    routes = list(proxied_to_the_api(console()))
+
+    assert len(routes) >= 6
+    for one in routes:
+        assert ["X-Forwarded-Proto", "$scheme"] in one.values("proxy_set_header"), one.args
 
 
 def test_the_well_formedness_check_catches_a_missing_semicolon_and_an_unclosed_block():
@@ -151,6 +202,7 @@ def test_the_entrypoint_starts_each_side_s_ttyd_where_nginx_hands_it_with_the_si
     assert "-a" in words, "without -a ttyd drops the round nginx passes as ?arg="
     assert words[-3:] == ["/app/vm-terminal.sh", TERMINAL_HOSTS[side], side]
     assert words[words.index("-i") + 1] == "127.0.0.1"
+    assert "-O" in words, "without -O a page on another site opens the player's shell over its signed-in cookie"
 
 
 def test_the_kali_shell_is_never_reachable_through_the_defence_path_or_the_waf_through_the_attack_path():
@@ -256,7 +308,7 @@ def test_waitress_answers_the_front_alone_and_trusts_only_it():
 
     assert "--listen=127.0.0.1:8001" in text
     assert "--trusted-proxy=127.0.0.1" in text
-    assert "--trusted-proxy-headers=x-forwarded-for" in text
+    assert '--trusted-proxy-headers="x-forwarded-for x-forwarded-proto"' in text
     assert "--clear-untrusted-proxy-headers" in text
 
 

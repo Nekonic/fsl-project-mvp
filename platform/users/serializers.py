@@ -10,6 +10,12 @@ class Credentials(serializers.Serializer):
 class SignUp(Credentials):
     email = serializers.EmailField(max_length=254)
     username = serializers.RegexField(r"^[\w.@+-]+\Z", max_length=150)
+    turnstile = serializers.CharField(max_length=2048, required=False, default="", allow_blank=True,
+                                      source="turnstile_token")
+
+
+class SignUpSettings(serializers.Serializer):
+    turnstile_site_key = serializers.CharField(allow_blank=True)
 
 
 class SignedIn(serializers.Serializer):

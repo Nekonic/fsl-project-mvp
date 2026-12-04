@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CR_SOURCE = Path(os.environ.get("CR_SOURCE") or BASE_DIR.parent)
@@ -20,11 +21,17 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "") == "1"
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "") or "insecure-lab-key"
 
+PUBLIC_URL = os.environ.get("CR_PUBLIC_URL", "").strip().rstrip("/")
+PUBLIC_HOST = urlsplit(PUBLIC_URL).hostname or ""
+PUBLIC_OVER_TLS = urlsplit(PUBLIC_URL).scheme == "https"
+
 ALLOWED_HOSTS = [
     host.strip()
     for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
     if host.strip()
-]
+] + ([PUBLIC_HOST] if PUBLIC_HOST else [])
+CSRF_TRUSTED_ORIGINS = [PUBLIC_URL] if PUBLIC_HOST else []
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https") if PUBLIC_OVER_TLS else None
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -41,6 +48,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "cr.slow_requests.SlowRequests",
+    "cr.secure_cookies.SecureCookiesOverTls",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

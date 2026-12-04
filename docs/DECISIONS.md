@@ -80,7 +80,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - corp's database commits without waiting on the disk (`--sync-binlog=0`, `--innodb-flush-log-at-trx-commit=2`). (2026-12-01)
 - One port: the console, the API and the site pane are on 8000, the site pane under a no-script policy. (2026-11-28)
-- Sign-up only from internal networks (`CR_SIGNUP_FROM`), with an email, approved by staff. (2026-11-29)
+- The public address is served over TLS by the platform's own nginx on 443 (80 only for ACME and the redirect); 8000 stays plain HTTP for internal use. (2026-12-04)
+- Sign-up with an email, approved by staff; from internal networks only (`CR_SIGNUP_FROM`) unless Cloudflare Turnstile is on, then from anywhere through its challenge. (2026-12-04)
 - The first account is `admin` / `123456`. (2026-11-20)
 - A failed sign-in blocks the client, not the account; staff after three failures. (2026-11-16)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
@@ -14049,3 +14050,42 @@ were not paging. The poll's pace is the front's.
 Tests: `platform/tests/training/defence/test_response_proof.py` (A1), `platform/tests/training/round/test_read_behind.py`
 (A2), `platform/tests/training/round/test_debrief.py` (A3), `platform/tests/scoring/test_loot.py` (A4),
 `platform/tests/telemetry/test_log.py`, `platform/tests/telemetry/test_cursor_view.py` (A5).
+
+## 2026-12-04 — Opening to outside learners: Cloudflare Turnstile on sign-up, TLS in the platform's own nginx
+
+The user: "Cloudflare Turnstile로 하고" — outside learners sign up through a Cloudflare Turnstile challenge;
+staff approval stays. "비밀번호는 내가 곧 바꿀꺼고" — the admin password is the user's to change; nothing here
+touches it.
+
+- Sign-up. `GET /api/auth/signup/` gives the public site key (empty when off). The page renders the widget
+  (action `signup`) and sends its token as `turnstile`; `users/turnstile.py` posts it to `siteverify` with the
+  secret and the caller's address, 5 s timeout, and accepts only `success: true` with this request's host and the
+  `signup` action. No token or a failed check: `400 turnstile_failed`; a failed call: `503 turnstile_unavailable`
+  (fail closed). Keys come from `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`, written into the VM's
+  `openstack.env` by the deploy from `~/.cache/fsl-work/turnstile.txt`; with either missing the feature is off and
+  sign-up behaves as before. With it on, `CR_SIGNUP_FROM` defaults to every address; naming networks still limits.
+  A staff session signs up without a token, which the acceptance driver uses.
+- Rejected: the self-hosted image captcha an earlier run started (a model, a migration, Pillow): the user chose
+  Turnstile.
+- No CSP change for Turnstile: the console sets no `script-src`; only `/site/` does, and the widget is not there.
+- TLS ends in cr-platform's nginx, not a proxy in front, so `$remote_addr` stays the learner's for the sign-up
+  gate and the rate limits. Container 80 answers only `/.well-known/acme-challenge/` and redirects the rest with
+  301; 443 (`http2 on`, TLS 1.2 and 1.3, Mozilla intermediate ECDHE ciphers, session tickets off) is added to the
+  console server only when `/data/tls` holds the certificate, so every route, limit and Kibana block is the same
+  on both. 8000 stays plain HTTP for internal use and the bots. `server_tokens off`; every answer carries HSTS
+  (one year), `nosniff`, `Referrer-Policy: same-origin` and `frame-ancestors 'self'`; `/site/` keeps its CSP.
+  Every route to Django sets `X-Forwarded-Proto $scheme`, overwriting whatever the client sent. ttyd runs with
+  `-O`, so a terminal WebSocket opens only from the page's own origin.
+- Django: `CR_PUBLIC_URL` adds its host to `ALLOWED_HOSTS` and itself to `CSRF_TRUSTED_ORIGINS`;
+  `SECURE_PROXY_SSL_HEADER` is set when it is https. Cookies are marked Secure per request when the request came
+  over TLS (`cr/secure_cookies.py`), not with `SESSION_COOKIE_SECURE`, because the bots reach the platform over
+  plain HTTP on 8000 and a cookie marked Secure for every request is never sent back there. Kibana's
+  `SERVER_PUBLICBASEURL` follows `CR_PUBLIC_URL`. The domain is never written in the code: `cloud.yaml`'s
+  `platform.public_url` feeds the stack and every refresh.
+- The platform VM: `certbot` with a twice-daily `cr-certbot.timer` (the distro timer is turned off) whose deploy
+  hook copies the certificate into the data volume and reloads nginx; sshd `PermitRootLogin no` and
+  `X11Forwarding no` from cloud-init, so a rebuild keeps them. The live VM is not changed by this entry; the
+  certificate is not taken yet (the domain does not point here). Steps: `docs/OPENSTACK.md` 5.7.
+
+Tests: `platform/tests/users/test_turnstile.py`, `platform/tests/test_front.py`, `platform/tests/test_deployment.py`,
+`platform/tests/test_prebuilt_images.py`, `front/src/pages/pages.test.tsx`.

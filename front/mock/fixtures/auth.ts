@@ -1,6 +1,6 @@
 import { refuse, reply, type Fixture } from "../fixture";
 
-const SIGNED_OUT_VARIANTS = ["signed-out", "wrong-password", "pending", "too-many", "username-taken", "weak-password"];
+const SIGNED_OUT_VARIANTS = ["signed-out", "wrong-password", "pending", "too-many", "username-taken", "weak-password", "turnstile-failed"];
 const BACK_TO_SIGNED_IN = { "Set-Cookie": "mock_variant=; Path=/; Max-Age=0" };
 
 function signedOutMe(variant: string): Fixture {
@@ -33,6 +33,8 @@ export const fixtures = [
   refuse("post", "/api/auth/login/", 403, [{ path: "", code: "account_pending" }], { variant: "pending" }),
   refuse("post", "/api/auth/login/", 429, [{ path: "", code: "too_many" }], { variant: "too-many" }),
   reply("post", "/api/auth/logout/", undefined, { status: 204 }),
+  reply("get", "/api/auth/signup/", { turnstile_site_key: "" }),
+  refuse("post", "/api/auth/signup/", 400, [{ path: "turnstile", code: "turnstile_failed" }], { variant: "turnstile-failed" }),
   reply("post", "/api/auth/signup/", (asked) => ({ user: asked.body?.username ?? "new-learner", approved: false }), { status: 201 }),
   refuse("post", "/api/auth/signup/", 400, [{ path: "username", code: "username_taken" }], { variant: "username-taken" }),
   refuse("post", "/api/auth/signup/", 400, [{ path: "email", code: "email_taken" }], { variant: "email-taken" }),

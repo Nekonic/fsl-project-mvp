@@ -117,7 +117,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도·공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
-  users/       accounts.py(로그인·가입·승인, 가입은 이메일 필수이고 `CR_SIGNUP_FROM` 내부 주소에서만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
+  users/       accounts.py(로그인·가입·승인, 가입은 이메일 필수이고 `CR_SIGNUP_FROM` 주소에서만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급·조회·폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작)
@@ -182,7 +182,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)
-  entrypoint.sh  nginx.conf  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
+  entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
 bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.py  signin.py  prompts/
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시, 속도·허용 동작)
                pace.py  Dockerfile

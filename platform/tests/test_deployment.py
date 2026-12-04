@@ -85,3 +85,64 @@ def test_the_image_carries_the_server_string_table_where_cr_strings_reads_it():
 
     assert ["COPY", f"strings/{strings.TABLE}", str(read_at)] in lines, (
         f"cr.strings reads {read_at} in the image, and the Dockerfile does not put the table there")
+
+
+def test_a_public_https_address_is_an_allowed_host_and_a_trusted_csrf_origin():
+    public = {"CR_PUBLIC_URL": "https://range.example.org/", "DJANGO_ALLOWED_HOSTS": "localhost"}
+
+    assert setting("ALLOWED_HOSTS", **public) == ["localhost", "range.example.org"]
+    assert setting("CSRF_TRUSTED_ORIGINS", **public) == ["https://range.example.org"]
+    assert setting("SECURE_PROXY_SSL_HEADER", **public) == ("HTTP_X_FORWARDED_PROTO", "https")
+
+
+def test_without_a_public_address_plain_http_stays_as_it_was():
+    assert setting("CSRF_TRUSTED_ORIGINS", CR_PUBLIC_URL=None) == []
+    assert setting("SECURE_PROXY_SSL_HEADER", CR_PUBLIC_URL=None) is None
+    assert "SESSION_COOKIE_SECURE" not in (ROOT / "platform/cr/settings.py").read_text(), (
+        "the bots and the internal console reach the platform over plain http on 8000; a cookie marked "
+        "secure for every request is never sent back there"
+    )
+
+
+def test_every_cookie_set_over_tls_is_marked_secure_and_one_over_plain_http_is_not(client, db):
+    over_tls = client.get("/api/auth/csrf/", headers={"X-Forwarded-Proto": "https"}, secure=True)
+    plain = client.get("/api/auth/csrf/")
+
+    assert over_tls.cookies["cr_csrf"]["secure"] is True
+    assert not plain.cookies["cr_csrf"]["secure"]
+
+
+def test_the_platform_vm_refuses_root_and_x11_over_ssh_from_its_first_boot():
+    template = (ROOT / "deploy/openstack/platform.yaml").read_text()
+
+    assert "PermitRootLogin no" in template and "X11Forwarding no" in template
+    assert "/etc/ssh/sshd_config.d/10-cr-platform.conf" in template
+
+
+def test_the_platform_vm_renews_its_certificate_twice_a_day_and_reloads_nginx_after():
+    template = (ROOT / "deploy/openstack/platform.yaml").read_text()
+
+    assert "OnCalendar=*-*-* 00,12:00:00" in template
+    assert "certbot renew --quiet --deploy-hook /usr/local/sbin/cr-tls-install" in template
+    assert "nginx -c /app/nginx.conf -s reload" in template
+    assert "[systemctl, enable, --now, cr-certbot.timer]" in template
+    assert "chown" not in template.split("/usr/local/sbin/cr-tls-install", 1)[1].split("- path:", 1)[0]
+
+
+def tls_lines(tmp_path, *files):
+    for name in files:
+        (tmp_path / name).write_text("placeholder")
+    done = subprocess.run(["sh", str(ROOT / "platform/nginx-tls.sh")], env={"CR_TLS_DIR": str(tmp_path)},
+                          capture_output=True, text=True, check=True)
+    return done.stdout
+
+
+def test_tls_is_served_only_once_both_certificate_files_are_there(tmp_path):
+    assert tls_lines(tmp_path) == ""
+    assert tls_lines(tmp_path, "fullchain.pem") == ""
+
+    served = tls_lines(tmp_path, "fullchain.pem", "privkey.pem").splitlines()
+
+    assert "listen 443 ssl;" in served and "http2 on;" in served
+    assert "ssl_protocols TLSv1.2 TLSv1.3;" in served and "ssl_session_tickets off;" in served
+    assert f"ssl_certificate_key {tmp_path}/privkey.pem;" in served

@@ -265,10 +265,8 @@ def players_for(matchup: str, humans: dict | None = None) -> dict:
 @contextmanager
 def human_account() -> Iterator[tuple[str, Any]]:
     username, password = f"acceptance-{secrets.token_hex(4)}", secrets.token_urlsafe(24)
-    anonymous = signin.anonymous(PLATFORM_URL)
-    ask("auth_csrf", anonymous)
-    signed_up = ask("auth_signup", anonymous, {"email": f"{username}@example.com", "username": username,
-                                                     "password": password})
+    signed_up = ask("auth_signup", operator(), {"email": f"{username}@example.com", "username": username,
+                                                "password": password})
     assert signed_up.status == 201, f"could not sign up {username}: {signed_up.text}"
     try:
         done("staff_user_approve", operator(), username=username)

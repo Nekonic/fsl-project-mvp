@@ -56,6 +56,7 @@ def rebuild():
         importlib.util.spec_from_loader("platform_rebuild", loader)
     )
     loader.exec_module(module)
+    module.TURNSTILE = ROOT / "no-turnstile-keys-in-tests.txt"
     return module
 
 
@@ -1114,7 +1115,7 @@ class StandingPlatform(NewPlatform):
 
 
 def refreshing(monkeypatch, module, host, published=lambda name, tag: None):
-    cloud = Namespace(repository="https://example.invalid/cr.git", ref="dev", key_file="~/.ssh/key")
+    cloud = Namespace(repository="https://example.invalid/cr.git", ref="dev", key_file="~/.ssh/key", public_url="")
     waited = []
     monkeypatch.setattr(module, "commit_of", lambda repository, ref: HEAD)
     monkeypatch.setattr(module, "published", published)
@@ -1137,7 +1138,7 @@ def test_a_refresh_moves_the_checkout_to_the_ref_pulls_and_recreates_the_platfor
     assert "fetch -q origin dev" in ran[checkout] and not ran[checkout].startswith("sudo")
     [tag] = [command for command in ran if "/opt/cr/.env.kept" in command]
     assert "-e '^CR_IMAGE_TAG='" in tag and not tag.startswith("sudo")
-    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\n".encode()
+    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\nCR_PUBLIC_URL=\n".encode()
     assert ran[-1] == module.refresh_command()
     assert ran.index(tag) > checkout and "pull --quiet" in ran[-1]
     assert "up -d --force-recreate --no-deps platform refill bots collector" in ran[-1], (
@@ -1171,3 +1172,45 @@ def test_a_refresh_refuses_a_vm_that_never_took_its_hand_over(monkeypatch):
         refresh()
     assert not [command for command in host.ran if "checkout" in command or "compose" in command]
     assert waited == []
+
+
+def test_a_hand_over_writes_the_turnstile_keys_from_the_work_file_into_the_platform_settings(monkeypatch, tmp_path):
+    keys = tmp_path / "turnstile.txt"
+    keys.write_text("site=site-placeholder\nsecret=secret-placeholder\n")
+    original = rebuild
+
+    def with_keys():
+        module = original()
+        module.TURNSTILE = keys
+        return module
+
+    monkeypatch.setitem(globals(), "rebuild", with_keys)
+    _, settings = rewritten_settings(monkeypatch, tmp_path, None)
+
+    assert settings.endswith("CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n")
+    assert "CR_OPENSTACK_PASSWORD" not in settings
+
+
+@pytest.mark.parametrize("given", [None, "site=only-the-site-key\n", "secret=only-the-secret\n"])
+def test_without_both_turnstile_keys_none_is_written_and_sign_up_stays_internal(tmp_path, given):
+    module = rebuild()
+    keys = tmp_path / "turnstile.txt"
+    if given is not None:
+        keys.write_text(given)
+
+    assert module.turnstile_settings(keys) == ""
+
+
+def test_a_refresh_rewrites_the_turnstile_lines_of_the_platform_settings(monkeypatch, tmp_path):
+    module = rebuild()
+    module.TURNSTILE = tmp_path / "turnstile.txt"
+    module.TURNSTILE.write_text("site=site-placeholder\nsecret=secret-placeholder\n")
+    host = StandingPlatform()
+    refresh, _ = refreshing(monkeypatch, module, host)
+
+    refresh()
+
+    [rewrite] = [command for command in host.ran if "openstack.env.kept" in command]
+    assert "-e '^CR_TURNSTILE_SITE_KEY=' -e '^CR_TURNSTILE_SECRET='" in rewrite and not rewrite.startswith("sudo")
+    assert host.fed[rewrite] == b"CR_TURNSTILE_SITE_KEY=site-placeholder\nCR_TURNSTILE_SECRET=secret-placeholder\n"
+    assert host.ran.index(rewrite) < len(host.ran) - 1

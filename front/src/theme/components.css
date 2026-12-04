@@ -219,6 +219,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .field-hint { font-size: var(--text-sm); color: var(--text); }
 .field-error { font-size: var(--text-sm); color: var(--danger-text); }
 .input { width: 100%; height: var(--control-height); padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--panel); color: var(--text); font-size: var(--text-md); outline: none; }
+.turnstile { min-height: 65px; }
 .input:focus { border-color: var(--primary); }
 .input:disabled { background: var(--subdued); color: var(--text); }
 .input-mono { font-family: var(--font-mono); }

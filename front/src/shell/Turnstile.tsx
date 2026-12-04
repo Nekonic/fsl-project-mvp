@@ -1,0 +1,71 @@
+import { useEffect, useRef } from "preact/hooks";
+
+export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+export const TURNSTILE_ACTION = "signup";
+
+interface TurnstileApi {
+  render: (where: HTMLElement, options: Record<string, unknown>) => string;
+  reset: (widget: string) => void;
+  remove: (widget: string) => void;
+}
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
+let loading: Promise<TurnstileApi> | null = null;
+
+function loadTurnstile(): Promise<TurnstileApi> {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (loading) return loading;
+  loading = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = TURNSTILE_SCRIPT;
+    script.async = true;
+    script.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("turnstile")));
+    script.onerror = () => {
+      loading = null;
+      reject(new Error("turnstile"));
+    };
+    document.head.appendChild(script);
+  });
+  return loading;
+}
+
+export function Turnstile({ siteKey, onToken, resetOn }: { siteKey: string; onToken: (token: string) => void; resetOn: unknown }) {
+  const box = useRef<HTMLDivElement>(null);
+  const widget = useRef<string | null>(null);
+  const told = useRef(onToken);
+  told.current = onToken;
+
+  useEffect(() => {
+    let gone = false;
+    void loadTurnstile().then((api) => {
+      if (gone || !box.current) return;
+      widget.current = api.render(box.current, {
+        sitekey: siteKey,
+        action: TURNSTILE_ACTION,
+        language: "ko",
+        size: "flexible",
+        callback: (token: string) => told.current(token),
+        "expired-callback": () => told.current(""),
+        "error-callback": () => told.current(""),
+      });
+    }).catch(() => told.current(""));
+    return () => {
+      gone = true;
+      if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
+      widget.current = null;
+    };
+  }, [siteKey]);
+
+  useEffect(() => {
+    if (!resetOn || !widget.current || !window.turnstile) return;
+    told.current("");
+    window.turnstile.reset(widget.current);
+  }, [resetOn]);
+
+  return <div ref={box} class="turnstile" />;
+}

@@ -1962,6 +1962,46 @@ message from `strings/server.json`); a path nginx itself refuses is answered
 by the same gate. An operator
 reaches Elasticsearch and Kibana over an ssh tunnel.
 
+### 5.7 The public address over HTTPS
+
+The platform's own nginx ends TLS, so the address it sees, and the sign-up
+and rate limits keyed on it, stay the learner's. No proxy sits in front.
+
+1. Point the domain's A record at the router's public address. Forward to
+   the platform VM: tcp 80, tcp 443, tcp 2222 and udp 51820-51919. Do not
+   forward 22 or 8000.
+2. The platform VM runs a stack made from the current template (`bin/cloud
+   up --replace`): its security group opens 80 and 443, certbot is installed,
+   `cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00 (up to an hour
+   later), and the deploy hook `/usr/local/sbin/cr-tls-install` copies the
+   certificate into the data volume's `tls/` and reloads nginx.
+3. Take the first certificate on the platform VM (HTTP-01 through the
+   container's port 80):
+
+   ```sh
+   sudo certbot certonly --webroot \
+     -w "$(sudo docker volume inspect -f '{{.Mountpoint}}' cr_platformdata)/acme" \
+     -d <domain> --deploy-hook /usr/local/sbin/cr-tls-install
+   ```
+
+   The hook writes `/data/tls/fullchain.pem` and `/data/tls/privkey.pem`,
+   regenerates `/tmp/nginx-tls.conf` (`platform/nginx-tls.sh`) and reloads
+   nginx, which then also listens on 443.
+4. Only then set `platform.public_url: https://<domain>` in `cloud.yaml` and
+   run `bin/cloud up --refresh`: Django takes the host and the CSRF origin
+   from it and Kibana its public base URL. Cookies set over TLS are Secure;
+   8000 keeps plain HTTP for the bots and internal use.
+5. Turnstile: put `site=<site key>` and `secret=<secret key>` in
+   `~/.cache/fsl-work/turnstile.txt` (never in the repository). Every
+   `up --refresh` and rebuild writes them into `openstack.env` as
+   `CR_TURNSTILE_SITE_KEY` and `CR_TURNSTILE_SECRET`; with both set, sign-up
+   asks for the challenge and is open to every address unless
+   `CR_SIGNUP_FROM` names networks. In the Turnstile widget settings, list
+   the domain as its hostname.
+
+A rebuild (`up --replace`) makes a new VM with a new data volume and no
+`/etc/letsencrypt`: take the certificate again with step 3.
+
 ## 6. The range (substrate openstack)
 
 Everything goes through the platform's staff range API, as `fsl-range`; a

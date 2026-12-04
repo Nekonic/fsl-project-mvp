@@ -533,10 +533,11 @@ sudo docker compose start platform refill
 | `/kibana/`, `/site/...` | nginx `auth_request`로 `/api/me/`에 로그인 세션 확인. 없으면 로그인 페이지로. 로그인 뒤 돌아가는 `next`는 콘솔 안의 경로(`/site/...` 포함)만 받음 |
 | 회원가입 계정 | 이메일·아이디·비밀번호로 신청. 이메일은 대소문자 구분 없이 한 계정에 하나. 비활성 상태로 만들어지고, 스태프가 `/staff/users`에서 이메일을 보고 승인해야 로그인 가능 |
 | 로그인 시도 | IP당 분당 5회(버스트 5), 넘으면 429. 계정은 잠그지 않고 시도한 쪽을 차단: 스태프 계정에 3번 틀린 IP는 1시간, 다른 아이디에 10번 틀린 IP는 15분. 같은 브라우저 헤더 지문이 두 IP 이상에서 같은 횟수만큼 틀려도 차단. 스태프가 `DELETE /api/staff/blocks/<id>/`로 해제 |
-| 회원가입 요청 | 내부 주소에서만 받음: `CR_SIGNUP_FROM`(쉼표로 구분한 CIDR, 기본 `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`). 판단하는 주소는 로그인 차단과 같은 nginx `$remote_addr`. 밖이면 `403 sign_up_internal_only`. IP당 분당 1회(버스트 3), 같은 주소에서 시간당 5개까지. 승인 대기 계정이 50개면 가입을 받지 않음 |
+| 회원가입 요청 | `CR_SIGNUP_FROM`(쉼표로 구분한 CIDR)의 주소에서만 받음. 기본은 내부 대역 `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`이고, Cloudflare Turnstile 키(`CR_TURNSTILE_SITE_KEY`, `CR_TURNSTILE_SECRET`)가 둘 다 있으면 기본이 모든 주소. 판단하는 주소는 로그인 차단과 같은 nginx `$remote_addr`. 밖이면 `403 sign_up_internal_only`. Turnstile이 켜져 있으면 가입 요청의 `turnstile` 토큰을 siteverify로 확인(호스트·action `signup` 확인, 5초 제한): 없거나 통과 못 하면 `400 turnstile_failed`, 확인 호출이 실패하면 `503 turnstile_unavailable`. 스태프 세션의 가입 요청은 토큰 없이 받음(acceptance). 사이트 키는 `GET /api/auth/signup/`이 줌. IP당 분당 1회(버스트 3), 같은 주소에서 시간당 5개까지. 승인 대기 계정이 50개면 가입을 받지 않음 |
 | `/api/` 요청량 | 로그인 세션당 초당 20회(버스트 40), IP당 초당 100회(버스트 200). 넘으면 429 |
 | 터미널, 사이트 창 연결 | 로그인 세션당 동시 연결 10개 |
 | 제한 제외 | 플랫폼 VM 자신이 보낸 요청(loopback, Docker 게이트웨이, `DJANGO_ALLOWED_HOSTS`의 IP)은 nginx 제한을 받지 않음. VM에서 도는 `bin/verify` acceptance가 여기에 해당 |
+| HTTPS | `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`와 `CSRF_TRUSTED_ORIGINS`에 넣음. TLS로 온 요청이 받는 쿠키는 모두 Secure. 인증서가 `/data/tls`에 있으면 플랫폼 nginx가 443(`http2`, TLS 1.2·1.3)도 받고, 80은 ACME 경로만 답하고 나머지는 https로 301. 8000은 평문 그대로(내부용, 봇). 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림(ttyd `-O`). 절차는 `docs/OPENSTACK.md` 5.7 |
 | `/site/`의 대상 사이트 | 콘솔 쿠키를 지운 뒤 대상에 넘기고, 대상의 `Set-Cookie`는 브라우저로 보내지 않음. 위 CSP로 대상의 스크립트를 막음 |
 | Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 인증은 켜지 않음. space 안의 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘김. Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 그 게이트가 한국어 안내와 함께 403으로 거절 |
 | 프로젝트 비밀번호 | `/opt/cr/openstack-password`(0600)를 compose secret으로 읽기 전용 마운트. 컨테이너 환경 변수에는 없음 |

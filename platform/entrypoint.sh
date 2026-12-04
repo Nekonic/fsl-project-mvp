@@ -7,6 +7,8 @@ for host in $(printf '%s' "${DJANGO_ALLOWED_HOSTS:-}" | tr ',' ' '); do
     *) printf '%s 1;\n' "$host" ;;
   esac
 done > /tmp/nginx-platform-addresses.conf
+install -d -m 0755 /data/acme
+sh /app/nginx-tls.sh > /tmp/nginx-tls.conf
 nginx -t -q -c /app/nginx.conf
 (
   until python -c 'import socket; socket.create_connection(("127.0.0.1", 8001), 1).close()' 2>/dev/null; do
@@ -23,9 +25,9 @@ install -d -m 0755 /run/sshd
 python -m sandbox.jump > /run/sshd-jump.conf
 (/usr/sbin/sshd -t -f /run/sshd-jump.conf && exec /usr/sbin/sshd -D -e -f /run/sshd-jump.conf) &
 
-gosu cr env TERMINAL_KEEP=1 ttyd -W -a -b /vm-terminal/attack -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7691 /app/vm-terminal.sh cr-kali attack &
-gosu cr env TERMINAL_KEEP=1 ttyd -W -a -b /vm-terminal/defence -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7692 /app/vm-terminal.sh cr-waf defence &
-gosu cr env TERMINAL_KEEP=1 ttyd -W -a -b /vm-terminal/ids -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7693 /app/vm-terminal.sh cr-infra ids &
+gosu cr env TERMINAL_KEEP=1 ttyd -W -a -O -b /vm-terminal/attack -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7691 /app/vm-terminal.sh cr-kali attack &
+gosu cr env TERMINAL_KEEP=1 ttyd -W -a -O -b /vm-terminal/defence -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7692 /app/vm-terminal.sh cr-waf defence &
+gosu cr env TERMINAL_KEEP=1 ttyd -W -a -O -b /vm-terminal/ids -t disableResizeOverlay=true -t disableLeaveAlert=true -i 127.0.0.1 -p 7693 /app/vm-terminal.sh cr-infra ids &
 
 exec gosu cr sh -c '
   if [ -z "${DJANGO_SECRET_KEY:-}" ]; then
@@ -38,6 +40,6 @@ exec gosu cr sh -c '
   python manage.py register_pipeline &
   python -m sandbox.kibana &
   exec waitress-serve --listen=127.0.0.1:8001 --threads=16 \
-    --trusted-proxy=127.0.0.1 --trusted-proxy-headers=x-forwarded-for \
+    --trusted-proxy=127.0.0.1 --trusted-proxy-headers="x-forwarded-for x-forwarded-proto" \
     --clear-untrusted-proxy-headers cr.wsgi:application
 '

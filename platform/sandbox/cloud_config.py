@@ -216,6 +216,7 @@ class Cloud:
     pool: dict[str, int] = field(default_factory=lambda: dict(POOL))
     target_tag: str = TARGET_TAG
     allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
+    public_url: str = ""
     backups_keep: int = 1
     signed_in: Identity | None = None
 
@@ -235,7 +236,7 @@ class Cloud:
             "subnets": joined(self.inside), "management": self.inside["mgmt"],
             "pool": joined(self.pool), "images": joined(self.images), "target_tag": self.target_tag,
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
-            "allowed": ",".join(self.allowed),
+            "allowed": ",".join(self.allowed), "public_url": self.public_url,
         }
 
     @property
@@ -250,6 +251,14 @@ def joined(pairs: dict) -> str:
 def _url(value) -> str | None:
     if not isinstance(value, str) or not value.startswith(("http://", "https://")):
         return "must be an http:// or https:// URL"
+    return None
+
+
+def _public_url(value) -> str | None:
+    if value in ("", None):
+        return None
+    if _url(value) or "/" in value.split("://", 1)[1].rstrip("/"):
+        return "must be the platform's public http:// or https:// address with no path, such as https://range.example.org"
     return None
 
 
@@ -362,7 +371,8 @@ SCHEMA = {
         "target_tag": (_tag, False),
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
-    "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True)},
+    "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
+                 "public_url": (_public_url, False)},
     "backups": {"keep": (_keep, False)},
 }
 SETTINGS = ("cloud",)
@@ -472,6 +482,7 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         key_name=keys["key_name"], key_file=keys["key_file"],
         range_key=keys["range"],
         stack=platform["stack"], repository=platform["repository"], ref=platform["ref"],
+        public_url=str(platform.get("public_url") or "").rstrip("/"),
         backups_keep=backups.get("keep") or 1,
     )
 
