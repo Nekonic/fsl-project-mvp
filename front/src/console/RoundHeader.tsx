@@ -7,7 +7,7 @@ import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, RoundBar, Text, type RoundFact } from "../ui";
-import { forgetElapsed, useElapsedSeconds } from "../elapsed";
+import { ELAPSED_TICK_MS, forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { useOriginsSpent } from "../panes/Origins";
 import { api } from "../api/client";
 import { useServerNow } from "../api/serverClock";
@@ -20,7 +20,8 @@ const FORFEIT_PATH = {
   defence: "/api/rounds/{round_id}/defence/forfeit/",
 } as const;
 
-const ROUND_EVENTS = ["round.started", ROUND_ENDING, "round.ended", "player.joined", "objective.lost"];
+export const ROUND_STARTING = "round.starting";
+const ROUND_EVENTS = [ROUND_STARTING, "round.started", ROUND_ENDING, "round.ended", "player.joined", "objective.lost"];
 const BOT_RUN_UNSETTLED = new Set(["queued", "running"]);
 export const BOT_RUN_READ_EVERY_MS = 15_000;
 export const NOT_STARTED_READ_EVERY_MS = 5_000;
@@ -133,8 +134,14 @@ export function endFact(reason: string): Array<{ label: string; value: string }>
   return said ? [{ label: "", value: said }] : [];
 }
 
-export function StartingFor({ round }: { round: number }) {
-  const seconds = useElapsedSeconds(`start-${round}`);
+export function startingSeconds(since: string, now: number): number {
+  return Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+}
+
+export function StartingFor({ round, since }: { round: number; since?: string | null }) {
+  const counted = useElapsedSeconds(`start-${round}`);
+  const now = useServerNow(Boolean(since), ELAPSED_TICK_MS);
+  const seconds = since && !Number.isNaN(Date.parse(since)) ? startingSeconds(since, now) : counted;
   return <Text small>{t("r33.lobby.starting_elapsed", { seconds })}</Text>;
 }
 
@@ -216,7 +223,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           {t("round.forfeit")}
         </ConfirmButton>
       )
-      : (startAsked || shown?.phase === "starting") ? <StartingFor round={round} />
+      : (startAsked || shown?.phase === "starting") ? <StartingFor round={round} since={read?.phase === "starting" ? read.started : null} />
       : shown?.phase === "created" && operated && (
         <Button tone="primary" small onClick={() => void startRound()}>{t("lobby.start")}</Button>
       );

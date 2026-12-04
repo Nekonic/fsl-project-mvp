@@ -43,6 +43,7 @@ class Viewer:
 
 
 KINDS: dict[str, Kind] = {
+    "round.starting": Kind({"started": TEXT}, BOTH),
     "round.started": Kind({"ends_at": MAYBE_TEXT}, BOTH),
     "round.ending": Kind({"reason": TEXT}, BOTH),
     "round.ended": Kind({"reason": TEXT}, BOTH),

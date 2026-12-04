@@ -152,7 +152,8 @@ export function secondsToJudge(judgeAt: string | null | undefined, now: number):
 export function judgeWaitText(judgeAt: string | null | undefined, now: number): string {
   const left = secondsToJudge(judgeAt, now);
   if (left === null) return t("score.pending");
-  return left > 0 ? t("r32.score.judge_in", { seconds: left }) : t("r32.score.judging");
+  if (left > 0) return t("r32.score.judge_in", { seconds: left });
+  return t("r54.score.judging_for", { seconds: Math.max(0, Math.floor((now - Date.parse(judgeAt ?? "")) / 1000)) });
 }
 
 export function useJudgeLine(judgeAt: string | null | undefined, asked = true): string | null {

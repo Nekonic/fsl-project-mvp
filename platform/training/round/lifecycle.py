@@ -4,7 +4,7 @@ import logging
 import secrets
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -278,6 +278,7 @@ def start_round(found: Round) -> Round:
         found.snapshot, found.phase, found.started = frozen, STARTING, begun
         found.ends_at = begun + timedelta(seconds=int(limit)) if limit else None
         found.save(update_fields=["snapshot", "started", "ends_at"])
+        log.append(found.pk, "round.starting", {"started": begun.isoformat()})
         defence.apply_posture(found)
         passwords = customers.fresh_passwords(found)
         baselines.take_baseline(found, reach(found), passwords)
@@ -697,6 +698,7 @@ def settled_reads(found: Round) -> tuple[tuple, list]:
 
 
 settled: dict[tuple, Any] = {}
+making: dict[tuple, "Flight"] = {}
 settling = threading.Lock()
 SETTLED_KEPT = 32
 
@@ -710,16 +712,46 @@ def settled_key(found: Round, what: str) -> tuple | None:
 def kept_while_settled(found: Round, what: str, make):
     key = settled_key(found, what)
     if key is None:
-        return make()
-    with settling:
-        if key in settled:
-            return settled[key]
-    made = make()
-    with settling:
-        if len(settled) >= SETTLED_KEPT:
-            settled.pop(next(iter(settled)))
-        settled[key] = made
-    return made
+        return made_once(in_flight_key(found, what), make, keep=False)
+    return made_once(key, make, keep=True)
+
+
+def in_flight_key(found: Round, what: str) -> tuple:
+    return found.pk, what, "in flight", found.phase, found.ending_since, found.read_at, found.judged_at
+
+
+@dataclass
+class Flight:
+    done: threading.Event = field(default_factory=threading.Event)
+    made: Any = None
+    ok: bool = False
+
+
+def made_once(key: tuple, make, keep: bool):
+    while True:
+        with settling:
+            if key in settled:
+                return settled[key]
+            flight = making.get(key)
+            if flight is None:
+                flight = making[key] = Flight()
+                break
+        flight.done.wait()
+        if flight.ok:
+            return flight.made
+    try:
+        flight.made = make()
+        flight.ok = True
+        if keep:
+            with settling:
+                if len(settled) >= SETTLED_KEPT:
+                    settled.pop(next(iter(settled)))
+                settled[key] = flight.made
+        return flight.made
+    finally:
+        with settling:
+            making.pop(key, None)
+        flight.done.set()
 
 
 def score_over(found: Round, acted, seen, correlation: str | None = None) -> referee.RoundScore:

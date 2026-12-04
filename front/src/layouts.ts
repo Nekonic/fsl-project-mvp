@@ -28,7 +28,6 @@ const site: RailEntry = { pane: "site", label: "pane.site", icon: "globe" };
 const loot: RailEntry = { pane: "loot", label: "pane.loot", icon: "upload" };
 
 const OBJECTIVES_BODY_PX = 226;
-const ORIGINS_BODY_PX = 200;
 const APPLIED_BODY_PX = 140;
 
 export const layouts: Record<Side, ConsoleSpec> = {
@@ -37,7 +36,7 @@ export const layouts: Record<Side, ConsoleSpec> = {
     rail: [terminalKali, site, loot],
     asideLead: "origins",
     aside: ["brief", "objectives", "cases"],
-    asideHeights: { origins: ORIGINS_BODY_PX, objectives: OBJECTIVES_BODY_PX },
+    asideHeights: { objectives: OBJECTIVES_BODY_PX },
   },
   defence: {
     side: "defence",

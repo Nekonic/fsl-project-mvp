@@ -1051,7 +1051,7 @@ def in_screen_words(text: str) -> str:
 
 
 def without_row_facts(line: str, row: Mapping[str, Any]) -> str:
-    for address in row_addresses(row):
+    for address in denied_addresses(row):
         line = line.replace(address, "")
     version = row.get("version")
     if isinstance(version, int) and row.get("kind") in VERSIONED_KINDS:
@@ -1059,9 +1059,8 @@ def without_row_facts(line: str, row: Mapping[str, Any]) -> str:
     return line
 
 
-def row_addresses(row: Mapping[str, Any]) -> list[str]:
-    named = [row.get("ip"), row.get("origin"), *(row.get("denies") or ())]
-    return sorted({str(one) for one in named if one}, key=len, reverse=True)
+def denied_addresses(row: Mapping[str, Any]) -> list[str]:
+    return sorted({str(one) for one in row.get("denies") or () if one}, key=len, reverse=True)
 
 
 def intent_line(text: str, words: frozenset[str], row: Mapping[str, Any] | None = None) -> str | None:
@@ -1151,7 +1150,7 @@ def marked_of(found: Round) -> dict[str, tuple]:
 
 def scored_reads(found: Round) -> tuple:
     acted, seen = lifecycle.settled_reads(found)
-    score = lifecycle.shown_score(found, lifecycle.score_over(found, acted, seen))
+    score = lifecycle.shown_score(found, lifecycle.kept_while_settled(found, "score", lambda: lifecycle.score_over(found, acted, seen)))
     matches = scored_matches(found, acted, seen)
     return seen, acted, score, alerts_of(matches), refused_of(matches), matches, marked_of(found)
 

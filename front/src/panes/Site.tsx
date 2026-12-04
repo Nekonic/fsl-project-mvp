@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Schemas } from "../api/client";
 import { useEvents, useResource, useSession } from "../api/hooks";
 import { clockSeconds } from "../format";
+import { useSecondsWhile } from "../elapsed";
 import { errorText, t } from "../strings";
 import { Button, ErrorNotice, FrameEmpty, Input, Pane, PaneHeader, Select, Table, Text, type Column, SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame } from "../ui";
 import type { PaneProps, Side } from "./types";
@@ -154,6 +155,8 @@ export function Site({ round, side }: PaneProps) {
     setLoads((was) => was + 1);
   };
 
+  const opening = Boolean(host && me) && loadedAt !== loads;
+  const openingFor = useSecondsWhile(opening);
   const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`http://${host}${path}`)) : "";
   const reload = () => go(host && shownPath ? framedRest(round, host, shownPath) : path);
 
@@ -163,7 +166,7 @@ export function Site({ round, side }: PaneProps) {
       <SiteSplit>
         {host && me
           ? <SiteFrame key={`${host}-${loads}`} frameRef={frame} src={`${siteBase(round, host)}${path}`} title={t("pane.site")} onLoad={loaded}
-            waiting={loadedAt === loads ? undefined : t("site.opening")} />
+            waiting={opening ? t("r54.site.opening_for", { seconds: openingFor }) : undefined} />
           : <FrameEmpty>{error?.has("round_closed") ? null : error ? errorText(error) : t("common.loading")}</FrameEmpty>}
         <RequestList round={round} />
       </SiteSplit>

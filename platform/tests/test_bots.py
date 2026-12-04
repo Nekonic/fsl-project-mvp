@@ -1772,3 +1772,17 @@ def test_the_defence_bot_writes_no_line_for_a_starting_version_it_did_not_make_a
     assert watch.timeline_row(rows[1])["name"] == "WAF 버전 2"
     asked = watch.lines_to_rewrite("5e700002: 차단 모드를 켠 WAF 설정 버전 2를 적용함", rows, "defence")
     assert asked is not None and "screen" in asked, "review r43 R8: the bot wrote WAF 설정 버전 2 for WAF 버전 2"
+
+
+def test_an_attacker_s_intent_line_that_repeats_its_row_s_origin_is_asked_again_with_the_reason():
+    from bots import watch
+
+    rows = [{"lane": "attack", "kind": "case", "at": "2026-12-04T00:30:54+00:00", "id": "4d25040c", "tool": "sqlmap",
+             "origin": "5.188.10.10", "title": "SQL injection"}]
+
+    asked = watch.lines_to_rewrite("4d25040c: 5.188.10.10에서 데이터베이스 버전을 알아내려고 오류를 일으킴", rows, "attack")
+
+    assert asked is not None and "5.188.10.10, which the row already shows" in asked, (
+        "review r53 W7: the bot's intent lines repeated the origin IP shown on the row right above")
+    assert watch.lines_to_rewrite("4d25040c: 데이터베이스 버전을 알아내려고 오류를 일으킴", rows, "attack") is None
+    assert "never repeats the origin" in watch.INTENT_LINES and "오류 유발 요청을 보냄" in watch.INTENT_LINES

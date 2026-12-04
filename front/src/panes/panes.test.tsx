@@ -502,8 +502,9 @@ describe("ScoreReport", () => {
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
 
-  it("says the judge is running once its time has passed", () => {
-    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:10Z"))).toBe(t("r32.score.judging"));
+  it("counts the seconds the judge has been running once its time has passed (review r53 W2)", () => {
+    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:10Z"))).toBe(t("r54.score.judging_for", { seconds: 10 }));
+    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:00.400Z"))).toBe(t("r54.score.judging_for", { seconds: 0 }));
     expect(judgeWaitText(null, 0)).toBe(t("score.pending"));
   });
 
@@ -1503,8 +1504,8 @@ describe("Site pane", () => {
   });
 
   it("says the site is opening over the frame until the frame has loaded", () => {
-    const page = render(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("site.opening")} />);
-    expect(screen.getByRole("status").textContent).toBe(t("site.opening"));
+    const page = render(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("r54.site.opening_for", { seconds: 3 })} />);
+    expect(screen.getByRole("status").textContent).toBe(t("r54.site.opening_for", { seconds: 3 }));
     page.rerender(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
     expect(screen.queryByRole("status")).toBeNull();
   });
