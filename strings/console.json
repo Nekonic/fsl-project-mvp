@@ -778,6 +778,6 @@
   "r35.home.waiting_range_elapsed": "빈 range를 기다리는 중 {seconds}초",
   "r38.loot.blank_usernames": "아이디가 빈 줄 {count}개",
   "r38.loot.unchecked_count": "빈 칸 때문에 확인하지 않은 계정 {count}개",
-  "r53.rule_test.rule_matches": "{count}회 일치",
+  "r53.rule_test.rule_matches": "{count}회 일치",
   "r53.rule_test.untested_runs.ids": "도구 실행에는 미리 기록한 패킷이 없어 IDS 테스트에서 다시 보내지 못함"
 }
