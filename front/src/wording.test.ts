@@ -413,7 +413,14 @@ describe("r32 wording", () => {
 
   it("writes every count with a thousands comma", () => {
     expect(t("r30.rule_test.count.denied_value", { count: 1111 })).toBe("1,111건");
-    expect(t("rules.applied_now", { version: 1111 })).toContain("1111");
+    expect(t("rules.applied_now", { engine: "WAF", version: 1111, eul: "을" })).toContain("1111");
+  });
+
+  it("names a rule version the same way in the console and in the debrief", () => {
+    const named = "WAF 버전 1";
+    expect(t("versions.line", { engine: "WAF", version: 1 })).toBe(named);
+    expect(t("rules.applied_now", { engine: "WAF", version: 1, eul: "을" })).toContain(named);
+    expect(t("debrief.row.rule.applied", { engine: "WAF", version: 1 })).toContain(named);
   });
 
   it("keeps no hero count, no reject mechanism sentence and no acceptance posture group", () => {

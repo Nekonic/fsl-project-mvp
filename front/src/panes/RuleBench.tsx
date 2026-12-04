@@ -3,7 +3,7 @@ import { useElapsedSeconds } from "../elapsed";
 import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
 import { useRoundOver } from "../console/roundOver";
-import { caseLabel, count } from "../format";
+import { caseLabel, count, eul } from "../format";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
 import type { Engine } from "./RuleVersions";
@@ -695,7 +695,7 @@ export function BenchOutcome({ bench, onReload, problemsShownInline, ended = fal
       )}
       {bench.passed && !bench.applied && bench.busy === null && !bench.failure && <Notice tone="ok">{t("rules.check_ok")}</Notice>}
       {bench.applied && !ended && (
-        <Notice tone="ok" title={t("rules.applied_now", { version: bench.applied.version })}>
+        <Notice tone="ok" title={t("rules.applied_now", { engine: tFor("engine", engine), version: bench.applied.version, eul: eul(String(bench.applied.version)) })}>
           {noteText(appliedNote(bench.applied, bench.appliedWithTest))}
         </Notice>
       )}
