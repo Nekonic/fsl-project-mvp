@@ -84,6 +84,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Sign-up with an email, approved by staff; from internal networks only (`CR_SIGNUP_FROM`) unless Cloudflare Turnstile is on, then from anywhere through its challenge. (2026-12-04)
 - The first account is `admin` / `123456`. (2026-11-20)
 - A failed sign-in blocks the client, not the account; staff after three failures. (2026-11-16)
+- An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. No email reset before v1.0.0. (2026-12-04)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
 - A slot is refilled by the `refill` service, which also reads every running or unjudged round on each pass. (2026-11-30)
 - GeoLite2-City is fetched again every week. (2026-11-30)
@@ -14183,3 +14184,30 @@ touches it.
 
 Tests: `platform/tests/users/test_turnstile.py`, `platform/tests/test_front.py`, `platform/tests/test_deployment.py`,
 `platform/tests/test_prebuilt_images.py`, `platform/tests/seams/test_cloud_config.py`, `front/src/pages/pages.test.tsx`.
+
+## 2026-12-04 — Password change and staff reset
+
+The user asked "비밀번호 바꿀 수 있게 해놨어?" and, told there was none, "만들어".
+
+- `POST /api/auth/password/` (`auth_password_change`): a signed-in session sends `current_password` and
+  `new_password`; CSRF as every session write. A wrong current password is `400 wrong_password` on
+  `current_password` and counts as a failed sign-in in `users/blocks.py`, so the same address block applies
+  (ten for a learner, three for staff); nginx gives the route the sign-in zone (5 a minute, burst 5). A new
+  password goes through Django's validators and its refusals name `new_password`. On success the password hash
+  changes, `update_session_auth_hash` keeps the session that asked, and every other session of the account stops
+  authenticating, because Django checks each session against the password hash.
+- `POST /api/staff/users/<username>/password/` (`staff_user_password_reset`), staff only: the server draws a
+  temporary password (`secrets.token_urlsafe(12)`), stores only its hash, and returns it once in that answer with
+  `Cache-Control: no-store`; nothing logs it. The account's sessions end the same way. A staff account is refused
+  with `409 staff_account`: staff change their own password with the form above, and `admin` also by
+  `manage.py changepassword`.
+- A reset marks the account (`users.PasswordChangeRequired`) until it changes the password. While marked, every
+  session or player-token call is refused with `403 password_change_required`, except the CSRF cookie, sign-in,
+  sign-out, `GET /api/me/` (which reports `must_change_password`) and the change itself. The console sends a
+  marked account to `/password` from any page.
+- Console: 비밀번호 변경 in the top bar for every account; on 계정 관리 a learner row has 초기화 (pressed twice)
+  and then shows the temporary password in its place until the page is left.
+- Out: a reset by email; it waits until after v1.0.0.
+
+Tests: `platform/tests/users/test_passwords.py`, `platform/tests/users/test_auth.py`,
+`platform/tests/test_front.py`, `front/src/App.test.tsx`, `front/src/pages/staff/staff.test.tsx`.

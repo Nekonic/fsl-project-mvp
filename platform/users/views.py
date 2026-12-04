@@ -22,6 +22,7 @@ class SignedInSession(SessionScheme):
 
 
 class Csrf(APIView):
+    before_password_change = True
     permission_classes = [permissions.AllowAny]
 
     @extend_schema(tags=ACCOUNTS, responses=serializers.CsrfIssued, operation_id="auth_csrf")
@@ -31,6 +32,7 @@ class Csrf(APIView):
 
 
 class Login(APIView):
+    before_password_change = True
     permission_classes = [users.CsrfChecked]
 
     @extend_schema(tags=ACCOUNTS, request=serializers.Credentials, responses=serializers.SignedIn,
@@ -61,6 +63,7 @@ class SignUp(APIView):
 
 
 class Logout(APIView):
+    before_password_change = True
     permission_classes = [users.CsrfChecked]
 
     @extend_schema(tags=ACCOUNTS, request=None, responses={204: None}, operation_id="auth_logout")
@@ -70,11 +73,27 @@ class Logout(APIView):
 
 
 class Me(APIView):
+    before_password_change = True
+
     @extend_schema(tags=ACCOUNTS, responses=serializers.Me, operation_id="me")
     def get(self, request):
         shown = {"username": request.user.username, "is_staff": request.user.is_staff,
-                 "is_active": request.user.is_active}
+                 "is_active": request.user.is_active,
+                 "must_change_password": users.must_change_password(request.user)}
         return Response(serializers.Me(shown).data)
+
+
+class PasswordChange(APIView):
+    before_password_change = True
+    permission_classes = [permissions.IsAuthenticated]
+
+    @extend_schema(tags=ACCOUNTS, request=serializers.PasswordChange, responses={204: None},
+                   operation_id="auth_password_change")
+    def post(self, request):
+        given = serializers.PasswordChange(data=request.data)
+        given.is_valid(raise_exception=True)
+        service.change_password(request, **given.validated_data)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class Users(APIView):
@@ -108,6 +127,19 @@ class Disable(APIView):
     @extend_schema(tags=STAFF, request=None, responses=serializers.Account, operation_id="staff_user_disable")
     def post(self, request, username: str):
         return Response(serializers.Account(service.disable(username, by=request.user)).data)
+
+
+class PasswordReset(APIView):
+    permission_classes = [users.IsStaff]
+
+    @extend_schema(tags=STAFF, request=None, responses=serializers.PasswordReset,
+                   operation_id="staff_user_password_reset")
+    def post(self, request, username: str):
+        found, temporary = service.reset_password(username)
+        answer = Response(serializers.PasswordReset({"username": found.username,
+                                                     "temporary_password": temporary}).data)
+        answer["Cache-Control"] = "no-store"
+        return answer
 
 
 class Blocks(APIView):

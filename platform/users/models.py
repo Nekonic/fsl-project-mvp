@@ -35,3 +35,9 @@ class VpnProfile(models.Model):
 class DisabledAccount(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="disabled_account")
     at = models.DateTimeField(auto_now_add=True)
+
+
+class PasswordChangeRequired(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                related_name="password_change_required")
+    at = models.DateTimeField(auto_now_add=True)

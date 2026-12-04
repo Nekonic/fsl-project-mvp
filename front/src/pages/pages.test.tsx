@@ -88,7 +88,7 @@ describe("RoundLobby", () => {
 });
 
 describe("RoundLobby rounds", () => {
-  const learner = { user: "learner-one", approved: true, is_staff: false };
+  const learner = { user: "learner-one", approved: true, is_staff: false, must_change_password: false };
 
   function human(side: string, username: string | null) {
     return { side, client: "human", username, bot_name: "", step: "", bot_run: null };
@@ -364,7 +364,7 @@ describe("RoundLobby creator's seat", () => {
       return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
         <RoundLobby params={{ allocation: "65" }} />
       </SessionContext.Provider>,
     );
@@ -393,7 +393,7 @@ describe("RoundLobby creator's seat", () => {
       return json({ allocation: 66, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
         <RoundLobby params={{ allocation: "66" }} />
       </SessionContext.Provider>,
     );
@@ -592,7 +592,7 @@ describe("Home for any approved learner", () => {
       return json([]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, approved: true } as never, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, must_change_password: false, approved: true } as never, loading: false, reload: () => undefined }}>
         <Home params={{}} />
       </SessionContext.Provider>,
     );
@@ -927,7 +927,7 @@ describe("debrief bot refusals", () => {
     const line = { side: "attack", step: "1", model: "m", status: "failed", exit: "error", cost_usd: null, turns: 94, refusals: 7,
       left_of_round_s: 0 };
     const debrief = { pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
-    const staff = { user: "admin", is_staff: true, approved: true } as never;
+    const staff = { user: "admin", is_staff: true, must_change_password: false, approved: true } as never;
     render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
     expect(document.body.textContent).toContain(t("debrief.col.refusals"));
   });
@@ -1050,7 +1050,7 @@ describe("attack console's case list", () => {
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, must_change_password: false }, loading: false, reload: () => undefined }}>
         <RoundAttack params={{ round: "84" }} />
       </SessionContext.Provider>,
     );
@@ -1206,7 +1206,7 @@ describe("access page profile download", () => {
       if (made) saved.push({ name: this.download, blob: made });
     });
     render(
-      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1255,7 +1255,7 @@ describe("access page after the round ended", () => {
       return json([]);
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1289,7 +1289,7 @@ describe("RoundLobby slot", () => {
   it("names the range slot by its number to staff, never by the stack name", async () => {
     allocationAnswering(67, null);
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined }}>
         <RoundLobby params={{ allocation: "67" }} />
       </SessionContext.Provider>,
     );
@@ -1300,7 +1300,7 @@ describe("RoundLobby slot", () => {
   it("shows a learner no slot number", async () => {
     allocationAnswering(68, null);
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
         <RoundLobby params={{ allocation: "68" }} />
       </SessionContext.Provider>,
     );
@@ -1653,7 +1653,7 @@ describe("r25 range page, debrief rows and polling", () => {
 });
 
 describe("r26 range page", () => {
-  const learner = { user: "learner-one", approved: true, is_staff: false };
+  const learner = { user: "learner-one", approved: true, is_staff: false, must_change_password: false };
   const seat = (side: string, username: string | null) => ({ side, client: "human", username, bot_name: null, step: null, bot_run: null });
   function answering(allocation: Record<string, unknown>) {
     const reads: string[] = [];

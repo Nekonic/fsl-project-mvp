@@ -264,6 +264,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/auth/password/:
+    post:
+      operationId: auth_password_change
+      tags:
+      - accounts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+        required: true
+      security:
+      - cr_session: []
+      responses:
+        '204':
+          description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/auth/signup/:
     get:
       operationId: auth_signup_settings
@@ -2588,6 +2610,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/users/{username}/password/:
+    post:
+      operationId: staff_user_password_reset
+      parameters:
+      - in: path
+        name: username
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasswordReset'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/users/{username}/vpn/:
     delete:
       operationId: vpn_profile_revoke_for
@@ -4163,9 +4211,12 @@ components:
           type: boolean
         approved:
           type: boolean
+        must_change_password:
+          type: boolean
       required:
       - approved
       - is_staff
+      - must_change_password
       - user
     MethodEnum:
       enum:
@@ -4545,6 +4596,30 @@ components:
       - host
       - method
       - path
+    PasswordChangeRequest:
+      type: object
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        new_password:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - current_password
+      - new_password
+    PasswordReset:
+      type: object
+      properties:
+        username:
+          type: string
+        temporary_password:
+          type: string
+      required:
+      - temporary_password
+      - username
     PhaseShown:
       type: object
       properties:
@@ -6551,6 +6626,7 @@ components:
       - objective_fallen
       - origins_spent
       - own_account
+      - password_change_required
       - password_entirely_numeric
       - password_too_common
       - password_too_short
@@ -6576,6 +6652,7 @@ components:
       - sign_up_internal_only
       - sign_ups_closed
       - sign_ups_throttled
+      - staff_account
       - stale_revision
       - stale_version
       - step_not_allowed
@@ -6610,6 +6687,7 @@ components:
       - vpn_ports_full
       - waf_unavailable
       - wrong_credentials
+      - wrong_password
     FieldError:
       type: object
       properties:

@@ -353,7 +353,8 @@ def test_waitress_answers_the_front_alone_and_trusts_only_it():
     assert "--clear-untrusted-proxy-headers" in text
 
 
-@pytest.mark.parametrize(("path", "zone"), [("/api/auth/login/", "sign_in"), ("/api/auth/signup/", "sign_up")])
+@pytest.mark.parametrize(("path", "zone"), [("/api/auth/login/", "sign_in"), ("/api/auth/password/", "sign_in"),
+                                           ("/api/auth/signup/", "sign_up")])
 def test_sign_in_and_sign_up_are_rate_limited_by_their_own_exact_locations(path, zone):
     exact = location(console(), "=", path)
 

@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe("Users", () => {
-  const me = { user: "operator", approved: true, is_staff: true, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
+  const me = { user: "operator", approved: true, is_staff: true, must_change_password: false, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
 
   it("offers no disable button on the signed-in account's own row", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -164,5 +164,38 @@ describe("Range", () => {
     fireEvent.click(page.getByText(t("range.record")));
     expect(window.confirm).toHaveBeenCalledOnce();
     expect(posted).toEqual([]);
+  });
+});
+
+describe("Users password reset", () => {
+  const me = { user: "operator", approved: true, is_staff: true, must_change_password: false };
+
+  it("resets a learner's password after a second press, shows the temporary one and offers no reset on staff rows", async () => {
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        sent.push(url);
+        return json({ username: "learner-one", temporary_password: "tmp-Xy7-placeholder" });
+      }
+      if (url.startsWith("/api/staff/blocks/")) return json([]);
+      return json([
+        { username: "operator", email: "op@example.com", approved: true, disabled: false, is_staff: true, joined: "2026-01-01T00:00:00Z" },
+        { username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
+      ]);
+    }));
+    const page = render(
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined }}>
+        <Users params={{}} />
+      </SessionContext.Provider>,
+    );
+    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-one"));
+    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
+    expect(named(t("users.reset")).length).toBe(1);
+    fireEvent.click(named(t("users.reset"))[0] as HTMLButtonElement);
+    expect(sent).toEqual([]);
+    fireEvent.click(named(t("users.reset_confirm"))[0] as HTMLButtonElement);
+    await vi.waitFor(() => expect(page.container.textContent).toContain("tmp-Xy7-placeholder"));
+    expect(sent).toEqual(["/api/staff/users/learner-one/password/"]);
   });
 });

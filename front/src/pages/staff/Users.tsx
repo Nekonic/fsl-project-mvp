@@ -1,3 +1,4 @@
+import { useState } from "preact/hooks";
 import type { Schemas } from "../../api/client";
 import { useResource, useRowAction, useSession } from "../../api/hooks";
 import { clock, count, day } from "../../format";
@@ -19,12 +20,12 @@ interface StandingSection {
   standing: Standing;
   title: StringKey;
   tone: BadgeTone;
-  columns: Array<"account" | "email" | "role" | "joined" | "approve" | "enable" | "disable">;
+  columns: Array<"account" | "email" | "role" | "joined" | "approve" | "enable" | "reset" | "disable">;
 }
 
 const SECTIONS: StandingSection[] = [
   { standing: "pending", title: "users.pending", tone: "warn", columns: ["account", "email", "joined", "approve"] },
-  { standing: "active", title: "users.active", tone: "neutral", columns: ["account", "email", "role", "joined", "disable"] },
+  { standing: "active", title: "users.active", tone: "neutral", columns: ["account", "email", "role", "joined", "reset", "disable"] },
   { standing: "disabled", title: "users.disabled", tone: "neutral", columns: ["account", "email", "role", "joined", "enable"] },
 ];
 
@@ -40,6 +41,12 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
   const reject = useRowAction<string, "delete", "/api/staff/users/{username}/">("delete", "/api/staff/users/{username}/");
   const approve = useRowAction<string, "post", "/api/staff/users/{username}/approve/">("post", "/api/staff/users/{username}/approve/");
   const disable = useRowAction<string, "post", "/api/staff/users/{username}/disable/">("post", "/api/staff/users/{username}/disable/");
+  const reset = useRowAction<string, "post", "/api/staff/users/{username}/password/">("post", "/api/staff/users/{username}/password/");
+  const [issued, setIssued] = useState<Record<string, string>>({});
+  const resetFor = async (account: Account) => {
+    const said = await reset.run(account.username, { params: { username: account.username } });
+    if (said.data) setIssued((was) => ({ ...was, [account.username]: said.data!.temporary_password }));
+  };
   const { me } = useSession();
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
   const every: Record<StandingSection["columns"][number], Column<Account>> = {
@@ -73,6 +80,17 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
             onClick={() => void approve.run(account.username, { params: { username: account.username } }).then(settled)}>
             {t("users.enable")}
           </Button>
+        </RowActions>
+      ),
+    },
+    reset: {
+      key: "reset", label: t("users.col.password"), kind: "nowrap",
+      cell: (account) => account.is_staff ? null : issued[account.username] ? <Text mono tone="heading">{issued[account.username]}</Text> : (
+        <RowActions error={reset.errorFor(account.username) && errorText(reset.errorFor(account.username))}>
+          <ConfirmButton small busy={reset.busyFor(account.username)} confirm={t("users.reset_confirm")}
+            onConfirm={() => void resetFor(account)}>
+            {t("users.reset")}
+          </ConfirmButton>
         </RowActions>
       ),
     },

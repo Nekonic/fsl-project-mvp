@@ -23,6 +23,7 @@ export const to = {
   home: () => "/",
   login: (next?: string) => (next && next !== "/" && !next.startsWith("/login") ? `/login?next=${encodeURIComponent(next)}` : "/login"),
   signup: () => "/signup",
+  password: () => "/password",
   access: () => "/access",
   records: () => "/records",
   record: (record: number) => `/records/${record}`,

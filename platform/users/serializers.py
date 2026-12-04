@@ -35,6 +35,17 @@ class Me(serializers.Serializer):
     user = serializers.CharField(source="username")
     is_staff = serializers.BooleanField()
     approved = serializers.BooleanField(source="is_active")
+    must_change_password = serializers.BooleanField()
+
+
+class PasswordChange(serializers.Serializer):
+    current_password = serializers.CharField(max_length=4096, trim_whitespace=False)
+    new_password = serializers.CharField(max_length=4096, trim_whitespace=False)
+
+
+class PasswordReset(serializers.Serializer):
+    username = serializers.CharField()
+    temporary_password = serializers.CharField()
 
 
 class Account(serializers.Serializer):

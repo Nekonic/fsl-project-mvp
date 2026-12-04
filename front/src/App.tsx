@@ -55,7 +55,12 @@ function useMe(): Session {
     rememberSignedIn(false);
     setMe(undefined);
   }), []);
-  return useMemo(() => ({ me, loading, reload: () => setAsked((was) => was + 1) }), [me, loading]);
+  return useMemo(() => ({
+    me, loading, reload: () => {
+      setLoading(true);
+      setAsked((was) => was + 1);
+    },
+  }), [me, loading]);
 }
 
 export function App() {
@@ -65,12 +70,14 @@ export function App() {
 
   const access = found?.route.access ?? "member";
   const refused = !session.loading && access !== "public" && (!session.me || (access === "staff" && !session.me.is_staff));
+  const mustChange = !session.loading && Boolean(session.me?.must_change_password) && place.path !== to.password();
   useEffect(() => {
     if (!found) navigate(to.home(), true);
+    else if (mustChange) navigate(to.password(), true);
     else if (refused) navigate(session.me ? to.home() : to.login(location.pathname + location.search + location.hash), true);
-  }, [found, refused]);
+  }, [found, refused, mustChange]);
 
-  if (!found || refused || (session.loading && access !== "public")) return null;
+  if (!found || refused || mustChange || (session.loading && access !== "public")) return null;
   const Page = found.route.page;
   return (
     <SessionContext.Provider value={session}>

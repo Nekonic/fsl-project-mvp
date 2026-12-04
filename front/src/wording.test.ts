@@ -391,7 +391,7 @@ describe("grey text", () => {
 
 const BUTTON_KEYS = [
   "access.vpn.download", "access.vpn.issue", "access.vpn.reissue", "access.vpn.reissue_confirm", "access.vpn.revoke", "access.vpn.revoke_confirm",
-  "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out",
+  "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit",
   "cases.fire", "common.cancel", "common.reload", "common.to_home", "common.validate", "debrief.card_link",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
   "lobby.close", "lobby.close_confirm", "lobby.closing", "lobby.copied", "lobby.copy", "lobby.create_submit",
@@ -401,7 +401,7 @@ const BUTTON_KEYS = [
   "r32.home.range_held.go", "records.open", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "rules.apply", "rules.check", "rules.reading", "rules.test", "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.problems.new",
-  "staff.remove", "staff.round.case_add", "staff.round.objective_add", "staff.save",
+  "staff.remove", "users.reset", "users.reset_confirm", "staff.round.case_add", "staff.round.objective_add", "staff.save",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.unblock",
 ] as const;

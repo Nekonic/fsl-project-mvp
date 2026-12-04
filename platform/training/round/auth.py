@@ -50,6 +50,8 @@ class PlayerTokenAuthentication(authentication.BaseAuthentication):
             raise errors.NotSignedIn()
         if player.user is not None and not player.user.is_active:
             raise errors.NotSignedIn()
+        if player.user is not None:
+            users.refuse_until_password_changed(player.user, request)
         return player.user or BotPrincipal(player), player
 
     def authenticate_header(self, request) -> str:

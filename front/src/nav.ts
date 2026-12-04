@@ -15,6 +15,7 @@ export const topNav: NavEntry[] = [
   { href: to.staffPostures(), label: "nav.staff.postures", staff: true },
   { href: to.staffUsers(), label: "nav.staff.users", staff: true },
   { href: to.staffRange(), label: "nav.staff.range", staff: true },
+  { href: to.password(), label: "nav.password", staff: false },
 ];
 
 export const signOutLabel: StringKey = "auth.sign_out";

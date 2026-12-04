@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import secrets
 from urllib.parse import urlsplit
 
 from django.contrib import auth
@@ -12,7 +13,7 @@ from django.utils import timezone
 from cr import errors
 from cr.config import sign_up_from
 from users import blocks, turnstile
-from users.models import DisabledAccount
+from users.models import DisabledAccount, PasswordChangeRequired
 
 SIGN_UPS_PER_ADDRESS_PER_HOUR = 5
 PENDING_AT_MOST = 50
@@ -58,15 +59,46 @@ def sign_out(request) -> None:
     auth.logout(request)
 
 
-def password_errors(username: str, password: str) -> list[errors.FieldError]:
+TEMPORARY_PASSWORD_BYTES = 12
+
+
+def password_errors(username: str, password: str, path: str = "password", user=None) -> list[errors.FieldError]:
     try:
-        password_validation.validate_password(password, user=get_user_model()(username=username))
+        password_validation.validate_password(password, user=user or get_user_model()(username=username))
     except ValidationError as refused:
-        return [errors.FieldError(path="password", code=error.code if error.code in errors.Invalid.codes else "invalid",
+        return [errors.FieldError(path=path, code=error.code if error.code in errors.Invalid.codes else "invalid",
                                   params={key: value for key, value in (error.params or {}).items()
                                           if isinstance(value, int) and not isinstance(value, bool)})
                 for error in refused.error_list]
     return []
+
+
+def change_password(request, current_password: str, new_password: str) -> None:
+    refused_while_blocked(request)
+    user = request.user
+    if not user.check_password(current_password):
+        blocks.failed(request, user.username)
+        refused_while_blocked(request)
+        raise errors.Invalid(code="wrong_password", path="current_password")
+    refusals = password_errors(user.username, new_password, path="new_password", user=user)
+    if refusals:
+        raise errors.Invalid(errors=tuple(refusals))
+    blocks.succeeded(request)
+    user.set_password(new_password)
+    user.save(update_fields=["password"])
+    PasswordChangeRequired.objects.filter(user=user).delete()
+    auth.update_session_auth_hash(request, user)
+
+
+def reset_password(username: str) -> tuple[object, str]:
+    found = user(username)
+    if found.is_staff:
+        raise errors.Conflict(code="staff_account")
+    temporary = secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    found.set_password(temporary)
+    found.save(update_fields=["password"])
+    PasswordChangeRequired.objects.get_or_create(user=found)
+    return found, temporary
 
 
 def refuse_from_outside(request) -> None:

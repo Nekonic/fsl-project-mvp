@@ -25,7 +25,7 @@ function server(signedIn: { value: boolean }, refuse: (url: string) => boolean =
       return json(204, null);
     }
     if (!signedIn.value || refuse(url)) return notSignedIn();
-    if (url === "/api/me/") return json(200, { user: "learner", is_staff: false, approved: true });
+    if (url === "/api/me/") return json(200, { user: "learner", is_staff: false, must_change_password: false, approved: true });
     return json(200, []);
   }));
   return asked;
@@ -123,5 +123,33 @@ describe("signing out", () => {
     await settle();
     expect(asked.slice(settled)).toEqual([]);
     expect(asked.filter((one) => one.url === "/api/problems/").length).toBe(1);
+  });
+});
+
+describe("an account that must change its password", () => {
+  it("is sent to the password form from any page and back home once it changes it", async () => {
+    let mustChange = true;
+    const asked: Asked[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      asked.push({ url, method: init?.method ?? "GET" });
+      if (url === "/api/me/") return json(200, { user: "learner", is_staff: false, must_change_password: mustChange, approved: true });
+      if (url === "/api/auth/password/") {
+        mustChange = false;
+        return json(204, null);
+      }
+      if (mustChange) return json(403, { errors: [{ path: "", code: "password_change_required" }] });
+      return json(200, []);
+    }));
+    localStorage.setItem(SIGNED_IN_KEY, "1");
+    history.replaceState(null, "", "/records");
+    const shown = render(<App />);
+    await vi.waitFor(() => expect(location.pathname).toBe("/password"));
+    await vi.waitFor(() => expect(screen.getByLabelText(t("password.temporary"))).toBeTruthy());
+    fireEvent.input(screen.getByLabelText(t("password.temporary")), { target: { value: "temporary-one" } });
+    fireEvent.input(screen.getByLabelText(t("password.new")), { target: { value: "violet-harbour-1187" } });
+    fireEvent.submit(shown.container.querySelector("form") as HTMLFormElement);
+    await vi.waitFor(() => expect(location.pathname).toBe("/"));
+    expect(asked.filter((one) => one.url === "/api/auth/password/").map((one) => one.method)).toEqual(["POST"]);
   });
 });

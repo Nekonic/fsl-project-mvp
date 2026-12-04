@@ -165,7 +165,7 @@ function stepFixtures(seat: SequenceSeat, step: SequenceStep): Fixture[] {
   const variant = sequenceVariant(seat, step);
   const user = seat === "opener" ? "learner-one" : "learner-two";
   return [
-    reply("get", "/api/me/", { user, is_staff: false, approved: true }, { variant }),
+    reply("get", "/api/me/", { user, is_staff: false, must_change_password: false, approved: true }, { variant }),
     reply("get", "/api/rounds/{round_id}/", (asked) => roundOf(Number(asked.params.round_id), seat, step), { variant }),
     reply("get", "/api/rounds/{round_id}/attack/state/", (asked) => attackStateOf(Number(asked.params.round_id), step), { variant }),
     reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => defenceStateOf(Number(asked.params.round_id), step), { variant }),

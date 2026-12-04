@@ -52,7 +52,7 @@ class Invalid(DomainError):
         "unknown_field", "unknown_wargame",
         "unknown_objective", "unknown_profile", "matchup_not_allowed", "not_malicious",
         "not_recorded", "name_taken", "unknown_step", "unknown_card", "cards_missing", "step_not_allowed",
-        "problem_not_allowed", "loot_format", "same_account", "creator_unseated",
+        "problem_not_allowed", "loot_format", "same_account", "creator_unseated", "wrong_password",
     })
 
 
@@ -65,7 +65,8 @@ class NotSignedIn(DomainError):
 class NotAPlayer(DomainError):
     code = "not_a_player"
     status = 403
-    codes = frozenset({"not_a_player", "not_staff", "csrf_failed", "account_pending", "account_disabled", "not_operator", "sign_up_internal_only"})
+    codes = frozenset({"not_a_player", "not_staff", "csrf_failed", "account_pending", "account_disabled", "not_operator", "sign_up_internal_only",
+                       "password_change_required"})
 
 
 class NotFound(DomainError):
@@ -96,7 +97,7 @@ class Conflict(DomainError):
         "stale_revision", "test_busy", "already_playing", "player_taken", "in_use",
         "own_account", "loot_not_taken", "allocation_closed", "players_open", "objective_fallen", "round_started",
         "probe_running", "round_open", "range_not_cloud", "not_tested",
-        "vpn_ports_full", "range_held", "not_pending",
+        "vpn_ports_full", "range_held", "not_pending", "staff_account",
     })
 
 

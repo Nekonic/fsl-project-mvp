@@ -3,6 +3,7 @@ import { Access as AccessPage } from "./pages/Access";
 import { Debrief } from "./pages/Debrief";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
+import { Password } from "./pages/Password";
 import { RecordPage, Records } from "./pages/Records";
 import { Result } from "./pages/Result";
 import { RoundAttack } from "./pages/RoundAttack";
@@ -32,6 +33,7 @@ export const routes: Route[] = [
   { path: "/signup", page: Signup, access: "public" },
   { path: "/", page: Home, access: "member" },
   { path: "/access", page: AccessPage, access: "member" },
+  { path: "/password", page: Password, access: "member" },
   { path: "/allocations/:allocation", page: RoundLobby, access: "member" },
   { path: "/rounds/:round/attack", page: RoundAttack, access: "member" },
   { path: "/rounds/:round/defence", page: RoundDefence, access: "member" },

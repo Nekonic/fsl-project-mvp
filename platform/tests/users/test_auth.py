@@ -30,7 +30,8 @@ def test_signing_in_opens_a_session_that_me_reports(browser, learner):
     answer = sign_in(browser, "learner")
 
     assert answer.status_code == 200 and answer.json() == {"user": "learner"}
-    assert browser.get("/api/me/").json() == {"user": "learner", "is_staff": False, "approved": True}
+    assert browser.get("/api/me/").json() == {"user": "learner", "is_staff": False, "approved": True,
+                                             "must_change_password": False}
 
 
 def test_me_tells_staff_apart(browser, staff):
