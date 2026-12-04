@@ -2025,7 +2025,11 @@ platform's own nginx can end TLS; it stays off until a certificate is in
    up --replace`): its security group opens 80 and 443, certbot is installed,
    `cr-certbot.timer` runs `certbot renew` at 00:00 and 12:00 (up to an hour
    later), and the deploy hook `/usr/local/sbin/cr-tls-install` copies the
-   certificate into the data volume's `tls/` and reloads nginx.
+   certificate into the data volume's `tls/` and reloads nginx. The
+   container does not publish 80 and 443 by default (the main web server
+   path needs neither); add `"${CR_PUBLISH:-127.0.0.1}:80:80"` and
+   `"${CR_PUBLISH:-127.0.0.1}:443:443"` to the platform service's ports in
+   `compose.yaml` and the pair to `test_compose.py`'s allowed set.
 3. Take the first certificate on the platform VM (HTTP-01 through the
    container's port 80):
 
