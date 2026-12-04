@@ -1114,3 +1114,25 @@ def test_a_line_recorded_without_its_typed_text_shows_a_quote_inside_an_argument
     assert [row["command"] for row in rows] == [
         "curl -s -o /dev/null -w '%{http_code}\\n' \"http://board.com/search/?q=1'%20OR%20'1'='1\" | head -1",
         "echo 'it'\"'\"'s $HOME'"], "review r34 A2: round 1010's curl line showed '\"'\"' for each quote"
+
+
+def test_the_site_pane_s_alerts_sit_under_the_site_pane_row_like_a_command_s_under_its_line(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    for n, path in enumerate(("/search/?q=1%27", "/search/?q=1%27--")):
+        at = AT + timedelta(seconds=10 * n)
+        Action.objects.create(round=found, player=attacker, kind="site", marker=f"s-{n}", correlation="marker",
+                              source_ip=ORIGIN, started=at, ended=at, meta={"method": "GET", "path": path})
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id=f"d{n}", timestamp=AT + timedelta(seconds=10 * n, milliseconds=40),
+                        src_ip=ORIGIN, marker=f"s-{n}", engine="waf", rule="942100",
+                        signature="SQL Injection Attack Detected via libinjection", uri="/search/?q=1%27")
+        for n in range(2)])
+
+    timeline = debrief.compose(found)["timeline"]
+
+    [site] = [row for row in timeline if row.get("via") == "site"]
+    alerts = [row for row in timeline if row["kind"] == "alerts"]
+    assert [(row.get("for_row"), row["count"]) for row in alerts] == [(site["id"], 2)], (
+        "review r35 A4: the site pane's alerts were a timed row of their own instead of under the site pane row")

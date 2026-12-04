@@ -491,6 +491,16 @@ def alerts_by_line(matches: Mapping[str, Sequence[DetectionRecord]], sent_by: Ma
             for one in held}
 
 
+def alerts_by_site_row(found: Round, matches: Mapping[str, Sequence[DetectionRecord]],
+                       rows: Sequence[dict]) -> dict[str, str]:
+    site_rows = {row.get("origin"): row_id(row) for row in rows
+                 if row["kind"] == "free_actions" and row.get("via") == SITE_PANE}
+    sent_from = dict(Action.objects.filter(round=found, kind=SITE_PANE).exclude(marker=None)
+                     .values_list("marker", "source_ip"))
+    return {one.detection_id: site_rows[sent_from[marker] or None] for marker, held in matches.items()
+            if marker in sent_from and (sent_from[marker] or None) in site_rows for one in held}
+
+
 def live_at(found: Round) -> dict[tuple[str, int], datetime]:
     return {(held.engine, held.version): held.took_effect for held in RuleSet.objects.filter(round=found)}
 
@@ -847,11 +857,12 @@ def compose(found: Round) -> dict[str, Any]:
     sent_by = sent_by_lines(lines, requests)
     submitted = submissions(found)
     line_rows = command_rows(lines, requests, sent_by, matches)
-    timeline = (action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused,
-                            sent_by, matches, marked)
-                + line_rows + submission_rows(submitted)
+    acted_rows = action_rows(found, free_alerts_of(score), alerted, requests, folded_into_page_loads(acted), refused,
+                             sent_by, matches, marked)
+    timeline = (acted_rows + line_rows + submission_rows(submitted)
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen),
-                             alerts_by_line(matches, sent_by, line_rows))
+                             {**alerts_by_site_row(found, matches, acted_rows),
+                              **alerts_by_line(matches, sent_by, line_rows)})
                 + event_rows(found, marked, matches) + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)
