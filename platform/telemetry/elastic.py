@@ -128,6 +128,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
         "request": doc.get("request", ""),
         "host": doc.get("vhost") or None,
         "took": _as_seconds(doc.get("request_time")),
+        "logged": _epoch_time(doc.get("msec")),
     }
 
 
@@ -222,6 +223,13 @@ def _as_int(value: Any) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
+        return None
+
+
+def _epoch_time(value: Any) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(float(value), timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
         return None
 
 

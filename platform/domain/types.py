@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 CORRELATION_MARKER = "marker"
 CORRELATION_WINDOW = "window"
@@ -55,6 +55,16 @@ class ActionRecord:
     path: str | None = None
     status: int | None = None
     requests: int = 1
+    logged_at: datetime | None = None
+    took: float = 0.0
+
+    @property
+    def logged_order(self) -> datetime:
+        return self.logged_at or self.ended_at
+
+    @property
+    def sent_at(self) -> datetime:
+        return self.logged_at - timedelta(seconds=self.took) if self.logged_at else self.started_at
 
     def as_case(self) -> CaseRecord:
         return CaseRecord(
