@@ -226,7 +226,8 @@ describe("result right after a forfeit (r34 B3)", () => {
       free_actions: { by_origin: [] },
     }));
     await waitFor(() => expect(document.querySelector(".hero")).not.toBeNull());
-    expect(document.querySelectorAll(".page-body table")).toHaveLength(2);
+    expect(document.querySelectorAll(".page-body table")).toHaveLength(1);
+    expect(document.querySelector(".score-origins")).toBeNull();
   });
 
   it("counts down from the server's clock, not the browser's", () => {
