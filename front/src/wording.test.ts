@@ -44,7 +44,7 @@ describe("console wording", () => {
 
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
-    for (const key of ["lobby.starting", "lobby.closing_elapsed"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
+    for (const key of ["lobby.starting", "lobby.closing_elapsed", "lobby.creating_elapsed"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
   });
 
   it("keeps none of the WAF pane's mechanism sentences: what a terminal reload needs, what the rule test leaves unchecked", () => {

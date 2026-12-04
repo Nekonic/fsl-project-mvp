@@ -401,6 +401,35 @@ describe("RoundLobby seats asked", () => {
   });
 });
 
+describe("RoundLobby round create", () => {
+  it("counts the seconds on the button from the click until the range read shows the new round (review r49 B4)", async () => {
+    history.replaceState(null, "", "/allocations/67");
+    let answerCreate: (() => void) | undefined;
+    let created = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.endsWith("/rounds/") && init?.method === "POST") {
+        await new Promise<void>((done) => { answerCreate = done; });
+        created = true;
+        return new Response(JSON.stringify({ round: 81, players: [], bot_tokens: {} }), { status: 201, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
+        rounds: created ? [{ round: 81, phase: "created", matchup: "pvp", problem: null, players: [] }] : [] });
+    }));
+    render(<RoundLobby params={{ allocation: "67" }} />);
+    const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
+    await vi.waitFor(() => expect(submit?.disabled).toBe(false));
+    submit?.click();
+    expect(await screen.findByText(t("lobby.creating_elapsed", { seconds: 0 }))).toBeTruthy();
+    answerCreate?.();
+    await vi.waitFor(() => expect(screen.queryByText(t("lobby.creating_elapsed", { seconds: 0 }))).toBeNull());
+    history.replaceState(null, "", "/");
+  });
+});
+
 describe("RoundLobby creator's seat", () => {
   it("seats a learner who opens a 1:1 round in the seat they pick, under their own name, and sends that name", async () => {
     history.replaceState(null, "", "/allocations/65");

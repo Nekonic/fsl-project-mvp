@@ -382,6 +382,10 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
   const [copied, setCopied] = useState("");
   const create = useAction("post", "/api/allocations/{allocation_id}/rounds/");
+  const [made, setMade] = useState<number | null>(null);
+  useEffect(() => setMade(null), [allocation]);
+  const creating = create.busy || made !== null;
+  const creatingFor = useSecondsWhile(creating);
 
   const allowed = matchupsOf(fitting);
   const matchup = allowed.includes(picked) ? picked : "pvp";
@@ -438,15 +442,16 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
 
   const submit = async () => {
     if (blocked) return;
-    const made = await create.run({
+    const answered = await create.run({
       params: { allocation_id: allocation.allocation },
       body: { ...(pvp ? {} : { problem: Number(chosen) }), matchup, players: { attack: askOf(seats.attack), defence: askOf(seats.defence) } },
     });
-    if (!made) return;
-    setTokens(Object.entries(made.bot_tokens).map(([side, token]) => ({
-      side, token, bot: made.players.find((player) => player.side === side)?.bot_name ?? "",
+    if (!answered) return;
+    setMade(answered.round);
+    setTokens(Object.entries(answered.bot_tokens).map(([side, token]) => ({
+      side, token, bot: answered.players.find((player) => player.side === side)?.bot_name ?? "",
     })));
-    onCreated(made.round);
+    onCreated(answered.round);
   };
 
   const copy = async (token: string) => {
@@ -466,7 +471,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
         <InView when={askedAgain && formSettled}>
           <Row>
             {reason && <Text small>{reason}</Text>}
-            <Button tone="primary" type="submit" busy={create.busy} disabled={blocked}>{t("lobby.create_submit")}</Button>
+            <Button tone="primary" type="submit" busy={creating} disabled={blocked || creating}>{creating ? t("lobby.creating_elapsed", { seconds: creatingFor }) : t("lobby.create_submit")}</Button>
           </Row>
         </InView>
       )}>

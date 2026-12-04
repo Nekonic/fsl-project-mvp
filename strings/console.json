@@ -332,6 +332,7 @@
   "lobby.end_confirm": "끝내기 확인",
   "lobby.create": "라운드 만들기",
   "lobby.create_submit": "만들기",
+  "lobby.creating_elapsed": "만드는 중 {seconds}초",
   "lobby.player_kind.user": "아이디로 지정",
   "lobby.player_kind.bot": "봇",
   "lobby.player_kind.open": "비워 두기",
