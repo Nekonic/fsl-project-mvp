@@ -861,6 +861,12 @@ describe("debrief alert lines", () => {
     expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("col.alerts"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
   });
 
+  it("caps a long unrolled command line and says how many commands it left out (review r43 R12)", () => {
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/; seq 150", command_rest: 307, count: 525, actions: [] };
+    expect(rowParts(row as never).sub).toEqual(["외 307건"]);
+    expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
+  });
+
   it("says how many other rules a case's alert line folds in, apart from the rule lines (r34 B8)", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
     expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 알림 1,982건`, sub: [], facts: [], rules: ["룰 949110 Anomaly Score"], rulesMore: "외 룰 3개" });
@@ -993,7 +999,7 @@ describe("forfeit", () => {
         return json({ round: 93, phase: "ended", ended: "2026-01-01T00:10:00Z", reason: "forfeit_attack" });
       }
       if (url.includes("/events/")) return json({ events: [], next: 0 });
-      if (url.includes("/score/")) return json({ errors: [{ path: "", code: "round_running" }] }, 409);
+      if (url.includes("/score/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
       if (url === "/api/rounds/93/") {
         return json({ round: 93, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
           ends_at: null, ended: null, end_reason: "", players: [] });
@@ -1015,7 +1021,7 @@ describe("forfeit", () => {
       const url = String(input);
       if (init?.method === "POST") return new Promise<Response>((resolve) => { answer = resolve; });
       if (url.includes("/events/")) return json({ events: [], next: 0 });
-      if (url.includes("/score/")) return json({ errors: [{ path: "", code: "round_running" }] }, 409);
+      if (url.includes("/score/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
       if (url === "/api/rounds/97/") {
         return json({ round: 97, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
           ends_at: null, ended: null, end_reason: "", players: [] });

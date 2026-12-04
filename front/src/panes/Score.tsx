@@ -148,6 +148,17 @@ export function judgeWaitText(judgeAt: string | null | undefined, now: number): 
   return left > 0 ? t("r32.score.judge_in", { seconds: left }) : t("r32.score.judging");
 }
 
+export function useJudgeLine(judgeAt: string | null | undefined, asked = true): string | null {
+  const [, setTicks] = useState(0);
+  useEffect(() => {
+    if (!asked || !judgeAt) return undefined;
+    const timer = setInterval(() => setTicks((was) => was + 1), JUDGE_TICK_MS);
+    return () => clearInterval(timer);
+  }, [judgeAt, asked]);
+  if (!asked) return null;
+  return secondsToJudge(judgeAt, serverNow()) === 0 ? null : judgeWaitText(judgeAt, serverNow());
+}
+
 export function JudgeWait({ judgeAt }: { judgeAt?: string | null }) {
   const [, setTicks] = useState(0);
   useEffect(() => {

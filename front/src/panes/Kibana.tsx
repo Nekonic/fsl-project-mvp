@@ -2,6 +2,7 @@ import { useResource } from "../api/hooks";
 import { useRoundOver } from "../console/roundOver";
 import { errorText, t } from "../strings";
 import { Frame, FrameEmpty, Pane } from "../ui";
+import { useJudgeLine } from "./Score";
 import type { PaneProps } from "./types";
 
 const KIBANA_ALREADY_SEEN: Record<string, string> = {
@@ -36,11 +37,14 @@ export function Kibana({ round }: PaneProps) {
   if (shown) presetKibana();
   const failure = ended ? undefined : space.error ?? roundError;
   const shownError = failure && !failure.has("round_closed") ? failure : undefined;
+  const judgeLine = useJudgeLine(roundShown?.judge_at, ended);
+  const beforeStart = !ended && (roundShown?.phase === "created" || roundShown?.phase === "starting");
+  const line = shownError ? errorText(shownError) : beforeStart ? t("r43.kibana.before_start") : ended ? judgeLine : null;
   return (
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : <FrameEmpty>{shownError ? errorText(shownError) : null}</FrameEmpty>}
+        : <FrameEmpty>{line}</FrameEmpty>}
     </Pane>
   );
 }
