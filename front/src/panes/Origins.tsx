@@ -51,12 +51,15 @@ function SpentLine({ origin }: { origin: OriginLine }) {
   );
 }
 
-function SpentList({ state }: { state: AttackState }) {
-  const spent = state.origins.filter((origin) => origin.spent_at);
+export function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
+  return origins.filter((origin) => origin.spent_at).sort((a, b) => Date.parse(b.spent_at ?? "") - Date.parse(a.spent_at ?? ""));
+}
+
+function SpentList({ state, capped }: { state: AttackState; capped: boolean }) {
   return (
-    <Stack gap="sm">
-      {spent.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
-    </Stack>
+    <div class={capped ? "spent-list is-capped" : "spent-list"}>
+      {newestSpentFirst(state.origins).map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
+    </div>
   );
 }
 
@@ -75,13 +78,13 @@ function NextOrigin({ state, round, onChanged }: { state: AttackState | undefine
   );
 }
 
-function SpentCard({ state }: { state: AttackState }) {
+function SpentCard({ state, capped = false }: { state: AttackState; capped?: boolean }) {
   if (!state.origins.some((origin) => origin.spent_at)) return null;
   return (
     <AsideCard>
       <Stack gap="sm">
-        <Text strong>{t("origins.spent")}</Text>
-        <SpentList state={state} />
+        <Text strong>{t("origins.spent")} {t("common.count", { count: newestSpentFirst(state.origins).length })}</Text>
+        <SpentList state={state} capped={capped} />
       </Stack>
     </AsideCard>
   );
@@ -107,7 +110,7 @@ export function Origins({ round, placement }: PaneProps) {
         <KeyValue items={[[t("origins.current"), <Text mono>{shown?.remaining.origin ? originName(shown.remaining) : "\u00a0"}</Text>]]} />
         <NextOrigin state={shown} round={round} onChanged={state.reload} />
         {state.error && !shown && <ErrorNotice error={state.error} />}
-        {shown && <SpentCard state={shown} />}
+        {shown && <SpentCard state={shown} capped />}
       </>
     );
   }

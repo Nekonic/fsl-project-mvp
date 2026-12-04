@@ -23,7 +23,7 @@ import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentTe
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
 import { changedFiles, Waf } from "./Waf";
-import { Origins } from "./Origins";
+import { newestSpentFirst, Origins } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
 
@@ -68,6 +68,22 @@ describe("Origins", () => {
     const parts = [...by.parentElement!.querySelectorAll(".spent-part")].map((one) => one.textContent);
     expect(parts).toEqual(["5.188.10.10", expect.stringMatching(/^\d\d:\d\d$/), "deny"]);
     expect(document.body.textContent).not.toMatch(/deny나 limit_req|deny에 걸림|자세히/);
+  });
+});
+
+describe("lost IP list", () => {
+  it("puts the latest lost IP first and caps the lead card to whole lines, with the count in its title", async () => {
+    const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
+    const origins = [lost("5.188.10.10", 1), lost("181.8.0.10", 3), lost("177.54.0.10", 2)];
+    expect(newestSpentFirst(origins as never).map((one) => one.ip)).toEqual(["181.8.0.10", "177.54.0.10", "5.188.10.10"]);
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { round: 8, phase: "running", objectives: [], takes_loot: false, origins, remaining: { left: 1, total: 4, current: null } };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Origins round={8} side="attack" placement="aside-lead" />);
+    await screen.findByText("181.8.0.10");
+    expect(document.querySelector(".spent-list.is-capped")).toBeTruthy();
+    expect(screen.getByText(`${t("origins.spent")} ${t("common.count", { count: 3 })}`)).toBeTruthy();
   });
 });
 
