@@ -59,6 +59,7 @@ interface SharedRead {
 }
 
 const readsThisPass = new Map<string, SharedRead>();
+const readsOut = new Map<string, SharedRead>();
 const readsAhead = new Map<string, { said: Promise<unknown>; at: number }>();
 export const READ_AHEAD_KEPT_MS = 10_000;
 
@@ -81,15 +82,20 @@ function takenAhead(key: string): Promise<unknown> | undefined {
   return held && performance.now() - held.at < READ_AHEAD_KEPT_MS ? held.said : undefined;
 }
 
-function sharedRead(key: string, read: (signal: AbortSignal) => Promise<unknown>, signal: AbortSignal): Promise<unknown> {
-  let shared = readsThisPass.get(key);
+function sharedRead(key: string, read: (signal: AbortSignal) => Promise<unknown>, signal: AbortSignal, firstRead: boolean): Promise<unknown> {
+  let shared = readsThisPass.get(key) ?? (firstRead ? readsOut.get(key) : undefined);
   if (!shared) {
     const abort = new AbortController();
     const made: SharedRead = { said: takenAhead(key) ?? read(abort.signal), abort, holders: 0 };
     readsThisPass.set(key, made);
+    readsOut.set(key, made);
     setTimeout(() => {
       if (readsThisPass.get(key) === made) readsThisPass.delete(key);
     }, 0);
+    const answered = () => {
+      if (readsOut.get(key) === made) readsOut.delete(key);
+    };
+    made.said.then(answered, answered);
     shared = made;
   }
   const mine = shared;
@@ -99,6 +105,7 @@ function sharedRead(key: string, read: (signal: AbortSignal) => Promise<unknown>
     if (mine.holders > 0) return;
     mine.abort.abort();
     if (readsThisPass.get(key) === mine) readsThisPass.delete(key);
+    if (readsOut.get(key) === mine) readsOut.delete(key);
   }, { once: true });
   return mine.said;
 }
@@ -121,7 +128,7 @@ export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<
     const abort = new AbortController();
     setLoading(true);
     const asking = latest.current;
-    sharedRead(key, (signal) => call("get", path, { ...asking, signal }), abort.signal)
+    sharedRead(key, (signal) => call("get", path, { ...asking, signal }), abort.signal, asked === 0 && changed === 0)
       .then((said) => {
         if (abort.signal.aborted) return;
         setData(said as Ok<P, "get">);

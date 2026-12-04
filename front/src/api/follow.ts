@@ -13,6 +13,8 @@ export const HEARTBEAT_EVERY_MS = 60_000;
 const STOPPING = new Set(["unknown_round", "not_a_player", "not_signed_in"]);
 const ALLOCATION_GONE = new Set(["allocation_closed", "unknown_allocation", "not_operator", "not_a_player", "not_signed_in"]);
 
+const lastPollAt = new Map<number, number>();
+
 class Follower {
   readonly round: number;
   private cursor: number | undefined;
@@ -26,7 +28,6 @@ class Follower {
   private running = false;
   private polling = false;
   private askedAgain = false;
-  private lastPollAt = 0;
 
   constructor(round: number) {
     this.round = round;
@@ -89,7 +90,7 @@ class Follower {
   private next(delay: number): void {
     if (!this.running || this.judged) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
-    const sinceLast = Date.now() - this.lastPollAt;
+    const sinceLast = Date.now() - (lastPollAt.get(this.round) ?? 0);
     this.pollTimer = setTimeout(() => void this.poll(), Math.max(delay, FOLLOW_AT_MOST_EVERY_MS - sinceLast));
   }
 
@@ -138,7 +139,7 @@ class Follower {
 
   private async poll(): Promise<void> {
     this.polling = true;
-    this.lastPollAt = Date.now();
+    lastPollAt.set(this.round, Date.now());
     try {
       const { fresh, drained } = await this.readBacklog();
       this.failures = 0;

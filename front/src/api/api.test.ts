@@ -127,6 +127,28 @@ describe("follow across a page change", () => {
   });
 });
 
+describe("follow when every pane leaves and a new one comes after the read answered", () => {
+  it("still reads the events no sooner than 2 s after the last read (review r49 B2)", async () => {
+    const at: number[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("/events/")) at.push(Date.now());
+      return json(200, { events: [], next: 0, more: false });
+    }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    for (let pane = 0; pane < 4; pane += 1) {
+      const leaving = follow(931, () => undefined, false, ["rule.applied"]);
+      await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS / 4);
+      leaving();
+    }
+    const staying = follow(931, () => undefined, false, ["rule.applied"]);
+    await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS);
+    staying();
+    const gaps = at.slice(1).map((one, index) => one - at[index]!);
+    expect(at.length).toBeGreaterThan(1);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(FOLLOW_AT_MOST_EVERY_MS);
+  });
+});
+
 describe("follow after the round ends", () => {
   it("stops reading once the events page says the round is judged, with or without the judged event in hand", async () => {
     const asked = answering(() => json(200, { events: [], next: 0, judged: true }));
@@ -180,10 +202,10 @@ describe("followNow", () => {
     });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const told: Array<[number, boolean]> = [];
-    const stop = follow(906, (events, backlog) => told.push([events.length, backlog]), true);
+    const stop = follow(932, (events, backlog) => told.push([events.length, backlog]), true);
     await vi.advanceTimersByTimeAsync(0);
     upTo = 3;
-    followNow(906);
+    followNow(932);
     await vi.advanceTimersByTimeAsync(FOLLOW_AT_MOST_EVERY_MS - 1);
     expect(told).toEqual([[2, true]]);
     await vi.advanceTimersByTimeAsync(1);
