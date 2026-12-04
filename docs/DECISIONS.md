@@ -128,6 +128,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
+- Passwords hash with Argon2id at OWASP's minimum (19 MiB, 2 iterations, parallelism 1); an older PBKDF2 hash moves over at its next sign-in. (2026-12-04)
 
 ## 2026-10-05 — Harness rebuilt for single-session orchestration
 
@@ -14211,3 +14212,31 @@ The user asked "비밀번호 바꿀 수 있게 해놨어?" and, told there was n
 
 Tests: `platform/tests/users/test_passwords.py`, `platform/tests/users/test_auth.py`,
 `platform/tests/test_front.py`, `front/src/App.test.tsx`, `front/src/pages/staff/staff.test.tsx`.
+
+## 2026-12-04 — Review r41 lane C: waits on accounts and pages, and Kibana's one CSP error
+
+- Passwords hash with Argon2id at the OWASP Password Storage Cheat Sheet's minimum ("Use Argon2id with a minimum
+  configuration of 19 MiB of memory, an iteration count of 2, and 1 degree of parallelism",
+  cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), `argon2-cffi` in `pyproject.toml`.
+  The PBKDF2 hasher stays second in `PASSWORD_HASHERS`, so an existing hash verifies and is re-hashed as Argon2id
+  at its next sign-in. Why: the hash was the whole server time of a sign-in (PBKDF2 at 600,000: 0.57-0.90 s
+  on the 2 vCPU platform VM; Argon2id: 0.06-0.17 s).
+- `auth_login` and `auth_password_change` answer the `Me` shape (the change answered 204 before), so the console
+  takes the account from the answer instead of reading `/api/me/` again; the sign-in page fetches the CSRF
+  cookie when it opens.
+- `records_list` takes `offset` and is ordered by end time, latest first; the records page shows 50 a page.
+- The console's own files (`/assets/` and the page) are gzipped by nginx. Every answer carries
+  `Cache-Control: no-transform` (added 2026-12-04 so Cloudflare injects no beacon), which also keeps Cloudflare from
+  compressing; API answers stay uncompressed, so no answer holding a secret is compressed next to reflected
+  input.
+- Kibana's page logs one refused inline script in the browser console on every load, with or without
+  Cloudflare. It is Kibana's own probe, not our nginx: Kibana 8.15.0 sends
+  `script-src 'report-sample' 'self'` and its page carries an inline script that begins "kbnUnsafeInlineTest do
+  not remove this comment: it is used for filtering out expected CSP failures" and goes on "Since this is an
+  unsafe inline script, this code will not run in browsers that support content security policy(CSP). This is
+  intentional as we check for the existence of __kbnCspNotEnforced__ in bootstrap." The refusal is the
+  expected result; nothing is changed, and a review that sees it has nothing to fix.
+
+Tests: `platform/tests/users/test_auth.py`, `platform/tests/users/test_passwords.py`,
+`platform/tests/training/round/test_records.py`, `platform/tests/test_front.py`, `front/src/App.test.tsx`,
+`front/src/pages/pages.test.tsx`, `front/src/pages/staff/staff.test.tsx`.
