@@ -44,7 +44,7 @@ def logged_marker(given: str) -> bool:
 
 
 def logged(status: int, request_id: str = "", client: str = "5.188.10.10", upstream: str = "") -> dict:
-    values = {"$time_iso8601": "2026-11-20T10:00:01+09:00", "$remote_addr": client, "$host": "board.com",
+    values = {"$time_iso8601": "2026-11-20T10:00:01+09:00", "$msec": "1795136401.237", "$remote_addr": client, "$host": "board.com",
               "$request": "GET /posts/?q=1 HTTP/1.1", "$status": str(status),
               "$refused": refused_flag(status, upstream),
               "$logged_marker": request_id if logged_marker(request_id) else "",
@@ -193,3 +193,11 @@ def test_a_modsecurity_record_with_no_rule_message_is_not_an_alert_in_kibana():
         "review r22 A7: a 500 answer logged with no rule matched showed as an alert with rule -")
     assert "http" in typed
     assert "modsecurity" not in kibana.ALERTS_QUERY
+
+
+def test_an_access_line_carries_its_log_time_to_the_millisecond_so_requests_of_one_second_keep_their_order():
+    record = elastic.access_record("es4", collected(logged(200)))
+
+    assert record["at"].isoformat() == "2026-11-20T10:00:01+09:00"
+    assert record["logged"].isoformat(timespec="milliseconds") == "2026-11-20T01:00:01.237+00:00", (
+        "review r43 R3: $time_iso8601 is to the second, so two requests of one second came out in either order")

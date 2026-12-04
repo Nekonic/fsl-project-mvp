@@ -1430,6 +1430,28 @@ describe("r26 console and result fixes", () => {
     expect(document.body.textContent).not.toContain("Kibana 접속");
   });
 
+  it("says the round has not started in the Kibana pane while the opponent has not started it (r43 R6)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "created" })));
+    render(<Kibana round={11} side="defence" placement="main" />);
+    expect(await screen.findByText(t("r43.kibana.before_start"))).toBeTruthy();
+  });
+
+  it("counts down to the judge in the ended Kibana pane and drops the line once the judge time has come (r43 R7)", async () => {
+    const judgeAt = new Date(Date.now() + 30_000).toISOString();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
+      : { phase: "ended", ended: new Date().toISOString(), judge_at: judgeAt })));
+    const page = render(<Kibana round={12} side="defence" placement="main" />);
+    const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
+    await waitFor(() => expect(page.container.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
+    page.unmount();
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
+      : { phase: "ended", ended: new Date().toISOString(), judge_at: new Date(Date.now() - 1_000).toISOString() })));
+    const judged = render(<Kibana round={13} side="defence" placement="main" />);
+    await waitFor(() => expect(document.querySelector(".frame-empty")).not.toBeNull());
+    await new Promise((done) => setTimeout(done, 20));
+    expect(judged.container.textContent).toBe("");
+  });
+
   it("asks for no Kibana space and no shell before the round runs", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

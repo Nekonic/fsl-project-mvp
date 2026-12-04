@@ -175,20 +175,27 @@ def cut(found: Round, fallen: Sequence[Origin], reached) -> list[errors.Unavaila
                    player_side="attack")
         if row.spent_by in (waf_log.DENY, waf_log.LIMIT_REQ):
             log.append(found.pk, "origin.refused", {"ip": row.ip, "by": row.spent_by}, player_side="defence")
-    router = reached.runner(settings.edge.role)
-    refused: list[errors.Unavailable] = []
-    for row in fallen:
-        try:
-            edge.spend(router, row.ip, settings.edge)
-        except errors.Unavailable as failed:
-            refused.append(failed)
     following = current_of(rows(found))
+    try:
+        if following is not None:
+            box.wear_origin({"source_ip": following.ip}, reached.runner(PROXY))
+    finally:
+        refused = closed_at_the_edge(fallen, reached.runner(settings.edge.role), settings.edge)
     if following is None:
         log.append(found.pk, "origins.spent", {}, player_side="attack")
     else:
-        box.wear_origin({"source_ip": following.ip}, reached.runner(PROXY))
         log.append(found.pk, "origin.switched", {"ip": following.ip, "by": fallen[-1].spent_by or GIVEN_UP},
                    player_side="attack")
+    return refused
+
+
+def closed_at_the_edge(fallen: Sequence[Origin], router, settings) -> list[errors.Unavailable]:
+    refused: list[errors.Unavailable] = []
+    for row in fallen:
+        try:
+            edge.spend(router, row.ip, settings)
+        except errors.Unavailable as failed:
+            refused.append(failed)
     return refused
 
 

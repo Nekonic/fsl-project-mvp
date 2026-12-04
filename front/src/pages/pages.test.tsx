@@ -861,6 +861,12 @@ describe("debrief alert lines", () => {
     expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("col.alerts"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
   });
 
+  it("caps a long unrolled command line and says how many commands it left out (review r43 R12)", () => {
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/; seq 150", command_rest: 307, count: 525, actions: [] };
+    expect(rowParts(row as never).sub).toEqual(["외 307건"]);
+    expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
+  });
+
   it("says how many other rules a case's alert line folds in, apart from the rule lines (r34 B8)", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
     expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 알림 1,982건`, sub: [], facts: [], rules: ["룰 949110 Anomaly Score"], rulesMore: "외 룰 3개" });
@@ -993,6 +999,7 @@ describe("forfeit", () => {
         return json({ round: 93, phase: "ended", ended: "2026-01-01T00:10:00Z", reason: "forfeit_attack" });
       }
       if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.includes("/score/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
       if (url === "/api/rounds/93/") {
         return json({ round: 93, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
           ends_at: null, ended: null, end_reason: "", players: [] });
@@ -1005,6 +1012,30 @@ describe("forfeit", () => {
     fireEvent.click(screen.getByText(t("round.forfeit_confirm")));
     await vi.waitFor(() => expect(location.pathname + location.search).toBe("/rounds/93/result?side=attack"));
     expect(posts).toEqual(["/api/rounds/93/attack/forfeit/"]);
+    history.replaceState(null, "", "/");
+  });
+
+  it("shows the round ending the moment the forfeit is confirmed, before the server answers (r43 R5)", async () => {
+    let answer: (value: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") return new Promise<Response>((resolve) => { answer = resolve; });
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.includes("/score/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
+      if (url === "/api/rounds/97/") {
+        return json({ round: 97, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
+          ends_at: null, ended: null, end_reason: "", players: [] });
+      }
+      return json([]);
+    }));
+    history.replaceState(null, "", "/rounds/97/attack");
+    render(<RoundHeader round={97} side="attack" />);
+    fireEvent.click(await screen.findByText(t("round.forfeit")));
+    fireEvent.click(screen.getByText(t("round.forfeit_confirm")));
+    expect(await screen.findByText(t("phase.ending"))).toBeTruthy();
+    expect(screen.queryByText(t("round.forfeit"))).toBeNull();
+    answer(json({ round: 97, phase: "ended", ended: "2026-01-01T00:10:00Z", reason: "forfeit_attack" }));
+    await vi.waitFor(() => expect(location.pathname).toBe("/rounds/97/result"));
     history.replaceState(null, "", "/");
   });
 });
@@ -1769,5 +1800,26 @@ describe("r32 debrief and home", () => {
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_unavailable" }]))).toBeNull();
     expect(heldRangeLine({ allocation: 957, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, players: [] }] }))
       .toBe("");
+  });
+});
+
+describe("result page while its reads are out (r43 R4)", () => {
+  it("shows the loading line at once and no empty slot above the tables once judged", async () => {
+    let answerRound: (value: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url === "/api/rounds/98/") return new Promise<Response>((resolve) => { answerRound = resolve; });
+      if (url.startsWith("/api/rounds/98/score/")) return json({ ...score, pending: false });
+      return json([]);
+    }));
+    history.replaceState(null, "", "/rounds/98/result?side=attack");
+    const page = render(<Result params={{ round: "98" }} />);
+    expect(await screen.findByText(t("common.loading"))).toBeTruthy();
+    answerRound(json({ round: 98, allocation: null, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+      started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", operated: false }));
+    await vi.waitFor(() => expect(screen.queryByText(t("common.loading"))).toBeNull());
+    expect(page.container.querySelector(".is-reserved")).toBeNull();
+    history.replaceState(null, "", "/");
   });
 });

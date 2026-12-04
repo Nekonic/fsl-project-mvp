@@ -243,7 +243,7 @@ function ranOf(row: TimelineRow): string {
 export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): RowParts {
   const params = paramsOf(row, marks, pending, endedBy);
   if (row.kind === "alerts") return alertParts(row, params);
-  if (row.kind === "command.run") return parts(text(row, "command") || text(row, "tool"), { facts: actionFacts(row), rules: ownRuleLines(row) });
+  if (row.kind === "command.run") return parts(text(row, "command") || text(row, "tool"), { sub: commandRest(row), facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "case") return parts(t("debrief.row.case", params), { facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "tool.started") return parts(t("debrief.row.tool.started", params), { sub: [ranOf(row)], facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "tool.ended") {
@@ -257,6 +257,11 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   if (fromSitePane(row)) return parts(t("r35.debrief.site_requests", { count: count(siteRequestCount(row)) }), { facts: actionFacts(row).filter(([label]) => label !== t("r32.debrief.fact.requests")), rules: ownRuleLines(row) });
   if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
   return parts(eventText(row, params), { rules: ownRuleLines(row) });
+}
+
+function commandRest(row: TimelineRow): string[] {
+  const rest = numberOf(row, "command_rest");
+  return rest ? [t("r33.debrief.more_actions", { count: count(rest) })] : [];
 }
 
 function siteRequestCount(row: TimelineRow): number {

@@ -1759,3 +1759,16 @@ def test_an_intent_line_packing_technique_address_tool_parameter_and_purpose_int
         "review r41 B7: round 1034's intent note packed technique, IP, tool, parameter and purpose into one item")
     assert watch.lines_to_rewrite(short, ROUND_1028_ROWS, "defence") is None
     assert watch.INTENT_TEXT_MAX == debrief.INTENT_TEXT_MAX and "one fact" in watch.INTENT_LINES
+
+
+def test_the_defence_bot_writes_no_line_for_a_starting_version_it_did_not_make_and_names_versions_as_the_screen():
+    rows = [{"id": "5e700001", "lane": "defence", "kind": "rule.applied", "at": "2026-12-04T10:50:54+00:00",
+             "engine": "ids", "source": "setup", "version": 1},
+            {"id": "5e700002", "lane": "defence", "kind": "rule.applied", "at": "2026-12-04T10:58:28+00:00",
+             "engine": "waf", "source": "console", "version": 2}]
+
+    assert [row["id"] for row in watch.own_rows(rows, "defence")] == ["5e700002"], (
+        "review r43 R8: round 1040's AI defender wrote 지켜봄 on the two starting versions it did not make")
+    assert watch.timeline_row(rows[1])["name"] == "WAF 버전 2"
+    asked = watch.lines_to_rewrite("5e700002: 차단 모드를 켠 WAF 설정 버전 2를 적용함", rows, "defence")
+    assert asked is not None and "screen" in asked, "review r43 R8: the bot wrote WAF 설정 버전 2 for WAF 버전 2"

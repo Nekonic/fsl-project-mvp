@@ -170,3 +170,16 @@ def test_the_round_s_end_empties_the_edge_so_the_box_reaches_nothing_between_rou
     assert emptied == ["flush set ip edge pool", "flush set ip edge spent"], (
         "edge.nft drops every address outside pool, so an empty pool stops a process the learner left on kali "
         "from reaching the target once the round no longer reads the WAF's error log")
+
+
+def test_the_box_wears_the_next_origin_before_the_edge_drops_the_spent_one(frail, monkeypatch):
+    done = []
+    wear, spend = origins.box.wear_origin, origins.edge.spend
+    monkeypatch.setattr(origins.box, "wear_origin", lambda chosen, runner: (done.append("wear"), wear(chosen, runner)))
+    monkeypatch.setattr(origins.edge, "spend", lambda router, ip, settings: (done.append("drop"), spend(router, ip, settings)))
+
+    denied(frail)
+
+    assert done == ["wear", "drop"], (
+        "review r43 R13: round 1040's curl sent between the edge drop and the switch kept the spent source in "
+        "kali's conntrack and stalled 2 min 16 s")
