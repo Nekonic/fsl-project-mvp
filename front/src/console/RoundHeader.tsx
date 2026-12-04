@@ -156,6 +156,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const forfeit = useAction("post", FORFEIT_PATH[side]);
   const start = useAction("post", "/api/rounds/{round_id}/start/");
   const [startAsked, setStartAsked] = useState(false);
+  const [givingUp, setGivingUp] = useState(false);
   const startRound = async () => {
     setStartAsked(true);
     const started = await start.run({ params: { round_id: round } });
@@ -169,7 +170,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const painted = Boolean(read || error) && mistakes.answered && origins.answered;
   const lastMinute = side === "attack" && phase === "running" && inLastMinute(read?.ends_at, now);
 
-  const over = ended || phase === "ending";
+  const over = ended || phase === "ending" || givingUp;
   const operated = shown?.operated === true;
   const allocation = shown?.allocation;
   useEffect(() => {
@@ -177,15 +178,18 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   }, [over, operated, allocation]);
 
   const giveUp = async () => {
-    const ahead = operated ? readAllocationAhead(allocation) : Promise.resolve();
+    setGivingUp(true);
+    if (operated) void readAllocationAhead(allocation);
     if (await forfeit.run({ params: { round_id: round } })) {
       rememberEndReason(round, `forfeit_${side}`);
-      await Promise.all([ahead, readScoreAhead(round)]);
+      void readScoreAhead(round);
       navigate(to.result(round, side));
+      return;
     }
+    setGivingUp(false);
   };
 
-  const reason = over ? knownEndReason(read, round, now) : "";
+  const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
   const phaseFacts: RoundFact[] = over
     ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
     : [];
