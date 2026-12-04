@@ -660,7 +660,6 @@
   "staff.round.bot_steps": "봇 단계",
   "staff.round.cards": "공격 봇 카드",
   "mark.pending": "판정 대기",
-  "rule_test.alert_times": "{count}건",
   "rule_test.refused": "룰로 차단",
   "rule_test.let_through": "통과",
   "rule_test.missed": "막지 못함",
@@ -783,5 +782,7 @@
   "r35.debrief.site_requests": "사이트 창 요청 {count}건",
   "r35.home.waiting_range_elapsed": "빈 range를 기다리는 중 {seconds}초",
   "r38.loot.blank_usernames": "아이디가 빈 줄 {count}개",
-  "r38.loot.unchecked_count": "빈 칸 때문에 확인하지 않은 계정 {count}개"
+  "r38.loot.unchecked_count": "빈 칸 때문에 확인하지 않은 계정 {count}개",
+  "r53.rule_test.rule_matches": "{count}회 일치",
+  "r53.rule_test.untested_runs.ids": "도구 실행에는 미리 기록한 패킷이 없어 IDS 테스트에서 다시 보내지 못함"
 }

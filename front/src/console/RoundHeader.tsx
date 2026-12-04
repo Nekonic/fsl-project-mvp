@@ -12,7 +12,7 @@ import { useOriginsSpent } from "../panes/Origins";
 import { api } from "../api/client";
 import { useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
-import { rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
+import { heardMistakesLeft, onMistakesHeard, rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
 import { ROUND_ENDING, useEndReasonHeard } from "./roundOver";
 
 const FORFEIT_PATH = {
@@ -154,9 +154,12 @@ const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 function useMistakesFact(round: number, side: Side): { facts: RoundFact[]; answered: boolean } {
   const state = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
   const answered = side !== "defence" || state.data !== undefined || state.error !== undefined;
+  const [, heard] = useState(0);
+  useEffect(() => onMistakesHeard(() => heard((was) => was + 1)), []);
   const mistakes = state.data?.mistakes;
   if (side !== "defence" || !mistakes?.counted) return { facts: [], answered };
-  return { facts: [{ label: "", value: t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed }), tone: mistakes.left <= 1 ? "danger" : undefined }], answered };
+  const left = Math.min(mistakes.left, heardMistakesLeft(round) ?? mistakes.left);
+  return { facts: [{ label: "", value: t("mistakes.left", { left, allowed: mistakes.allowed }), tone: left <= 1 ? "danger" : undefined }], answered };
 }
 
 export function RoundHeader({ round, side }: RoundHeaderProps) {

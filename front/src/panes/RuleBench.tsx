@@ -4,6 +4,7 @@ import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
 import { useRoundOver } from "../console/roundOver";
 import { caseLabel, count } from "../format";
+import { hearMistakesLeft } from "../roundMemory";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
 import type { Engine } from "./RuleVersions";
@@ -119,7 +120,7 @@ function CaseAlerts({ row }: { row: ReplayedCase }) {
       {alertGroups(row.alerts).map((group) => (
         <span key={`${group.rule}-${group.signature}`}>
           <Text mono>{group.rule}</Text> <Text>{group.signature}</Text>
-          {group.count > 1 && <> <Text strong>{t("rule_test.alert_times", { count: group.count })}</Text></>}
+          {" "}<Text strong>{t("r53.rule_test.rule_matches", { count: count(group.count) })}</Text>
         </span>
       ))}
     </Stack>
@@ -288,24 +289,27 @@ export function deniedRuns(one: ToolRunsShown): number {
   return one.denied === true ? one.runs : 0;
 }
 
-function ToolRunLines({ title, lines }: { title: string; lines: Array<{ tool: string; runs: number }> }) {
+function ToolRunLines({ title, lines, reason = "" }: { title: string; lines: Array<{ tool: string; runs: number }>; reason?: string }) {
   if (!lines.length) return null;
   return (
     <PaneSection title={title}>
       <Stack gap="sm">
+        {reason && <Text>{reason}</Text>}
         {lines.map((one) => <Text key={one.tool}>{t("r26.rule_test.tool_runs", { tool: one.tool, runs: count(one.runs) })}</Text>)}
       </Stack>
     </PaneSection>
   );
 }
 
-export function UntestedTools({ tools }: { tools: ToolRunsShown[] }) {
+export function UntestedTools({ tools, engine = "waf" }: { tools: ToolRunsShown[]; engine?: Engine }) {
   const denied = tools.map((one) => ({ tool: one.tool, runs: deniedRuns(one) })).filter((one) => one.runs > 0);
   const untested = tools.map((one) => ({ tool: one.tool, runs: one.runs - deniedRuns(one) })).filter((one) => one.runs > 0);
   return (
     <>
       <ToolRunLines title={t("r33.rule_test.denied_tools")} lines={denied} />
-      <ToolRunLines title={t("rule_test.untested")} lines={untested} />
+      {engine === "ids"
+        ? <ToolRunLines title={t("r42.rule_test.section.tool_runs")} lines={untested} reason={t("r53.rule_test.untested_runs.ids")} />
+        : <ToolRunLines title={t("rule_test.untested")} lines={untested} />}
     </>
   );
 }
@@ -463,7 +467,7 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
       <AttackerRequestRows result={result} />
-      {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
+      {result.untested_tools ? <UntestedTools tools={result.untested_tools} engine={engine} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );
 }
@@ -676,7 +680,9 @@ export function useLatestTest({ round, engine, content, body, liveBody, head, re
   const { seed, setRunning, finishedRunning } = bench;
   const mistake = bench.result?.mistake;
   useEffect(() => {
-    if (mistake) followNow(round);
+    if (!mistake) return;
+    if (mistake.counted) hearMistakesLeft(round, mistake.left);
+    followNow(round);
   }, [mistake, round]);
   useEffect(() => {
     if (content === null || wanted === null) return undefined;

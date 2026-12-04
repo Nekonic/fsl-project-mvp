@@ -831,7 +831,7 @@ describe("debrief case title", () => {
   it("names a fired case by its title in the timeline when the row carries one", () => {
     const said = rowParts({ lane: "attack", kind: "case", at: null, case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerted_requests: 2, tool: "curl", blocked: 0 });
     expect(said.main).toBe(t("debrief.row.case", { case: "Search SQLi" }));
-    expect(said.facts).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r52.col.alerted_requests"), "2건"], [t("r32.debrief.fact.blocked"), "0건"]]);
+    expect(said.facts).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r52.col.alerted_requests"), "2건"], [t("r32.debrief.fact.blocked"), "0건"], [t("r40.debrief.fact.denied"), "0건"]]);
   });
 });
 
@@ -1662,7 +1662,7 @@ describe("debrief and result page judged together", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) {
-        const events = judged ? [{ id: 1, kind: "round.judged", at: "2026-01-01T00:00:00Z", player_side: "", body: {} }] : [];
+        const events = judged ? [{ id: 1, kind: "round.judged", at: new Date().toISOString(), player_side: "", body: {} }] : [];
         return json({ events, next: judged ? 1 : 0 });
       }
       reads += 1;

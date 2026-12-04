@@ -278,8 +278,9 @@ export function actionFacts(row: TimelineRow): Fact[] {
   else if (origin) facts.push([t("col.origin_ip"), origin]);
   if (requests !== null) facts.push([t("r32.debrief.fact.requests"), t("r32.debrief.fact.times", { count: requests })]);
   if (alerted !== null) facts.push([t("r52.col.alerted_requests"), t("r32.debrief.fact.times", { count: alerted })]);
-  if (blocked !== null && row.engine !== "ids" && (row.kind !== "alerts" || requestGroup(row) || blocked > 0)) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
-  if (denied) facts.push([t("r40.debrief.fact.denied"), t("r32.debrief.fact.times", { count: denied })]);
+  const refusals = blocked !== null && row.engine !== "ids" && (row.kind !== "alerts" || requestGroup(row) || blocked > 0);
+  if (refusals) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
+  if ((refusals && row.kind !== "alerts") || denied) facts.push([t("r40.debrief.fact.denied"), t("r32.debrief.fact.times", { count: denied ?? 0 })]);
   if (limited) facts.push([t("r40.debrief.fact.limited"), t("r32.debrief.fact.times", { count: limited })]);
   return facts;
 }

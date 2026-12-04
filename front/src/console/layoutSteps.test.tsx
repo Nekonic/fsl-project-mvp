@@ -201,7 +201,7 @@ describe("every console slot keeps its height from the first paint to the judged
       range.step = step;
       for (const kind of STEP_EVENTS[step]) {
         range.next += 1;
-        range.queued.push({ id: range.next, kind, at: "2026-01-01T00:00:00Z", player_side: null, body: {} });
+        range.queued.push({ id: range.next, kind, at: new Date().toISOString(), player_side: null, body: {} });
       }
       vi.setSystemTime(Date.now() + FOLLOW_AT_MOST_EVERY_MS);
       await act(async () => {

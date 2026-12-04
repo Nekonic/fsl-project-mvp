@@ -2,6 +2,7 @@ import { createContext } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 import { ApiError, call, type CallInit, type Method, type Ok, type PathsWith, type Schemas } from "./client";
 import { follow, type RoundEvent } from "./follow";
+import { serverNow } from "./serverClock";
 
 export interface Resource<T> {
   data: T | undefined;
@@ -44,10 +45,19 @@ export function useEvents(round: number | null | undefined, kinds: string[] | nu
   }, [round, wanted, replay]);
 }
 
-export function useEventCount(following: Following | undefined): number {
+export const EVENT_BEFORE_READ_MARGIN_MS = 2_000;
+
+export function happenedAfter(events: RoundEvent[], readSentAt: number): boolean {
+  return events.some((event) => {
+    const at = Date.parse(String(event.at ?? ""));
+    return Number.isNaN(at) || at > readSentAt - EVENT_BEFORE_READ_MARGIN_MS;
+  });
+}
+
+export function useEventCount(following: Following | undefined, readSentAt: { current: number } = { current: 0 }): number {
   const [count, setCount] = useState(0);
-  useEvents(following?.round, following?.kinds ?? [], (_events, backlog) => {
-    if (!backlog) setCount((was) => was + 1);
+  useEvents(following?.round, following?.kinds ?? [], (events, backlog) => {
+    if (!backlog && happenedAfter(events, readSentAt.current)) setCount((was) => was + 1);
   });
   return following ? count : 0;
 }
@@ -146,7 +156,8 @@ export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<
   const [error, setError] = useState<ApiError | undefined>(undefined);
   const [loading, setLoading] = useState(init !== null);
   const [asked, setAsked] = useState(0);
-  const changed = useEventCount(options.refreshOn);
+  const readSentAt = useRef(0);
+  const changed = useEventCount(options.refreshOn, readSentAt);
   const key = init === null ? null : resourceKey(path, init);
   const latest = useRef(init);
   latest.current = init;
@@ -163,6 +174,7 @@ export function useResource<P extends PathsWith<"get">>(path: P, init: CallInit<
     const abort = new AbortController();
     setLoading(true);
     const asking = latest.current;
+    readSentAt.current = serverNow();
     readsAsked += 1;
     const order = readsAsked;
     sharedRead(key, (signal) => call("get", path, { ...asking, signal }), abort.signal, asked === 0 && changed === 0)
