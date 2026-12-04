@@ -731,9 +731,14 @@ def defence_mistakes(found: Round) -> list[dict]:
 def score_for(found: Round, viewer_staff: bool, operator: bool, correlation: str | None) -> referee.RoundScore:
     if correlation and not viewer_staff:
         raise errors.NotAPlayer(code="not_staff", path="correlation")
-    if not operator and found.phase != ENDED:
+    if not operator and not over_for_players(found):
         raise errors.Conflict(code="round_running")
     return score(found, correlation)
+
+
+def over_for_players(found: Round) -> bool:
+    return (found.phase == ENDED or is_ending(found)
+            or (found.phase == RUNNING and found.ends_at is not None and found.ends_at <= timezone.now()))
 
 
 def terminal_open(found: Round) -> None:

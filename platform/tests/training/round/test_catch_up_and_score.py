@@ -177,6 +177,19 @@ def test_a_player_reads_the_score_only_after_the_end_and_never_picks_the_correla
     assert browser.get(url(found, "score/?correlation=window")).status_code == 200
 
 
+def test_a_player_who_reads_the_score_while_the_round_is_ending_gets_it_pending_not_refused(browser, allocation,
+                                                                                            other, make_user):
+    defender = make_user("defender")
+    found = service.start_round(pvp(allocation, other, defender))
+    service.mark_ending(found)
+    browser.force_authenticate(defender)
+
+    answer = browser.get(url(found, "score/"))
+
+    assert answer.status_code == 200 and answer.json()["pending"] is True, (
+        "review r35 A6: round 1015's console read the score at its end and got 409")
+
+
 def test_an_operator_who_plays_in_the_round_reads_its_score_only_after_the_end(browser, allocation, other):
     found = service.start_round(pvp(allocation, allocation.opened_by, other))
     browser.force_authenticate(allocation.opened_by)
