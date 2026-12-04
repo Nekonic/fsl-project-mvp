@@ -44,10 +44,11 @@ function sampler() {
   const consoleSlots = (out) => {
     const header = document.querySelector(".roundbar");
     if (header) out.header = box(header);
-    document.querySelectorAll(".rail .rail-btn").forEach((element, index) => { out[`rail ${index}`] = box(element); });
+    document.querySelectorAll(".rail .rail-btn").forEach((element, index) => { out[`rail ${index}`] = `${box(element)} ${element.innerText.trim()}`; });
     const main = document.querySelector(".console-main");
     if (main) out.main = box(main);
     document.querySelectorAll(".aside .dock-card").forEach((element, index) => { out[`aside ${index}`] = box(element); });
+    document.querySelectorAll(".aside .dock-card .card-head").forEach((element, index) => { out[`aside ${index} head`] = element.innerText.trim().replace(/\s+/g, " "); });
     document.querySelectorAll(".aside .dock-card").forEach((card, index) => {
       card.querySelectorAll(".dock-body .aside-card").forEach((inner, at) => {
         if (inner.getClientRects().length) out[`aside ${index} card ${at}`] = box(inner);
@@ -85,7 +86,9 @@ function sampler() {
         const keys = new Set([...Object.keys(state.last), ...Object.keys(now)]);
         for (const key of keys) {
           const firstFill = / card \d+$/.test(key) && (state.last[key] === undefined || state.last[key].endsWith(",0"));
-          if (state.last[key] !== now[key] && !firstFill) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
+          const was = state.last[key];
+          const changedText = / head$/.test(key) && was !== undefined && now[key] !== undefined && !(now[key].startsWith(was) && now[key] !== was);
+          if (state.last[key] !== now[key] && !firstFill && !changedText) state.changes.push({ step: state.step, slot: key, from: state.last[key] ?? "absent", to: now[key] ?? "absent" });
         }
       }
       state.last = now;
@@ -97,6 +100,12 @@ function sampler() {
 
 function signedIn() {
   localStorage.setItem("cr_signed_in", "1");
+}
+
+function cameFromTheRangePage(round) {
+  localStorage.setItem(`cr.round.glimpse.${round}`, JSON.stringify({ round, phase: "created", matchup: "pvp", wargame: "board", allocation: 12, operated: true }));
+  localStorage.setItem(`cr.round.matchup.${round}`, "pvp");
+  localStorage.setItem("cr.wargame.takes_loot.board", "1");
 }
 
 const FIRST_READS = [/\/(attack|defence)\/state\/$/, /\/versions\/$/, /\/score\/$/, /\/api\/allocations\/\d+\/$/];
@@ -120,6 +129,7 @@ async function contextFor(browser, base, variant, sampled = true) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   await context.addCookies([{ name: "mock_variant", value: variant, url: base }]);
   await context.addInitScript(signedIn);
+  await context.addInitScript(cameFromTheRangePage, ROUND);
   if (sampled) await context.addInitScript(sampler);
   return context;
 }
@@ -146,9 +156,10 @@ async function clickStart(page, problems) {
   await button.waitFor({ timeout: 5_000 });
   await button.click();
   await page.waitForTimeout(LABEL_SWITCH_MS);
-  const stillStart = await page.getByRole("button", { name: START_LABEL, exact: true }).count();
+  const idle = await page.locator(".roundbar button:not([aria-busy])").getByText(START_LABEL, { exact: true }).count();
   const starting = await page.locator(".roundbar").getByText(STARTING_LABEL).count();
-  if (stillStart || !starting) problems.push(`start: the label did not switch to "${STARTING_LABEL}" within ${LABEL_SWITCH_MS} ms of the click`);
+  if (idle) problems.push(`start: the button was not busy within ${LABEL_SWITCH_MS} ms of the click`);
+  if (starting) problems.push(`start: the header says "${STARTING_LABEL}"; it holds only the opponent, the time left and the forfeit`);
 }
 
 async function consoleRun(browser, base, colour, side, seat) {

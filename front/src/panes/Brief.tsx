@@ -1,6 +1,6 @@
 import { useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
-import { rememberMatchup, rememberRound, rememberedMatchup, rememberedRound } from "../roundMemory";
+import { rememberMatchup, rememberRound, rememberedMatchup, roundGlimpse } from "../roundMemory";
 import { wargameAbout, wargameLead, wargameName } from "../wargame";
 import { t } from "../strings";
 import { ErrorNotice, KeyValue, Loading, Pane, Stack, Text, Written } from "../ui";
@@ -34,7 +34,7 @@ export function Brief({ round, side, placement }: PaneProps) {
   const matchup = state.data?.matchup ?? detail.data?.matchup ?? rememberedMatchup(round);
   const titleKnown = state.data !== undefined || matchup !== undefined;
   const pvp = matchup === "pvp";
-  const wargame = detail.data?.wargame ?? rememberedRound(round)?.wargame;
+  const wargame = detail.data?.wargame ?? roundGlimpse(round)?.wargame;
   const brief = pvp
     ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameAbout(wargame) || wargameLead(wargame) } : undefined)
     : state.data?.brief;

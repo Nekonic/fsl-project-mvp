@@ -11,7 +11,7 @@ import { useOriginsSpent } from "../panes/Origins";
 import { api } from "../api/client";
 import { useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
-import { rememberAllocation, rememberEndReason, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
+import { rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
 
 const FORFEIT_PATH = {
   attack: "/api/rounds/{round_id}/attack/forfeit/",
@@ -110,13 +110,15 @@ const SIDE_STATE_PATH = {
 export function readRoundAhead(round: number, again = false, side?: Side): Promise<void> {
   if ((!again && rememberedRound(round)) || roundsRead.has(round)) return Promise.resolve();
   roundsRead.add(round);
-  const objectives = side
-    ? api.get(SIDE_STATE_PATH[side], { params: { round_id: round } }).then((state) => state.objectives).catch(() => undefined)
+  const sideState = side
+    ? api.get(SIDE_STATE_PATH[side], { params: { round_id: round } }).catch(() => undefined)
     : Promise.resolve(undefined);
   return api.get("/api/rounds/{round_id}/", { params: { round_id: round } })
     .then(async (shown) => {
       rememberRound(shown);
-      rememberObjectives(shown.wargame, await objectives);
+      const state = await sideState;
+      rememberObjectives(shown.wargame, state?.objectives);
+      if (state && "takes_loot" in state) rememberLootTaken(shown.wargame, state.takes_loot);
     })
     .catch(() => undefined)
     .finally(() => roundsRead.delete(round));

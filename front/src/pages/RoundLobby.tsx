@@ -18,6 +18,7 @@ import { ProblemText } from "../panes/Brief";
 import { useElapsedSeconds } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
+import { readRoundAhead } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
@@ -117,9 +118,18 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     }
     const line = allocation.rounds.find((one) => one.round === round);
     const mine = line ? seatOfUser(line, username) : undefined;
+    if (mine) await readRoundAhead(round, true, mine);
     if (mine) navigate(to.player(round, mine), true);
     else onChanged();
   };
+  const openSeats = allocation.rounds.filter((line) => line.phase !== "ended")
+    .map((line) => `${line.round}:${seatOfUser(line, username) ?? ""}`).filter((seat) => !seat.endsWith(":")).join(",");
+  useEffect(() => {
+    for (const seat of openSeats.split(",").filter(Boolean)) {
+      const [id, side] = seat.split(":");
+      void readRoundAhead(Number(id), false, side === "attack" || side === "defence" ? side : undefined);
+    }
+  }, [openSeats]);
   const stillCreated = allocation.rounds.some((line) => line.round === startingRound && line.phase === "created");
   useEffect(() => {
     if (startingRound !== null && !start.busy && !stillCreated) setStartingRound(null);

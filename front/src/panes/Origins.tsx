@@ -1,3 +1,4 @@
+import { roundGlimpse } from "../roundMemory";
 import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
@@ -102,7 +103,9 @@ function leftValue(state: AttackState): string {
 export function Origins({ round, placement }: PaneProps) {
   const state = useAttackState(round);
   const shown = state.data;
-  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : undefined);
+  const glimpsed = roundGlimpse(round)?.phase;
+  const notStartedYet = glimpsed === "created" || glimpsed === "starting";
+  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : notStartedYet ? t("origins.before_start") : undefined);
 
   if (placement === "aside-lead") {
     return (
