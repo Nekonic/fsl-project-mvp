@@ -191,16 +191,14 @@ export function Frame({ src, title, dark, sandbox }: FrameProps) {
 }
 
 export interface FrameEmptyProps {
-  title?: ComponentChildren;
   dark?: boolean;
   children?: ComponentChildren;
 }
 
-export function FrameEmpty({ title, dark, children }: FrameEmptyProps) {
+export function FrameEmpty({ dark, children }: FrameEmptyProps) {
   if (dark) return <div class="term-empty">{children}</div>;
   return (
     <div class="frame-empty">
-      {title && <b>{title}</b>}
       {children && <span>{children}</span>}
     </div>
   );

@@ -40,7 +40,7 @@ export function Kibana({ round }: PaneProps) {
     <Pane scroll={false}>
       {shown
         ? <Frame src={shown.space_url} title={t("pane.kibana")} />
-        : <FrameEmpty title={t("pane.kibana")}>{shownError ? errorText(shownError) : null}</FrameEmpty>}
+        : <FrameEmpty>{shownError ? errorText(shownError) : null}</FrameEmpty>}
     </Pane>
   );
 }
