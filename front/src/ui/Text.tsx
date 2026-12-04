@@ -10,13 +10,14 @@ export interface TextProps {
   small?: boolean;
   tiny?: boolean;
   cut?: boolean;
+  clamp?: boolean;
   title?: string;
   children: ComponentChildren;
 }
 
-export function Text({ tone, mono, strong, small, tiny, cut, title, children }: TextProps) {
+export function Text({ tone, mono, strong, small, tiny, cut, clamp, title, children }: TextProps) {
   return (
-    <span class={cx(tone && `tone-${tone}`, mono && "mono num", strong && "strong", small && "small", tiny && "tiny", cut && "ellipsis") || undefined} title={title}>
+    <span class={cx(tone && `tone-${tone}`, mono && "mono num", strong && "strong", small && "small", tiny && "tiny", cut && "ellipsis", clamp && "clamp") || undefined} title={title}>
       {children}
     </span>
   );

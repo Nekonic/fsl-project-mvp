@@ -172,6 +172,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .tone-attack { color: var(--danger-text); }
 .tone-defence { color: var(--primary-text); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
 .prose { line-height: 1.625; white-space: pre-line; }
 .prose a { color: var(--primary-text); text-decoration: underline; overflow-wrap: anywhere; }
 .written { display: flex; flex-direction: column; gap: 8px; }
@@ -355,7 +356,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .row-line:first-child { border-top: 0; }
 .row-line > :first-child { flex: 1; min-width: 0; }
 .row-line-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.action-nested { padding-left: 16px; }
+.action-nested { display: flex; flex-direction: column; padding-left: 16px; min-width: 0; }
 .choice-lines { display: flex; flex-direction: column; gap: 2px; }
 .choice-lines > :last-child { font-weight: 400; }
 @media (max-width: 1279px) { .aside { width: var(--aside-width-narrow); } }
