@@ -23,7 +23,9 @@ export function Signup(_props: PageProps) {
   const typed: Record<string, string> = { email, username, password };
   const told = fieldErrors(signUp.error);
   const byField = Object.fromEntries(Object.entries(told).filter(([field]) => !(field in typed) || typed[field] === sent[field]));
+  const waitingForCheck = (settings.loading && !settings.data) || (siteKey !== "" && token === "");
   const submit = () => {
+    if (waitingForCheck) return;
     setSent(typed);
     void signUp.run({ body: { email, username, password, turnstile: token } });
   };
@@ -47,7 +49,7 @@ export function Signup(_props: PageProps) {
             </Field>
             {siteKey && <Turnstile siteKey={siteKey} onToken={setToken} resetOn={signUp.error} />}
             <FormErrorLines lines={formErrors(signUp.error, SIGN_UP_FIELDS)} />
-            <Button tone="primary" type="submit" block busy={signUp.busy}>{t("signup.submit")}</Button>
+            <Button tone="primary" type="submit" block busy={signUp.busy} disabled={waitingForCheck}>{t("signup.submit")}</Button>
           </Form>
         )}
     </AuthCard>

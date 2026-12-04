@@ -1555,6 +1555,7 @@ describe("signup field errors", () => {
       { path: "username", code: "username_taken" }, { path: "email", code: "invalid" },
     ] }), { status: 400, headers: { "Content-Type": "application/json" } })));
     const page = render(<Signup params={{}} />);
+    await vi.waitFor(() => expect((page.container.querySelector("button[type=submit]") as HTMLButtonElement).disabled).toBe(false));
     fireEvent.input(page.container.querySelector("input[name=email]") as HTMLInputElement, { target: { value: "a@example.com" } });
     fireEvent.input(page.container.querySelector("input[name=username]") as HTMLInputElement, { target: { value: "taken" } });
     fireEvent.input(page.container.querySelector("input[name=password]") as HTMLInputElement, { target: { value: "long-enough-pass" } });
@@ -1595,6 +1596,34 @@ describe("signup with Turnstile", () => {
     fireEvent.submit(page.container.querySelector("form") as HTMLFormElement);
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ username: "newcomer", turnstile: "token-placeholder" });
+    delete window.turnstile;
+  });
+
+  it("keeps the sign-up button off while the check has given no token (review r51 U5)", async () => {
+    const sent: unknown[] = [];
+    let answer: ((token: string) => void) | null = null;
+    window.turnstile = {
+      render: (_where, options) => {
+        answer = options.callback as (token: string) => void;
+        return "widget-1";
+      },
+      reset: () => undefined,
+      remove: () => undefined,
+    };
+    vi.stubGlobal("fetch", vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") sent.push(JSON.parse(String(init.body)));
+      return new Response(JSON.stringify({ turnstile_site_key: "site-placeholder" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    const page = render(<Signup params={{}} />);
+    const button = page.container.querySelector("button[type=submit]") as HTMLButtonElement;
+    await vi.waitFor(() => expect(answer).not.toBeNull());
+    expect(button.disabled).toBe(true);
+    fireEvent.submit(page.container.querySelector("form") as HTMLFormElement);
+    expect(sent).toHaveLength(0);
+    answer!("token-placeholder");
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    answer!("");
+    await vi.waitFor(() => expect(button.disabled).toBe(true));
     delete window.turnstile;
   });
 
