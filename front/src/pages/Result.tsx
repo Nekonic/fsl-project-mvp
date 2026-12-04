@@ -11,7 +11,7 @@ import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, PageBody, matchupTileLook, type Crumb } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, matchupTileLook, type Crumb } from "../ui";
 import { closeWarningOf, endReasonText } from "./roundText";
 import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
 
@@ -107,6 +107,7 @@ export function Result({ params }: PageProps) {
       <PageBody>
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
+        {!error && !painted && <Loading>{t("common.loading")}</Loading>}
         {shown && painted && <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
       </PageBody>
     </AppPage>

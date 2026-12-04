@@ -167,7 +167,6 @@ export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = 
   return (
     <Stack gap="sm">
       {score.pending && !pendingShownAbove && <JudgeWait judgeAt={judgeAtOf(score as ScoreShown & JudgeTime) ?? judgeAt} />}
-      {!score.pending && !pendingShownAbove && <div class="is-reserved" aria-hidden="true"><Notice>{"\u00a0"}</Notice></div>}
       <DefenceMistakes score={score} />
       <Objectives score={score} />
       <FreeActions score={score} />
