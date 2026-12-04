@@ -67,6 +67,11 @@ export function openSeat(line: RoundLine): boolean {
   return line.players.some((player) => player.client === "human" && player.username === null);
 }
 
+export function awaitedSeat(line: RoundLine): Side | undefined {
+  if (line.phase !== "created") return undefined;
+  return line.players.find((player) => player.client === "human" && player.username === null)?.side;
+}
+
 function sameAsRoundEnd(line: RoundLine, player: PlayerLine): boolean {
   return line.phase === "ended" && player.bot_run === "finished" && typeof player.left_of_round_s !== "number";
 }
@@ -165,6 +170,11 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
     return (line.phase === "running" || line.phase === "ended") && line.ending ? "ending" : line.phase;
   };
 
+  const phaseText = (line: RoundLine) => {
+    const awaited = shownPhase(line) === "created" ? awaitedSeat(line) : undefined;
+    return awaited ? t("r49.phase.awaiting", { seat: t(`col.${awaited}_player`) }) : tFor("phase", shownPhase(line));
+  };
+
   const columns: Column<RoundLine>[] = [
     { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round }) },
     ...(allocation.rounds.some((line) => line.problem_title) ? [{ key: "problem", label: t("col.problem"), kind: "nowrap" as const, cell: problemOrNone }] : []),
@@ -173,16 +183,19 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
       key: side, label: t(`col.${side}_player`),
       cell: (line) => <PlayerCell line={line} side={side} seated={seatOfUser(line, username) !== undefined} joining={join.busy} onJoin={(round, chosen) => void joinPlayer(round, chosen)} />,
     })),
-    { key: "phase", label: t("col.state"), cell: (line) => <Badge tone={phaseTone(shownPhase(line))}>{tFor("phase", shownPhase(line))}</Badge> },
+    { key: "phase", label: t("col.state"), cell: (line) => <Badge tone={phaseTone(shownPhase(line))}>{phaseText(line)}</Badge> },
     {
       key: "act", label: "", kind: "end",
       cell: (line) => {
         if (closing && line.phase !== "ended") return null;
         if (line.phase === "created" && startingShown(line)) return <StartingFor round={line.round} />;
         if (line.phase === "created") {
+          const mine = seatOfUser(line, username);
+          const seatsFilled = !openSeat(line);
           return (
             <Row>
-              {!openSeat(line) && <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>}
+              {seatsFilled && <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>}
+              {seatsFilled && mine && !start.busy && <Button small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
               {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
             </Row>
           );

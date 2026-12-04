@@ -1,4 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/preact";
+import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { SessionContext } from "./api/hooks";
+import { RoundLobby } from "./pages/RoundLobby";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DebriefReport, freeActionLines, LISTED_REQUESTS_AT_MOST, lootRefusedText, matchedRuleLines } from "./pages/Debrief";
 import { RuleTestSection } from "./panes/RuleBench";
@@ -112,5 +114,38 @@ describe("rule test changes against the applied version (review r49 F9)", () => 
     } as never} />);
     expect(screen.getAllByText(t("rule_test.against_applied"))).toHaveLength(1);
     expect(screen.getAllByText("title two")).toHaveLength(2);
+  });
+});
+
+describe("1:1 range with an empty seat (review r49 F11)", () => {
+  const LATER = new Date(Date.now() + 3_600_000).toISOString();
+  const seat = (side: string, username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
+  const lineWith = (players: unknown[]) => ({ round: 3801, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
+  const session = { me: { user: "red-player", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined };
+  const lobby = (players: unknown[]) => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/allocations/971/") return json({ allocation: 971, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
+      return json({ errors: [{ path: "", code: "not_found" }] }, 404);
+    }));
+    history.replaceState(null, "", "/allocations/971");
+    return render(<SessionContext.Provider value={session}><RoundLobby params={{ allocation: "971" }} /></SessionContext.Provider>);
+  };
+
+  it("names the seat the round waits for in its state, and offers no console yet", async () => {
+    lobby([seat("attack", "red-player"), seat("defence", null)]);
+    expect(await screen.findByText(t("r49.phase.awaiting", { seat: t("col.defence_player") }))).toBeTruthy();
+    expect(screen.queryByText(t("page.attack"))).toBeNull();
+    expect(screen.queryByRole("button", { name: t("lobby.start") })).toBeNull();
+  });
+
+  it("offers the console beside the start once both seats are filled", async () => {
+    lobby([seat("attack", "red-player"), seat("defence", "blue-player")]);
+    await screen.findByRole("button", { name: t("lobby.start") });
+    await waitFor(() => expect(screen.getByText(t("page.attack")).closest("a")?.getAttribute("href")).toContain("3801"));
+    expect(screen.getByText(t("phase.created"))).toBeTruthy();
   });
 });
