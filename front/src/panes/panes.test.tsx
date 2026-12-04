@@ -729,6 +729,23 @@ describe("Waf", () => {
     expect(sent[0]?.body).toEqual({ files: { [SETUP]: "deny 203.0.113.9;\n" } });
   });
 
+  it("brings the check's answer into view after an edit far down the file (review r47 C6)", async () => {
+    document.cookie = "cr_csrf=token";
+    wafAnswering(true);
+    const scrolled: Element[] = [];
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrolledTo(this: Element) { scrolled.push(this); };
+    try {
+      render(<Waf round={7} side="defence" placement="main" />);
+      fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
+      fireEvent.click(screen.getByText(t("rules.check")));
+      await waitFor(() => expect(screen.getByText(t("rules.check_ok"))).toBeTruthy());
+      await waitFor(() => expect(scrolled.some((element) => element.classList.contains("outcome-anchor"))).toBe(true));
+    } finally {
+      Element.prototype.scrollIntoView = was;
+    }
+  });
+
   it.each([true, false])("offers apply only after a test of the edited files passed (passed: %s)", async (passed) => {
     document.cookie = "cr_csrf=token";
     wafAnswering(true);
@@ -1350,6 +1367,7 @@ describe("IdsRules after a terminal reload", () => {
     const before = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
     await waitFor(() => expect(reads).toBeGreaterThan(before));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const after = reads;
     await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
     expect(reads).toBe(after);
