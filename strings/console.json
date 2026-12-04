@@ -668,7 +668,6 @@
   "rule_test.no_alert": "알림 없음",
   "rule_test.count.attack_alerted": "알림이 난 공격",
   "rule_test.count.benign_alerted": "알림이 난 정상 요청",
-  "r37.rule_test.passed_requests": "통과한 공격자 요청",
   "r37.rule_test.passed_request_count": "{count}건",
   "r40.rule_test.section.attacker": "공격자 요청",
   "r42.rule_test.section.tool_runs": "도구 실행",

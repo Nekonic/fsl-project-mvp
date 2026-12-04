@@ -10,6 +10,7 @@ HTTP = "/etc/nginx/defence/http.conf"
 DENY = "deny 203.0.113.9;\n"
 FREE = {"method": "POST", "path": "/search/", "host": "board.com", "status": 200, "query": {"q": "' or 2=2--"},
         "headers": {"Content-Type": "text/plain"}, "body": "x=1"}
+FREE_LINE = "/search/?q=%27+or+2%3D2--"
 
 
 def url(found, tail):
@@ -99,7 +100,9 @@ def test_the_waf_test_result_counts_the_attackers_own_requests_apart_from_the_ca
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
 
     assert shown["attacker_requests"] == {"count": 1, "replayed": 1, "refused": 1, "origin_denied": 0, "passed": 0,
-                                          "tool_runs": 0, "passed_requests": []}
+                                          "tool_runs": 0, "passed_requests": [],
+                                          "lines": [{"method": "POST", "host": "board.com", "path": FREE_LINE,
+                                                     "outcome": "refused", "count": 1}]}
     assert {one["marker"] for one in RuleTest.objects.get(pk=shown["test"]).result["actions"]} == {"m-case", "m-free"}
 
 
@@ -162,10 +165,13 @@ def test_a_waf_test_leaves_the_requests_of_an_origin_its_files_deny_out_of_the_a
     shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny 198.51.100.7;\n"}},
                              format="json").json()
 
-    assert shown["attacker_requests"] == {"count": 1, "replayed": 0, "refused": 0, "origin_denied": 1, "passed": 0,
-                                          "tool_runs": 0, "passed_requests": []}, (
+    assert {key: value for key, value in shown["attacker_requests"].items() if key != "lines"} == {
+        "count": 1, "replayed": 0, "refused": 0, "origin_denied": 1, "passed": 0, "tool_runs": 0,
+        "passed_requests": []}, (
         "review r28 A2: the replay comes from the scratch instance, so a deny of the attacker's origin refused none "
         "of its replayed requests and the console showed 0/1")
+    assert [line["outcome"] for line in shown["attacker_requests"]["lines"]] == ["denied"], (
+        "review r49 F7: the summary read 공격자 요청 1건, deny로 막힘 1 with no row for that request")
     assert RuleTest.objects.get(pk=shown["test"]).result["actions"] == [{"marker": "m-free", "refused": False}]
 
 
@@ -227,8 +233,11 @@ def test_the_waf_test_counts_each_attacker_request_once_and_lists_the_ones_that_
     assert shown["attacker_requests"] == {"count": 4, "replayed": 3, "refused": 1, "origin_denied": 1, "passed": 2,
                                           "tool_runs": 0,
                                           "passed_requests": [{"method": "GET", "host": "board.com", "path": "/board/",
-                                                               "count": 2}]}, (
+                                                               "count": 2}],
+                                          "lines": shown["attacker_requests"]["lines"]}, (
         "review r36 A1: round 1021 showed 차단한 공격자 요청 90/97 with no row for the 7 that passed")
+    assert [(line["outcome"], line["path"], line["count"]) for line in shown["attacker_requests"]["lines"]] == [
+        ("passed", "/board/", 2), ("denied", "/other/?q=%27+or+2%3D2--", 1), ("refused", FREE_LINE, 1)]
 
 
 def recount(rows):
@@ -261,6 +270,10 @@ def test_the_rule_test_sends_one_closed_summary_per_section_equal_to_the_sum_of_
     requests = summary["attacker_requests"]
     assert requests["count"] == requests["refused"] + requests["denied"] + requests["passed"]
     assert requests["passed"] == sum(line["count"] for line in shown["attacker_requests"]["passed_requests"])
+    lines = shown["attacker_requests"]["lines"]
+    for outcome in ("refused", "denied", "passed"):
+        assert requests[outcome] == sum(line["count"] for line in lines if line["outcome"] == outcome), (
+            "review r49 F7: every summary line of the attacker's requests has its rows")
     assert requests["denied"] >= 1 and summary["attack_cases"]["denied"] == 1
     for section in ("attack_cases", "probe_cases", "benign_cases"):
         one = summary[section]

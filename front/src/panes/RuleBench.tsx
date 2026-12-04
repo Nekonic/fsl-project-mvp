@@ -153,21 +153,31 @@ export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
   return [...cases.filter((row) => row.malicious), ...cases.filter((row) => !row.malicious)];
 }
 
-export interface PassedRequest {
-  method: string;
-  host: string | null;
-  path: string;
-  count: number;
+type AttackerRequestLine = NonNullable<NonNullable<RuleTestResult["attacker_requests"]>["lines"]>[number];
+
+const REQUEST_OUTCOME_WORD: Record<AttackerRequestLine["outcome"], StringKey> = {
+  refused: "rule_test.refused",
+  denied: "r30.rule_test.deny",
+  passed: "rule_test.missed",
+};
+
+const REQUEST_OUTCOME_TONE: Record<AttackerRequestLine["outcome"], BadgeTone> = { refused: "ok", denied: "ok", passed: "neutral" };
+
+export function attackerRequestLines(result: Pick<RuleTestResult, "attacker_requests">): AttackerRequestLine[] {
+  const requests = result.attacker_requests;
+  if (requests?.lines?.length) return requests.lines;
+  return (requests?.passed_requests ?? []).map((one) => ({ ...one, outcome: "passed" as const }));
 }
 
-export function PassedRequests({ result }: { result: Pick<RuleTestResult, "attacker_requests"> }) {
-  const rows = result.attacker_requests?.passed_requests ?? [];
+export function AttackerRequestRows({ result }: { result: Pick<RuleTestResult, "attacker_requests"> }) {
+  const rows = attackerRequestLines(result);
   if (!rows.length) return null;
-  const columns: Column<PassedRequest>[] = [
-    { key: "request", label: t("r37.rule_test.passed_requests"), kind: "mono", cell: (row) => `${row.method} ${row.host ?? ""}${row.path}` },
+  const columns: Column<AttackerRequestLine>[] = [
+    { key: "request", label: t("r40.rule_test.section.attacker"), kind: "mono", cell: (row) => `${row.method} ${row.host ?? ""}${row.path}` },
+    { key: "result", label: t("col.result"), cell: (row) => <Badge tone={REQUEST_OUTCOME_TONE[row.outcome]}>{t(REQUEST_OUTCOME_WORD[row.outcome])}</Badge> },
     { key: "count", label: "", kind: "num", cell: (row) => t("r37.rule_test.passed_request_count", { count: count(row.count) }) },
   ];
-  return <Table columns={columns} rows={rows} rowKey={(row) => `${row.method} ${row.host ?? ""}${row.path}`} />;
+  return <Table columns={columns} rows={rows} rowKey={(row) => `${row.outcome} ${row.method} ${row.host ?? ""}${row.path}`} variant="grid" />;
 }
 
 const FILLED_ONLY: Record<string, (row: ReplayedCase) => boolean> = {
@@ -385,7 +395,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
       {attacks.count > 0 && <OutcomeLine section="case_kind.attack" tally={attacks} passedKey="rule_test.missed" />}
       {probes.count > 0 && <OutcomeLine section="r25.case_kind.probe" tally={probes} passedKey="rule_test.missed" />}
       <OutcomeLine section="case_kind.benign" tally={benign} passedKey="rule_test.let_through" />
-      {sent.count > 0 && <OutcomeLine section="r40.rule_test.section.attacker" tally={sent} passedKey="rule_test.let_through" />}
+      {sent.count > 0 && <OutcomeLine section="r40.rule_test.section.attacker" tally={sent} passedKey="rule_test.missed" />}
       {runs && runs.count > 0 && (
         <Stats>
           <Stat label={t("r42.rule_test.section.tool_runs")} value={t("r42.rule_test.run_count", { count: count(runs.count) })} />
@@ -414,7 +424,7 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       {!stale && <MistakeApart result={result} />}
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
-      <PassedRequests result={result} />
+      <AttackerRequestRows result={result} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );

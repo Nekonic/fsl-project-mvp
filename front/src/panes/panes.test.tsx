@@ -556,16 +556,16 @@ describe("ScoreReport", () => {
       summary: summaryOf([1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 0], [7, 1, 4, 2]),
       attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
     } as never} />);
-    const badges = [...document.querySelectorAll(".badge")].map((one) => one.textContent);
+    const caseTable = screen.getByText("probe p").closest("table")!;
+    const badges = [...caseTable.querySelectorAll(".badge")].map((one) => one.textContent);
     expect(badges.filter((one) => one === t("r30.rule_test.deny"))).toHaveLength(1);
-    expect(screen.getByText("probe p")).toBeTruthy();
     expect(badges).not.toContain(t("rule_test.missed"));
     const of = (section: StringKey, total: string, refused: string, denied: string, passedKey: StringKey, passed: string) => [
       `${t(section)}${t("r30.rule_test.count.denied_value", { count: total })}`, `${t("rule_test.refused")}${refused}`,
       `${t("r30.rule_test.deny")}${denied}`, `${t(passedKey)}${passed}`];
     expect(outcomeLine("case_kind.attack")).toEqual(of("case_kind.attack", "1", "0", "1", "rule_test.missed", "0"));
     expect(outcomeLine("r25.case_kind.probe")).toEqual(of("r25.case_kind.probe", "1", "1", "0", "rule_test.missed", "0"));
-    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual(of("r40.rule_test.section.attacker", "7", "1", "4", "rule_test.let_through", "2"));
+    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual(of("r40.rule_test.section.attacker", "7", "1", "4", "rule_test.missed", "2"));
     expect(document.body.textContent).not.toMatch(/\d\/\d/);
     expect(screen.getByText("GET board.com/board/")).toBeTruthy();
     expect(document.body.textContent).not.toContain("다시 보내지 않습니다");
@@ -1179,7 +1179,7 @@ describe("WAF test of the attacker's own requests", () => {
     render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 }, summary: summaryOf([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [738, 720, 0, 18]) } as never} />);
     expect(outcomeLine("r40.rule_test.section.attacker")).toEqual([
       `${t("r40.rule_test.section.attacker")}${t("r30.rule_test.count.denied_value", { count: "738" })}`, `${t("rule_test.refused")}720`,
-      `${t("r30.rule_test.deny")}0`, `${t("rule_test.let_through")}18`]);
+      `${t("r30.rule_test.deny")}0`, `${t("rule_test.missed")}18`]);
   });
 
   it("says nothing about the attacker's requests when the attacker has sent none", () => {
