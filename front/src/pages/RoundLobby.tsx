@@ -480,23 +480,12 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
               options={allowed.map((one) => ({ value: one, label: tFor("matchup", one) }))} />
             {errors.matchup && <Text tone="danger" small>{errors.matchup}</Text>}
           </Stack>
-          {pvp
-            ? (
-              <>
-                <WargameAbout wargame={allocation.wargame} />
-                <WargameObjectives objectives={allocation.objectives ?? []} />
-                <MistakeRules />
-              </>
-            )
-            : (
-              <>
-                <Field label={t("col.problem")} error={errors.problem}>
-                  <Select value={chosen} onValue={pickProblem} disabled={!forMatchup.length}
-                    options={forMatchup.map((one) => ({ value: String(one.id), label: one.title }))} />
-                </Field>
-                <ProblemBody problem={chosen} read={problemRead} />
-              </>
-            )}
+          {!pvp && (
+            <Field label={t("col.problem")} error={errors.problem}>
+              <Select value={chosen} onValue={pickProblem} disabled={!forMatchup.length}
+                options={forMatchup.map((one) => ({ value: String(one.id), label: one.title }))} />
+            </Field>
+          )}
           {pvp && errors.problem && <Text tone="danger" small>{errors.problem}</Text>}
           <Columns shape="two">
             {SIDES.map((side) => (
@@ -506,6 +495,15 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
                 onChoice={(choice) => pickSeat(side, choice)} />
             ))}
           </Columns>
+          {pvp
+            ? (
+              <>
+                <WargameAbout wargame={allocation.wargame} />
+                <WargameObjectives objectives={allocation.objectives ?? []} />
+                <MistakeRules />
+              </>
+            )
+            : <ProblemBody problem={chosen} read={problemRead} />}
           <ErrorNotice error={create.error && { errors: create.error.errors.filter((error) => !INLINE_PATHS.includes(error.path)) }} />
         </Stack>
       </Task>
