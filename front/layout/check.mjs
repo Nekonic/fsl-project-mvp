@@ -16,6 +16,7 @@ const SIDES = [["red", "attack"], ["blue", "defence"]];
 const SEATS = ["opener", "joiner"];
 const START_LABEL = "시작";
 const STARTING_LABEL = "준비 중";
+const STARTING_COUNTER = /^시작하는 중 \d+초$/;
 const LABEL_SWITCH_MS = 150;
 const START_TAKES_MS = 3_000;
 
@@ -167,9 +168,10 @@ async function clickStart(page, problems) {
   await button.waitFor({ timeout: 5_000 });
   await button.click();
   await page.waitForTimeout(LABEL_SWITCH_MS);
-  const idle = await page.locator(".roundbar button:not([aria-busy])").getByText(START_LABEL, { exact: true }).count();
+  const idle = await page.locator(".roundbar button").getByText(START_LABEL, { exact: true }).count();
+  const counting = await page.locator(".roundbar").getByText(STARTING_COUNTER).count();
   const starting = await page.locator(".roundbar").getByText(STARTING_LABEL).count();
-  if (idle) problems.push(`start: the button was not busy within ${LABEL_SWITCH_MS} ms of the click`);
+  if (idle || !counting) problems.push(`start: the header did not count the start's seconds within ${LABEL_SWITCH_MS} ms of the click`);
   if (starting) problems.push(`start: the header says "${STARTING_LABEL}"; it holds only the opponent, the time left and the forfeit`);
 }
 

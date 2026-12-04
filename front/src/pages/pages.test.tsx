@@ -701,6 +701,29 @@ describe("RoundLobby start", () => {
   });
 });
 
+describe("console start", () => {
+  it("counts the start's seconds in the console header from the press until the round runs (review r47 C1)", async () => {
+    let phase = "created";
+    const players = [{ side: "attack", client: "human", username: "a", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+      { side: "defence", client: "human", username: "b", bot_name: "", step: "", bot_run: null, left_of_round_s: null }];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/start/") && init?.method === "POST") {
+        phase = "starting";
+        return json({ round: 83, phase });
+      }
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/state/")) return json({ phase, objectives: [], origins: [] });
+      if (url.includes("/origins/")) return json({ origins: [] });
+      return json({ round: 83, wargame: "board", allocation: null, operated: true, matchup: "pvp", phase, players, ends_at: null, started: null, ending: false, end_reason: "" });
+    }));
+    render(<RoundHeader round={83} side="attack" />);
+    fireEvent.click(await screen.findByRole("button", { name: t("lobby.start") }));
+    expect(await screen.findByText(t("r33.lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t("lobby.start") })).toBeNull();
+  });
+});
+
 describe("bot stopped early", () => {
   const bot = { side: "attack", client: "bot", username: null, bot_name: "claude-code", step: "", bot_run: "finished" };
 

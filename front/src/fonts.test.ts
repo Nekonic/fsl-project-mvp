@@ -6,11 +6,11 @@ const FRONT = process.cwd();
 const read = (path: string) => readFileSync(path, "utf-8");
 
 function importedStyles(): string[] {
-  return [...read(join(FRONT, "src/main.tsx")).matchAll(/^import "([^".][^"]*\.css)";$/gm)].map((match) => match[1]);
+  return [...read(join(FRONT, "src/main.tsx")).matchAll(/^import "([^".][^"]*\.css)";$/gm)].map((match) => match[1] ?? "");
 }
 
 function declaredFamilies(): Set<string> {
-  const families = importedStyles().flatMap((style) => [...read(join(FRONT, "node_modules", style)).matchAll(/font-family:\s*['"]([^'"]+)['"]/g)].map((match) => match[1]));
+  const families = importedStyles().flatMap((style) => [...read(join(FRONT, "node_modules", style)).matchAll(/font-family:\s*['"]([^'"]+)['"]/g)].map((match) => match[1] ?? ""));
   return new Set(families);
 }
 

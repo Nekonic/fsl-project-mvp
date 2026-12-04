@@ -15,10 +15,10 @@ import {
   InView, Parts, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
-import { useElapsedSeconds, useSecondsWhile } from "../elapsed";
+import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
-import { readRoundAhead } from "../console/RoundHeader";
+import { readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
@@ -230,11 +230,6 @@ function askOf(choice: PlayerChoice): PlayerAsk {
   if (choice.kind === "driven") return { bot: { name: choice.bot.trim() } };
   if (choice.kind === "user") return { username: choice.username.trim() };
   return { open: true };
-}
-
-function StartingFor({ round }: { round: number }) {
-  const seconds = useElapsedSeconds(`start-${round}`);
-  return <Text small>{t("r33.lobby.starting_elapsed", { seconds })}</Text>;
 }
 
 function stepLabel(step: StepLine, side: Side) {
