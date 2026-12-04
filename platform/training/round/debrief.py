@@ -90,6 +90,8 @@ ACTION_DETAIL = ("method", "path", "status", "tool", "command")
 COMMAND_RUN = "command.run"
 COMMAND_CLOCK_SKEW = timedelta(seconds=2)
 COMMAND_QUIET = timedelta(seconds=10)
+COMMAND_STARTUP = timedelta(seconds=30)
+COMMAND_PARTS_SHOWN = 8
 TYPED_TOGETHER = timedelta(seconds=1)
 SHELL_BREAK = re.compile(r"\|\||&&|[|;&\n]")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -220,10 +222,24 @@ def command_lines(found: Round) -> list[dict]:
         reaching = [part for part in line["parts"] if tool_of(part, names)]
         shown = line["whole"] or (line["parts"][0] if len(line["parts"]) == 1
                                   else reaching[0] if reaching else "; ".join(line["parts"]))
-        line["command"] = line["typed"] or as_typed(shown)
+        cut, line["command_rest"] = ((shown, 0) if line["typed"] or line["whole"] != shown
+                                     else first_parts(shown, line["parts"]))
+        line["command"] = line["typed"] or as_typed(cut)
         line["tool"] = tool_of(line["typed"] or line["whole"], names) if line["typed"] or line["whole"] else None
         line["tool"] = line["tool"] or next((tool_of(part, names) for part in reaching), None)
     return lines
+
+
+def first_parts(whole: str, parts: Sequence[str]) -> tuple[str, int]:
+    if len(parts) <= COMMAND_PARTS_SHOWN:
+        return whole, 0
+    end = 0
+    for part in parts[:COMMAND_PARTS_SHOWN]:
+        found = whole.find(part, end)
+        if found < 0:
+            return whole, 0
+        end = found + len(part)
+    return whole[:end], len(parts) - COMMAND_PARTS_SHOWN
 
 
 def double_quoted(found: re.Match) -> str:
@@ -235,30 +251,49 @@ def as_typed(command: str) -> str:
     return SINGLE_QUOTED_WITH_QUOTES.sub(double_quoted, command)
 
 
+def opens_a_burst(ran_at: datetime, ordered: Sequence[ActionRecord]) -> bool:
+    for place, request in enumerate(ordered):
+        if request.sent_at < ran_at - COMMAND_CLOCK_SKEW:
+            continue
+        if request.sent_at > ran_at + COMMAND_CLOCK_SKEW:
+            return False
+        return place == 0 or request.sent_at - ordered[place - 1].sent_at > COMMAND_QUIET
+    return False
+
+
 def sent_by_lines(lines: Sequence[dict], requests: Sequence[ActionRecord]) -> dict[str, int]:
-    reaching = [(index, line["at"]) for index, line in enumerate(lines) if line["tool"]]
+    ordered = sorted(requests, key=lambda one: one.sent_at)
+    sent = sent_in_turn([(index, line) for index, line in enumerate(lines) if line["tool"]], ordered)
+    left = [one for one in ordered if one.marker not in sent]
+    openers = [(index, line) for index, line in enumerate(lines) if not line["tool"] and opens_a_burst(line["at"], left)]
+    return {**sent, **sent_in_turn(openers, left)}
+
+
+def sent_in_turn(reaching: Sequence[tuple[int, dict]], ordered: Sequence[ActionRecord]) -> dict[str, int]:
     sent: dict[str, int] = {}
-    ordered = sorted(requests, key=lambda one: one.started_at)
-    for place, (index, ran_at) in enumerate(reaching):
-        until = reaching[place + 1][1] - COMMAND_CLOCK_SKEW if place + 1 < len(reaching) else None
-        last = ran_at
+    for place, (index, line) in enumerate(reaching):
+        ran_at, ran_until = line["at"], line.get("last") or line["at"]
+        until = reaching[place + 1][1]["at"] - COMMAND_CLOCK_SKEW if place + 1 < len(reaching) else None
+        last: datetime | None = None
         for request in ordered:
-            if request.marker in sent or request.started_at < ran_at - COMMAND_CLOCK_SKEW:
+            if request.marker in sent or request.sent_at < ran_at - COMMAND_CLOCK_SKEW:
                 continue
-            if (until is not None and request.started_at >= until) or request.started_at > last + COMMAND_QUIET:
+            quiet_after = (max(last, ran_until) + COMMAND_QUIET if last is not None
+                           else max(ran_at + COMMAND_STARTUP, ran_until + COMMAND_QUIET))
+            if (until is not None and request.sent_at >= until) or request.sent_at > quiet_after:
                 break
             sent[request.marker] = index
-            last = max(last, request.started_at)
+            last = request.sent_at
     return sent
 
 
 def request_detail(request: ActionRecord) -> dict:
-    return action_detail(request.started_at, {"method": request.method, "path": request.path,
+    return action_detail(request.sent_at, {"method": request.method, "path": request.path,
                                               "status": request.status})
 
 
 def logged_detail(request: waf_log.OriginRequest) -> dict:
-    return action_detail(request.started, {"method": request.method, "path": request.path,
+    return action_detail(request.sent, {"method": request.method, "path": request.path,
                                            "status": request.status or None})
 
 
@@ -274,7 +309,7 @@ def with_requests(row: dict, details: Sequence[dict]) -> dict:
 
 
 def case_requests(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRequest]]) -> list[dict]:
-    logged = sorted(marked.get(action.marker or "", ()), key=lambda one: one.started)
+    logged = sorted(marked.get(action.marker or "", ()), key=lambda one: one.logged_order)
     if logged:
         return [logged_detail(one) for one in logged]
     asked = action.meta.get("request") if isinstance(action.meta.get("request"), Mapping) else None
@@ -289,13 +324,14 @@ def case_requests(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRe
 def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: Mapping[str, int],
                  matches: Mapping[str, Sequence[DetectionRecord]]) -> list[dict]:
     by_line: dict[int, list[ActionRecord]] = defaultdict(list)
-    for request in sorted(requests, key=lambda one: one.started_at):
+    for request in sorted(requests, key=lambda one: one.logged_order):
         if request.marker in sent:
             by_line[sent[request.marker]].append(request)
     rows = []
     for index, line in enumerate(lines):
         row = {"lane": ATTACK, "kind": COMMAND_RUN, "at": when(line["at"]), "command": line["command"],
-               "session": line["session"] or None}
+               "session": line["session"] or None,
+               **({"command_rest": line["command_rest"]} if line.get("command_rest") else {})}
         went = by_line.get(index)
         if went:
             alerts, refusals = alerts_on([one.marker for one in went], matches)
@@ -310,11 +346,14 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                 refused: dict[str, dict[str, int]] | None = None, sent_by: Mapping[str, int] | None = None,
                 matches: Mapping[str, Sequence[DetectionRecord]] | None = None,
                 marked: Mapping[str, Sequence[waf_log.OriginRequest]] | None = None) -> list[dict]:
-    rows, free = [], defaultdict(list)
+    rows, free, unlisted = [], defaultdict(list), Counter()
     run_actions = set(ToolRun.objects.filter(action__round=found, action__case_id=None)
                       .values_list("action_id", flat=True))
     for action in Action.objects.filter(round=found).order_by("started", "id"):
-        if str(action.pk) in folded or action.pk in run_actions:
+        if action.pk in run_actions:
+            continue
+        if str(action.pk) in folded:
+            unlisted[(action.source_ip or "", via_of(action))] += 1
             continue
         if action.case_id:
             rows.append(with_requests(
@@ -325,22 +364,24 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                 case_requests(action, marked or {})))
         else:
             free[(action.source_ip or "", via_of(action))].append((action.started, action.ended,
-                                                                    with_query(action.meta), action.marker))
-    for request in sorted(requests, key=lambda record: record.started_at):
+                                                                    with_query(action.meta), action.marker,
+                                                                    action.started))
+    for request in sorted(requests, key=lambda record: record.logged_order):
         if request.marker in (sent_by or {}):
             continue
-        free[(request.source_ip or "", None)].append((request.started_at, request.ended_at,
+        free[(request.source_ip or "", None)].append((request.sent_at, request.ended_at,
                                               {"method": request.method, "path": request.path,
-                                               "status": request.status}, request.marker))
+                                               "status": request.status}, request.marker, request.logged_order))
     for (origin, via), actions in sorted(free.items(), key=lambda pair: min(action[0] for action in pair[1])):
-        actions.sort(key=lambda action: action[0])
+        actions.sort(key=lambda action: action[4])
         alerts = (alerts_on([action[3] for action in actions if action[3]], matches)[0] if matches is not None
                   else free_alerts.get(origin, 0))
         rows.append(with_requests(
             {"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
              "until": when(max(action[1] or action[0] for action in actions)), "alerts": alerts,
-             **({"via": via} if via else {})},
-            [action_detail(at, given) for at, _, given, _ in actions]))
+             **({"via": via} if via else {}),
+             **({"requests": len(actions) + unlisted[(origin, via)]} if unlisted[(origin, via)] else {})},
+            [action_detail(at, given) for at, _, given, _, _ in actions]))
     return rows
 
 
@@ -637,7 +678,7 @@ def run_requests(found: Round, marked: Mapping[str, Sequence[waf_log.OriginReque
     held = {}
     for run in ToolRun.objects.filter(action__round=found, action__case_id=None).select_related("action"):
         marker = run.action.marker or ""
-        logged = sorted(marked.get(marker, ()), key=lambda one: one.started)
+        logged = sorted(marked.get(marker, ()), key=lambda one: one.logged_order)
         alerts, refusals = alerts_on([marker], matches)
         held[run.pk] = with_requests({"origin": run.action.source_ip, "alerts": alerts, **refusals},
                                      [logged_detail(one) for one in logged])

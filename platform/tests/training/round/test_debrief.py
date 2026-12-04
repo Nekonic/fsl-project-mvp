@@ -865,6 +865,9 @@ def test_a_kept_origin_request_keeps_its_status():
     request = OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host=None, path="/", status=403)
 
     assert waf_log.from_kept(waf_log.kept(request)).status == 403
+    timed = OriginRequest(id="a2", at=AT, ip=ORIGIN, method="GET", host=None, path="/",
+                          logged=AT + timedelta(milliseconds=237))
+    assert waf_log.from_kept(waf_log.kept(timed)).logged == timed.logged
     assert waf_log.from_kept({**waf_log.kept(request), "status": None}).status == 0
 
 
@@ -1192,3 +1195,89 @@ def test_the_site_pane_s_alerts_sit_under_the_site_pane_row_like_a_command_s_und
     alerts = [row for row in timeline if row["kind"] == "alerts"]
     assert [(row.get("for_row"), row["count"]) for row in alerts] == [(site["id"], 2)], (
         "review r35 A4: the site pane's alerts were a timed row of their own instead of under the site pane row")
+
+
+def logged_at_ms(doc_id, second, logged, path, took=0.01, ip=ORIGIN):
+    return origin_record(OriginRequest(id=doc_id, at=second, ip=ip, method="GET", host="board.com", path=path,
+                                       status=200, took=took, logged=logged))
+
+
+def test_requests_logged_in_the_same_second_keep_the_order_they_were_logged_in_not_their_durations(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    line = "for i in 1 2; do curl -s 'http://board.com/?q='$i; done"
+    ran(found, line, AT)
+    second = AT + timedelta(seconds=1)
+    first = logged_at_ms("q1", second, second + timedelta(milliseconds=200), "/?q=1", took=0.039)
+    then = logged_at_ms("q2", second, second + timedelta(milliseconds=260), "/?q=2", took=0.002)
+
+    [row] = command_rows(composed_with(monkeypatch, found, (then, first))["timeline"])
+
+    assert [one["path"] for one in row["actions"]] == ["/?q=1", "/?q=2"], (
+        "review r43 R3: round 1038 listed ?q=2 before ?q=1, sorted by a start worked out from a whole-second log time")
+
+
+def test_a_line_that_names_no_target_still_owns_the_requests_that_begin_as_it_runs(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    ran(found, "cat", AT - timedelta(seconds=6))
+    ran(found, "python3 x.py admin | tee out.txt", AT)
+    sent = [logged(f"p{n}", AT - timedelta(milliseconds=400) + timedelta(seconds=n), f"/?sort={n}") for n in range(5)]
+
+    timeline = composed_with(monkeypatch, found, sent)["timeline"]
+
+    assert [(row["command"], row.get("count")) for row in command_rows(timeline)] == [
+        ("cat", None), ("python3 x.py admin | tee out.txt", 5)], (
+        "review r43 R9: round 1040's python3 lines carried no requests and a 공격 행동 2,128건 row stood apart")
+    assert not [row for row in timeline if row["kind"] == "free_actions"]
+
+
+def test_a_tool_s_first_request_after_a_slow_start_and_its_requests_after_a_stall_stay_on_its_line(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    line = "sqlmap -u 'http://board.com/?sort=id' --batch; curl -s http://board.com/"
+    ran(found, "sqlmap -u 'http://board.com/?sort=id' --batch", AT, line="0:846", whole=line)
+    ran(found, "curl -s http://board.com/", AT + timedelta(minutes=3), line="0:846", whole=line)
+    ran(found, "curl -s http://board.com/", AT + timedelta(minutes=5, seconds=20), line="0:846", whole=line)
+    slow = logged("s1", AT + timedelta(seconds=12), "/?sort=id")
+    stalled = origin_record(OriginRequest(id="c1", at=AT + timedelta(minutes=5, seconds=16), ip="1.128.0.10",
+                                          method="GET", host="board.com", path="/", status=200, took=136.0))
+
+    timeline = composed_with(monkeypatch, found, (slow, stalled))["timeline"]
+
+    assert [(row["command"], row.get("count")) for row in command_rows(timeline)] == [(line, 2)], (
+        "review r43 R9 and R10: round 1040's sqlmap line lost requests sent 12 s after it, and its curls after "
+        "the IP switch stood apart")
+    assert not [row for row in timeline if row["kind"] == "free_actions"]
+
+
+def test_a_long_unrolled_line_without_its_typed_text_shows_its_first_commands_and_how_many_it_left_out(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    parts = ["clear"] + ["date +%T", "curl -s http://board.com/"] * 10
+    whole = "; ".join(parts)
+    for n, part in enumerate(parts):
+        ran(found, part, AT + timedelta(milliseconds=n), line="0:846", whole=whole)
+
+    [row] = command_rows(composed_with(monkeypatch, found, (logged("c1", AT + timedelta(seconds=1), "/"),))["timeline"])
+
+    assert row["command"] == "; ".join(parts[:debrief.COMMAND_PARTS_SHOWN])
+    assert row["command_rest"] == len(parts) - debrief.COMMAND_PARTS_SHOWN, (
+        "review r43 R12: round 1040's loop line ran 8,171 characters and made one row 2,304 px tall")
+
+
+def test_a_site_pane_row_counts_the_asset_requests_folded_into_its_page_loads_like_the_result_does(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    for n, path in enumerate(("/", "/static/site.css")):
+        Action.objects.create(round=found, player=attacker, kind="site", marker=f"s-{n}", correlation="marker",
+                              source_ip=ORIGIN, started=AT + timedelta(milliseconds=100 * n),
+                              ended=AT + timedelta(milliseconds=100 * n), meta={"method": "GET", "path": path})
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: ())
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [])
+
+    composed = debrief.compose(found)
+
+    [row] = [row for row in composed["timeline"] if row["kind"] == "free_actions"]
+    assert (row["count"], row["requests"]) == (1, 2), (
+        "review r43 R2: round 1038's result counted 2,354 requests and its debrief rows 2,353")
