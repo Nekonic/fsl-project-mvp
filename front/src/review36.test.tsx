@@ -1,13 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetServerClock } from "./api/serverClock";
-import { DebriefReport } from "./pages/Debrief";
+import { DebriefReport, underTheirRows } from "./pages/Debrief";
 import { Result } from "./pages/Result";
 import { RoundAttack } from "./pages/RoundAttack";
 import { RoundDefence } from "./pages/RoundDefence";
 import { RoundLobby } from "./pages/RoundLobby";
 import { Postures } from "./pages/staff/Postures";
+import { DeniedRequests, shownCases } from "./panes/RuleBench";
 import { appliedOrder, type EngineVersion } from "./panes/RuleVersions";
+import { requestPath } from "./panes/Site";
+import { UNCHECKED_REREAD_MS, useRereadUntilChecked } from "./panes/Waf";
 import { forgetRounds, rememberEndReason, rememberLootTaken, rememberRoundLine } from "./roundMemory";
 import { t } from "./strings";
 import { Tile } from "./ui";
@@ -273,5 +276,43 @@ describe("r35 B5-B10", () => {
     await settle();
     const titles = [...document.querySelectorAll("h1, h2")].map((node) => node.textContent);
     expect(titles.filter((title) => title === t("page.staff.postures"))).toHaveLength(1);
+  });
+});
+
+describe("backend r36 wiring", () => {
+  it("shows a decoded request path as it arrives, without encoding it again (A3)", () => {
+    expect(requestPath("http://board.com/search/?q=모니터 받침대")).toBe("/search/?q=모니터 받침대");
+    expect(requestPath("http://board.com")).toBe("/");
+  });
+
+  it("puts a site pane alert row under the site pane row it names (A4)", () => {
+    const rows = [
+      { id: "s1", lane: "attack", kind: "free_actions", via: "site_pane", at: "2026-01-01T00:00:01Z", count: 1, actions: [] },
+      { lane: "attack", kind: "command.run", id: "c1", at: "2026-01-01T00:00:02Z", command: "curl http://board.com/" },
+      { lane: "defence", kind: "alerts", at: "2026-01-01T00:00:05Z", engine: "waf", count: 1, for_row: "s1" },
+    ];
+    expect(underTheirRows(rows as never).map((row) => (row as { id?: string; for_row?: string }).id ?? (row as { for_row?: string }).for_row)).toEqual(["s1", "s1", "c1"]);
+  });
+
+  it("keeps the deny row out of the attack cases, below the table (A5)", () => {
+    const attack = { case: "a1", title: "A1", malicious: true, sent: true, denied: false, refused: true, alerted: false, alerts: [], corroborated: null, recorded_run: false };
+    expect(shownCases([attack, { ...attack, case: "a2" }] as never).map((row) => row.case)).toEqual(["a1", "a2"]);
+    render(<DeniedRequests result={{ attacker_requests: { replayed: 0, refused: 0, tool_runs: 0, origin_denied: 1 } } as never} />);
+    expect(screen.getByText(t("r31.rule_test.denied_requests", { count: "1" }))).toBeTruthy();
+  });
+
+  it("reads the WAF files again a second later while the disk read is behind (WAF)", () => {
+    vi.useFakeTimers();
+    const reread = vi.fn();
+    function Reader({ read }: { read: { checked: boolean } }) {
+      useRereadUntilChecked(read, false, reread);
+      return null;
+    }
+    const shown = render(<Reader read={{ checked: false }} />);
+    vi.advanceTimersByTime(UNCHECKED_REREAD_MS);
+    expect(reread).toHaveBeenCalledTimes(1);
+    shown.rerender(<Reader read={{ checked: true }} />);
+    vi.advanceTimersByTime(UNCHECKED_REREAD_MS * 3);
+    expect(reread).toHaveBeenCalledTimes(1);
   });
 });

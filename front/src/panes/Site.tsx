@@ -47,13 +47,11 @@ function pathFromAddress(host: string, typed: string): string {
   }
 }
 
-function requestPath(url: string): string {
-  try {
-    const parsed = new URL(url, "http://site.invalid");
-    return `${parsed.pathname}${parsed.search}`;
-  } catch {
-    return url;
-  }
+export function requestPath(url: string): string {
+  const scheme = url.indexOf("://");
+  if (scheme < 0) return url;
+  const slash = url.indexOf("/", scheme + 3);
+  return slash < 0 ? "/" : url.slice(slash);
 }
 
 export function framedPath(frame: HTMLIFrameElement | null): string | null {

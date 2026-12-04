@@ -53,21 +53,14 @@ describe("loot format", () => {
     expect(lootOf(`[{"username": "admin", "hash": "h1"}]`)).toEqual([{ username: "admin", hash: "h1" }]);
   });
 
-  it("reads the CSV sqlmap saves for a dumped table, by its username and password columns", () => {
-    const dump = "id,password,username,is_staff\r\n1,pbkdf2_sha256$260000$salt$h1,admin,1\r\n2,\"pbkdf2_sha256$260000$s,2$h2\",alice,0\r\n";
-    expect(lootOf(dump)).toEqual([
-      { username: "admin", password: "pbkdf2_sha256$260000$salt$h1" },
-      { username: "alice", password: "pbkdf2_sha256$260000$s,2$h2" },
-    ]);
-    expect(lootOf("user_login,user_pass\nadmin,$P$Bh1")).toEqual([{ username: "admin", password: "$P$Bh1" }]);
+  it("sends text that is not JSON as the pasted string, for the platform to read as CSV or the table sqlmap prints", () => {
+    const table = "+----------+-----------+\n| username | password  |\n+----------+-----------+\n| admin    | h1        |\n+----------+-----------+";
+    expect(lootOf(table)).toBe(table);
+    expect(lootOf("user_login,user_pass\nadmin,$P$Bh1\n")).toBe("user_login,user_pass\nadmin,$P$Bh1");
   });
 
-  it("refuses CSV without both a username and a password column, or with no row under its header", () => {
-    for (const text of ["id,username\n1,admin", "username,password", "name,hash\nadmin,h1"]) expect(lootOf(text)).toBeUndefined();
-  });
-
-  it("refuses text that is not JSON or holds no username and hash pair", () => {
-    for (const text of ["not json", "7", "[]", "{}", `[["admin"]]`, `[{"name": "admin"}]`, `"admin:h1"`]) expect(lootOf(text)).toBeUndefined();
+  it("refuses JSON that holds no username and hash pair", () => {
+    for (const text of ["7", "[]", "{}", `[["admin"]]`, `[{"name": "admin"}]`, `"admin:h1"`]) expect(lootOf(text)).toBeUndefined();
   });
 });
 

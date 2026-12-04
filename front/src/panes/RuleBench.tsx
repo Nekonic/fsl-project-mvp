@@ -154,21 +154,14 @@ const CASE_COLUMNS: Column<ReplayedCase>[] = [
   { key: "alerts", label: t("col.alerts"), kind: "wrap", cell: (row) => <CaseAlerts row={row} /> },
 ];
 
-export const DENIED_REQUESTS_ROW = "attacker_requests.denied";
-
-export function deniedRequestsRow(result: Pick<RuleTestResult, "attacker_requests">): ReplayedCase | null {
-  const denied = result.attacker_requests?.origin_denied ?? 0;
-  if (denied < 1) return null;
-  return {
-    case: DENIED_REQUESTS_ROW, title: t("r31.rule_test.denied_requests", { count: count(denied) }),
-    malicious: true, sent: true, denied: true, refused: null, alerted: false, alerts: [], corroborated: null, recorded_run: false,
-  };
+export function shownCases(cases: ReplayedCase[]): ReplayedCase[] {
+  return [...cases.filter((row) => row.malicious), ...cases.filter((row) => !row.malicious)];
 }
 
-export function shownCases(cases: ReplayedCase[], result?: Pick<RuleTestResult, "attacker_requests">): ReplayedCase[] {
-  const denied = result ? deniedRequestsRow(result) : null;
-  const attacks = cases.filter((row) => row.malicious);
-  return [...attacks, ...(denied ? [denied] : []), ...cases.filter((row) => !row.malicious)];
+export function DeniedRequests({ result }: { result: Pick<RuleTestResult, "attacker_requests"> }) {
+  const denied = result.attacker_requests?.origin_denied ?? 0;
+  if (denied < 1) return null;
+  return <Text>{t("r31.rule_test.denied_requests", { count: count(denied) })}</Text>;
 }
 
 const FILLED_ONLY: Record<string, (row: ReplayedCase) => boolean> = {
@@ -393,7 +386,8 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
       {!stale && <MistakeCounted result={result} />}
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
-      <RuleTestTable cases={shownCases(result.cases, result)} />
+      <RuleTestTable cases={shownCases(result.cases)} />
+      <DeniedRequests result={result} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );

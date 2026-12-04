@@ -100,7 +100,7 @@ export function lootOf(text: string): unknown {
   try {
     value = JSON.parse(text) as unknown;
   } catch {
-    return csvLootOf(text);
+    return text.trim();
   }
   if (Array.isArray(value)) return value.some(isPair) ? value : undefined;
   if (value && typeof value === "object") return Object.values(value).some((digest) => typeof digest === "string") ? value : undefined;
@@ -116,6 +116,7 @@ function rowOf(row: unknown): LootRow | null {
 }
 
 export function lootRows(value: unknown): LootRow[] {
+  if (typeof value === "string") return (csvLootOf(value) ?? []).map(({ username, password }) => ({ username, hash: password }));
   if (Array.isArray(value)) return value.map(rowOf).filter((row): row is LootRow => row !== null);
   if (value && typeof value === "object") {
     return Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string").map(([username, hash]) => ({ username, hash }));
@@ -216,8 +217,8 @@ function LootForm({ round }: { round: number }) {
           <Button tone="danger" small type="submit" busy={loot.busy} disabled={!open || !text.trim()}>{t("loot.submit")}</Button>
         </FormActions>
         {closed && <Text small>{closed}</Text>}
-        {unreadable && <Text tone="danger" small>{t("error.loot_format")}</Text>}
-        {!unreadable && loot.error && <ErrorNotice error={loot.error} />}
+        {(unreadable || loot.error?.has("loot_format")) && <Text tone="danger" small>{t("error.loot_format")}</Text>}
+        {!unreadable && loot.error && !loot.error.has("loot_format") && <ErrorNotice error={loot.error} />}
       </Form>
     </Card>
   );

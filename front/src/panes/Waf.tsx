@@ -99,6 +99,7 @@ export function Waf({ round }: PaneProps) {
 
   usePaneShownAgain("waf", read.reload);
   useRereadUntilRecorded(round, "waf", read.data?.recorded, ended, read.reload);
+  useRereadUntilChecked(read.data, ended, read.reload);
   const appliedRead = useResource("/api/rounds/{round_id}/defence/waf/versions/{version}/",
     read.data && !read.data.recorded && !ended ? { params: { round_id: round, version: read.data.version } } : null);
   const outside = read.data && !read.data.recorded && !ended ? changedFiles(read.data.files, appliedRead.data?.files) : null;
@@ -162,6 +163,16 @@ export function changedFiles(live: WafFile[], applied: WafFile[] | undefined): s
   if (!applied) return [];
   const was = new Map(applied.map((one) => [one.path, one.text]));
   return live.filter((one) => was.get(one.path) !== one.text).map((one) => fileName(one.path));
+}
+
+export const UNCHECKED_REREAD_MS = 1_000;
+
+export function useRereadUntilChecked(read: { checked?: boolean } | undefined, ended: boolean, reread: () => void): void {
+  useEffect(() => {
+    if (read?.checked !== false || ended) return undefined;
+    const timer = setTimeout(reread, UNCHECKED_REREAD_MS);
+    return () => clearTimeout(timer);
+  }, [read, ended, reread]);
 }
 
 export function LimitWarningBanner({ round }: { round: number }) {

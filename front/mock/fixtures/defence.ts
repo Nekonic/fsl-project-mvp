@@ -139,7 +139,7 @@ export const fixtures = [
     sha: "5d1f0a9c3b7e44c2", source: "terminal" as const, files: [{ path: "local.rules", text: idsText }],
   })),
   reply("get", "/api/rounds/{round_id}/defence/waf/", () => ({
-    files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })), sha: "9be1c04f7a3d2e58", version: wafHead.version, recorded: true, tested: null, rule_engine: "DetectionOnly" as const,
+    files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })), sha: "9be1c04f7a3d2e58", version: wafHead.version, recorded: true, tested: null, rule_engine: "DetectionOnly" as const, checked: true,
   })),
   reply("get", "/api/rounds/{round_id}/defence/waf/versions/", [
     { version: 2, applied_at: minutesFromNow(-9), tested: null, same_as_tested: false, sha: "9be1c04f7a3d2e58", source: "terminal" },

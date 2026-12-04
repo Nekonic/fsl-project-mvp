@@ -482,7 +482,7 @@ describe("ScoreReport", () => {
       probe_cases: { count: 1, refused: 1, alerted: 0, denied: 0 },
       attacker_requests: { replayed: 0, refused: 0, tool_runs: 3, origin_denied: 4 },
     } as never} />);
-    expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(2);
+    expect(screen.getAllByText(t("r30.rule_test.deny"))).toHaveLength(1);
     expect(screen.getByText(t("r31.rule_test.denied_requests", { count: "4" }))).toBeTruthy();
     expect(screen.getByText("probe p")).toBeTruthy();
     expect(screen.queryByText(t("rule_test.missed"))).toBeNull();
