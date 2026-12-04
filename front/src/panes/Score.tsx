@@ -100,6 +100,7 @@ export function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">)
 
 function FreeActions({ score }: { score: ScoreShown }) {
   const origins = score.free_actions.by_origin;
+  if (!origins.length) return null;
   const limited = origins.some((origin) => (origin.limited ?? 0) > 0);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },

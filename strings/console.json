@@ -666,6 +666,8 @@
   "r37.rule_test.passed_requests": "통과한 공격자 요청",
   "r37.rule_test.passed_request_count": "{count}건",
   "r40.rule_test.section.attacker": "공격자 요청",
+  "r42.rule_test.section.tool_runs": "도구 실행",
+  "r42.rule_test.run_count": "{count}회",
   "mistakes.left": "남은 기회 {left}/{allowed}",
   "mistakes.engine.waf": "WAF",
   "mistakes.engine.ids": "IDS",
