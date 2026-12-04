@@ -27,12 +27,12 @@ def test_the_csrf_route_sets_the_cookie_the_console_reads(browser):
     assert answer.cookies["cr_csrf"].value and not answer.cookies["cr_csrf"]["httponly"]
 
 
-def test_signing_in_opens_a_session_that_me_reports(browser, learner):
+def test_signing_in_answers_what_me_reports_so_the_console_needs_no_second_read(browser, learner):
     answer = sign_in(browser, "learner")
 
-    assert answer.status_code == 200 and answer.json() == {"user": "learner"}
-    assert browser.get("/api/me/").json() == {"user": "learner", "is_staff": False, "approved": True,
-                                             "must_change_password": False}
+    assert answer.status_code == 200
+    assert answer.json() == {"user": "learner", "is_staff": False, "approved": True, "must_change_password": False}
+    assert browser.get("/api/me/").json() == answer.json()
 
 
 def test_me_tells_staff_apart(browser, staff):

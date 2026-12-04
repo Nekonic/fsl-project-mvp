@@ -240,7 +240,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SignedIn'
+                $ref: '#/components/schemas/Me'
           description: ''
         default:
           description: refused
@@ -278,8 +278,12 @@ paths:
       security:
       - cr_session: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
         default:
           description: refused
           content:
@@ -524,6 +528,11 @@ paths:
           type: integer
           maximum: 200
           minimum: 1
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          minimum: 0
       - in: query
         name: problem
         schema:
@@ -5812,13 +5821,6 @@ components:
           type: string
       required:
       - turnstile_site_key
-    SignedIn:
-      type: object
-      properties:
-        user:
-          type: string
-      required:
-      - user
     SignedUp:
       type: object
       properties:

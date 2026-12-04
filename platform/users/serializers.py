@@ -18,10 +18,6 @@ class SignUpSettings(serializers.Serializer):
     turnstile_site_key = serializers.CharField(allow_blank=True)
 
 
-class SignedIn(serializers.Serializer):
-    user = serializers.CharField(source="username")
-
-
 class SignedUp(serializers.Serializer):
     user = serializers.CharField(source="username")
     approved = serializers.BooleanField(source="is_active")

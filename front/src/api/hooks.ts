@@ -163,9 +163,10 @@ export interface Session {
   me: Me | undefined;
   loading: boolean;
   reload: () => void;
+  signedIn: (me: Me) => void;
 }
 
-export const SessionContext = createContext<Session>({ me: undefined, loading: true, reload: () => undefined });
+export const SessionContext = createContext<Session>({ me: undefined, loading: true, reload: () => undefined, signedIn: () => undefined });
 
 export function useSession(): Session {
   return useContext(SessionContext);

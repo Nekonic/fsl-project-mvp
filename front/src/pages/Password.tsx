@@ -1,26 +1,33 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { useRowAction, useSession } from "../api/hooks";
 import { to } from "../links";
 import type { PageProps } from "../routes";
 import { navigate } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { fieldErrors, formErrors, t } from "../strings";
-import { Button, Card, CardTitle, Field, Form, FormErrorLines, Input, PageBody, Stack } from "../ui";
+import { Button, Card, CardTitle, Field, Form, FormErrorLines, Input, Notice, PageBody, Stack } from "../ui";
 
 const PASSWORD_FIELDS = ["current_password", "new_password"];
+export const CHANGED_SHOWN_MS = 1_500;
 
 export function Password(_props: PageProps) {
   const session = useSession();
   const change = useRowAction<"own", "post", "/api/auth/password/">("post", "/api/auth/password/");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const forced = Boolean(session.me?.must_change_password);
+  const [changed, setChanged] = useState(false);
+  const [forced] = useState(Boolean(session.me?.must_change_password));
+  useEffect(() => {
+    if (!changed) return undefined;
+    const home = setTimeout(() => navigate(to.home(), true), CHANGED_SHOWN_MS);
+    return () => clearTimeout(home);
+  }, [changed]);
 
   const submit = async () => {
     const said = await change.run("own", { body: { current_password: current, new_password: next } });
-    if (said.ok) {
-      session.reload();
-      navigate(to.home(), true);
+    if (said.ok && said.data) {
+      session.signedIn(said.data);
+      setChanged(true);
     }
   };
 
@@ -32,6 +39,7 @@ export function Password(_props: PageProps) {
         <Card pad="md">
           <CardTitle>{t("password.title")}</CardTitle>
           <Stack>
+            {changed ? <Notice tone="ok">{t("password.changed")}</Notice> : (
             <Form onSubmit={() => void submit()}>
               <Field label={t(forced ? "password.temporary" : "password.current")} error={byField.current_password}>
                 <Input value={current} onValue={setCurrent} name="current_password" type="password" autoComplete="current-password"
@@ -42,8 +50,11 @@ export function Password(_props: PageProps) {
                   bad={Boolean(byField.new_password)} />
               </Field>
               <FormErrorLines lines={formErrors(failed, PASSWORD_FIELDS)} />
-              <Button tone="primary" type="submit" block busy={change.busyFor("own")}>{t("password.submit")}</Button>
+              <Button tone="primary" type="submit" block busy={change.busyFor("own")}>
+                {t(change.busyFor("own") ? "password.changing" : "password.submit")}
+              </Button>
             </Form>
+            )}
           </Stack>
         </Card>
       </PageBody>

@@ -391,14 +391,14 @@ describe("grey text", () => {
 
 const BUTTON_KEYS = [
   "access.vpn.download", "access.vpn.issue", "access.vpn.reissue", "access.vpn.reissue_confirm", "access.vpn.revoke", "access.vpn.revoke_confirm",
-  "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit",
+  "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
   "cases.fire", "common.cancel", "common.reload", "common.to_home", "common.validate", "debrief.card_link",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
   "lobby.close", "lobby.close_confirm", "lobby.closing", "lobby.copied", "lobby.copy", "lobby.create_submit",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
   "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
-  "r32.home.range_held.go", "records.open", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "r32.home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "rules.apply", "rules.check", "rules.reading", "rules.test", "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.problems.new",
   "staff.remove", "users.reset", "users.reset_confirm", "staff.round.case_add", "staff.round.objective_add", "staff.save",

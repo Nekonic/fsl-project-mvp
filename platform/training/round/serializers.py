@@ -493,6 +493,7 @@ class Debrief(serializers.Serializer):
 class RecordsQuery(serializers.Serializer):
     problem = serializers.IntegerField(required=False)
     limit = serializers.IntegerField(required=False, min_value=1, max_value=200)
+    offset = serializers.IntegerField(required=False, min_value=0)
 
 
 class RecordLine(serializers.Serializer):

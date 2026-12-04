@@ -31,13 +31,14 @@ export function AppPage({ title, crumbs, console, bare, children }: AppPageProps
   useEffect(() => {
     document.title = title ? `${title} - ${t(brandLabel)}` : t(brandLabel);
   }, [title]);
-  const links: NavLink[] = bare || !me
+  const signOutLink: NavLink = { label: t(signOutLabel), onClick: () => void signOut() };
+  const links: NavLink[] = !me
     ? []
-    : [
+    : bare ? [signOutLink] : [
       ...topNav.filter((entry) => !entry.staff || me.is_staff).map((entry) => ({
         label: t(me.is_staff && entry.staffLabel ? entry.staffLabel : entry.label), href: entry.href, current: place.path.startsWith(entry.href),
       })),
-      { label: t(signOutLabel), onClick: () => void signOut() },
+      signOutLink,
     ];
   const shownCrumbs = crumbs && crumbs.length ? [{ label: t(homeCrumb), href: to.home() }, ...crumbs] : [];
   return (

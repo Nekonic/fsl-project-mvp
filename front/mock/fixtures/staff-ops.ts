@@ -56,6 +56,7 @@ const CORP_CARDS = [
 
 export const fixtures = [
   reply("get", "/api/staff/users/", accounts),
+  reply("post", "/api/staff/users/{username}/password/", (asked) => ({ username: asked.params.username ?? "", temporary_password: "Xq3_vN8kLp2Rt9Wm" })),
   reply("post", "/api/staff/users/{username}/approve/", (asked) => accountWith(asked.params.username, true)),
   reply("post", "/api/staff/users/{username}/disable/", (asked) => accountWith(asked.params.username, false)),
   refuse("post", "/api/staff/users/{username}/disable/", 409, [{ path: "", code: "own_account" }], { variant: "own-account" }),

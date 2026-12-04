@@ -3,6 +3,10 @@ import { refuse, reply, type Fixture } from "../fixture";
 const SIGNED_OUT_VARIANTS = ["signed-out", "wrong-password", "pending", "too-many", "username-taken", "weak-password", "turnstile-failed"];
 const BACK_TO_SIGNED_IN = { "Set-Cookie": "mock_variant=; Path=/; Max-Age=0" };
 
+function signedInAs(user: string) {
+  return { user, is_staff: true, must_change_password: false, approved: true };
+}
+
 function signedOutMe(variant: string): Fixture {
   return refuse("get", "/api/me/", 401, [{ path: "", code: "not_signed_in" }], { variant });
 }
@@ -14,7 +18,7 @@ function signInFromSignedOut(): Fixture {
     variant: "signed-out",
     answer: (asked) => ({
       status: 200,
-      body: { user: (asked.body as { username?: string } | undefined)?.username ?? "learner-one" },
+      body: signedInAs((asked.body as { username?: string } | undefined)?.username ?? "learner-one"),
       headers: BACK_TO_SIGNED_IN,
     }),
   };
@@ -27,7 +31,7 @@ export const fixtures = [
   reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "learner" }),
   reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "allocation-free" }),
   reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "allocation-running" }),
-  reply("post", "/api/auth/login/", (asked) => ({ user: asked.body?.username ?? "learner-one" })),
+  reply("post", "/api/auth/login/", (asked) => signedInAs(asked.body?.username ?? "learner-one")),
   signInFromSignedOut(),
   refuse("post", "/api/auth/login/", 400, [{ path: "", code: "wrong_credentials" }], { variant: "wrong-password" }),
   refuse("post", "/api/auth/login/", 403, [{ path: "", code: "account_pending" }], { variant: "pending" }),

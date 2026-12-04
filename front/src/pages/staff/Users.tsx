@@ -11,6 +11,8 @@ type Account = Schemas["Account"];
 type Block = Schemas["Block"];
 type Standing = "pending" | "active" | "disabled";
 
+export const RESET_COLUMN_WIDTH = "16rem";
+
 export function standingOf(account: Account): Standing {
   if (account.approved) return "active";
   return account.disabled ? "disabled" : "pending";
@@ -84,7 +86,7 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
       ),
     },
     reset: {
-      key: "reset", label: t("users.col.password"), kind: "nowrap",
+      key: "reset", label: t("users.col.password"), kind: "nowrap", width: RESET_COLUMN_WIDTH,
       cell: (account) => account.is_staff ? null : issued[account.username] ? <Text mono tone="heading">{issued[account.username]}</Text> : (
         <RowActions error={reset.errorFor(account.username) && errorText(reset.errorFor(account.username))}>
           <ConfirmButton small busy={reset.busyFor(account.username)} confirm={t("users.reset_confirm")}

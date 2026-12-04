@@ -6,7 +6,7 @@ import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
 import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
-import { byEndDescending, playerOf } from "./Records";
+import { byEndDescending, playerOf, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
@@ -104,7 +104,7 @@ describe("RoundLobby rounds", () => {
       return json({ allocation: 63, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
     }));
     return render(
-      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "63" }} />
       </SessionContext.Provider>,
     );
@@ -147,7 +147,7 @@ describe("RoundLobby rounds", () => {
         rounds: [{ round: 75, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-three")] }] });
     }));
     render(
-      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "63" }} />
       </SessionContext.Provider>,
     );
@@ -172,7 +172,7 @@ describe("RoundLobby rounds", () => {
         rounds: [{ round: 76, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
     }));
     render(
-      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "64" }} />
       </SessionContext.Provider>,
     );
@@ -365,7 +365,7 @@ describe("RoundLobby creator's seat", () => {
       return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "65" }} />
       </SessionContext.Provider>,
     );
@@ -394,7 +394,7 @@ describe("RoundLobby creator's seat", () => {
       return json({ allocation: 66, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "66" }} />
       </SessionContext.Provider>,
     );
@@ -610,7 +610,7 @@ describe("Home for any approved learner", () => {
       return json([]);
     }));
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, must_change_password: false, approved: true } as never, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "pvp-defender", is_staff: false, must_change_password: false, approved: true } as never, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Home params={{}} />
       </SessionContext.Provider>,
     );
@@ -819,7 +819,7 @@ describe("debrief bot refusals", () => {
       left_of_round_s: 0 };
     const debrief = { pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
     const staff = { user: "admin", is_staff: true, must_change_password: false, approved: true } as never;
-    render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
+    render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined, signedIn: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
     expect(document.body.textContent).toContain(t("debrief.col.refusals"));
   });
 
@@ -948,7 +948,7 @@ describe("attack console's case list", () => {
       return new Response(JSON.stringify({ errors: [{ path: "", code: "not_found" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "player", approved: true, is_staff: isStaff, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundAttack params={{ round: "84" }} />
       </SessionContext.Provider>,
     );
@@ -1104,7 +1104,7 @@ describe("access page profile download", () => {
       if (made) saved.push({ name: this.download, blob: made });
     });
     render(
-      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim/a b", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1153,7 +1153,7 @@ describe("access page after the round ended", () => {
       return json([]);
     }));
     render(
-      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "kim", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <Access params={{}} />
       </SessionContext.Provider>,
     );
@@ -1183,11 +1183,41 @@ describe("Home past rounds", () => {
   });
 });
 
+describe("Records pages", () => {
+  it("shows the records fifty at a time and moves between pages by the address (review r41 C5)", async () => {
+    const asked: string[] = [];
+    const line = (record: number) => ({ record, round_number: record, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+      started: null, ended: new Date(Date.UTC(2026, 0, 1) + record * 60_000).toISOString(), end_reason: "time_up", incomplete: false });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://localhost");
+      asked.push(`${url.pathname}${url.search}`);
+      const offset = Number(url.searchParams.get("offset"));
+      const limit = Number(url.searchParams.get("limit"));
+      return json(Array.from({ length: 120 }, (_, at) => line(120 - at)).slice(offset, offset + limit));
+    }));
+    history.replaceState(null, "", "/records");
+    const page = render(<Records params={{}} />);
+    await screen.findByText(t("round.name", { round: 120 }));
+    expect(page.container.querySelectorAll("tbody tr")).toHaveLength(RECORDS_PER_PAGE);
+    expect(screen.queryByText(t("records.page_previous"))).toBeNull();
+    fireEvent.click(screen.getByText(t("records.page_next")));
+    await screen.findByText(t("round.name", { round: 70 }));
+    expect(location.search).toBe("?page=2");
+    fireEvent.click(screen.getByText(t("records.page_next")));
+    await screen.findByText(t("round.name", { round: 20 }));
+    expect(page.container.querySelectorAll("tbody tr")).toHaveLength(20);
+    expect(screen.queryByText(t("records.page_next"))).toBeNull();
+    expect(asked).toEqual([`/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=0`, `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=50`,
+      `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=100`]);
+    history.replaceState(null, "", "/");
+  });
+});
+
 describe("RoundLobby slot", () => {
   it("names the range slot by its number to staff, never by the stack name", async () => {
     allocationAnswering(67, null);
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "admin", approved: true, is_staff: true, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "67" }} />
       </SessionContext.Provider>,
     );
@@ -1198,7 +1228,7 @@ describe("RoundLobby slot", () => {
   it("shows a learner no slot number", async () => {
     allocationAnswering(68, null);
     const page = render(
-      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined }}>
+      <SessionContext.Provider value={{ me: { user: "learner-one", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined }}>
         <RoundLobby params={{ allocation: "68" }} />
       </SessionContext.Provider>,
     );
@@ -1646,7 +1676,7 @@ describe("r26 range page", () => {
     }));
     return reads;
   }
-  const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined }}>{node}</SessionContext.Provider>;
+  const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>{node}</SessionContext.Provider>;
 
   it("never says on the range page that the attacker already reached an objective", async () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });

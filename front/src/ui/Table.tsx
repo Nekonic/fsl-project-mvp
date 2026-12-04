@@ -10,6 +10,7 @@ export interface Column<Row> {
   cell: (row: Row, index: number) => ComponentChildren;
   title?: (row: Row) => string | undefined;
   span?: (row: Row) => number;
+  width?: string;
 }
 
 export interface TableProps<Row> {
@@ -52,7 +53,7 @@ export function Table<Row>({ columns, rows, rowKey, variant = "plain", foot, onR
   const table = (
     <table class={VARIANT[variant]}>
       <thead>
-        <tr>{columns.map((column) => <th key={column.key} class={column.kind === "num" || column.kind === "end" ? "cell-end" : undefined}>{column.label}</th>)}</tr>
+        <tr>{columns.map((column) => <th key={column.key} class={column.kind === "num" || column.kind === "end" ? "cell-end" : undefined} style={column.width ? { width: column.width } : undefined}>{column.label}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((row, index) => (

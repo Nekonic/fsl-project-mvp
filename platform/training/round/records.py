@@ -6,7 +6,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from cr import errors
@@ -105,14 +105,15 @@ LISTED_WITHOUT = ("score", "debrief", "bot")
 LISTED_AT_MOST = 200
 
 
-def listed_for(user, problem_id: int | None = None, limit: int | None = None) -> list[RoundRecord]:
-    found = RoundRecord.objects.select_related("problem", "attack_user", "defence_user").defer(*LISTED_WITHOUT)
+def listed_for(user, problem_id: int | None = None, limit: int | None = None, offset: int = 0) -> list[RoundRecord]:
+    found = RoundRecord.objects.select_related("problem", "attack_user", "defence_user").defer(*LISTED_WITHOUT).order_by(
+        F("ended").desc(nulls_last=True), "-round_number")
     if not user.is_staff:
         found = found.filter(Q(attack_user=user) | Q(defence_user=user))
         found = found.filter(Q(problem=None) | Q(problem__published=True))
     if problem_id is not None:
         found = found.filter(problem_id=problem_id)
-    return [as_forfeit(one) for one in found[:min(limit or LISTED_AT_MOST, LISTED_AT_MOST)]]
+    return [as_forfeit(one) for one in found[offset:offset + min(limit or LISTED_AT_MOST, LISTED_AT_MOST)]]
 
 
 def record(record_id: int, user) -> RoundRecord:

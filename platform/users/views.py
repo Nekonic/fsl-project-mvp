@@ -31,17 +31,21 @@ class Csrf(APIView):
         return Response(serializers.CsrfIssued({"ok": True}).data)
 
 
+def shown_me(user) -> dict:
+    return serializers.Me({"username": user.username, "is_staff": user.is_staff, "is_active": user.is_active,
+                           "must_change_password": users.must_change_password(user)}).data
+
+
 class Login(APIView):
     before_password_change = True
     permission_classes = [users.CsrfChecked]
 
-    @extend_schema(tags=ACCOUNTS, request=serializers.Credentials, responses=serializers.SignedIn,
+    @extend_schema(tags=ACCOUNTS, request=serializers.Credentials, responses=serializers.Me,
                    operation_id="auth_login")
     def post(self, request):
         given = serializers.Credentials(data=request.data)
         given.is_valid(raise_exception=True)
-        user = service.sign_in(request, **given.validated_data)
-        return Response(serializers.SignedIn(user).data)
+        return Response(shown_me(service.sign_in(request, **given.validated_data)))
 
 
 class SignUp(APIView):
@@ -77,23 +81,20 @@ class Me(APIView):
 
     @extend_schema(tags=ACCOUNTS, responses=serializers.Me, operation_id="me")
     def get(self, request):
-        shown = {"username": request.user.username, "is_staff": request.user.is_staff,
-                 "is_active": request.user.is_active,
-                 "must_change_password": users.must_change_password(request.user)}
-        return Response(serializers.Me(shown).data)
+        return Response(shown_me(request.user))
 
 
 class PasswordChange(APIView):
     before_password_change = True
     permission_classes = [permissions.IsAuthenticated]
 
-    @extend_schema(tags=ACCOUNTS, request=serializers.PasswordChange, responses={204: None},
+    @extend_schema(tags=ACCOUNTS, request=serializers.PasswordChange, responses=serializers.Me,
                    operation_id="auth_password_change")
     def post(self, request):
         given = serializers.PasswordChange(data=request.data)
         given.is_valid(raise_exception=True)
         service.change_password(request, **given.validated_data)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(shown_me(request.user))
 
 
 class Users(APIView):

@@ -81,6 +81,11 @@ export const fixtures = [
   refuse("get", "/api/rounds/{round_id}/debrief/", 409, [{ path: "", code: "round_running" }], { variant: "round-running" }),
   reply("get", "/api/records/", [recordLine(12, 40), recordLine(11, 38)]),
   reply("get", "/api/records/", [], { variant: "records-empty" }),
+  reply("get", "/api/records/", (asked) => {
+    const offset = Number(asked.query.get("offset") ?? 0);
+    const limit = Number(asked.query.get("limit") ?? 200);
+    return Array.from({ length: 120 }, (_, at) => recordLine(200 - at, 300 - at)).slice(offset, offset + limit);
+  }, { variant: "records-many" }),
   reply("get", "/api/records/{record_id}/", (asked) => ({
     ...recordLine(Number(asked.params.record_id), 40), card: "A3", score, debrief, bot: {},
   })),

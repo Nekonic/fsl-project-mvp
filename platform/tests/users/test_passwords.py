@@ -12,8 +12,9 @@ WRONG = "wrong-password-0"
 
 def signed_in(username, password=PASSWORD):
     browser = APIClient(REMOTE_ADDR=CALLER)
-    assert browser.post("/api/auth/login/", {"username": username, "password": password},
-                        format="json").status_code == 200
+    answer = browser.post("/api/auth/login/", {"username": username, "password": password}, format="json")
+    assert answer.status_code == 200
+    assert answer.json() == browser.get("/api/me/").json()
     return browser
 
 
@@ -28,7 +29,7 @@ def reset(desk, username):
 def test_an_account_changes_its_own_password_and_signs_in_with_the_new_one(learner, forget_counts):
     browser = signed_in("learner")
 
-    assert change(browser).status_code == 204
+    assert change(browser).status_code == 200
     assert browser.get("/api/me/").status_code == 200
     signed_in("learner", NEW)
     refused(APIClient(REMOTE_ADDR=CALLER).post("/api/auth/login/", {"username": "learner", "password": PASSWORD},
@@ -39,7 +40,7 @@ def test_changing_the_password_ends_every_other_session_of_the_account(learner, 
     elsewhere = signed_in("learner")
     browser = signed_in("learner")
 
-    assert change(browser).status_code == 204
+    assert change(browser).status_code == 200
 
     refused(elsewhere.get("/api/me/"), 401, "not_signed_in")
     assert browser.get("/api/me/").json()["user"] == "learner"
@@ -105,8 +106,10 @@ def test_after_a_reset_the_learner_must_change_the_password_before_anything_else
     refused(browser.get("/api/rounds/"), 403, "password_change_required")
     refused(browser.get("/api/vpn/profile/"), 403, "password_change_required")
 
-    assert change(browser, current=temporary).status_code == 204
+    changed = change(browser, current=temporary)
 
+    assert changed.status_code == 200
+    assert changed.json() == {"user": "learner", "is_staff": False, "approved": True, "must_change_password": False}
     assert browser.get("/api/me/").json()["must_change_password"] is False
     assert browser.get("/api/vpn/profile/").status_code == 204
 
