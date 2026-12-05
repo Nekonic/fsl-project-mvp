@@ -1281,9 +1281,12 @@ describe("access page profile download", () => {
     );
     for (let turn = 0; turn < 4; turn += 1) await settle();
     expect(screen.queryByText(t("access.vpn.download"))).toBeNull();
+    expect(screen.getByText(t("access.vpn.address"))).toBeTruthy();
     fireEvent.click(screen.getByText(t("access.vpn.reissue")));
     fireEvent.click(screen.getByText(t("access.vpn.reissue_confirm")));
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
+    expect(screen.queryByText(t("access.vpn.address")), "review r55 S8: the issued profile already shows Address and Endpoint").toBeNull();
+    expect(screen.queryByText(t("access.vpn.endpoint"))).toBeNull();
     const [file] = saved;
     expect(saved.map((each) => each.name)).toEqual(["cr-kimab.conf"]);
     expect(file?.blob.type).toBe("text/plain");

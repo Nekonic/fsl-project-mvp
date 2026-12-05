@@ -7,6 +7,7 @@ import { forgetServerClock } from "./api/serverClock";
 import { ShellFrame } from "./panes/Terminal";
 import { Kibana } from "./panes/Kibana";
 import { Site } from "./panes/Site";
+import { factLines } from "./pages/Debrief";
 
 afterEach(() => {
   cleanup();
@@ -123,5 +124,16 @@ describe("the site pane's wait (review r55 S6)", () => {
     expect(screen.getByText(/^사이트 여는 중 \d+초$/)).toBeTruthy();
     expect(document.querySelector("iframe")).toBeNull();
     answerState(json({ target: { hosts: ["board.com"] } }));
+  });
+});
+
+describe("a debrief action row's counts (review r55 S7)", () => {
+  it("puts the origin on a line of its own so the counts after it stay on one line", () => {
+    const facts: Array<[string, string]> = [
+      [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "2건"], [t("r52.col.alerted_requests"), "1건"],
+      [t("r32.debrief.fact.blocked"), "0건"], [t("r40.debrief.fact.denied"), "0건"],
+    ];
+    expect(factLines(facts)).toEqual([facts.slice(0, 1), facts.slice(1)]);
+    expect(factLines(facts.slice(1))).toEqual([facts.slice(1)]);
   });
 });
