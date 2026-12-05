@@ -1,6 +1,6 @@
 # 지금 상태
 
-클라우드에서 지금 무엇이 돌고, 무엇을 확인했고, 무엇이 남았는지 적는 곳입니다. 현재 상태는 이 파일에만 씁니다.
+클라우드에서 지금 도는 버전, 확인 결과, 남은 문제를 이 파일에만 적습니다.
 
 - 남은 일 전체: `~/.cache/fsl-work/user-orders.md` (문서에서는 "user-orders #번호"로 부름)
 - 지난 배포 기록: `docs/STATE.md`의 "Past deploys" 표
@@ -11,7 +11,7 @@
 
 ## 클라우드 현재 상태
 
-range는 학습자 한 명에게 주는 VM 네 대(kali, waf, infra, target)입니다. 두 학습자가 공격과 방어를 나눠 맡는 `pvp` 라운드에서는 둘이 range 하나를 함께 씁니다. OpenStack Heat stack 하나가 range 하나이고, 미리 만들어 둔 range를 slot이라고 부릅니다.
+range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이고, OpenStack Heat stack 하나로 만듭니다. 두 학습자가 공격과 방어를 나눠 맡는 `pvp` 라운드에서는 둘이 range 하나를 함께 씁니다. 미리 만들어 둔 range를 slot이라고 부릅니다.
 
 | 항목 | 지금 값 |
 |---|---|
@@ -26,27 +26,27 @@ range는 학습자 한 명에게 주는 VM 네 대(kali, waf, infra, target)입�
 
 ## 학습자가 공개 주소로 들어오는 길
 
-1. 학습자가 https://fsl.aps.or.kr 을 엽니다. 이 도메인은 Cloudflare 프록시를 거칩니다.
-2. Cloudflare는 본 웹 서버(aps.or.kr)의 nginx로 보냅니다. 인증서는 이 nginx에 있습니다.
-3. 본 웹 서버 nginx는 192.168.1.80에서 플랫폼 VM의 8000번으로 평문 HTTP로 넘깁니다.
-4. 플랫폼은 192.168.1.80만 믿을 수 있는 프록시로 봅니다(`cloud.yaml`의 `platform.trusted_proxies`). 그래서 로그인 제한과 주소 차단이 학습자 주소별로 걸립니다.
+1. 학습자가 https://fsl.aps.or.kr 을 엶. 이 도메인은 Cloudflare 프록시를 거침.
+2. Cloudflare는 본 웹 서버(aps.or.kr)의 nginx로 보냄. 인증서는 이 nginx에 있음.
+3. 본 웹 서버 nginx는 192.168.1.80에서 플랫폼 VM의 8000번으로 평문 HTTP로 넘김.
+4. 플랫폼은 192.168.1.80만 믿을 수 있는 프록시로 봄(`cloud.yaml`의 `platform.trusted_proxies`). 그래서 로그인 제한과 주소 차단이 학습자 주소별로 걸림.
 
-공유기 설정 절차는 `docs/OPENSTACK.md` 5.7에 있습니다. 80과 443은 본 웹 서버로, tcp 2222와 udp 51820-51919는 플랫폼 VM으로 넘기게 되어 있습니다.
+공유기 설정 절차는 `docs/OPENSTACK.md` 5.7에 있습니다. 이 절차대로면 공유기가 80과 443은 본 웹 서버로, tcp 2222와 udp 51820-51919는 플랫폼 VM으로 넘깁니다.
 
 12-05 개발 VM 확인 결과:
 
-- `timeout 10 nc -vz fsl.aps.or.kr 2222`는 두 번 모두 10초 안에 연결되지 않았습니다. 이 이름은 Cloudflare 주소(104.21.68.131, 172.67.195.141)로 풀립니다.
-- 플랫폼 VM과 개발 VM이 인터넷으로 나가는 주소는 203.237.211.217입니다(`curl https://ifconfig.me`). `timeout 10 nc -vz 203.237.211.217 2222`도 두 번 모두 10초 안에 연결되지 않았습니다. 이 시험은 안에서 한 것이라, 공유기가 안에서 공인 주소로 되돌아오는 연결(hairpin NAT)을 받지 않아도 같은 결과가 나옵니다.
-- `nc -vz 192.168.2.247 2222`는 연결되고 `SSH-2.0-OpenSSH_10.0p2`로 답합니다.
-- 플랫폼에 `CR_JUMP_HOST`가 없어서, 접속 화면은 ssh 호스트로 요청의 호스트 이름을 보여 줍니다. 공개 주소로 들어온 학습자에게는 `fsl.aps.or.kr`입니다(`training/round/auth.py`의 `with_jump_host`).
-- 로그인하지 않고 https://fsl.aps.or.kr/site/999999/board.com/ 을 열면 302의 `Location`이 `http://fsl.aps.or.kr:8000/login/?next=...`입니다. `curl -m 10 http://fsl.aps.or.kr:8000/login/`은 10초 안에 연결되지 않았습니다.
+- `timeout 10 nc -vz fsl.aps.or.kr 2222`는 두 번 모두 10초 안에 연결되지 않았음. 이 이름은 Cloudflare 주소(104.21.68.131, 172.67.195.141)로 풀림.
+- 플랫폼 VM과 개발 VM이 인터넷으로 나가는 주소는 203.237.211.217임(`curl https://ifconfig.me`). `timeout 10 nc -vz 203.237.211.217 2222`도 두 번 모두 10초 안에 연결되지 않았음. 이 시험은 안에서 한 것이라, 공유기가 hairpin NAT를 하지 않으면 포트 포워딩이 맞아도 같은 결과가 나옴.
+- `nc -vz 192.168.2.247 2222`는 연결되고 `SSH-2.0-OpenSSH_10.0p2`로 답함.
+- 플랫폼에 `CR_JUMP_HOST`가 없어서, 접속 화면은 ssh 호스트로 요청의 호스트 이름을 보여 줌. 공개 주소로 들어온 학습자에게는 `fsl.aps.or.kr`임(`training/round/auth.py`의 `with_jump_host`).
+- 로그인하지 않고 https://fsl.aps.or.kr/site/999999/board.com/ 을 열면 302의 `Location`이 `http://fsl.aps.or.kr:8000/login/?next=...`임. `curl -m 10 http://fsl.aps.or.kr:8000/login/`은 10초 안에 연결되지 않았음.
 
 계정:
 
-- 가입은 Cloudflare Turnstile을 통과해야 하고, 관리자가 승인해야 로그인됩니다.
-- 누구나 상단 바의 비밀번호 변경에서 비밀번호를 바꿉니다.
-- 스태프는 계정 관리에서 학습자 비밀번호를 초기화합니다. 임시 비밀번호는 한 번만 보이고, 학습자가 비밀번호를 바꾸기 전까지 다른 기능은 막힙니다.
-- admin 비밀번호는 사용자가 직접 바꿉니다(user-orders #124).
+- 가입은 Cloudflare Turnstile을 통과해야 하고, 관리자가 승인해야 로그인됨.
+- 누구나 상단 바의 비밀번호 변경에서 비밀번호를 바꿈.
+- 스태프는 계정 관리에서 학습자 비밀번호를 초기화함. 임시 비밀번호는 한 번만 보이고, 학습자가 비밀번호를 바꾸기 전까지 다른 기능은 막힘.
+- admin 비밀번호는 사용자가 직접 바꿈(user-orders #124).
 
 ## 12-02 이후 수정 사항
 
@@ -70,16 +70,16 @@ range는 학습자 한 명에게 주는 VM 네 대(kali, waf, infra, target)입�
 
 ## 확인 결과
 
-- 2026-12-05 22:22 `bin/facts`: `origin/dev`와 VM이 같은 커밋이고 CI `tests`가 통과했습니다. slot 상태는 admin 로그인이 `401 wrong_credentials`로 거절되어 읽지 못했습니다.
-- 22:40 https://fsl.aps.or.kr/api/auth/csrf/ 가 Cloudflare를 거쳐 200으로 답합니다. `GET /api/auth/signup/`이 Turnstile 사이트 키를 주므로 Turnstile이 켜져 있습니다.
-- 55차 리뷰는 라운드 1071-1079에서 했습니다. 결함 목록은 `~/.cache/fsl-work/review-r55-findings.md`에 있고, 56차에서 고쳤습니다.
-- 57차 리뷰는 네 갈래(board-pvp, corp-defence, def-vs-ai, newcomer-staff)로 돌고 있고, 22:40에 결함 목록 파일은 없습니다.
+- 2026-12-05 22:22 `bin/facts`: `origin/dev`와 VM이 같은 커밋이고 CI `tests`가 통과했음. slot 상태는 admin 로그인이 `401 wrong_credentials`로 거절되어 읽지 못했음.
+- 22:40 https://fsl.aps.or.kr/api/auth/csrf/ 가 Cloudflare를 거쳐 200으로 답함. `GET /api/auth/signup/`이 Turnstile 사이트 키를 주므로 Turnstile이 켜져 있음.
+- 55차 리뷰는 라운드 1071-1079에서 했음. 결함 목록은 `~/.cache/fsl-work/review-r55-findings.md`에 있고, 56차에서 고쳤음.
+- 57차 리뷰는 네 갈래(board-pvp, corp-defence, def-vs-ai, newcomer-staff)로 돌고 있고, 22:40에 결함 목록 파일은 없음.
 
 ## 역할 이미지를 다시 구울 때까지 남는 문제
 
 아래 다섯 가지는 역할 파일에서 고쳤거나 이미지를 다시 구울 때 고치기로 미룬 것이고, 지금 이미지에는 들어 있지 않습니다. 리뷰에서도 결함으로 세지 않습니다. 이미지를 다시 구우면 `bin/cloud up --replace`로 VM을 다시 만듭니다.
 
-| 이미지 | 증상 | 고친 곳 |
+| 이미지 | 증상 | 수정 위치 |
 |---|---|---|
 | kali | 복기에 친 줄 대신 실행된 프로그램을 이어 붙인 줄이 보임 | `deploy/roles/kali/bashrc` (12-03) |
 | waf | WAF 터미널에서 `sed -i`가 실패함(디렉터리 쓰기 권한) | 아직 안 고침. 29차 리뷰에서 찾아 재굽기 때 고치기로 미룸 |
@@ -91,11 +91,15 @@ range는 학습자 한 명에게 주는 VM 네 대(kali, waf, infra, target)입�
 
 `main`에는 게이트 2 전까지 옛 제품이 있습니다(user-orders #28).
 
-1. 리뷰와 고치기를 반복합니다. 점수 결함과 고장 결함이 0건인 차수가 나오면 멈춥니다. 문구 결함도 태그 전에 고칩니다(사용자가 미룬 것은 제외).
-2. 역할 이미지를 다시 굽고 `bin/cloud up --replace`로 배포합니다.
-3. `release` 스킬을 따릅니다: 지시 목록 검사, 남은 결함 0건, 최종 검사(`bin/verify --fast`와 acceptance 전체), 문서 리뷰.
-4. 태그(`v1.0.0`)를 달고 게이트 2 페이지로 사용자 승인을 받습니다.
-5. `main`의 역사가 `dev`와 달라서 `merge -s ours`로 합친 뒤 fast-forward로 올립니다(사용자 11-30 승인).
+1. 리뷰와 고치기를 반복함. 점수 결함과 고장 결함이 0건인 차수가 나오면 멈춤. 문구 결함도 태그 전에 고침(사용자가 미룬 것은 제외).
+2. 역할 이미지를 다시 굽고 `bin/cloud up --replace`로 배포함.
+3. `release` 스킬을 따름.
+   - 지시 목록 검사
+   - 남은 결함 0건
+   - 최종 검사: `bin/verify --fast`와 acceptance 전체
+   - 문서 리뷰
+4. 태그(`v1.0.0`)를 달고 게이트 2 페이지로 사용자 승인을 받음.
+5. `main`의 역사가 `dev`와 달라서 `merge -s ours`로 합친 뒤 fast-forward로 올림(사용자 11-30 승인).
 
 외부 학습자 개방(user-orders #27)은 그다음 마지막 작업입니다.
 
