@@ -187,7 +187,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                alerts.py    AlertCursor로 알림 수집과 읽기
                waf_log.py   WAF 접근 로그(트래픽), 오류 로그의 deny, limit_req 줄
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
-               views.py     이벤트 피드, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 잃은 IP만 읽음)   management/commands/  register_pipeline
+               views.py     이벤트 피드, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
     content/   catalog.py(wargames/와 cases/ 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API

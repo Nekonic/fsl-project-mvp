@@ -380,7 +380,7 @@ def test_the_bot_note_is_one_line_per_row_it_names_by_id_and_leaves_out_what_the
         prompt), "review r24 A1: free prose let an orphan 그래서 sentence and an invented 500 응답 through"
     assert "the line names none of them" in prompt and "`<row id>: <item>`" in prompt
     assert "never on -다 or -습니다" in prompt and "never a thing" in prompt
-    assert "잃은 IP로 잃었습니다" in prompt and "never apologize" in prompt
+    assert "차단된 IP로 차단되었습니다" in prompt and "never 잃은 IP" in prompt and "never apologize" in prompt
     assert "never 공격 면" in prompt and "never 공격 측" in prompt and "레드팀" in prompt
     assert "one line per timeline row below" in watch.INTENT_LINES and "never quotes the row's title" in (
         watch.INTENT_LINES)
@@ -1082,7 +1082,7 @@ def test_a_bot_that_closed_in_time_is_not_stopped_by_the_grace():
 def test_the_launcher_keeps_only_intent_lines_that_name_a_row_it_was_given_one_per_row():
     note = ("의도 노트:\n"
             "c45e9a01: 정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림\n"
-            "- 5be1d002：deny로 IP를 잃어 다음 IP로 옮김\n"
+            "- 5be1d002：deny로 IP가 차단되어 다음 IP로 옮김\n"
             "그래서 같은 요청을 다시 보냄\n"
             "0badc0de: 세 번째 행의 해시가 잘려 있어서 다시 시도함\n"
             "c45e9a01: 같은 행에 두 번째 줄\n"
@@ -1090,7 +1090,7 @@ def test_the_launcher_keeps_only_intent_lines_that_name_a_row_it_was_given_one_p
 
     assert launcher.intent_lines(note, frozenset({"c45e9a01", "5be1d002", "9a110004"})) == [
         {"row": "c45e9a01", "text": "정렬 파라미터에 sqlmap을 붙여 계정 덤프를 노림"},
-        {"row": "5be1d002", "text": "deny로 IP를 잃어 다음 IP로 옮김"}], (
+        {"row": "5be1d002", "text": "deny로 IP가 차단되어 다음 IP로 옮김"}], (
         "review r24 A1: a word filter left an orphan 그래서 sentence and let invented facts through")
 
 
@@ -1568,7 +1568,7 @@ def test_the_brief_gives_times_as_the_timeline_s_screen_time_and_the_screen_s_wo
     brief = " ".join((REPO / "bots/prompts/claude_code.md").read_text().split())
 
     assert "`screen_time`" in brief and "nine hours" not in brief and "nine hours" not in launcher.ASK_NOTE
-    assert all(word in brief for word in ("출발지 IP", "never 원점", "잃은 IP", "never spend", "룰 테스트", "반영"))
+    assert all(word in brief for word in ("출발지 IP", "never 원점", "차단된 IP", "never 잃은 IP or spend", "룰 테스트", "반영"))
     assert "no lists" in brief
     assert all(word in brief for word in ("never 경보", "never 자유 요청", "never 브리프"))
     assert all(slop in brief for slop in ("one-line moral", "noun plus 이다", "in parentheses", "짚자면"))

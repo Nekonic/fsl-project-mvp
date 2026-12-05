@@ -1,7 +1,7 @@
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
-import { clockSeconds, count, eul, responseSeconds } from "../format";
+import { clockSeconds, count, eul, ga, responseSeconds } from "../format";
 import { to } from "../links";
 import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, useReadAgainWhilePending, useSettledWhenJudged, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
@@ -68,7 +68,10 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   for (const field of ["origin", "case", "ip", "tool", "exit_code", "signature", "command", "name", "version"]) params[field] = text(row, field);
   if (typeof row.case === "string" && typeof row.title === "string" && row.title) params.case = row.title;
   if ("engine" in row) params.engine = engineOf(row);
-  if (typeof row.ip === "string" && row.ip) params.eul = eul(row.ip);
+  if (typeof row.ip === "string" && row.ip) {
+    params.eul = eul(row.ip);
+    params.ga = ga(row.ip);
+  }
   if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "round.ended") params.reason = endedReason(text(row, "reason"), endedBy);
   if (row.kind === "bot_note") {

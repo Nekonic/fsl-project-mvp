@@ -426,24 +426,6 @@ function ToolRunsLine({ runs, engine }: { runs: NonNullable<NonNullable<RuleTest
   );
 }
 
-function UnreplayedLine({ untested }: { untested: number }) {
-  return (
-    <Stats>
-      <Stat label={t("r40.rule_test.section.attacker")} value={t("r56.rule_test.request_count", { count: count(untested) })} />
-      <Stat label={t("rule_test.untested")} value={count(untested)} />
-    </Stats>
-  );
-}
-
-export function UnreplayedRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
-  if (engine !== "ids" || !(result.summary?.attacker_requests.untested ?? 0)) return null;
-  return (
-    <PaneSection title={t("r40.rule_test.section.attacker")}>
-      <Text>{t("r56.rule_test.untested_requests.ids")}</Text>
-    </PaneSection>
-  );
-}
-
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const summary = result.summary;
   if (!summary) return null;
@@ -458,7 +440,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
             return <Stat key={kind} label={t(CASE_KIND_ALERTED[kind])} value={`${count(section.alerted)}/${count(section.count)}`} />;
           })}
         </Stats>
-        {(sent.untested ?? 0) > 0 && <UnreplayedLine untested={sent.untested ?? 0} />}
+        {(sent.untested ?? 0) > 0 && <Text>{t("rule_test.untested_requests.ids", { count: count(sent.untested ?? 0) })}</Text>}
         {summary.tool_runs && <ToolRunsLine runs={summary.tool_runs} engine={engine} />}
       </Stack>
     );
@@ -491,7 +473,6 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
       <AttackerRequestRows result={result} />
-      <UnreplayedRequests result={result} engine={engine} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} engine={engine} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );

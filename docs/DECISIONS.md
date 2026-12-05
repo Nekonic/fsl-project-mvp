@@ -119,6 +119,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
+- A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
 
 ### Process
 
@@ -14574,3 +14575,14 @@ takes both seats, and never two (`invalid_choice`). No problem offers `sandbox`,
 
 Not adopted: a separate solo seat or a third side (every side check, the event audiences and the jump grants are
 per seat already), and starting the round on create (the start stays the learner's press, as in every round).
+
+## 2026-12-06 — A spent origin is 차단된 IP
+
+The user, 2026-12-06 (user-orders #138): "잃은 말고 차단된 IP".
+
+Every text a learner reads about a spent origin says 차단: the attack console's card 차단된 IP, the result's origin
+column 차단됨, the debrief rows 출발지 IP 5.188.10.10이 차단됨 and 출발지 IP 5.188.10.10이 deny로 차단됨 (or limit_req로), the end
+reason and the closed loot form 출발지 IP가 모두 차단됨, a tool stopped by it IP 차단으로 중지, and the bot prompt's
+word list. `front/src/wording.test.ts` fails on any console string that pairs IP with 잃. The objective's own words
+(방어 실패로 잃음 for a penalty loss) are a different thing and stay. Earlier entries quoting 잃은 IP are kept as
+written.

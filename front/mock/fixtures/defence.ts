@@ -72,7 +72,7 @@ function idsResult(test: number, errors: RuleError[]): RuleTestResult {
       tool_cases: { count: 1, refused: 0, alerted: 1, denied: 0, passed: 1 },
       probe_cases: { count: 2, refused: 0, alerted: 2, denied: 0, passed: 2 },
       benign_cases: { count: benign.length, refused: 0, alerted: 0, denied: 0, passed: benign.length },
-      attacker_requests: { count: 0, refused: 0, denied: 0, passed: 0, untested: 0 },
+      attacker_requests: { count: 162, refused: 0, denied: 0, passed: 0, untested: 162 },
       tool_runs: { count: 1, denied: 0, untested: 1 },
     },
     untested_tools: [{ tool: "sqlmap", runs: 1, denied: 0 }],

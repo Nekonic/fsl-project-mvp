@@ -900,8 +900,8 @@ describe("debrief judged and origin lines", () => {
   it("names why an origin was spent: given up, deny or limit_req", () => {
     const spent = (by: string) => rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by });
     expect(spent("player")).toBe("출발지 IP 5.188.10.10을 다음 IP로 넘김");
-    expect(spent("deny")).toBe("출발지 IP 5.188.10.10을 deny로 잃음");
-    expect(spent("limit_req")).toBe("출발지 IP 5.188.10.10을 limit_req로 잃음");
+    expect(spent("deny")).toBe("출발지 IP 5.188.10.10이 deny로 차단됨");
+    expect(spent("limit_req")).toBe("출발지 IP 5.188.10.10이 limit_req로 차단됨");
   });
 });
 

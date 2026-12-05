@@ -84,7 +84,12 @@ describe("console wording", () => {
   });
 
   it("names deny as what the origin hit in the debrief", () => {
-    expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1" })).toContain("deny로 잃음");
+    expect(t("debrief.row.origin.spent_by.deny", { ip: "10.0.0.1", ga: "이" })).toBe("출발지 IP 10.0.0.1이 deny로 차단됨");
+  });
+
+  it("calls a spent origin 차단된 IP, never 잃은 IP (user-orders #138)", () => {
+    expect(t("origins.spent")).toBe("차단된 IP");
+    expect(allEntries().filter(([, text]) => /IP[^,.]*잃|잃은 IP/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
   it("writes an origin change one way in the debrief: handed over or lost, then the next IP", () => {
@@ -190,7 +195,7 @@ describe("console wording per side and per row", () => {
 const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "판정 대기", dropped: /채점 대기/ },
   { kept: "적용", dropped: /반영/ },
-  { kept: "출발지 IP를 모두 잃", dropped: /(?<!출발지 )IP를 모두 잃|모두 차단됐을 때/ },
+  { kept: "출발지 IP가 모두 차단", dropped: /(?<!출발지 )IP가 모두 차단|IP를 모두 잃|모두 차단됐을 때/ },
   { kept: "관리자", dropped: /운영자|스태프/ },
   { kept: "라운드", dropped: /이번 판/ },
   { kept: "대상 사이트", dropped: /타깃|공격 대상 사이트|훈련 대상/ },

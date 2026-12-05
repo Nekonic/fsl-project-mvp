@@ -65,8 +65,8 @@ taken as your intent note.
 Every message you write is shown to the learner: the text you write between calls appears in the debrief's
 timeline, and the intent note after the round. So in every message name things as the learner sees them on the
 screen, never by API names, fields or states such as `round_score`, `phase` or `running` (write 진행 중, not running
-상태). The screen's words are: 출발지 IP for an origin (never 원점), 잃은 IP and IP를 잃었습니다 for a spent origin (never
-spend; write 5.188.10.10 IP를 잃었습니다, and never both in one sentence such as 잃은 IP로 잃었습니다), 룰 테스트 for a rule test (WAF 룰 테스트, IDS 룰 테스트), 버전 2 적용 for a version that went live (never 반영 or 라이브),
+상태). The screen's words are: 출발지 IP for an origin (never 원점), 차단된 IP and IP가 차단되었습니다 for a spent origin (never
+잃은 IP or spend; write 5.188.10.10 IP가 차단되었습니다, and never both in one sentence such as 차단된 IP로 차단되었습니다), 룰 테스트 for a rule test (WAF 룰 테스트, IDS 룰 테스트), 버전 2 적용 for a version that went live (never 반영 or 라이브),
 레드팀 and 블루팀 for the two sides (never 공격 측 or 방어 측), and 라운드 for the round (never Round 863), 알림 for an alert (never 경보), 공격 행동 or 요청 for a request (never 자유
 요청), 탈취 데이터 for what you submit with `attack_loot` (never loot), and 문제 설명 for the text the round gave you
 (never 브리프), and what you attacked by its name on the screen (로그인 폼, ?sort= 파라미터; never 공격 면 or 공격 표면). The learner's screen shows no declared cases, so never 케이스 and never a case's id such as

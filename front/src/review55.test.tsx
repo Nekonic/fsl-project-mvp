@@ -34,11 +34,13 @@ describe("every action row kind shows the same cells (review r55 N4)", () => {
 });
 
 describe("the rule tests name the same groups and say why one was not tested (review r55 N5)", () => {
-  it("counts the attacker requests an IDS test cannot replay, with the reason", () => {
-    render(<RuleTestSection engine="ids" stale={false} result={base({ passed: true, summary: { ...base().summary, attacker_requests: sent(12) } }) as never} />);
+  it("counts the attacker requests an IDS test cannot replay once, in one summary line with the reason (user-orders #139)", () => {
+    render(<RuleTestSection engine="ids" stale={false} result={base({ passed: true, summary: { ...base().summary, attacker_requests: sent(162) } }) as never} />);
     const heads = [...document.querySelectorAll(".pane-section-head h2")].map((one) => one.textContent ?? "");
-    expect(heads).toContain(t("r40.rule_test.section.attacker"));
-    expect(screen.getByText(t("r56.rule_test.untested_requests.ids"))).toBeTruthy();
+    expect(heads).not.toContain(t("r40.rule_test.section.attacker"));
+    expect(screen.getByText(t("rule_test.untested_requests.ids", { count: "162" }))).toBeTruthy();
+    expect(screen.queryByText(t("rule_test.untested"))).toBeNull();
+    expect(document.body.textContent?.split("162").length).toBe(2);
   });
 
   it("heads the WAF test's untested tool runs 도구 실행 with their reason", () => {
