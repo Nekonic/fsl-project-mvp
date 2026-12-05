@@ -80,6 +80,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
 - corp's database commits without waiting on the disk (`--sync-binlog=0`, `--innodb-flush-log-at-trx-commit=2`). (2026-12-01)
 - One port: the console, the API and the site pane are on 8000, the site pane under a no-script policy. (2026-11-28)
+- The site pane answers HTML without its script elements, which could never run there, and only a page load (a navigation or a non-GET) waits for the origin spend read; Kibana's inline CSP probe is made inert on its app pages. (2026-12-05)
 - The public address reaches the platform through the main web server's nginx: Cloudflare, then that nginx (TLS), then plain HTTP to the platform VM's 8000; the platform takes the learner's address and the scheme from `X-Forwarded-For` and `X-Forwarded-Proto` only when the connection comes from an address in `platform.trusted_proxies`. TLS in the platform's own nginx on 443 stays an alternative, off without a certificate. (2026-12-04)
 - Sign-up with an email, approved by staff; from internal networks only (`CR_SIGNUP_FROM`) unless Cloudflare Turnstile is on, then from anywhere through its challenge. (2026-12-04)
 - The first account is `admin` / `123456`. (2026-11-20)
@@ -14387,3 +14388,50 @@ debrief drops one that still does. Both prompts ask for the aim as a verb (데�
 일으킴), not a noun phrase stacked before 요청을 보냄.
 
 W8. The debrief's rule lines join the count and 일치 with a no-break space; a test fails on any `}회 ` in the strings.
+
+## 2026-12-05 — Review r55 lane S: the start count, a fallen range's create form, waits on frames, a returned console
+
+S1. Review r54 W1 counted both seats from the round's `started`, but `started` was set about 4 s after the press
+(after the snapshot) and set again when the round began running, both during `starting`, so the presser's count
+went 5, 1, 0. `round.starting` is now logged right after the phase update with the press time, rounds and range
+lines carry it as `starting_since` while starting, and every counter counts from the earlier of the press it saw
+and that time and never shows less than it showed. While a console or range page waits for its round to start, the
+event follower reads every 1 s instead of every 3 s.
+
+S2. The range page keeps 라운드 만들기 after an objective fell in a wargame whose secret does not rotate (corp), with
+its button off and the reason line "공격자가 이미 목표를 달성한 range입니다. 반납하고 새로 여세요.", as decided on
+2026-11-30; review r30 had removed the form along with the sentence.
+
+S3. The IDS test tests the sensor's file as it reads it before the test and shows that file; the sentence that the
+file differed and the refused first test are gone.
+
+S4. A terminal frame holds keys, pastes and IME input until its shell prompts ($ # % > at the cursor) or its output
+has not changed for 3 s; typed keys had been echoed by the platform-side tty before ssh reached the shell and made
+the frame look ready. One terminal address counts one wait across remounts. The 11 s Kali reload (ttyd page to token
+3.3 s, token to websocket 3.0 s) fell while round 1077's end ran on the same platform, unverified.
+
+S5, S6. Kibana and the site pane count their wait from the first moment ("Kibana 여는 중 N초" until Kibana's chrome
+is drawn; "사이트 여는 중 N초" from the pane's first render). Round 1078's site page answered in 0.26 s and its
+stylesheet went out 4.4 s later; each site request, asset included, had waited up to 2 s for the spend read. Each
+site answer now logs its time before the send, to the target and back, and in all (`training.round.site`).
+
+S7. A debrief action row puts the origin on its own line and its counts on the next, each count unbroken.
+
+S8. After issuing a VPN profile, the card no longer repeats its Address and Endpoint below the profile text.
+
+S9. A console whose round is gone (its range returned and the round deleted after `RETAIN_CLOSED_MINUTES`) shows
+반납됨 in its header, no forfeit button and no panes.
+
+S10. Kibana 8.15's inline probe (`kbnUnsafeInlineTest`) was refused by Kibana's own CSP on every console load; the
+2026-12-04 lane C entry left it as expected. Its app pages now pass through an nginx location that asks Kibana for
+an uncompressed page, turns the probe's tag into `type="text/plain"` and gzips the page; Kibana's bootstrap then
+finds no `__kbnCspNotEnforced__`, as in any browser that enforces CSP. The site pane drops script elements from
+HTML answers; its CSP is unchanged.
+
+S11. The staff 방어 설정 list was right to be empty (all 15 stored postures are left by checks and hidden by name);
+the wargame read measured 0.19 s cold and 0.02 s warm, and the 5.2 s fell beside two 5.4 s pool reads. The list no
+longer waits for the wargame read when it has nothing to group.
+
+Tests: `platform/tests/training/round/test_lifecycle.py`, `platform/tests/training/round/test_panes.py`,
+`platform/tests/test_front.py`, `front/src/review55s.test.tsx`, `front/src/pages/pages.test.tsx`,
+`front/src/panes/panes.test.tsx`.
