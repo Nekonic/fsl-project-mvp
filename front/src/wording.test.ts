@@ -1,19 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import table from "@strings/console.json";
-import { hasString, t } from "./strings";
+import { t } from "./strings";
 
 describe("console wording", () => {
-  it("names the home 1:1 card once, by its matchup, with no second title", () => {
-    expect(hasString("home.pvp_title")).toBe(false);
-    expect(hasString("home.rounds_count")).toBe(false);
-  });
-
-  it("keeps no sentence that hands the defender the WAF mode answer or repeats the ended round on a pane", () => {
-    expect(hasString("waf.rule_engine.detection_only")).toBe(false);
-    expect(hasString("rules.round_ended")).toBe(false);
-  });
-
   it("writes the sign-up password hint in one form", () => {
     expect(sentencesOf(t("signup.password_rule")).every((sentence) => POLITE.test(sentence))).toBe(true);
   });
@@ -28,12 +18,6 @@ describe("console wording", () => {
 
   it("states the 1:1 mistake rules in one line on the round create form (user-orders #104)", () => {
     expect(t("r35.lobby.mistake_rule")).not.toMatch(/[.\n]|다$/);
-    expect(allEntries().filter(([key]) => key.startsWith("r30.lobby.mistake.") || key.startsWith("r25.lobby.pvp_mistake.")).map(([key]) => key)).toEqual([]);
-  });
-
-  it("leaves an open seat empty, with no sentence on how another learner joins (review r36 B10)", () => {
-    expect(allEntries().filter(([key]) => key === "lobby.empty_seat").map(([key]) => key)).toEqual([]);
-    expect(allEntries().filter(([key]) => key.startsWith("r25.lobby.seat_open.")).map(([key]) => key)).toEqual([]);
   });
 
 
@@ -56,19 +40,11 @@ describe("console wording", () => {
   });
 
   it("explains no mechanism and points no sentence back at the screen being read", () => {
-    const keys = Object.keys(allEntries().reduce((all, [key]) => ({ ...all, [key]: true }), {} as Record<string, boolean>));
-    expect(keys.filter((key) => ["r18.lobby.expires_note", "round.created_detail", "r25.round.created_detail.opener"].includes(key))).toEqual([]);
     expect(t("lobby.rounds")).toBe("라운드");
   });
 
   it("names the attacker's case columns plainly, not with the invented 정해진 공격", () => {
     expect(allEntries().filter(([key, text]) => key.startsWith("result.") && text.includes("정해진 공격")).map(([key]) => key)).toEqual([]);
-  });
-
-  it("drops the IDS how-it-works note and the empty SSH card filler", () => {
-    expect(hasString("ids.terminal_note")).toBe(false);
-    expect(hasString("access.ssh.none")).toBe(false);
-    expect(hasString("versions.same_as_tested")).toBe(false);
   });
 
   it("labels the VPN confirm presses as presses, with the consequence in the warning beside them", () => {
@@ -110,7 +86,6 @@ describe("console wording", () => {
 
   it("keeps none of the mechanism sentences, screen pointers and obvious tails cut in review 27", () => {
     expect(allEntries().filter(([, text]) => MECHANISM_CUT.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
-    expect(Object.keys(table).filter((key) => MECHANISM_CUT_KEYS.includes(key))).toEqual([]);
   });
 });
 
@@ -133,10 +108,6 @@ const MECHANISM_CUT = [
   "-J와 -i만으로는", "두 번 확인하라고", "이 라운드의 Kali", "그사이 실행한 명령은", "직접 입력했든 아니든",
   "통과하지 않아", "통과하지 못해", "통과한 뒤 터미널에서",
 ];
-const MECHANISM_CUT_KEYS = ["home.pvp_lead", "access.lead", "access.vpn.lead", "records.lead", "records.incomplete_notice", "debrief.card_lead",
-  "staff.round.probe_cases_empty", "staff.round.objectives_empty",
-  "staff.posture.waf_note", "range.recording_lead", "waf.rule_engine.detection_only.nginx", "mistakes.same_text", "round.starting_detail",
-  "home.waiting_range.reason", "lobby.close_warning", "lobby.ending"];
 const LEARNER_ONLY = ["result.free_title",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
@@ -144,7 +115,7 @@ const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.n
 const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by.", "r25.reason.", "r28.lobby.pvp_mistakes", "r28.loot."];
+const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by.", "r28.loot."];
 const SHORT_ITEM_KEYS: string[] = [];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
@@ -399,16 +370,8 @@ describe("r32 wording", () => {
     expect(t("debrief.row.rule.applied", { engine: "WAF", version: 1 })).toContain(named);
   });
 
-  it("keeps no hero count, no reject mechanism sentence and no acceptance posture group", () => {
-    for (const key of ["home.rounds_title", "home.stat.wargames", "users.reject_warning", "r20.staff.postures.acceptance"]) expect(hasString(key)).toBe(false);
-  });
-
   it("counts down to the judge", () => {
     expect(t("r32.score.judge_in", { seconds: 42 })).toBe("판정까지 42초");
-  });
-
-  it("keeps no waiting line or last-minute hint for the round header", () => {
-    for (const key of ["r32.round.waiting_opponent", "round.last_minute.attack"]) expect(hasString(key)).toBe(false);
   });
 });
 

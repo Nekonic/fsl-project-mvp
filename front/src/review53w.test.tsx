@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasString, t } from "./strings";
+import { t } from "./strings";
 import { startingSeconds, StartingFor } from "./console/RoundHeader";
 import { Loot } from "./panes/Loot";
 import { Origins } from "./panes/Origins";
@@ -51,7 +51,6 @@ describe("the loot guidance (review r53 W6)", () => {
     const before = [...section.children].slice(0, [...section.children].findIndex((child) => child.querySelector("textarea")));
     expect(before.map((child) => child.textContent).filter((text) => text !== t("loot.title"))).toEqual([t("r54.loot.lead")]);
     expect(t("r54.loot.lead")).not.toContain("그대로");
-    expect(hasString("r23.loot.json_lead")).toBe(false);
   });
 });
 

@@ -8,6 +8,11 @@ import { errorLine, errorText, hasString, REFERENCE, t } from "./strings";
 const SRC = join(process.cwd(), "src");
 const REPO = join(SRC, "..", "..");
 const ABBREVIATION = /\b(TP|FP|FN|TN)\b/;
+const UNREAD_UNTIL_DECIDED = [
+  "missed.origin_spent_after_loss", "missed.other_origin_spent", "missed.version_before_alert", "missed.version_after_loss", "missed.version_not_replayed",
+  "responded_by.origin_spent", "responded_by.waf_version",
+  "r23.responded_by.origin_spent.deny", "r23.responded_by.origin_spent.limit_req", "r23.responded_by.origin_spent.either",
+];
 
 function sourceFiles(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
@@ -51,6 +56,22 @@ describe("console strings", () => {
   it("has every label key the layouts and the nav name", () => {
     const missing = found(/\blabel: ["']([a-z_]+\.[\w.-]+)["']/g).filter(({ key }) => !hasString(key));
     expect(missing).toEqual([]);
+  });
+
+  it("has no key the product code never reads", () => {
+    const code = sources.map(({ text }) => text).join("\n");
+    const literals = new Set([...code.matchAll(/["'`]([\w.-]+)["'`]/g)].map((match) => match[1] as string));
+    const referred = new Set(Object.values(table).flatMap((value) => [...value.matchAll(REFERENCE)].map((match) => match[1] as string)));
+    const prefixes = [
+      ...[...code.matchAll(/\btFor\(\s*["'`]([^"'`$]+)["'`]/g)].map((match) => `${match[1] as string}.`),
+      ...[...code.matchAll(/["']([\w.-]+\.)["']\s*\+/g)].map((match) => match[1] as string),
+    ];
+    const templates = [...code.matchAll(/`([\w.-]*(?:\$\{[^`{}]*(?:\{[^`{}]*\}[^`{}]*)*\}[\w.-]*)+)`/g)]
+      .map((match) => (match[1] as string).split(/\$\{[^`{}]*(?:\{[^`{}]*\}[^`{}]*)*\}/))
+      .filter((parts) => parts.some((part) => /[a-z_]\.|\.[a-z_]/.test(part)))
+      .map((parts) => new RegExp(`^${parts.map((part) => part.replace(/\./g, "\\.")).join("[\\w.-]+")}$`));
+    const read = (key: string) => literals.has(key) || referred.has(key) || prefixes.some((prefix) => key.startsWith(prefix)) || templates.some((template) => template.test(key));
+    expect(Object.keys(table).filter((key) => !read(key) && !UNREAD_UNTIL_DECIDED.includes(key))).toEqual([]);
   });
 
   it("names every error code of the schema", () => {
