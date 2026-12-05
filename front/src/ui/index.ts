@@ -1,7 +1,7 @@
 export { Icon, HeroArt, type IconName } from "./Icon";
 export { Button, Link, type ButtonTone } from "./Button";
 export { ConfirmButton } from "./ConfirmButton";
-export { Badge, Badges, Dot, type BadgeTone, type DotTone } from "./Badge";
+export { Badge, Badges, type BadgeTone } from "./Badge";
 export { Card, CardHead, CardLead, CardTitle, Section, Group, GroupHead, Stack, Row, Columns } from "./Card";
 export { Hero, type HeroStat, type HeroFact } from "./Hero";
 export { Tiles, Tile, TargetHead, ListRow, type TileTone } from "./Tiles";
@@ -18,10 +18,10 @@ export {
 } from "./Console";
 export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from "./Site";
 export { CodeEditor, type CodeEditorProps } from "./Editor";
-export { OpRow, ServerDots, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerDot, type MapFrameProps } from "./Ops";
+export { OpRow, ServerStates, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerState, type MapFrameProps } from "./Ops";
 export {
   Split, EditorCard, EditorHead, EditorStrip, EditorSection, EditorBand, FieldNote, EditorGroup, Chips, PickList, LineList,
   WithUnit, PublishRow, FilePick, EditorFoot, FilePane,
   type PickItem, type PickGroup, type LineItem, type FileChoice,
 } from "./EditorParts";
-export { pvpTileLook, roundTileLook, sideTileLook, phaseTone, type TileLook } from "./looks";
+export { pvpTileLook, roundTileLook, sideTileLook, phaseTone, phaseWordTone, type TileLook } from "./looks";

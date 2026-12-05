@@ -7,7 +7,7 @@ import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
 import { errorLine, errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
+import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow, RowActions } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
@@ -22,9 +22,9 @@ const HOSTS = ["kali", "waf", "infra", "target"];
 
 type SlotState = "allocated" | "idle" | "running" | "failed";
 
-const SLOT_TONE: Record<SlotState, BadgeTone> = { allocated: "info", idle: "ok", running: "warn", failed: "danger" };
-const PROBE_TONE: Record<string, BadgeTone> = { recording: "warn", done: "ok", failed: "danger" };
-const SERVER_TONE: Record<Server["state"], DotTone> = { running: "ok", setting_up: "warn", building: "warn", failed: "danger", off: "off", deleting: "off", unknown: "off" };
+const SLOT_TONE: Record<Exclude<SlotState, "running">, TextTone> = { allocated: "info", idle: "ok", failed: "danger" };
+const PROBE_TONE: Record<string, TextTone> = { done: "ok", failed: "danger" };
+const SERVER_TONE: Partial<Record<Server["state"], TextTone>> = { setting_up: "warn", building: "warn", failed: "danger" };
 
 function slotStateOf(slot: SlotLine): SlotState {
   if (slot.allocation !== null) return "allocated";
@@ -32,14 +32,8 @@ function slotStateOf(slot: SlotLine): SlotState {
   return "idle";
 }
 
-function WargameName({ id, wargames }: { id: string; wargames: Map<string, Wargame> }) {
-  const found = wargames.get(id);
-  return (
-    <Row>
-      {found && <Text strong tone="heading">{wargameName(found.id)}</Text>}
-      <Text mono small>{id}</Text>
-    </Row>
-  );
+function WargameName({ id }: { id: string }) {
+  return <Text strong tone="heading">{wargameName(id)}</Text>;
 }
 
 function serverState(server: Server | undefined): string {
@@ -54,8 +48,8 @@ function Servers({ standing, reading }: { standing: SlotStanding | undefined; re
   const hosts = [...HOSTS.filter((host) => byHost.has(host)), ...standing.servers.map((server) => server.host).filter((host) => !HOSTS.includes(host))];
   const shown: Array<[string, Server | undefined]> = (hosts.length ? hosts : HOSTS).map((host) => [host, byHost.get(host)]);
   return (
-    <ServerDots servers={shown.map(([host, server]) => ({
-      host, tone: server ? SERVER_TONE[server.state] : "off", state: serverState(server),
+    <ServerStates servers={shown.map(([host, server]) => ({
+      host, tone: server ? SERVER_TONE[server.state] : undefined, state: serverState(server),
     }))} />
   );
 }
@@ -70,23 +64,24 @@ function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; 
   );
 }
 
-function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
+function SlotsCard({ slots, pool, poolReading, probeAllocations }: {
   slots: SlotLine[];
   pool: Map<number, SlotStanding>;
   poolReading: boolean;
-  wargames: Map<string, Wargame>;
   probeAllocations: Set<number>;
 }) {
   const columns: Column<SlotLine>[] = [
     { key: "slot", label: t("lobby.slot"), kind: "key", cell: (slot) => t("slot.stack", { slot: slot.slot }) },
-    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (slot) => <WargameName id={slot.wargame} wargames={wargames} /> },
+    { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (slot) => <WargameName id={slot.wargame} /> },
     {
       key: "state", label: t("col.state"),
       cell: (slot) => {
         const state = slotStateOf(slot);
         return (
           <Stack gap="sm">
-            <Row><Badge tone={SLOT_TONE[state]}>{tFor("range.slot_state", state)}</Badge></Row>
+            <Row>{state === "running"
+              ? <Badge tone="warn">{tFor("range.slot_state", state)}</Badge>
+              : <Text tone={SLOT_TONE[state]}>{tFor("range.slot_state", state)}</Text>}</Row>
             <SlotProblems standing={pool.get(slot.slot)} slot={slot} />
           </Stack>
         );
@@ -104,7 +99,7 @@ function SlotsCard({ slots, pool, poolReading, wargames, probeAllocations }: {
   ];
   return (
     <Card>
-      <CardHead title={t("range.slots")} meta={<Badge>{count(slots.length)}</Badge>} />
+      <CardHead title={t("range.slots")} />
       <Table variant="grid" columns={columns} rows={slots} rowKey={(slot) => slot.slot} />
     </Card>
   );
@@ -180,7 +175,7 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
       ))}
       {fabric && (
         <OpRow>
-          <Badge tone={fabric.clean ? "ok" : "warn"}>{t(fabric.clean ? "range.fabric_clean" : "range.fabric_dirty")}</Badge>
+          {!fabric.clean && <Text tone="warn">{t("range.fabric_dirty")}</Text>}
           <Text small>{t("range.fabric_present", { names: fabric.present.join(" · ") || "" })}</Text>
           {built && built.created.length > 0 && <Text small>{t("range.fabric_created", { names: built.created.join(" · ") })}</Text>}
         </OpRow>
@@ -213,20 +208,17 @@ function useProbeProgress(allocation: number | undefined): ProbeProgress | undef
 type RecordedProbes = Wargame["probes"];
 
 function RecordedState({ probes }: { probes: RecordedProbes }) {
-  if (!probes) return <Badge tone="warn">{t("range.probe_state.none")}</Badge>;
-  return (
-    <Row>
-      <Badge tone="ok">{t("range.probe_state.recorded")}</Badge>
-      <Text small>{`${day(probes.recorded_at)} ${clock(probes.recorded_at)}`}</Text>
-    </Row>
-  );
+  if (!probes) return null;
+  return <Text small>{`${day(probes.recorded_at)} ${clock(probes.recorded_at)}`}</Text>;
 }
 
 function ProbeState({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
   if (!progress) return <RecordedState probes={probes} />;
   return (
     <Row>
-      <Badge tone={PROBE_TONE[progress.state] ?? "neutral"}>{tFor("range.probe_state", progress.state)}</Badge>
+      {progress.state === "recording"
+        ? <Badge tone="warn">{tFor("range.probe_state", progress.state)}</Badge>
+        : <Text tone={PROBE_TONE[progress.state]}>{tFor("range.probe_state", progress.state)}</Text>}
       <Text small>{t("allocation.name", { allocation: progress.allocation })}</Text>
     </Row>
   );
@@ -253,7 +245,7 @@ function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Warg
       <CardHead title={t("range.recording")} />
       <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id}
         columns={[
-          { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} wargames={new Map([[wargame.id, wargame]])} /> },
+          { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} /> },
           { key: "state", label: t("col.state"), kind: "nowrap", cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="state" /> },
           { key: "cases", label: t("range.col.cases"), cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="cases" /> },
           {
@@ -306,7 +298,6 @@ export function Range(_props: PageProps) {
   useReadWhileChanging(range.data?.slots, range.reload, pool.reload);
   const wargames = useResource("/api/staff/wargames/", {});
   const [probeAllocations, setProbeAllocations] = useState<Map<string, number>>(new Map());
-  const byWargame = new Map((wargames.data ?? []).map((wargame) => [wargame.id, wargame]));
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));
   const poolRefused = pool.error && !pool.error.has("range_not_cloud") ? pool.error : undefined;
   return (
@@ -314,7 +305,7 @@ export function Range(_props: PageProps) {
       <PageBody>
         <Stack>
             {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
-              <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} wargames={byWargame} probeAllocations={new Set(probeAllocations.values())} />
+              <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} probeAllocations={new Set(probeAllocations.values())} />
             )}
             {poolRefused && <ErrorNotice error={poolRefused} />}
             <OperationsCard notCloud={pool.error?.has("range_not_cloud") ? pool.error : undefined} onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />

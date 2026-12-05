@@ -204,7 +204,7 @@ describe("no hero icon and one breadcrumb pattern (r33 B8; 2026-12-06)", () => {
     }));
   }
 
-  it.each(["pvp", "def_vs_bot", "atk_vs_bot", "sandbox"])("shows %s with no icon beside the title on the range, the result and the debrief", async (matchup) => {
+  it.each(["pvp", "def_vs_bot", "atk_vs_bot", "sandbox"])("shows %s with no icon beside the title on the range and the result, and no hero on the debrief", async (matchup) => {
     answering(matchup);
     const seen: number[] = [];
     history.replaceState(null, "", `/allocations/967?matchup=${matchup}`);
@@ -218,10 +218,9 @@ describe("no hero icon and one breadcrumb pattern (r33 B8; 2026-12-06)", () => {
     expect(crumbs()).toEqual([t(homeCrumb), t("allocation.name", { allocation: 967 }), t("result.crumb")]);
     cleanup();
     render(<Debrief params={{ round: "71" }} />);
-    await waitFor(() => expect(document.querySelector(".hero-title")).toBeTruthy());
-    seen.push(heroIcons());
     await waitFor(() => expect(crumbs()).toEqual([t(homeCrumb), t("allocation.name", { allocation: 967 }), t("result.crumb"), t("page.debrief")]));
-    expect(seen).toEqual([0, 0, 0]);
+    expect(document.querySelector(".hero")).toBeNull();
+    expect(seen).toEqual([0, 0]);
   });
 });
 

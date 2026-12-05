@@ -80,8 +80,8 @@ describe("every path a problem import can refuse", () => {
     ["round.cards", t("staff.round.cards")],
     ["round.cards[1]", t("staff.field.nth", { field: t("staff.round.cards"), n: 2 })],
     ["start_posture.name", `${t("staff.problem.start_posture")} · ${t("staff.posture.name")}`],
-    ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} · ${t("staff.engine.suricata")}`],
-    ["start_posture.waf_files", `${t("staff.problem.start_posture")} · ${t("staff.engine.crs")}`],
+    ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} · ${t("pane.ids_rules")}`],
+    ["start_posture.waf_files", `${t("staff.problem.start_posture")} · ${t("pane.waf")}`],
     ["colour", `${t("staff.field.document")} · colour`],
     ["problem.colour", `${t("staff.field.problem")} · colour`],
     ["round.speed", `${t("staff.round.title")} · speed`],
@@ -139,7 +139,7 @@ describe("problem import errors", () => {
     expect(text).toContain(t("staff.problem.side"));
     expect(text).not.toContain("problem.side");
     expect(text).toContain(t("error.choices", { choices: "attack, defence" }));
-    expect(text).toContain(`${t("staff.problem.start_posture")} · ${t("staff.engine.crs")} · http.conf`);
+    expect(text).toContain(`${t("staff.problem.start_posture")} · ${t("pane.waf")} · http.conf`);
   });
 });
 
@@ -177,7 +177,8 @@ describe("WargameCatalog", () => {
     expect(text).toContain("Admin taken");
     expect(text).toContain("Credential Access");
     expect(text).toContain(t("case_kind.benign"));
-    expect(text).toContain(t("staff.catalog.recorded_yes"));
+    expect(text).toContain(t("staff.catalog.recorded_no"));
+    expect(page.container.querySelector(".badge")).toBeNull();
     expect(text).toContain("SQL");
   });
 });
@@ -197,10 +198,10 @@ describe("ProblemEditor", () => {
     const page = await editor();
     fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "" } });
     fireEvent.click(buttonNamed(page.container, t("staff.save")));
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("r18.staff.save_errors_title", { count: 1 })));
-    expect(page.container.textContent).not.toContain(t("staff.errors_title", { count: 1 }));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("r18.staff.save_errors_title")));
+    expect(page.container.textContent).not.toContain(t("staff.errors_title"));
     fireEvent.click(buttonNamed(page.container, t("common.validate")));
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.errors_title", { count: 1 })));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.errors_title")));
   });
 
   it("shows the start defence setting once", async () => {

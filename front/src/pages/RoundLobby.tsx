@@ -12,7 +12,7 @@ import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, Hero, Input, Label, Loading, Notice, PageBody,
-  InView, Parts, Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
+  InView, Parts, Row, Select, Stack, Table, Task, Text, phaseWordTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { useSecondsWhile } from "../elapsed";
@@ -189,14 +189,14 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   };
 
   const columns: Column<RoundLine>[] = [
-    { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round }) },
+    { key: "round", label: t("col.round"), kind: "strong", cell: (line) => String(line.round) },
     ...(allocation.rounds.some((line) => line.problem_title) ? [{ key: "problem", label: t("col.problem"), kind: "nowrap" as const, cell: problemOrNone }] : []),
     { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
     ...SIDES.map((side): Column<RoundLine> => ({
       key: side, label: t(`col.${side}_player`),
       cell: (line) => <PlayerCell line={line} side={side} seated={seatOfUser(line, username) !== undefined} joining={join.busy} onJoin={(round, chosen) => void joinPlayer(round, chosen)} />,
     })),
-    { key: "phase", label: t("col.state"), cell: (line) => <Badge tone={phaseTone(shownPhase(line))}>{phaseText(line)}</Badge> },
+    { key: "phase", label: t("col.state"), cell: (line) => <Text tone={phaseWordTone(shownPhase(line))}>{phaseText(line)}</Text> },
     {
       key: "act", label: "", kind: "end",
       cell: (line) => {
@@ -648,8 +648,8 @@ export function RoundLobby({ params }: PageProps) {
 
   return (
     <AppPage title={name} crumbs={[{ label: name }]}>
-      <Hero title={name} badge={state}
-        lead={shown ? [<Parts items={[wargameName(shown.wargame), host].filter(Boolean)} />] : []}
+      <Hero title={shown ? wargameName(shown.wargame) : name} badge={state}
+        lead={host ? [host] : []}
         facts={facts}
         actions={shown && shown.closed === null
           ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarning} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing_elapsed", { seconds: closingFor }) : t("lobby.close")}</ConfirmButton>

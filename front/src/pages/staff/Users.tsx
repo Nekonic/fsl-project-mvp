@@ -5,7 +5,7 @@ import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { errorText, t, tFor, type StringKey } from "../../strings";
-import { Badge, Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, PageBody, Row, Stack, Table, Text, type BadgeTone, type Column, RowActions, IdentityCell } from "../../ui";
+import { Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, PageBody, Row, Stack, Table, Text, type Column, RowActions, IdentityCell } from "../../ui";
 
 type Account = Schemas["Account"];
 type Block = Schemas["Block"];
@@ -22,22 +22,17 @@ export function standingOf(account: Account): Standing {
 interface StandingSection {
   standing: Standing;
   title: StringKey;
-  tone: BadgeTone;
   columns: Array<"account" | "email" | "role" | "joined" | "approve" | "enable" | "reset" | "disable">;
 }
 
 const SECTIONS: StandingSection[] = [
-  { standing: "pending", title: "users.pending", tone: "warn", columns: ["account", "email", "joined", "approve"] },
-  { standing: "active", title: "users.active", tone: "neutral", columns: ["account", "email", "role", "joined", "reset", "disable"] },
-  { standing: "disabled", title: "users.disabled", tone: "neutral", columns: ["account", "email", "role", "joined", "enable"] },
+  { standing: "pending", title: "users.pending", columns: ["account", "email", "joined", "approve"] },
+  { standing: "active", title: "users.active", columns: ["account", "email", "role", "joined", "reset", "disable"] },
+  { standing: "disabled", title: "users.disabled", columns: ["account", "email", "role", "joined", "enable"] },
 ];
 
-function roleBadge(account: Account) {
-  return (
-    <Badge tone={account.is_staff ? "info" : "neutral"}>
-      {t(account.is_staff ? "users.role.staff" : "users.role.learner")}
-    </Badge>
-  );
+function roleText(account: Account): string {
+  return t(account.is_staff ? "users.role.staff" : "users.role.learner");
 }
 
 function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: StandingSection; accounts: Account[]; onChanged: (account: Account) => void; onRemoved: (username: string) => void }) {
@@ -62,7 +57,7 @@ function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: St
   const every: Record<StandingSection["columns"][number], Column<Account>> = {
     account: { key: "account", label: t("users.col.account"), cell: (account) => <IdentityCell name={account.username} /> },
     email: { key: "email", label: t("users.col.email"), cell: (account) => <Text cut>{account.email}</Text> },
-    role: { key: "role", label: t("users.col.role"), cell: (account) => roleBadge(account) },
+    role: { key: "role", label: t("users.col.role"), cell: (account) => roleText(account) },
     joined: { key: "joined", label: t("users.col.joined"), kind: "nowrap", cell: (account) => <Text>{day(account.joined)}</Text> },
     approve: {
       key: "approve", label: "", kind: "end",
@@ -111,7 +106,7 @@ function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: St
     disable: {
       key: "disable", label: "", kind: "end", width: MANAGE_COLUMN_WIDTH,
       cell: (account) => {
-        if (account.username === me?.user) return <Text>{t("users.self")}</Text>;
+        if (account.username === me?.user) return null;
         const failed = disable.errorFor(account.username) ?? remove.errorFor(account.username);
         return (
           <RowActions error={failed && errorText(failed)}>
@@ -127,7 +122,7 @@ function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: St
   };
   return (
     <Card>
-      <CardHead title={t(section.title)} meta={<Badge tone={section.tone}>{count(accounts.length)}</Badge>} />
+      <CardHead title={t(section.title)} />
       <Table variant="grid" columns={section.columns.map((name) => every[name])} rows={accounts} rowKey={(account) => account.username}
         />
     </Card>
@@ -146,7 +141,7 @@ function BlocksCard() {
       key: "what", label: t("users.col.blocked"), kind: "nowrap",
       cell: (block) => (
         <Row>
-          <Badge tone="danger">{tFor("users.block", block.kind)}</Badge>
+          <Text>{tFor("users.block", block.kind)}</Text>
           <Text mono tone="heading" cut>{block.value}</Text>
         </Row>
       ),
@@ -166,7 +161,7 @@ function BlocksCard() {
   if (blocks.data && !blocks.data.length) return null;
   return (
     <Card>
-      <CardHead title={t("users.blocks")} meta={blocks.data && <Badge tone="danger">{count(blocks.data.length)}</Badge>} />
+      <CardHead title={t("users.blocks")} />
       {blocks.error ? <ErrorNotice error={blocks.error} /> : !blocks.data ? <Loading>{t("common.loading")}</Loading> : (
         <Table variant="grid" columns={columns} rows={blocks.data} rowKey={(block) => block.id}
           />

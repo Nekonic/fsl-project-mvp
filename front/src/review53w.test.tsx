@@ -34,7 +34,7 @@ describe("the IP card (review r53 W5)", () => {
     render(<Origins round={5} side="attack" placement="aside-lead" />);
     await screen.findByText("181.8.0.10");
     const terms = [...document.querySelectorAll("dl.kv > dt")].map((term) => term.textContent);
-    expect(terms).toEqual([t("origins.current"), `${t("origins.spent")} ${t("common.count", { count: 2 })}`]);
+    expect(terms).toEqual([t("origins.current"), t("origins.spent")]);
     expect(document.querySelector(".aside-card")).toBeNull();
     expect(layouts.attack.asideHeights.origins).toBeUndefined();
   });

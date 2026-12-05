@@ -104,9 +104,8 @@ describe("console wording", () => {
     expect(t("records.col.steps")).toBe(t("lobby.step"));
   });
 
-  it("names no invented kind of round and no English revision on the problem editor", () => {
+  it("names no invented kind of round on the problem editor", () => {
     expect(t("staff.round.title")).toBe("라운드 설정");
-    expect(t("staff.problem.eyebrow", { id: 17, revision: 21 })).not.toMatch(/revision|실전/);
   });
 
   it("writes the range table's state cells as 개조식", () => {

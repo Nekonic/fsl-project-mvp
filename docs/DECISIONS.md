@@ -121,6 +121,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
+- A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
 
 ### Process
 
@@ -14614,3 +14615,35 @@ with it; the home page keeps its tiles' icons (the 2026-12-03 rule that the home
 Tests: `front/src/panes/objectiveWords.test.ts`, `front/src/pages/listTitles.test.tsx`, `front/src/review34.test.tsx`
 (no hero icon for any matchup), `front/src/panes/panes.test.tsx`, `front/src/wording.test.ts`,
 `platform/tests/test_bots.py`.
+
+## 2026-12-06 — Badges, counts and tags that repeat the screen are gone
+
+The user, on the defence setting editor's "IDS 룰 [Suricata] [룰 2개]" band (2026-12-06): "야 저거 IDS 룰 2개 야 저거
+뭐냐 내가 슬롭이라고 안했냐? 저런거 또 뭐뭐있는지 찾게 시켜". A search of every screen listed 28 places
+(`~/.cache/fsl-work/badge-slop-20261206.md`); this change does those the earlier rulings already decide ("Pills
+and badges on the scenario screens" and "A fact said twice", 2026-11-14): a state is a coloured word, a count the
+list or editor already shows is deleted, an engine name beside an IDS or WAF heading is deleted, a heading that
+repeats the breadcrumb is deleted. A badge stays only while something runs: a slot being rebuilt, probes being
+recorded, a tool case running, a bot still writing.
+
+| Screen | Removed | Now |
+| - | - | - |
+| 방어 설정 편집 | `Suricata`, `룰 N개`, `기본 룰` and `ModSecurity · CRS` beside the IDS and WAF bands; the card head (wargame and name again); `N줄`/`기본` beside each WAF file | Band titles alone; the name field; file names alone; error paths name `IDS 룰` and `WAF` |
+| 방어 설정 목록 | `룰 N개`, `기본 룰`, `기본 파일` | The rule count as a number; an empty cell when stock |
+| 적용 기록, 차단된 IP | `N개` beside the title | The title alone |
+| 룰 테스트 | Result and compare badges, `pcap 재생` | Coloured words |
+| WAF 창 | `수정함` beside the path | The `*` in the file picker |
+| 복기 | The hero (repeats 복기 and 결과 from the breadcrumb); 탐지/대응 badges | No hero; one line of coloured words |
+| range, 기록, 메인 지난 라운드 | State badges; `라운드 N` in every round cell; `판정 전 보관` badge | Coloured words; the number |
+| 기록 상세 | Hero title `라운드 N` (the breadcrumb's) and the incomplete badge | The problem's title; 판정 전 보관 as a coloured word in the lists |
+| range N | Hero title `range N` (the breadcrumb's) | The wargame's name, its host below |
+| 비밀번호 변경 | Card title (the breadcrumb's) | Shown only on the forced change, which has no breadcrumb |
+| 계정 관리 | Initial circles, count badges, role badges, `IP`/`브라우저 지문` badges, `내 계정` | Names, plain words, an empty cell |
+| 문제 관리 | `문제 N개` list head, `공개` badges, the editor eyebrow `문제 N · 저장 N회`, `· 오류 N` in error titles | `비공개` as a coloured word; the title; the list itself |
+| range (staff) | `slot N` badge, the internal wargame id, finished state badges, `정상`, `있음`/`없음`, server dots | Coloured words for finished states, `정리 필요` only when needed, the probes date, plain server states |
+| 문제 편집 목표와 케이스, 공격 케이스 | `기록됨`/`없음`, finished-result badges, `도구` tag | `없음` in colour only where probes are missing; coloured words |
+
+The objective marks, the list page titles and the hero icons follow the entry above (user-orders #136); shorter
+button names (`pool 채우기` and the rest) wait for the user. The objective card keeps its hidden row for the marks:
+without it the blue console's lead card leaves 90 px empty until the judge, which `npm run layout` refuses.
+

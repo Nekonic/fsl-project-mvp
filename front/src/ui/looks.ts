@@ -1,5 +1,6 @@
 import type { BadgeTone } from "./Badge";
 import type { IconName } from "./Icon";
+import type { TextTone } from "./Text";
 import type { TileTone } from "./Tiles";
 
 export interface TileLook {
@@ -27,4 +28,10 @@ const PHASE_TONE: Record<string, BadgeTone> = { running: "ok", ended: "neutral" 
 
 export function phaseTone(phase: string): BadgeTone {
   return PHASE_TONE[phase] ?? "warn";
+}
+
+const PHASE_WORD_TONE: Record<string, TextTone | undefined> = { running: "ok", ended: undefined };
+
+export function phaseWordTone(phase: string): TextTone | undefined {
+  return phase in PHASE_WORD_TONE ? PHASE_WORD_TONE[phase] : "warn";
 }

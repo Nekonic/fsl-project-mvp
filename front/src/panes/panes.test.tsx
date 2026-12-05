@@ -7,7 +7,7 @@ import { AsideDock } from "../console/AsideDock";
 import { t, tFor, type StringKey } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/RoundHeader";
-import { FiredBadge } from "./AttackCases";
+import { FiredState } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
 import { IdsRules } from "./IdsRules";
@@ -101,7 +101,7 @@ describe("next IP", () => {
 });
 
 describe("lost IP list", () => {
-  it("puts the latest lost IP first and caps the lead card to whole lines, with the count in its title", async () => {
+  it("puts the latest lost IP first and caps the lead card to whole lines, under a title with no count", async () => {
     const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
     const origins = [lost("5.188.10.10", 1), lost("181.8.0.10", 3), lost("177.54.0.10", 2)];
     expect(newestSpentFirst(origins as never).map((one) => one.ip)).toEqual(["181.8.0.10", "177.54.0.10", "5.188.10.10"]);
@@ -112,7 +112,7 @@ describe("lost IP list", () => {
     render(<Origins round={8} side="attack" placement="aside-lead" />);
     await screen.findByText("181.8.0.10");
     expect(document.querySelector(".spent-list.is-capped")).toBeTruthy();
-    expect(screen.getByText(`${t("origins.spent")} ${t("common.count", { count: 3 })}`)).toBeTruthy();
+    expect(screen.getByText(t("origins.spent"))).toBeTruthy();
   });
 });
 
@@ -414,19 +414,20 @@ describe("shellStateOf", () => {
   });
 });
 
-describe("FiredBadge", () => {
+describe("FiredState", () => {
   const last = { at: "2026-01-01T00:00:00Z", status: null, run: 7, running: true, exit_code: null, stopped_by: null };
   it("shows a tool case running until its run ends, then how it ended", () => {
-    const shown = render(<FiredBadge fired={last} refused={[403]} />);
+    const shown = render(<FiredState fired={last} refused={[403]} />);
     expect(shown.container.textContent).toBe(t("cases.tool_started"));
-    shown.rerender(<FiredBadge fired={{ ...last, running: false, exit_code: 0 }} refused={[403]} />);
+    shown.rerender(<FiredState fired={{ ...last, running: false, exit_code: 0 }} refused={[403]} />);
     expect(shown.container.textContent).toBe(t("cases.tool_ended"));
-    shown.rerender(<FiredBadge fired={{ ...last, run: null, running: false, status: 403 }} refused={[403]} />);
+    shown.rerender(<FiredState fired={{ ...last, run: null, running: false, status: 403 }} refused={[403]} />);
     expect(shown.container.textContent).toBe("403");
+    expect(shown.container.querySelector(".badge")).toBeNull();
   });
 
   it("says the platform stopped a tool because its origin was spent", () => {
-    const shown = render(<FiredBadge fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_spent" }} refused={[403]} />);
+    const shown = render(<FiredState fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_spent" }} refused={[403]} />);
     expect(shown.container.textContent).toBe(t("cases.tool_stopped.origin_spent"));
   });
 });
@@ -565,7 +566,7 @@ describe("ScoreReport", () => {
       attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
     } as never} />);
     const caseTable = screen.getByText("probe p").closest("table")!;
-    const badges = [...caseTable.querySelectorAll(".badge")].map((one) => one.textContent);
+    const badges = [...caseTable.querySelectorAll(".badges > span")].map((one) => one.textContent);
     expect(badges.filter((one) => one === t("r30.rule_test.deny"))).toHaveLength(1);
     expect(badges).not.toContain(t("rule_test.missed"));
     const of = (section: StringKey, total: string, refused: string, denied: string, passedKey: StringKey, passed: string) => [
@@ -894,7 +895,7 @@ describe("Waf", () => {
     expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(true);
     expect(document.body.textContent).not.toContain(t("common.loading"));
     expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
-    expect(document.body.textContent).not.toContain(t("waf.file.edited"));
+    expect([...document.querySelectorAll("option")].map((option) => option.textContent).filter((label) => label?.endsWith(" *"))).toEqual([]);
 
     landFresh();
     await waitFor(() => expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(false));
@@ -1039,15 +1040,17 @@ describe("RuleTestTable", () => {
       .toEqual([{ head: "benign" }, expect.objectContaining({ case: "x" })]);
   });
 
-  it("shows an attack the test did not stop in a neutral badge", () => {
+  it("shows an attack the test did not stop in plain words, with no badge", () => {
     render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] }]} />);
-    expect(screen.getByText(t("rule_test.missed")).className).toContain("neutral");
+    expect(screen.getByText(t("rule_test.missed")).className).toBe("");
+    expect(document.querySelector(".badge")).toBeNull();
   });
 
-  it("says what a replayed tool case is on its badge, with no grey line under the table", () => {
+  it("puts no tag on a replayed tool case and no grey line under the table", () => {
     render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, kind: "tool" as const, sent: false, denied: false, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(screen.getByText(t("rule_test.recorded_run")).getAttribute("title")).toBeNull();
-    expect(document.body.textContent).not.toContain("미리 기록해 둔 probes의 pcap");
+    expect(screen.getByText(t("rule_test.alerted")).className).toBe("tone-ok");
+    expect(document.querySelector(".badge")).toBeNull();
+    expect(document.body.textContent).not.toContain("pcap");
   });
 
   it("opens a refused row to the request the WAF refused, as it was recorded", () => {

@@ -150,7 +150,7 @@ describe("RoundLobby rounds", () => {
 
   it("shows no problem for a pvp round, which opens from the wargame", async () => {
     lobbyWith([{ round: 73, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
-    const row = (await screen.findByText(t("round.name", { round: 73 }))).closest("tr");
+    const row = (await screen.findByText("73")).closest("tr");
     expect(row?.textContent).not.toContain("—");
     expect(row?.textContent).not.toContain(wargameName("board"));
   });
@@ -1351,7 +1351,7 @@ describe("Home past rounds", () => {
     render(<Home params={{}} />);
     const open = await screen.findByText(t("records.open"));
     expect(open.closest("a")?.getAttribute("href")).toBe("/records/41");
-    expect(screen.getByText(t("round.name", { round: 812 }))).toBeTruthy();
+    expect(screen.getByText("812")).toBeTruthy();
     expect(asked).toContain(`/api/records/?limit=${HOME_PAST_RECORDS}`);
     expect(screen.getByText(t("home.past_all")).closest("a")?.getAttribute("href")).toBe("/records");
   });
@@ -1371,14 +1371,14 @@ describe("Records pages", () => {
     }));
     history.replaceState(null, "", "/records");
     const page = render(<Records params={{}} />);
-    await screen.findByText(t("round.name", { round: 120 }));
+    await screen.findByText("120");
     expect(page.container.querySelectorAll("tbody tr")).toHaveLength(RECORDS_PER_PAGE);
     expect(screen.queryByText(t("records.page_previous"))).toBeNull();
     fireEvent.click(screen.getByText(t("records.page_next")));
-    await screen.findByText(t("round.name", { round: 70 }));
+    await screen.findByText("70");
     expect(location.search).toBe("?page=2");
     fireEvent.click(screen.getByText(t("records.page_next")));
-    await screen.findByText(t("round.name", { round: 20 }));
+    await screen.findByText("20");
     expect(page.container.querySelectorAll("tbody tr")).toHaveLength(20);
     expect(screen.queryByText(t("records.page_next"))).toBeNull();
     expect(asked).toEqual([`/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=0`, `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=50`,
@@ -1891,7 +1891,7 @@ describe("r26 range page", () => {
   it("says the attacker already reached an objective only once the round has ended (review r55 S2)", async () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const page = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
-    await screen.findByText(t("round.name", { round: 80 }));
+    await screen.findByText("80");
     expect(page.container.textContent).not.toContain(t("error.objective_fallen"));
     cleanup();
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "ended", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
@@ -1914,7 +1914,7 @@ describe("r26 range page", () => {
       const reads = answering({ rounds: [{ round: 81, wargame: "board", problem: 1, problem_title: "P", matchup: "atk_vs_bot", phase: "running",
         players: [seat("attack", "learner-one"), { side: "defence", client: "bot", username: null, bot_name: "b", step: "1", bot_run: "queued" }] }] });
       render(inSession(<RoundLobby params={{ allocation: "70" }} />));
-      await screen.findByText(t("round.name", { round: 81 }));
+      await screen.findByText("81");
       const before = reads.length;
       await vi.advanceTimersByTimeAsync(BOT_QUEUED_READ_EVERY_MS + 100);
       expect(reads.length).toBeGreaterThan(before);

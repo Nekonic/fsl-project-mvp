@@ -7,7 +7,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
-import { Badge, Button, ErrorNotice, Hero, Loading, PageBody, Row, Stack, Table, type Column } from "../ui";
+import { Button, ErrorNotice, Hero, Loading, PageBody, Row, Stack, Table, Text, type Column } from "../ui";
 import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
 import { endReasonText, endedByText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
@@ -67,7 +67,7 @@ export function Records(_props: PageProps) {
     key: `${side}_player`, label: t(`col.${side}_player`), kind: "mono" as const, cell: (line: RecordLine) => playerOf(line, side),
   })) : [];
   const columns: Column<RecordLine>[] = [
-    { key: "round", label: t("col.round"), kind: "strong", cell: (line) => t("round.name", { round: line.round_number }) },
+    { key: "round", label: t("col.round"), kind: "strong", cell: (line) => String(line.round_number) },
     { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: wargameOrNone },
     { key: "problem", label: t("col.problem"), kind: "nowrap", cell: problemOrNone },
     { key: "matchup", label: t("col.matchup"), kind: "nowrap", cell: (line) => tFor("matchup", line.matchup) },
@@ -76,7 +76,7 @@ export function Records(_props: PageProps) {
     { key: "ended", label: t("records.col.ended"), kind: "mono", cell: endedAt },
     {
       key: "reason", label: t("col.result"), kind: "nowrap",
-      cell: (line) => (line.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : endReasonText(line)),
+      cell: (line) => (line.incomplete ? <Text tone="warn">{t("records.incomplete")}</Text> : endReasonText(line)),
     },
     { key: "open", label: "", kind: "end", cell: (line) => <Button tone="link" small href={to.record(line.record)}>{t("records.open")}</Button> },
   ];
@@ -106,13 +106,11 @@ export function RecordPage({ params }: PageProps) {
   useReadAgainWhilePending(readsAgain(debrief ? { ...debrief, pending: false } : null), shown.reload);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
-  const lead = record
-    ? [problemTitle(record), endedAt(record)].filter(Boolean)
-    : [];
+  const heading = record ? problemTitle(record) || title : t("page.record");
+  const lead = record ? [endedAt(record)].filter(Boolean) : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: listTitle, href: to.records() }, { label: title }]}>
-      <Hero title={title} lead={lead}
-        badge={record?.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : undefined} />
+      <Hero title={heading} lead={lead} />
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}
         {!record && !shown.error && <Loading>{t("common.loading")}</Loading>}

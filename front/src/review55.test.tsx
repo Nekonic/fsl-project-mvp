@@ -56,7 +56,7 @@ describe("a deny is deny in the compare table (review r55 N6)", () => {
   it("shows deny로 막힘 for a benign case nginx denied", () => {
     const cases = [{ case: "browse", malicious: false, alerted: false, refused: true, denied: true, corroborated: null, recorded_run: false, kind: "benign", sent: false, alerts: [] }];
     render(<RuleTestSection engine="waf" stale={false} result={base({ cases, against_applied: [{ case: "browse", was: false, now: true, was_denied: false, now_denied: true }] }) as never} />);
-    const badges = [...document.querySelectorAll(".badge")].map((one) => one.textContent ?? "");
+    const badges = [...document.querySelectorAll(".badges > span")].map((one) => one.textContent ?? "");
     expect(badges).toContain(t("r30.rule_test.deny"));
     expect(badges).not.toContain(t("rule_test.refused"));
   });

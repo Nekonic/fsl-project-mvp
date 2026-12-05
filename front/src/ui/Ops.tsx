@@ -1,7 +1,6 @@
 import type { ComponentChildren, Ref } from "preact";
-import { Dot, type DotTone } from "./Badge";
 import { Row, Stack } from "./Card";
-import { Text } from "./Text";
+import { Text, type TextTone } from "./Text";
 
 export function OpRow({ title, actions, children }: { title?: ComponentChildren; actions?: ComponentChildren; children?: ComponentChildren }) {
   return (
@@ -13,27 +12,22 @@ export function OpRow({ title, actions, children }: { title?: ComponentChildren;
   );
 }
 
-export interface ServerDot {
+export interface ServerState {
   host: string;
-  tone: DotTone;
+  tone?: TextTone;
   state: string;
 }
 
-export function ServerDots({ servers }: { servers: ServerDot[] }) {
+export function ServerStates({ servers }: { servers: ServerState[] }) {
   return (
     <span class="servers">
-      {servers.map((server) => <span key={server.host}><Dot tone={server.tone} />{server.host} {server.state}</span>)}
+      {servers.map((server) => <Text key={server.host} tone={server.tone}>{server.host} {server.state}</Text>)}
     </span>
   );
 }
 
 export function IdentityCell({ name }: { name: string }) {
-  return (
-    <Row>
-      <span class="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
-      <Text strong tone="heading" cut>{name}</Text>
-    </Row>
-  );
+  return <Text strong tone="heading" cut>{name}</Text>;
 }
 
 export function RowActions({ error, children }: { error?: ComponentChildren; children: ComponentChildren }) {

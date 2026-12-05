@@ -110,16 +110,11 @@ export function SpentCard({ state, capped = false }: { state: AttackState; cappe
   return (
     <AsideCard>
       <Stack gap="sm">
-        <Text strong>{t("origins.spent")} {t("common.count", { count: newestSpentFirst(state.origins).length })}</Text>
+        <Text strong>{t("origins.spent")}</Text>
         <SpentList state={state} capped={capped} />
       </Stack>
     </AsideCard>
   );
-}
-
-export function spentLabel(state: AttackState | undefined): string {
-  const lost = state ? newestSpentFirst(state.origins).length : 0;
-  return lost ? `${t("origins.spent")} ${t("common.count", { count: lost })}` : t("origins.spent");
 }
 
 function poolNotFilled(state: AttackState): boolean {
@@ -142,7 +137,7 @@ export function Origins({ round, placement }: PaneProps) {
       <>
         <KeyValue items={[
           [t("origins.current"), <CurrentOrigin remaining={shown?.remaining} switching={switching} />],
-          [spentLabel(shown), shown ? <SpentList state={shown} capped oneLine /> : null],
+          [t("origins.spent"), shown ? <SpentList state={shown} capped oneLine /> : null],
         ]} />
         <NextOrigin state={shown} switching={switching} />
         {state.error && !shown && <ErrorNotice error={state.error} />}

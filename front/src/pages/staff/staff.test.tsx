@@ -36,7 +36,8 @@ describe("Users", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain("learner-one"));
     const disables = [...page.container.querySelectorAll("button")].filter((button) => button.textContent === t("users.disable"));
     expect(disables.length).toBe(1);
-    expect(page.container.textContent).toContain(t("users.self"));
+    expect(page.container.querySelector(".badge, .avatar")).toBeNull();
+    expect([...page.container.querySelectorAll("tbody tr")].map((row) => row.querySelectorAll("td")[2]?.textContent)).toContain(t("users.role.staff"));
   });
 
   it("holds the password column at one width, so a shown temporary password moves no other column (review r41 C4)", async () => {
@@ -213,8 +214,8 @@ describe("Postures", () => {
     await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
     const rows = [...page.container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
     expect(rows).toEqual([
-      ["baseline", t("wargame.board"), t("staff.posture.rule_count", { count: 2 }), "crs-setup.conf"],
-      ["stock", t("wargame.board"), t("staff.posture.ids_stock"), t("staff.posture.waf_stock")],
+      ["baseline", t("wargame.board"), "2", "crs-setup.conf"],
+      ["stock", t("wargame.board"), "", ""],
     ]);
     expect(page.container.querySelector("section")!.textContent).toBe(t("staff.postures.new"));
     expect(page.container.querySelector("h1, h2.section-title-lg")).toBeNull();
@@ -226,18 +227,15 @@ describe("Postures", () => {
     const page = at("/staff/postures?id=1");
     expect([...page.container.querySelectorAll(".topnav-crumbs span, .topnav-crumbs a")].every((crumb) => crumb.textContent?.trim())).toBe(true);
     await vi.waitFor(() => expect(page.container.querySelectorAll(".file-choice")).toHaveLength(3));
-    const notes = [...page.container.querySelectorAll(".file-choice")].map((choice) => choice.textContent);
-    expect(notes).toEqual([
-      `crs-setup.conf${t("staff.posture.file_lines", { count: 2 })}`,
-      `before-crs.conf${t("staff.posture.file_stock")}`,
-      `http.conf${t("staff.posture.file_stock")}`,
-    ]);
+    const names = [...page.container.querySelectorAll(".file-choice")].map((choice) => choice.textContent);
+    expect(names).toEqual(["crs-setup.conf", "before-crs.conf", "http.conf"]);
+    expect(page.container.querySelector(".editor-head")).toBeNull();
+    expect(page.container.querySelectorAll(".editor-band .badge")).toHaveLength(0);
     const name = page.container.querySelector("input")!;
     const save = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.save"))!;
     const list = page.container.querySelector(".file-choices")!;
     expect(name.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(list.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(page.container.querySelector(".editor-head .editor-actions")).toBeNull();
     expect(page.container.querySelector(".topnav-crumbs [aria-current]")!.textContent).toBe("baseline");
     fireEvent.click(page.container.querySelectorAll(".file-choice")[2]!);
     expect(page.container.textContent).toContain("/etc/defence/http.conf");
@@ -246,7 +244,7 @@ describe("Postures", () => {
   it("starts a copy with the source's rules and files and an empty name", async () => {
     serve();
     const page = at("/staff/postures?id=new&from=1");
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.posture.rule_count", { count: 2 })));
+    await vi.waitFor(() => expect(page.container.querySelector("textarea")?.value).toBe(`${RULE}\n${RULE}`));
     expect(page.container.querySelector("input")!.value).toBe("");
     expect(page.container.textContent).toContain(t("staff.posture.new_title"));
     expect(page.container.textContent).toContain(t("staff.posture.unsaved"));
@@ -297,7 +295,8 @@ describe("Range", () => {
     }));
     const page = render(<Range params={{}} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain("18/20"));
-    expect(page.container.textContent).toContain(t("range.probe_state.recorded"));
+    expect(page.container.textContent).toContain("2026");
+    expect(page.container.querySelector(".badge")).toBeNull();
   });
 
   it("asks before 만들기 takes a slot, with no lead line explaining the button", async () => {

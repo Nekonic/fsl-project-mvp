@@ -3,7 +3,7 @@ import { api, RULE_TEST_TIMEOUT_MS, type Schemas } from "../api/client";
 import { useEvents, useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
 import { t } from "../strings";
-import { Badge, Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Row, Select, Text } from "../ui";
+import { Banner, CodeEditor, ErrorNotice, Loading, Notice, Pane, PaneSection, Select, Text } from "../ui";
 import { showAnsweredVersion, useRereadUntilRecorded, useRuleVersions } from "./RuleVersions";
 import { BenchButtons, BenchOutcome, benchDisabled, RuleTestSection, fileName, rememberTest, useLatestTest, useResultInView, useRoundPhase, useRuleBench, type BenchCalls } from "./RuleBench";
 import type { PaneProps } from "./types";
@@ -167,7 +167,7 @@ export function Waf({ round }: PaneProps) {
         <PaneSection>
           {outside && <Notice tone="warn">{outside.length ? t("r31.waf.changed_files", { files: outside.join(", ") }) : t("waf.not_running")}</Notice>}
           <Select mono value={path} options={fileOptions} label={t("waf.file")} onValue={setPath} />
-          <Row><Text small mono>{path}</Text>{changed[path] !== undefined && <Badge tone="info">{t("waf.file.edited")}</Badge>}</Row>
+          <Text small mono>{path}</Text>
           {includedWhere(path) && <Text small>{includedWhere(path)}</Text>}
           <CodeEditor minLines={12} value={shownFiles[path] ?? ""} badLines={badLines} label={fileName(path)} readOnly={ended || rereading}
             onValue={(text) => {

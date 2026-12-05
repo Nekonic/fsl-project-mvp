@@ -42,7 +42,7 @@ export function ImportButton({ busy, onFile }: { busy: boolean; onFile: (file: F
 export function ImportErrors({ errors }: { errors: ShownError[] }) {
   if (!errors.length) return null;
   return (
-    <Notice tone="danger" title={t("staff.import_errors_title", { count: errors.length })}>
+    <Notice tone="danger" title={t("staff.import_errors_title")}>
       <ErrorList items={errors.map((error) => ({ path: fieldName(error.path), text: errorLine(error) }))} />
     </Notice>
   );

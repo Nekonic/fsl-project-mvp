@@ -13,18 +13,18 @@ type LastFired = NonNullable<CaseEntry["last"]>;
 const REFUSED_STATUSES = [400, 403];
 const CASE_EVENTS = ["action.sent", "tool.started", "tool.ended", "round.started"];
 
-export function FiredBadge({ fired, refused }: { fired: LastFired; refused: number[] }) {
+export function FiredState({ fired, refused }: { fired: LastFired; refused: number[] }) {
   if (fired.run !== null && fired.running) return <Badge tone="info">{t("cases.tool_started")}</Badge>;
   if (fired.run !== null && fired.stopped_by) {
-    return <Badge tone="danger">{tFor("cases.tool_stopped", fired.stopped_by, { code: String(fired.exit_code ?? "-") }, "cases.tool_exit")}</Badge>;
+    return <Text tiny tone="danger">{tFor("cases.tool_stopped", fired.stopped_by, { code: String(fired.exit_code ?? "-") }, "cases.tool_exit")}</Text>;
   }
   if (fired.run !== null) {
     return fired.exit_code === 0
-      ? <Badge tone="ok">{t("cases.tool_ended")}</Badge>
-      : <Badge tone="danger">{t("cases.tool_exit", { code: String(fired.exit_code ?? "-") })}</Badge>;
+      ? <Text tiny tone="ok">{t("cases.tool_ended")}</Text>
+      : <Text tiny tone="danger">{t("cases.tool_exit", { code: String(fired.exit_code ?? "-") })}</Text>;
   }
-  if (fired.status === null) return <Badge>{t("cases.sent")}</Badge>;
-  return <Badge mono tone={refused.includes(fired.status) ? "danger" : "ok"}>{fired.status}</Badge>;
+  if (fired.status === null) return <Text tiny>{t("cases.sent")}</Text>;
+  return <Text tiny mono tone={refused.includes(fired.status) ? "danger" : "ok"}>{fired.status}</Text>;
 }
 
 function CaseRow({ entry, round, open, refused, onFired }: { entry: CaseEntry; round: number; open: boolean; refused: number[]; onFired: () => void }) {
@@ -37,9 +37,8 @@ function CaseRow({ entry, round, open, refused, onFired }: { entry: CaseEntry; r
       <RowLine>
         <span>
           <Text tiny tone="heading">{caseLabel(entry)}</Text>
-          {entry.last && <> <FiredBadge fired={entry.last} refused={refused} /></>}
+          {entry.last && <> <FiredState fired={entry.last} refused={refused} /></>}
         </span>
-        {entry.kind === "tool" && <Badge>{t("cases.kind.tool")}</Badge>}
         <Button small busy={fire.busy} disabled={!open} onClick={() => void shoot()}>
           {t("cases.fire")}
         </Button>

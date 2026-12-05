@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
-import { Badge, type BadgeTone } from "./Badge";
 import { Button, Link } from "./Button";
 import type { Option } from "./Field";
 import { cx } from "./classes";
+import { Text, type TextTone } from "./Text";
 
 export function Split({ list, children }: { list: ComponentChildren; children: ComponentChildren }) {
   return (
@@ -19,16 +19,14 @@ export function EditorCard({ children }: { children: ComponentChildren }) {
 }
 
 export interface EditorHeadProps {
-  eyebrow?: ComponentChildren;
   title: ComponentChildren;
   actions?: ComponentChildren;
 }
 
-export function EditorHead({ eyebrow, title, actions }: EditorHeadProps) {
+export function EditorHead({ title, actions }: EditorHeadProps) {
   return (
     <div class="editor-head">
       <div class="editor-head-text">
-        {eyebrow && <p class="editor-eyebrow">{eyebrow}</p>}
         <h2 class="editor-heading">{title}</h2>
       </div>
       {actions && <div class="editor-actions">{actions}</div>}
@@ -112,7 +110,7 @@ export interface PickItem {
   no?: ComponentChildren;
   title: ComponentChildren;
   sub?: ComponentChildren[];
-  badge?: { tone: BadgeTone; text: ComponentChildren };
+  state?: { tone: TextTone; text: ComponentChildren };
   href: string;
   current: boolean;
 }
@@ -122,13 +120,9 @@ export interface PickGroup {
   items: PickItem[];
 }
 
-export function PickList({ title, count, groups }: { title?: ComponentChildren; count: ComponentChildren; groups: PickGroup[] }) {
+export function PickList({ groups }: { groups: PickGroup[] }) {
   return (
     <aside class="card editor-card">
-      <div class="card-head">
-        {title && <h2>{title}</h2>}
-        <Badge>{count}</Badge>
-      </div>
       {groups.map((group, index) => (
         <div key={index}>
           <div class="list-group">{group.title}</div>
@@ -139,7 +133,7 @@ export function PickList({ title, count, groups }: { title?: ComponentChildren; 
                 <span class="pick-title">{item.title}</span>
                 {item.sub?.map((line, place) => <span key={place} class="pick-sub">{line}</span>)}
               </span>
-              {item.badge && <Badge tone={item.badge.tone}>{item.badge.text}</Badge>}
+              {item.state && <Text tone={item.state.tone}>{item.state.text}</Text>}
             </Link>
           ))}
         </div>
@@ -261,7 +255,6 @@ export function EditorFoot({ status, tone = "plain", children }: { status?: Comp
 
 export interface FileChoice {
   path: string;
-  note: ComponentChildren;
   bad?: boolean;
 }
 
@@ -272,7 +265,6 @@ export function FilePane({ files, current, onPick, label, children }: { files: F
         {files.map((file) => (
           <button key={file.path} type="button" class={cx("file-choice", file.bad && "is-bad")} aria-pressed={file.path === current} title={file.path} onClick={() => onPick(file.path)}>
             <span class="file-choice-name">{file.path.split("/").pop() ?? file.path}</span>
-            <span class="file-choice-note">{file.note}</span>
           </button>
         ))}
       </div>

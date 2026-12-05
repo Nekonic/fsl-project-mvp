@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { t } from "../../strings";
-import { Badge, Stack, Table, Text, type Column } from "../../ui";
+import { Stack, Table, Text, type Column } from "../../ui";
 import type { Wargame } from "./catalog";
 
 type CaseLine = Schemas["CaseLine"];
@@ -14,7 +14,7 @@ function caseKind(line: CaseLine): string {
 const CASE_COLUMNS: Column<CaseLine>[] = [
   { key: "title", label: t("col.case"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.title}</span><Text mono small>{line.name}</Text></Stack> },
   { key: "kind", label: t("col.case_kind"), kind: "nowrap", cell: (line) => caseKind(line) },
-  { key: "recorded", label: t("staff.catalog.recorded"), kind: "nowrap", cell: (line) => line.recorded ? <Badge tone="ok">{t("staff.catalog.recorded_yes")}</Badge> : <Badge tone="warn">{t("staff.catalog.recorded_no")}</Badge> },
+  { key: "recorded", label: t("staff.catalog.recorded"), kind: "nowrap", cell: (line) => line.recorded ? null : <Text tone="warn">{t("staff.catalog.recorded_no")}</Text> },
   { key: "expect", label: t("staff.catalog.expect"), kind: "wrap", cell: (line) => line.expect ? <Text mono small>{line.expect}</Text> : null },
 ];
 

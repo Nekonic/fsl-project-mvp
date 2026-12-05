@@ -7,7 +7,7 @@ import { caseLabel, count } from "../format";
 import { addressList } from "./Mistakes";
 import { hearMistakesLeft } from "../roundMemory";
 import { t, tFor, type StringKey } from "../strings";
-import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
+import { Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type Column, type TextTone } from "../ui";
 import type { Engine } from "./RuleVersions";
 
 
@@ -52,19 +52,19 @@ function caughtKey(waf: boolean, on: boolean, malicious = false): StringKey {
   return on ? "rule_test.alerted" : "rule_test.no_alert";
 }
 
-function caughtTone(malicious: boolean, on: boolean): BadgeTone {
-  if (malicious) return on ? "ok" : "neutral";
+function caughtTone(malicious: boolean, on: boolean): TextTone | undefined {
+  if (malicious) return on ? "ok" : undefined;
   return on ? "danger" : "ok";
 }
 
-export function CaughtBadge({ row }: { row: ReplayedCase }) {
-  if (deniedRow(row)) return <Badge tone={row.malicious ? "ok" : "danger"}>{t("r30.rule_test.deny")}</Badge>;
+export function CaughtWord({ row }: { row: ReplayedCase }) {
+  if (deniedRow(row)) return <Text tone={row.malicious ? "ok" : "danger"}>{t("r30.rule_test.deny")}</Text>;
   const on = caught(row);
-  return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on, row.malicious))}</Badge>;
+  return <Text tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on, row.malicious))}</Text>;
 }
 
-function ChangeBadge({ on, waf, malicious, denied = false }: { on: boolean; waf: boolean; malicious: boolean; denied?: boolean }) {
-  return <Badge tone="neutral">{denied ? t("r30.rule_test.deny") : t(caughtKey(waf, on, malicious))}</Badge>;
+function ChangeWord({ on, waf, malicious, denied = false }: { on: boolean; waf: boolean; malicious: boolean; denied?: boolean }) {
+  return <Text>{denied ? t("r30.rule_test.deny") : t(caughtKey(waf, on, malicious))}</Text>;
 }
 
 export type CaseKindKey = "case_kind.attack" | "case_kind.tool" | "r25.case_kind.probe" | "case_kind.benign";
@@ -150,8 +150,7 @@ const CASE_COLUMNS: Column<ReplayedCase>[] = [
     key: "result", label: t("col.result"),
     cell: (row) => (
       <Badges>
-        <CaughtBadge row={row} />
-        {row.recorded_run && <Badge tone="neutral">{t("rule_test.recorded_run")}</Badge>}
+        <CaughtWord row={row} />
         <RefusedRequest row={row} />
       </Badges>
     ),
@@ -172,7 +171,7 @@ const REQUEST_OUTCOME_WORD: Record<AttackerRequestLine["outcome"], StringKey> = 
   passed: "rule_test.missed",
 };
 
-const REQUEST_OUTCOME_TONE: Record<AttackerRequestLine["outcome"], BadgeTone> = { refused: "ok", denied: "ok", passed: "neutral" };
+const REQUEST_OUTCOME_TONE: Record<AttackerRequestLine["outcome"], TextTone | undefined> = { refused: "ok", denied: "ok", passed: undefined };
 
 export function attackerRequestLines(result: Pick<RuleTestResult, "attacker_requests">): AttackerRequestLine[] {
   const requests = result.attacker_requests;
@@ -190,7 +189,7 @@ export function AttackerRequestRows({ result }: { result: Pick<RuleTestResult, "
   const rest = result.attacker_requests?.rest ?? 0;
   const columns: Column<AttackerRequestLine>[] = [
     { key: "request", label: t("r40.rule_test.section.attacker"), kind: "cut", cell: (row) => <Text mono>{requestLineText(row)}</Text>, title: requestLineText },
-    { key: "result", label: t("col.result"), cell: (row) => <Badge tone={REQUEST_OUTCOME_TONE[row.outcome]}>{t(REQUEST_OUTCOME_WORD[row.outcome])}</Badge> },
+    { key: "result", label: t("col.result"), cell: (row) => <Text tone={REQUEST_OUTCOME_TONE[row.outcome]}>{t(REQUEST_OUTCOME_WORD[row.outcome])}</Text> },
     { key: "count", label: "", kind: "num", cell: (row) => t("r37.rule_test.passed_request_count", { count: count(row.count) }) },
   ];
   return (
@@ -258,9 +257,9 @@ function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["a
       key: "change", label: "",
       cell: (change) => (
         <Badges>
-          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} denied={change.was_denied === true} />
+          <ChangeWord on={change.was} waf={waf} malicious={!benign.has(change.case)} denied={change.was_denied === true} />
           <Text>→</Text>
-          <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} denied={change.now_denied === true} />
+          <ChangeWord on={change.now} waf={waf} malicious={!benign.has(change.case)} denied={change.now_denied === true} />
         </Badges>
       ),
     },

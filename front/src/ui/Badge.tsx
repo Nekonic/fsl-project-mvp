@@ -18,9 +18,3 @@ export function Badge({ tone = "neutral", mono, title, reserved, children }: Bad
 export function Badges({ children }: { children: ComponentChildren }) {
   return <span class="badges">{children}</span>;
 }
-
-export type DotTone = "ok" | "warn" | "danger" | "off";
-
-export function Dot({ tone = "off" }: { tone?: DotTone }) {
-  return <span class={cx("dot", tone !== "off" && `dot-${tone}`)} aria-hidden="true" />;
-}

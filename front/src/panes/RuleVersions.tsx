@@ -120,7 +120,7 @@ export function RuleVersions({ round, placement }: PaneProps) {
   const error = ids.error ?? waf.error;
   const loading = ids.loading || waf.loading;
   const body = loading ? <Loading>{t("common.loading")}</Loading> : error ? <ErrorNotice error={error} /> : null;
-  useDockTitle(t("pane.applied"), t("common.count", { count: all.length }));
+  useDockTitle(t("pane.applied"));
 
   if (placement === "main") {
     return (

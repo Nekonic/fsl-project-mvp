@@ -31,11 +31,11 @@ async function headOf(round: number, waf: number, ids: number): Promise<DockHead
 }
 
 describe("applied-history card", () => {
-  it("names how many versions it holds from the first one, so the header does not change when the list starts to scroll (review r45 C5)", async () => {
+  it("carries no count beside its title, since the list shows every version (2026-12-06)", async () => {
     const few = await headOf(62, 1, 1);
-    expect(few.at(-1)).toEqual({ title: t("pane.applied"), meta: t("common.count", { count: 2 }), empty: false });
+    expect(few.at(-1)).toEqual({ title: t("pane.applied"), meta: undefined, empty: false });
     cleanup();
     const many = await headOf(61, 3, 1);
-    expect(many.at(-1)).toEqual({ title: t("pane.applied"), meta: t("common.count", { count: 4 }), empty: false });
+    expect(many.at(-1)).toEqual({ title: t("pane.applied"), meta: undefined, empty: false });
   });
 });

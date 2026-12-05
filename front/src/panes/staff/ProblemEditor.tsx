@@ -157,7 +157,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     <Stack gap="lg">
       <EditorCard>
         <EditorHead
-          eyebrow={problemId && revision !== undefined ? t("staff.problem.eyebrow", { id: problemId, revision }) : t("staff.problem.new_title")}
           title={draft.problem.title || t("staff.problem.new_title")}
           actions={<>
             <Button busy={validate.busy} onClick={() => void runCheck()}>{t("common.validate")}</Button>
@@ -174,7 +173,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {validate.error && <EditorStrip tone="danger" title={errorText(validate.error)} />}
         {pathed.length > 0 && (
-          <EditorStrip title={t(errorsFromSave ? "r18.staff.save_errors_title" : "staff.errors_title", { count: pathed.length })}>
+          <EditorStrip title={t(errorsFromSave ? "r18.staff.save_errors_title" : "staff.errors_title")}>
             <ErrorList items={pathed} />
           </EditorStrip>
         )}

@@ -92,11 +92,11 @@ describe("WAF rule test of the attacker's requests (review r49 F7)", () => {
 
   it("gives every outcome of the summary its rows, under the word the attack rows use", () => {
     render(<RuleTestSection engine="waf" stale={false} result={result as never} />);
-    const outcomeOf = (path: string) => screen.getByText(`GET board.com${path}`).closest("tr")?.querySelector(".badge")?.textContent;
+    const outcomeOf = (path: string) => screen.getByText(`GET board.com${path}`).closest("tr")?.querySelectorAll("td")[1]?.textContent;
     expect(outcomeOf("/a")).toBe(t("rule_test.missed"));
     expect(outcomeOf("/b")).toBe(t("r30.rule_test.deny"));
     expect(outcomeOf("/c")).toBe(t("rule_test.refused"));
-    const attackRow = screen.getByText("attack a").closest("tr")?.querySelector(".badge")?.textContent;
+    const attackRow = screen.getByText("attack a").closest("tr")?.querySelector(".badges > span")?.textContent;
     expect(attackRow).toBe(t("rule_test.missed"));
     const attackerLine = [...document.querySelectorAll(".stats")].find((one) => one.textContent?.startsWith(t("r40.rule_test.section.attacker")));
     expect(attackerLine?.textContent).toContain(t("rule_test.missed"));

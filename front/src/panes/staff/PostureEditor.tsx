@@ -3,11 +3,11 @@ import { useAction, useResource } from "../../api/hooks";
 import { useLeaveGuard } from "../../router";
 import { errorText, type ShownError, t } from "../../strings";
 import {
-  Badge, Button, ErrorNotice, Field, FormGrid, Input, Loading, Select, Text, type Option, type FileChoice,
-  EditorBand, EditorCard, EditorFoot, EditorHead, EditorSection, FilePane, CodeEditor,
+  Button, ErrorNotice, Field, FormGrid, Input, Loading, Select, Text, type Option, type FileChoice,
+  EditorBand, EditorCard, EditorFoot, EditorSection, FilePane, CodeEditor,
 } from "../../ui";
 import { useWargames, wargameLabel } from "./catalog";
-import { filledFiles, ruleCount, textUnder, type Posture, type PostureBody } from "./document";
+import { filledFiles, textUnder, type Posture, type PostureBody } from "./document";
 
 export interface PostureEditorProps {
   postureId: number | null;
@@ -34,10 +34,6 @@ function draftOf(posture: Posture, name: string): PostureDraft {
 
 function bodyOf(draft: PostureDraft): PostureBody {
   return { wargame: draft.wargame, name: draft.name, suricata_rules: draft.suricata_rules, waf_files: filledFiles(draft.waf_files) };
-}
-
-function lineCount(text: string): number {
-  return text.replace(/\n+$/, "").split("\n").length;
 }
 
 export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onName }: PostureEditorProps) {
@@ -82,15 +78,7 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
   const listed = [...editable, ...Object.keys(draft.waf_files).filter((path) => !editable.includes(path))];
   const file = listed.includes(chosenFile) ? chosenFile : listed[0] ?? "";
   const fileError = textUnder(errors, `waf_files.${file}`);
-  const files: FileChoice[] = listed.map((path) => {
-    const text = draft.waf_files[path] ?? "";
-    return {
-      path,
-      note: text.trim() ? t("staff.posture.file_lines", { count: lineCount(text) }) : t("staff.posture.file_stock"),
-      bad: Boolean(textUnder(errors, `waf_files.${path}`)),
-    };
-  });
-  const rules = ruleCount(draft.suricata_rules);
+  const files: FileChoice[] = listed.map((path) => ({ path, bad: Boolean(textUnder(errors, `waf_files.${path}`)) }));
   const rulesError = textUnder(errors, "suricata_rules");
   const wafError = textUnder(errors, "waf_files");
 
@@ -117,8 +105,6 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
 
   return (
     <EditorCard>
-      <EditorHead eyebrow={postureId ? wargameLabel(draft.wargame) : undefined} title={postureId ? (draft.name || stored.data?.name) : t("staff.posture.new_title")} />
-
       <EditorSection ruled>
         <FormGrid>
           <Field label={t("staff.posture.name")} error={textUnder(errors, "name")}>
@@ -130,19 +116,14 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
         </FormGrid>
       </EditorSection>
 
-      <EditorBand title={t("pane.ids_rules")}>
-        <Badge>{t("staff.engine.suricata")}</Badge>
-        <Badge tone={rules ? "info" : "neutral"}>{rules ? t("staff.posture.rule_count", { count: rules }) : t("staff.posture.ids_stock")}</Badge>
-      </EditorBand>
+      <EditorBand title={t("pane.ids_rules")} />
       <EditorSection ruled>
         <CodeEditor minLines={12} value={draft.suricata_rules} label={t("pane.ids_rules")} bad={Boolean(rulesError)}
           onValue={(suricata_rules) => change({ suricata_rules })} />
         {rulesError && <Text tone="danger" small>{rulesError}</Text>}
       </EditorSection>
 
-      <EditorBand title={t("pane.waf")}>
-        <Badge>{t("staff.engine.crs")}</Badge>
-      </EditorBand>
+      <EditorBand title={t("pane.waf")} />
       <EditorSection>
         {wafError && !fileError && <Text tone="danger" small>{wafError}</Text>}
         <FilePane files={files} current={file} onPick={setFile} label={t("staff.posture.waf_files")}>

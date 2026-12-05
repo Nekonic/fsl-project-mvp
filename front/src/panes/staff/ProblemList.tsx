@@ -36,10 +36,10 @@ export function ProblemList({ current, version }: ProblemListProps) {
       no: problem.id,
       title: problem.title,
       sub: [tFor("side", problem.side)],
-      badge: problem.published ? { tone: "ok" as const, text: t("staff.published") } : { tone: "neutral" as const, text: t("staff.unpublished") },
+      state: problem.published ? undefined : { tone: "warn" as const, text: t("staff.unpublished") },
       href: to.staffProblem(problem.id),
       current: problem.id === current,
     })),
   }));
-  return <PickList title={t("staff.problems.list")} count={t("common.count", { count: kept.length })} groups={groups} />;
+  return <PickList groups={groups} />;
 }

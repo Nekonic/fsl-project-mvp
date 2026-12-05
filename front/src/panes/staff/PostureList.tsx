@@ -19,12 +19,12 @@ export function leftByAcceptance(posture: Pick<Posture, "name">): boolean {
 
 export function idsCell(rules: string): string {
   const count = ruleCount(rules);
-  return count ? t("staff.posture.rule_count", { count }) : t("staff.posture.ids_stock");
+  return count ? String(count) : "";
 }
 
 export function wafCell(files: Record<string, string>): string {
   const changed = Object.entries(files).filter(([, text]) => text.trim()).map(([path]) => path.split("/").pop() ?? path);
-  return changed.length ? changed.join(", ") : t("staff.posture.waf_stock");
+  return changed.join(", ");
 }
 
 export interface PostureListProps {

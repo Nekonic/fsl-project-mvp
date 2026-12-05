@@ -71,8 +71,8 @@ const SECTIONS: Array<[string, StringKey]> = [
 
 const POSTURE_PARTS: Array<[string, StringKey]> = [
   ["name", "staff.posture.name"],
-  ["suricata_rules", "staff.engine.suricata"],
-  ["waf_files", "staff.engine.crs"],
+  ["suricata_rules", "pane.ids_rules"],
+  ["waf_files", "pane.waf"],
 ];
 
 function posturePart(path: string): string | null {
