@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
-import { useSecondsWhile } from "../elapsed";
+import { localNow, useSecondsWhile } from "../elapsed";
 import { useRoundOver } from "../console/roundOver";
 import { errorText, t } from "../strings";
 import { FrameEmpty, Pane } from "../ui";
@@ -47,9 +47,9 @@ function useKibanaPainted(frame: { current: HTMLIFrameElement | null }, src: str
   useEffect(() => {
     setPainted(false);
     if (!src) return undefined;
-    const began = Date.now();
+    const began = localNow();
     const timer = setInterval(() => {
-      if (kibanaPainted(frame.current) || Date.now() - began > KIBANA_GIVE_UP_MS) {
+      if (kibanaPainted(frame.current) || localNow() - began > KIBANA_GIVE_UP_MS) {
         setPainted(true);
         clearInterval(timer);
       }
