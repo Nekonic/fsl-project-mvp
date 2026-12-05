@@ -14805,3 +14805,17 @@ Tests: `platform/tests/test_reload_wrappers.py`, `platform/tests/test_analyst.py
 `front/src/mistakesHeader.test.tsx`.
 
 Replaces: `refusing_directives` in `deploy/`, `platform/`
+
+## 2026-12-06 — Cleanup (user-orders #147): `npm run layout` is a manual check
+
+Entries from 2026-12-04 to 2026-12-06 say `npm run layout` fails, holds or refuses a layout (the lead aside card's empty
+band, the objective card's marks row). Neither `bin/verify` nor the CI workflow runs it: it drives a Playwright
+Chromium against the Vite dev server, which the unit-test runners do not have. It is run by hand before a change to
+the console layout goes out, and those entries describe what it checks, not a gate. Its start button, header word
+and start counter now come from `strings/console.json` (`lobby.start`, `phase.starting`, `lobby.starting_elapsed`),
+so a wording change no longer breaks it silently.
+
+In the same cleanup: the matchup lists the lobby, the round texts and the staff round editor each wrote out live in
+`front/src/matchups.ts`, typed from the schema's enums; the empty `platform/training/lessons/` package goes (a lesson
+rebuilt later gets a new package); `.gitignore` ignores the SQLite store's `-shm` and `-wal` files; the file map in
+`docs/ARCHITECTURE.md` names the front-end modules it left out.

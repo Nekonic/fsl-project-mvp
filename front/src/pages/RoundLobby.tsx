@@ -20,6 +20,7 @@ import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
+import { MATCHUPS, type Matchup } from "../matchups";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
 type AllocationObjective = Schemas["RangeObjective"];
@@ -27,14 +28,12 @@ type Allocation = Schemas["AllocationDetail"];
 type RoundLine = Schemas["RoundLine"];
 type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];
-type Matchup = "pvp" | "sandbox" | Schemas["MatchupsEnum"];
 type PlayerKind = "self" | "user" | "bot" | "driven" | "open";
 type PlayerAsk = Schemas["PlayerAskRequest"];
 type StepLine = Schemas["StepLine"];
 type Problem = Schemas["LearnerProblemSummary"];
 
 const SIDES: Side[] = ["attack", "defence"];
-const MATCHUPS: Matchup[] = ["pvp", "sandbox", "def_vs_bot", "atk_vs_bot"];
 const HUMAN_KINDS: PlayerKind[] = ["user", "open"];
 const CREATOR_KINDS: PlayerKind[] = ["self", "user", "open"];
 const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {

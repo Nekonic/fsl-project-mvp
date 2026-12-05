@@ -84,8 +84,8 @@
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
 공통 모듈: `cr/`(설정, 오류, URL, 스키마), `domain/`(Django 없는 규칙 함수), `testing/`(가짜 클라우드, 가짜
-range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`, `round/`, `traffic/`, `attack/`, `defence/`,
-`lessons/`로 나뉩니다.
+range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`, `round/`, `traffic/`, `attack/`, `defence/`로
+나뉩니다.
 
 ## 계층
 
@@ -212,7 +212,6 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표, 정상 고객 IP deny 확인
                mistakes.py    사람 방어자의 실수(정상 케이스 차단, 정상 고객 IP deny) 기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
-    lessons/   빈 패키지. 다시 만들 레슨의 자리
     management/commands/  prune  terminal_shell  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
                loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate)
@@ -238,25 +237,32 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/ui/      props만 받아 클래스를 그리는 작은 컴포넌트: Button, Badge, Card, Hero, Table, Field, Notice, Shell(TopNav,
                PageShell), Console(Rail, Pane, PaneHeader, Aside), Site, Editor, EditorParts(스태프 편집기 부품), Ops, Tiles, Text, Icon,
                ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task
-               looks.ts     단계 색. index.ts에서 모두 내보냄
+               looks.ts     단계 색. classes.ts  cx(클래스 이름 잇기). index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)
                LimitWarning(limit_req 경고 띠)  Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
                Brief(오른쪽 열의 라운드 문제와 워게임 설명)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
-               staff/  문제 편집기, posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표와 케이스 목록)
+               staff/  ProblemList  ProblemEditor  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
+                       RoundSetupEditor(봇 난이도, 공격 봇 카드 체크)  WargameCatalog(워게임의 목표와 케이스 목록)
+                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
                RoundAttack  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Problems  Postures  Users  Range)
+               roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
   src/console/ Console.tsx(layouts.ts의 선언대로 레일, 본문, 오른쪽 열을 그림)  AsideDock.tsx, asideDock.ts(오른쪽 열 카드: ui의 Card, CardHead 한 줄. 머리를 누르면 접히고, 열 밖으로 끌면 뜨고, 열 위에 놓으면 붙음. 모두 뜨면 열이 사라짐. 상태는 편마다 localStorage)  dockTitle.ts(패널이 카드 머리의 제목과 요약을 정함)  RoundHeader.tsx
+               roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
-               hooks.ts(useResource, useEvents 등)  schema.d.ts(생성, 커밋 안 함)
+               hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
+               schema.d.ts(생성, 커밋 안 함)
   src/         layouts.ts(공격 콘솔과 방어 콘솔의 레일 순서와 오른쪽 열)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
-               wargame.ts(워게임 이름과 설명)  App.tsx  main.tsx
+               wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
+               roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
+               botRun.ts(봇 실행 상태 문구)  App.tsx  main.tsx
   mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시
 ```
 
@@ -681,8 +687,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ## 레슨
 
-레슨은 다시 만들 예정입니다. 기존 레슨은 단계와 판정부터 진도, 힌트, API, 화면까지 지웠고,
-`platform/training/lessons/`는 모델 없는 빈 패키지로 자리만 남겼습니다.
+레슨은 다시 만들 예정입니다. 기존 레슨은 단계와 판정부터 진도, 힌트, API, 화면까지 지웠습니다. 레슨을 다시 만들 때
+`platform/training/` 아래에 패키지를 새로 둡니다.
 
 ## 봇
 

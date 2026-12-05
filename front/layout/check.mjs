@@ -1,4 +1,4 @@
-import { readdirSync, existsSync, mkdirSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +14,10 @@ const RESULT_DWELL_MS = 5_000;
 const SCORE_RENDER_MS = 800;
 const SIDES = [["red", "attack"], ["blue", "defence"]];
 const SEATS = ["opener", "joiner"];
-const START_LABEL = "시작";
-const STARTING_LABEL = "준비 중";
-const STARTING_COUNTER = /^시작하는 중 \d+초$/;
+const STRINGS = JSON.parse(readFileSync(new URL("../../strings/console.json", import.meta.url), "utf8"));
+const START_LABEL = STRINGS["lobby.start"];
+const STARTING_LABEL = STRINGS["phase.starting"];
+const STARTING_COUNTER = new RegExp(`^${STRINGS["lobby.starting_elapsed"].replace("{seconds}", "\\d+")}$`);
 const LABEL_SWITCH_MS = 150;
 const START_TAKES_MS = 3_000;
 

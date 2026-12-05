@@ -10,7 +10,7 @@ SCENARIO = re.compile(r"scenario", re.IGNORECASE)
 GONE = (
     "platform/accounts", "platform/attack", "platform/content", "platform/defence", "platform/events",
     "platform/ingest", "platform/match", "platform/range", "platform/referee", "platform/rules",
-    "platform/lessons", "platform/domain/ledger.py", "platform/domain/checks.py",
+    "platform/lessons", "platform/training/lessons", "platform/domain/ledger.py", "platform/domain/checks.py",
     "platform/training/defence/drift.py", "platform/training/round/follow.py",
     "platform/training/management/commands/follow.py",
     "front/src/pages/Lesson.tsx", "front/src/panes/StepCard.tsx", "front/src/ui/Steps.tsx",

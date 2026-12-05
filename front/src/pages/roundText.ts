@@ -1,18 +1,16 @@
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
+import { BOT_MATCHUPS, WARGAME_MATCHUPS } from "../matchups";
 import { wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
 
-const BOT_MATCHUPS = ["def_vs_bot", "atk_vs_bot"];
-const WARGAME_MATCHUPS = ["pvp", "sandbox"];
-
 export function playsTheWargame(matchup: string | null | undefined): boolean {
-  return matchup !== null && matchup !== undefined && WARGAME_MATCHUPS.includes(matchup);
+  return matchup !== null && matchup !== undefined && WARGAME_MATCHUPS.some((one) => one === matchup);
 }
 
 export function botRoundProblems(problems: Problem[]): Problem[] {
-  return problems.filter((problem) => problem.matchups.some((one) => BOT_MATCHUPS.includes(one)));
+  return problems.filter((problem) => problem.matchups.some((one) => BOT_MATCHUPS.some((bot) => bot === one)));
 }
 
 export function problemOrNone(line: { problem_title: string | null }): string {

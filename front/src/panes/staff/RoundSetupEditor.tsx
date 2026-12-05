@@ -1,7 +1,8 @@
 import type { Schemas } from "../../api/client";
 import { errorLine, t, tFor, type ShownError } from "../../strings";
 import { Checkbox, Field, FormGrid, Input, Row, Stack, Subhead, EditorGroup, FieldNote, LineList, WithUnit } from "../../ui";
-import { MATCHUPS, textUnder, type SetupBody } from "./document";
+import { BOT_MATCHUPS } from "../../matchups";
+import { textUnder, type SetupBody } from "./document";
 
 export interface RoundSetupEditorProps {
   setup: SetupBody;
@@ -53,7 +54,7 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
       <Subhead>{t("staff.round.title")}</Subhead>
       <EditorGroup label={t("staff.round.matchups")}>
         <Row wide>
-          {MATCHUPS.map((matchup) => (
+          {BOT_MATCHUPS.map((matchup) => (
             <Checkbox key={matchup} checked={setup.matchups.includes(matchup)} onChecked={(on) => toggleMatchup(matchup, on)} label={t(`matchup.${matchup}`)} />
           ))}
         </Row>

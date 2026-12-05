@@ -8,10 +8,8 @@ export type SetupBody = Schemas["RoundSetupRequest"];
 export type InlinePosture = Schemas["InlinePostureRequest"];
 export type Posture = Schemas["Posture"];
 export type PostureBody = Schemas["PostureRequest"];
-export type Matchup = Schemas["MatchupsEnum"];
 export type ProblemSide = Schemas["ProblemSideEnum"];
 
-export const MATCHUPS: Matchup[] = ["def_vs_bot", "atk_vs_bot"];
 export const SIDES: ProblemSide[] = ["attack", "defence", "both"];
 
 export interface Draft {
