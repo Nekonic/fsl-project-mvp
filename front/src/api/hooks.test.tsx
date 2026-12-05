@@ -76,7 +76,7 @@ describe("useResource refreshOn", () => {
     expect(shown.getAllByText("read")).toHaveLength(3);
   });
 
-  it("reads a resource once when a pane mounts while another pane's read of it is still out (review r49 B2)", async () => {
+  it("reads a resource once when a pane mounts while another pane's read of it is still out", async () => {
     const reads: string[] = [];
     const answers: Array<() => void> = [];
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {

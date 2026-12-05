@@ -17,7 +17,7 @@ describe("console wording", () => {
   });
 
   it("states the 1:1 mistake rules in one line on the round create form (user-orders #104)", () => {
-    expect(t("r35.lobby.mistake_rule")).not.toMatch(/[.\n]|다$/);
+    expect(t("lobby.mistake_rule")).not.toMatch(/[.\n]|다$/);
   });
 
 
@@ -79,7 +79,7 @@ describe("console wording", () => {
   });
 
   it("writes the range table's state cells as 개조식", () => {
-    expect(t("r33.lobby.starting_elapsed")).not.toMatch(POLITE);
+    expect(t("lobby.starting_elapsed")).not.toMatch(POLITE);
   });
 
 
@@ -115,8 +115,8 @@ const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.n
 const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
-const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by.", "r28.loot."];
-const SHORT_ITEM_KEYS: string[] = [];
+const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
+const SHORT_ITEM_KEYS = ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
 const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
 const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
@@ -345,9 +345,9 @@ const BUTTON_KEYS = [
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
   "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
-  "origins.next", "origins.next_confirm", "page.attack", "page.defence", "r25.lobby.discard", "r25.lobby.discard_confirm",
+  "origins.next", "origins.next_confirm", "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
-  "r32.home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
+  "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.posture.copy", "staff.problems.new",
   "staff.remove", "users.reset", "users.reset_confirm", "staff.round.case_add", "staff.round.objective_add", "staff.save",
@@ -357,11 +357,11 @@ const BUTTON_KEYS = [
 
 describe("r32 wording", () => {
   it("writes no middle-dot chain in any debrief row", () => {
-    expect(allEntries().filter(([key, text]) => (key.startsWith("debrief.row") || key.startsWith("r32.debrief") || key.startsWith("ended_by.")) && text.includes("·")).map(([key]) => key)).toEqual([]);
+    expect(allEntries().filter(([key, text]) => (key.startsWith("debrief.") || key.startsWith("ended_by.")) && text.includes("·")).map(([key]) => key)).toEqual([]);
   });
 
   it("writes every count with a thousands comma", () => {
-    expect(t("r32.debrief.fact.times", { count: 1111 })).toBe("1,111건");
+    expect(t("debrief.fact.times", { count: 1111 })).toBe("1,111건");
   });
 
   it("names a rule version the same way in the console and in the debrief", () => {
@@ -371,7 +371,7 @@ describe("r32 wording", () => {
   });
 
   it("counts down to the judge", () => {
-    expect(t("r32.score.judge_in", { seconds: 42 })).toBe("판정까지 42초");
+    expect(t("score.judge_in", { seconds: 42 })).toBe("판정까지 42초");
   });
 });
 

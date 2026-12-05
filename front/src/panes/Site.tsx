@@ -157,7 +157,7 @@ export function Site({ round, side }: PaneProps) {
 
   const opening = !error && loadedAt !== loads;
   const openingFor = useSecondsWhile(opening);
-  const waiting = opening ? t("r54.site.opening_for", { seconds: openingFor }) : undefined;
+  const waiting = opening ? t("site.opening_for", { seconds: openingFor }) : undefined;
   const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`http://${host}${path}`)) : "";
   const reload = () => go(host && shownPath ? framedRest(round, host, shownPath) : path);
 

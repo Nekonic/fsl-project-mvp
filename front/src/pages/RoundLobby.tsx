@@ -185,7 +185,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
 
   const phaseText = (line: RoundLine) => {
     const awaited = shownPhase(line) === "created" ? awaitedSeat(line) : undefined;
-    return awaited ? t("r49.phase.awaiting", { seat: t(`col.${awaited}_player`) }) : tFor("phase", shownPhase(line));
+    return awaited ? t("lobby.awaiting_seat", { seat: t(`col.${awaited}_player`) }) : tFor("phase", shownPhase(line));
   };
 
   const columns: Column<RoundLine>[] = [
@@ -209,7 +209,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
             <Row>
               {seatsFilled && <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>}
               {seatsFilled && !start.busy && mine.map((side) => <Button key={side} small href={to.player(line.round, side)}>{t(side === "attack" ? "page.attack" : "page.defence")}</Button>)}
-              {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
+              {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("lobby.discard")}</ConfirmButton>}
             </Row>
           );
         }
@@ -383,7 +383,7 @@ function WargameObjectives({ objectives }: { objectives: AllocationObjective[] }
   return (
     <Card pad="md">
       <Stack gap="sm">
-        <Text strong tone="heading" small>{t("r26.lobby.objectives")}</Text>
+        <Text strong tone="heading" small>{t("lobby.objectives")}</Text>
         {objectives.map((objective) => <Text key={objective.key}>{objective.name}</Text>)}
       </Stack>
     </Card>
@@ -671,5 +671,5 @@ export function RoundLobby({ params }: PageProps) {
 }
 
 function MistakeRules() {
-  return <Text>{t("r35.lobby.mistake_rule")}</Text>;
+  return <Text>{t("lobby.mistake_rule")}</Text>;
 }

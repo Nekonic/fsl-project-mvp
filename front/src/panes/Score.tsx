@@ -92,7 +92,7 @@ function Objectives({ score }: { score: ScoreShown }) {
 
 export function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">): string {
   if (!origin.spent_at) return "";
-  const by = origin.spent_by === "player" ? t("r23.result.spent_by.player") : origin.spent_by ?? "";
+  const by = origin.spent_by === "player" ? t("result.spent_by.player") : origin.spent_by ?? "";
   return [clock(origin.spent_at), by].filter(Boolean).join(" ");
 }
 
@@ -102,12 +102,12 @@ function FreeActions({ score }: { score: ScoreShown }) {
   const limited = origins.some((origin) => (origin.limited ?? 0) > 0);
   const columns: Column<OriginActivity>[] = [
     { key: "ip", label: t("col.origin_ip"), kind: "mono", cell: (origin) => <Text tone="heading" mono>{origin.ip}</Text> },
-    { key: "requests", label: t("r40.result.requests"), kind: "num", cell: (origin) => count(origin.requests) },
-    { key: "alerted_requests", label: t("r52.col.alerted_requests"), kind: "num", cell: (origin) => (origin.alerted_requests === null ? "" : count(origin.alerted_requests)) },
-    { key: "rule_refused", label: t("r40.result.rule_refused"), kind: "num", cell: (origin) => count(origin.rule_refused) },
-    { key: "denied", label: t("r40.result.denied"), kind: "num", cell: (origin) => count(origin.denied) },
-    ...(limited ? [{ key: "limited", label: t("r40.result.limited"), kind: "num" as const, cell: (origin: OriginActivity) => count(origin.limited) }] : []),
-    { key: "spent", label: t("r30.score.col.spent"), kind: "end", cell: (origin) => spentText(origin) },
+    { key: "requests", label: t("requests.label"), kind: "num", cell: (origin) => count(origin.requests) },
+    { key: "alerted_requests", label: t("col.alerted_requests"), kind: "num", cell: (origin) => (origin.alerted_requests === null ? "" : count(origin.alerted_requests)) },
+    { key: "rule_refused", label: t("requests.rule_refused"), kind: "num", cell: (origin) => count(origin.rule_refused) },
+    { key: "denied", label: t("requests.denied"), kind: "num", cell: (origin) => count(origin.denied) },
+    ...(limited ? [{ key: "limited", label: t("requests.limited"), kind: "num" as const, cell: (origin: OriginActivity) => count(origin.limited) }] : []),
+    { key: "spent", label: t("score.col.spent"), kind: "end", cell: (origin) => spentText(origin) },
   ];
   return (
     <Task title={t("result.free_title")}>
@@ -151,8 +151,8 @@ export function secondsToJudge(judgeAt: string | null | undefined, now: number):
 export function judgeWaitText(judgeAt: string | null | undefined, now: number): string {
   const left = secondsToJudge(judgeAt, now);
   if (left === null) return t("score.pending");
-  if (left > 0) return t("r32.score.judge_in", { seconds: left });
-  return t("r54.score.judging_for", { seconds: Math.max(0, Math.floor((now - Date.parse(judgeAt ?? "")) / 1000)) });
+  if (left > 0) return t("score.judge_in", { seconds: left });
+  return t("score.judging_for", { seconds: Math.max(0, Math.floor((now - Date.parse(judgeAt ?? "")) / 1000)) });
 }
 
 export function useJudgeLine(judgeAt: string | null | undefined, asked = true): string | null {

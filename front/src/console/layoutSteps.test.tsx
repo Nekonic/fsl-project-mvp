@@ -178,7 +178,7 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
-describe("every console slot keeps its height from the first paint to the judged result (r36 B1)", () => {
+describe("every console slot keeps its height from the first paint to the judged result", () => {
   const cases = SEATS.flatMap((seat) => PAGES.map(([team, Page]) => [team, seat, Page] as const));
 
   it.each(cases)("%s console, %s", async (_team, seat, Page) => {
@@ -215,7 +215,7 @@ describe("every console slot keeps its height from the first paint to the judged
       const now = slotsNow();
       expect({ step, ...now }).toEqual({ step, ...first });
     }
-    expect(document.querySelector(".objective-marks")?.textContent).toContain(t("r24.objective.detected", { mark: t("mark.yes") }));
+    expect(document.querySelector(".objective-marks")?.textContent).toContain(t("objective.detected", { mark: t("mark.yes") }));
     expect(document.querySelector(".objective-marks .badge:not(.is-reserved)")).toBeNull();
   });
 });

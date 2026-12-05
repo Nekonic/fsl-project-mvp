@@ -198,7 +198,7 @@ describe("ProblemEditor", () => {
     const page = await editor();
     fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "" } });
     fireEvent.click(buttonNamed(page.container, t("staff.save")));
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("r18.staff.save_errors_title")));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.save_errors_title")));
     expect(page.container.textContent).not.toContain(t("staff.errors_title"));
     fireEvent.click(buttonNamed(page.container, t("common.validate")));
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.errors_title")));

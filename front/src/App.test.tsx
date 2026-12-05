@@ -58,7 +58,7 @@ describe("an anonymous visitor", () => {
     expect(asked.filter((one) => one.url === "/api/me/")).toEqual([]);
   });
 
-  it("sends a new visitor of a member page to sign in without asking who is signed in, so the browser logs no 401 (review r36 B13)", async () => {
+  it("sends a new visitor of a member page to sign in without asking who is signed in, so the browser logs no 401", async () => {
     const asked = server({ value: false });
     history.replaceState(null, "", "/records");
     render(<App />);
@@ -127,7 +127,7 @@ describe("signing out", () => {
 });
 
 describe("signing in", () => {
-  it("takes the account from the sign-in answer and fetches the CSRF cookie while the form is typed, so a submit is one request (review r41 C1)", async () => {
+  it("takes the account from the sign-in answer and fetches the CSRF cookie while the form is typed, so a submit is one request", async () => {
     document.cookie = "cr_csrf=; Max-Age=0";
     const asked: Asked[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -155,7 +155,7 @@ describe("signing in", () => {
 });
 
 describe("an account that must change its password", () => {
-  it("is sent to the password form from any page, can sign out there, is told the change took with the full menu like a normal change, and goes home (review r47 C8)", async () => {
+  it("is sent to the password form from any page, can sign out there, is told the change took with the full menu like a normal change, and goes home", async () => {
     let mustChange = true;
     const asked: Asked[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -187,7 +187,7 @@ describe("an account that must change its password", () => {
   });
 });
 
-describe("a result page opened by its address (review r45 C8)", () => {
+describe("a result page opened by its address", () => {
   it("asks for the round and its score while it still asks who is signed in", async () => {
     localStorage.setItem(SIGNED_IN_KEY, "1");
     history.replaceState(null, "", "/rounds/77/result");

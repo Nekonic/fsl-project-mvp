@@ -178,7 +178,7 @@ export function shownStartingSeconds(round: number, since: string | null | undef
 
 export function StartingFor({ round, since }: { round: number; since?: string | null }) {
   const now = useServerNow(true, ELAPSED_TICK_MS);
-  return <Text small>{t("r33.lobby.starting_elapsed", { seconds: shownStartingSeconds(round, since, now) })}</Text>;
+  return <Text small>{t("lobby.starting_elapsed", { seconds: shownStartingSeconds(round, since, now) })}</Text>;
 }
 
 export interface RoundHeaderProps {

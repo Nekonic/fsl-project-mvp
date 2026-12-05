@@ -128,7 +128,7 @@ describe("follow across a page change", () => {
 });
 
 describe("follow when every pane leaves and a new one comes after the read answered", () => {
-  it("still reads the events no sooner than 2 s after the last read (review r49 B2)", async () => {
+  it("still reads the events no sooner than 2 s after the last read", async () => {
     const at: number[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes("/events/")) at.push(Date.now());
@@ -194,7 +194,7 @@ describe("follow after the round ends", () => {
 });
 
 describe("followNow", () => {
-  it("reads the events before the period, so a change shown in one pane reaches the others, and never sooner than 2 s after the last read (review r36 A5)", async () => {
+  it("reads the events before the period, so a change shown in one pane reaches the others, and never sooner than 2 s after the last read", async () => {
     let upTo = 2;
     answering((url) => {
       const after = Number(new URL(url, "http://localhost").searchParams.get("after") ?? 0);

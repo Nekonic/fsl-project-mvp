@@ -216,7 +216,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
               {openError?.wargame === group.wargame && (
                 <InView when={openError}>
                   <ErrorNotice error={openError.error}
-                    action={heldRangeOf(openError.error) !== null ? <Button small href={to.allocation(heldRangeOf(openError.error) ?? 0, rangeAskOf(heldRangeOf(openError.error) ?? 0))}>{t("r32.home.range_held.go")}</Button> : undefined} />
+                    action={heldRangeOf(openError.error) !== null ? <Button small href={to.allocation(heldRangeOf(openError.error) ?? 0, rangeAskOf(heldRangeOf(openError.error) ?? 0))}>{t("home.range_held.go")}</Button> : undefined} />
                 </InView>
               )}
               {waiting === group.wargame && (
@@ -233,7 +233,7 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
 
 function WaitingRange({ since, onStop }: { since: number; onStop: () => void }) {
   const seconds = useSecondsSince(since);
-  return <Notice tone="info" title={t("r35.home.waiting_range_elapsed", { seconds })} action={<Button small onClick={onStop}>{t("home.waiting_range.stop")}</Button>} />;
+  return <Notice tone="info" title={t("home.waiting_range_elapsed", { seconds })} action={<Button small onClick={onStop}>{t("home.waiting_range.stop")}</Button>} />;
 }
 
 function problemLabel(problem: Problem): string {

@@ -24,7 +24,7 @@ describe("loot box", () => {
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
     fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("r28.loot.wrong_rows", { names: "admin" }))).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(t("loot.wrong_rows", { names: "admin" }))).toBeTruthy());
     expect(box.value).toBe("");
   });
 
@@ -43,7 +43,7 @@ describe("loot box", () => {
     await waitFor(() => expect(box.value).toBe(""));
   });
 
-  it("says a pasted table with no username and hash columns is not an account table (review r51 U4)", async () => {
+  it("says a pasted table with no username and hash columns is not an account table", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/attack/loot/") && init?.method === "POST") return json({ errors: [{ path: "value", code: "loot_not_accounts" }] }, 400);
@@ -87,16 +87,16 @@ describe("loot box", () => {
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: `{"admin": "", "bob": "<blank>", "carol": "5f4dcc3b"}` } });
     fireEvent.click(screen.getByText(t("loot.submit")));
-    await waitFor(() => expect(screen.getByText(t("r28.loot.blank_rows", { names: "admin, bob" }))).toBeTruthy());
-    expect(screen.getByText(t("r28.loot.wrong_rows", { names: "carol" }))).toBeTruthy();
-    expect(document.body.textContent).not.toContain(t("r26.loot.blank_hashes", { blank: 2 }));
+    await waitFor(() => expect(screen.getByText(t("loot.blank_rows", { names: "admin, bob" }))).toBeTruthy());
+    expect(screen.getByText(t("loot.wrong_rows", { names: "carol" }))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(t("loot.blank_hashes", { blank: 2 }));
   });
 });
 
-describe("loot refused for blank usernames (review r36 A4)", () => {
+describe("loot refused for blank usernames", () => {
   it("names the field that is blank and how many rows", () => {
     render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [], matched: 0, refused: "blank_usernames", blankUsernames: 3, rows: [] }} />);
-    expect(screen.getByText(t("r37.loot.blank_usernames", { count: 3 }))).toBeTruthy();
+    expect(screen.getByText(t("loot.blank_usernames", { count: 3 }))).toBeTruthy();
   });
 });
 
@@ -127,7 +127,7 @@ describe("loot result row", () => {
 
   it("says the submitted hashes were blank when the platform refused them as blank", () => {
     const row = render(<SubmissionRow submission={{ at: "2026-01-01T00:00:00Z", lost: false, objectives: [], refused: "blank_hashes", blank: 3 }} />);
-    expect(row.container.textContent).toContain(t("r26.loot.blank_hashes", { blank: 3 }));
+    expect(row.container.textContent).toContain(t("loot.blank_hashes", { blank: 3 }));
     expect(row.container.textContent).not.toContain(t("loot.no_match"));
   });
 
@@ -145,6 +145,6 @@ describe("a refused loot paste", () => {
       at: "", lost: false, objectives: [], refused: "blank_usernames",
       checked: [{ username: "", verdict: "blank_username" }, { username: "alice", verdict: "blank_hash" }, { username: "bob", verdict: "unchecked" }, { username: "carol", verdict: "unchecked" }],
     });
-    expect(lines).toEqual([t("r38.loot.blank_usernames", { count: 1 }), t("r28.loot.blank_rows", { names: "alice" }), t("r38.loot.unchecked_count", { count: 2 })]);
+    expect(lines).toEqual([t("loot.blank_usernames_short", { count: 1 }), t("loot.blank_rows", { names: "alice" }), t("loot.unchecked_count", { count: 2 })]);
   });
 });

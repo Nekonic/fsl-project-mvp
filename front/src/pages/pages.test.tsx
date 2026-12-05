@@ -112,7 +112,7 @@ describe("RoundHeader holding the range", () => {
     await vi.waitFor(() => expect(beats).toEqual(["/api/allocations/65/heartbeat/"]));
   });
 
-  it("sends no heartbeat from an ended round's console, so a returned range answers no 409 (review r47 C4)", async () => {
+  it("sends no heartbeat from an ended round's console, so a returned range answers no 409", async () => {
     const beats = roundAnswering("ended");
     const page = render(<RoundHeader round={84} side="defence" />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("round.see_result")));
@@ -357,7 +357,7 @@ describe("result next round", () => {
   });
 });
 
-describe("result page reads (review r45 C8)", () => {
+describe("result page reads", () => {
   it("paints the score as soon as it arrives, before the range's own read answers", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -395,7 +395,7 @@ describe("RoundLobby seats asked", () => {
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
-    expect(screen.getByText(t("r35.lobby.mistake_rule"))).toBeTruthy();
+    expect(screen.getByText(t("lobby.mistake_rule"))).toBeTruthy();
     expect(screen.queryByText("준비됨")).toBeNull();
     expect(document.querySelector(".hero-titled .badge")).toBeNull();
     submit?.click();
@@ -405,7 +405,7 @@ describe("RoundLobby seats asked", () => {
 });
 
 describe("RoundLobby round create", () => {
-  it("counts the seconds on the button from the click until the range read shows the new round (review r49 B4)", async () => {
+  it("counts the seconds on the button from the click until the range read shows the new round", async () => {
     history.replaceState(null, "", "/allocations/67");
     let answerCreate: (() => void) | undefined;
     let created = false;
@@ -551,11 +551,11 @@ describe("Home range wait", () => {
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
-    expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(screen.getByText(t("home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
     expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("r35.home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
   });
 });
 
@@ -567,7 +567,7 @@ describe("Home range wait counter", () => {
       const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
       fireEvent.click(screen.getByText(t("home.open_range")));
       await settle();
-      expect(screen.getByText(t("r35.home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
+      expect(screen.getByText(t("home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
       vi.setSystemTime(Date.now() + 3_000);
       fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
       await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range.stop"))).toBeNull());
@@ -728,7 +728,7 @@ describe("RoundLobby create", () => {
 });
 
 describe("RoundLobby fallen objective", () => {
-  it("keeps the create form with its button off and says why once the attacker took an objective (review r55 S2)", async () => {
+  it("keeps the create form with its button off and says why once the attacker took an objective", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
@@ -759,7 +759,7 @@ describe("RoundLobby start", () => {
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     (await screen.findByText(t("lobby.start"))).closest("button")?.click();
-    expect(await screen.findByText(t("r33.lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(await screen.findByText(t("lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(screen.getByText(tFor("phase", "starting"))).toBeTruthy();
     expect(screen.queryByText(tFor("phase", "created"))).toBeNull();
     started(json({ round: 81, phase: "running" }));
@@ -767,7 +767,7 @@ describe("RoundLobby start", () => {
 });
 
 describe("console start", () => {
-  it("counts the start's seconds in the console header from the press until the round runs (review r47 C1)", async () => {
+  it("counts the start's seconds in the console header from the press until the round runs", async () => {
     let phase = "created";
     const players = [{ side: "attack", client: "human", username: "a", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
       { side: "defence", client: "human", username: "b", bot_name: "", step: "", bot_run: null, left_of_round_s: null }];
@@ -784,7 +784,7 @@ describe("console start", () => {
     }));
     render(<RoundHeader round={83} side="attack" />);
     fireEvent.click(await screen.findByRole("button", { name: t("lobby.start") }));
-    expect(await screen.findByText(t("r33.lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
+    expect(await screen.findByText(t("lobby.starting_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("lobby.start") })).toBeNull();
   });
 });
@@ -835,7 +835,7 @@ describe("debrief case title", () => {
   it("names a fired case by its title in the timeline when the row carries one", () => {
     const said = rowParts({ lane: "attack", kind: "case", at: null, case: "board-sqli-search", title: "Search SQLi", origin: "5.188.10.10", alerted_requests: 2, tool: "curl", blocked: 0 });
     expect(said.main).toBe(t("debrief.row.case", { case: "Search SQLi" }));
-    expect(said.facts).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r52.col.alerted_requests"), "2건"], [t("r32.debrief.fact.blocked"), "0건"], [t("r40.debrief.fact.denied"), "0건"]]);
+    expect(said.facts).toEqual([[t("debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("col.alerted_requests"), "2건"], [t("requests.rule_refused"), "0건"], [t("requests.denied"), "0건"]]);
   });
 });
 
@@ -866,7 +866,7 @@ describe("debrief row facts", () => {
   });
 });
 
-describe("debrief defender mistake (review r51 U3)", () => {
+describe("debrief defender mistake", () => {
   const tested = (engine: string, test: number) => ({ lane: "defence", kind: "rule.tested", at: "2026-12-04T16:39:23Z", test, engine, ok: true, passed: false });
   const mistake = (engine: string, test: number, more: Record<string, unknown> = {}) => ({ lane: "defence", kind: "defence.mistake", at: "2026-12-04T16:39:23Z", mistake: "benign_refused", engine, test, count: 1, left: 2, ...more });
 
@@ -876,14 +876,14 @@ describe("debrief defender mistake (review r51 U3)", () => {
     const said = rowParts(rows[0]!);
     expect(said.main).toBe(t("debrief.row.rule.tested", { engine: "IDS", result: t("debrief.test.failed") }));
     expect(said.sub).toEqual([]);
-    expect(said.facts).toEqual([[t("r51.debrief.fact.mistake"), "1회"], [t("r32.debrief.fact.left"), "2/3"]]);
+    expect(said.facts).toEqual([[t("debrief.fact.mistake"), "1회"], [t("debrief.fact.left"), "2/3"]]);
   });
 
   it("names a customer deny under the failed WAF test", () => {
     const rows = mistakesOnTheirTest([tested("waf", 8), mistake("waf", 8, { mistakes: ["benign_refused", "customer_denied"], count: 3, left: 0 })]);
     const said = rowParts(rows[0]!);
     expect(said.sub).toEqual([t("debrief.mistake.customer_denied")]);
-    expect(said.facts[1]).toEqual([t("r32.debrief.fact.left"), "0/3"]);
+    expect(said.facts[1]).toEqual([t("debrief.fact.left"), "0/3"]);
   });
 
   it("still shows a mistake whose test row is missing as a failed test", () => {
@@ -921,7 +921,7 @@ describe("debrief tool end", () => {
     const free = rowText({ lane: "attack", kind: "tool.ended", at: null, run: 4, exit_code: 0, stopped_by: null, tool: "sqlmap" });
     expect(ofCase).toBe("sqlmap 끝남");
     expect(rowParts({ lane: "attack", kind: "tool.ended", at: null, run: 3, exit_code: 0, stopped_by: null, tool: "sqlmap", case: "board-sqli-orderby-sqlmap", title: "정렬 sqlmap" }))
-      .toEqual({ main: "sqlmap 끝남", sub: ["정렬 sqlmap"], facts: [[t("r32.debrief.fact.exit_code"), "0"]], rules: [], rulesMore: "" });
+      .toEqual({ main: "sqlmap 끝남", sub: ["정렬 sqlmap"], facts: [[t("debrief.fact.exit_code"), "0"]], rules: [], rulesMore: "" });
     expect(rowParts({ lane: "attack", kind: "tool.ended", at: null, run: 4, exit_code: 0, stopped_by: null, tool: "sqlmap" }).sub).toEqual(["실행 #4"]);
     expect(free).toBe("sqlmap 끝남");
   });
@@ -958,36 +958,36 @@ describe("debrief while a bot writes its intent lines", () => {
 describe("debrief alert lines", () => {
   it("names a WAF access refusal by its status rather than the raw request line", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET / HTTP/1.1", count: 1, rules: 1, blocked: 0, denied: 1, limited: 0 };
-    expect(rowParts(row)).toEqual({ main: t("r40.debrief.denied_requests", { engine: tFor("engine", "waf"), count: "1" }), sub: [], facts: [[t("r32.debrief.fact.status"), "403"]], rules: [], rulesMore: "" });
-    expect(rowParts(row).main).toContain(t("r40.debrief.fact.denied"));
-    expect(rowParts({ ...row, rule: "503", signature: "503 GET / HTTP/1.1", denied: 0, limited: 1 }).main).toBe(t("r40.debrief.limited_requests", { engine: tFor("engine", "waf"), count: "1" }));
+    expect(rowParts(row)).toEqual({ main: t("debrief.denied_requests", { engine: tFor("engine", "waf"), count: "1" }), sub: [], facts: [[t("debrief.fact.status"), "403"]], rules: [], rulesMore: "" });
+    expect(rowParts(row).main).toContain(t("requests.denied"));
+    expect(rowParts({ ...row, rule: "503", signature: "503 GET / HTTP/1.1", denied: 0, limited: 1 }).main).toBe(t("debrief.limited_requests", { engine: tFor("engine", "waf"), count: "1" }));
   });
 
-  it("lists the requests a deny refused under its line instead of the status alone (review r41 B3)", () => {
+  it("lists the requests a deny refused under its line instead of the status alone", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET /?sort=title' HTTP/1.1", count: 1, rules: 1, blocked: 0, denied: 1, limited: 0,
       actions: [{ at: null, method: "GET", path: "/?sort=title'", status: 403 }], rest: 0 };
     expect(rowParts(row).facts).toEqual([]);
     expect(freeActionLines(row).map((line) => line.text)).toEqual(["GET /?sort=title' 403"]);
   });
 
-  it("names a request line's refusals by the rules apart from deny, in the rule test's words (review r39 2.2)", () => {
+  it("names a request line's refusals by the rules apart from deny, in the rule test's words", () => {
     const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
-    expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("r52.col.alerted_requests"), "2건"], [t("r32.debrief.fact.blocked"), "1건"], [t("r40.debrief.fact.denied"), "2건"]]);
+    expect(actionFacts(row as never)).toEqual([[t("debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("requests.label"), "3건"], [t("col.alerted_requests"), "2건"], [t("requests.rule_refused"), "1건"], [t("requests.denied"), "2건"]]);
   });
 
-  it("splits a command row's origin by the requests each address sent, as the result does (review r45 D1)", () => {
+  it("splits a command row's origin by the requests each address sent, as the result does", () => {
     const row = { lane: "attack", kind: "command.run", at: null, command: "python3 x.py admin", tool: "python3", origin: "5.188.10.10", count: 682, actions: [],
       origins: [{ ip: "5.188.10.10", count: 640 }, { ip: "181.8.0.10", count: 42 }] };
-    expect(actionFacts(row as never).slice(0, 2)).toEqual([[t("r32.debrief.fact.tool"), "python3"], [t("col.origin_ip"), "5.188.10.10 640건, 181.8.0.10 42건"]]);
+    expect(actionFacts(row as never).slice(0, 2)).toEqual([[t("debrief.fact.tool"), "python3"], [t("col.origin_ip"), "5.188.10.10 640건, 181.8.0.10 42건"]]);
   });
 
-  it("caps a long unrolled command line and says how many commands it left out (review r43 R12)", () => {
+  it("caps a long unrolled command line and says how many commands it left out", () => {
     const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/; seq 150", command_rest: 307, count: 525, actions: [] };
     expect(rowParts(row as never).sub).toEqual(["외 명령 307개"]);
     expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
   });
 
-  it("says how many other rules a case's alert line folds in, apart from the rule lines (r34 B8)", () => {
+  it("says how many other rules a case's alert line folds in, apart from the rule lines", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "949110", signature: "Anomaly Score", count: 1982, rules: 4 };
     expect(rowParts(row)).toEqual({ main: `${tFor("engine", "waf")} 알림 1,982건`, sub: [], facts: [], rules: ["룰 949110 Anomaly Score"], rulesMore: "외 룰 3개" });
   });
@@ -998,13 +998,13 @@ describe("debrief alert lines", () => {
       matched: [{ rule: "913100", signature: "Scanner" }, { rule: "942100", signature: "SQL Injection" }, { rule: "949110", signature: "Anomaly Score" }],
     };
     expect(rowParts(row).main).toBe(`${tFor("engine", "waf")} 알림이 난 요청 4건`);
-    expect(rowParts(row).facts).toEqual([[t("r32.debrief.fact.blocked"), "4건"]]);
+    expect(rowParts(row).facts).toEqual([[t("requests.rule_refused"), "4건"]]);
     expect(matchedRuleLines(row)).toEqual(["룰 913100 Scanner", "룰 942100 SQL Injection", "룰 949110 Anomaly Score"]);
   });
 
   it("says how many of a line's alerts the WAF refused", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "942100", signature: "SQL Injection", count: 1982, blocked: 1900, rules: 1 };
-    expect(rowParts(row).facts).toEqual([[t("r32.debrief.fact.blocked"), "1,900건"]]);
+    expect(rowParts(row).facts).toEqual([[t("requests.rule_refused"), "1,900건"]]);
   });
 
   it("names the rule id of an alert line, and leaves it out when the alert carries none", () => {
@@ -1135,7 +1135,7 @@ describe("forfeit", () => {
     history.replaceState(null, "", "/");
   });
 
-  it("shows the round ending the moment the forfeit is confirmed, before the server answers (r43 R5)", async () => {
+  it("shows the round ending the moment the forfeit is confirmed, before the server answers", async () => {
     let answer: (value: Response) => void = () => undefined;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -1161,7 +1161,7 @@ describe("forfeit", () => {
 });
 
 describe("result of a round still ending", () => {
-  it("says it is ending with both tables from the first score read, then shows the judged score, without a reload (r36 B11)", async () => {
+  it("says it is ending with both tables from the first score read, then shows the judged score, without a reload", async () => {
     const phases = [{ phase: "running", ending: true }, { phase: "ended", ending: false }];
     const scores = [{ ...score, pending: true }, { ...score, pending: false }];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -1193,7 +1193,7 @@ describe("result of a round still ending", () => {
 });
 
 describe("result of a round ended but still reading its end", () => {
-  it("shows the end reason, the buttons and the pending score at once while phase is ended and ending is set (r36 B11)", async () => {
+  it("shows the end reason, the buttons and the pending score at once while phase is ended and ending is set", async () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -1241,7 +1241,7 @@ describe("result of a round the viewer only played", () => {
 });
 
 
-describe("access page VPN profile (review r49 F10)", () => {
+describe("access page VPN profile", () => {
   it("names the attached round only when there is one, and leaves the row out otherwise", async () => {
     const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
       targets: [], created: "2026-01-01T00:00:00Z", attached_round: null as number | null };
@@ -1362,7 +1362,7 @@ describe("Home past rounds", () => {
 });
 
 describe("Records pages", () => {
-  it("shows the records fifty at a time and moves between pages by the address (review r41 C5)", async () => {
+  it("shows the records fifty at a time and moves between pages by the address", async () => {
     const asked: string[] = [];
     const line = (record: number) => ({ record, round_number: record, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
       started: null, ended: new Date(Date.UTC(2026, 0, 1) + record * 60_000).toISOString(), end_reason: "time_up", incomplete: false });
@@ -1618,7 +1618,7 @@ describe("signup with Turnstile", () => {
     delete window.turnstile;
   });
 
-  it("keeps the sign-up button off while the check has given no token (review r51 U5)", async () => {
+  it("keeps the sign-up button off while the check has given no token", async () => {
     const sent: unknown[] = [];
     let answer: ((token: string) => void) | null = null;
     window.turnstile = {
@@ -1803,7 +1803,7 @@ describe("r24 debrief", () => {
 
   it("names a hand origin change with the button's words, and a forced one as the next IP", () => {
     expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toContain(t("origins.next"));
-    expect(t("r23.result.spent_by.player")).toContain(t("origins.next"));
+    expect(t("result.spent_by.player")).toContain(t("origins.next"));
     expect(t("origins.next_confirm")).toBe("넘기기 확인");
     expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("debrief.row.origin.switched", { ip: "181.8.0.10" }));
   });
@@ -1830,9 +1830,9 @@ describe("r25 range page, debrief rows and polling", () => {
     expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
     expect(screen.queryByText(t("error.round_open"))).toBeNull();
     expect(screen.getByText(t("home.join_side", { side: tFor("side", "defence"), ro: "로" }))).toBeTruthy();
-    fireEvent.click(screen.getByText(t("r25.lobby.discard")));
+    fireEvent.click(screen.getByText(t("lobby.discard")));
     expect(screen.getByText(t("common.cancel"))).toBeTruthy();
-    fireEvent.click(screen.getByText(t("r25.lobby.discard_confirm")));
+    fireEvent.click(screen.getByText(t("lobby.discard_confirm")));
     await vi.waitFor(() => expect(calls).toContain("POST /api/rounds/70/discard/"));
     history.replaceState(null, "", "/");
   });
@@ -1903,7 +1903,7 @@ describe("r26 range page", () => {
   }
   const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>{node}</SessionContext.Provider>;
 
-  it("says the attacker already reached an objective only once the round has ended (review r55 S2)", async () => {
+  it("says the attacker already reached an objective only once the round has ended", async () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const page = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     await screen.findByText("80");
@@ -1920,7 +1920,7 @@ describe("r26 range page", () => {
     answering({ objectives: [{ key: "board-auth-user-admin", name: "Board admin account" }] });
     render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     expect(await screen.findByText("Board admin account")).toBeTruthy();
-    expect(screen.getByText(t("r26.lobby.objectives"))).toBeTruthy();
+    expect(screen.getByText(t("lobby.objectives"))).toBeTruthy();
   });
 
   it("reads the range again while a running round's bot has not been picked up yet", async () => {
@@ -1961,15 +1961,15 @@ describe("r32 debrief and home", () => {
   it("writes the response seconds beside 대응 O on an achieved objective, taken from the score when the mark lacks them", () => {
     const marks = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [{ key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 12.4, attributed_marker: null, penalty: false }], kept: [], weighted: 1 }, free_actions: { by_origin: [] } } as never);
     const [first] = marks;
-    expect(first && respondedText(first)).toBe(t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: 13 }));
-    expect(respondedText({ key: "k", detected: true, responded: false })).toBe(t("r24.objective.responded", { mark: t("mark.no") }));
+    expect(first && respondedText(first)).toBe(t("objective.responded_in", { mark: t("mark.yes"), seconds: 13 }));
+    expect(respondedText({ key: "k", detected: true, responded: false })).toBe(t("objective.responded", { mark: t("mark.no") }));
   });
 
   it("counts the response time from the first attack action to the response the debrief shows, rounded up", () => {
     const lost = { key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 160, attributed_marker: null, penalty: false,
       first_action_at: "2026-01-01T05:02:51.400Z", responded_by: { kind: "origin_spent" as const, at: "2026-01-01T05:05:31.000Z", ip: "5.188.10.10", by: "deny" as const, version: null } };
     const [first] = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [lost], kept: [] }, free_actions: { by_origin: [] } });
-    expect(first && respondedText(first)).toBe(t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: 160 }));
+    expect(first && respondedText(first)).toBe(t("objective.responded_in", { mark: t("mark.yes"), seconds: 160 }));
   });
 
   it("lists the site-pane requests of an action row under it", () => {
@@ -1984,7 +1984,7 @@ describe("r32 debrief and home", () => {
   });
 });
 
-describe("result page while its reads are out (r43 R4)", () => {
+describe("result page while its reads are out", () => {
   it("shows the loading line at once and no empty slot above the tables once judged", async () => {
     let answerRound: (value: Response) => void = () => undefined;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
@@ -2003,7 +2003,7 @@ describe("result page while its reads are out (r43 R4)", () => {
     expect(page.container.querySelector(".is-reserved")).toBeNull();
     history.replaceState(null, "", "/");
   });
-  it("draws the objectives from the round and side state while the score read after a forfeit is still out (review r47 C10)", async () => {
+  it("draws the objectives from the round and side state while the score read after a forfeit is still out", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));

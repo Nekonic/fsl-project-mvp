@@ -173,7 +173,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
         {validate.error && <EditorStrip tone="danger" title={errorText(validate.error)} />}
         {pathed.length > 0 && (
-          <EditorStrip title={t(errorsFromSave ? "r18.staff.save_errors_title" : "staff.errors_title")}>
+          <EditorStrip title={t(errorsFromSave ? "staff.save_errors_title" : "staff.errors_title")}>
             <ErrorList items={pathed} />
           </EditorStrip>
         )}

@@ -62,7 +62,7 @@ export function Records(_props: PageProps) {
   const lines = records.data ? byEndDescending(records.data.slice(0, RECORDS_PER_PAGE)) : undefined;
   const more = (records.data?.length ?? 0) > RECORDS_PER_PAGE;
   const staff = useSession().me?.is_staff === true;
-  const title = t(staff ? "r26.nav.records.staff" : "page.records");
+  const title = t(staff ? "nav.records.staff" : "page.records");
   const players: Column<RecordLine>[] = staff ? (["attack", "defence"] as const).map((side) => ({
     key: `${side}_player`, label: t(`col.${side}_player`), kind: "mono" as const, cell: (line: RecordLine) => playerOf(line, side),
   })) : [];
@@ -105,7 +105,7 @@ export function RecordPage({ params }: PageProps) {
   const debrief = debriefOf(record?.debrief);
   useReadAgainWhilePending(readsAgain(debrief ? { ...debrief, pending: false } : null), shown.reload);
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
-  const listTitle = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
+  const listTitle = t(useSession().me?.is_staff ? "nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");
   const leadParts = record ? [endedAt(record), record.incomplete ? t("records.incomplete") : ""].filter(Boolean) : [];
   const lead = leadParts.length ? [<Parts items={leadParts} />] : [];

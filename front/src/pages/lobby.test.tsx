@@ -1,0 +1,117 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RoundLobby } from "./RoundLobby";
+import { rangeAskKey } from "./rangeAsk";
+import { t } from "../strings";
+import { forgetServerClock } from "../api/serverClock";
+import { forgetRounds } from "../roundMemory";
+import { SessionContext } from "../api/hooks";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  forgetRounds();
+  forgetServerClock();
+  try {
+    localStorage.clear();
+  } catch {
+    return;
+  }
+  history.replaceState(null, "", "/");
+});
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+const notFound = () => json({ errors: [{ path: "", code: "not_found" }] }, 404);
+
+const HUMAN_PLAYERS = [
+  { side: "attack", client: "human", username: "red-player", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+  { side: "defence", client: "human", username: "blue-player", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
+];
+
+describe("range page reloaded with no query (round 1007)", () => {
+  it("keeps the range's matchup from what the learner chose before and never falls back to 1:1", async () => {
+    localStorage.setItem(rangeAskKey(968), JSON.stringify({ problem: 16, matchup: "def_vs_bot" }));
+    history.replaceState(null, "", "/allocations/968");
+    let problemsAnswer: (value: Response) => void = () => undefined;
+    const problems = new Promise<Response>((resolve) => { problemsAnswer = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url === "/api/problems/") return problems;
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "2", attack: { pace: 1 }, defence: { pace: 1 } }]);
+      if (url === "/api/allocations/968/") return json({ allocation: 968, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
+      return notFound();
+    }));
+    render(<RoundLobby params={{ allocation: "968" }} />);
+    await waitFor(() => expect(new URLSearchParams(location.search).get("matchup")).toBe("def_vs_bot"));
+    expect(new URLSearchParams(location.search).get("problem")).toBe("16");
+    expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
+    problemsAnswer(json([{ id: 16, wargame: "board", title: "Problem", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["2"], published: true }]));
+    await screen.findByText(t("lobby.create_submit"));
+    expect(document.querySelector<HTMLInputElement>("input[name=matchup][value=def_vs_bot]")?.checked).toBe(true);
+  });
+});
+
+describe("a range with an empty seat", () => {
+  it("shows no start button while a seat is empty", async () => {
+    const lineWith = (players: unknown[]) => ({ round: 3706, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
+    let players: unknown[] = [HUMAN_PLAYERS[0], { ...HUMAN_PLAYERS[1], username: null }];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/allocations/961/") return json({ allocation: 961, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
+      return notFound();
+    }));
+    history.replaceState(null, "", "/allocations/961");
+    const shown = render(<RoundLobby params={{ allocation: "961" }} />);
+    await waitFor(() => expect(document.body.textContent).toContain(t("lobby.discard")));
+    expect(screen.queryByRole("button", { name: t("lobby.start") })).toBeNull();
+    cleanup();
+    shown.unmount();
+    players = HUMAN_PLAYERS;
+    render(<RoundLobby params={{ allocation: "961" }} />);
+    await screen.findByRole("button", { name: t("lobby.start") });
+  });
+
+  const LATER = new Date(Date.now() + 3_600_000).toISOString();
+
+  const seat = (side: string, username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
+
+  const lineWith = (players: unknown[]) => ({ round: 3801, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
+
+  const session = { me: { user: "red-player", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined };
+
+  const lobby = (players: unknown[]) => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/allocations/971/") return json({ allocation: 971, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
+      return json({ errors: [{ path: "", code: "not_found" }] }, 404);
+    }));
+    history.replaceState(null, "", "/allocations/971");
+    return render(<SessionContext.Provider value={session}><RoundLobby params={{ allocation: "971" }} /></SessionContext.Provider>);
+  };
+
+  it("names the seat the round waits for in its state, and offers no console yet", async () => {
+    lobby([seat("attack", "red-player"), seat("defence", null)]);
+    expect(await screen.findByText(t("lobby.awaiting_seat", { seat: t("col.defence_player") }))).toBeTruthy();
+    expect(screen.queryByText(t("page.attack"))).toBeNull();
+    expect(screen.queryByRole("button", { name: t("lobby.start") })).toBeNull();
+  });
+
+  it("offers the console beside the start once both seats are filled", async () => {
+    lobby([seat("attack", "red-player"), seat("defence", "blue-player")]);
+    await screen.findByRole("button", { name: t("lobby.start") });
+    await waitFor(() => expect(screen.getByText(t("page.attack")).closest("a")?.getAttribute("href")).toContain("3801"));
+    expect(screen.getByText(t("phase.created"))).toBeTruthy();
+  });
+});

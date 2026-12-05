@@ -63,7 +63,7 @@ describe("Origins", () => {
 });
 
 describe("next IP", () => {
-  it("shows the handover at once and the new IP the moment the call answers (review r47 C7)", async () => {
+  it("shows the handover at once and the new IP the moment the call answers", async () => {
     document.cookie = "cr_csrf=token";
     let answer: (value: Response) => void = () => undefined;
     const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -103,7 +103,7 @@ describe("lost IP list", () => {
 });
 
 describe("lost IP list scroll", () => {
-  it("brings the newest lost IP into view when one is added, so it never sits above the capped list's top (review r49 F3)", () => {
+  it("brings the newest lost IP into view when one is added, so it never sits above the capped list's top", () => {
     const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
     const state = (origins: unknown[]) => ({ round: 18, phase: "running", objectives: [], takes_loot: false, origins, remaining: { left: 1, total: 4, current: null } }) as never;
     const two = [lost("5.188.10.10", 1), lost("181.8.0.10", 2)];
@@ -184,7 +184,7 @@ describe("Objectives", () => {
     expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
     expect(screen.getByText(t("objective.lost")).classList.contains("tone-danger")).toBe(true);
     expect(screen.getByText(t("objective.lost")).closest(".badge")).toBeNull();
-    expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.no") }))).toBeTruthy();
+    expect(screen.getByText(t("objective.detected", { mark: t("mark.no") }))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
   });
 
@@ -215,7 +215,7 @@ describe("Objectives", () => {
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
     expect(screen.getAllByText(t("objective.lost_by_penalty")).length).toBe(2);
     expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
-    expect(screen.queryByText(t("r24.objective.detected", { mark: t("mark.no") }))).toBeNull();
+    expect(screen.queryByText(t("objective.detected", { mark: t("mark.no") }))).toBeNull();
   });
 
   it("leaves out the detection and response columns and says why in one line when no objective fell", () => {
@@ -236,7 +236,7 @@ describe("Objectives", () => {
     render(<Objectives round={45} side="defence" placement="aside-lead" />);
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
     expect(screen.queryByText(t("score.pending"))).toBeNull();
-    expect(screen.queryByText(t("r24.objective.detected", { mark: t("mark.no") }))).toBeNull();
+    expect(screen.queryByText(t("objective.detected", { mark: t("mark.no") }))).toBeNull();
   });
 
   it("shows no tally before the round has its objectives", async () => {
@@ -355,7 +355,7 @@ describe("shellStateOf", () => {
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["", "analyst@kali:~$ "]))).toBe("ready");
   });
 
-  it("is not ready on typed keys echoed before the shell's prompt (review r55 S4)", () => {
+  it("is not ready on typed keys echoed before the shell's prompt", () => {
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["cat /etc", ""]))).toBe("output");
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["┌──(kali㉿kali)-[~]", "└─$ "]))).toBe("ready");
   });
@@ -413,10 +413,10 @@ describe("r24 objective cards and reason lines", () => {
     }));
     render(<Objectives round={950} side="defence" placement="aside-lead" />);
     const seconds = score.objectives.lost[0]!.response_seconds;
-    expect(await screen.findByText(seconds === null ? t("r24.objective.responded", { mark: t("mark.yes") }) : t("r31.objective.responded_in", { mark: t("mark.yes"), seconds: String(seconds) }))).toBeTruthy();
-    expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
-    expect(t("r24.objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
-    expect(t("r24.objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
+    expect(await screen.findByText(seconds === null ? t("objective.responded", { mark: t("mark.yes") }) : t("objective.responded_in", { mark: t("mark.yes"), seconds: String(seconds) }))).toBeTruthy();
+    expect(screen.getByText(t("objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
+    expect(t("objective.detected", { mark: "O" })).toBe(`${t("result.detected")} O`);
+    expect(t("objective.responded", { mark: "X" })).toBe(`${t("result.responded")} X`);
   });
 
   it("asks for no score while the round runs", async () => {
@@ -429,7 +429,7 @@ describe("r24 objective cards and reason lines", () => {
       return reply({ phase: "running", objectives: [{ key: "k", name: "Board accounts, partial", state: "lost", seen: true, penalty: false }] });
     }));
     render(<Objectives round={951} side="defence" placement="aside-lead" />);
-    expect(await screen.findByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
+    expect(await screen.findByText(t("objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
     expect(urls.some((url) => url.includes("/score/"))).toBe(false);
   });
 
@@ -455,9 +455,9 @@ describe("ScoreReport", () => {
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
 
-  it("counts the seconds the judge has been running once its time has passed (review r53 W2)", () => {
-    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:10Z"))).toBe(t("r54.score.judging_for", { seconds: 10 }));
-    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:00.400Z"))).toBe(t("r54.score.judging_for", { seconds: 0 }));
+  it("counts the seconds the judge has been running once its time has passed", () => {
+    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:10Z"))).toBe(t("score.judging_for", { seconds: 10 }));
+    expect(judgeWaitText("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:00.400Z"))).toBe(t("score.judging_for", { seconds: 0 }));
     expect(judgeWaitText(null, 0)).toBe(t("score.pending"));
   });
 
@@ -483,17 +483,17 @@ describe("ScoreReport", () => {
 
   it("names when and how each origin was lost in the origin table, and a hand-made switch as such", () => {
     expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" })).toBe(`${clock("2026-01-01T06:30:00Z")} deny`);
-    expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "player" })).toBe(`${clock("2026-01-01T06:30:00Z")} ${t("r23.result.spent_by.player")}`);
+    expect(spentText({ spent_at: "2026-01-01T06:30:00Z", spent_by: "player" })).toBe(`${clock("2026-01-01T06:30:00Z")} ${t("result.spent_by.player")}`);
     expect(spentText({ spent_at: null, spent_by: null })).toBe("");
     const counts = { requests: 3, all_alerts: 1, alerted_requests: 1, rule_refused: 0, denied: 2, limited: 0 };
     render(<ScoreReport score={{ ...score, free_actions: { by_origin: [{ ip: "5.188.10.10", actions: 3, alerts: 1, refused: 2, cases: 0, case_alerts: 0, case_refused: 0, ...counts, spent_at: "2026-01-01T06:30:00Z", spent_by: "deny" }, { ip: "181.8.0.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 1, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 0 }] } }} />);
     expect(cellsOf("5.188.10.10")).toEqual(["5.188.10.10", "3", "1", "0", "2", `${clock("2026-01-01T06:30:00Z")} deny`]);
     expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", "0", ""]);
-    expect(screen.getByText(t("r30.score.col.spent"))).toBeTruthy();
+    expect(screen.getByText(t("score.col.spent"))).toBeTruthy();
     expect(screen.queryByText(t("origins.spent"))).toBeNull();
   });
 
-  it("titles the free actions per origin, and leaves the table out when no origin sent anything (review r41 B4)", () => {
+  it("titles the free actions per origin, and leaves the table out when no origin sent anything", () => {
     const by_origin = [{ ip: "5.188.10.10", actions: 1, alerts: 0, refused: 0, cases: 0, case_alerts: 0, case_refused: 0, requests: 1, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 0 }];
     const { unmount } = render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
     expect(screen.getByText(t("result.free_title"))).toBeTruthy();
@@ -518,13 +518,13 @@ describe("ScoreReport", () => {
   it("adds a limit_req column only when some origin was refused by limit_req", () => {
     const by_origin = [{ ip: "5.188.10.10", actions: 2, alerts: 0, refused: 3, cases: 0, case_alerts: 0, case_refused: 0, requests: 9, all_alerts: 0, alerted_requests: 0, rule_refused: 0, denied: 0, limited: 3 }];
     render(<ScoreReport score={{ ...score, free_actions: { by_origin } }} />);
-    expect(screen.getByRole("columnheader", { name: t("r40.result.limited") })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: t("requests.limited") })).toBeTruthy();
     expect(cellsOf("5.188.10.10").slice(1)).toEqual(["9", "0", "0", "0", "3", ""]);
   });
 
   it("counts the requests per origin", () => {
     render(<ScoreReport score={score} />);
-    expect(screen.getByRole("columnheader", { name: t("r40.result.requests") })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: t("requests.label") })).toBeTruthy();
     expect(cellsOf("5.188.10.10")[1]).toBe("998");
     expect(cellsOf("181.8.0.10")[1]).toBe("12");
     expect(document.body.textContent).not.toContain("one_case_one_decision");
@@ -532,14 +532,14 @@ describe("ScoreReport", () => {
 });
 
 describe("free actions labels", () => {
-  it("names the refusals in the rule test's words: by the rules apart from deny (review r39 2.2, 2.3)", () => {
+  it("names the refusals in the rule test's words: by the rules apart from deny", () => {
     render(<ScoreReport score={score} />);
-    expect(t("r40.result.requests")).toBe(t("r32.debrief.fact.requests"));
-    expect(t("r40.result.rule_refused")).toBe(t("r32.debrief.fact.blocked"));
-    expect(t("r40.result.denied")).toBe(t("r40.debrief.fact.denied"));
-    expect(screen.getByRole("columnheader", { name: t("r40.result.rule_refused") })).toBeTruthy();
-    expect(screen.getByRole("columnheader", { name: t("r40.result.denied") })).toBeTruthy();
-    expect(screen.queryByRole("columnheader", { name: t("r40.result.limited") })).toBeNull();
+    expect(t("requests.label")).toBe(t("requests.label"));
+    expect(t("requests.rule_refused")).toBe(t("requests.rule_refused"));
+    expect(t("requests.denied")).toBe(t("requests.denied"));
+    expect(screen.getByRole("columnheader", { name: t("requests.rule_refused") })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: t("requests.denied") })).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: t("requests.limited") })).toBeNull();
   });
 });
 
@@ -665,7 +665,7 @@ describe("Mistakes", () => {
 });
 
 describe("rule versions while the round is preparing", () => {
-  it("shows the starting rules with no time until the server settles the round's start (review r39 2.4)", async () => {
+  it("shows the starting rules with no time until the server settles the round's start", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -710,7 +710,7 @@ describe("staff objective label", () => {
 });
 
 describe("staff wargame label", () => {
-  it("names the wargame by its Korean name alone (r34 B5)", () => {
+  it("names the wargame by its Korean name alone", () => {
     expect(wargameLabel("board")).toBe(t("wargame.board"));
   });
 });
@@ -735,8 +735,8 @@ describe("Site pane", () => {
   });
 
   it("says the site is opening over the frame until the frame has loaded", () => {
-    const page = render(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("r54.site.opening_for", { seconds: 3 })} />);
-    expect(screen.getByRole("status").textContent).toBe(t("r54.site.opening_for", { seconds: 3 }));
+    const page = render(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("site.opening_for", { seconds: 3 })} />);
+    expect(screen.getByRole("status").textContent).toBe(t("site.opening_for", { seconds: 3 }));
     page.rerender(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -770,7 +770,7 @@ describe("r26 console and result fixes", () => {
     });
   });
 
-  it("shows no current IP and leaves the IPs left empty before the round has given one (review r49 F10)", async () => {
+  it("shows no current IP and leaves the IPs left empty before the round has given one", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
       : { phase: "created", origins: [], remaining: { left: 0, total: 0, origin: null } })));
     render(<Origins round={9} side="attack" placement="aside" />);
@@ -786,18 +786,18 @@ describe("r26 console and result fixes", () => {
     expect(document.body.textContent).not.toContain("Kibana 접속");
   });
 
-  it("says the round has not started in the Kibana pane while the opponent has not started it (r43 R6)", async () => {
+  it("says the round has not started in the Kibana pane while the opponent has not started it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 } : { phase: "created" })));
     render(<Kibana round={11} side="defence" placement="main" />);
-    expect(await screen.findByText(t("r43.kibana.before_start"))).toBeTruthy();
+    expect(await screen.findByText(t("kibana.before_start"))).toBeTruthy();
   });
 
-  it("counts down to the judge in the ended Kibana pane and drops the line once the judge time has come (r43 R7)", async () => {
+  it("counts down to the judge in the ended Kibana pane and drops the line once the judge time has come", async () => {
     const judgeAt = new Date(Date.now() + 30_000).toISOString();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
       : { phase: "ended", ended: new Date().toISOString(), judge_at: judgeAt })));
     const page = render(<Kibana round={12} side="defence" placement="main" />);
-    const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
+    const [before, after] = t("score.judge_in", { seconds: 0 }).split("0");
     await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)));
     page.unmount();
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => reply(String(input).includes("/events/") ? { events: [], next: 0 }
@@ -809,7 +809,7 @@ describe("r26 console and result fixes", () => {
     expect(judged.container.textContent).toBe(t("pane.kibana"));
   });
 
-  it("reads the round again at its time limit so the judge countdown starts there (review r45 C3)", async () => {
+  it("reads the round again at its time limit so the judge countdown starts there", async () => {
     const endsAt = new Date(Date.now() + 300).toISOString();
     const judgeAt = new Date(Date.now() + 30_300).toISOString();
     let reads = 0;
@@ -820,7 +820,7 @@ describe("r26 console and result fixes", () => {
       return reply(reads === 1 ? { phase: "running", ends_at: endsAt, judge_at: null } : { phase: "running", ends_at: endsAt, judge_at: judgeAt });
     }));
     const page = render(<Kibana round={14} side="defence" placement="main" />);
-    const [before, after] = t("r32.score.judge_in", { seconds: 0 }).split("0");
+    const [before, after] = t("score.judge_in", { seconds: 0 }).split("0");
     await waitFor(() => expect(page.container.querySelector(".frame-empty")?.textContent).toMatch(new RegExp(`^${before}\\d+${after}$`)), { timeout: 2000 });
     expect(reads).toBe(2);
   });

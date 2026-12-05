@@ -142,10 +142,10 @@ function checkedLines(submission: LootSubmission, checked: CheckedRow[]): string
   const unchecked = named("unchecked").length;
   const matched = named("matched").length;
   const lines: string[] = [];
-  if (blankNames) lines.push(t("r38.loot.blank_usernames", { count: blankNames }));
-  if (blankHashes.length) lines.push(t("r28.loot.blank_rows", { names: blankHashes.map((row) => row.username).join(", ") }));
-  if (unchecked) lines.push(t("r38.loot.unchecked_count", { count: unchecked }));
-  if (wrong.length) lines.push(matched ? t("r28.loot.wrong_count", { count: wrong.length }) : t("r28.loot.wrong_rows", { names: wrong.map((row) => row.username).join(", ") }));
+  if (blankNames) lines.push(t("loot.blank_usernames_short", { count: blankNames }));
+  if (blankHashes.length) lines.push(t("loot.blank_rows", { names: blankHashes.map((row) => row.username).join(", ") }));
+  if (unchecked) lines.push(t("loot.unchecked_count", { count: unchecked }));
+  if (wrong.length) lines.push(matched ? t("loot.wrong_count", { count: wrong.length }) : t("loot.wrong_rows", { names: wrong.map((row) => row.username).join(", ") }));
   if (matched) lines.push(t("loot.already_lost", { matched }));
   return lines.length ? lines : [noNewObjective(submission)];
 }
@@ -160,8 +160,8 @@ export function submissionLines(submission: LootSubmission): string[] {
   const filled = rows.filter((row) => !isBlankHash(row.hash));
   const wrong = filled.length - matched;
   const lines: string[] = [];
-  if (blank.length) lines.push(t("r28.loot.blank_rows", { names: blank.map((row) => row.username).join(", ") }));
-  if (wrong > 0) lines.push(matched ? t("r28.loot.wrong_count", { count: wrong }) : t("r28.loot.wrong_rows", { names: filled.map((row) => row.username).join(", ") }));
+  if (blank.length) lines.push(t("loot.blank_rows", { names: blank.map((row) => row.username).join(", ") }));
+  if (wrong > 0) lines.push(matched ? t("loot.wrong_count", { count: wrong }) : t("loot.wrong_rows", { names: filled.map((row) => row.username).join(", ") }));
   if (matched) lines.push(t("loot.already_lost", { matched }));
   return lines.length ? lines : [noNewObjective(submission)];
 }
@@ -172,12 +172,12 @@ export function fallenNames(said: { objective: { name: string } | null; objectiv
 }
 
 function blankUsernamesLine(submission: LootSubmission): string {
-  return t("r37.loot.blank_usernames", { count: submission.blankUsernames ?? (submission.rows ?? []).filter((row) => !row.username.trim()).length });
+  return t("loot.blank_usernames", { count: submission.blankUsernames ?? (submission.rows ?? []).filter((row) => !row.username.trim()).length });
 }
 
 export function noNewObjective(submission: LootSubmission): string {
   if (submission.refused === "blank_usernames") return blankUsernamesLine(submission);
-  if (submission.refused === "blank_hashes") return t("r26.loot.blank_hashes", { blank: submission.blank ?? 0 });
+  if (submission.refused === "blank_hashes") return t("loot.blank_hashes", { blank: submission.blank ?? 0 });
   if (submission.refused === "no_match") return t("loot.no_match");
   return submission.matched ? t("loot.already_lost", { matched: submission.matched }) : t("loot.no_match");
 }
@@ -260,7 +260,7 @@ export function Loot({ round, placement }: PaneProps) {
     <Pane>
       <PaneColumn>
         <PaneSection title={t("loot.title")}>
-          <Text small>{t("r54.loot.lead")}</Text>
+          <Text small>{t("loot.lead")}</Text>
           <LootForm round={round} />
         </PaneSection>
         {submissions.length > 0 && (

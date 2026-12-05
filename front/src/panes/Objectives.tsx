@@ -92,8 +92,8 @@ function MarkWord({ label, on }: { label: StringKey; on: boolean }) {
 
 export function respondedText(responded: boolean, seconds: number | null): string {
   const mark = t(responded ? "mark.yes" : "mark.no");
-  if (!responded || seconds === null) return t("r24.objective.responded", { mark });
-  return t("r31.objective.responded_in", { mark, seconds: count(seconds) });
+  if (!responded || seconds === null) return t("objective.responded", { mark });
+  return t("objective.responded_in", { mark, seconds: count(seconds) });
 }
 
 const BLANK = "\u00a0";
@@ -107,8 +107,8 @@ function ObjectiveMarks({ objective, marks, ended }: { objective: ObjectiveShown
   const seen = !ended && objective.state === "lost" && !objective.penalty && typeof objective.seen === "boolean" ? objective.seen : null;
   return (
     <span class="badges objective-marks">
-      {judged ? <MarkWord label="r24.objective.detected" on={judged.detected} />
-        : seen !== null ? <MarkWord label="r24.objective.detected" on={seen} />
+      {judged ? <MarkWord label="objective.detected" on={judged.detected} />
+        : seen !== null ? <MarkWord label="objective.detected" on={seen} />
           : <ReservedBadge />}
       {judged ? <Text tone={judged.responded ? "info" : undefined}>{respondedText(judged.responded, judged.responseSeconds)}</Text>
         : <ReservedBadge />}

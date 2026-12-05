@@ -73,8 +73,8 @@ export function Kibana({ round }: PaneProps) {
   const painted = useKibanaPainted(frame, shown?.space_url);
   const opening = !ended && !shownError && roundShown?.phase === "running" && !painted;
   const openingFor = useSecondsWhile(opening);
-  const waiting = opening ? t("r56.kibana.opening_for", { seconds: openingFor }) : null;
-  const line = shownError ? errorText(shownError) : beforeStart ? t("r43.kibana.before_start") : ended ? judgeLine : waiting;
+  const waiting = opening ? t("kibana.opening_for", { seconds: openingFor }) : null;
+  const line = shownError ? errorText(shownError) : beforeStart ? t("kibana.before_start") : ended ? judgeLine : waiting;
   return (
     <Pane scroll={false} title={ended ? t("pane.kibana") : undefined}>
       {shown

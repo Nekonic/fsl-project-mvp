@@ -6,7 +6,7 @@ export const ADDRESSES_SHOWN = 3;
 
 export function addressList(addresses: string[]): string {
   if (addresses.length <= ADDRESSES_SHOWN) return addresses.join(", ");
-  return t("r56.addresses.folded", { shown: addresses.slice(0, ADDRESSES_SHOWN).join(", "), rest: count(addresses.length - ADDRESSES_SHOWN) });
+  return t("addresses.folded", { shown: addresses.slice(0, ADDRESSES_SHOWN).join(", "), rest: count(addresses.length - ADDRESSES_SHOWN) });
 }
 
 type MistakeMade = Omit<Schemas["MistakeMade"], "test"> & { test?: number | null };

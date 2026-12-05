@@ -40,7 +40,7 @@ describe("Users", () => {
     expect([...page.container.querySelectorAll("tbody tr")].map((row) => row.querySelectorAll("td")[2]?.textContent)).toContain(t("users.role.staff"));
   });
 
-  it("holds the password column at one width, so a shown temporary password moves no other column (review r41 C4)", async () => {
+  it("holds the password column at one width, so a shown temporary password moves no other column", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("/api/staff/blocks/")) return json([]);
@@ -155,7 +155,7 @@ describe("Users", () => {
 });
 
 describe("Problems", () => {
-  it("shows the problem list only once the wargames are read, under the wargame's screen name and never its internal id (review r49 B6)", async () => {
+  it("shows the problem list only once the wargames are read, under the wargame's screen name and never its internal id", async () => {
     let answerWargames: (() => void) | undefined;
     const seen: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {

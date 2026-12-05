@@ -120,8 +120,8 @@ function mistakeParts(row: TimelineRow, params: StringParams): RowParts {
   return parts(main, {
     sub: mistakesOf(made).includes(CUSTOMER_DENIED) ? [t("debrief.mistake.customer_denied")] : [],
     facts: [
-      [t("r51.debrief.fact.mistake"), t("r51.debrief.fact.mistake_times", { count: madeCount })],
-      [t("r32.debrief.fact.left"), t("r51.debrief.fact.left_of", { left, allowed: madeCount + left })],
+      [t("debrief.fact.mistake"), t("debrief.fact.mistake_times", { count: madeCount })],
+      [t("debrief.fact.left"), t("debrief.fact.left_of", { left, allowed: madeCount + left })],
     ],
   });
 }
@@ -206,8 +206,8 @@ export function matchedRuleLines(row: TimelineRow): string[] {
 
 function countedRuleLine(one: MatchedRule, times: number): string {
   return one.rule && one.rule !== one.signature
-    ? t("r49.debrief.rule_alerts", { rule: one.rule, signature: one.signature, count: count(times) })
-    : t("r49.debrief.signature_alerts", { signature: one.signature, count: count(times) });
+    ? t("debrief.rule_alerts", { rule: one.rule, signature: one.signature, count: count(times) })
+    : t("debrief.signature_alerts", { signature: one.signature, count: count(times) });
 }
 
 export type Fact = [string, string];
@@ -238,7 +238,7 @@ function matchedOf(row: TimelineRow): MatchedRule[] {
 }
 
 function ruleLine(one: MatchedRule): string {
-  return one.rule && one.rule !== one.signature ? t("r23.debrief.row.alerts_rule", { rule: one.rule, signature: one.signature }) : one.signature;
+  return one.rule && one.rule !== one.signature ? t("debrief.alerts_rule", { rule: one.rule, signature: one.signature }) : one.signature;
 }
 
 export function ownRuleLines(row: TimelineRow): string[] {
@@ -271,33 +271,33 @@ export function actionFacts(row: TimelineRow): Fact[] {
   const blocked = numberOf(row, "blocked");
   const denied = numberOf(row, "denied");
   const limited = numberOf(row, "limited");
-  if (tool && row.kind !== "tool.started" && row.kind !== "tool.ended") facts.push([t("r32.debrief.fact.tool"), tool]);
+  if (tool && row.kind !== "tool.started" && row.kind !== "tool.ended") facts.push([t("debrief.fact.tool"), tool]);
   const origins = originsOf(row);
-  if (origins.length > 1) facts.push([t("col.origin_ip"), origins.map((one) => t("r46.debrief.origin_requests", { ip: one.ip, count: count(one.count) })).join(", ")]);
+  if (origins.length > 1) facts.push([t("col.origin_ip"), origins.map((one) => t("debrief.origin_requests", { ip: one.ip, count: count(one.count) })).join(", ")]);
   else if (origin) facts.push([t("col.origin_ip"), origin]);
-  if (requests !== null) facts.push([t("r32.debrief.fact.requests"), t("r32.debrief.fact.times", { count: requests })]);
-  if (alerted !== null) facts.push([t("r52.col.alerted_requests"), t("r32.debrief.fact.times", { count: alerted })]);
+  if (requests !== null) facts.push([t("requests.label"), t("debrief.fact.times", { count: requests })]);
+  if (alerted !== null) facts.push([t("col.alerted_requests"), t("debrief.fact.times", { count: alerted })]);
   const refusals = blocked !== null && row.engine !== "ids" && (row.kind !== "alerts" || requestGroup(row) || blocked > 0);
-  if (refusals) facts.push([t("r32.debrief.fact.blocked"), t("r32.debrief.fact.times", { count: blocked })]);
-  if ((refusals && row.kind !== "alerts") || denied) facts.push([t("r40.debrief.fact.denied"), t("r32.debrief.fact.times", { count: denied ?? 0 })]);
-  if (limited) facts.push([t("r40.debrief.fact.limited"), t("r32.debrief.fact.times", { count: limited })]);
+  if (refusals) facts.push([t("requests.rule_refused"), t("debrief.fact.times", { count: blocked })]);
+  if ((refusals && row.kind !== "alerts") || denied) facts.push([t("requests.denied"), t("debrief.fact.times", { count: denied ?? 0 })]);
+  if (limited) facts.push([t("requests.limited"), t("debrief.fact.times", { count: limited })]);
   return facts;
 }
 
 function alertParts(row: TimelineRow, params: StringParams): RowParts {
-  const main = t("r32.debrief.alerts", { engine: engineOf(row), count: count(Number(row.count)) });
+  const main = t("debrief.alerts", { engine: engineOf(row), count: count(Number(row.count)) });
   if (requestGroup(row)) {
     const others = numberOf(row, "other_rules");
-    return parts(t("r52.debrief.alerted_requests", { engine: engineOf(row), count: count(Number(row.requests)) }), {
-      facts: actionFacts(row), rules: matchedRuleLines(row), rulesMore: others ? t("r32.debrief.other_rules", { others: count(others) }) : "",
+    return parts(t("debrief.alerted_requests", { engine: engineOf(row), count: count(Number(row.requests)) }), {
+      facts: actionFacts(row), rules: matchedRuleLines(row), rulesMore: others ? t("debrief.other_rules", { others: count(others) }) : "",
     });
   }
   if (accessRefusal(row)) {
-    const key = numberOf(row, "limited") ? "r40.debrief.limited_requests" : "r40.debrief.denied_requests";
-    return parts(t(key, { engine: engineOf(row), count: count(Number(row.count)) }), { facts: Array.isArray(row.actions) ? [] : [[t("r32.debrief.fact.status"), text(row, "rule")]] });
+    const key = numberOf(row, "limited") ? "debrief.limited_requests" : "debrief.denied_requests";
+    return parts(t(key, { engine: engineOf(row), count: count(Number(row.count)) }), { facts: Array.isArray(row.actions) ? [] : [[t("debrief.fact.status"), text(row, "rule")]] });
   }
-  const others = typeof row.rules === "number" && row.rules > 1 ? t("r32.debrief.other_rules", { others: row.rules - 1 }) : "";
-  const rule = typeof row.rule === "string" && row.rule ? t("r23.debrief.row.alerts_rule", { rule: row.rule, signature: text(row, "signature") }) : text(row, "signature");
+  const others = typeof row.rules === "number" && row.rules > 1 ? t("debrief.other_rules", { others: row.rules - 1 }) : "";
+  const rule = typeof row.rule === "string" && row.rule ? t("debrief.alerts_rule", { rule: row.rule, signature: text(row, "signature") }) : text(row, "signature");
   return parts(main, { rules: [rule].filter(Boolean), rulesMore: others, facts: actionFacts(row) });
 }
 
@@ -315,19 +315,19 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   if (row.kind === "tool.ended") {
     const stopped = typeof row.stopped_by === "string" && row.stopped_by;
     if (stopped) return parts(tFor("debrief.row.tool.stopped_by", String(row.stopped_by), params, "debrief.row.tool.ended"), { sub: [ranOf(row)] });
-    return parts(t("debrief.row.tool.ended", params), { sub: [ranOf(row)], facts: [[t("r32.debrief.fact.exit_code"), text(row, "exit_code")]] });
+    return parts(t("debrief.row.tool.ended", params), { sub: [ranOf(row)], facts: [[t("debrief.fact.exit_code"), text(row, "exit_code")]] });
   }
-  if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("r32.debrief.penalty_rule")] });
+  if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("debrief.penalty_rule")] });
   if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
   if (row.kind === "rule.tested" && row.mistake) return mistakeParts(row, params);
-  if (fromSitePane(row)) return parts(t("r35.debrief.site_requests"), { facts: actionFacts(row), rules: ownRuleLines(row) });
+  if (fromSitePane(row)) return parts(t("debrief.site_requests"), { facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
   return parts(eventText(row, params), { rules: ownRuleLines(row) });
 }
 
 function commandRest(row: TimelineRow): string[] {
   const rest = numberOf(row, "command_rest");
-  return rest ? [t("r46.debrief.more_commands", { count: count(rest) })] : [];
+  return rest ? [t("debrief.more_commands", { count: count(rest) })] : [];
 }
 
 function eventText(row: TimelineRow, params: StringParams): string {
@@ -352,7 +352,7 @@ function wrongAccounts(row: TimelineRow): string[] {
 
 export function lootRefusedText(row: TimelineRow, params: StringParams = {}): string {
   const wrong = wrongAccounts(row);
-  if (text(row, "reason") === "no_match" && wrong.length) return t("r28.loot.wrong_rows", { names: wrong.join(", ") });
+  if (text(row, "reason") === "no_match" && wrong.length) return t("loot.wrong_rows", { names: wrong.join(", ") });
   return tFor("debrief.row.loot.refused", text(row, "reason"), params, "debrief.row.loot.refused");
 }
 
@@ -409,7 +409,7 @@ function actionLines(one: unknown, key: string): FreeActionLine[] {
   const nested = Array.isArray(named.requests) ? named.requests.flatMap((inner, index) => actionLines(inner, `${key}.${index}`)) : [];
   const rest = restOf(named);
   const under = [...(request ? [{ key: `${key}.request`, text: request }] : []), ...nested,
-    ...(rest > 0 ? [{ key: `${key}.more`, text: t("r33.debrief.more_actions", { count: count(rest) }), more: true }] : [])];
+    ...(rest > 0 ? [{ key: `${key}.more`, text: t("debrief.more_actions", { count: count(rest) }), more: true }] : [])];
   const head = command || tool;
   if (!head) return under;
   return [{ key, text: head, command: head }, ...under.map((line) => ({ ...line, nested: true }))];
@@ -441,7 +441,7 @@ export function freeActionLines(row: TimelineRow): FreeActionLine[] {
   const rest = wholeNumber(row.rest);
   const total = rest !== null ? listed + rest : typeof row.count === "number" ? row.count : listed;
   if (lines.filter(isRequestLine).length > LISTED_REQUESTS_AT_MOST) return capRequestLines(lines, total);
-  return total > listed ? [...lines, { key: "more", text: t("r33.debrief.more_actions", { count: count(total - listed) }), more: true }] : lines;
+  return total > listed ? [...lines, { key: "more", text: t("debrief.more_actions", { count: count(total - listed) }), more: true }] : lines;
 }
 
 function isRequestLine(line: FreeActionLine): boolean {
@@ -457,20 +457,20 @@ function capRequestLines(lines: FreeActionLine[], total: number): FreeActionLine
     if (isRequestLine(line)) shown += 1;
     kept.push(line);
   }
-  return [...kept, { key: "more", text: t("r33.debrief.more_actions", { count: count(Math.max(0, total - shown)) }), more: true }];
+  return [...kept, { key: "more", text: t("debrief.more_actions", { count: count(Math.max(0, total - shown)) }), more: true }];
 }
 
 export function respondedText(objective: ObjectiveMark): string {
   const seconds = objective.response_seconds;
-  if (objective.responded && typeof seconds === "number") return t("r31.objective.responded_in", { mark: mark(true), seconds: Math.max(1, Math.ceil(seconds)) });
-  return t("r24.objective.responded", { mark: mark(objective.responded) });
+  if (objective.responded && typeof seconds === "number") return t("objective.responded_in", { mark: mark(true), seconds: Math.max(1, Math.ceil(seconds)) });
+  return t("objective.responded", { mark: mark(objective.responded) });
 }
 
 function ObjectiveMarks({ mark: objective, pending }: { mark: ObjectiveMark | undefined; pending: boolean }) {
   if (!objective || pending) return null;
   return (
     <Parts items={[
-      <Text tone={objective.detected ? "info" : undefined}>{t("r24.objective.detected", { mark: mark(objective.detected) })}</Text>,
+      <Text tone={objective.detected ? "info" : undefined}>{t("objective.detected", { mark: mark(objective.detected) })}</Text>,
       <Text tone={objective.responded ? "info" : undefined}>{respondedText(objective)}</Text>,
     ]} />
   );
@@ -506,7 +506,7 @@ function laneCell(row: TimelineRow, lane: string, marks: ObjectiveMark[], pendin
         ? <div key={one.key} class="action-nested"><ActionLine line={one} /></div>
         : <ActionLine key={one.key} line={one} />))}
       {intents.map((one) => (
-        <BotNote key={one.side} label={named ? t("r31.debrief.intent_of", { side: tFor("side", one.side) }) : t("r31.debrief.intent")} said={one.text.trim()} />
+        <BotNote key={one.side} label={named ? t("debrief.intent_of", { side: tFor("side", one.side) }) : t("debrief.intent")} said={one.text.trim()} />
       ))}
     </Stack>
   );
@@ -580,7 +580,7 @@ function Bots({ bots }: { bots: BotLine[] }) {
       cell: (bot) => (
         <Badges>
           <Text>{withStoppedEarly(bot, bot.exit ? botExitText(bot.exit) : tFor("bot_run", bot.status))}</Text>
-          {bot.writing === true && <Badge tone="warn">{t("r31.debrief.writing")}</Badge>}
+          {bot.writing === true && <Badge tone="warn">{t("debrief.intent_writing")}</Badge>}
         </Badges>
       ),
     },

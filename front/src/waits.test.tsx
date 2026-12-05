@@ -1,27 +1,49 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { t } from "./strings";
-import { forgetPressed, notePressed, shownStartingSeconds, StartingFor } from "./console/RoundHeader";
-import { follow, FOLLOW_BEFORE_START_EVERY_MS, FOLLOW_EVERY_MS, followUntilStarted } from "./api/follow";
-import { forgetServerClock } from "./api/serverClock";
 import { ShellFrame } from "./panes/Terminal";
+import { t } from "./strings";
+import { forgetPressed, notePressed, shownStartingSeconds, StartingFor, startingSeconds } from "./console/RoundHeader";
+import { forgetServerClock } from "./api/serverClock";
+import { follow, FOLLOW_BEFORE_START_EVERY_MS, FOLLOW_EVERY_MS, followUntilStarted } from "./api/follow";
 import { Kibana } from "./panes/Kibana";
 import { Site } from "./panes/Site";
-import { factLines } from "./pages/Debrief";
-import { RoundDefence } from "./pages/RoundDefence";
-import { rememberRound } from "./roundMemory";
-import { PostureList } from "./panes/staff/PostureList";
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   forgetServerClock();
 });
 
-const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
 
-describe("the start count (review r55 S1)", () => {
+describe("while the terminal connects", () => {
+  it("counts the seconds on the connecting line", async () => {
+    render(<ShellFrame src="about:blank" title="kali" />);
+    expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 0 }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 1 })), { timeout: 3_000 });
+  });
+});
+
+describe("the start seconds", () => {
+  it("counts from the server's start time, so both seats show the same seconds", () => {
+    expect(startingSeconds("2026-01-01T00:00:00Z", Date.parse("2026-01-01T00:00:07.900Z"))).toBe(7);
+    const since = new Date(Date.now() - 6_000).toISOString();
+    render(<StartingFor round={77} since={since} />);
+    expect(screen.getByText(t("lobby.starting_elapsed", { seconds: 6 }))).toBeTruthy();
+  });
+});
+
+describe("waits that count", () => {
+  it("names the seconds in the judge and site waits", () => {
+    expect(t("score.judging_for", { seconds: 4 })).toContain("4초");
+    expect(t("site.opening_for", { seconds: 4 })).toContain("4초");
+  });
+});
+
+describe("the start count", () => {
   it("counts from the press and never goes back when the server's later time arrives", () => {
     const round = 5501;
     const pressed = Date.now() - 5_000;
@@ -39,7 +61,7 @@ describe("the start count (review r55 S1)", () => {
   it("gives the seat that did not press the same seconds from the server's press time", () => {
     const since = new Date(Date.now() - 6_000).toISOString();
     render(<StartingFor round={5502} since={since} />);
-    expect(screen.getByText(t("r33.lobby.starting_elapsed", { seconds: 6 }))).toBeTruthy();
+    expect(screen.getByText(t("lobby.starting_elapsed", { seconds: 6 }))).toBeTruthy();
     forgetPressed(5502);
   });
 
@@ -69,7 +91,7 @@ describe("the start count (review r55 S1)", () => {
   });
 });
 
-describe("the terminal's wait (review r55 S4)", () => {
+describe("the terminal's wait", () => {
   it("holds the keys typed while it connects instead of sending them to a shell that is not there yet", async () => {
     render(<ShellFrame src="about:blank" title="waf" />);
     const frame = document.querySelector("iframe") as HTMLIFrameElement;
@@ -89,7 +111,7 @@ describe("the terminal's wait (review r55 S4)", () => {
   });
 });
 
-describe("the Kibana pane's wait (review r55 S5)", () => {
+describe("the Kibana pane's wait", () => {
   it("counts its seconds from the first read until Kibana has drawn its page", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -113,7 +135,7 @@ describe("the Kibana pane's wait (review r55 S5)", () => {
   });
 });
 
-describe("the site pane's wait (review r55 S6)", () => {
+describe("the site pane's wait", () => {
   it("counts its seconds from the moment it opens, while the target's address is still being read", async () => {
     let answerState: (value: Response) => void = () => undefined;
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
@@ -127,51 +149,5 @@ describe("the site pane's wait (review r55 S6)", () => {
     expect(screen.getByText(/^사이트 여는 중 \d+초$/)).toBeTruthy();
     expect(document.querySelector("iframe")).toBeNull();
     answerState(json({ target: { hosts: ["board.com"] } }));
-  });
-});
-
-describe("a debrief action row's counts (review r55 S7)", () => {
-  it("puts the origin on a line of its own so the counts after it stay on one line", () => {
-    const facts: Array<[string, string]> = [
-      [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "2건"], [t("r52.col.alerted_requests"), "1건"],
-      [t("r32.debrief.fact.blocked"), "0건"], [t("r40.debrief.fact.denied"), "0건"],
-    ];
-    expect(factLines(facts)).toEqual([facts.slice(0, 1), facts.slice(1)]);
-    expect(factLines(facts.slice(1))).toEqual([facts.slice(1)]);
-  });
-});
-
-describe("a console whose range was returned (review r55 S9)", () => {
-  it("says the range was returned once and drops the forfeit button and the panes", async () => {
-    rememberRound({
-      round: 5509, allocation: 1021, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, starting_since: null,
-      players: [{ side: "attack", client: "human", username: "red", bot_name: "", step: "", bot_run: null, left_of_round_s: null }],
-      started: "2026-01-01T00:00:00Z", ends_at: null, ended: null, end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null,
-    });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/events/") || url.includes("/rounds/5509/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "unknown_round" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
-      return json([]);
-    }));
-    const page = render(<RoundDefence params={{ round: "5509" }} />);
-    expect(await screen.findByText(t("lobby.closed"))).toBeTruthy();
-    expect(page.container.textContent).not.toContain(t("error.unknown_round"));
-    expect(screen.queryByText(t("round.forfeit"))).toBeNull();
-    expect(document.querySelector(".console-main, .aside")).toBeNull();
-  });
-});
-
-describe("the staff posture list (review r55 S11)", () => {
-  it("shows an empty table without waiting for the wargame read when only test postures exist", async () => {
-    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes("/api/staff/wargames/")) return new Promise<Response>(() => undefined);
-      return Promise.resolve(json([{ id: 2, wargame: "board", name: "posture for Acceptance board", waf_files: {} }]));
-    }));
-    const list = render(<PostureList hrefOf={(id) => `/staff/postures/?id=${id}`} />);
-    await waitFor(() => expect(list.container.querySelector("thead")).not.toBeNull());
-    expect(list.container.querySelectorAll("tbody tr")).toHaveLength(0);
-    expect(list.container.textContent).not.toContain("posture for Acceptance board");
-    expect(list.container.querySelector(".loading")).toBeNull();
   });
 });

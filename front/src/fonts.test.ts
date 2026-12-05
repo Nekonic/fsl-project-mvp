@@ -20,12 +20,12 @@ function firstFamily(token: string): string {
 }
 
 describe("console fonts", () => {
-  it("bundles the first family of each font token, so no page depends on a font installed on the viewer's PC (review r47 C5)", () => {
+  it("bundles the first family of each font token, so no page depends on a font installed on the viewer's PC", () => {
     const bundled = declaredFamilies();
     for (const token of ["--font-sans", "--font-mono"]) expect(bundled).toContain(firstFamily(token));
   });
 
-  it("draws code text glyph by glyph: the root turns ligatures off and nothing turns them back on, so -> in a rule stays two characters (review r49 F1)", () => {
+  it("draws code text glyph by glyph: the root turns ligatures off and nothing turns them back on, so -> in a rule stays two characters", () => {
     const css = read(join(FRONT, "src/theme/components.css"));
     expect(css).toMatch(/^html \{[^}]*font-variant-ligatures: none;/m);
     expect(css).not.toMatch(/font-variant-ligatures:\s*(normal|common|contextual|discretionary)/);
