@@ -14538,7 +14538,7 @@ rather than ending its round: `Player.user` and `Allocation.opened_by` use `on_d
 that imports no training module.
 
 계정 관리 shows a red 삭제 next to 사용 중지 (approved) and 다시 사용 (disabled); the second press reads 삭제 확인
-with "<아이디> 계정을 삭제합니다." beside it. The signed-in account's own row has neither.
+with "되돌릴 수 없습니다." beside it, since 사용 중지 next to it can be undone and 삭제 cannot. The signed-in account's own row has neither.
 
 `plays.human_account` deletes its `acceptance-*` account at teardown and disables it only when the delete is refused.
 

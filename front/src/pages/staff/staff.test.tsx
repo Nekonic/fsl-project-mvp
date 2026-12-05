@@ -109,7 +109,7 @@ describe("Users", () => {
     await vi.waitFor(() => expect(page.container.textContent).not.toContain("waiting-one"));
   });
 
-  it("deletes an approved or disabled account after a second press that names it, but never the signed-in one (user-orders #128)", async () => {
+  it("deletes an approved or disabled account after a second press that warns it cannot be undone, but never the signed-in one (user-orders #128)", async () => {
     const sent: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -135,7 +135,7 @@ describe("Users", () => {
     expect(named(t("users.delete"))[0]?.className).toContain("btn-danger");
     fireEvent.click(named(t("users.delete"))[0] as HTMLButtonElement);
     expect(sent).toEqual([]);
-    expect(page.container.textContent).toContain(t("users.delete_warning", { username: "learner-one" }));
+    expect(page.container.textContent).toContain(t("users.delete_warning"));
     fireEvent.click(named(t("users.delete_confirm"))[0] as HTMLButtonElement);
     await vi.waitFor(() => expect(page.container.textContent).not.toContain("learner-one"));
     fireEvent.click(named(t("users.delete"))[0] as HTMLButtonElement);

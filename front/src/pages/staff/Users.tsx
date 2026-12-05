@@ -55,7 +55,7 @@ function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: St
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
   const deleteButton = (account: Account) => (
     <ConfirmButton tone="danger" small busy={remove.busyFor(account.username)} confirm={t("users.delete_confirm")}
-      warning={t("users.delete_warning", { username: account.username })} onConfirm={() => removeFor(account)}>
+      warning={t("users.delete_warning")} onConfirm={() => removeFor(account)}>
       {t("users.delete")}
     </ConfirmButton>
   );
