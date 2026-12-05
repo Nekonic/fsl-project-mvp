@@ -53,7 +53,13 @@ class RoundLine(serializers.Serializer):
     matchup = serializers.CharField()
     phase = serializers.ChoiceField(choices=PHASES)
     ending = serializers.SerializerMethodField()
+    starting_since = serializers.SerializerMethodField()
     players = PlayerLine(many=True, source="players.all")
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_starting_since(self, found) -> str | None:
+        since = lifecycle.starting_since(found)
+        return since.isoformat() if since else None
 
     @extend_schema_field(serializers.BooleanField())
     def get_ending(self, found) -> bool:
@@ -169,6 +175,7 @@ class RoundShown(serializers.Serializer):
     matchup = serializers.CharField()
     phase = serializers.ChoiceField(choices=PHASES)
     ending = serializers.SerializerMethodField()
+    starting_since = serializers.SerializerMethodField()
     players = PlayerLine(many=True, source="players.all")
     started = serializers.DateTimeField(allow_null=True)
     ends_at = serializers.DateTimeField(allow_null=True)
@@ -178,6 +185,11 @@ class RoundShown(serializers.Serializer):
     ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     operated = serializers.SerializerMethodField()
     judge_at = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_starting_since(self, found) -> str | None:
+        since = lifecycle.starting_since(found)
+        return since.isoformat() if since else None
 
     @extend_schema_field(serializers.BooleanField())
     def get_ending(self, found) -> bool:

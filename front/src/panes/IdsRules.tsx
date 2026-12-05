@@ -1,4 +1,3 @@
-import { useState } from "preact/hooks";
 import { api, RULE_TEST_TIMEOUT_MS } from "../api/client";
 import { useResource } from "../api/hooks";
 import { usePaneShownAgain } from "../router";
@@ -20,7 +19,6 @@ export function IdsRules({ round }: PaneProps) {
 
   const { ended, running } = useRoundPhase(round);
   const reloadAsked = Boolean(rules.data && !rules.data.recorded && running && bench.applicable);
-  const [reread, setReread] = useState(false);
   const { dismissApplied } = bench;
   usePaneShownAgain("ids_rules", () => {
     dismissApplied();
@@ -29,18 +27,18 @@ export function IdsRules({ round }: PaneProps) {
   useRereadUntilRecorded(round, "ids", rules.data?.recorded, ended, rules.reload, bench.inFlight);
 
   const test = () => {
-    setReread(false);
+    let sent = live;
     void bench.test({
       test: async () => {
         const now = await api.get("/api/rounds/{round_id}/defence/ids/rules/", { params: { round_id: round } }).catch(() => undefined);
         if (!now && !rules.data) return null;
-        if (now && now.text !== live) {
-          rules.setData(now);
-          setReread(true);
-          return null;
+        if (now) {
+          sent = now.text;
+          if (now.text !== live) rules.setData(now);
         }
-        return api.post("/api/rounds/{round_id}/defence/ids/rules/test/", { params: { round_id: round }, body: { text: live }, timeoutMs: RULE_TEST_TIMEOUT_MS });
+        return api.post("/api/rounds/{round_id}/defence/ids/rules/test/", { params: { round_id: round }, body: { text: sent }, timeoutMs: RULE_TEST_TIMEOUT_MS });
       },
+      testedBody: () => sent,
     });
   };
 
@@ -51,7 +49,6 @@ export function IdsRules({ round }: PaneProps) {
       <BenchOutcome bench={bench} onReload={rules.reload} />
       {!rules.data ? (rules.error ? null : <Loading>{t("common.loading")}</Loading>) : (
         <PaneSection>
-          {reread && <Notice tone="info">{t("ids.reread")}</Notice>}
           {reloadAsked && <Notice tone="warn">{t("ids.not_running")}</Notice>}
           <Text mono small>{rules.data.path}</Text>
           <Code wrap>{live}</Code>

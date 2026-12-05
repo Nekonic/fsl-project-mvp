@@ -523,6 +523,12 @@ export function lossOrBlock(row: Pick<TimelineRow, "kind" | "lane">): boolean {
   return row.lane === "both" && LOSS_OR_BLOCK_KINDS.has(row.kind);
 }
 
+export function factLines(facts: Fact[]): Fact[][] {
+  const origin = facts.filter(([label]) => label === t("col.origin_ip"));
+  const rest = facts.filter(([label]) => label !== t("col.origin_ip"));
+  return [origin, rest].filter((line) => line.length > 0);
+}
+
 function laneText(row: TimelineRow, said: RowParts) {
   if (row.kind === "bot_note") {
     return <BotNote label={tFor("debrief.note", text(row, "note"))} said={text(row, "text")} />;
@@ -533,7 +539,7 @@ function laneText(row: TimelineRow, said: RowParts) {
     <>
       {head}
       {said.sub.map((line) => <Text key={line} small>{line}</Text>)}
-      {said.facts.length > 0 && <KeyValue inline items={said.facts} />}
+      {factLines(said.facts).map((line, index) => <KeyValue key={index} inline items={line} />)}
       {said.rules.map((line) => <Text key={line} small mono>{line}</Text>)}
       {said.rulesMore && <Text small>{said.rulesMore}</Text>}
     </>

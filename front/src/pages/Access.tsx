@@ -97,9 +97,11 @@ function Profile() {
           </Row>
           <Code wrap>{issued.profile}</Code>
         </>}
-        {held && <KeyValue items={[
-          [t("access.vpn.address"), <Text mono>{held.address}</Text>],
-          [t("access.vpn.endpoint"), <Text mono>{held.endpoint}</Text>],
+        {held && (!issued || held.attached_round) && <KeyValue items={[
+          ...(issued ? [] : [
+            [t("access.vpn.address"), <Text mono>{held.address}</Text>] as [string, preact.ComponentChild],
+            [t("access.vpn.endpoint"), <Text mono>{held.endpoint}</Text>] as [string, preact.ComponentChild],
+          ]),
           ...(held.attached_round ? [[t("access.vpn.attached"), t("round.name", { round: held.attached_round })] as [string, string]] : []),
         ]} />}
         {held && held.targets.length > 0 && <>

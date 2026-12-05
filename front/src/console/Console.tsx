@@ -5,6 +5,7 @@ import { setHash, usePlace } from "../router";
 import { t } from "../strings";
 import { ConsoleLayout, KeptPane, Rail, type Crumb } from "../ui";
 import { AsideDock } from "./AsideDock";
+import { roundGone } from "./RoundHeader";
 import { AppPage } from "../shell/AppPage";
 import { useResource } from "../api/hooks";
 import { rangeCrumbs } from "../pages/Result";
@@ -43,6 +44,14 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
   const [visited, setVisited] = useState<PaneId[]>([]);
   const mounted = active && !visited.includes(active) ? [...visited, active] : visited;
   if (mounted !== visited) setVisited(mounted);
+
+  if (roundGone(read.error)) {
+    return (
+      <AppPage console title={title} crumbs={crumbs ?? [...rangeCrumb, { label: title }]}>
+        {header}
+      </AppPage>
+    );
+  }
 
   return (
     <AppPage console title={title} crumbs={crumbs ?? [...rangeCrumb, { label: title }]}>

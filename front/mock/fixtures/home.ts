@@ -9,12 +9,12 @@ const human = (side: "attack" | "defence", username: string | null) => ({ side, 
 const bot = (side: "attack" | "defence", name: string) => ({ side, client: "bot", username: null, bot_name: name, step: "", bot_run: null, left_of_round_s: null });
 
 const mine = [
-  { round: 41, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, players: [human("attack", "learner-two"), human("defence", "learner-one")] },
-  { round: 40, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", phase: "ended" as const, ending: false, players: [bot("attack", "claude-code"), human("defence", "learner-one")] },
+  { round: 41, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] },
+  { round: 40, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", phase: "ended" as const, ending: false, starting_since: null, players: [bot("attack", "claude-code"), human("defence", "learner-one")] },
 ];
 
 const joinable = [
-  { round: 42, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created" as const, ending: false, players: [human("attack", "learner-three"), human("defence", null)] },
+  { round: 42, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-three"), human("defence", null)] },
 ];
 
 export const fixtures = [
@@ -33,7 +33,7 @@ export const fixtures = [
   reply("get", "/api/allocations/", [{ allocation: 6, wargame: "corp", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 2, rounds: [] }], { variant: "held-range" }),
   reply("get", "/api/allocations/", [{
     allocation: 957, wargame: "board", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 1,
-    rounds: [{ round: 995, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, players: [] }],
+    rounds: [{ round: 995, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [] }],
   }], { variant: "r32-held" }),
   refuse("post", "/api/allocations/", 409, [{ path: "", code: "range_held", params: { allocation: 957 } }], { variant: "r32-held" }),
   reply("post", "/api/allocations/", (asked) => ({

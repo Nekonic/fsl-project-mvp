@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { holdAllocation } from "../api/follow";
+import { followUntilStarted, holdAllocation } from "../api/follow";
 import { useAction, useResource } from "../api/hooks";
 import { to } from "../links";
 import { navigate } from "../router";
@@ -7,10 +7,10 @@ import type { Side } from "../panes/types";
 import type { Schemas } from "../api/client";
 import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, RoundBar, Text, type RoundFact } from "../ui";
-import { ELAPSED_TICK_MS, forgetElapsed, useElapsedSeconds } from "../elapsed";
+import { ELAPSED_TICK_MS } from "../elapsed";
 import { useOriginsSpent } from "../panes/Origins";
-import { api } from "../api/client";
-import { useServerNow } from "../api/serverClock";
+import { api, type ApiError } from "../api/client";
+import { serverNow, useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
 import { heardMistakesLeft, onMistakesHeard, rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
 import { ROUND_ENDING, useEndReasonHeard } from "./roundOver";
@@ -68,6 +68,8 @@ export function useRound(round: number) {
   const now = useServerNow(shown.data?.phase === "running" && Boolean(shown.data.ends_at), PAST_LIMIT_CHECK_EVERY_MS);
   const ending = Boolean(shown.data && (shown.data.ending || shownPhase(shown.data, now) === "ending"));
   const notStarted = !gone && Boolean(shown.data && (NOT_STARTED.has(shown.data.phase) || ending));
+  const beforeStart = !gone && Boolean(shown.data && NOT_STARTED.has(shown.data.phase));
+  useEffect(() => (beforeStart ? followUntilStarted(round) : undefined), [beforeStart, round]);
   useEffect(() => {
     if (!notStarted) return undefined;
     const timer = setInterval(reloadRound, NOT_STARTED_READ_EVERY_MS);
@@ -134,15 +136,40 @@ export function endFact(reason: string): Array<{ label: string; value: string }>
   return said ? [{ label: "", value: said }] : [];
 }
 
-export function startingSeconds(since: string, now: number): number {
-  return Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+export function startingSeconds(since: string | number, now: number): number {
+  const from = typeof since === "number" ? since : Date.parse(since);
+  return Math.max(0, Math.floor((now - from) / 1000));
+}
+
+const pressedAt = new Map<number, number>();
+const mostShown = new Map<number, number>();
+
+export function notePressed(round: number): void {
+  if (!pressedAt.has(round)) pressedAt.set(round, serverNow());
+}
+
+export function forgetPressed(round: number): void {
+  pressedAt.delete(round);
+  mostShown.delete(round);
+}
+
+export function startingFrom(round: number, since?: string | null): number | null {
+  const told = since ? Date.parse(since) : Number.NaN;
+  const known = [told, pressedAt.get(round) ?? Number.NaN].filter((value) => !Number.isNaN(value));
+  return known.length ? Math.min(...known) : null;
+}
+
+export function shownStartingSeconds(round: number, since: string | null | undefined, now: number): number {
+  const from = startingFrom(round, since);
+  const counted = from === null ? 0 : startingSeconds(from, now);
+  const shown = Math.max(counted, mostShown.get(round) ?? 0);
+  mostShown.set(round, shown);
+  return shown;
 }
 
 export function StartingFor({ round, since }: { round: number; since?: string | null }) {
-  const counted = useElapsedSeconds(`start-${round}`);
-  const now = useServerNow(Boolean(since), ELAPSED_TICK_MS);
-  const seconds = since && !Number.isNaN(Date.parse(since)) ? startingSeconds(since, now) : counted;
-  return <Text small>{t("r33.lobby.starting_elapsed", { seconds })}</Text>;
+  const now = useServerNow(true, ELAPSED_TICK_MS);
+  return <Text small>{t("r33.lobby.starting_elapsed", { seconds: shownStartingSeconds(round, since, now) })}</Text>;
 }
 
 export interface RoundHeaderProps {
@@ -169,6 +196,10 @@ function useMistakesFact(round: number, side: Side): { facts: RoundFact[]; answe
   return { facts: [{ label: "", value: t("mistakes.left", { left, allowed: mistakes.allowed }), tone: left <= 1 ? "danger" : undefined }], answered };
 }
 
+export function roundGone(error: ApiError | undefined): boolean {
+  return error?.has("unknown_round") === true;
+}
+
 export function RoundHeader({ round, side }: RoundHeaderProps) {
   const { round: read, error, now, reload } = useRound(round);
   const shown = read ?? roundGlimpse(round);
@@ -178,10 +209,11 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const [givingUp, setGivingUp] = useState(false);
   const startRound = async () => {
     setStartAsked(true);
+    notePressed(round);
     const started = await start.run({ params: { round_id: round } });
     if (!started) {
       setStartAsked(false);
-      forgetElapsed(`start-${round}`);
+      forgetPressed(round);
     }
     reload();
   };
@@ -211,11 +243,16 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
     setGivingUp(false);
   };
 
+  const gone = roundGone(error);
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
-  const phaseFacts: RoundFact[] = over
-    ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
-    : [];
-  const actions = over
+  const phaseFacts: RoundFact[] = gone
+    ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
+    : over
+      ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
+      : [];
+  const actions = gone
+    ? undefined
+    : over
     ? reason && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
     : phase === "running"
       ? (
@@ -223,7 +260,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           {t("round.forfeit")}
         </ConfirmButton>
       )
-      : (startAsked || shown?.phase === "starting") ? <StartingFor round={round} since={read?.phase === "starting" ? read.started : null} />
+      : (startAsked || shown?.phase === "starting") ? <StartingFor round={round} since={read?.phase === "starting" ? read.starting_since : null} />
       : shown?.phase === "created" && operated && (
         <Button tone="primary" small onClick={() => void startRound()}>{t("lobby.start")}</Button>
       );
@@ -236,13 +273,13 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           ...(shown?.players ? opponentFacts(shown.players, side) : []),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
-          ...mistakes.facts,
-          ...(origins.spent && phase === "running" ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
+          ...(gone ? [] : mistakes.facts),
+          ...(origins.spent && phase === "running" && !gone ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
         ] : []}
         actions={painted && actions || undefined}
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
-      {error && <ErrorNotice error={error} />}
+      {error && !(gone && shown) && <ErrorNotice error={error} />}
       {start.error && <ErrorNotice error={start.error} />}
     </>
   );

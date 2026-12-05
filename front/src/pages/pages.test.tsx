@@ -725,17 +725,18 @@ describe("RoundLobby create", () => {
 });
 
 describe("RoundLobby fallen objective", () => {
-  it("shows no sentence that the objective fell and no create form, only the return button", async () => {
+  it("keeps the create form with its button off and says why once the attacker took an objective (review r55 S2)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
-      return json({ allocation: 66, wargame: "corp", slot: 4, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation: 66, wargame: "corp", slot: 4, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, objectives: [],
+        rounds: [{ round: 70, wargame: "corp", problem: null, problem_title: null, matchup: "pvp", phase: "ended", ending: false, starting_since: null, players: [] }] });
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
-    expect(await screen.findByText(t("lobby.close"))).toBeTruthy();
-    expect(screen.queryByText(t("error.objective_fallen"))).toBeNull();
-    expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
+    const create = await screen.findByRole("button", { name: t("lobby.create_submit") });
+    expect((create as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText(t("error.objective_fallen")).length).toBe(1);
   });
 });
 
@@ -1280,9 +1281,12 @@ describe("access page profile download", () => {
     );
     for (let turn = 0; turn < 4; turn += 1) await settle();
     expect(screen.queryByText(t("access.vpn.download"))).toBeNull();
+    expect(screen.getByText(t("access.vpn.address"))).toBeTruthy();
     fireEvent.click(screen.getByText(t("access.vpn.reissue")));
     fireEvent.click(screen.getByText(t("access.vpn.reissue_confirm")));
     fireEvent.click(await screen.findByText(t("access.vpn.download")));
+    expect(screen.queryByText(t("access.vpn.address")), "review r55 S8: the issued profile already shows Address and Endpoint").toBeNull();
+    expect(screen.queryByText(t("access.vpn.endpoint"))).toBeNull();
     const [file] = saved;
     expect(saved.map((each) => each.name)).toEqual(["cr-kimab.conf"]);
     expect(file?.blob.type).toBe("text/plain");
@@ -1884,7 +1888,7 @@ describe("r26 range page", () => {
   }
   const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>{node}</SessionContext.Provider>;
 
-  it("never says on the range page that the attacker already reached an objective", async () => {
+  it("says the attacker already reached an objective only once the round has ended (review r55 S2)", async () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const page = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     await screen.findByText(t("round.name", { round: 80 }));
@@ -1893,7 +1897,8 @@ describe("r26 range page", () => {
     answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "ended", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const ended = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     await screen.findByText(t("round.see_result"));
-    expect(ended.container.textContent).not.toContain(t("error.objective_fallen"));
+    expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
+    expect(ended.container.textContent?.split(t("error.objective_fallen")).length).toBe(2);
   });
 
   it("lists the wargame's objectives on the 1:1 create form", async () => {
@@ -1959,7 +1964,7 @@ describe("r32 debrief and home", () => {
   it("points a range refusal at the range the learner holds", () => {
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_held", params: { allocation: 957 } }]))).toBe(957);
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_unavailable" }]))).toBeNull();
-    expect(heldRangeLine({ allocation: 957, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, players: [] }] }))
+    expect(heldRangeLine({ allocation: 957, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, starting_since: null, players: [] }] }))
       .toBe("");
   });
 });

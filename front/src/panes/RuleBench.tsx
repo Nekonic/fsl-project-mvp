@@ -560,13 +560,13 @@ export function useRuleBench(body: string) {
     return said;
   });
 
-  const test = (calls: { test: () => Promise<RuleTestResult | null> }) => step("test", async () => {
+  const test = (calls: { test: () => Promise<RuleTestResult | null>; testedBody?: () => string }) => step("test", async () => {
     const said = await calls.test();
     if (said === null) return undefined;
     showProblems(asProblems(said.errors));
     testedHere.current = true;
     setResult(said);
-    setTestedBody(body);
+    setTestedBody(calls.testedBody ? calls.testedBody() : body);
     setPassedFor(null);
     if (!said.errors.length) {
       resultTakesTheAnswer.current = true;

@@ -155,8 +155,9 @@ export function Site({ round, side }: PaneProps) {
     setLoads((was) => was + 1);
   };
 
-  const opening = Boolean(host && me) && loadedAt !== loads;
+  const opening = !error && loadedAt !== loads;
   const openingFor = useSecondsWhile(opening);
+  const waiting = opening ? t("r54.site.opening_for", { seconds: openingFor }) : undefined;
   const address = host ? (shownPath ? shownAddress(round, host, shownPath) : readableAddress(`http://${host}${path}`)) : "";
   const reload = () => go(host && shownPath ? framedRest(round, host, shownPath) : path);
 
@@ -166,8 +167,8 @@ export function Site({ round, side }: PaneProps) {
       <SiteSplit>
         {host && me
           ? <SiteFrame key={`${host}-${loads}`} frameRef={frame} src={`${siteBase(round, host)}${path}`} title={t("pane.site")} onLoad={loaded}
-            waiting={opening ? t("r54.site.opening_for", { seconds: openingFor }) : undefined} />
-          : <FrameEmpty>{error?.has("round_closed") ? null : error ? errorText(error) : t("common.loading")}</FrameEmpty>}
+            waiting={waiting} />
+          : <FrameEmpty>{error?.has("round_closed") ? null : error ? errorText(error) : waiting}</FrameEmpty>}
         <RequestList round={round} />
       </SiteSplit>
     </Pane>
