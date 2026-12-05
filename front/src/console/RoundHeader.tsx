@@ -9,7 +9,7 @@ import { t, tFor } from "../strings";
 import { Button, ConfirmButton, ErrorNotice, RoundBar, Text, type RoundFact } from "../ui";
 import { ELAPSED_TICK_MS } from "../elapsed";
 import { useOriginsSpent } from "../panes/Origins";
-import { api } from "../api/client";
+import { api, type ApiError } from "../api/client";
 import { serverNow, useServerNow } from "../api/serverClock";
 import { endedReason } from "../pages/roundText";
 import { heardMistakesLeft, onMistakesHeard, rememberAllocation, rememberEndReason, rememberLootTaken, rememberObjectives, rememberRound, rememberScore, rememberedEndReason, rememberedRound, roundGlimpse } from "../roundMemory";
@@ -196,6 +196,10 @@ function useMistakesFact(round: number, side: Side): { facts: RoundFact[]; answe
   return { facts: [{ label: "", value: t("mistakes.left", { left, allowed: mistakes.allowed }), tone: left <= 1 ? "danger" : undefined }], answered };
 }
 
+export function roundGone(error: ApiError | undefined): boolean {
+  return error?.has("unknown_round") === true;
+}
+
 export function RoundHeader({ round, side }: RoundHeaderProps) {
   const { round: read, error, now, reload } = useRound(round);
   const shown = read ?? roundGlimpse(round);
@@ -239,11 +243,16 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
     setGivingUp(false);
   };
 
+  const gone = roundGone(error);
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";
-  const phaseFacts: RoundFact[] = over
-    ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
-    : [];
-  const actions = over
+  const phaseFacts: RoundFact[] = gone
+    ? (shown ? [{ label: "", value: t("lobby.closed") }] : [])
+    : over
+      ? (reason ? endFact(reason) : [{ label: "", value: t("phase.ending") }])
+      : [];
+  const actions = gone
+    ? undefined
+    : over
     ? reason && <Button tone="primary" small href={to.result(round, side)}>{t("round.see_result")}</Button>
     : phase === "running"
       ? (
@@ -264,13 +273,13 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
           ...(shown?.players ? opponentFacts(shown.players, side) : []),
           ...(read?.ends_at && phase === "running" ? [{ label: t("round.time_left"), value: timeLeft(read.ends_at, now, read.started), mono: true, tone: lastMinute ? "danger" as const : undefined }] : []),
           ...phaseFacts,
-          ...mistakes.facts,
-          ...(origins.spent && phase === "running" ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
+          ...(gone ? [] : mistakes.facts),
+          ...(origins.spent && phase === "running" && !gone ? [{ label: "", value: t("error.origins_spent"), tone: "danger" as const }] : []),
         ] : []}
         actions={painted && actions || undefined}
       />
       {forfeit.error && <ErrorNotice error={forfeit.error} />}
-      {error && <ErrorNotice error={error} />}
+      {error && !(gone && shown) && <ErrorNotice error={error} />}
       {start.error && <ErrorNotice error={start.error} />}
     </>
   );

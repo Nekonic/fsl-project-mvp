@@ -8,6 +8,9 @@ import { ShellFrame } from "./panes/Terminal";
 import { Kibana } from "./panes/Kibana";
 import { Site } from "./panes/Site";
 import { factLines } from "./pages/Debrief";
+import { RoundDefence } from "./pages/RoundDefence";
+import { rememberRound } from "./roundMemory";
+import { PostureList } from "./panes/staff/PostureList";
 
 afterEach(() => {
   cleanup();
@@ -135,5 +138,38 @@ describe("a debrief action row's counts (review r55 S7)", () => {
     ];
     expect(factLines(facts)).toEqual([facts.slice(0, 1), facts.slice(1)]);
     expect(factLines(facts.slice(1))).toEqual([facts.slice(1)]);
+  });
+});
+
+describe("a console whose range was returned (review r55 S9)", () => {
+  it("says the range was returned once and drops the forfeit button and the panes", async () => {
+    rememberRound({
+      round: 5509, allocation: 1021, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, starting_since: null,
+      players: [{ side: "attack", client: "human", username: "red", bot_name: "", step: "", bot_run: null, left_of_round_s: null }],
+      started: "2026-01-01T00:00:00Z", ends_at: null, ended: null, end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null,
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/") || url.includes("/rounds/5509/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "unknown_round" }] }), { status: 404, headers: { "Content-Type": "application/json" } });
+      return json([]);
+    }));
+    const page = render(<RoundDefence params={{ round: "5509" }} />);
+    expect(await screen.findByText(t("lobby.closed"))).toBeTruthy();
+    expect(page.container.textContent).not.toContain(t("error.unknown_round"));
+    expect(screen.queryByText(t("round.forfeit"))).toBeNull();
+    expect(document.querySelector(".console-main, .aside")).toBeNull();
+  });
+});
+
+describe("the staff posture list (review r55 S11)", () => {
+  it("stays empty without waiting for the wargame read when only test postures exist", async () => {
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/staff/wargames/")) return new Promise<Response>(() => undefined);
+      return Promise.resolve(json([{ id: 2, wargame: "board", name: "posture for Acceptance board", waf_files: {} }]));
+    }));
+    const list = render(<PostureList current={null} version={0} hrefOf={(id) => `/staff/postures/?id=${id}`} />);
+    await waitFor(() => expect(list.container.textContent).toBe(""));
+    expect(list.container.querySelector(".loading")).toBeNull();
   });
 });

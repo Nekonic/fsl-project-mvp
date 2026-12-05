@@ -29,9 +29,11 @@ export function PostureList({ current, version, hrefOf }: PostureListProps) {
   useEffect(() => {
     if (version) reload();
   }, [version, reload]);
-  if ((postures.loading && !postures.data) || wargamesLoading) return <Loading>{t("common.loading")}</Loading>;
+  if (postures.loading && !postures.data) return <Loading>{t("common.loading")}</Loading>;
   if (postures.error) return <ErrorNotice error={postures.error} />;
   const seen = postures.data ?? [];
+  if (!seen.some((posture) => !leftByAcceptance(posture))) return null;
+  if (wargamesLoading) return <Loading>{t("common.loading")}</Loading>;
   const item = (posture: Posture) => ({
     id: posture.id,
     title: posture.name,
