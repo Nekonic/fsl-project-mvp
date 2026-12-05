@@ -5341,6 +5341,11 @@ components:
         ending:
           type: boolean
           readOnly: true
+        starting_since:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
         players:
           type: array
           items:
@@ -5353,6 +5358,7 @@ components:
       - problem
       - problem_title
       - round
+      - starting_since
       - wargame
     RoundPhaseEnum:
       enum:
@@ -5463,6 +5469,11 @@ components:
         ending:
           type: boolean
           readOnly: true
+        starting_since:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
         players:
           type: array
           items:
@@ -5511,6 +5522,7 @@ components:
       - problem
       - round
       - started
+      - starting_since
       - wargame
     RuleCheck:
       type: object

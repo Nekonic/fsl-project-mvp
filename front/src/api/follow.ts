@@ -6,6 +6,7 @@ export type EventListener = (events: RoundEvent[], backlog: boolean) => void;
 export const FOLLOW_EVERY_MS = 3_000;
 export const FOLLOW_AT_MOST_EVERY_MS = 2_000;
 export const FOLLOW_AFTER_END_EVERY_MS = 10_000;
+export const FOLLOW_BEFORE_START_EVERY_MS = 1_000;
 const ROUND_CLOSING = ["round.ended", "round.judged"];
 export const FOLLOW_BACKOFF_LIMIT_MS = 30_000;
 export const FOLLOW_PAGES_PER_READ = 25;
@@ -14,6 +15,7 @@ const STOPPING = new Set(["unknown_round", "not_a_player", "not_signed_in"]);
 const ALLOCATION_GONE = new Set(["allocation_closed", "unknown_allocation", "not_operator", "not_a_player", "not_signed_in"]);
 
 const lastPollAt = new Map<number, number>();
+const awaitingStart = new Map<number, number>();
 
 class Follower {
   readonly round: number;
@@ -87,11 +89,16 @@ class Follower {
     if (!this.running && !this.listeners.size && followers.get(this.round) === this) followers.delete(this.round);
   }
 
+  private beforeStart(): boolean {
+    return awaitingStart.has(this.round) && !this.ended;
+  }
+
   private next(delay: number): void {
     if (!this.running || this.judged) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
     const sinceLast = Date.now() - (lastPollAt.get(this.round) ?? 0);
-    this.pollTimer = setTimeout(() => void this.poll(), Math.max(delay, FOLLOW_AT_MOST_EVERY_MS - sinceLast));
+    const spacing = this.beforeStart() ? FOLLOW_BEFORE_START_EVERY_MS : FOLLOW_AT_MOST_EVERY_MS;
+    this.pollTimer = setTimeout(() => void this.poll(), Math.max(delay, spacing - sinceLast));
   }
 
   now(): void {
@@ -151,7 +158,7 @@ class Follower {
         if (fresh.some((event) => event.kind === "round.judged")) this.judged = true;
         [...this.listeners.keys()].forEach((listener) => listener(fresh, backlog));
       }
-      this.nextAfterPoll(this.ended ? FOLLOW_AFTER_END_EVERY_MS : FOLLOW_EVERY_MS);
+      this.nextAfterPoll(this.ended ? FOLLOW_AFTER_END_EVERY_MS : this.beforeStart() ? FOLLOW_BEFORE_START_EVERY_MS : FOLLOW_EVERY_MS);
     } catch (error) {
       if (error instanceof ApiError && error.errors.some((one) => STOPPING.has(one.code))) {
         this.polling = false;
@@ -184,6 +191,19 @@ function followerOf(round: number): Follower {
 
 export function followNow(round: number): void {
   followers.get(round)?.now();
+}
+
+export function followUntilStarted(round: number): () => void {
+  awaitingStart.set(round, (awaitingStart.get(round) ?? 0) + 1);
+  followers.get(round)?.now();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (awaitingStart.get(round) ?? 1) - 1;
+    if (left > 0) awaitingStart.set(round, left);
+    else awaitingStart.delete(round);
+  };
 }
 
 export function follow(round: number, listener: EventListener, replay = false, kinds: string[] | null = null): () => void {

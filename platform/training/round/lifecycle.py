@@ -268,8 +268,10 @@ def start_round(found: Round) -> Round:
     refuse_fallen(found.allocation)
     if not sandbox.slot_ready(found.allocation.slot):
         raise sandbox.unavailable()
+    pressed = timezone.now()
     if not Round.objects.filter(pk=found.pk, phase=CREATED).update(phase=STARTING):
         raise errors.Conflict(code="round_started")
+    log.append(found.pk, "round.starting", {"started": pressed.isoformat()})
     sandbox.connect_ahead(found.allocation)
     try:
         frozen = content.round_snapshot(found.problem, found.allocation.wargame_id)
@@ -278,7 +280,6 @@ def start_round(found: Round) -> Round:
         found.snapshot, found.phase, found.started = frozen, STARTING, begun
         found.ends_at = begun + timedelta(seconds=int(limit)) if limit else None
         found.save(update_fields=["snapshot", "started", "ends_at"])
-        log.append(found.pk, "round.starting", {"started": begun.isoformat()})
         defence.apply_posture(found)
         passwords = customers.fresh_passwords(found)
         baselines.take_baseline(found, reach(found), passwords)
@@ -300,6 +301,16 @@ def start_round(found: Round) -> Round:
     bot_runs.queue(found)
     threading.Thread(target=prepare_kibana, args=(found,), name=f"kibana-{found.pk}", daemon=True).start()
     return found
+
+
+def starting_since(found: Round) -> datetime | None:
+    if found.phase != STARTING:
+        return None
+    said = log.last_body(found.pk, "round.starting") or {}
+    try:
+        return datetime.fromisoformat(said["started"])
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def running_from(found: Round, begun: datetime) -> None:

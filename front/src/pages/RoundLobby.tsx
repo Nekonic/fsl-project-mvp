@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { ApiError, discardRound, waitForAllocation, type Schemas } from "../api/client";
-import { holdAllocation } from "../api/follow";
+import { followUntilStarted, holdAllocation } from "../api/follow";
 import { useServerNow } from "../api/serverClock";
 import { useAction, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
@@ -18,7 +18,7 @@ import { ProblemText } from "../panes/Brief";
 import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
-import { readRoundAhead, StartingFor } from "../console/RoundHeader";
+import { forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
@@ -116,9 +116,11 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
   const [startingRound, setStartingRound] = useState<number | null>(null);
   const startRound = async (round: number) => {
     setStartingRound(round);
+    notePressed(round);
     const started = await start.run({ params: { round_id: round } });
     if (!started) {
       setStartingRound(null);
+      forgetPressed(round);
       return;
     }
     const line = allocation.rounds.find((one) => one.round === round);
@@ -205,7 +207,7 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
           return (
             <Row>
               {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
-              {line.phase === "starting" && <StartingFor round={line.round} />}
+              {line.phase === "starting" && <StartingFor round={line.round} since={line.starting_since} />}
               {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
             </Row>
           );
@@ -476,7 +478,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     }
   };
 
-  const reason = !allocation.ready ? t("lobby.not_ready") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
+  const reason = fallen ? t("error.objective_fallen") : !allocation.ready ? t("lobby.not_ready") : !pvp && !forMatchup.length ? t("lobby.no_match_problem") : "";
 
   return (
     <Form onSubmit={() => void submit()}>
@@ -587,6 +589,8 @@ export function RoundLobby({ params }: PageProps) {
   const open = shown !== undefined && shown.closed === null;
 
   useEffect(() => setLiveRound(live), [live]);
+  const liveBeforeStart = shown?.rounds.some((line) => line.round === live && (line.phase === "created" || line.phase === "starting")) === true;
+  useEffect(() => (live !== null && liveBeforeStart ? followUntilStarted(live) : undefined), [live, liveBeforeStart]);
   useEffect(() => (open ? holdAllocation(allocationId) : undefined), [open, allocationId]);
 
   useEffect(() => {
@@ -643,7 +647,7 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              {shown.closed === null && !shown.objective_fallen && !shown.rounds.some((line) => line.phase !== "ended") && problems.data && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data} steps={steps.data ?? []} askedAgain={askedAgain}
+              {shown.closed === null && !shown.rounds.some((line) => line.phase !== "ended") && problems.data && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data} steps={steps.data ?? []} askedAgain={askedAgain}
                 onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>
           )}

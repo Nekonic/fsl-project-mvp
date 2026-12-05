@@ -461,6 +461,32 @@ def test_the_round_clock_starts_once_the_range_is_set_up_not_at_the_start_reques
     assert found.ends_at == found.started + timedelta(seconds=900)
 
 
+def test_both_seats_count_the_start_from_the_press_which_the_running_clock_never_moves(
+        monkeypatch, as_operator, cloud, allocation, problem, learner):
+    from scoring import baseline as referee
+
+    found = driven(allocation, problem, learner)
+    pressed = timezone.now()
+    monkeypatch.setattr(service.timezone, "now", lambda: pressed)
+    seen = []
+    took_baseline = referee.take_baseline
+
+    def baseline_then_look(*given, **named):
+        seen.append(as_operator.get(url(found, "")).json()["starting_since"])
+        made = took_baseline(*given, **named)
+        monkeypatch.setattr(service.timezone, "now", lambda: pressed + timedelta(seconds=40))
+        seen.append(as_operator.get(url(found, "")).json()["starting_since"])
+        return made
+
+    monkeypatch.setattr(referee, "take_baseline", baseline_then_look)
+    service.start_round(found)
+
+    assert [datetime.fromisoformat(one.replace("Z", "+00:00")) for one in seen] == [pressed, pressed], (
+        "review r55 S1: the starting count went backwards when the running clock reset `started`")
+    assert as_operator.get(url(found, "")).json()["starting_since"] is None
+    assert log.last_body(found.pk, "round.starting") == {"started": pressed.isoformat()}
+
+
 def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(settings, cloud, allocation, problem,
                                                                                  learner):
     from django.core.management import call_command
