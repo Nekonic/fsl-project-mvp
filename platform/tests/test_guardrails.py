@@ -656,3 +656,17 @@ def test_a_reply_saying_a_password_was_not_printed_is_sent_back():
         "기존 비밀번호로 로그인하면 401로 거부됩니다.",
     ):
         assert reply.verdict(fine, []) == ""
+
+
+def test_a_table_headed_with_a_done_thing_label_is_sent_back():
+    for said in (
+        "| 지운 것 | 바꾼 것 |\n|---|---|\n| a | b |",
+        "**고친 것**\n- a",
+        "남긴 것: chown 금지",
+    ):
+        assert "실무 용어" in reply.verdict(said, [])
+    for fine in (
+        "| 삭제 | 변경 |\n|---|---|\n| a | b |",
+        "그 줄을 지운 것은 어제입니다.",
+    ):
+        assert reply.verdict(fine, []) == ""
