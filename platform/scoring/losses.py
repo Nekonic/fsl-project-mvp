@@ -17,6 +17,9 @@ from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from training.models import Round
 
+LOOT_FORMAT = "format"
+LOOT_NOT_ACCOUNTS = "not_accounts"
+
 KEPT, LOST = "kept", "lost"
 
 
@@ -99,8 +102,9 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     if not isinstance(truth, dict) or not truth:
         raise errors.Conflict(code="round_not_started")
     if not loot.canonicalize(value):
-        log.append(found.pk, "loot.refused", {"reason": "format", "matched": 0}, player_side="attack")
-        raise errors.Invalid(code="loot_not_accounts" if loot.names_no_accounts(value) else "loot_format", path="value")
+        reason = LOOT_NOT_ACCOUNTS if loot.names_no_accounts(value) else LOOT_FORMAT
+        log.append(found.pk, "loot.refused", {"reason": reason, "matched": 0}, player_side="attack")
+        raise errors.Invalid(code=f"loot_{reason}", path="value")
     at = at or timezone.now()
     rows = loot.checked_rows(value, truth)
     blank, nameless = loot.blanks(rows)

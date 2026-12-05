@@ -14387,3 +14387,40 @@ debrief drops one that still does. Both prompts ask for the aim as a verb (데�
 일으킴), not a noun phrase stacked before 요청을 보냄.
 
 W8. The debrief's rule lines join the count and 일치 with a no-break space; a test fails on any `}회 ` in the strings.
+
+## 2026-12-05 — Review r55 lane N: numbers, debrief, rule tests (rounds 1071-1079)
+
+N1. A row's 알림이 난 요청 counts the row's own requests that drew an alert, never alert keys. r53 N1 paired an IDS
+alert with the WAF record of the same second or the one beside it; a time-based blind request (`SLEEP(5)`, round
+1079) is logged by the WAF at its start and alerted by Suricata when the answer comes back 5 s later, so the alert
+found no pair and counted as one more request (2,188 of 2,187). `sent_to()` in `domain/scoring/metrics.py` gives
+every alert one of the requests that were sent (same origin, same URI, same marker when the request carried one):
+the one whose span holds the alert, a WAF audit entry nearest the request's start and an IDS or access-log record
+nearest its end, a request not yet taken by that engine first, else the last same-URI request sent before it (a
+flow-close alert minutes later). `request_cells()` counts 요청, 알림이 난 요청, 룰로 차단, deny로 막힘 and
+limit_req from that one assignment, so each is a subset of the row's requests. Where the access log's whole
+seconds cannot tell two same-URI requests apart the count may be one low, never high. Supersedes r53 N1 and N3.
+
+N2. Not a defect: CRS matches a rule once per variable, so one request can match 942100 twice (930110 four times in
+round 1079's first request); N회 일치 counts matches and can exceed the card's requests.
+
+N3. The debrief puts every alert under the row whose request it was given by N1 (case, command, tool run, free and
+site pane rows alike); an alert given to no request stays at its own time.
+
+N4. Free action rows and site pane rows carry the same cells as every action row; their heads no longer repeat the
+count.
+
+N5. The IDS test counts the round's attacker requests it cannot replay (no packets were recorded for them) under
+공격자 요청 with the reason; the WAF test heads its untested tool runs 도구 실행 with its reason, like the IDS test.
+
+N6. The scratch WAF tells an nginx deny from a ModSecurity refusal by its error log: a 403 whose request is the
+next `access forbidden by rule` line is a deny. A deny shows as deny로 막힘 on the case rows and in the compare
+table.
+
+N7. `loot.refused` carries the code the console's error had (`not_accounts` or `format`), and the debrief words
+each the way the console does.
+
+N8. The rule test's failure line drops 정상 요청 N건에 알림 when the counts above show it, and an ended pane keeps
+the test's mistake line.
+
+N9. A list of more than three customer addresses shows the first three and 외 N개.

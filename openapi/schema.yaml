@@ -3223,6 +3223,25 @@ components:
       required:
       - refused
       - replayed
+    AttackerSummary:
+      type: object
+      properties:
+        count:
+          type: integer
+        refused:
+          type: integer
+        denied:
+          type: integer
+        passed:
+          type: integer
+        untested:
+          type: integer
+          default: 0
+      required:
+      - count
+      - denied
+      - passed
+      - refused
     BlankEnum:
       enum:
       - ''
@@ -3437,6 +3456,12 @@ components:
           type: boolean
         now:
           type: boolean
+        was_denied:
+          type: boolean
+          default: false
+        now_denied:
+          type: boolean
+          default: false
       required:
       - case
       - now
@@ -5250,22 +5275,6 @@ components:
         * `tool` - tool
         * `probe` - probe
         * `benign` - benign
-    RequestSummary:
-      type: object
-      properties:
-        count:
-          type: integer
-        refused:
-          type: integer
-        denied:
-          type: integer
-        passed:
-          type: integer
-      required:
-      - count
-      - denied
-      - passed
-      - refused
     ResponseEarned:
       type: object
       properties:
@@ -5633,7 +5642,7 @@ components:
         benign_cases:
           $ref: '#/components/schemas/CaseSummary'
         attacker_requests:
-          $ref: '#/components/schemas/RequestSummary'
+          $ref: '#/components/schemas/AttackerSummary'
         tool_runs:
           $ref: '#/components/schemas/ToolRunSummary'
       required:

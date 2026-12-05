@@ -151,6 +151,7 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
     case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
     origin_denied = set(result.get("origin_denied") or ())
+    deny_refused = set(result.get("deny_refused") or ())
     replayed = [one for one in result.get("actions") or [] if one["marker"] not in case_runs]
     actions = [one for one in replayed if one["marker"] not in origin_denied]
     sent = Action.objects.filter(round=found).exclude(malicious=False)
@@ -160,8 +161,9 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     fired = set(case_markers)
     ran = list(sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().select_related("run"))
     titled["cases"] = [with_kind({**row, "sent": bool(row.get("malicious")) and row.get("case") in fired,
-                                  "denied": bool(row.get("malicious"))
-                                  and denied_case(case_markers.get(row.get("case")), origin_denied)})
+                                  "denied": row.get("case") in deny_refused or (
+                                      bool(row.get("malicious"))
+                                      and denied_case(case_markers.get(row.get("case")), origin_denied))})
                        for row in titled["cases"]]
     titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
     refused = sum(1 for one in actions if one["refused"])
@@ -171,8 +173,11 @@ def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime |
     sections = {f"{kind}_cases": case_counts(row for row in titled["cases"] if row["kind"] == kind)
                 for kind in CASE_KINDS}
     runs = runs_by_tool(ran, denying)
-    summary = {**sections, "attacker_requests": {"count": requests["count"], "refused": requests["refused"],
-                                                 "denied": requests["origin_denied"], "passed": requests["passed"]},
+    unreplayed = int(result.get("unreplayed_requests") or 0)
+    summary = {**sections, "attacker_requests": {"count": requests["count"] + unreplayed,
+                                                 "refused": requests["refused"],
+                                                 "denied": requests["origin_denied"], "passed": requests["passed"],
+                                                 "untested": unreplayed},
                "tool_runs": run_counts(runs)}
     return {**result, **titled, "attacker_requests": requests, "attack_cases": sections["attack_cases"],
             "probe_cases": sections["probe_cases"], "summary": summary, "untested_tools": runs}
@@ -477,15 +482,23 @@ def test_rules(found: Round, player: Player | None, engine: str, given: Any,
                cases: Sequence[str] | None = None) -> RuleTest:
     engine_given(engine)
     chosen = recordings(found, cases)
-    attacks = attack_requests(found) if engine == ENGINE_WAF else []
+    attacks = attack_requests(found)
     addresses = customer_addresses(found) if engine == ENGINE_WAF else []
-    made = ruletest.run(found, player, engine, given, chosen, wired(found), attacks, addresses)
+    made = ruletest.run(found, player, engine, given, chosen, wired(found),
+                        attacks if engine == ENGINE_WAF else [], addresses)
     found.refresh_from_db(fields=["phase", "ending_since"])
     after_end = found.phase == Phase.ENDED.value
     made.result = {**made.result, "after_end": after_end,
+                   "unreplayed_requests": 0 if engine == ENGINE_WAF else attacker_request_count(found, attacks),
                    "mistake": None if after_end else mistakes.counted(found, player, made)}
     made.save(update_fields=["result"])
     return made
+
+
+def attacker_request_count(found: Round, attacks: Sequence[dict]) -> int:
+    case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
+    return sum(1 for attack in attacks if not attack.get("body_missing")
+               for marker in attack.get("markers") or [attack["marker"]] if marker not in case_runs)
 
 
 def defender_failed(found: Round) -> bool:

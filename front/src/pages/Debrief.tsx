@@ -267,7 +267,7 @@ export function actionFacts(row: TimelineRow): Fact[] {
   const facts: Fact[] = [];
   const tool = text(row, "tool");
   const origin = text(row, "origin");
-  const requests = row.kind === "alerts" ? null : numberOf(row, "requests") ?? (Array.isArray(row.actions) && row.kind !== "free_actions" ? numberOf(row, "count") : null);
+  const requests = row.kind === "alerts" ? null : numberOf(row, "requests") ?? (Array.isArray(row.actions) ? numberOf(row, "count") : null);
   const alerted = row.kind === "alerts" ? null : numberOf(row, "alerted_requests");
   const blocked = numberOf(row, "blocked");
   const denied = numberOf(row, "denied");
@@ -321,7 +321,7 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("r32.debrief.penalty_rule")] });
   if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
   if (row.kind === "rule.tested" && row.mistake) return mistakeParts(row, params);
-  if (fromSitePane(row)) return parts(t("r35.debrief.site_requests", { count: count(siteRequestCount(row)) }), { facts: actionFacts(row).filter(([label]) => label !== t("r32.debrief.fact.requests")), rules: ownRuleLines(row) });
+  if (fromSitePane(row)) return parts(t("r35.debrief.site_requests"), { facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
   return parts(eventText(row, params), { rules: ownRuleLines(row) });
 }
@@ -329,12 +329,6 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
 function commandRest(row: TimelineRow): string[] {
   const rest = numberOf(row, "command_rest");
   return rest ? [t("r46.debrief.more_commands", { count: count(rest) })] : [];
-}
-
-function siteRequestCount(row: TimelineRow): number {
-  const said = numberOf(row, "requests") ?? numberOf(row, "count");
-  if (said !== null) return said;
-  return Array.isArray(row.actions) ? row.actions.length : 0;
 }
 
 export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): string {

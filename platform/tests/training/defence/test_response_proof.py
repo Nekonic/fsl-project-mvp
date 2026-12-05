@@ -2,6 +2,7 @@ import json
 
 from django.utils import timezone
 
+from tests.training.defence.conftest import SEARCH_RULE
 from training.defence import rules as service
 from training.models import Action, Origin, RuleSet, RuleTest, ToolRun
 
@@ -293,3 +294,26 @@ def test_the_waf_test_lists_the_first_twenty_attacker_request_lines_and_counts_t
     assert len(requests["lines"]) == service.REQUEST_LINES_SHOWN, (
         "review r51 T1: the WAF test listed all 2,073 attacker request rows, 91,056 px")
     assert sum(line["count"] for line in requests["lines"]) + requests["rest"] == requests["count"] == 46
+
+
+def test_a_benign_request_an_nginx_deny_refused_in_the_test_is_denied_not_refused_by_the_rules(
+        as_defender, board_round, cyber_range):
+    cyber_range.gateway.denied_paths = ("/",)
+
+    shown = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: "deny all;\n"}}, format="json").json()
+
+    benign = [row for row in shown["cases"] if not row["malicious"]]
+    assert benign and all(row["denied"] for row in benign), (
+        "review r55 N6: under deny all; the benign rows read 룰로 차단 and the compare table 통과 → 룰로 차단")
+    tally = shown["summary"]["benign_cases"]
+    assert (tally["refused"], tally["denied"]) == (0, len(benign))
+
+
+def test_an_ids_test_counts_the_attacker_requests_it_cannot_replay(as_defender, board_round, defender, cyber_range):
+    sent(board_round, defender, "m-free", "request", meta=FREE)
+
+    shown = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
+
+    assert shown["summary"]["attacker_requests"]["untested"] == 1, (
+        "review r55 N5: the IDS test listed nothing for the round's own curl and sqlmap requests the WAF test showed "
+        "as 공격자 요청")

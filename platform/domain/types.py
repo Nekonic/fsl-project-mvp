@@ -21,6 +21,16 @@ RESPONSE_VERSION = "version"
 
 
 @dataclass(frozen=True)
+class SentRequest:
+    key: str
+    ip: str | None
+    started: datetime
+    ended: datetime
+    path: str | None = None
+    marker: str | None = None
+
+
+@dataclass(frozen=True)
 class CaseRecord:
     case_id: str
     name: str
@@ -33,6 +43,7 @@ class CaseRecord:
     expect: str | None = None
     path: str | None = None
     requests: int = 1
+    sent: tuple[SentRequest, ...] = ()
 
     @property
     def declared(self) -> bool:
@@ -57,6 +68,7 @@ class ActionRecord:
     requests: int = 1
     logged_at: datetime | None = None
     took: float = 0.0
+    sent: tuple[SentRequest, ...] = ()
 
     @property
     def logged_order(self) -> datetime:
@@ -79,7 +91,13 @@ class ActionRecord:
             expect=self.expect,
             path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
             requests=self.requests,
+            sent=self.sent or ((self.as_sent(),) if self.kind == ACTION_ORIGIN_REQUEST else ()),
         )
+
+    def as_sent(self) -> SentRequest:
+        return SentRequest(key=self.marker, ip=self.source_ip, started=self.sent_at, ended=self.logged_order,
+                           path=self.path if self.kind == ACTION_ORIGIN_REQUEST else None,
+                           marker=None if self.kind == ACTION_ORIGIN_REQUEST else self.marker)
 
 
 @dataclass(frozen=True)

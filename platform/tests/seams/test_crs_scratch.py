@@ -118,10 +118,10 @@ def test_the_scratch_test_replays_each_probe_to_loopback_and_reads_its_own_audit
     found = crs.scratch_test(FILES, waf, WAF, 7, PROBES)
 
     assert found == {
-        "board-sqli-union": {"status": 403, "refused": True, "alerts": [
+        "board-sqli-union": {"status": 403, "refused": True, "denied": False, "alerts": [
             {"rule": "942100", "signature": "SQL Injection Attack Detected via libinjection"},
             {"rule": "949110", "signature": "Inbound Anomaly Score Exceeded"}]},
-        "board-normal-comment": {"status": 200, "refused": False, "alerts": []},
+        "board-normal-comment": {"status": 200, "refused": False, "denied": False, "alerts": []},
     }
     [replay] = waf.matching("replay.sh")
     assert replayed_requests(replay.stdin) == [

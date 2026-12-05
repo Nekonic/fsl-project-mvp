@@ -215,6 +215,7 @@ def test_the_attack_lane_carries_tunnelled_requests_grouped_by_origin_with_the_s
             if row["kind"] == "free_actions"]
     assert rows == [{"lane": "attack", "kind": "free_actions", "at": AT.isoformat(), "origin": ORIGIN, "count": 2,
                      "until": (AT + timedelta(seconds=30)).isoformat(), "alerted_requests": 1,
+                     "blocked": 0, "denied": 0, "limited": 0,
                      "actions": [{"at": (AT + timedelta(seconds=offset)).isoformat(), "method": "GET", "path": "/search/"}
                                  for offset in (0, 30)], "rest": 0}]
     assert [origin["alerts"] for origin in composed["score"]["free_actions"]["by_origin"]] == [1]
@@ -1429,3 +1430,39 @@ def test_an_intent_line_that_sends_a_technique_says_it_scanned_instead():
 
     assert [one["text"] for one in shown[0]["intents"]] == ["게시판 서버의 취약점 스캔함"], (
         "review r51 U10: the bot wrote 취약점 스캐닝을 보냄")
+
+
+def test_a_late_waf_alert_and_a_deny_on_a_free_request_sit_under_its_row_and_fill_its_cells(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    rounds.playing(found, "attack", bot_name="b")
+    attack = "/?sort=posts_post.id%29%20AND%20SLEEP%285%29"
+    sent = (logged("a1", AT + timedelta(seconds=1), attack), logged("a2", AT + timedelta(seconds=40), "/", 403))
+    monkeypatch.setattr(debrief.lifecycle.attack, "origin_records", lambda round_: sent)
+    monkeypatch.setattr(alert_feed, "detections", lambda round_: [
+        DetectionRecord(detection_id="late:0", timestamp=AT + timedelta(seconds=70), src_ip=ORIGIN, marker=None,
+                        engine="waf", rule="942100", signature="SQL Injection Attack Detected via libinjection",
+                        uri=attack),
+        DetectionRecord(detection_id="d1", timestamp=AT + timedelta(seconds=40), src_ip=ORIGIN, marker=None,
+                        engine="waf", rule="403", signature="403 GET / HTTP/1.1", uri="/", blocked=True)])
+
+    timeline = debrief.compose(found)["timeline"]
+
+    [row] = [one for one in timeline if one["kind"] == "free_actions"]
+    cards = [one for one in timeline if one["kind"] == "alerts"]
+    assert {key: row[key] for key in ("count", "alerted_requests", "blocked", "denied", "limited")} == {
+        "count": 2, "alerted_requests": 1, "blocked": 0, "denied": 1, "limited": 0}, (
+        "review r55 N4: a free row showed no 요청 / 룰로 차단 / deny로 막힘 though one of its requests got deny 403")
+    assert [card.get("for_row") for card in cards] == [row["id"], row["id"]], (
+        "review r55 N3: round 1075's late WAF card at 04:36:28 sat at its own time, not under the row that sent it")
+
+
+def test_a_site_pane_row_carries_the_same_cells_as_every_action_row(monkeypatch):
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    Action.objects.create(round=found, player=attacker, kind="site", marker="s-1", correlation="marker",
+                          source_ip=ORIGIN, started=AT, ended=AT, meta={"method": "GET", "path": "/", "status": 403})
+
+    [row] = [one for one in composed_with(monkeypatch, found)["timeline"] if one["kind"] == "free_actions"]
+
+    assert (row["via"], row["count"], row["alerted_requests"], row["blocked"], row["denied"], row["limited"]) == (
+        "site", 1, 0, 0, 0, 0)

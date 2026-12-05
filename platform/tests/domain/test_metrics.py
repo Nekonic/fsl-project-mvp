@@ -2,8 +2,8 @@ import random
 from datetime import datetime, timedelta, timezone
 
 from domain.scoring.correlate import correlate
-from domain.scoring.metrics import alerted_requests, folded_into_page_loads, free_actions, per_case
-from domain.types import ActionRecord, CaseMatch, CaseRecord, CorrelationResult, DetectionRecord
+from domain.scoring.metrics import folded_into_page_loads, free_actions, per_case
+from domain.types import ActionRecord, CaseMatch, CaseRecord, CorrelationResult, DetectionRecord, SentRequest
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -153,35 +153,49 @@ def test_each_origin_counts_the_requests_that_drew_an_alert_apart_from_the_rule_
 
 def alerts_on_requests(seed):
     pick = random.Random(seed)
-    sent = [(T0 + timedelta(seconds=pick.randrange(8), microseconds=pick.randrange(1_000_000)),
-             pick.choice(("/?sort=title", "/?id=1", "/search/?q=x")))
-            for _ in range(pick.randrange(1, 30))]
+    sent = []
+    for n in range(pick.randrange(1, 30)):
+        took = timedelta(seconds=pick.choice((0.03, 0.2, 5.04)))
+        retried = sent[-1] if sent and pick.random() < 0.1 else None
+        began = (retried[2] + timedelta(milliseconds=pick.randrange(1, 50)) if retried
+                 else T0 + timedelta(seconds=pick.randrange(60), microseconds=pick.randrange(1_000_000)))
+        path = retried[0].path if retried else pick.choice(("/?sort=title", "/?id=1", f"/search/?q={n}", f"/?page={n}", f"/?q={n}"))
+        logged = (began + took).replace(microsecond=0)
+        sent.append((SentRequest(key=f"r{n}", ip="10.0.0.7", started=logged - took, ended=logged, path=path,
+                                 marker="run"), began, began + took))
     alerts = []
     alerted = set()
-    for n, (at, uri) in enumerate(sent):
-        logged = at.replace(microsecond=0)
+    for n, (request, began, answered) in enumerate(sent):
+        logged = began.replace(microsecond=0)
         waf = pick.sample(("942100", "942151", "949110", "913100"), pick.randrange(0, 4))
         alerts.extend(DetectionRecord(detection_id=f"entry{n}:{position}", timestamp=logged, src_ip="10.0.0.7",
-                                      marker="run", engine="waf", rule=rule, signature=f"rule {rule}", uri=uri)
+                                      marker="run", engine="waf", rule=rule, signature=f"rule {rule}",
+                                      uri=request.path)
                       for position, rule in enumerate(waf))
-        inspected = at + timedelta(milliseconds=pick.randrange(1000))
+        inspected = answered + timedelta(milliseconds=pick.randrange(500))
         ids = pick.sample(("9000001", "9000003", "9000004"), pick.randrange(0, 3)) if waf else []
         alerts.extend(DetectionRecord(detection_id=f"ids{n}-{rule}", timestamp=inspected, src_ip="10.0.0.7",
-                                      marker="run", engine="ids", rule=rule, signature=f"rule {rule}", uri=uri)
+                                      marker="run", engine="ids", rule=rule, signature=f"rule {rule}",
+                                      uri=request.path)
                       for rule in ids)
         if waf:
-            alerted.add(n)
-    return sent, alerts, alerted
+            alerted.add(request.key)
+    return [request for request, _, _ in sent], alerts, alerted
 
 
-def test_alerted_requests_never_exceed_the_requests_sent_whichever_engines_alerted():
+def test_alerted_requests_are_the_requests_sent_that_drew_an_alert_whichever_engines_alerted():
+    exact = 0
     for seed in range(200):
         sent, alerts, alerted = alerts_on_requests(seed)
         cases = [CaseRecord(case_id="run", name="tool", malicious=None, correlation="marker", marker="run",
                             source_ip="10.0.0.7", started_at=T0, ended_at=T0 + timedelta(minutes=2),
-                            requests=len(sent))]
-        rows = free_actions(correlate(cases, alerts), cases, alerts)
-        assert alerted_requests(alerts) == len(alerted), (
-            f"seed {seed}: review r53 N1 counted a request once per engine that alerted on it, and N2 counted "
-            "identical requests in one second as one")
-        assert all(row.alerted_requests <= row.requests for row in rows), f"seed {seed}"
+                            requests=len(sent), sent=tuple(sent))]
+        [row] = free_actions(correlate(cases, alerts), cases, alerts)
+        assert row.alerted_requests <= row.requests, (
+            f"seed {seed}: review r55 N1, a row read more alerted requests than requests")
+        if len({one.path for one in sent}) == len(sent):
+            exact += 1
+            assert row.alerted_requests == len(alerted), (
+                f"seed {seed}: review r53 N1 counted a request once per engine that alerted on it, N2 counted "
+                "identical requests in one second as one, and r55 N1 counted a slow request's IDS alert as one more")
+    assert exact > 20

@@ -190,7 +190,7 @@ def test_a_test_compares_what_it_caught_with_the_applied_version_s_test(as_defen
                                  format="json").json()
 
     assert candidate["against_applied"] == [{"case": "board-sqli-login-bypass", "title": "SQL 인젝션 로그인 우회",
-                                             "was": False, "now": True}]
+                                             "was": False, "now": True, "was_denied": False, "now_denied": False}]
     assert all(row["title"] and row["title"] != row["case"] for row in candidate["cases"])
 
 

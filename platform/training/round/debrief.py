@@ -18,9 +18,9 @@ from django.utils import timezone
 from cr import errors
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
-from domain.scoring.metrics import access_refusal, alerted_requests, request_of, waf_entry
+from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
 from domain.traffic import readable_path
-from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_IDS, ENGINE_WAF, ActionRecord, DetectionRecord
+from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_IDS, ENGINE_WAF, ActionRecord, DetectionRecord, SentRequest
 from sandbox import crs
 from scoring import losses
 from scoring import score as referee
@@ -85,6 +85,7 @@ ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "
 SITE_PANE = "site"
 SETUP = "setup"
 ROW_ID_LENGTH = 8
+SENT = "_sent"
 VERSIONED_KINDS = frozenset({"rule.applied", "rule.tested", "rule.refused"})
 MATCHED_SHOWN = 5
 ACTIONS_SHOWN = 20
@@ -412,6 +413,19 @@ def with_requests(row: dict, details: Sequence[dict]) -> dict:
     return {**row, "count": len(details), "actions": shown, "rest": len(details) - len(shown)}
 
 
+def action_sent(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRequest]]) -> tuple[SentRequest, ...]:
+    logged = marked.get(action.marker or "", ()) if action.marker else ()
+    if logged:
+        return tuple(sent_request(one, action.marker) for one in logged)
+    return (SentRequest(key=f"action:{action.pk}", ip=action.source_ip, started=action.started,
+                        ended=action.ended or action.started, marker=action.marker or None),)
+
+
+def sent_request(request: waf_log.OriginRequest, marker: str | None) -> SentRequest:
+    return SentRequest(key=request.id, ip=request.ip, started=request.sent, ended=request.logged_order,
+                       path=request.path, marker=marker)
+
+
 def case_requests(action: Action, marked: Mapping[str, Sequence[waf_log.OriginRequest]]) -> list[dict]:
     logged = sorted(marked.get(action.marker or "", ()), key=lambda one: one.logged_order)
     if logged:
@@ -441,7 +455,7 @@ def command_rows(lines: Sequence[dict], requests: Sequence[ActionRecord], sent: 
             alerts, refusals = alerts_on([one.marker for one in went], matches)
             row = with_requests({**row, "tool": line["tool"] or program_of(line["command"]),
                                  "origin": went[0].source_ip, **origins_of(went), "alerted_requests": alerts,
-                                 **refusals},
+                                 **refusals, SENT: tuple(one.as_sent() for one in went)},
                                 [request_detail(one) for one in went])
         rows.append(row)
     return rows
@@ -470,18 +484,20 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
                 {"lane": ATTACK, "kind": "case", "at": when(action.started), "case": action.case_id,
                  "tool": action.meta.get("tool"), "origin": action.source_ip,
                  "alerted_requests": alerted.get(action.marker, 0), **refusals_in(()),
-                 **(refused or {}).get(action.marker, {})},
+                 **(refused or {}).get(action.marker, {}), SENT: action_sent(action, marked or {})},
                 case_requests(action, marked or {})))
         else:
             free[(action.source_ip or "", via_of(action))].append((action.started, action.ended,
                                                                     with_query(action.meta), action.marker,
-                                                                    action.started))
+                                                                    action.started,
+                                                                    action_sent(action, {})))
     for request in sorted(requests, key=lambda record: record.logged_order):
         if request.marker in (sent_by or {}):
             continue
         free[(request.source_ip or "", None)].append((request.sent_at, request.ended_at,
                                               {"method": request.method, "path": request.path,
-                                               "status": request.status}, request.marker, request.logged_order))
+                                               "status": request.status}, request.marker, request.logged_order,
+                                              (request.as_sent(),)))
     for (origin, via), actions in sorted(free.items(), key=lambda pair: min(action[0] for action in pair[1])):
         actions.sort(key=lambda action: action[4])
         alerts = (alerts_on([action[3] for action in actions if action[3]], matches)[0] if matches is not None
@@ -489,8 +505,9 @@ def action_rows(found: Round, free_alerts: dict[str, int], alerted: dict[str, in
         rows.append(with_requests(
             {"lane": ATTACK, "kind": "free_actions", "at": when(actions[0][0]), "origin": origin or None,
              "until": when(max(action[1] or action[0] for action in actions)), "alerted_requests": alerts,
-             **({"via": via} if via else {})},
-            [action_detail(at, given) for at, _, given, _, _ in actions]))
+             **refusals_in(()), **({"via": via} if via else {}),
+             SENT: tuple(one for action in actions for one in action[5])},
+            [action_detail(at, given) for at, _, given, _, _, _ in actions]))
     return rows
 
 
@@ -620,7 +637,8 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
                applied: dict[str, Sequence[datetime]] | None = None,
                refusing: Mapping[datetime, bool] | None = None,
                access: Mapping[datetime, tuple[frozenset[str], bool]] | None = None,
-               lines: Mapping[str, str] | None = None) -> list[dict]:
+               lines: Mapping[str, str] | None = None,
+               sent_owners: Mapping[str, str] | None = None) -> list[dict]:
     went_live = {engine: sorted(times) for engine, times in (applied or {}).items()}
     grouped: dict[tuple, list[DetectionRecord]] = defaultdict(list)
     matched = rules_per_request(seen)
@@ -647,7 +665,7 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
         at = max(first.timestamp, went_live[engine][span - 1]) if span else first.timestamp
         row = {"lane": DEFENCE, "kind": "alerts", "at": when(at), "engine": engine, "origin": origin,
                      "rule": rule, "signature": signature, "count": len(held),
-                     "requests": (alerted_requests(held) if engine == ENGINE_IDS
+                     "requests": (alerted_on(held, sent_owners or {}) if engine == ENGINE_IDS
                                   else len({waf_entry(one) for one in held})),
                      **refusals_in(one for request in {request_of(mine) for mine in held}
                                    for one in refused_by_request.get(request, ())),
@@ -656,6 +674,11 @@ def alert_rows(seen: Sequence[DetectionRecord], owners: frozenset[str] = frozens
                      "until": when(max(one.timestamp for one in held)), **({"for_row": line} if line else {})}
         rows.append(with_refused_requests(held, row))
     return rows
+
+
+def alerted_on(held: Sequence[DetectionRecord], owners: Mapping[str, str]) -> int:
+    unowned = [one for one in held if one.detection_id not in owners]
+    return len({owners[one.detection_id] for one in held if one.detection_id in owners}) + alerted_requests(unowned)
 
 
 def refused_request_detail(detection: DetectionRecord) -> dict:
@@ -673,55 +696,21 @@ def with_refused_requests(held: Sequence[DetectionRecord], row: dict) -> dict:
     return {**row, "actions": shown, "rest": len(details) - len(shown)}
 
 
-def alerts_by_line(matches: Mapping[str, Sequence[DetectionRecord]], sent_by: Mapping[str, int],
-                   line_rows: Sequence[dict]) -> dict[str, str]:
-    ids = [row_id(row) for row in line_rows]
-    return {one.detection_id: ids[sent_by[marker]] for marker, held in matches.items() if marker in sent_by
-            for one in held}
-
-
-def alerts_by_sent_request(seen: Sequence[DetectionRecord], matches: Mapping[str, Sequence[DetectionRecord]],
-                           requests: Sequence[ActionRecord], sent_by: Mapping[str, int],
-                           line_rows: Sequence[dict]) -> dict[str, str]:
-    ids = [row_id(row) for row in line_rows]
-    matched = {one.detection_id for held in matches.values() for one in held}
-    sent: dict[tuple, list[tuple[datetime, str]]] = defaultdict(list)
-    for request in requests:
-        if request.marker in sent_by and request.path:
-            sent[(request.source_ip, request.path)].append((request.started_at, ids[sent_by[request.marker]]))
-    owned = {}
-    for one in seen:
-        if one.engine != ENGINE_IDS or one.detection_id in matched:
-            continue
-        before = [held for held in sent.get((one.src_ip, one.uri), ()) if held[0] <= one.timestamp]
-        if before:
-            owned[one.detection_id] = max(before)[1]
-    return owned
-
-
-def alerts_by_site_row(found: Round, matches: Mapping[str, Sequence[DetectionRecord]],
-                       rows: Sequence[dict]) -> dict[str, str]:
-    site_rows = {row.get("origin"): row_id(row) for row in rows
-                 if row["kind"] == "free_actions" and row.get("via") == SITE_PANE}
-    sent_from = dict(Action.objects.filter(round=found, kind=SITE_PANE).exclude(marker=None)
-                     .values_list("marker", "source_ip"))
-    return {one.detection_id: site_rows[sent_from[marker] or None] for marker, held in matches.items()
-            if marker in sent_from and (sent_from[marker] or None) in site_rows for one in held}
-
-
-def alerts_by_action_row(found: Round, matches: Mapping[str, Sequence[DetectionRecord]],
-                         rows: Sequence[dict]) -> dict[str, str]:
-    case_rows = {(row.get("case"), row.get("at"), row.get("origin")): row_id(row) for row in rows
-                 if row["kind"] == "case"}
-    run_rows = {row.get("run"): row_id(row) for row in rows if row["kind"] == TOOL_STARTED}
-    owned: dict[str, str] = {}
-    for action in Action.objects.filter(round=found).exclude(case_id=None).exclude(marker=None):
-        owned[action.marker] = case_rows.get((action.case_id, when(action.started), action.source_ip), "")
-    for run, marker in (ToolRun.objects.filter(action__round=found, action__case_id=None)
-                        .exclude(action__marker=None).values_list("pk", "action__marker")):
-        owned[marker] = run_rows.get(run, "")
-    return {one.detection_id: owned[marker] for marker, held in matches.items() if owned.get(marker)
-            for one in held}
+def with_request_cells(rows: Sequence[dict], seen: Sequence[DetectionRecord]) -> tuple[dict[str, str],
+                                                                                     dict[str, str]]:
+    sending = [(row, row.pop(SENT)) for row in rows if SENT in row]
+    owners = sent_to([one for _, sent in sending for one in sent], seen)
+    by_key: dict[str, list[DetectionRecord]] = defaultdict(list)
+    for detection in seen:
+        if detection.detection_id in owners:
+            by_key[owners[detection.detection_id]].append(detection)
+    row_of: dict[str, str] = {}
+    for row, sent in sending:
+        keys = [one.key for one in sent]
+        cells = request_cells(keys, owners, (one for key in set(keys) for one in by_key.get(key, ())))
+        row.update({key: value for key, value in cells.shown().items() if key != "count"})
+        row_of.update((key, row_id(row)) for key in keys)
+    return {detection: row_of[key] for detection, key in owners.items() if key in row_of}, owners
 
 
 def live_at(found: Round) -> dict[tuple[str, int], datetime]:
@@ -842,7 +831,8 @@ def run_requests(found: Round, marked: Mapping[str, Sequence[waf_log.OriginReque
         marker = run.action.marker or ""
         logged = sorted(marked.get(marker, ()), key=lambda one: one.logged_order)
         alerts, refusals = alerts_on([marker], matches)
-        held[run.pk] = with_requests({"origin": run.action.source_ip, "alerted_requests": alerts, **refusals},
+        held[run.pk] = with_requests({"origin": run.action.source_ip, "alerted_requests": alerts, **refusals,
+                                      SENT: tuple(sent_request(one, marker) for one in logged)},
                                      [logged_detail(one) for one in logged])
     return held
 
@@ -1167,12 +1157,10 @@ def compose(found: Round) -> dict[str, Any]:
     line_rows = command_rows(lines, requests, sent_by, matches)
     acted_rows = action_rows(found, free_alerts_of(score), alerted, requests, refused, sent_by, matches, marked)
     happened = event_rows(found, marked, matches)
+    owned, sent_owners = with_request_cells([*acted_rows, *line_rows, *happened], seen)
     timeline = (acted_rows + line_rows + submission_rows(submitted)
                 + alert_rows(seen, owners, applied_by_engine(found), waf_refusing(found), waf_access(found, seen),
-                             {**alerts_by_sent_request(seen, matches, requests, sent_by, line_rows),
-                              **alerts_by_site_row(found, matches, acted_rows),
-                              **alerts_by_action_row(found, matches, [*acted_rows, *happened]),
-                              **alerts_by_line(matches, sent_by, line_rows)})
+                             owned, sent_owners)
                 + happened + note_rows(found))
     timeline = [{**row, "title": titles.get(row["case"], row["case"])} if row.get("case") else row for row in timeline]
     timeline.sort(key=in_order)

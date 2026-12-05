@@ -305,6 +305,7 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         refused = frozenset()
         denied = []
         requests = {}
+        deny_refused = []
     else:
         denied = crs.denied_addresses(given, customers, wired.waf)
         unseen = unseen_markers(attacks, test_id)
@@ -323,12 +324,22 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         lines = attack_lines(attacks, replayed, unseen)
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
+        deny_refused = [recording.case for recording in tested if replayed.get(recording.marker, {}).get("denied")]
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
                            applied_table(round_id, engine), refused)
     return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
             "actions": actions, "origin_denied": origin_denied, "attack_lines": lines, "errors": [],
-            **shown(table, requests)}
+            "deny_refused": deny_refused, **with_denies(shown(table, requests), deny_refused, round_id, engine)}
+
+
+def with_denies(result: dict, deny_refused: Sequence[str], round_id: int, engine: str) -> dict:
+    head = RuleSet.objects.filter(round_id=round_id, engine=engine).select_related("tested").order_by("-version").first()
+    was_denied = set((head.tested.result.get("deny_refused") or ()) if head and head.tested else ())
+    now_denied = set(deny_refused)
+    return {**result, "against_applied": [{**change, "was_denied": change["was"] and change["case"] in was_denied,
+                                           "now_denied": change["now"] and change["case"] in now_denied}
+                                          for change in result["against_applied"]]}
 
 
 def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[dict]:

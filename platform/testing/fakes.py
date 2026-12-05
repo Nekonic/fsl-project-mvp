@@ -282,6 +282,7 @@ class Gateway(Recorded):
     files: dict[str, str] = field(default_factory=lambda: {path: "" for path in WAF_FILES})
     blocks: dict[str, str] = field(default_factory=dict)
     refused_paths: tuple[str, ...] = ()
+    denied_paths: tuple[str, ...] = ()
     nginx_errors: str = ""
     reload_fails: str = ""
     workers: int = 1
@@ -299,7 +300,7 @@ class Gateway(Recorded):
             self.snapshot_at += 1
 
     def answered(self, marker: str, url: str) -> str:
-        if marker in self.blocks or any(path in url for path in self.refused_paths):
+        if marker in self.blocks or any(path in url for path in (*self.refused_paths, *self.denied_paths)):
             return "403 "
         recorded = next((probe.get("response") for probe in self.probes if probe.get("marker") == marker), None)
         status = (recorded or {}).get("status") or 200
@@ -344,6 +345,11 @@ class Gateway(Recorded):
                 "request": {"headers": {"X-Request-ID": marker}},
                 "messages": [{"message": signature, "details": {"ruleId": "942100"}}]}})
                 for marker, signature in self.blocks.items()))
+        if "error.log" in text and text.startswith("sh -c cat"):
+            return Ran(0, "".join(
+                f'1#1: *1 access forbidden by rule, client: 127.0.0.1, server: board.com, request: '
+                f'"{probe.get("method") or "GET"} {probe.get("path") or "/"} HTTP/1.1", host: "board.com"\n'
+                for probe in self.probes if any(path in (probe.get("path") or "/") for path in self.denied_paths)))
         if "nginx -t -p" in text:
             return Ran(1, f"nginx: [emerg] {self.nginx_errors} in /x.conf:3") if self.nginx_errors else OK
         if "nginx -s reload" in text:

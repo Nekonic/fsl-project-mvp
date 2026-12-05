@@ -186,6 +186,8 @@ class Change(serializers.Serializer):
     title = serializers.CharField(required=False)
     was = serializers.BooleanField()
     now = serializers.BooleanField()
+    was_denied = serializers.BooleanField(default=False)
+    now_denied = serializers.BooleanField(default=False)
 
 
 class PassedRequest(serializers.Serializer):
@@ -230,6 +232,10 @@ class RequestSummary(serializers.Serializer):
     passed = serializers.IntegerField()
 
 
+class AttackerSummary(RequestSummary):
+    untested = serializers.IntegerField(default=0)
+
+
 class CaseSummary(RequestSummary):
     alerted = serializers.IntegerField()
 
@@ -245,7 +251,7 @@ class RuleTestSummary(serializers.Serializer):
     tool_cases = CaseSummary()
     probe_cases = CaseSummary()
     benign_cases = CaseSummary()
-    attacker_requests = RequestSummary()
+    attacker_requests = AttackerSummary()
     tool_runs = ToolRunSummary(required=False)
 
 

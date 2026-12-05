@@ -4,6 +4,7 @@ import { api, ApiError, type Schemas } from "../api/client";
 import { followNow } from "../api/follow";
 import { useRoundOver } from "../console/roundOver";
 import { caseLabel, count } from "../format";
+import { addressList } from "./Mistakes";
 import { hearMistakesLeft } from "../roundMemory";
 import { t, tFor, type StringKey } from "../strings";
 import { Badge, Badges, Button, Code, ErrorNotice, Notice, PaneSection, Parts, Stack, Stat, Stats, Table, Text, type BadgeTone, type Column } from "../ui";
@@ -62,8 +63,8 @@ export function CaughtBadge({ row }: { row: ReplayedCase }) {
   return <Badge tone={caughtTone(row.malicious, on)}>{t(caughtKey(row.refused !== null, on, row.malicious))}</Badge>;
 }
 
-function ChangeBadge({ on, waf, malicious }: { on: boolean; waf: boolean; malicious: boolean }) {
-  return <Badge tone="neutral">{t(caughtKey(waf, on, malicious))}</Badge>;
+function ChangeBadge({ on, waf, malicious, denied = false }: { on: boolean; waf: boolean; malicious: boolean; denied?: boolean }) {
+  return <Badge tone="neutral">{denied ? t("r30.rule_test.deny") : t(caughtKey(waf, on, malicious))}</Badge>;
 }
 
 export type CaseKindKey = "case_kind.attack" | "case_kind.tool" | "r25.case_kind.probe" | "case_kind.benign";
@@ -257,9 +258,9 @@ function AgainstApplied({ changes, cases, engine }: { changes: RuleTestResult["a
       key: "change", label: "",
       cell: (change) => (
         <Badges>
-          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} />
+          <ChangeBadge on={change.was} waf={waf} malicious={!benign.has(change.case)} denied={change.was_denied === true} />
           <Text>→</Text>
-          <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} />
+          <ChangeBadge on={change.now} waf={waf} malicious={!benign.has(change.case)} denied={change.now_denied === true} />
         </Badges>
       ),
     },
@@ -307,9 +308,7 @@ export function UntestedTools({ tools, engine = "waf" }: { tools: ToolRunsShown[
   return (
     <>
       <ToolRunLines title={t("r33.rule_test.denied_tools")} lines={denied} />
-      {engine === "ids"
-        ? <ToolRunLines title={t("r42.rule_test.section.tool_runs")} lines={untested} reason={t("r53.rule_test.untested_runs.ids")} />
-        : <ToolRunLines title={t("rule_test.untested")} lines={untested} />}
+      <ToolRunLines title={t("r42.rule_test.section.tool_runs")} lines={untested} reason={t(engine === "ids" ? "r53.rule_test.untested_runs.ids" : "r56.rule_test.untested_runs.waf")} />
     </>
   );
 }
@@ -361,15 +360,21 @@ function mistakePart(mistake: CountedMistake): string {
   return t("rule_test.mistake.counted", { count: MISTAKES_ALLOWED - mistake.left });
 }
 
+function failedBenignPart(result: RuleTestResult, engine: Engine): string[] {
+  if (!result.failed_benign.length || (result.ok && result.summary)) return [];
+  return [t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { count: result.failed_benign.length })];
+}
+
 function Passing({ result, engine, ended, mistake }: { result: RuleTestResult; engine: Engine; ended: boolean; mistake?: CountedMistake | null }) {
   if (result.passed) return <Notice tone="ok">{t(passedKey(engine, ended))}</Notice>;
   const denied = result.denied_customers ?? [];
   if (result.failed_benign.length || denied.length) {
     const parts = [
-      ...(result.failed_benign.length ? [t(engine === "waf" ? "rule_test.failed_benign.waf" : "rule_test.failed_benign.ids", { count: result.failed_benign.length })] : []),
-      ...(denied.length ? [t("rule_test.denied_customers", { addresses: denied.join(", ") })] : []),
+      ...failedBenignPart(result, engine),
+      ...(denied.length ? [t("rule_test.denied_customers", { addresses: addressList(denied) })] : []),
       ...(mistake ? [mistakePart(mistake)] : []),
     ];
+    if (!parts.length) return null;
     return <Notice tone="danger">{parts.join(t("rule_test.failed.and"))}</Notice>;
   }
   if (result.untested_benign.length) return <Notice tone="danger">{t("rule_test.untested_benign", { cases: benignTitles(result, result.untested_benign) })}</Notice>;
@@ -421,6 +426,24 @@ function ToolRunsLine({ runs, engine }: { runs: NonNullable<NonNullable<RuleTest
   );
 }
 
+function UnreplayedLine({ untested }: { untested: number }) {
+  return (
+    <Stats>
+      <Stat label={t("r40.rule_test.section.attacker")} value={t("r56.rule_test.request_count", { count: count(untested) })} />
+      <Stat label={t("rule_test.untested")} value={count(untested)} />
+    </Stats>
+  );
+}
+
+export function UnreplayedRequests({ result, engine }: { result: RuleTestResult; engine: Engine }) {
+  if (engine !== "ids" || !(result.summary?.attacker_requests.untested ?? 0)) return null;
+  return (
+    <PaneSection title={t("r40.rule_test.section.attacker")}>
+      <Text>{t("r56.rule_test.untested_requests.ids")}</Text>
+    </PaneSection>
+  );
+}
+
 export function CaughtCounts({ result, engine }: { result: RuleTestResult; engine: Engine }) {
   const summary = result.summary;
   if (!summary) return null;
@@ -435,6 +458,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
             return <Stat key={kind} label={t(CASE_KIND_ALERTED[kind])} value={`${count(section.alerted)}/${count(section.count)}`} />;
           })}
         </Stats>
+        {(sent.untested ?? 0) > 0 && <UnreplayedLine untested={sent.untested ?? 0} />}
         {summary.tool_runs && <ToolRunsLine runs={summary.tool_runs} engine={engine} />}
       </Stack>
     );
@@ -451,7 +475,7 @@ export function CaughtCounts({ result, engine }: { result: RuleTestResult; engin
 }
 
 function Verdict({ result, stale, engine, ended, staleShownAbove }: Required<Omit<RuleTestSectionProps, "result">> & { result: RuleTestResult }) {
-  if (!stale || ended) return <Passing result={result} engine={engine} ended={ended} mistake={stale ? null : result.mistake} />;
+  if (!stale || ended) return <Passing result={result} engine={engine} ended={ended} mistake={stale && !ended ? null : result.mistake} />;
   return staleShownAbove ? null : <Notice tone="warn">{t("rule_test.stale")}</Notice>;
 }
 
@@ -463,10 +487,11 @@ export function RuleTestSection({ result, stale, engine, ended = false, staleSho
       {result.ok && <CaughtCounts result={result} engine={engine} />}
       <Verdict result={result} stale={stale} engine={engine} ended={ended} staleShownAbove={staleShownAbove} />
       {result.after_end && <Notice tone="info">{t("rule_test.after_end")}</Notice>}
-      {!stale && <MistakeApart result={result} />}
+      {(!stale || ended) && <MistakeApart result={result} />}
       <AgainstApplied changes={result.against_applied} cases={result.cases} engine={engine} />
       <RuleTestTable cases={shownCases(result.cases)} />
       <AttackerRequestRows result={result} />
+      <UnreplayedRequests result={result} engine={engine} />
       {result.untested_tools ? <UntestedTools tools={result.untested_tools} engine={engine} /> : <Untested untested={result.untested} />}
     </PaneSection>
   );

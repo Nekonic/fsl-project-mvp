@@ -255,6 +255,11 @@ def test_a_table_with_no_username_and_hash_columns_is_refused_as_not_an_account_
         losses.submit_loot(found, value, at=AT)
 
     assert refused.value.code == "loot_not_accounts", "review r51 U4: author, minseo, jiwoo were read as usernames"
+    refusals = [event["body"]["reason"] for event in log.after(found.pk, 0, Viewer(sides=frozenset({"attack"}))).events
+                if event["kind"] == "loot.refused"]
+    assert refusals == ["not_accounts"], (
+        "review r55 N7: the debrief read the event's reason 'format' and said 받는 형식이 아니라서, while the console "
+        "read the error's code loot_not_accounts and said 아이디와 해시 열이 없는 표")
 
 
 def test_a_table_with_a_header_never_reads_the_header_as_a_row(board_target):
