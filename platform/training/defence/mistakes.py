@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from domain import round_rules
 from domain.round_rules import HUMAN, MISTAKES_ALLOWED
+from domain.types import ENGINE_IDS
 from telemetry import events as log
 from training.models import Mistake, Player, Round, RuleTest
 
@@ -34,7 +35,8 @@ def summary(found: Round, titles: Mapping[str, str]) -> dict:
 
 
 def counted(found: Round, player: Player | None, test: RuleTest) -> dict | None:
-    if player is None or player.client != HUMAN or not counted_for(found) or not found.counts_play:
+    if (player is None or player.client != HUMAN or not counted_for(found) or not found.counts_play
+            or test.engine == ENGINE_IDS):
         return None
     result = test.result or {}
     kinds = list(round_rules.mistake_kinds(result.get("failed_benign"), result.get("denied_customers")))

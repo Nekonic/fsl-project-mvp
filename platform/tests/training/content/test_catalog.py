@@ -33,6 +33,21 @@ def test_the_limit_req_floor_is_twice_the_busiest_board_customer_origin_and_corp
 
     assert (board.limit_floor_rpm, corp.limit_floor_rpm) == (90, None), (
         "nine of the board's twelve customers come from kr at one request a second between them")
+    assert (board.limit_floor_burst, corp.limit_floor_burst) == (4, None)
+
+
+def test_the_burst_floor_counts_the_flows_the_customers_program_keeps_going():
+    import importlib.util
+
+    from domain.traffic import customer_workers
+
+    spec = importlib.util.spec_from_file_location("customers", REPO / "deploy/roles/infra/customers.py")
+    program = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(program)
+    for rate in (0.5, 1.0, 2.5, 40.0):
+        held = program.Customers.__new__(program.Customers)
+        held.plan = {"rate": rate}
+        assert held.wanted() == customer_workers({"rate": rate})
 
 
 KEPT_BENIGN = {

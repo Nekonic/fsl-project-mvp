@@ -203,12 +203,15 @@ def test_the_ids_reload_wrapper_checks_the_snapshot_before_it_loads_it():
     assert reload.index('measured "$staged$RULE_FILE"') < reload.index('install -m 0644 -o root -g root "$staged')
 
 
-@pytest.mark.parametrize(("role", "wrapper", "passed"), [
-    ("waf", "nginx", WafConfig().passed), ("infra", "suricatasc", SensorConfig(name="cr-ids").passed)])
-def test_a_reload_reads_the_passed_tests_where_the_platform_lists_them(role, wrapper, passed):
-    reload = (ROOT / "deploy/roles" / role / wrapper).read_text()
+def test_a_reload_reads_and_writes_where_the_platform_lists_passed_files_and_answers_a_reload():
+    waf = (WAF / "nginx").read_text()
+    ids = (ROOT / "deploy/roles/infra/suricatasc").read_text()
+    sensor = SensorConfig(name="cr-ids")
 
-    assert f"PASSED={passed}\n" in reload
+    assert {f"PASSED={WafConfig().passed}\n", f"REQUEST={WafConfig().asked}\n", f"CLAIMED={WafConfig().claimed}\n",
+            f"RESULT={WafConfig().answered}\n"} <= {line + "\n" for line in waf.splitlines()}
+    assert {f"REQUEST={sensor.asked}\n", f"RESULT={sensor.answered}\n"} <= {line + "\n" for line in ids.splitlines()}
+    assert "PASSED" not in ids, "user 2026-12-06: an IDS reload applies with no test"
 
 
 def test_the_waf_wrapper_hashes_a_snapshot_as_the_platform_lists_a_passed_test(tmp_path):
@@ -228,29 +231,3 @@ def test_the_waf_wrapper_hashes_a_snapshot_as_the_platform_lists_a_passed_test(t
     assert ran.stdout.strip() == crs.loaded_sha(files)
 
 
-def test_the_ids_wrapper_hashes_a_snapshot_as_the_platform_lists_a_passed_test(tmp_path):
-    from sandbox import suricata
-
-    wrapper = (ROOT / "deploy/roles/infra/suricatasc").read_text()
-    hashing = re.search(r'grep -qxF "\$\((sha256sum < [^)]*)\)"', wrapper)[1]
-    given = tmp_path / "local.rules"
-    given.write_text(SEARCH_LINE)
-
-    ran = subprocess.run(["sh", "-c", hashing.replace('"$staged$RULE_FILE"', '"$1"'), "sh", str(given)],
-                         capture_output=True, text=True, check=True)
-
-    assert ran.stdout.strip() == suricata.loaded_sha(SEARCH_LINE)
-
-
-@pytest.mark.parametrize(("role", "wrapper", "check", "load"), [
-    ("waf", "nginx", 'refuse_untested "$staged"', '"$NGINX" -t'),
-    ("infra", "suricatasc", '"$PASSED"', 'install -m 0644 -o root -g root "$staged')])
-def test_a_reload_refuses_a_snapshot_no_passed_test_lists_before_it_loads_it(role, wrapper, check, load):
-    reload = (ROOT / "deploy/roles" / role / wrapper).read_text()
-    staged = reload[reload.index("trap handed_back EXIT"):]
-
-    assert staged.index(check) < staged.index(load)
-    refusals = [line for line in re.findall(r'echo "([^"]*)" >&2', reload) if re.search("[가-힣]", line)]
-    assert refusals and all(line.startswith("적용하지 않음. ") for line in refusals), (
-        "review r33 C1: the refusal put its verdict last, after the advice")
-    assert any(line.endswith("콘솔에서 먼저 테스트하세요.") for line in refusals)

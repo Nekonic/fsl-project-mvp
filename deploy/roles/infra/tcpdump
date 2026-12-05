@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+TCPDUMP=/usr/bin/tcpdump
+ANALYST=analyst
+INTERFACE=br0
+HOME_DIR=/home/analyst
+
+[ "$(id -u)" = 0 ] && [ "${SUDO_USER:-}" = "$ANALYST" ] || exec "$TCPDUMP" "$@"
+
+usage() {
+  echo "usage: sudo tcpdump -i $INTERFACE [-c count] [-n] [-nn] [-v] [-A] [-X] [-w file.pcap] [filter]" >&2
+  exit 2
+}
+
+as_analyst() {
+  setpriv --reuid="$ANALYST" --regid="$ANALYST" --init-groups "$@"
+}
+
+file=""
+count=""
+shown=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -i) [ "${2:-}" = "$INTERFACE" ] || usage; shift 2 ;;
+    -w) [ -n "${2:-}" ] || usage; file=$2; shift 2 ;;
+    -c) case "${2:-}" in ''|*[!0-9]*) usage ;; esac; count=$2; shift 2 ;;
+    -n|-nn|-v|-vv|-A|-X|-l|-q|-e) shown="$shown $1"; shift ;;
+    --) shift; break ;;
+    -*) usage ;;
+    *) break ;;
+  esac
+done
+for word in "$@"; do
+  case "$word" in -*) usage ;; esac
+done
+if [ -z "$file" ]; then
+  exec "$TCPDUMP" -i "$INTERFACE" $shown ${count:+-c "$count"} -- "$@"
+fi
+case "$(as_analyst realpath -m -- "$file")" in
+  "$HOME_DIR"/*) ;;
+  *) echo "usage: the capture file lies under $HOME_DIR" >&2; exit 2 ;;
+esac
+"$TCPDUMP" -i "$INTERFACE" -U -s 0 ${count:+-c "$count"} -w - -- "$@" | as_analyst sh -c 'cat > "$1"' sh "$file"

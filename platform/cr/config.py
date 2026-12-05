@@ -61,7 +61,8 @@ class SensorConfig:
     scratch: str = "/var/lib/cr-ruletest"
     interface: str = "br0"
     snapshot: str = f"{RELOAD_SNAPSHOTS}/ids"
-    passed: str = f"{RELOAD_SNAPSHOTS}/ids.passed"
+    asked: str = f"{RELOAD_SNAPSHOTS}/ids.request"
+    answered: str = f"{RELOAD_SNAPSHOTS}/ids.result"
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,9 @@ class WafConfig:
     first_port: int = 18000
     snapshot: str = f"{RELOAD_SNAPSHOTS}/waf"
     passed: str = f"{RELOAD_SNAPSHOTS}/waf.passed"
+    asked: str = f"{RELOAD_SNAPSHOTS}/waf.request"
+    claimed: str = f"{RELOAD_SNAPSHOTS}/waf.claimed"
+    answered: str = f"{RELOAD_SNAPSHOTS}/waf.result"
 
 
 @dataclass(frozen=True)

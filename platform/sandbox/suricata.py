@@ -25,8 +25,11 @@ PCAP_NAME = re.compile(r"[A-Za-z0-9_-]+\.pcap")
 EVE_NAMES_PCAP = "outputs.0.eve-log.pcap-file=true"
 ALERT_LINE = '"event_type":"alert"'
 LOGGING_OFF = re.compile(r"[(;]\s*config\s*:\s*logging\b", re.IGNORECASE)
-PERMIT = 'umask 077; mkdir -p "$(dirname "$1")"; printf "%s\\n" "$2" >> "$1"'
-FORGET = 'umask 077; mkdir -p "$(dirname "$1")"; : > "$1"'
+ASKED = 'cat "$1" 2>/dev/null; true'
+ANSWER = ('umask 077; cat > "$1.new" && mv "$1.new" "$1" && '
+          '{ [ "$(cat "$2" 2>/dev/null)" != "$3" ] || rm -f "$2"; }')
+ASKED_SHA = re.compile(r"[0-9a-f]{64}")
+REMOVED = 'rm -f "$@"'
 READ_SNAPSHOT = 'exec 9>>"$1.lock"; flock -s 9; cat "$1/at" && cat "$1$2"'
 
 
@@ -120,16 +123,23 @@ def loaded_sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def permit(node, config: SensorConfig, sha: str) -> None:
-    ran = node(["sh", "-c", PERMIT, "sh", config.passed, sha])
-    if not ran.ok:
-        raise RulesUnreadable(f"could not list a passed test on {config.name}: {ran.output.strip()[-300:]}")
+def reload_asked(node, config: SensorConfig) -> str | None:
+    ran = node(["sh", "-c", ASKED, "sh", config.asked])
+    sha = ran.output.strip()
+    return sha if ran.ok and ASKED_SHA.fullmatch(sha) else None
 
 
-def forget_passed(node, config: SensorConfig) -> None:
-    ran = node(["sh", "-c", FORGET, "sh", config.passed])
+def forget_asked(node, config: SensorConfig) -> None:
+    ran = node(["sh", "-c", REMOVED, "sh", config.asked, config.answered])
     if not ran.ok:
-        raise RulesUnreadable(f"could not clear the passed tests on {config.name}: {ran.output.strip()[-300:]}")
+        raise RulesUnreadable(f"could not clear the reload asked on {config.name}: {ran.output.strip()[-300:]}")
+
+
+def answer(node, config: SensorConfig, sha: str, lines: list[str]) -> None:
+    ran = node(["sh", "-c", ANSWER, "sh", config.answered, config.asked, sha],
+               stdin="".join(f"{line}\n" for line in (sha, *lines)))
+    if not ran.ok:
+        raise RulesUnreadable(f"could not answer the reload on {config.name}: {ran.output.strip()[-300:]}")
 
 
 def reloaded(node, config: SensorConfig) -> Reloaded | None:

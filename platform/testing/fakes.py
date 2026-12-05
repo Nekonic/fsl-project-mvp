@@ -229,9 +229,21 @@ class SensorNode(Recorded):
     during: Callable[[], None] | None = None
     sensor: Sensor | None = None
     staged: set[str] = field(default_factory=set)
+    asked: str | None = None
+    answered: str | None = None
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)
+        if argv[:3] == ["sh", "-c", suricata.ASKED]:
+            return Ran(0, f"{self.asked}\n" if self.asked else "")
+        if argv[:3] == ["sh", "-c", suricata.ANSWER]:
+            self.answered = stdin
+            if self.asked == argv[6]:
+                self.asked = None
+            return OK
+        if argv[:3] == ["sh", "-c", suricata.REMOVED]:
+            self.asked = self.answered = None
+            return OK
         if argv[:3] == ["sh", "-c", suricata.READ_SNAPSHOT]:
             if self.sensor is None or self.sensor.snapshot is None:
                 return Ran(1, "cat: /var/lib/cr-reloaded/ids/at: No such file or directory")
@@ -291,6 +303,9 @@ class Gateway(Recorded):
     snapshot_at: float = 1_800_000_000.0
     stock_setup: str = 'SecAction "id:900990,phase:1,pass,t:none,nolog,setvar:tx.crs_setup_version=4251"\n'
     passed: list[str] = field(default_factory=list)
+    asked: str | None = None
+    claimed: str | None = None
+    reload_answer: str | None = None
 
     def edited(self, path: str, text: str, reloaded: bool) -> None:
         self.files[path] = text
@@ -315,6 +330,19 @@ class Gateway(Recorded):
         if argv[:3] == ["sh", "-c", READ_FILES]:
             return Ran(0, "".join(base64.b64encode(self.files.get(path, "").encode()).decode() + "\n"
                                   for path in argv[4:]))
+        if argv[:3] == ["sh", "-c", crs.ASKED]:
+            return Ran(0, f"{self.asked}\n" if self.asked else "")
+        if argv[:3] == ["sh", "-c", crs.CLAIM]:
+            if self.asked is None or self.asked != argv[6]:
+                return Ran(1, "")
+            self.claimed, self.asked = self.asked, None
+            return OK
+        if argv[:3] == ["sh", "-c", crs.ANSWER]:
+            self.reload_answer, self.claimed = stdin, None
+            return OK
+        if argv[:3] == ["sh", "-c", crs.REMOVED]:
+            self.asked = self.claimed = self.reload_answer = None
+            return OK
         if argv[:3] == ["sh", "-c", crs.PERMIT]:
             self.passed.append(argv[5])
             return OK

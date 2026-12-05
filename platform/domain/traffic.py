@@ -7,6 +7,7 @@ from urllib.parse import unquote_to_bytes
 
 DEFAULT_RATE = 1.0
 FLOOR_FACTOR = 2
+CUSTOMER_WORKERS_MOST = 64
 
 
 def allocated(weights: Mapping[str, float], total: int) -> list[str]:
@@ -34,6 +35,14 @@ def busiest_per_minute(declared: Mapping) -> float:
 
 def limit_floor(declared: Mapping) -> int:
     return math.ceil(FLOOR_FACTOR * busiest_per_minute(declared))
+
+
+def customer_workers(declared: Mapping) -> int:
+    return min(CUSTOMER_WORKERS_MOST, 2 + int(rate_of(declared) * 2))
+
+
+def limit_burst_floor(declared: Mapping) -> int:
+    return customer_workers(declared) if limit_floor(declared) else 0
 
 
 ENCODED_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")

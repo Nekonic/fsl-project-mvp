@@ -6,8 +6,16 @@ PID=/run/nginx.pid
 ANALYST=analyst
 SNAPSHOT=/var/lib/cr-reloaded/waf
 PASSED=/var/lib/cr-reloaded/waf.passed
+REQUEST=/var/lib/cr-reloaded/waf.request
+CLAIMED=/var/lib/cr-reloaded/waf.claimed
+RESULT=/var/lib/cr-reloaded/waf.result
+WAIT=240
+GRACE=30
+SHOWN=5
 CRS=/etc/nginx/modsecurity/crs
 DEFENCE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf /etc/nginx/defence/corp.com.conf"
+ENGINE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf"
+SITE_FILES="/etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf /etc/nginx/defence/corp.com.conf"
 
 measured() {
   sed 's/#.*//' "$@" | grep -Eq '(^|[[:space:];{}])(access_log|log_format|error_log|open_log_file_cache|set_real_ip_from|real_ip_header|real_ip_recursive|include)([^[:alnum:]_]|$)' && return 0
@@ -27,11 +35,87 @@ loaded_sha() {
   done | sha256sum | cut -d' ' -f1
 }
 
-refuse_untested() {
-  if ! grep -qxF "$(loaded_sha "$1")" "$PASSED" 2>/dev/null; then
-    echo "적용하지 않음. 이번 라운드에서 테스트를 통과한 파일과 다름. 콘솔에서 먼저 테스트하세요." >&2
-    exit 1
-  fi
+engine_on() {
+  mode=$(for file in $ENGINE_FILES; do cat "$1$file" 2>/dev/null; echo; done |
+    grep -Ei '^[[:space:]]*SecRuleEngine[[:space:]]+(On|Off|DetectionOnly)[[:space:]]*$' | tail -n 1 | awk '{ print tolower($2) }')
+  [ -z "$mode" ] || [ "$mode" = on ] && return 0
+  for file in $ENGINE_FILES; do cat "$1$file" 2>/dev/null; echo; done |
+    grep -v '^[[:space:]]*#' | grep -Eiq 'ctl:ruleEngine[[:space:]]*=[[:space:]]*On([^[:alnum:]_]|$)'
+}
+
+refusing_directives() {
+  for file in $SITE_FILES; do sed 's/#.*//' "$1$file" 2>/dev/null; echo; done |
+    grep -Eq '(^|[[:space:];{}])(deny|limit_req|limit_conn|return)([[:space:];]|$)'
+}
+
+blocking() {
+  engine_on "$1" || refusing_directives "$1"
+}
+
+listed() {
+  grep -qxF "$1" "$PASSED" 2>/dev/null
+}
+
+told() {
+  sed -n "s/^$1 //p" "$RESULT"
+}
+
+indented() {
+  head -n "$SHOWN" | sed 's/^/  /' >&2
+}
+
+shown() {
+  case "$1" in
+    fail)
+      if [ -n "$(told request)" ]; then
+        echo "적용하지 않음. 정상 요청을 막음." >&2
+        told request | indented
+      fi
+      if [ -n "$(told unrecorded)" ]; then
+        echo "적용하지 않음. probes가 없는 정상 요청이 있음." >&2
+      fi
+      if [ -n "$(told denied)" ]; then
+        echo "적용하지 않음. 정상 고객 IP를 deny함." >&2
+        told denied | indented
+      fi
+      told mistakes | while read -r made allowed; do printf '실수 %s/%s\n' "$made" "$allowed" >&2; done ;;
+    floor)
+      echo "적용하지 않음. limit_req 하한보다 낮음." >&2
+      told least | while read -r rate burst; do printf '  하한 rate=%sr/m burst=%s\n' "$rate" "$burst" >&2; done
+      told limit | while read -r zone rate burst; do printf '  zone=%s rate=%sr/m burst=%s\n' "$zone" "$rate" "$burst" >&2; done ;;
+    invalid)
+      echo "적용하지 않음. nginx 설정 오류." >&2
+      told error | indented ;;
+    changed)
+      echo "적용하지 않음. 검사 중에 파일이 바뀜." >&2 ;;
+    *)
+      echo "적용하지 않음. 플랫폼 검사 응답을 읽지 못함." >&2 ;;
+  esac
+}
+
+checked() {
+  rm -f "$RESULT" "$CLAIMED"
+  printf '%s\n' "$1" > "$REQUEST.new"
+  mv "$REQUEST.new" "$REQUEST"
+  printf '%s\n' "정상 요청으로 검사 중" >&2
+  waited=0
+  until [ "$(head -n 1 "$RESULT" 2>/dev/null)" = "$1" ]; do
+    if [ "$waited" -ge "$WAIT" ] && rm "$REQUEST" 2>/dev/null; then
+      echo "적용하지 않음. 플랫폼 검사 응답 없음. 실수로 세지 않음." >&2
+      exit 1
+    fi
+    if [ "$waited" -ge $((WAIT + GRACE)) ]; then
+      rm -f "$CLAIMED"
+      echo "적용하지 않음. 플랫폼 검사 응답 없음." >&2
+      exit 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  verdict=$(sed -n 2p "$RESULT")
+  [ "$verdict" = pass ] && return 0
+  shown "$verdict"
+  exit 1
 }
 
 case "$*" in
@@ -40,8 +124,8 @@ case "$*" in
   *) exec "$NGINX" "$@" ;;
 esac
 trap '' INT TERM HUP
-exec 9>>"$SNAPSHOT.lock"
-flock 9
+exec 8>>"$SNAPSHOT.reload.lock"
+flock 8
 staged=$(mktemp -d "$SNAPSHOT.new.XXXXXX")
 
 handed_back() {
@@ -68,7 +152,10 @@ for file in $DEFENCE_FILES; do
   mv "$file.reloading" "$file"
 done
 refuse_measured $(for file in $DEFENCE_FILES; do echo "$staged$file"; done)
-refuse_untested "$staged"
+sha=$(loaded_sha "$staged")
+if ! listed "$sha" && blocking "$staged"; then
+  checked "$sha"
+fi
 "$NGINX" -t
 before=$(workers)
 "$NGINX" -s reload
@@ -79,5 +166,7 @@ until workers | grep -qvxF "$before"; do
   sleep 0.1
 done
 date +%s.%N > "$staged/at"
+exec 9>>"$SNAPSHOT.lock"
+flock 9
 rm -rf "$SNAPSHOT"
 mv "$staged" "$SNAPSHOT"

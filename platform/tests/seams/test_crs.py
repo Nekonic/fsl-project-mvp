@@ -243,6 +243,33 @@ def test_a_deny_counts_against_a_customer_address_only_where_it_reaches_the_whol
                                 customers) == ["73.0.0.12"]
 
 
+def test_a_modsecurity_deny_of_an_address_counts_only_while_the_engine_refuses():
+    customers = ["73.0.0.11", "73.0.0.12"]
+    denying = 'SecRule REMOTE_ADDR "@ipMatch 73.0.0.12" "id:1001,phase:1,deny"\n'
+
+    assert crs.denied_addresses({SETUP: "SecRuleEngine DetectionOnly\n", EXCLUSIONS: denying}, customers) == []
+    assert crs.denied_addresses({SETUP: "SecRuleEngine On\n", EXCLUSIONS: denying}, customers) == ["73.0.0.12"]
+    assert crs.denied_addresses({SETUP: "SecRuleEngine DetectionOnly\n",
+                                 EXCLUSIONS: denying.replace("deny", "ctl:ruleEngine=On,deny")}, customers) == [
+        "73.0.0.12"]
+    assert crs.denied_addresses({SETUP: "SecRuleEngine DetectionOnly\n", HTTP: "deny 73.0.0.11;\n"},
+                                customers) == ["73.0.0.11"], "nginx refuses in either mode"
+
+
+def test_a_limit_req_is_below_the_floor_by_its_zone_s_rate_or_its_burst():
+    zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate={rate};\n"
+
+    def below(rate: str, limit: str) -> list:
+        return crs.limits_below({HTTP: zone.format(rate=rate), BOARD: limit}, 90, 4)
+
+    assert below("60r/m", "limit_req zone=perip burst=10;\n") == [crs.Limit("perip", 60, 10)]
+    assert below("2r/s", "limit_req zone=perip;\n") == [crs.Limit("perip", 120, 0)]
+    assert below("2r/s", "limit_req zone=perip burst=4 nodelay;\n") == []
+    assert below("90r/m", "location /login/ {\n    limit_req zone=perip burst=3;\n}\n") == [crs.Limit("perip", 90, 3)]
+    assert below("60r/m", "# limit_req zone=perip;\n") == []
+    assert below("1r/s", "") == [], "a zone no limit_req uses refuses nothing"
+
+
 def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
     assert crs.rule_engine({SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly\n"}) == "DetectionOnly"
     assert crs.rule_engine({SETUP: "SecRuleEngine DetectionOnly\n", AFTER: "SecRuleEngine On\n"}) == "On"

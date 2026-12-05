@@ -361,17 +361,15 @@ def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recordin
 
 
 def permitted(engine: str, files: Mapping[str, str], wired: Wired) -> None:
-    if engine == ENGINE_IDS:
-        for sensor in wired.sensors:
-            suricata.permit(sensor.node, sensor.config, suricata.loaded_sha(files[IDS_FILE]))
-    else:
+    if engine == ENGINE_WAF:
         crs.permit(wired.gateway, wired.waf, crs.loaded_sha(files, wired.waf))
 
 
 def forget_passed(wired: Wired) -> None:
     crs.forget_passed(wired.gateway, wired.waf)
+    crs.forget_asked(wired.gateway, wired.waf)
     for sensor in wired.sensors:
-        suricata.forget_passed(sensor.node, sensor.config)
+        suricata.forget_asked(sensor.node, sensor.config)
 
 
 def run(found, player, engine: str, given: Any, recordings: Sequence[Recording], wired: Wired,

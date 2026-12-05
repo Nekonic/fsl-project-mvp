@@ -35,15 +35,12 @@ def test_a_waf_change_that_refuses_a_benign_case_counts_one_mistake_once(as_defe
     assert Mistake.objects.filter(round=board_round).count() == 1
 
 
-def test_an_ids_change_that_alerts_on_a_benign_case_counts_one_mistake_once(as_defender, board_round):
-    first = ids_test(as_defender, board_round, SEARCH_RULE)
-    again = ids_test(as_defender, board_round, SEARCH_RULE)
+def test_an_ids_change_that_alerts_on_a_benign_case_counts_no_mistake(as_defender, board_round):
+    result = ids_test(as_defender, board_round, SEARCH_RULE)
 
-    assert first["passed"] is False and first["failed_benign"] == ["board-normal-search-with-apostrophe"]
-    assert first["mistake"] == {"kinds": ["benign_refused"], "counted": True, "left": 2}
-    assert again["mistake"] == {"kinds": ["benign_refused"], "counted": False, "left": 2}
-    [made] = Mistake.objects.filter(round=board_round)
-    assert made.engine == "ids"
+    assert result["passed"] is False and result["failed_benign"] == ["board-normal-search-with-apostrophe"]
+    assert result["mistake"] is None, "user 2026-12-06: an IDS change counts no mistake"
+    assert not Mistake.objects.filter(round=board_round).exists()
 
 
 def test_a_test_that_finishes_after_the_round_ended_says_so_and_counts_no_mistake(as_defender, board_round,

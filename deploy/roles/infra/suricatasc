@@ -4,11 +4,33 @@ set -eu
 RULE_FILE=/var/lib/suricata/rules/local.rules
 ANALYST=analyst
 SNAPSHOT=/var/lib/cr-reloaded/ids
-PASSED=/var/lib/cr-reloaded/ids.passed
+REQUEST=/var/lib/cr-reloaded/ids.request
+RESULT=/var/lib/cr-reloaded/ids.result
+WAIT=120
+SHOWN=5
 
 measured() {
   awk '{ if (rule == "" && $0 ~ /^[[:space:]]*#/) next; line = $0; if (sub(/\\[[:space:]]*$/, "", line)) { rule = rule line; next } print rule line; rule = "" } END { if (rule != "") print rule }' "$1" |
     grep -Eiq '[(;][[:space:]]*config[[:space:]]*:[[:space:]]*logging([^[:alnum:]_]|$)'
+}
+
+warned() {
+  rm -f "$RESULT"
+  printf '%s\n' "$1" > "$REQUEST.new"
+  mv "$REQUEST.new" "$REQUEST"
+  waited=0
+  until [ "$(head -n 1 "$RESULT" 2>/dev/null)" = "$1" ]; do
+    if [ "$waited" -ge "$WAIT" ]; then
+      rm -f "$REQUEST"
+      return 0
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if grep -q '^alerted ' "$RESULT"; then
+    printf '%s\n' "정상 요청에 알림이 뜸." >&2
+    sed -n 's/^alerted //p' "$RESULT" | head -n "$SHOWN" | sed 's/^/  /' >&2
+  fi
 }
 
 [ "$*" = "-c reload-rules" ] || exec docker exec -i sensor suricatasc "$@"
@@ -29,10 +51,6 @@ if measured "$staged$RULE_FILE"; then
   echo "적용하지 않음. 센서 로그를 끄는 룰(config: logging)이 있음." >&2
   exit 1
 fi
-if ! grep -qxF "$(sha256sum < "$staged$RULE_FILE" | cut -d' ' -f1)" "$PASSED" 2>/dev/null; then
-  echo "적용하지 않음. 이번 라운드에서 테스트를 통과한 룰과 다름. 콘솔에서 먼저 테스트하세요." >&2
-  exit 1
-fi
 install -m 0644 -o root -g root "$staged$RULE_FILE" "$RULE_FILE.reloading"
 mv "$RULE_FILE.reloading" "$RULE_FILE"
 reply=$(docker exec -i sensor suricatasc -c reload-rules)
@@ -44,3 +62,8 @@ esac
 date +%s.%N > "$staged/at"
 rm -rf "$SNAPSHOT"
 mv "$staged" "$SNAPSHOT"
+sha=$(sha256sum < "$SNAPSHOT$RULE_FILE" | cut -d' ' -f1)
+handed_back
+trap - EXIT INT
+exec 9>&-
+warned "$sha"

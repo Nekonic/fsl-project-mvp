@@ -161,21 +161,29 @@ an action sent from that same origin names) is attributed to objectives by its o
 the result page counts it apart under `free_actions`.
 
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
-user's ruling). The benign cases still matter: no WAF or IDS change goes live,
-from the console or the terminal, without a rule test of the same files that
-replayed every benign case of the round and refused (WAF) or alerted on (IDS)
-none of them; a benign case with no recording fails the test. The test says
-pass or fail, which replayed attack cases it refused (WAF) or alerted on (IDS),
-which benign case failed it, and for each alert whether it survives `expect`.
+user's ruling). The benign cases still matter: a WAF reload that can refuse
+a request (`SecRuleEngine On`, a `ctl:ruleEngine=On`, or an nginx `deny`,
+`limit_req`, `limit_conn` or `return` in the defence files) goes live only
+after a rule test of the same files that replayed every benign case of the
+round and refused none of them; a benign case with no recording fails the
+test, and a reload that can refuse nothing goes live with no test
+(2026-12-06). The reload wrapper on cr-waf asks the platform, which runs the
+test, and prints only the normal requests it refused and the mistake count;
+the rest is read in Kibana. A `limit_req` below the wargame's floor is refused
+before any test and counts nothing. An IDS reload goes live with no test; the
+platform then replays the benign cases against the reloaded rules and the
+wrapper warns of those that alerted. The test says pass or fail, which
+replayed attack cases it refused (WAF) or alerted on (IDS), which benign case
+failed it, and for each alert whether it survives `expect`.
 
 Every round's WAF starts in `DetectionOnly`, unless the problem's staff posture
 sets `SecRuleEngine` itself: CRS logs and alerts, so detection works, but
 refuses nothing until the defender sets `SecRuleEngine On` in
 `crs-setup.conf`; nginx `deny` and `limit_req` refuse in either mode. A human
-defender's mistakes are counted (2026-11-29, the user's ruling): a WAF or IDS
-change whose rule test refuses (WAF) or alerts on (IDS) a benign case counts
-one, and a WAF change that denies an address a normal customer of the round
-uses is refused and counts one; one change counts once. The third mistake ends
+defender's mistakes are counted (2026-11-29, the user's ruling): a WAF change
+whose rule test refuses a benign case counts one, and a WAF change that denies
+an address a normal customer of the round uses is refused and counts one; one
+change counts once; an IDS change never counts (2026-12-06). The third mistake ends
 the round as `defender_failed` (방어 실패), and `scoring/` records every
 objective not yet lost as lost without a response, marked `penalty`, each
 counted at its difficulty once. A penalty loss is the platform's rule, not

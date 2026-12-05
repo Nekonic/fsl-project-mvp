@@ -328,7 +328,8 @@ def objectives_part(declared: catalog.Wargame, chosen: set[str] | None) -> list[
 
 
 def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
-    return {"benign_cases": list(declared.benign_cases), "limit_floor_rpm": declared.limit_floor_rpm}
+    return {"benign_cases": list(declared.benign_cases), "limit_floor_rpm": declared.limit_floor_rpm,
+            "limit_floor_burst": declared.limit_floor_burst}
 
 
 def snapshot(found: Problem) -> dict[str, Any]:

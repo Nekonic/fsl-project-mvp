@@ -85,6 +85,7 @@ docker run --rm --pull never -e PGID=4 \
 
 install -m 0755 suricatasc /usr/local/bin/suricatasc
 install -m 0755 suricata /usr/local/bin/suricata
+install -m 0755 tcpdump /usr/local/sbin/tcpdump
 install -m 0644 edge.nft log-relay.conf "$SHARE/"
 install -m 0755 slot-boot /usr/local/sbin/slot-boot
 install -m 0644 slot-boot.service sensor.service /etc/systemd/system/

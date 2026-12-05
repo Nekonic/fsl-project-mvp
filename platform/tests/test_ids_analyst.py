@@ -45,15 +45,61 @@ def test_the_sensor_s_analyst_is_the_account_the_ids_terminal_opens_and_reads_th
 
 
 @pytest.mark.parametrize("wargame", WARGAMES)
-def test_its_only_root_commands_are_the_rule_test_and_the_reload_the_topology_names(wargame):
+def test_its_root_commands_are_the_rule_test_the_offline_replay_the_capture_and_the_reload_the_topology_names(
+        wargame):
     sensor = stack_plan.read(ROOT, wargame).filling("sensor")
 
     assert printed("sensor_checks_allowed") == (
-        f"analyst ALL=(root) NOPASSWD: /usr/local/bin/suricata -T, /usr/local/bin/{sensor.reload}\n")
+        "analyst ALL=(root) NOPASSWD: /usr/local/bin/suricata -T, /usr/local/bin/suricata -r *, "
+        f"/usr/local/bin/{sensor.reload}, /usr/local/sbin/tcpdump\n")
     assert 'visudo -cf "$SUDOERS.new"' in text()
     assert "install -m 0755 suricata /usr/local/bin/suricata" in install()
-    assert (INFRA / "suricata").read_text().splitlines()[-1] == (
-        "exec docker exec sensor suricata -T -c /etc/suricata/suricata.yaml -l /tmp")
+    assert "install -m 0755 tcpdump /usr/local/sbin/tcpdump" in install()
+    assert ('[ "$*" = "-T" ] && exec docker exec sensor suricata -T -c /etc/suricata/suricata.yaml -l /tmp'
+            in (INFRA / "suricata").read_text().splitlines())
+
+
+def test_the_offline_replay_reads_the_learner_s_pcap_as_the_learner_and_runs_the_current_rules_with_no_network():
+    wrapper = (INFRA / "suricata").read_text()
+
+    assert '[ "$#" -eq 2 ] && [ "$1" = "-r" ] || usage' in wrapper
+    assert 'as_analyst cat -- "$2" > "$scratch/in.pcap"' in wrapper, (
+        "root never opens a path the learner names, so a link to a root-only file reads nothing")
+    assert 'cp "$RULE_FILE" "$scratch/local.rules"' in wrapper and "-S /scratch/local.rules" in wrapper
+    assert "--network none" in wrapper and "--pull never" in wrapper
+    assert "| as_analyst sh -c" in wrapper, "the logs land in the learner's home written as the learner"
+    assert assigned()["CLOSED"].split().count("/var/lib/cr-ruletest") == 1
+    assert re.search(r"^SCRATCH=/var/lib/cr-ruletest$", wrapper, re.M)
+
+
+def capture(tmp_path: Path, *argv: str) -> subprocess.CompletedProcess:
+    wrapper = (INFRA / "tcpdump").read_text()
+    guard = '[ "$(id -u)" = 0 ] && [ "${SUDO_USER:-}" = "$ANALYST" ] || exec "$TCPDUMP" "$@"\n'
+    assert guard in wrapper, "only the analyst's sudo goes through the checks; root's own captures run tcpdump as is"
+    script = (wrapper.replace(guard, "")
+              .replace("TCPDUMP=/usr/bin/tcpdump", "TCPDUMP=echo")
+              .replace("HOME_DIR=/home/analyst", f"HOME_DIR={tmp_path}")
+              .replace('setpriv --reuid="$ANALYST" --regid="$ANALYST" --init-groups "$@"', '"$@"'))
+    return subprocess.run(["sh", "-c", script, "tcpdump", *argv], capture_output=True, text=True, cwd=tmp_path)
+
+
+@pytest.mark.parametrize("argv", [("-i", "eth0"), ("-i", "br0", "-z", "/bin/sh", "-w", "x.pcap"),
+                                  ("-i", "br0", "-w", "/tmp/x.pcap"), ("-i", "br0", "-c", "1x"),
+                                  ("-i", "br0", "-w", "x.pcap", "port", "80", "-Z", "root"),
+                                  ("-i", "br0", "-r", "x.pcap")])
+def test_a_capture_refuses_another_interface_a_file_outside_the_home_and_any_other_option(tmp_path, argv):
+    ran = capture(tmp_path, *argv)
+
+    assert ran.returncode == 2 and ran.stdout == "" and ran.stderr.startswith("usage:")
+
+
+def test_a_capture_writes_the_sensor_s_interface_to_a_file_in_the_home_and_a_bare_one_prints(tmp_path):
+    written = capture(tmp_path, "-i", "br0", "-c", "10", "-w", "cap.pcap", "tcp", "port", "80")
+    shown = capture(tmp_path, "-i", "br0", "-nn", "port", "80")
+
+    assert written.returncode == 0 and (tmp_path / "cap.pcap").read_text() == (
+        "-i br0 -U -s 0 -c 10 -w - -- tcp port 80\n")
+    assert shown.returncode == 0 and shown.stdout == "-i br0 -nn -- port 80\n"
 
 
 @pytest.mark.parametrize("wargame", WARGAMES)

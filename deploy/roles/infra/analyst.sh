@@ -4,6 +4,7 @@ set -eu
 ACCOUNT=analyst
 SURICATA=/usr/local/bin/suricata
 SURICATASC=/usr/local/bin/suricatasc
+TCPDUMP=/usr/local/sbin/tcpdump
 SUDOERS=/etc/sudoers.d/analyst
 SSHD=/etc/ssh/sshd_config.d/60-analyst.conf
 FENCE=/etc/nftables.conf
@@ -19,7 +20,7 @@ account_made() {
 }
 
 sensor_checks_allowed() {
-  printf '%s ALL=(root) NOPASSWD: %s -T, %s -c reload-rules\n' "$ACCOUNT" "$SURICATA" "$SURICATASC" > "$SUDOERS.new"
+  printf '%s ALL=(root) NOPASSWD: %s -T, %s -r *, %s -c reload-rules, %s\n' "$ACCOUNT" "$SURICATA" "$SURICATA" "$SURICATASC" "$TCPDUMP" > "$SUDOERS.new"
   chmod 0440 "$SUDOERS.new"
   visudo -cf "$SUDOERS.new"
   mv "$SUDOERS.new" "$SUDOERS"

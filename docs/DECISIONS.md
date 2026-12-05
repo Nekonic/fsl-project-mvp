@@ -29,14 +29,16 @@ in the same commit. Below it the entries are append-only, newest last.
 
 ### Defence
 
-- No WAF or IDS change goes live, from the console or the terminal, without a passed rule test of the same files that replayed every benign case of the round and refused (WAF) or alerted on (IDS) none; a benign case with no recording fails the test. (2026-11-22)
-- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so a terminal reload never loads files no rule test passed. (2026-12-03)
+- A WAF reload that can refuse a request (`SecRuleEngine On`, `ctl:ruleEngine=On`, or an nginx `deny`, `limit_req`, `limit_conn` or `return` in the defence files) goes live only after the platform's rule test of the same files replayed every benign case of the round and refused none; a benign case with no recording fails the test; a reload that can refuse nothing goes live with no test. The wrapper asks the platform and waits; no answer in time refuses the reload and counts nothing. (2026-12-06)
+- An IDS reload goes live with no test; the platform then replays the benign cases against the reloaded rules and the wrapper warns of those that alerted, counting nothing. (2026-12-06)
+- A `limit_req` stricter than the wargame's floor (board: 90 r/m, burst 4) is refused at the reload before any test, naming the floor, and counts nothing. (2026-12-06)
+- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so a terminal reload that can refuse a request never loads files no rule test passed. (2026-12-03)
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
-- Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by testing and applying `SecRuleEngine On`. (2026-11-29)
+- Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading, which the platform tests. A ModSecurity `deny` of an address counts against a customer only while the engine refuses. (2026-12-06)
 - A rule test that finishes after its round ended counts no mistake; its result says so (`after_end`). (2026-12-03)
-- A human defender's third mistake ends the round as 방어 실패: a rule test that refuses or alerts on a benign case counts one, a WAF candidate that denies a customer's address counts one, one change counts once, a crawler's or scanner's address counts nothing; an AI defender gets the same refusal but is never counted. (2026-11-29)
+- A human defender's third mistake ends the round as 방어 실패: a WAF rule test that refuses a benign case counts one, a WAF candidate that denies a customer's address counts one, one change counts once, a crawler's or scanner's address counts nothing, an IDS change counts nothing (2026-12-06); an AI defender gets the same refusal but is never counted. (2026-11-29)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
 - Each wargame's sensor starts on its own rules (`board.rules`, `corp.rules`). (2026-11-28)
 - CRS 920350 is removed at the WAF. (2026-11-25)
@@ -14653,3 +14655,62 @@ runs) sat above an empty band (now centred like a row not taken); the home page 
 the coloured word the range page uses); and the range page drew 반납됨 as a badge beside the title (now a word after
 the host). The record page had lost 판정 전 보관 with its badge; it now reads after the end time.
 
+## 2026-12-06 — Reloads are checked by the platform only when they can block; IDS reloads only warn
+
+The user, 2026-12-06 (user-orders #141-#146, approved with "진행시켜"): "버튼 딸깍은 현업에서 이런프로그램 안써 그냥
+터미널에서 직접수정하지"; "리로드 할때 일단 차단모드로 했으면 무조건 검사하고 아니면 굳이 검사 필요없잖아"; "왜 터미널에서
+결과를 보는거야? 엘크는 뭐 장식이야?"; "탐지는 상관없지 오탐은 어차피 자기가 그냥 알람 더 많아져서 자기만손해지";
+"IDS 테스트는 가능하게 해놔. 근데 처음에 뭐 악성트래픽 미리 준비하지 말고 수집을 직접 하고 그걸 테스트하게";
+"limit_req 제한을 미리 정해놔. 이거 이상으로 쓰지 말라고."
+
+- **WAF reload.** `sudo nginx -s reload` (the wrapper `deploy/roles/waf/nginx`) freezes the six defence files as
+  before. If their hash is on `waf.passed` (the platform's own writes, or files a test already passed) it reloads.
+  Otherwise it asks only when the files can refuse a request: the last `SecRuleEngine` CRS loads is `On` (or none is
+  named, ModSecurity's own `On`), a rule sets `ctl:ruleEngine=On`, or an nginx defence file holds `deny`,
+  `limit_req`, `limit_conn` or `return`. `return` and `limit_conn` are not in the user's words; they refuse a
+  request in either engine mode as `deny` does, and leaving them out would let a reload refuse every customer with
+  no test. To ask, the wrapper writes the hash to `/var/lib/cr-reloaded/waf.request` and waits on `waf.result`.
+- **The platform answers.** The round's 5-second read (`record_terminal_reload`) reads the request through
+  `sandbox/crs.py`, reads the frozen files, refuses a `limit_req` below the floor without a test, and otherwise runs
+  the rule test (`rules.tested`, a `RuleTest` row, so response O reads it as before) in a thread of its own. Then it
+  claims the request (`mv waf.request waf.claimed`), counts the mistake as before (`mistakes.counted`; an AI
+  defender is never counted), lists the hash on `waf.passed` on a pass, and writes `waf.result`. The box never
+  reaches the platform: the platform pulls, as it does for the reload snapshot.
+- **No answer.** The wrapper waits 240 s. If the request is still unclaimed it removes it and refuses: "적용하지 않음.
+  플랫폼 검사 응답 없음. 실수로 세지 않음." The claim and the removal are one rename and one unlink of the same file,
+  so exactly one wins; a test that finishes after the wrapper gave up finds nothing to claim and counts nothing. A
+  claimed request gets 30 s more for the answer.
+- **What the terminal shows.** On a refusal, only the normal requests the files refused (method, host, path; five
+  at most), the normal customer addresses they deny, and 실수 n/3 when mistakes count. Everything else of the test
+  is in Kibana and the round's events.
+- **DetectionOnly fix.** `crs.denied_addresses` counted a `SecRule REMOTE_ADDR ... deny` against a customer even in
+  DetectionOnly, where ModSecurity refuses nothing. It now reads ModSecurity's denies only while the engine refuses
+  (`crs.engine_refuses`); nginx `deny` counts in either mode.
+- **The limit_req floor.** Rate: the 2026-11-22 floor, twice the busiest customer origin's requests per minute
+  from `traffic.yaml`, rounded up (board: 9 of 12 customers from kr at 1 request a second between all customers =
+  45 r/m, floor 90 r/m). Burst: the flows the customers' program keeps in flight at once, `2 + int(2 × rate)`
+  (`customers.py` `wanted()`, capped at 64; board: 4), since the pace spaces requests about one second apart and
+  those flows can land a few requests from one address closer than the rate allows. `domain/traffic.py`
+  (`limit_floor`, `limit_burst_floor`) computes both, the round snapshot keeps `limit_floor_rpm` and
+  `limit_floor_burst`, and `crs.limits_below` finds a `limit_req` whose zone rate or burst is lower. The wrapper
+  prints "적용하지 않음. limit_req 하한보다 낮음." with the floor and the offending zone. It is a refusal, not a
+  mistake. Corp has no customers and no floor.
+- **IDS reload.** `sudo suricatasc -c reload-rules` no longer checks a passed list (`ids.passed` and
+  `suricata.permit` are gone): it refuses `config: logging` as before, reloads, keeps the snapshot, gives the rule
+  file back and then writes `ids.request`. The platform records the version as before, replays the benign cases
+  against the reloaded rules offline and answers; the wrapper prints "정상 요청에 알림이 뜸." and the requests, for
+  up to 120 s, and exits 0 either way. An IDS change counts no mistake anywhere, the console test included.
+- **IDS testing by the defender.** No attack pcaps are handed out. The analyst account on the infra VM may run
+  `sudo tcpdump -i br0 [-c n] [-w file] [filter]` (the wrapper `deploy/roles/infra/tcpdump`, which writes the
+  capture as the analyst under `/home/analyst`, refuses any other option or interface, and leaves root's own
+  captures alone) and `sudo suricata -r <pcap>` (`deploy/roles/infra/suricata`), which reads the pcap as the
+  analyst, replays it in a throwaway container with no network against the current `local.rules`, and writes the
+  logs as the analyst to `/home/analyst/replay/<name>/`. The platform's benign probes stay for the WAF test.
+- **Not measured.** The role images must be baked again (`bin/cloud up --replace`) before any of this runs on a
+  range; none of it has run on one yet.
+
+Tests: `platform/tests/test_reload_wrappers.py` (which files block, the wrapper's engine reading matches the
+platform's, pass, refusal lines, the floor, no answer, the grace after a claim, the IDS warning),
+`platform/tests/training/defence/test_terminal_reload_check.py`, `platform/tests/test_ids_analyst.py` (sudoers, the
+capture's option checks), `platform/tests/seams/test_crs.py`, `platform/tests/domain/test_traffic.py`,
+`platform/tests/training/content/test_catalog.py`.

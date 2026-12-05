@@ -45,7 +45,6 @@ def test_an_ids_test_that_alerts_on_a_benign_case_does_not_pass(as_defender, boa
     result = as_defender.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json").json()
 
     assert result["passed"] is False and result["failed_benign"] == ["board-normal-search-with-apostrophe"]
-    assert permits(cyber_range.nodes["sensor"], "/var/lib/cr-reloaded/ids.passed") == []
 
 
 def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(as_defender, board_round, cyber_range, source):
@@ -57,17 +56,18 @@ def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(as_defender, bo
     assert waf["passed"] is False and ids["passed"] is False
     assert "board-normal-post-list" in waf["untested_benign"] and "board-normal-post-list" in ids["untested_benign"]
     assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == []
-    assert permits(cyber_range.nodes["sensor"], "/var/lib/cr-reloaded/ids.passed") == []
 
 
-def test_a_passing_test_lists_the_hash_the_reload_wrapper_computes_on_the_box(as_defender, board_round, cyber_range):
+def test_a_passing_waf_test_lists_the_hash_the_reload_wrapper_computes_and_an_ids_test_lists_nothing(
+        as_defender, board_round, cyber_range):
     waf = as_defender.post(url(board_round, "waf/test/"), {"files": {HTTP: DENY}}, format="json").json()
     ids = as_defender.post(url(board_round, "ids/rules/test/"), {"text": LOGIN_RULE}, format="json").json()
 
     assert waf["passed"] is True and ids["passed"] is True
     assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == [
         crs.loaded_sha({**cyber_range.gateway.files, HTTP: DENY})]
-    assert permits(cyber_range.nodes["sensor"], "/var/lib/cr-reloaded/ids.passed") == [suricata.loaded_sha(LOGIN_RULE)]
+    assert not any("cr-reloaded" in " ".join(one.argv) and "passed" in " ".join(one.argv)
+                   for one in cyber_range.nodes["sensor"].sent), "user 2026-12-06: an IDS reload applies with no test"
 
 
 def test_the_console_applies_only_files_a_test_of_this_round_passed(as_defender, board_round, cyber_range):
@@ -85,13 +85,15 @@ def test_the_console_applies_only_files_a_test_of_this_round_passed(as_defender,
     assert service.versions(board_round, "waf") == []
 
 
-def test_the_round_setup_clears_the_passed_tests_on_both_boxes(board_round, cyber_range):
+def test_the_round_setup_clears_the_passed_tests_and_any_reload_left_asked_on_both_boxes(board_round, cyber_range):
     service.apply_posture(board_round)
 
-    assert ["sh", "-c", crs.FORGET, "sh", "/var/lib/cr-reloaded/waf.passed"] in [
-        one.argv for one in cyber_range.gateway.sent]
-    assert ["sh", "-c", suricata.FORGET, "sh", "/var/lib/cr-reloaded/ids.passed"] in [
-        one.argv for one in cyber_range.nodes["sensor"].sent]
+    sent = [one.argv for one in cyber_range.gateway.sent]
+    assert ["sh", "-c", crs.FORGET, "sh", "/var/lib/cr-reloaded/waf.passed"] in sent
+    assert ["sh", "-c", crs.REMOVED, "sh", "/var/lib/cr-reloaded/waf.request", "/var/lib/cr-reloaded/waf.claimed",
+            "/var/lib/cr-reloaded/waf.result"] in sent
+    assert ["sh", "-c", suricata.REMOVED, "sh", "/var/lib/cr-reloaded/ids.request",
+            "/var/lib/cr-reloaded/ids.result"] in [one.argv for one in cyber_range.nodes["sensor"].sent]
 
 
 def test_a_terminal_reload_is_recorded_with_the_passed_test_of_its_files(as_defender, board_round, cyber_range):

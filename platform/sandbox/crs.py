@@ -19,6 +19,11 @@ from cr.errors import EngineRefused, FieldError, Unavailable
 PERMIT = 'umask 077; mkdir -p "$(dirname "$1")"; printf "%s\\n" "$2" >> "$1"'
 FORGET = 'umask 077; mkdir -p "$(dirname "$1")"; : > "$1"'
 LISTED = 'grep -qxF "$2" "$1"'
+ASKED = 'cat "$1" 2>/dev/null; true'
+CLAIM = '[ "$(cat "$1" 2>/dev/null)" = "$3" ] && mv "$1" "$2"'
+ANSWER = 'umask 077; cat > "$1.new" && mv "$1.new" "$1" && rm -f "$2"'
+ASKED_SHA = re.compile(r"[0-9a-f]{64}")
+REMOVED = 'rm -f "$@"'
 REVOKE = ('[ -f "$1" ] || exit 0; umask 077; { grep -vxF "$2" "$1" || [ $? -eq 1 ]; } > "$1.new" '
           '&& mv "$1.new" "$1"')
 SETTLE_POLLS = 50
@@ -138,6 +143,7 @@ def _decoded(lines: Sequence[str], config: WafConfig) -> dict[str, str]:
 RULE_ENGINE = re.compile(r"^\s*SecRuleEngine\s+(On|Off|DetectionOnly)\s*$", re.IGNORECASE | re.MULTILINE)
 ENGINE_MODES = {"on": "On", "off": "Off", "detectiononly": "DetectionOnly"}
 BUILT_IN_ENGINE = "On"
+ENGINE_ON_BY_RULE = re.compile(r"ctl:ruleEngine\s*=\s*On\b", re.IGNORECASE)
 
 
 def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
@@ -145,6 +151,15 @@ def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> st
                     key=lambda path: (PurePosixPath(path).name != CRS_SETUP, PurePosixPath(path).name))
     said = [mode for path in loaded for mode in RULE_ENGINE.findall(files.get(path, ""))]
     return ENGINE_MODES[said[-1].lower()] if said else BUILT_IN_ENGINE
+
+
+def modsecurity_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
+    return [text for path, text in files.items() if PurePosixPath(config.tree) in PurePosixPath(path).parents]
+
+
+def engine_refuses(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
+    return rule_engine(files, config) == "On" or any(
+        ENGINE_ON_BY_RULE.search(line) for text in modsecurity_texts(files, config) for line in _rule_lines(text))
 
 
 def names_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
@@ -258,9 +273,13 @@ def without_sites(files: Mapping[str, str], hosts: Sequence[str], config: WafCon
     return {path: text for path, text in files.items() if path not in dropped}
 
 
+def nginx_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
+    return [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
+
+
 def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config: WafConfig = WafConfig()) -> list[str]:
-    nginx = [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
-    modsecurity = [text for path, text in files.items() if PurePosixPath(config.tree) in PurePosixPath(path).parents]
+    nginx = nginx_texts(files, config)
+    modsecurity = modsecurity_texts(files, config) if engine_refuses(files, config) else []
     blocks = [block for text in nginx for block in access_blocks(text)]
     found = []
     for given in addresses:
@@ -298,6 +317,39 @@ def limit_zones_in(text: str) -> LimitZones:
         elif rate:
             rates[name.group(1)] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
     return LimitZones(rates=rates, shared=frozenset(shared))
+
+
+LIMIT_REQ = re.compile(r"(?:^|[;{}\s])limit_req\s+([^;]*);")
+LIMIT_BURST = re.compile(r"\bburst=(\d+)\b")
+
+
+@dataclass(frozen=True)
+class Limit:
+    zone: str
+    rate_rpm: int | None
+    burst: int
+
+
+def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[Limit]:
+    kept = "\n".join(line.split("#", 1)[0] for text in nginx_texts(files, config) for line in text.splitlines())
+    rates = {}
+    for arguments in LIMIT_ZONE.findall(kept):
+        name, rate = ZONE_NAME.search(arguments), ZONE_RATE.search(arguments)
+        if name and rate:
+            rates[name.group(1)] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
+    found = []
+    for arguments in LIMIT_REQ.findall(kept):
+        zone, burst = re.search(r"\bzone=([^\s;]+)", arguments), LIMIT_BURST.search(arguments)
+        if zone:
+            found.append(Limit(zone=zone.group(1), rate_rpm=rates.get(zone.group(1)),
+                               burst=int(burst.group(1)) if burst else 0))
+    return found
+
+
+def limits_below(files: Mapping[str, str], floor_rpm: int, floor_burst: int,
+                 config: WafConfig = WafConfig()) -> list[Limit]:
+    return [limit for limit in limits_in(files, config)
+            if (limit.rate_rpm is not None and limit.rate_rpm < floor_rpm) or limit.burst < floor_burst]
 
 
 def nginx_errors(output: str, moved: Mapping[str, str] | None = None,
@@ -363,6 +415,12 @@ def forget_passed(gateway, config: WafConfig = WafConfig()) -> None:
         raise WafUnreadable(f"could not clear the passed tests on the WAF: {ran.output.strip()[-300:]}")
 
 
+def forget_asked(gateway, config: WafConfig = WafConfig()) -> None:
+    ran = gateway(["sh", "-c", REMOVED, "sh", config.asked, config.claimed, config.answered])
+    if not ran.ok:
+        raise WafUnreadable(f"could not clear the reload asked on the WAF: {ran.output.strip()[-300:]}")
+
+
 def listed(gateway, config: WafConfig, sha: str) -> bool:
     return gateway(["sh", "-c", LISTED, "sh", config.passed, sha]).ok
 
@@ -371,6 +429,23 @@ def revoke(gateway, config: WafConfig, sha: str) -> None:
     ran = gateway(["sh", "-c", REVOKE, "sh", config.passed, sha])
     if not ran.ok:
         raise WafUnreadable(f"could not take a hash off the passed tests on the WAF: {ran.output.strip()[-300:]}")
+
+
+def reload_asked(gateway, config: WafConfig = WafConfig()) -> str | None:
+    ran = gateway(["sh", "-c", ASKED, "sh", config.asked])
+    sha = ran.output.strip()
+    return sha if ran.ok and ASKED_SHA.fullmatch(sha) else None
+
+
+def claimed(gateway, config: WafConfig, sha: str) -> bool:
+    return gateway(["sh", "-c", CLAIM, "sh", config.asked, config.claimed, sha]).ok
+
+
+def answer(gateway, config: WafConfig, sha: str, lines: Sequence[str]) -> None:
+    ran = gateway(["sh", "-c", ANSWER, "sh", config.answered, config.claimed],
+                  stdin="".join(f"{line}\n" for line in (sha, *lines)))
+    if not ran.ok:
+        raise WafUnreadable(f"could not answer the reload on the WAF: {ran.output.strip()[-300:]}")
 
 
 @contextmanager

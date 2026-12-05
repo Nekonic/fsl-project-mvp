@@ -480,18 +480,28 @@ def check_waf(found: Round, files: Mapping[str, str]) -> dict:
 
 def test_rules(found: Round, player: Player | None, engine: str, given: Any,
                cases: Sequence[str] | None = None) -> RuleTest:
+    return with_mistake(found, player, tested(found, player, engine, given, recordings(found, cases)))
+
+
+def tested(found: Round, player: Player | None, engine: str, given: Any,
+           chosen: Sequence[ruletest.Recording]) -> RuleTest:
     engine_given(engine)
-    chosen = recordings(found, cases)
     attacks = attack_requests(found)
     addresses = customer_addresses(found) if engine == ENGINE_WAF else []
     made = ruletest.run(found, player, engine, given, chosen, wired(found),
                         attacks if engine == ENGINE_WAF else [], addresses)
     found.refresh_from_db(fields=["phase", "ending_since"])
-    after_end = found.phase == Phase.ENDED.value
-    made.result = {**made.result, "after_end": after_end,
+    made.result = {**made.result, "after_end": found.phase == Phase.ENDED.value,
                    "unreplayed_requests": 0 if engine == ENGINE_WAF else attacker_request_count(found, attacks),
-                   "mistake": None if after_end else mistakes.counted(found, player, made)}
+                   "mistake": None}
     made.save(update_fields=["result"])
+    return made
+
+
+def with_mistake(found: Round, player: Player | None, made: RuleTest) -> RuleTest:
+    if not made.result.get("after_end"):
+        made.result = {**made.result, "mistake": mistakes.counted(found, player, made)}
+        made.save(update_fields=["result"])
     return made
 
 
@@ -728,7 +738,115 @@ def record_terminal_reload(found: Round) -> bool:
         waf = record_waf_terminal_reload(found)
     with engine_held(found, ENGINE_IDS):
         ids = record_ids_terminal_reload(found)
+    for engine, work in ((ENGINE_WAF, answer_waf_reload), (ENGINE_IDS, answer_ids_reload)):
+        checked_once(found, engine, work)
     return waf or ids
+
+
+_reload_checks: set[tuple[int, str]] = set()
+_reload_checks_lock = threading.Lock()
+
+
+def checked_once(found: Round, engine: str, work) -> None:
+    key = (found.pk, engine)
+    with _reload_checks_lock:
+        if key in _reload_checks:
+            return
+        _reload_checks.add(key)
+    behind = settings.READ_IN_BACKGROUND
+
+    def check() -> None:
+        try:
+            work(Round.objects.select_related("allocation").get(pk=key[0]) if behind else found)
+        except Exception:
+            logger.exception("round %s: answering a %s reload asked in the terminal failed", key[0], engine)
+        finally:
+            with _reload_checks_lock:
+                _reload_checks.discard(key)
+            if behind:
+                connection.close()
+
+    if behind:
+        start_behind(check)
+    else:
+        check()
+
+
+def defence_player(found: Round) -> Player | None:
+    return Player.objects.filter(round=found, side=DEFENCE).first()
+
+
+def one_line(value: Any) -> str:
+    return " ".join(str(value).split())
+
+
+def floor_refusal(found: Round, files: Mapping[str, str]) -> list[str]:
+    setup = found.snapshot.get("round") or {}
+    floor_rpm, floor_burst = setup.get("limit_floor_rpm"), setup.get("limit_floor_burst") or 0
+    if not floor_rpm:
+        return []
+    below = crs.limits_below(files, floor_rpm, floor_burst, configured().waf)
+    if not below:
+        return []
+    return ["floor", f"least {floor_rpm} {floor_burst}",
+            *(one_line(f"limit {one.zone} {'-' if one.rate_rpm is None else one.rate_rpm} {one.burst}")
+              for one in below)]
+
+
+def waf_reload_lines(made: RuleTest) -> list[str]:
+    result = made.result or {}
+    if not made.syntax_ok:
+        return ["invalid", *(one_line(f"error {one.get('path') or ''}:{one.get('line') or ''} {one.get('message', '')}")
+                             for one in result.get("errors") or ())]
+    if result.get("passed"):
+        return ["pass"]
+    rows = {row["case"]: row for row in result.get("cases") or ()}
+    lines = ["fail"]
+    lines += [one_line(f"request {asked['method']} {asked.get('host') or '-'} {asked['path']}")
+              for case in result.get("failed_benign") or () if (asked := rows.get(case, {}).get("request"))]
+    lines += [one_line(f"unrecorded {case}") for case in result.get("untested_benign") or ()]
+    lines += [one_line(f"denied {address}") for address in result.get("denied_customers") or ()]
+    if len(lines) == 1:
+        lines.append("unrecorded -")
+    mistake = result.get("mistake")
+    if mistake is not None:
+        lines.append(f"mistakes {MISTAKES_ALLOWED - mistake['left']} {MISTAKES_ALLOWED}")
+    return lines
+
+
+def answer_waf_reload(found: Round) -> None:
+    gateway, waf = gateway_of(found)
+    sha = crs.reload_asked(gateway, waf)
+    if sha is None:
+        return
+    live = crs.read(gateway, waf)
+    refused = (["changed"] if crs.loaded_sha(live, waf) != sha else []) or floor_refusal(found, live)
+    if refused:
+        if crs.claimed(gateway, waf, sha):
+            crs.answer(gateway, waf, sha, refused)
+        return
+    player = defence_player(found)
+    made = tested(found, player, ENGINE_WAF, live, recordings(found))
+    if not crs.claimed(gateway, waf, sha):
+        return
+    crs.answer(gateway, waf, sha, waf_reload_lines(with_mistake(found, player, made)))
+
+
+def answer_ids_reload(found: Round) -> None:
+    node, sensor = sensor_node(found)
+    sha = suricata.reload_asked(node, sensor)
+    if sha is None:
+        return
+    snapshot = suricata.reloaded(node, sensor)
+    if snapshot is None:
+        suricata.answer(node, sensor, sha, ["changed"])
+        return
+    benign = {one.case: one for one in recordings(found) if not one.malicious}
+    made = tested(found, defence_player(found), ENGINE_IDS, snapshot.text, list(benign.values()))
+    alerted = [benign[case] for case in made.result.get("failed_benign") or () if case in benign]
+    suricata.answer(node, sensor, sha, ["checked", *(
+        one_line(f"alerted {asked['method']} {asked.get('host') or '-'} {asked['path']}")
+        for asked in (ruletest.refused_request(one) for one in alerted if one.request.is_file()))])
 
 
 def record_ids_terminal_reload(found: Round) -> bool:

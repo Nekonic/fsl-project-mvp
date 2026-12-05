@@ -12,7 +12,7 @@ import yaml
 
 from cr.errors import ServerError
 from domain.problems import CatalogCase, WargameCatalog
-from domain.traffic import limit_floor
+from domain.traffic import limit_burst_floor, limit_floor
 from training.attack.cases import load_cases
 
 WARGAMES = "wargames"
@@ -74,6 +74,7 @@ class Wargame:
     traffic_profiles: tuple[str, ...]
     probes: Probes | None
     limit_floor_rpm: int | None = None
+    limit_floor_burst: int | None = None
 
     @property
     def recorded(self) -> frozenset[str]:
@@ -166,7 +167,7 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         public_url=str(declared["public_url"]), hosts=hosts, objective_model=declared["objective_model"],
         case_file=declared["case_file"], default_traffic=declared["default_traffic"], cases=cases,
         objectives=read_objectives(folder), secret=read_secret(folder), traffic_profiles=profiles, probes=read_probes(folder),
-        limit_floor_rpm=read_limit_floor(folder),
+        limit_floor_rpm=read_limit_floor(folder), limit_floor_burst=read_limit_burst_floor(folder),
     )
 
 
@@ -192,6 +193,12 @@ def read_limit_floor(folder: Path) -> int | None:
     if not (folder / "traffic.yaml").is_file():
         return None
     return limit_floor(loaded(folder / "traffic.yaml") or {})
+
+
+def read_limit_burst_floor(folder: Path) -> int | None:
+    if not (folder / "traffic.yaml").is_file():
+        return None
+    return limit_burst_floor(loaded(folder / "traffic.yaml") or {})
 
 
 def read_objectives(folder: Path) -> tuple[Objective, ...]:

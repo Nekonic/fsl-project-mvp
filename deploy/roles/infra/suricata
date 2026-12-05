@@ -1,3 +1,35 @@
 #!/bin/sh
-[ "$*" = "-T" ] || { echo "usage: sudo suricata -T (the sensor runs in its container)" >&2; exit 2; }
-exec docker exec sensor suricata -T -c /etc/suricata/suricata.yaml -l /tmp
+set -eu
+
+ANALYST=analyst
+SETTINGS=/etc/suricata/suricata.yaml
+RULE_FILE=/var/lib/suricata/rules/local.rules
+SCRATCH=/var/lib/cr-ruletest
+REPLAYS=/home/analyst/replay
+
+usage() {
+  echo "usage: sudo suricata -T | sudo suricata -r <file.pcap> (the sensor runs in its container)" >&2
+  exit 2
+}
+
+as_analyst() {
+  setpriv --reuid="$ANALYST" --regid="$ANALYST" --init-groups "$@"
+}
+
+[ "$*" = "-T" ] && exec docker exec sensor suricata -T -c /etc/suricata/suricata.yaml -l /tmp
+[ "$#" -eq 2 ] && [ "$1" = "-r" ] || usage
+name=$(basename "$2" .pcap | tr -c 'A-Za-z0-9_.\n-' '_')
+case "$name" in
+  ''|.*) name="replay$name" ;;
+esac
+scratch=$(mktemp -d "$SCRATCH/replay.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+as_analyst cat -- "$2" > "$scratch/in.pcap"
+cp "$RULE_FILE" "$scratch/local.rules"
+mkdir "$scratch/out"
+printf 'exec suricata -c %s --runmode single -k none -r /scratch/in.pcap -S /scratch/local.rules -l /scratch/out\n' "$SETTINGS" > "$scratch/replay.sh"
+image=$(docker inspect --format '{{.Config.Image}}' sensor)
+docker run --rm --pull never --network none --memory 512m --pids-limit 128 \
+  -v "$SETTINGS:$SETTINGS:ro" -v "$scratch:/scratch" "$image" sh /scratch/replay.sh
+tar -C "$scratch/out" -cf - . | as_analyst sh -c 'rm -rf "$1" && mkdir -p "$1" && tar -xf - -C "$1"' sh "$REPLAYS/$name"
+printf '%s\n' "$REPLAYS/$name/eve.json"
