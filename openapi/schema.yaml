@@ -4251,11 +4251,13 @@ components:
       - pvp
       - def_vs_bot
       - atk_vs_bot
+      - sandbox
       type: string
       description: |-
         * `pvp` - pvp
         * `def_vs_bot` - def_vs_bot
         * `atk_vs_bot` - atk_vs_bot
+        * `sandbox` - sandbox
     MatchupsEnum:
       enum:
       - def_vs_bot

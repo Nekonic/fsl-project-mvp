@@ -18,6 +18,7 @@ const SIDE_TILE_LOOKS: Record<string, TileLook> = {
 };
 
 export const pvpTileLook: TileLook = { icon: "flag", tone: "red" };
+const sandboxTileLook: TileLook = { icon: "flag", tone: "violet" };
 
 export function sideTileLook(side: string): TileLook {
   return SIDE_TILE_LOOKS[side] ?? roundTileLook;
@@ -27,6 +28,7 @@ const MATCHUP_TILE_LOOKS: Record<string, TileLook> = {
   pvp: pvpTileLook,
   atk_vs_bot: attackTileLook,
   def_vs_bot: defenceTileLook,
+  sandbox: sandboxTileLook,
 };
 
 export function matchupTileLook(matchup: string | null | undefined): TileLook {

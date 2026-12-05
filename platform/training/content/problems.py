@@ -12,7 +12,7 @@ from django.db.models import F, ProtectedError
 
 from cr import errors
 from domain.problems import validate_problem
-from domain.round_rules import Matchup
+from domain.round_rules import WARGAME_MATCHUPS
 from sandbox.crs import editable, refusals
 from training.content import bot_catalog, catalog
 from training.models import Posture, Problem, RoundSetup, Wargame
@@ -360,7 +360,7 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "wargame": wargame_part(declared),
         "start_posture": None,
         "objectives": objectives_part(declared, None),
-        "round": {"matchups": [Matchup.PVP.value], "posture": None, "probe_cases": [], "objectives": [],
+        "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None, "probe_cases": [], "objectives": [],
                   "traffic": declared.default_traffic, "benign_every_s": DEFAULT_BENIGN_EVERY_S,
                   "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [], "cards": [],
                   **declared_round_part(declared)},

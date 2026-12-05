@@ -19,7 +19,7 @@ import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
-import { botRoundProblems, closeWarningOf, problemOrNone } from "./roundText";
+import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { wargameAbout, wargameHost, wargameName } from "../wargame";
 
 type AllocationObjective = Schemas["RangeObjective"];
@@ -27,18 +27,19 @@ type Allocation = Schemas["AllocationDetail"];
 type RoundLine = Schemas["RoundLine"];
 type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];
-type Matchup = "pvp" | Schemas["MatchupsEnum"];
+type Matchup = "pvp" | "sandbox" | Schemas["MatchupsEnum"];
 type PlayerKind = "self" | "user" | "bot" | "driven" | "open";
 type PlayerAsk = Schemas["PlayerAskRequest"];
 type StepLine = Schemas["StepLine"];
 type Problem = Schemas["LearnerProblemSummary"];
 
 const SIDES: Side[] = ["attack", "defence"];
-const MATCHUPS: Matchup[] = ["pvp", "def_vs_bot", "atk_vs_bot"];
+const MATCHUPS: Matchup[] = ["pvp", "sandbox", "def_vs_bot", "atk_vs_bot"];
 const HUMAN_KINDS: PlayerKind[] = ["user", "open"];
 const CREATOR_KINDS: PlayerKind[] = ["self", "user", "open"];
 const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {
   pvp: { attack: "open", defence: "open" },
+  sandbox: { attack: "self", defence: "self" },
   def_vs_bot: { attack: "bot", defence: "open" },
   atk_vs_bot: { attack: "open", defence: "bot" },
 };
@@ -51,8 +52,18 @@ function playerOf(line: RoundLine, side: Side): PlayerLine | undefined {
 }
 
 export function seatOfUser(line: RoundLine, username: string | undefined): Side | undefined {
-  if (!username) return undefined;
-  return line.players.find((player) => player.client !== "bot" && player.username === username)?.side;
+  return seatsOfUser(line, username)[0];
+}
+
+export function seatsOfUser(line: RoundLine, username: string | undefined): Side[] {
+  if (!username) return [];
+  return line.players.filter((player) => player.client !== "bot" && player.username === username).map((player) => player.side);
+}
+
+function consoleButtons(round: number, sides: Side[]) {
+  return sides.map((side, index) => (
+    <Button key={side} tone={index === 0 ? "primary" : undefined} small href={to.player(round, side)}>{t(side === "attack" ? "page.attack" : "page.defence")}</Button>
+  ));
 }
 
 interface PlayerCellProps {
@@ -192,21 +203,20 @@ function Rounds({ allocation, closing, fresh, onChanged }: RoundsProps) {
         if (closing && line.phase !== "ended") return null;
         if (line.phase === "created" && startingShown(line)) return <StartingFor round={line.round} />;
         if (line.phase === "created") {
-          const mine = seatOfUser(line, username);
+          const mine = seatsOfUser(line, username);
           const seatsFilled = !openSeat(line);
           return (
             <Row>
               {seatsFilled && <Button tone="primary" small busy={start.busy} disabled={closed || !allocation.ready} onClick={() => void startRound(line.round)}>{t("lobby.start")}</Button>}
-              {seatsFilled && mine && !start.busy && <Button small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
+              {seatsFilled && !start.busy && mine.map((side) => <Button key={side} small href={to.player(line.round, side)}>{t(side === "attack" ? "page.attack" : "page.defence")}</Button>)}
               {!start.busy && <ConfirmButton small busy={discarding === line.round} disabled={closed} confirm={t("r25.lobby.discard_confirm")} onConfirm={() => void discard(line.round)}>{t("r25.lobby.discard")}</ConfirmButton>}
             </Row>
           );
         }
         if (line.phase === "running" || line.phase === "starting") {
-          const mine = seatOfUser(line, username);
           return (
             <Row>
-              {mine && <Button tone="primary" small href={to.player(line.round, mine)}>{t(mine === "attack" ? "page.attack" : "page.defence")}</Button>}
+              {consoleButtons(line.round, seatsOfUser(line, username))}
               {line.phase === "starting" && <StartingFor round={line.round} since={line.starting_since} />}
               {!line.ending && <ConfirmButton small busy={end.busy} disabled={line.phase === "starting"} confirm={t("lobby.end_confirm")} onConfirm={() => void endRound(line.round)}>{t("lobby.end")}</ConfirmButton>}
             </Row>
@@ -259,6 +269,7 @@ function stepLabel(step: StepLine, side: Side) {
 
 interface PlayerPickProps {
   side: Side;
+  alone: boolean;
   botSide: boolean;
   selfSeated: boolean;
   creatorPicks: boolean;
@@ -275,13 +286,14 @@ function humanKinds(selfSeated: boolean, creatorPicks: boolean): PlayerKind[] {
   return creatorPicks ? CREATOR_KINDS : HUMAN_KINDS;
 }
 
-function PlayerPick({ side, botSide, selfSeated, creatorPicks, me, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
-  const kinds: PlayerKind[] = botSide ? (staff ? ["bot", "driven"] : ["bot"]) : humanKinds(selfSeated, creatorPicks);
+function PlayerPick({ side, alone, botSide, selfSeated, creatorPicks, me, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
+  const kinds: PlayerKind[] = alone ? ["self"] : botSide ? (staff ? ["bot", "driven"] : ["bot"]) : humanKinds(selfSeated, creatorPicks);
   const stepError = errors[`players.${side}.bot.step`] ?? errors[`players.${side}.bot`] ?? errors[`players.${side}`];
   return (
     <Card pad="md">
       <Stack gap="sm">
         <Text strong tone="heading" small>{t(`col.${side}_player`)}</Text>
+        {alone && <Text strong mono tone="heading">{me}</Text>}
         {kinds.length > 1 && (
           <Choices inline name={`player-${side}`} value={choice.kind} onValue={(kind) => onChoice({ ...choice, kind: kind as PlayerKind })}
             options={kinds.map((kind) => ({ value: kind, label: t(`lobby.player_kind.${kind}`, { name: me }) }))} />
@@ -322,7 +334,7 @@ interface CreateRoundProps {
 }
 
 function matchupsOf(problems: Problem[]): Matchup[] {
-  return MATCHUPS.filter((one) => one === "pvp" || problems.some((problem) => problem.matchups.includes(one)));
+  return MATCHUPS.filter((one) => playsTheWargame(one) || problems.some((problem) => problem.matchups.includes(one)));
 }
 
 export function matchupFor(problem: Problem | undefined): Matchup | null {
@@ -404,7 +416,8 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
 
   const allowed = matchupsOf(fitting);
   const matchup = allowed.includes(picked) ? picked : "pvp";
-  const pvp = matchup === "pvp";
+  const pvp = playsTheWargame(matchup);
+  const alone = matchup === "sandbox";
   const forMatchup = pvp ? [] : fitting.filter((one) => one.matchups.includes(matchup));
   const chosen = pvp ? "" : (forMatchup.some((one) => String(one.id) === problem) ? problem : String(forMatchup[0]?.id ?? ""));
   const chosenProblem = forMatchup.find((one) => String(one.id) === chosen);
@@ -412,10 +425,11 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const formSettled = pvp || !chosen || problemRead.data !== undefined || problemRead.error !== undefined;
   const offered = stepsOf(chosenProblem, steps);
   const seatsSelf = (side: Side) => !staff && !pvp && PLAYERS_FOR[matchup][side] !== "bot";
-  const creatorPicks = !staff && pvp && Boolean(me?.user);
+  const creatorPicks = !staff && matchup === "pvp" && Boolean(me?.user);
   const askedMine = SIDES.find((side) => me?.user && askedPlayers[side] === me.user);
   const mine: Side = chosenMine ?? askedMine ?? (askedPlayers.attack && !askedPlayers.defence ? "defence" : "attack");
   const seatOf = (side: Side): PlayerChoice => {
+    if (alone) return { ...players[side], kind: "self", username: me?.user ?? "" };
     if (creatorPicks && side === mine) return { ...players[side], kind: "self", username: me?.user ?? "" };
     const choice = players[side].kind === "self" || (creatorPicks && players[side].username === me?.user && !players[side].edited)
       ? { ...players[side], kind: "open" as PlayerKind, username: "" }
@@ -515,7 +529,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           {pvp && errors.problem && <Text tone="danger" small>{errors.problem}</Text>}
           <Columns shape="two">
             {SIDES.map((side) => (
-              <PlayerPick key={side} side={side} botSide={PLAYERS_FOR[matchup][side] === "bot"} selfSeated={seatsSelf(side)} staff={staff} steps={offered}
+              <PlayerPick key={side} side={side} alone={alone} botSide={PLAYERS_FOR[matchup][side] === "bot"} selfSeated={seatsSelf(side)} staff={staff} steps={offered}
                 choice={seats[side]} errors={errors}
                 creatorPicks={creatorPicks} me={me?.user ?? ""}
                 onChoice={(choice) => pickSeat(side, choice)} />

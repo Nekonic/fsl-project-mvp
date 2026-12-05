@@ -108,6 +108,7 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .tile-icon[data-tone="cyan"] { background: var(--tile-cyan); }
 .tile-icon[data-tone="red"] { background: var(--tile-red); }
 .hero-icon[data-tone="red"] { background: var(--tile-red); }
+.hero-icon[data-tone="violet"] { background: var(--tile-violet); }
 .tile-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 38px 16px 14px; }
 .tile-title { font-size: var(--text-xl); font-weight: 600; color: var(--text); line-height: 1.35; }
 .tile-text { color: var(--text); font-size: var(--text-md); line-height: 1.55; }

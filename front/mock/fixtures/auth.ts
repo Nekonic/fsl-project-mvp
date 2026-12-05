@@ -1,6 +1,7 @@
 import { refuse, reply, type Fixture } from "../fixture";
 
 const SIGNED_OUT_VARIANTS = ["signed-out", "wrong-password", "pending", "too-many", "username-taken", "weak-password", "turnstile-failed"];
+const SANDBOX_VARIANTS = ["sandbox", "sandbox-created", "sandbox-running"];
 const BACK_TO_SIGNED_IN = { "Set-Cookie": "mock_variant=; Path=/; Max-Age=0" };
 
 function signedInAs(user: string) {
@@ -31,6 +32,7 @@ export const fixtures = [
   reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "learner" }),
   reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "allocation-free" }),
   reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant: "allocation-running" }),
+  ...SANDBOX_VARIANTS.map((variant) => reply("get", "/api/me/", { user: "learner-two", is_staff: false, must_change_password: false, approved: true }, { variant })),
   reply("post", "/api/auth/login/", (asked) => signedInAs(asked.body?.username ?? "learner-one")),
   signInFromSignedOut(),
   refuse("post", "/api/auth/login/", 400, [{ path: "", code: "wrong_credentials" }], { variant: "wrong-password" }),
