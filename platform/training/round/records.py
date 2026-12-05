@@ -10,7 +10,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from cr import errors
-from domain.round_rules import Phase
+from domain.round_rules import Phase, one_player_holds_both_seats
 from training.models import Player, Round, RoundRecord
 from training.round import bot_runs
 from training.round import debrief
@@ -93,6 +93,8 @@ OPENER = "opener"
 
 def as_forfeit(found: RoundRecord) -> RoundRecord:
     if found.end_reason != OPERATOR_END or found.ended_by_role != OPENER:
+        return found
+    if one_player_holds_both_seats(found.matchup):
         return found
     sides = (("attack", found.attack_user), ("defence", found.defence_user))
     side = next((side for side, user in sides if user is not None and user.username == found.ended_by), None)

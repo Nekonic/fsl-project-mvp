@@ -6,6 +6,7 @@ from training.models import Round, RoundRecord
 from training.round import lifecycle as service
 from training.round import records
 
+
 def sandbox_by(client, allocation, players=None):
     return client.post(f"/api/allocations/{allocation.pk}/rounds/", {
         "matchup": "sandbox", "players": players or {"attack": {"open": True}, "defence": {"open": True}}}, format="json")
@@ -77,5 +78,32 @@ def test_a_sandbox_round_is_kept_as_one_record_with_the_learner_on_both_sides(as
     listed = as_learner.get("/api/records/").json()
 
     assert (kept.matchup, kept.attack_user, kept.defence_user) == ("sandbox", learner, learner)
-    assert [line["matchup"] for line in (listed["records"] if isinstance(listed, dict) else listed)] == ["sandbox"]
+    assert [line["matchup"] for line in listed] == ["sandbox"]
 
+
+def test_a_sandbox_round_the_learner_ends_from_the_range_page_is_kept_as_ended_not_as_a_forfeit(
+        as_learner, allocation, learner, settings):
+    settings.JUDGE_AFTER_SECONDS = 0
+    found = Round.objects.get(pk=sandbox_by(as_learner, allocation).json()["round"])
+    service.start_round(found)
+    service.end_round(Round.objects.get(pk=found.pk), "ended_by_operator", learner)
+    found.refresh_from_db()
+    service.judge_late(found)
+    records.keep_when_due(Round.objects.get(pk=found.pk))
+
+    kept = as_learner.get("/api/records/").json()[0]
+
+    assert (kept["end_reason"], kept["ended_by"], kept["ended_by_role"]) == ("ended_by_operator", learner.username, "opener")
+
+
+def test_another_learner_reaches_no_seat_and_no_console_of_a_sandbox_round(as_learner, allocation, other):
+    found = Round.objects.get(pk=sandbox_by(as_learner, allocation).json()["round"])
+    assert as_learner.post(url(found, "start/")).json() == {"phase": "running"}
+    as_learner.force_authenticate(other)
+
+    for side in ("attack", "defence"):
+        refused(as_learner.post(url(found, f"players/{side}/join/")), 409, "player_taken")
+    assert as_learner.get("/api/rounds/", {"state": "joinable"}).json() == []
+    for side in ("attack", "defence"):
+        assert as_learner.get(url(found, f"{side}/state/")).status_code == 403
+    assert as_learner.get(url(found)).status_code == 403
