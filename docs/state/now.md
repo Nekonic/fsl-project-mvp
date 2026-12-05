@@ -5,7 +5,9 @@
 - 남은 일 전체: `~/.cache/fsl-work/user-orders.md` (문서에서는 "user-orders #번호"로 부름)
 - 지난 배포 기록: `docs/STATE.md`의 "Past deploys" 표
 - 결정과 그 이유: `docs/DECISIONS.md` (지금 지키는 규칙은 맨 위)
-- 설계: `docs/ARCHITECTURE.md`, 장애 기록: `docs/TROUBLESHOOTING.md`, 자세한 변경: `git log`
+- 설계: `docs/ARCHITECTURE.md`
+- 장애 기록: `docs/TROUBLESHOOTING.md`
+- 자세한 변경: `git log`
 
 갱신: 2026-12-05 22:45 (UTC+9)
 
@@ -26,7 +28,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 학습자가 공개 주소로 들어오는 길
 
-1. 학습자가 https://fsl.aps.or.kr 을 엶. 이 도메인은 Cloudflare 프록시를 거침.
+1. 학습자가 https://fsl.aps.or.kr 에 접속함. 이 도메인은 Cloudflare 프록시를 거침.
 2. Cloudflare는 본 웹 서버(aps.or.kr)의 nginx로 보냄. 인증서는 이 nginx에 있음.
 3. 본 웹 서버 nginx는 192.168.1.80에서 플랫폼 VM의 8000번으로 평문 HTTP로 넘김.
 4. 플랫폼은 192.168.1.80만 믿을 수 있는 프록시로 봄(`cloud.yaml`의 `platform.trusted_proxies`). 그래서 로그인 제한과 주소 차단이 학습자 주소별로 걸림.
@@ -63,7 +65,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 | WAF와 IDS 룰 테스트 | 재생한 요청마다 결과, deny 결과, 재생하지 않은 이유를 보여 줌. 개수는 서버가 셈 |
 | 탈취 데이터 제출 | sqlmap 출력 표, CSV, JSON을 그대로 붙여 넣어도 받음. 판정 기준은 그대로: 라운드 시작 때 저장한 원본과 정확히 일치해야 함 |
 | 콘솔 | 첫 화면부터 칸 크기가 고정됨. 코드 글꼴은 JetBrains Mono를 제품에 넣어 씀 |
-| 봇 | 거절당한 봇은 다시 시작함. 봇 메모는 복기 행에 붙음. 봇 라운드는 승인된 학습자 누구나 엶 |
+| 봇 | 거절당한 봇은 다시 시작함. 봇 메모는 복기 행에 붙음. 승인된 학습자는 누구나 봇 라운드를 열 수 있음 |
 | 계정 | Turnstile 가입, 비밀번호 변경과 초기화. 비밀번호 해시를 Argon2id로 바꿔 로그인이 빨라짐 |
 
 결함마다 원인과 결정은 `docs/DECISIONS.md`의 해당 날짜 항목에 있습니다.

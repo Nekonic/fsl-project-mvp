@@ -1,6 +1,6 @@
 # fsl-project-mvp
 
-사이버 공격과 방어를 실습하는 플랫폼입니다. 레드팀은 웹사이트를 공격하고, 블루팀은 ModSecurity와 OWASP CRS로 된 WAF, Suricata IDS로
+사이버 공격과 방어를 실습하는 플랫폼입니다. 레드팀은 웹사이트를 공격하고, 블루팀은 ModSecurity와 OWASP CRS로 만든 WAF와 Suricata IDS로
 방어합니다. 공격이 성공했는지는 공격당한 사이트가 자기 DB에 남긴 기록으로 정합니다.
 학습자 화면은 모두 한국어입니다. 공격이나 방어 한쪽을 AI 봇이 맡을 수 있습니다.
 
@@ -35,7 +35,7 @@
 
 학습은 실전 라운드로 합니다. 레슨은 다시 만들 예정이고, 지금 `platform/training/lessons/`는 빈 패키지입니다.
 
-라운드 한 판은 range 하나에서 돕니다. range에는 kali, waf, infra, target VM 네 대가 있습니다.
+라운드 한 판은 range 하나에서 진행됩니다. range에는 kali, waf, infra, target VM 네 대가 있습니다.
 공격 플레이어와 방어 플레이어가 하나씩 붙고, 플레이어는 사람이거나 봇입니다.
 
 | 매치업 | 공격 | 방어 | 라운드 내용 |
@@ -45,7 +45,7 @@
 | `atk_vs_bot` | 사람 | AI 방어 봇 | 스태프가 만든 문제 |
 | `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름은 샌드박스 |
 
-- `pvp`와 `sandbox`는 문제 없이 워게임 목록에서 엶. 문제를 주면 `400 problem_not_allowed`임.
+- `pvp`와 `sandbox` 라운드는 문제 없이 워게임 목록에서 열 수 있음. 문제를 주면 `400 problem_not_allowed`임.
 - `sandbox`는 만든 사람이 공격과 방어 자리를 모두 맡아 혼자 함. 학습자가 다른 계정을 넣으면 `400 creator_unseated`임.
 - 봇 매치업은 문제가 있어야 함. 없으면 `400 required`임.
 
@@ -72,7 +72,7 @@ WAF나 IDS 변경은 같은 파일로 룰 테스트를 통과해야 적용됩니
    라운드를 시작할 때 이 파일을 비움.
 4. 콘솔은 통과한 테스트가 없으면 `409 not_tested`로 거절함. 터미널 reload도 목록에 없는 해시면 불러오지 않음.
 5. 콘솔과 reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
-6. 플랫폼은 터미널에서 reload할 때 남긴 스냅샷을 다음 요청 때 새 버전으로 기록함.
+6. 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 요청 때 그 스냅샷을 새 버전으로 기록함.
 
 자세한 규칙은
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "방어 API와 룰 테스트"에 있습니다.
@@ -88,7 +88,7 @@ WAF나 IDS 변경은 같은 파일로 룰 테스트를 통과해야 적용됩니
 
 ### 문제(스태프)
 
-봇 매치업용 문제는 매치업, 시간 제한, 라운드를 시작할 때의 방어 설정인 posture를 정합니다. 룰 테스트에 쓸 케이스, 목표, 고객 트래픽도 문제가 정합니다.
+봇 매치업용 문제는 매치업과 시간 제한, 라운드를 시작할 때의 방어 설정인 posture를 정합니다. 룰 테스트에 쓸 케이스와 목표, 고객 트래픽도 문제에 들어갑니다.
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
@@ -118,7 +118,7 @@ WAF나 IDS 변경은 같은 파일로 룰 테스트를 통과해야 적용됩니
   - corp: MySQL 바이너리 로그에 관리자 추가, 회원 가입 설정 변경, 글 생성이나 덮어쓰기가 남으면 목표를 잃음.
 - 잃은 목표마다 탐지와 대응을 O/X로 매기고, 첫 공격부터 첫 대응까지 걸린 초를 옆에 적음.
   - 탐지 O: 그 목표의 공격 행동 가운데 하나라도 `expect`를 통과한 알림을 받음
-  - 대응 O: 목표를 잃기 전에 그 공격의 출발지 IP를 소진시킴, 또는 그 공격을 실제로 막는 WAF 버전을 올림.
+  - 대응 O: 목표를 잃기 전에 그 공격의 출발지 IP를 소진시켰거나, 그 공격을 실제로 막는 WAF 버전을 적용함.
     IDS 버전은 알리기만 하므로 대응이 아님.
 - 학습자 화면에는 점수, 난이도, 합계가 없음(2026-12-03). 케이스별 TP, FP, FN, TN 점수도 없음(2026-11-29).
 - 방어 실패로 끝나면 남은 목표를 대응 없이 잃은 것으로 세고, 게임 규칙으로 잃은 목표라서 점수와 복기에 `penalty`로 따로 표시함.
@@ -224,7 +224,7 @@ flowchart TB
 
 - 알림 수집, 출발지 소진, corp 변경 관찰 같은 라운드 읽기는 그 라운드에 API 요청이 올 때와 `refill`이 돌 때 함.
   흐름은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "라운드 흐름"에 있음.
-- 라운드 시간은 시작 준비(방어 초기 설정, baseline, 출발지 채우기)가 끝난 때부터 셈.
+- 라운드 시간은 방어 초기 설정과 baseline 읽기, 출발지 채우기까지 시작 준비가 끝난 때부터 셈.
 
 ### pool과 할당
 
@@ -235,7 +235,7 @@ flowchart TB
    - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
 4. 할당을 닫거나 하트비트 없이 만료되면 그 stack을 지우고 새로 만듦.
 
-코드 구조(다섯 단위 `users/`, `sandbox/`, `telemetry/`, `training/`, `scoring/`)는 [ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
+다섯 단위 `users/`, `sandbox/`, `telemetry/`, `training/`, `scoring/`로 나뉜 코드 구조는 [ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
 
 ## 요구 사항
 
@@ -339,7 +339,7 @@ curl -s -b cookies.txt http://ADDRESS:8000/api/staff/range/
 두 번째 요청은 스태프 계정으로 로그인한 쿠키가 있어야 합니다. slot마다 할당과 재생성 상태(`refill.state`)가 나오고,
 `idle`이면서 할당이 없는 slot을 새 할당이 받습니다. stack의 서버 상태는 `GET /api/staff/range/pool/`에 있습니다.
 
-라운드 하나를 처음부터 끝까지 돌리는 순서(할당 열기, 라운드 만들기, 시작, 케이스 발사, 종료, 점수 읽기)는
+할당을 열고 라운드를 만들어 시작하고, 케이스를 쏘고 끝낸 뒤 점수를 읽기까지 라운드 하나를 돌리는 순서는
 `test/plays.py`와 [test/README.md](test/README.md)에 있습니다.
 
 ## 문제 해결
@@ -364,7 +364,7 @@ curl -s -b cookies.txt http://ADDRESS:8000/api/staff/range/
 | `uv run bin/cloud down` | DB 백업 후 slot stack, `cr-mgmt`, 플랫폼 VM 삭제 |
 | `uv run bin/platform-rebuild` | 플랫폼 VM만 교체. range는 맞추지 않음 |
 
-`--replace`는 이렇게 돕니다.
+`--replace`의 순서:
 
 1. 이전 VM의 DB를 `backups/store-<UTC+9 시각>.pgdump`로 받음. 백업이 실패하면 아무것도 지우지 않음(`down`도 같음).
 2. 새 플랫폼 stack을 이전 stack 옆에 다른 이름으로 만듦(`cr-platform`과 `cr-platform-b`를 번갈아 씀).
@@ -402,7 +402,7 @@ curl -s -b cookies.txt http://ADDRESS:8000/api/staff/range/
 | 5601 | Kibana 직접 접속, VM loopback 전용 | ssh 터널. 인증 없음 |
 | 9200 | Elasticsearch, VM loopback 전용 | acceptance 테스트. 인증 없음 |
 
-- 플랫폼 VM의 보안 그룹은 22, 80, 443, 2222, 8000과 51820-51919/udp를 `network.allowed` 대역에만 엶(기본 `0.0.0.0/0`).
+- 플랫폼 VM의 보안 그룹은 22, 80, 443, 2222, 8000과 51820-51919/udp를 `network.allowed` 대역에만 허용함(기본 `0.0.0.0/0`).
   80과 443은 플랫폼이 직접 TLS를 받을 때만 쓰고, 컨테이너는 기본으로 이 둘을 열지 않음([HTTPS](docs/OPENSTACK.md#57-the-public-address-over-https)).
 - 사이트 창이 대상 사이트에서 받아 넘기는 응답에는 `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`이 붙음(`platform/nginx.conf`).
   대상 사이트의 스크립트는 하나도 돌지 않고, 폼 전송과 링크 이동은 됨.

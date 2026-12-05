@@ -29,7 +29,7 @@
 
 ### 한 라운드의 흐름
 
-1. 운영자가 할당을 엶(`POST /api/allocations/`). 워게임별 pool에 미리 띄워 둔 range 하나를 받음.
+1. 운영자가 할당을 열고(`POST /api/allocations/`) 워게임별 pool에 미리 띄워 둔 range 하나를 받음.
 2. 운영자가 그 할당 위에 라운드를 만듦. 매치업과 플레이어를 정하고, 봇 매치업이면 문제를 고름.
 3. 운영자가 라운드를 시작함. 플랫폼이 문제(`pvp`는 워게임)를 고정하고 posture를 적용함. WAF는
    posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.
@@ -157,7 +157,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도, 공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
-  users/       accounts.py(로그인, 가입, 승인, 삭제, 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
+  users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급, 조회, 폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작)
@@ -167,27 +167,27 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                suricata.py  경계: 룰 파일, -T 검사, 오프라인 -r 실행, 적용, 기본 룰 적재, 패킷 캡처,
                             터미널 reload 스냅샷 읽기, 로그를 끄는 룰(config: logging) 찾기,
                             통과한 테스트 목록 쓰기, 비우기
-               crs.py       경계: WAF 파일 여섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req rate, 키 읽기,
-                            터미널 reload 스냅샷 읽기, 임시 인스턴스 검사, 테스트, 통과한 테스트 목록 쓰기, 비우기
+               crs.py       경계: WAF 파일 여섯 개 읽기, 검사, 쓰기, nginx -t, reload, 되돌리기, limit_req의 rate와 키 읽기,
+                            터미널 reload 스냅샷 읽기, 임시 인스턴스로 검사와 테스트, 통과한 테스트 목록 쓰기, 비우기
                kibana.py    경계: Kibana API, space, 거부 규칙, 초기 설정, 로그 인덱스 패턴
                edge.py      경계: infra nftables pool, spent 집합, conntrack 정리
-               jump.py      경계: 플랫폼 sshd 점프 권한(플레이어, 박스마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
+               jump.py      경계: 플랫폼 sshd 점프 권한(플레이어와 박스 쌍마다 하나), 키 생성과 보관(같은 박스 주소면 같은 키), 박스 계정의 authorized_keys
                attacker.py  경계: 공격 박스(출발지, set-origin, set-peer, 명령 기록, 도구 이미지, 실행 중지)
                vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
                warm_up.py(slot을 내주기 전에 사이트가 topology.yaml의 warm_up 요청에 제때 답했는지 확인)
-               runner.py  substrate.py(runner 묶음, range 전체, slot, 할당별 범위)
+               runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
                management/commands/  refill_slots(refill 서비스: slot 다시 만들기와 라운드 읽기)  run_on_role
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 WAF 접근 로그 요청: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after
-               elastic.py   경계: 커서 읽기(늦게 색인된 문서를 30초까지 되돌아 읽음, 트래픽은 15초 전까지만), 접근, 오류 로그, 정규화, ingest 파이프라인 등록
+               elastic.py   경계: 커서 읽기(늦게 색인된 문서를 30초까지 되돌아 읽음, 트래픽은 15초 전까지만), 접근 로그와 오류 로그, 정규화, ingest 파이프라인 등록
                alerts.py    AlertCursor로 알림 수집과 읽기
                waf_log.py   WAF 접근 로그(트래픽), 오류 로그의 deny, limit_req 줄
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
-               views.py     이벤트 피드, 방어 쪽 알림, 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 잃은 IP만 읽음)   management/commands/  register_pipeline
+               views.py     이벤트 피드, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 잃은 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
     content/   catalog.py(wargames/와 cases/ 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API
@@ -200,7 +200,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                reading.py     할당 만료 확인과 catch_up(CR_READ_IN_BACKGROUND면 별도 스레드, 라운드마다 하나; 출발지 소진은 따로, 라운드마다 1초에 한 번까지)
                site.py(사이트 패널 프록시)  retention.py  views.py(라운드, 할당, 스태프 range API)
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
-               records.py     라운드 기록(점수, 복기 고정, 90일 보관)
+               records.py     라운드 기록(점수와 복기 고정, 90일 보관)
                debrief.py     끝난 라운드의 복기: 공격 봇 카드, 봇 의도, 두 갈래 타임라인
     traffic/   customers.py   정상 케이스와 고객 트래픽, 라운드마다 새로 만드는 고객 비밀번호
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
@@ -224,10 +224,10 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)
   entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
 bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.py  signin.py  prompts/
-               launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시, 속도, 허용 동작)
+               launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)
                pace.py  Dockerfile
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
-cases/         board.yaml  corp.yaml   공격, 정상 케이스(데이터만)
+cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 wargames/<board|corp>/  wargame.yaml  compose.yaml  topology.yaml  objectives.yaml  probes/  app/
                traffic.yaml(board만)  db/(corp만)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  openstack/  suricata/  filebeat/
@@ -239,24 +239,24 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task
                looks.ts     단계 색. index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
-               Kibana  Terminal(Kali, 방어 쪽 WAF, IDS 전환)  Site  Map(+map-symbols/)  IdsRules(읽기 전용)  Waf
-               RuleBench(WAF, IDS 룰 테스트)
+               Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)  IdsRules(읽기 전용)  Waf
+               RuleBench(WAF와 IDS 룰 테스트)
                Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
-               Brief(오른쪽 열의 라운드 문제, 워게임 설명)  Mistakes(사람 방어자의 남은 실수 기회 줄)
+               Brief(오른쪽 열의 라운드 문제와 워게임 설명)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
-               staff/  문제, posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표, 케이스 목록)
+               staff/  문제 편집기, posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표와 케이스 목록)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
                RoundAttack  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Problems  Postures  Users  Range)
   src/console/ Console.tsx(layouts.ts의 선언대로 레일, 본문, 오른쪽 열을 그림)  AsideDock.tsx, asideDock.ts(오른쪽 열 카드: ui의 Card, CardHead 한 줄. 머리를 누르면 접히고, 열 밖으로 끌면 뜨고, 열 위에 놓으면 붙음. 모두 뜨면 열이 사라짐. 상태는 편마다 localStorage)  dockTitle.ts(패널이 카드 머리의 제목과 요약을 정함)  RoundHeader.tsx
-  src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인, 가입 카드)
+  src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
                hooks.ts(useResource, useEvents 등)  schema.d.ts(생성, 커밋 안 함)
-  src/         layouts.ts(공격, 방어 콘솔의 레일 순서와 오른쪽 열)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
+  src/         layouts.ts(공격 콘솔과 방어 콘솔의 레일 순서와 오른쪽 열)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
-               wargame.ts(워게임 이름, 설명)  App.tsx  main.tsx
+               wargame.ts(워게임 이름과 설명)  App.tsx  main.tsx
   mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시
 ```
 
@@ -365,8 +365,8 @@ sequenceDiagram
 - 운영자 종료, 기권, 할당 만료, 방어 실패로 끝나는 라운드는 `lifecycle.close_round`가 공격자를 끊은(edge의
   origin 비움, 도구 실행 중지) 바로 뒤 `ended`로 바꿈. 종료 시각은 이 시각이고, 이때부터 점수에 들어갈 수 있는
   것은 없음. 터미널 회수와 VPN 분리, 정상 트래픽 중지, 마지막 읽기(`lifecycle.end_reads`, 정상 트래픽을 새로
-  보내지 않음, 방어 실패면 그 뒤 남은 목표의 penalty 기록)는 `ending_since`가 남아 있는 동안 밀린 작업으로 남고, 기권은
-  다음 읽기가, 운영자 종료, 방어 실패, 할당 만료는 그 요청이 바로 이어서 처리함. 마지막 읽기는 origin 소진과
+  보내지 않음, 방어 실패면 그 뒤 남은 목표의 penalty 기록)는 `ending_since`가 남아 있는 동안 밀린 작업으로 남음. 기권이면
+  다음 읽기가, 운영자 종료와 방어 실패, 할당 만료면 그 요청이 바로 이어서 처리함. 마지막 읽기는 origin 소진과
   터미널 reload 기록을 `ended` 뒤에도 진행 중처럼 셈(`Round.counts_play`). 판정은 이 밀린 작업이 끝날 때까지 기다리고,
   종료 시각에서 `CR_JUDGE_AFTER_SECONDS`가 지난 뒤 그 라운드를 처음 읽는 요청(`lifecycle.judge_late`)이 라운드를 잡고
   알림을 한 번 더 수집해 목표를 정한 뒤 `Round.judged_at`을 적고 `round.judged`를 남김. 그래서 종료
@@ -596,7 +596,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   겹친 행동이 없는 corp 손실은 `earliest`, `latest`를 비워 둠(2026-12-03 전에 저장한 행은 2분 구간이 남아 있어 corp는 그 구간을 쓰고, board는
   그 값을 보지 않음). `detected`는 그 공격 행동 가운데 하나라도 `expect`를
   통과한 알림을 받았는지, `responded`는 목표를 잃기 전에 그 행동들의 출발지가 소진됐거나(`Origin.spent_by`가
-  `deny`, `limit_req`) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 콘솔이나 터미널로 올라간 WAF 버전(`RuleSet`, `setup`
+  `deny`, `limit_req`) 첫 알림 뒤에(알림이 없으면 첫 행동 뒤에) 콘솔이나 터미널로 적용된 WAF 버전(`RuleSet`, `setup`
   제외) 가운데, 붙은 통과 테스트가 그 행동들의 요청을 다시 보내 공격 요청을 막은 것이 있는지임
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
@@ -708,7 +708,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ### 누가 봇 자리를 만들고 띄우나
 
-- 승인된 계정은 누구나 `{step}` 자리(난이도로 만든 봇 자리)가 있는 봇 라운드를 엶(DECISIONS 2026-12-03).
+- 승인된 계정은 누구나 `{step}` 자리(난이도로 만든 봇 자리)가 있는 봇 라운드를 열 수 있음(DECISIONS 2026-12-03).
   이 자리는 플랫폼이 띄움.
 - `{name}` 자리(토큰을 한 번 돌려주는 외부 드라이버)는 스태프만 만듦.
 - 라운드가 시작되면 `training/round/bot_runs.py`가 봇 자리마다 `BotRun`을 만듦.
