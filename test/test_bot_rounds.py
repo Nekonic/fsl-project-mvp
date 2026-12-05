@@ -72,7 +72,7 @@ def test_a_bot_player_reads_the_end_and_the_score_with_its_own_token(bot_round, 
     assert played["running"].status == 409 and "round_running" in played["running"].codes, played["running"].text
     assert played["shown"].ok and played["shown"].body["phase"] == "ended", played["shown"].text
     assert played["score"].ok, played["score"].text
-    assert played["score"].body == played["operator_score"].body, (
+    assert played["score"].body == plays.as_a_player_sees_it(played["operator_score"].body), (
         "the bot read a different score from the operator's for the same ended round")
 
 
