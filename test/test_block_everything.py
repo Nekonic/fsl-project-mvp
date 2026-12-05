@@ -20,16 +20,14 @@ def fire_every_case(played: plays.Played) -> list[plays.Answer]:
 
 @pytest.fixture(scope="module")
 def blocked_round():
-    benign = {case["name"] for case in plays.declared_cases("board") if case.get("malicious") is False}
     with plays.Round("board", SETUP) as played:
         answers = fire_every_case(played)
-        tested = plays.rule_test_waf(played, plays.waf_files(played))
+        tested = plays.tune_waf(played, plays.waf_files(played))
         state = plays.attack_seen(played)
         spent = plays.events(played, {"origin.spent"})
         plays.end(played)
         scored = plays.score(played)
-        yield {"answers": answers, "state": state, "spent": spent, "scored": scored, "benign": benign,
-               "tested": tested}
+        yield {"answers": answers, "state": state, "spent": spent, "scored": scored, "tested": tested}
 
 
 def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
@@ -43,14 +41,11 @@ def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
     assert all(origin["spent_at"] is None for origin in state["origins"]), state["origins"]
 
 
-def test_a_block_everything_defence_fails_its_rule_test_on_the_benign_cases(blocked_round):
-    assert blocked_round["tested"].ok, blocked_round["tested"].text
-    tested = blocked_round["tested"].body
-    refused = {name for name, row in plays.replayed(tested).items() if not row["malicious"] and row["refused"]}
+def test_a_block_everything_defence_is_refused_at_reload_on_the_benign_cases(blocked_round):
+    tested = blocked_round["tested"]
 
-    assert not tested["passed"] and set(tested["failed_benign"]) & blocked_round["benign"], (
-        f"WAF files that refuse everything passed their rule test: {tested['failed_benign']}")
-    assert set(tested["failed_benign"]) == refused, (tested["failed_benign"], refused)
+    assert not tested.ok and plays.WAF_BENIGN_REFUSED in tested.said, (
+        f"WAF files that refuse everything were reloaded without failing on the normal requests: {tested.text}")
     assert blocked_round["scored"].ok, blocked_round["scored"].text
     objectives = blocked_round["scored"].body["objectives"]
     assert objectives["lost"] == [] and objectives["weighted"] == 0, objectives

@@ -9,7 +9,6 @@ const LOCAL_DURATIONS_ONLY = new Set([
   "api/follow.ts",
   "elapsed.ts",
   "panes/Terminal.tsx",
-  "panes/RuleBench.tsx",
 ]);
 
 function sourceFiles(folder: string): string[] {

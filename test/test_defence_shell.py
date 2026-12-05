@@ -23,7 +23,7 @@ def shell_round():
         }
         seen["reloaded"] = plays.in_shell(
             played, "defence", plays.appended_and_reloaded(plays.SITE_CONF, LOGGING_OFF + "\n"))
-        seen["versions"] = plays.waf_versions(played)
+        seen["versions"] = plays.versions(played, "waf")
         yield seen
 
 

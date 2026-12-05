@@ -3,7 +3,6 @@ import { SessionContext } from "./api/hooks";
 import { RoundLobby } from "./pages/RoundLobby";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DebriefReport, freeActionLines, LISTED_REQUESTS_AT_MOST, lootRefusedText, matchedRuleLines } from "./pages/Debrief";
-import { RuleTestSection } from "./panes/RuleBench";
 import { t } from "./strings";
 
 function json(body: unknown, status = 200): Response {
@@ -73,47 +72,6 @@ describe("refused loot in the debrief (review r49 F6)", () => {
     expect(lootRefusedText({ lane: "attack", kind: "loot.refused", at: null, reason: "no_match", matched: 0 })).toBe(t("debrief.row.loot.refused.no_match"));
     expect(t("debrief.row.loot.refused.no_match")).toContain("해시가 맞지 않음");
     expect(t("r28.loot.wrong_rows", { names: "admin" })).toContain("해시가 맞지 않음");
-  });
-});
-
-describe("WAF rule test of the attacker's requests (review r49 F7)", () => {
-  const tally = (count: number, refused: number, denied: number, passed: number) => ({ count, refused, denied, passed, alerted: 0 });
-  const result = {
-    test: 801, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [],
-    cases: [{ case: "a", title: "attack a", malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, kind: "attack" as const, alerts: [] }],
-    summary: { attack_cases: tally(1, 0, 0, 1), tool_cases: tally(0, 0, 0, 0), probe_cases: tally(0, 0, 0, 0), benign_cases: tally(0, 0, 0, 0), attacker_requests: tally(3, 1, 1, 1) },
-    attacker_requests: { count: 3, replayed: 2, refused: 1, origin_denied: 1, passed: 1, tool_runs: 0, passed_requests: [{ method: "GET", host: "board.com", path: "/a", count: 1 }],
-      lines: [
-        { method: "GET", host: "board.com", path: "/a", outcome: "passed", count: 1 },
-        { method: "GET", host: "board.com", path: "/b", outcome: "denied", count: 1 },
-        { method: "GET", host: "board.com", path: "/c", outcome: "refused", count: 1 },
-      ] },
-  };
-
-  it("gives every outcome of the summary its rows, under the word the attack rows use", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={result as never} />);
-    const outcomeOf = (path: string) => screen.getByText(`GET board.com${path}`).closest("tr")?.querySelectorAll("td")[1]?.textContent;
-    expect(outcomeOf("/a")).toBe(t("rule_test.missed"));
-    expect(outcomeOf("/b")).toBe(t("r30.rule_test.deny"));
-    expect(outcomeOf("/c")).toBe(t("rule_test.refused"));
-    const attackRow = screen.getByText("attack a").closest("tr")?.querySelector(".badges > span")?.textContent;
-    expect(attackRow).toBe(t("rule_test.missed"));
-    const attackerLine = [...document.querySelectorAll(".stats")].find((one) => one.textContent?.startsWith(t("r40.rule_test.section.attacker")));
-    expect(attackerLine?.textContent).toContain(t("rule_test.missed"));
-    expect(attackerLine?.textContent).not.toContain(t("rule_test.let_through"));
-  });
-});
-
-describe("rule test changes against the applied version (review r49 F9)", () => {
-  it("names the comparison once, as the column head, not on every row", () => {
-    const row = (name: string) => ({ case: name, title: `title ${name}`, malicious: true, sent: true, alerted: false, refused: false, denied: false, corroborated: null, recorded_run: false, kind: "attack" as const, alerts: [] });
-    render(<RuleTestSection engine="waf" stale={false} result={{
-      test: 802, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [],
-      cases: [row("one"), row("two"), row("three")],
-      against_applied: ["one", "two", "three"].map((name) => ({ case: name, title: `title ${name}`, was: true, now: false })),
-    } as never} />);
-    expect(screen.getAllByText(t("rule_test.against_applied"))).toHaveLength(1);
-    expect(screen.getAllByText("title two")).toHaveLength(2);
   });
 });
 

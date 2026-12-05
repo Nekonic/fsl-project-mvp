@@ -172,8 +172,6 @@ describe("no middle dot on a learner screen (r33 B6)", () => {
   });
 
   it("writes the elapsed seconds with no middle dot", () => {
-    expect(t("r20.rules.testing_elapsed", { seconds: 15 })).toBe("룰 테스트 중 15초");
-    expect(t("r21.rules.applying_elapsed", { seconds: 1 })).toBe("적용 중 1초");
     expect(t("r33.lobby.starting_elapsed", { seconds: 3 })).toBe("시작하는 중 3초");
   });
 });

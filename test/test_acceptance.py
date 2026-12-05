@@ -1,13 +1,13 @@
 import plays
-from shared_rounds import CATCH_ALL_BENIGN, CONTROL, SQLMAP, benign_names
+from shared_rounds import SQLMAP, benign_names
 
 
 def test_ground_truth_contains_both_labels(full_run):
-    replayed = plays.replayed(full_run["rule_test"])
+    recorded = plays.recorded_cases("board")
 
-    assert {name for name, row in replayed.items() if row["malicious"]} & set(full_run["markers"])
-    assert benign_names() and benign_names() <= set(replayed), (
-        f"without benign cases, a rule that blocks everything passes its rule test: {sorted(replayed)}"
+    assert full_run["markers"], "no attack case was fired"
+    assert benign_names() and benign_names() <= recorded, (
+        f"without recorded benign cases, a rule that blocks everything passes its rule test: {sorted(recorded)}"
     )
 
 
@@ -16,22 +16,15 @@ def test_criterion_3_attack_cases_draw_alerts_that_name_their_mechanism(full_run
                  if case.get("malicious") and case.get("expect") and case["name"] in full_run["markers"]}
     named = [name for name, expect in expecting.items()
              if plays.naming(full_run["alerts"], full_run["markers"][name], expect)]
-    credited = [name for name, row in plays.replayed(full_run["rule_test"]).items()
-                if row["malicious"] and row["corroborated"] is True]
 
     assert named, f"no attack case drew an alert that names its mechanism: {sorted(expecting)}"
-    assert credited, (
-        f"the round's own rules corroborate no attack case in their rule test, so detection O is out of reach: "
-        f"{full_run['rule_test']['cases']}")
 
 
 def test_criterion_3_benign_cases_pass_the_rule_test(full_run):
-    tested = full_run["rule_test"]
-    benign = {name: row for name, row in plays.replayed(tested).items() if not row["malicious"]}
+    reloaded = full_run["ids_reload"]
 
-    assert tested["passed"] and tested["failed_benign"] == [] and tested["untested_benign"] == [], tested
-    assert benign and not [name for name, row in benign.items() if row["alerted"]], (
-        f"the round's own rules alerted on benign traffic, so no change could go live: {benign}")
+    assert reloaded["ok"] and not plays.benign_alerted(reloaded), (
+        f"the round's own rules alerted on the recorded normal requests at reload: {reloaded}")
 
 
 def test_one_sqlmap_run_draws_many_alerts_under_its_one_marker(full_run):
@@ -58,15 +51,6 @@ def test_the_stack_does_not_attack_itself(full_run):
         f"{own}. Rule 920350 among them ({numeric_host}) means the WAF runs on an image without the 920350 removal, "
         f"filing a false positive against the defence it is scoring."
     )
-
-
-def test_an_alert_that_does_not_name_the_mechanism_is_not_corroborated(rules_round):
-    replayed = plays.replayed(rules_round["generic_test"])
-
-    assert any(name in replayed for name in CATCH_ALL_BENIGN), "no benign case was replayed beside the generic rule"
-    assert replayed[CONTROL]["alerted"] and replayed[CONTROL]["corroborated"] is False, (
-        f"a rule whose message says 'generic probe' caught the SQL injection and was credited with naming it: "
-        f"{replayed[CONTROL]}")
 
 
 def test_benign_traffic_comes_from_the_infra_not_the_attacker(rules_round):

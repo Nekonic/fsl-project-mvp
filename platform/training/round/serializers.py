@@ -303,6 +303,7 @@ class Score(serializers.Serializer):
     objectives = Objectives()
     free_actions = FreeActions()
     mistakes = ScoredMistake(many=True, required=False)
+    mistakes_allowed = serializers.IntegerField(required=False)
 
 
 class Topology(serializers.Serializer):

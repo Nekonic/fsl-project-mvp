@@ -147,7 +147,7 @@ def from_attacker(path: str, allocation: int | None = None) -> None:
 
 def runs_the_declared_rules(played: plays.Played) -> str:
     committed = plays.declared_rules(played.wargame)
-    live = plays.ids_rules(played)["text"]
+    live = plays.ids_rules(played)
 
     assert live == committed, (
         f"round {played.round} started with a sensor that is not running the rule set this repo declares. A test "

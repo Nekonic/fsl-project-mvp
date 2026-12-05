@@ -194,7 +194,8 @@ class Score(MatchView):
                                       asked.get("correlation"))
             kept = service.shown_score(request.round, found)
         return Response(serializers.Score({"pending": service.pending(request.round), **service.score_seen_by(kept, staff),
-                                           "mistakes": service.defence_mistakes(request.round)}).data)
+                                           "mistakes": service.defence_mistakes(request.round),
+                                           "mistakes_allowed": service.mistakes_allowed()}).data)
 
 
 class Topology(MatchView):

@@ -35,7 +35,8 @@
    posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.
    출발지 주소를 채우고, Kibana space와 정상 고객 트래픽을 시작함.
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격함. 방어자는 WAF 파일과 IDS 룰을 고침. 바꾼
-   룰은 룰 테스트를 통과해야 반영됨.
+   WAF 파일이 막을 수 있으면 reload 때 룰 테스트를 통과해야 반영됨. IDS 룰은 바로 반영되고 정상 요청에 알림이
+   나면 경고만 받음.
 5. 플랫폼은 API 요청이 올 때와 `refill` 서비스가 돌 때 라운드를 읽음. 알림을 모으고, 막힌 출발지를
    소진하고, 잃은 목표를 적음.
 6. 제한 시간, 목표 전부 잃음, 운영자 종료, 기권 같은 이유로 라운드가 끝남. 플랫폼은 공격자를 끊고
@@ -153,7 +154,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
                strings.py   strings/server.json 읽기
-  domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표)
+  domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도, 공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
@@ -239,9 +240,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task
                looks.ts     단계 색. index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
-               Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)  IdsRules(읽기 전용)  Waf
-               RuleBench(WAF와 IDS 룰 테스트)
-               Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
+               Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)
+               LimitWarning(limit_req 경고 띠)  Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
                Brief(오른쪽 열의 라운드 문제와 워게임 설명)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
                staff/  문제 편집기, posture 편집기, 가져오기. RoundSetupEditor(봇 난이도, 공격 봇 카드 체크), WargameCatalog(워게임의 목표와 케이스 목록)
@@ -291,7 +291,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | Elasticsearch(검색, 삭제, bulk, ingest 파이프라인) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
 | Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 각 `topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
-| CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 각 `topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 API의 `files`에 CRS 룰 텍스트를 씀 |
+| CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 각 `topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
 | Kibana API | `sandbox/kibana.py` | `platform/nginx.conf`: 거부할 Kibana API 경로, space 안 API 호출을 `kibana-gate`로 넘기기, `api/spaces/space` 직접 응답. `front/src/panes/Kibana.tsx`가 Kibana localStorage 키를 미리 씀 |
 | 로그 인덱스 패턴(`logs-*`) | `sandbox/kibana.py` | `cr/config.py`의 기본값. `test/test_event_time.py` |
 | range 노드 이름(`cr-kali`, `cr-waf`, `cr-infra`, `cr-target`) | 없음(설정으로 넘김) | `cr/config.py`의 기본값. `platform/entrypoint.sh`가 `vm-terminal.sh cr-kali attack`, `vm-terminal.sh cr-waf defence`, `vm-terminal.sh cr-infra ids`를 띄움 |
@@ -349,7 +349,7 @@ sequenceDiagram
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
   잃은 것이라 점수와 복기에 따로 표시함. loot 제출로 마지막 목표를 잃으면
   그 요청이 다음 읽기를 기다리지 않고 바로 `all_objectives_lost`로 끝냄(`lifecycle.end_if_all_objectives_lost`,
-  기권처럼 `close_round`). 그 사이 끝난 룰 테스트가 실수로 세어져 `defender_failed`로 바뀌지 않음.
+  기권처럼 `close_round`). 그 사이 끝난 reload 검사가 실수로 세어져 `defender_failed`로 바뀌지 않음.
 - 할당은 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분) 동안 하트비트가 없으면 만료됨. 운영자와 플레이어가 하트비트를
   보냄.
 - 라운드 읽기는 두 곳에서 부름. `refill` 서비스가 돌 때마다 `training/round/reading.read_every_round`가 진행 중이거나
@@ -392,7 +392,7 @@ sequenceDiagram
 | `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/free/`(빈 range가 있는지, 기다리는 동안 읽음), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
-| `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,probes,ids/rules,ids/rules/versions,ids/rules/versions/<n>,ids/rules/test,ids/rules/tests/<t>,ids/terminal,waf,waf/versions,waf/versions/<n>,waf/check,waf/test,waf/tests/<t>,waf/apply,terminal,kibana}/` | 방어 API. IDS 룰을 쓰는 경로는 없음. `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
+| `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
 | `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 난이도, 스태프 워게임 목록에 그 워게임의 공격 카드 |
 | `match` | `/api/bot-steps/`, `/api/rounds/<r>/debrief/` | 난이도 표(로비), 끝난 라운드의 복기(진행 중이면 `409 round_running`) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수, 복기). 스태프는 모두 |
@@ -483,12 +483,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - WAF는 라운드 시작 때 이미지 그대로의 파일에서 시작함. `sandbox.crs.stock`이 `crs-setup.conf`는 WAF의
   `crs-setup.conf.example`(이미지를 구울 때 복사한 원본)로, 나머지 파일은 빈 파일로 돌려주고, posture가 적은 파일만
   그 위에 덮음. 그리고 DetectionOnly로 시작함(`sandbox.crs.detection_only`가 `crs-setup.conf`에
-  `SecRuleEngine DetectionOnly`를 덧붙임). posture가 `SecRuleEngine`을 적으면 그 모드를 따름. `GET defence/waf/`는
-  지금 모드를 `rule_engine`(`On`, `Off`, `DetectionOnly`)으로 돌려주고, 방어자가 `SecRuleEngine On`을 적어 테스트를 통과하면
-  막기 시작함.
-- IDS 룰은 단독 센서를 다루듯 센서에서 고침(2026-11-22 결정). API와 콘솔에는 IDS 룰을 쓰는 경로가 없고,
-  `GET ids/rules/`는 센서가 지금 돌리는 룰 파일, 마지막 버전, 그 파일이 마지막 버전과 같은지(`recorded`)를 돌려줌.
-  `ids/rules/test/`(probes로 테스트)와 버전 이력은 그대로 있음.
+  `SecRuleEngine DetectionOnly`를 덧붙임). posture가 `SecRuleEngine`을 적으면 그 모드를 따름. 방어자가 WAF 터미널에서 `SecRuleEngine On`을 적어
+  reload하고 그 테스트를 통과하면 막기 시작함.
+- 룰은 터미널에서만 바뀜(2026-12-06 결정). 콘솔에는 IDS 룰 패널, WAF 패널, 룰 테스트 패널과 버튼이 없고,
+  방어 API에는 룰을 읽고 검사하고 테스트하고 적용하는 호출이 없음. 남은 것은 버전 목록과 버전 한 건
+  (`GET ids/rules/versions/`, `GET waf/versions/`, 버전 한 건은 `files`까지), 두 터미널 권한, Kibana, 방어 상태임.
+  플랫폼이 직접 쓰는 것은 라운드 시작의 posture와 되돌리기뿐임(`rules.apply_waf`, `rules.apply_ids`, `source: setup`).
 - WAF는 `files`(파일 경로 → 파일 전체 텍스트)를 받음. 방어 쪽이 고치는 WAF 파일은
   `crs-setup.conf`, `REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`, `RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf`,
   `/etc/nginx/defence/`의 `http.conf`(http 블록), `board.com.conf`, `corp.com.conf`(각 server 블록)임.
@@ -496,40 +496,43 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   있고, 방어 파일 어느 줄 어느 자리에든 `access_log`, `log_format`, `error_log`, `open_log_file_cache`, `SecAudit*`, `ctl:audit*`가
   있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
   검사하지 않은 파일을 불러올 수 있는 nginx `include`와 ModSecurity `Include`, `IncludeOptional`도 거부함.
-  콘솔에서 적용할 때는 보낸 파일과 함께 다시 불러올 지금 파일도 검사하고, 룰 테스트의 scratch도 그렇게
-  함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
+  룰 테스트의 scratch도 같은 검사를 함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
-- 룰 테스트를 통과해야 반영됨(2026-11-22 결정). 테스트는 엔진이 받아들이고(WAF 임시 설정의 `nginx -t`, IDS
-  `suricata -T`) 라운드의 정상 케이스를 빠짐없이 시험해 WAF가 막은 것(아래 WAF 항목의 정의)도, IDS가 알림을 낸 것도 없어야
-  통과임(`passed`, 걸린 케이스는 `failed_benign`). WAF 테스트는 고객 주소를 `deny`하는 파일도 통과시키지 않음
-  (`denied_customers`). 사람 방어자의 라운드에서는 `failed_benign`이나 `denied_customers`가 있는 테스트가 실수 한 번으로
-  세어지고(`training/defence/mistakes.py`, `defence.mistake`, 방어 상태의 `mistakes`), 세 번째 실수로 라운드는 방어 실패
-  (`defender_failed`)로 끝남. 크롤러와 스캐너 주소를 막는 것은 세지 않음. AI 방어자는 같은 거부를 받지만 세지 않음. probes가 없어 시험하지 못한 정상 케이스가 하나라도 있거나 시험한
-  정상 케이스가 없으면 통과하지 못함(`untested_benign`). 통과하면 `ruletest.permitted`가 박스가 계산하는 해시를
-  `sandbox.crs.permit`, `sandbox.suricata.permit`으로 root 전용 파일 `/var/lib/cr-reloaded/waf.passed`(cr-waf)와
-  `.../ids.passed`(센서 노드)에 한 줄씩 적음. WAF 해시는 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로
-  늘어놓은 것의 sha256(`crs.loaded_sha`), IDS 해시는 룰 파일의 sha256임. posture를 적용할 때 두 목록을 비움
-  (`ruletest.forget_passed`). 콘솔 적용은 지금 파일과 보낸 파일을 합친 결과가 이 라운드에서 통과한 테스트의 해시와
-  같아야 받고(`409 not_tested`), 그 합친 파일 전체를 씀. 두 reload 래퍼는 스냅샷의 해시가 목록에 없으면 불러오지
-  않고 이유를 찍고 끝남. 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)은
-  `crs.apply`가 reload 전에 그 해시를 목록에 넣음. 터미널 reload로 기록한 버전은 같은 파일로 통과한 테스트에
-  묶임.
+- WAF reload는 막을 수 있는 파일일 때만 룰 테스트를 거침(2026-12-06 결정). 래퍼(`deploy/roles/waf/nginx`)가
+  스냅샷에서 `SecRuleEngine On`(또는 설정이 없음), `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`
+  가운데 하나를 찾고, 그 해시가 이번 라운드에 통과한 목록(`/var/lib/cr-reloaded/waf.passed`)에 없으면
+  `waf.request`를 쓰고 기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)가 요청을 가져가 `limit_req`가
+  워게임 하한(`limit_floor_rpm`, `limit_floor_burst`)보다 낮으면 테스트 없이 거부하고(실수로 세지 않음), 아니면
+  룰 테스트를 돌려 실수를 세고 `waf.result`에 답함. 래퍼는 막힌 정상 요청, deny한 정상 고객 IP, 실수 횟수만
+  찍음. 240초 안에 답이 없으면 reload를 거부하고 실수로 세지 않음. 막을 수 없는 파일(DetectionOnly이고 위
+  지시어가 없음)은 테스트 없이 불러옴.
+- 룰 테스트는 엔진이 받아들이고(WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지
+  않아야 통과임(`passed`, 걸린 케이스는 `failed_benign`). 고객 주소를 `deny`하는 파일도 통과시키지 않음
+  (`denied_customers`). probes가 없어 시험하지 못한 정상 케이스가 하나라도 있거나 시험한 정상 케이스가 없으면
+  통과하지 못함(`untested_benign`). 사람 방어자의 라운드에서는 이런 WAF 테스트가 실수 한 번으로 세어지고
+  (`training/defence/mistakes.py`, `defence.mistake`, 방어 상태의 `mistakes`), 세 번째 실수로 라운드는 방어 실패
+  (`defender_failed`)로 끝남. 크롤러와 스캐너 주소를 막는 것은 세지 않음. AI 방어자는 같은 거부를 받지만 세지
+  않음. 결과(`RuleTest.result`)는 저장만 하고 API로 내보내지 않음. 버전의 `tested`와 `same_as_tested`, 대응 O의
+  근거(`rules.applied`)가 이것을 씀.
+- 통과하면 `ruletest.permitted`가 박스가 계산하는 해시를 `sandbox.crs.permit`으로 root 전용 파일
+  `/var/lib/cr-reloaded/waf.passed`에 적음. 해시는 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은
+  것의 sha256(`crs.loaded_sha`)임. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`). 플랫폼이 직접
+  불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)은 `crs.apply`가 reload 전에 그 해시를 목록에 넣음.
+- IDS reload는 테스트 없이 불러옴. 래퍼(`deploy/roles/infra/suricatasc`)가 reload한 뒤 `ids.request`를 쓰고,
+  플랫폼(`rules.answer_ids_reload`)이 정상 케이스의 pcap을 불러온 룰로 오프라인 재생해 알림이 난 요청을 답함.
+  래퍼는 그 요청을 경고로 찍고 0으로 끝남. IDS 변경은 어디서도 실수로 세지 않음. 방어자는 `sudo tcpdump`로
+  자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음(`deploy/roles/infra/suricata`).
 - 터미널에서 reload한 파일도 다음 읽기 때 같은 검사를 거침. 검사 대상은 reload 때 남긴
   스냅샷임. 걸리면 기록하지 않고 마지막 버전 파일을 써서 reload하고 `rule.refused` 이벤트를 남김. IDS는
   `config: logging`이 든 룰(그 트랜잭션의 eve 기록을 끔)이 걸리는 대상이고, 백슬래시로 여러 줄에 이어 쓴 룰도 한
   룰로 봄. reload하지 않고 고치기만 한 파일은 검사하지도 되돌리지도 않음.
-- WAF 흐름: 읽기 → 검사(`nginx -t`) → probes로 테스트(통과 필수) → 쓰기 → reload → 버전 기록(파일 텍스트와 해시,
-  `RuleSet.files`, `sha`, `source`). nginx가 거부하면 이전 파일로 되돌림. IDS는 라운드 시작 때 posture의 룰만
-  플랫폼이 쓰고(센서마다 차례로, 하나라도 거부하면 앞서 쓴 센서를 되돌림), 그 뒤로는 터미널 reload로만 바뀜.
-- `check/`(WAF만): `sandbox.crs.refusals`와 임시 설정의 `nginx -t`(오류는 파일 경로와 줄로 돌려줌).
-- `test/`: 라운드의 probe 케이스와 그 워게임의 정상 HTTP 케이스 전부를 probes로 돌림. 실제 대상, 실제 센서,
-  라운드의 알림은 건드리지 않음. WAF 테스트는 여기에 이 라운드의 공격 행동이 지금까지 보낸 요청
+- 룰 테스트의 재생: 라운드의 probe 케이스와 그 워게임의 정상 HTTP 케이스 전부를 probes로 돌림. 실제 대상,
+  실제 센서, 라운드의 알림은 건드리지 않음. WAF 테스트는 여기에 이 라운드의 공격 행동이 지금까지 보낸 요청
   (`rules.attack_requests`: 쏜 케이스는 그 probes, 자유 요청과 사이트 패널 요청은 플랫폼이 남긴 method, host, path, query,
   header, body)을 테스트마다 새로 만든 마커(`replay-<test>-<무작위>`)로 더해 보내고, 행동마다 막혔는지를 원래 행동의
   마커로 테스트 결과의 `actions`에 남김. 방어자가 access log에서 본 실제 마커에 건 룰은 다시 보낸 요청을 막지
-  못함. 이 목록은
-  방어 쪽 API에 내보내지 않음(알림이 없던 공격까지 드러나므로). 도구 실행과 명령은 다시 보낼 수 없어 빠짐.
+  못함. 도구 실행과 명령은 다시 보낼 수 없어 빠짐.
   - IDS: 센서 노드에서 같은 고정 이미지와 `suricata.yaml`로 케이스 pcap을 모은 폴더에 `suricata -r`을 한 번 돌리고,
     `/var/log/suricata` 밖의 임시 `eve.json`에서 알림마다 `pcap_filename`으로 케이스를 가림.
   - WAF: cr-waf에 따로 띄운 nginx 마스터(자기 prefix, `127.0.0.1`의 임시 포트, 자기 audit log)가 loopback의
@@ -537,14 +540,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
     `curl` 하나(`--config`, 요청마다 `next`)로 SSH 한 번에 보내고 임시 audit log를 읽은 뒤 내림. 임시 nginx는
     `X-Upstream-Status` 헤더를 붙이고, 400이나 403이면서 upstream이 같은 상태로 답하지 않은 요청만 WAF가 막은 것으로 셈.
     probes에 담긴 사이트 자체의 403은 막음이 아님(2026-11-30 결정).
-  - WAF에서 도구 케이스는 `untested: tool_case`, probes가 없는 케이스는 `untested: not_recorded`임.
-    도구 케이스의 probes는 pcap뿐이고 `<case>.request.json`이 없어, WAF 테스트가 보낼 요청이 없음.
-  - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`(알림이 났는지), `refused`(WAF가 막았는지,
-    IDS는 `null`), `corroborated`(`expect`를 통과했는지)를 냄. TP, FP, FN, TN 같은 분류나 합계는 없음.
-    `against_applied`는 적용된 버전의 테스트 결과와 비교해 WAF의 막음이나 IDS의 알림이 바뀐 케이스를 `was`, `now`로 냄.
-  - 할당과 엔진마다 한 번에 하나만 돌고, 두 번째는 `409 test_busy`임.
-- `apply/`(WAF만): `base_version`이 최신이 아니면 `409 stale_version`. 같은 파일로 통과한 테스트가 없으면
-  `409 not_tested`이고, 있으면 그 테스트를 붙여 `same_as_tested`로 기록함.
+  - 결과는 `domain.verdicts`가 마커로 알림을 묶어 케이스마다 `alerted`, `refused`(IDS는 `null`), `corroborated`
+    (`expect`를 통과했는지)를 냄. TP, FP, FN, TN 같은 분류나 합계는 없음.
+  - 할당과 엔진마다 한 번에 하나만 돎.
 - `GET waf/terminal/`: cr-waf 관리 주소로 가는 점프 권한, 계정 `analyst`. 방어 파일만 쓸 수 있고 `sudo nginx -t`,
   `-T`, `-s reload`, `systemctl reload nginx`만 root로 돌리며, 네트워크는 loopback만 닿음(`curl`로 WAF를 거쳐
   사이트를 시험).
@@ -566,9 +564,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   시각이 마지막 버전에 남긴 시각(`RuleSet.reloaded`)과 다르고 내용이 다르면 `source: terminal`인 새 버전으로
   기록함. 그래서 reload한 뒤 다음 읽기 전에 파일을 또 고쳐도, 기록되는 것은 reload한 내용이고 고친 파일은
   그대로 둠. 고치기만 하고 reload하지 않은 것은 돌고 있지 않으므로 기록하지 않음.
-  `GET waf/`와 `GET ids/rules/`의 `recorded`가 지금 파일이 마지막 버전과 같은지 알려 줌. `GET waf/`의
-  `tested`는 지금 디스크에 있는 파일을 통과시킨 이번 라운드 룰 테스트 번호이고, 없으면 null임. 터미널에서 고친
-  파일은 `POST waf/test/`에 `files: {}`를 보내면 디스크에 있는 내용으로 테스트되고, 통과하면 터미널 reload가 받아들여짐. 라운드 시작 때
+  라운드 시작 때
   posture에 WAF 파일이나 IDS 룰이 없으면 지금 파일을 `source: setup`인 1번 버전으로 기록함.
 
 ## 점수
@@ -702,9 +698,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   호스트를 거쳐, 공격 박스나 WAF(`analyst`)에서 명령 하나를 실행함(`shell.py`).
 - 방어 봇에는 `ids_shell`도 있음. `defence_ids_terminal`로 센서 호스트(`analyst`)에서 실행함. IDS 룰은
   이것으로만 바꿈.
-- 룰 테스트는 몇 분 걸려 Claude Code의 명령 제한(120초)을 넘김. 그래서 CLI의 `defence_waf_test`와
-  `defence_ids_test`는 테스트를 분리된 프로세스(`bots.cli finish-test`)에 맡기고 곧바로 작업 번호를 돌려줌.
-  봇은 `defence_waf_test_result --job <번호>`를 `sleep`을 두고 되풀이해 결과를 받음.
+- 방어 봇에는 룰을 테스트하거나 적용하는 도구가 없음. 사람과 같이 `shell`과 `ids_shell`에서 파일을 고치고
+  reload하며, 막을 수 있는 WAF reload는 플랫폼의 검사가 끝날 때까지 기다림.
 
 ### 누가 봇 자리를 만들고 띄우나
 
@@ -747,7 +742,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 비밀을 못 읽는 별도 uid(`bot0`..`bot7`)로 실행됨.
 - 도구는 둘임. Bash는 `python -m bots.cli`와 `sleep`만 허용함. Write는 작업 디렉터리 최상위의 `.json`만
   허용함(`Edit(/*.json)`).
-- 명령줄 설정은 `bashOutputMaxChars` 128000 하나임. 기본값 30,000자를 넘는 응답(`defence_waf`는 약 42 KB)은
+- 명령줄 설정은 `bashOutputMaxChars` 128000 하나임. 기본값 30,000자를 넘는 응답(WAF 버전 한 건의 `files`는 약 42 KB)은
   파일로 빠지는데, 자식은 파일을 읽는 명령이 모두 막혀 있어 그 파일을 열지 못하기 때문임.
 - 따옴표가 든 인자는 명령줄에 쓰지 않음. Write로 `call.json`에 적은 뒤
   `python -m bots.cli <도구> --json-file call.json`으로 넘김.

@@ -628,13 +628,6 @@ def state_of(found: Round, at: datetime) -> RoundState:
         defender_counted=bool(found.matchup) and round_rules.mistakes_counted(found.matchup))
 
 
-def end_if_defender_failed(found: Round) -> Round:
-    found.refresh_from_db()
-    if found.phase == RUNNING and defence.defender_failed(found):
-        return end_round(found, round_rules.DEFENDER_FAILED)
-    return found
-
-
 def end_if_all_objectives_lost(found: Round) -> Round:
     found.refresh_from_db()
     if found.phase == RUNNING and round_rules.ended(state_of(found, timezone.now())) == round_rules.ALL_OBJECTIVES_LOST:
@@ -808,6 +801,10 @@ def score_seen_by(shown: dict, staff: bool) -> dict:
 
 def defence_mistakes(found: Round) -> list[dict]:
     return defence.mistakes_made(found)
+
+
+def mistakes_allowed() -> int:
+    return round_rules.MISTAKES_ALLOWED
 
 
 def score_for(found: Round, viewer_staff: bool, operator: bool, correlation: str | None) -> referee.RoundScore:

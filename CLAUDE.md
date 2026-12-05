@@ -172,9 +172,11 @@ test, and prints only the normal requests it refused and the mistake count;
 the rest is read in Kibana. A `limit_req` below the wargame's floor is refused
 before any test and counts nothing. An IDS reload goes live with no test; the
 platform then replays the benign cases against the reloaded rules and the
-wrapper warns of those that alerted. The test says pass or fail, which
-replayed attack cases it refused (WAF) or alerted on (IDS), which benign case
-failed it, and for each alert whether it survives `expect`.
+wrapper warns of those that alerted. The test records pass or fail, which
+replayed attack cases it refused (WAF), which benign case failed it, and for
+each alert whether it survives `expect`; the console has no rule pane and the
+API no rule test call, so the terminal and Kibana are where the defender
+reads it (2026-12-06).
 
 Every round's WAF starts in `DetectionOnly`, unless the problem's staff posture
 sets `SecRuleEngine` itself: CRS logs and alerts, so detection works, but
@@ -234,8 +236,8 @@ debrief say so. An AI defender gets the same refusals and is never counted.
   `cr/config.py` holds the defaults the seams are handed (the CRS exclusion
   files and the nginx reload for `sandbox/crs.py`, the node names for
   `sandbox/attacker.py`, the log index pattern); the
-  acceptance driver `test/plays.py` writes CRS rule text into the API's
-  `files`; the acceptance
+  acceptance driver `test/plays.py` writes CRS rule text into the WAF
+  files over the WAF terminal; the acceptance
   checks of Elasticsearch's own set-up, `test/test_event_time.py`,
   `test/test_geoip_durable.py`, `test/test_origin_placement.py` and
   `test/test_waf_geolocation.py`, read Elasticsearch directly; the

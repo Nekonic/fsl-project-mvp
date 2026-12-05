@@ -2,24 +2,20 @@ from __future__ import annotations
 
 import logging
 import threading
-import time
-from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from cr import config, errors
 from cr.config import configured
 from domain.round_rules import MISTAKES_ALLOWED, Phase
-from domain.types import ACTION_CASE, ACTION_TOOL, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
+from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
 from telemetry import waf_log
@@ -32,7 +28,7 @@ from training.models import Action, Allocation, Player, Round, RuleSet, RuleTest
 DEFENCE = "defence"
 IDS_FILE = ruletest.IDS_FILE
 BODY_METHODS = ("POST", "PUT", "PATCH")
-SETUP, CONSOLE, TERMINAL = "setup", "console", "terminal"
+SETUP, TERMINAL = "setup", "terminal"
 
 
 @dataclass(frozen=True)
@@ -91,8 +87,7 @@ def mistakes_made(found: Round) -> list[dict]:
 
 def case_titles(found: Round) -> dict[str, str]:
     wargame = (found.snapshot.get("wargame") or {}).get("id")
-    declared = content.read_catalog().get(wargame) if wargame else None
-    return {case.name: case.title or case.name for case in declared.cases} if declared else {}
+    return content.case_titles(wargame) if wargame else {}
 
 
 def customer_addresses(found: Round, cfg: config.Config | None = None) -> list[str]:
@@ -143,133 +138,6 @@ def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletes
     return made
 
 
-def titled_result(found: Round, result: Mapping[str, Any], tested_at: datetime | None = None,
-                  denying: Mapping[str, str] | None = None) -> dict:
-    declared = wargame_of(found).cases
-    titles = {case.name: case.title or case.name for case in declared}
-    titled = {part: content.titled(result.get(part) or (), titles) for part in ("cases", "untested", "against_applied")}
-    titled["cases"] = content.with_expect(titled["cases"], {case.name: case.expect for case in declared})
-    case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
-    origin_denied = set(result.get("origin_denied") or ())
-    deny_refused = set(result.get("deny_refused") or ())
-    replayed = [one for one in result.get("actions") or [] if one["marker"] not in case_runs]
-    actions = [one for one in replayed if one["marker"] not in origin_denied]
-    sent = Action.objects.filter(round=found).exclude(malicious=False)
-    if tested_at is not None:
-        sent = sent.filter(started__lte=tested_at)
-    case_markers = case_markers_of(sent)
-    fired = set(case_markers)
-    ran = list(sent.filter(Q(kind=ACTION_TOOL) | Q(run__isnull=False)).distinct().select_related("run"))
-    titled["cases"] = [with_kind({**row, "sent": bool(row.get("malicious")) and row.get("case") in fired,
-                                  "denied": row.get("case") in deny_refused or (
-                                      bool(row.get("malicious"))
-                                      and denied_case(case_markers.get(row.get("case")), origin_denied))})
-                       for row in titled["cases"]]
-    titled["untested"] = [row for row in titled["untested"] if row.get("case") in fired]
-    refused = sum(1 for one in actions if one["refused"])
-    requests = {"count": len(replayed), "replayed": len(actions), "refused": refused,
-                "origin_denied": len(replayed) - len(actions), "passed": len(actions) - refused,
-                "tool_runs": len(ran), **request_lines(result, case_runs, origin_denied)}
-    sections = {f"{kind}_cases": case_counts(row for row in titled["cases"] if row["kind"] == kind)
-                for kind in CASE_KINDS}
-    runs = runs_by_tool(ran, denying)
-    unreplayed = int(result.get("unreplayed_requests") or 0)
-    summary = {**sections, "attacker_requests": {"count": requests["count"] + unreplayed,
-                                                 "refused": requests["refused"],
-                                                 "denied": requests["origin_denied"], "passed": requests["passed"],
-                                                 "untested": unreplayed},
-               "tool_runs": run_counts(runs)}
-    return {**result, **titled, "attacker_requests": requests, "attack_cases": sections["attack_cases"],
-            "probe_cases": sections["probe_cases"], "summary": summary, "untested_tools": runs}
-
-
-def run_counts(runs: Sequence[Mapping[str, Any]]) -> dict[str, int]:
-    ran, denied = sum(one["runs"] for one in runs), sum(one["denied"] for one in runs)
-    return {"count": ran, "denied": denied, "untested": ran - denied}
-
-
-def case_markers_of(sent) -> dict[str, set[str]]:
-    markers: dict[str, set[str]] = {}
-    for case, marker in sent.filter(kind=ACTION_CASE).values_list("case_id", "marker"):
-        markers.setdefault(case, set()).add(marker)
-    return markers
-
-
-def denied_case(markers: set[str] | None, origin_denied: set[str]) -> bool:
-    return bool(markers) and markers <= origin_denied
-
-
-CASE_ATTACK, CASE_TOOL, CASE_PROBE, CASE_BENIGN = "attack", "tool", "probe", "benign"
-CASE_KINDS = (CASE_ATTACK, CASE_TOOL, CASE_PROBE, CASE_BENIGN)
-REQUEST_LINES_SHOWN = 20
-
-
-def with_kind(row: dict) -> dict:
-    if not row.get("malicious"):
-        kind = CASE_BENIGN
-    elif row.get("recorded_run"):
-        kind = CASE_TOOL
-    else:
-        kind = CASE_ATTACK if row["sent"] else CASE_PROBE
-    return {**row, "kind": kind}
-
-
-REQUEST_REFUSED = "refused"
-REQUEST_DENIED = "denied"
-REQUEST_PASSED = "passed"
-REQUEST_OUTCOME_ORDER = (REQUEST_PASSED, REQUEST_DENIED, REQUEST_REFUSED)
-
-
-def recorded_lines(result: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    if "attack_lines" in result:
-        return list(result.get("attack_lines") or ())
-    return [{**one, "refused": False} for one in result.get("passed_lines") or ()]
-
-
-def request_outcome(line: Mapping[str, Any], origin_denied: set[str]) -> str:
-    if line["marker"] in origin_denied:
-        return REQUEST_DENIED
-    return REQUEST_REFUSED if line.get("refused") else REQUEST_PASSED
-
-
-def request_lines(result: Mapping[str, Any], case_runs: set[str], origin_denied: set[str]) -> dict[str, list[dict]]:
-    counted = Counter((request_outcome(one, origin_denied), one["method"], one.get("host"), one["path"])
-                      for one in recorded_lines(result) if one["marker"] not in case_runs)
-    ranked = sorted(counted.items(), key=lambda pair: (REQUEST_OUTCOME_ORDER.index(pair[0][0]), -pair[1]))
-    lines = [{"method": method, "host": host, "path": path, "outcome": outcome, "count": count}
-             for (outcome, method, host, path), count in ranked]
-    passed = [{key: line[key] for key in ("method", "host", "path", "count")}
-              for line in lines if line["outcome"] == REQUEST_PASSED]
-    return {"lines": lines[:REQUEST_LINES_SHOWN], "rest": sum(line["count"] for line in lines[REQUEST_LINES_SHOWN:]),
-            "passed_requests": passed}
-
-
-def case_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:
-    held = list(rows)
-    denied = sum(1 for row in held if row.get("denied"))
-    refused = sum(1 for row in held if row.get("refused") and not row.get("denied"))
-    return {"count": len(held), "refused": refused, "alerted": sum(1 for row in held if row.get("alerted")),
-            "denied": denied, "passed": len(held) - refused - denied}
-
-
-def tool_of(action: Action) -> str:
-    run = getattr(action, "run", None)
-    return run.tool if run is not None else str((action.meta or {}).get("tool") or "")
-
-
-def runs_by_tool(ran: Sequence[Action], denying: Mapping[str, str] | None = None) -> list[dict]:
-    sources = sorted({action.source_ip for action in ran if action.source_ip})
-    denied = set(crs.denied_addresses(denying, sources, configured().waf)) if denying and sources else set()
-    counted = Counter(tool for tool in (tool_of(action) for action in ran) if tool)
-    refused = Counter(tool_of(action) for action in ran if action.source_ip in denied)
-    return [{"tool": tool, "runs": runs, "denied": refused[tool]} for tool, runs in sorted(counted.items())]
-
-
-def probes(found: Round) -> list[dict]:
-    return [{"case": one.case, "malicious": one.malicious, "recorded": one.in_manifest, "tool_case": one.tool_case}
-            for one in recordings(found)]
-
-
 def first_sensor_config(cfg: config.Config | None = None):
     cfg = cfg or configured()
     if not cfg.sensors:
@@ -301,24 +169,6 @@ def waf_reload_at(gateway, waf) -> float | None:
     return snapshot.at if snapshot else None
 
 
-def ended_with(found: Round, engine: str) -> RuleSet | None:
-    return head_of(found, engine) if found.phase == Phase.ENDED else None
-
-
-def ids_rules(found: Round) -> dict:
-    kept = ended_with(found, ENGINE_IDS)
-    if kept is not None:
-        return {"text": kept.files.get(IDS_FILE, ""), "path": first_sensor_config().rules, "version": kept.version,
-                "recorded": True, "tested": kept.tested_id}
-    runner, sensor = first_sensor(found)
-    live = suricata.current(runner, sensor)
-    head = head_of(found, ENGINE_IDS)
-    sha = ruletest.files_sha({IDS_FILE: live})
-    tested = RuleTest.objects.filter(round=found, engine=ENGINE_IDS, sha=sha).order_by("-id").first()
-    return {"text": live, "path": sensor.rules, "version": head.version if head else 0,
-            "recorded": head is not None and head.sha == sha, "tested": tested.pk if tested else None}
-
-
 def gateway_of(found: Round, cfg: config.Config | None = None):
     cfg = cfg or configured()
     return substrate.range_of(found, cfg).runner(cfg.waf.role), cfg.waf
@@ -336,78 +186,10 @@ def round_files(found: Round, files: Mapping[str, str]) -> dict[str, str]:
 
 
 logger = logging.getLogger(__name__)
-LIVE_FRESH_SECONDS = 3.0
-
-
-@dataclass(frozen=True)
-class LiveRead:
-    files: dict[str, str]
-    version: int
-    at: float
-
-
-_live_reads: dict[int, LiveRead] = {}
-_live_reading: set[int] = set()
-_live_lock = threading.Lock()
 
 
 def start_behind(work) -> None:
     threading.Thread(target=work, daemon=True).start()
-
-
-def kept_live(round_id: int, version: int, files: dict[str, str]) -> dict[str, str]:
-    with _live_lock:
-        _live_reads[round_id] = LiveRead(files=files, version=version, at=time.monotonic())
-    return files
-
-
-def read_live_behind(round_id: int, version: int, gateway, waf) -> None:
-    with _live_lock:
-        if round_id in _live_reading:
-            return
-        _live_reading.add(round_id)
-
-    def read() -> None:
-        try:
-            kept_live(round_id, version, crs.read(gateway, waf))
-        except (crs.WafUnreadable, errors.Unavailable, OSError):
-            logger.exception("round %s: reading the WAF files behind the console failed", round_id)
-        finally:
-            with _live_lock:
-                _live_reading.discard(round_id)
-
-    start_behind(read)
-
-
-def live_waf(found: Round, head: RuleSet | None) -> tuple[dict[str, str], bool]:
-    gateway, waf = gateway_of(found)
-    version = head.version if head else 0
-    if not settings.READ_IN_BACKGROUND or head is None:
-        return kept_live(found.pk, version, crs.read(gateway, waf)), True
-    with _live_lock:
-        held = _live_reads.get(found.pk)
-    usable = held is not None and held.version == version
-    if usable and time.monotonic() - held.at < LIVE_FRESH_SECONDS:
-        return held.files, True
-    read_live_behind(found.pk, version, gateway, waf)
-    return (held.files if usable else dict(head.files)), False
-
-
-def waf_files(found: Round) -> dict:
-    kept = ended_with(found, ENGINE_WAF)
-    if kept is not None:
-        return {"files": [{"path": path, "text": text} for path, text in round_files(found, kept.files).items()],
-                "sha": kept.sha,
-                "version": kept.version, "recorded": True, "tested": kept.tested_id,
-                "rule_engine": crs.rule_engine(kept.files, configured().waf), "checked": True}
-    head = head_of(found, ENGINE_WAF)
-    live, checked = live_waf(found, head)
-    sha = ruletest.files_sha(live)
-    tested = passed_test(found, ENGINE_WAF, sha)
-    return {"files": [{"path": path, "text": text} for path, text in round_files(found, live).items()], "sha": sha,
-            "version": head.version if head else 0, "recorded": head is not None and head.sha == sha,
-            "tested": tested.pk if tested else None, "rule_engine": crs.rule_engine(live, configured().waf),
-            "checked": checked}
 
 
 def versions(found: Round, engine: str) -> list[RuleSet]:
@@ -473,27 +255,14 @@ def version(found: Round, engine: str, number: int) -> RuleSet:
     return made
 
 
-def check_waf(found: Round, files: Mapping[str, str]) -> dict:
-    found_errors = ruletest.check_waf(found, files, wired(found))
-    return {"ok": not found_errors, "errors": found_errors}
-
-
-def test_rules(found: Round, player: Player | None, engine: str, given: Any,
-               cases: Sequence[str] | None = None) -> RuleTest:
-    return with_mistake(found, player, tested(found, player, engine, given, recordings(found, cases)))
-
-
 def tested(found: Round, player: Player | None, engine: str, given: Any,
            chosen: Sequence[ruletest.Recording]) -> RuleTest:
     engine_given(engine)
-    attacks = attack_requests(found)
-    addresses = customer_addresses(found) if engine == ENGINE_WAF else []
-    made = ruletest.run(found, player, engine, given, chosen, wired(found),
-                        attacks if engine == ENGINE_WAF else [], addresses)
+    waf = engine == ENGINE_WAF
+    made = ruletest.run(found, player, engine, given, chosen, wired(found), attack_requests(found) if waf else [],
+                        customer_addresses(found) if waf else [])
     found.refresh_from_db(fields=["phase", "ending_since"])
-    made.result = {**made.result, "after_end": found.phase == Phase.ENDED.value,
-                   "unreplayed_requests": 0 if engine == ENGINE_WAF else attacker_request_count(found, attacks),
-                   "mistake": None}
+    made.result = {**made.result, "after_end": found.phase == Phase.ENDED.value, "mistake": None}
     made.save(update_fields=["result"])
     return made
 
@@ -505,39 +274,9 @@ def with_mistake(found: Round, player: Player | None, made: RuleTest) -> RuleTes
     return made
 
 
-def attacker_request_count(found: Round, attacks: Sequence[dict]) -> int:
-    case_runs = set(Action.objects.filter(round=found, kind=ACTION_CASE).values_list("marker", flat=True))
-    return sum(1 for attack in attacks if not attack.get("body_missing")
-               for marker in attack.get("markers") or [attack["marker"]] if marker not in case_runs)
-
-
-def defender_failed(found: Round) -> bool:
-    return mistakes.counted_for(found) and mistakes.count_of(found) >= MISTAKES_ALLOWED
-
-
-def rule_test(found: Round, engine: str, test_id: int) -> RuleTest:
-    made = RuleTest.objects.filter(round=found, engine=engine_given(engine), pk=test_id).first()
-    if made is None:
-        raise errors.NotFound()
-    return made
-
-
-def finished(made: RuleTest) -> bool:
-    return "ok" in made.result
-
-
 def passed_test(found: Round, engine: str, sha: str) -> RuleTest | None:
     return next((test for test in RuleTest.objects.filter(round=found, engine=engine, sha=sha).order_by("-id")
                  if test.syntax_ok and test.result.get("passed")), None)
-
-
-def tested_of(found: Round, engine: str, player: Player | None, tested: int | None) -> RuleTest | None:
-    if tested is None:
-        return None
-    made = RuleTest.objects.filter(round=found, engine=engine, pk=tested, player=player).first()
-    if made is None:
-        raise errors.Invalid(code="does_not_exist", path="tested")
-    return made
 
 
 def refused_while_writing(sensors: Sequence[dict], refused: errors.DomainError) -> errors.EngineRefused:
@@ -611,7 +350,7 @@ def engine_held(found: Round, engine: str):
 
 
 def recorded(found: Round, engine: str, head: RuleSet | None, files: Mapping[str, str], sensors: Sequence[dict],
-             tested: RuleTest | None, source: str = CONSOLE, reloaded: float | None = None) -> RuleSet:
+             tested: RuleTest | None, source: str = TERMINAL, reloaded: float | None = None) -> RuleSet:
     sha = ruletest.files_sha(files)
     if tested is None and source == TERMINAL:
         tested = passed_test(found, engine, sha)
@@ -646,25 +385,17 @@ def apply_ids(found: Round, text: str, base_version: int, source: str = SETUP) -
         return Applied(rule_set=made, sensors=sensors)
 
 
-def apply_waf(found: Round, files: Mapping[str, str], base_version: int, player: Player | None = None,
-              tested: int | None = None, source: str = CONSOLE) -> Applied:
+def apply_waf(found: Round, files: Mapping[str, str], base_version: int, source: str = SETUP) -> Applied:
     reached = wired(found)
     ruletest.checked_files(files, reached.waf)
-    test = tested_of(found, ENGINE_WAF, player, tested)
-    loaded = dict(files)
-    if source == CONSOLE:
-        loaded = crs.read(reached.gateway, reached.waf) | loaded
-        test = passed_test(found, ENGINE_WAF, ruletest.files_sha(loaded))
-        if test is None:
-            raise errors.Conflict(code="not_tested", path="files")
     with engine_held(found, ENGINE_WAF):
         checked_head(found, ENGINE_WAF, base_version)
         try:
-            merged = crs.apply(loaded, reached.gateway, reached.waf)
+            merged = crs.apply(dict(files), reached.gateway, reached.waf)
         except crs.WafRefused as refused:
             raise ruletest.waf_refusal(refused) from refused
         reloaded = waf_reload_at(reached.gateway, reached.waf)
-        return Applied(rule_set=recorded_after(found, ENGINE_WAF, base_version, merged, (), test, source, reloaded),
+        return Applied(rule_set=recorded_after(found, ENGINE_WAF, base_version, merged, (), None, source, reloaded),
                        sensors=())
 
 

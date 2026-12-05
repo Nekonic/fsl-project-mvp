@@ -4,7 +4,6 @@ import { RoundHeader } from "../console/RoundHeader";
 import { freeActionLines, lossOrBlock } from "../pages/Debrief";
 import { t } from "../strings";
 import { Objectives } from "./Objectives";
-import { deniedRuns, UntestedTools } from "./RuleBench";
 
 function answer(route: (url: string) => unknown) {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -76,12 +75,3 @@ describe("debrief rows", () => {
   });
 });
 
-describe("tool runs in a rule test", () => {
-  it("lists runs a tested deny covers under deny, and only the rest as untested", () => {
-    expect(deniedRuns({ tool: "sqlmap", runs: 2, denied: 5 })).toBe(2);
-    render(<UntestedTools tools={[{ tool: "sqlmap", runs: 1, denied: 1 }, { tool: "nikto", runs: 1, denied: 0 }]} />);
-    expect(screen.getByText(t("r33.rule_test.denied_tools"))).toBeTruthy();
-    expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "sqlmap", runs: "1" }))).toBeTruthy();
-    expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "nikto", runs: "1" }))).toBeTruthy();
-  });
-});

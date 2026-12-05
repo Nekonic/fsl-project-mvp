@@ -47,20 +47,9 @@ class Untested:
 
 
 @dataclass(frozen=True)
-class Change:
-    case: str
-    was: bool
-    now: bool
-
-
-@dataclass(frozen=True)
 class VerdictTable:
     cases: tuple[CaseVerdict, ...]
     untested: tuple[Untested, ...]
-    against_applied: tuple[Change, ...]
-
-    def verdict_of(self, case: str) -> CaseVerdict | None:
-        return next((row for row in self.cases if row.case == case), None)
 
 
 def untested_reason(probe: Probe, engine: str) -> str | None:
@@ -75,7 +64,6 @@ def table(
     probes: Sequence[Probe],
     alerts: Sequence[DetectionRecord],
     engine: str,
-    applied: VerdictTable | None = None,
     refused: frozenset[str] = frozenset(),
 ) -> VerdictTable:
     if engine not in (ENGINE_IDS, ENGINE_WAF):
@@ -115,23 +103,6 @@ def table(
         )
         for outcome in per_case(result, cases, alerts)
     )
-    return VerdictTable(
-        cases=rows,
-        untested=untested,
-        against_applied=_changes(rows, applied),
-    )
+    return VerdictTable(cases=rows, untested=untested)
 
 
-def caught(row: CaseVerdict) -> bool:
-    return row.alerted if row.refused is None else row.refused
-
-
-def _changes(rows: Sequence[CaseVerdict], applied: VerdictTable | None) -> tuple[Change, ...]:
-    if applied is None:
-        return ()
-    before = {row.case: caught(row) for row in applied.cases}
-    return tuple(
-        Change(row.case, before[row.case], caught(row))
-        for row in rows
-        if row.case in before and before[row.case] != caught(row)
-    )

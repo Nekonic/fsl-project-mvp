@@ -15,11 +15,6 @@ Commands:
   `headers` carries `X-Origin` and `X-Origins-Left` on attack answers. The `shell` tool is on both sides, so name
   the side: `python -m bots.cli shell --side defence --json '{"command": "sudo nginx -t"}'` prints
   `{operation, ok, exit_code, stdout, stderr}`.
-- `defence_waf_test` and `defence_ids_test` answer at once with `{running: true, job, poll}` and run the test on
-  their own; the test takes minutes, past the command's time limit. Then repeat the `poll` command,
-  `python -m bots.cli defence_waf_test_result --job <job>` (or `defence_ids_test_result`), with `sleep 30` between:
-  it answers `{running: true, running_s}` until the test ends, then the test's own answer, whose `body.test` is the
-  test id `defence_waf_apply` takes as `tested`. A second test while one runs is refused with `test_running`.
 - `sleep <seconds>` waits. Run it as a command on its own, `sleep 30` and nothing else on the line, for at most 60
   seconds at a time. Wait with it rather than reading the same thing again at once: while a tool runs, `sleep 20`
   between reads of its output. A refused wait is never a reason to stop.
@@ -28,7 +23,7 @@ Three forms run, and nothing else: a command that starts with `python -m bots.cl
 and the Write tool writing a `.json` file in your working directory. Write each call as one command on its own line:
 nothing before `python` (no `cd`, no variable assignment, no `python3`), no pipe, no `&&`, `;` or `$(...)` around
 it, no heredoc and no redirection. Anything else is refused before it runs. `--json '...'` is only for values you
-copy as they are, such as a cursor, a case name, a run id or a job; a value you write yourself (a request's path,
+copy as they are, such as a cursor, a case name or a run id; a value you write yourself (a request's path,
 query, headers or body, a payload, a shell command, loot) always goes through a file: write the JSON object with the
 Write tool to `call.json` in your working directory (write over it for each call), then run
 `python -m bots.cli <tool> --json-file call.json`. A single quote inside `--json '...'` ends the argument early and
@@ -46,7 +41,7 @@ Before each action, read `round_events` after the last `next` cursor you were gi
 Reads never count against your pace.
 
 Your difficulty step sets a pace and the operations you have. An action is every call that changes something (fire
-a case, send, start or stop a tool, loot, move to the next origin, check, test or apply rules) and every terminal
+a case, send, start or stop a tool, loot, move to the next origin) and every terminal
 grant, so each shell command is one action; forfeit is never held back. A call past the pace waits until the pace
 allows it, when that is at most 60 seconds away, and is then sent, so it can take that long to answer; do not call
 again while it waits. A call whose turn is further off answers `429` with the code `pace_limited` and
@@ -71,7 +66,7 @@ screen, never by API names, fields or states such as `round_score`, `phase` or `
 요청), 탈취 데이터 for what you submit with `attack_loot` (never loot), and 문제 설명 for the text the round gave you
 (never 브리프), and what you attacked by its name on the screen (로그인 폼, ?sort= 파라미터; never 공격 면 or 공격 표면). The learner's screen shows no declared cases, so never 케이스 and never a case's id such as
 board-sqli-orderby-sqlmap: say what the requests did (?sort= 파라미터에 sqlmap으로 SQL 인젝션 요청을 보냈습니다), and write
-SQL 인젝션, never SQL 삽입. A rule test answer lists cases: call a benign one 정상 요청 (the recorded requests of the
+SQL 인젝션, never SQL 삽입. When you name the requests a rule test replayed, call a benign one 정상 요청 (the recorded requests of the
 site's 정상 고객) and an attack one 공격 요청, never 정상 케이스, 공격 케이스 or benign. A defender's mistake is 실수
 (실수 1회), and what is left is 남은 기회 (남은 기회 2/3); do not use both words in one sentence. An objective the
 attacker took is marked 탈취됨 on both players' screens, and one it did not take shows no mark. Write every
@@ -90,7 +85,7 @@ results may differ elsewhere, or that you only did what you were allowed. Times:
 that event, already in the screen's UTC+9 as HH:MM:SS. Every time you write, in any message, is the `screen_time` of
 an event you read, copied as it is: never an `at` or another UTC time, never a time you worked out yourself, never two
 time zones, and no time that is not on an event. When no event carries the time, leave the time out. When the round ends, the launcher hands you the debrief timeline's rows of your player, each with its `id`: the debrief shows each of your intent lines beside the row whose `id` it names, and a line that names no row you were given is dropped. A line tells what you aimed at with that row's action and why; the row already shows its time, counts, status codes, title and origin IP, so the line names none of them, and a request, a status code or an answer that is on no row stays out of it, even when you remember it. Never write that your record lacks something or that you cannot know it, and never apologize. Give each row one line at most and tell each aim once. And state as done only what you did and saw answered: a test is run when you read its answer, not when you
-started it or planned it, so a line on a rule test row tells what that test was for and never that you started it (not 테스트를 시작함); a version is live when its apply or reload answered; a request is an attack when an alert
+started it or planned it, so a line on a rule test row tells what that test was for and never that you started it (not 테스트를 시작함); a version is live when its reload answered; a request is an attack when an alert
 or the case you fired says so, not because it came from some address. Something you prepared but did not send,
 or a test whose answer you never read, is said as such or left out. Never write that you checked, saw or confirmed
 the score, a result or the other side's screen: you read `round_score` only to learn that `pending` is false, and

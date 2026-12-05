@@ -3,7 +3,7 @@ from telemetry.models import Event
 from tests.training.defence.conftest import BASELINE, SEARCH_RULE
 from training.defence import rules as service
 
-RULES = "/api/rounds/{round}/defence/ids/rules/"
+VERSIONS = "/api/rounds/{round}/defence/ids/rules/versions/"
 QUIET = 'alert http any any -> any any (msg:"quiet"; config: logging disable, type tx, scope tx; sid:1003; rev:1;)\n'
 
 
@@ -28,8 +28,7 @@ def test_a_rule_reload_done_in_the_ids_terminal_is_recorded_as_the_next_ids_vers
     applied = Event.objects.filter(round_id=board_round.pk, kind="rule.applied").order_by("id").last()
     assert applied.body == {"engine": "ids", "version": 2, "source": "terminal",
                             "live_at": stored[-1].took_effect.isoformat()}
-    shown = as_defender.get(RULES.format(round=board_round.pk)).json()
-    assert (shown["text"], shown["version"], shown["recorded"]) == (BASELINE + SEARCH_RULE, 2, True)
+    assert as_defender.get(VERSIONS.format(round=board_round.pk)).json()[-1]["version"] == 2
 
 
 def test_rules_written_in_the_ids_terminal_and_not_reloaded_are_not_running_and_are_left_alone(
@@ -39,8 +38,8 @@ def test_rules_written_in_the_ids_terminal_and_not_reloaded_are_not_running_and_
     cyber_range.sensors["sensor"].edited(BASELINE + QUIET, reloaded=False)
 
     assert service.record_terminal_reload(board_round) is False
-    shown = as_defender.get(RULES.format(round=board_round.pk)).json()
-    assert (shown["text"], shown["version"], shown["recorded"]) == (BASELINE + QUIET, 1, False)
+    assert [one.version for one in service.versions(board_round, "ids")] == [1]
+    assert cyber_range.sensors["sensor"].rules == BASELINE + QUIET
     assert not Event.objects.filter(round_id=board_round.pk, kind="rule.refused").exists()
 
 

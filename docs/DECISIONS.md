@@ -111,6 +111,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
+- The defence console has no IDS rule pane, WAF pane, rule test pane or test button: its left menu is Kibana, 구성도 and 터미널, its right column keeps 적용 기록, and the defence API has no call that reads, checks, tests or applies rules; rules change only in the two terminals, for a human and for the AI defender alike. (2026-12-06)
 - A list page (계정 관리, 문제 관리, 방어 설정, range, 기록, 내 PC 접속) carries no page title, since the top menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
@@ -14714,3 +14715,35 @@ platform's, pass, refusal lines, the floor, no answer, the grace after a claim, 
 `platform/tests/training/defence/test_terminal_reload_check.py`, `platform/tests/test_ids_analyst.py` (sudoers, the
 capture's option checks), `platform/tests/seams/test_crs.py`, `platform/tests/domain/test_traffic.py`,
 `platform/tests/training/content/test_catalog.py`.
+
+## 2026-12-06 — Rules change only in the terminal: the console's rule panes and the rule API calls go
+
+The user, 2026-12-06 (user-orders #141-#146, approved with "진행시켜"): "버튼 딸깍은 현업에서 이런프로그램 안써 그냥
+터미널에서 직접수정하지"; "왜 터미널에서 결과를 보는거야? 엘크는 뭐 장식이야?".
+
+- **Console.** The blue console loses the IDS rule pane, the WAF pane, the rule test pane (RuleBench) and every
+  테스트, 검사 and 적용 button. The left menu keeps Kibana, 구성도 and 터미널; the right column keeps 적용 기록
+  (`RuleVersions`). The `limit_req` warning band moves to `front/src/panes/LimitWarning.tsx`. The round bar's
+  남은 기회 reads only the defence state; the mistakes a rule test answer used to push into it are gone with the test.
+- **API.** `probes/`, `ids/rules/`, `ids/rules/test/`, `ids/rules/tests/<id>/`, `waf/`, `waf/check/`, `waf/test/`,
+  `waf/tests/<id>/` and `waf/apply/` go, and `409 not_tested` with them. What stays: the defence state, the version
+  lists and one version with its files, the two terminal grants, Kibana, alerts and traffic. A rule test still runs
+  and is stored (`RuleTest`), but only a terminal reload starts one (the previous entry); response O and a version's
+  `tested` read it as before. Its result keeps what the reload lines and the score read; the per-case table against
+  the applied version (`against_applied`) and the display summaries go. The platform's own writes (the round's
+  starting posture, a put-back) stay as `rules.apply_waf` and `rules.apply_ids` with `source: setup`.
+- **Score.** The result page read the mistakes allowed from a constant in the rule test pane; the score now carries
+  `mistakes_allowed` and the waiting score takes it from the defence state.
+- **AI defender.** The bot tools for those calls, the CLI's background test job (`finish-test`, `--job`) and the prompt
+  steps that tested or applied go. Every step's defender gets `defence_waf_terminal`; steps 2 and 3 also get
+  `defence_ids_terminal`. It edits in `shell` and `ids_shell` and reloads as a human does; a WAF reload that can
+  refuse waits for the platform's check.
+- **Acceptance.** `test/plays.py` writes WAF files and IDS rules over the two terminals and reloads, puts the old files
+  back when a reload is refused, and waits for the next version. Checks that read the old test table now read what
+  the reload printed (`plays.WAF_BENIGN_REFUSED`, `plays.benign_alerted`) or the live alerts. The checks that read a
+  case's `corroborated` from the table went with it (an attack case credited, a generic rule and a catch-all rule
+  not credited); the scoring unit tests hold the `expect` check. The benign cases stay.
+- **Not measured.** None of this has run on a range: the role images carry the old reload wrappers until they are
+  baked again.
+
+Replaces: `defence_waf_apply|defence_waf_test|defence_ids_test|defence_waf_check|defence_probes|defence_ids_rules\b` in `platform/`, `bots/`, `test/`, `front/src/`, `openapi/`

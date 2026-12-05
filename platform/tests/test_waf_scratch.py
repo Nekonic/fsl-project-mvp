@@ -232,7 +232,7 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
         finally:
             serving.shutdown()
 
-    assert crs.replayed_statuses(ran.stdout, probes) == {"probe-1": 200, "probe-2": 403, "probe-3": 200}
+    assert {marker: answer["status"] for marker, answer in crs.replayed_answers(ran.stdout, probes).items()} == {"probe-1": 200, "probe-2": 403, "probe-3": 200}
     assert seen == [("GET", '/s/?q=1%27&x=a"b\\c', "board.com", "probe-1", ""),
                     ("POST", "/evil/", "localhost", "probe-2", "@/etc/passwd\nnext"),
                     ("PUT", "/../up", "localhost", "probe-3", "")]

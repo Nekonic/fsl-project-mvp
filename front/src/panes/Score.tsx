@@ -12,7 +12,6 @@ import {
 } from "../ui";
 import { mistakeLines } from "./Mistakes";
 import { objectiveLossLabel } from "./Objectives";
-import { MISTAKES_ALLOWED } from "./RuleBench";
 import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
@@ -125,11 +124,12 @@ const MISTAKE_REQUEST_COLUMNS: Column<string>[] = [{ key: "request", label: t("r
 
 function DefenceMistakes({ score }: { score: ScoreShown }) {
   const made = score.mistakes ?? [];
-  if (!made.length) return null;
+  const allowed = score.mistakes_allowed;
+  if (!made.length || allowed === undefined) return null;
   return (
-    <Task title={t("result.mistakes_title")} side={<Text strong>{t("result.mistakes_count", { count: made.length, allowed: MISTAKES_ALLOWED })}</Text>}>
+    <Task title={t("result.mistakes_title")} side={<Text strong>{t("result.mistakes_count", { count: made.length, allowed })}</Text>}>
       <Stack gap="sm">
-        {made.length >= MISTAKES_ALLOWED && <Text tone="danger">{t("result.mistakes_ended", { allowed: MISTAKES_ALLOWED })}</Text>}
+        {made.length >= allowed && <Text tone="danger">{t("result.mistakes_ended", { allowed })}</Text>}
         {mistakeLines(made).map(({ line, requests }) => (
           <Stack key={line} gap="sm">
             <Text>{line}</Text>
@@ -197,6 +197,7 @@ export function ScoreReport({ score, side, pendingShownAbove = false, judgeAt = 
 export interface ScoreWaiting {
   objectives: Array<{ key: string; name: string; state?: string }>;
   mistakes: Schemas["ScoredMistake"][];
+  mistakesAllowed?: number;
 }
 
 export function waitingScore(waiting: ScoreWaiting): ScoreShown {
@@ -209,6 +210,7 @@ export function waitingScore(waiting: ScoreWaiting): ScoreShown {
     },
     free_actions: { by_origin: [] },
     mistakes: waiting.mistakes,
+    mistakes_allowed: waiting.mistakesAllowed,
   };
 }
 
@@ -224,6 +226,7 @@ export function useScoreWaiting(round: number, side: Side | undefined): ScoreWai
   return {
     objectives,
     mistakes: made.map(({ kinds, engine, at, cases, addresses }) => ({ kinds, engine, at, cases: cases.map(({ case: name, title }) => ({ case: name, title })), addresses })),
+    mistakesAllowed: defence.data?.mistakes?.allowed,
   };
 }
 

@@ -141,3 +141,9 @@ def es():
 @pytest.fixture
 def at():
     return datetime.now(timezone.utc).replace(microsecond=0) + timedelta(seconds=5)
+
+
+def rule_test(found, engine, given, player=None, cases=None) -> dict:
+    from training.defence import rules
+    made = rules.tested(found, player, engine, given, rules.recordings(found, cases))
+    return rules.with_mistake(found, player, made).result

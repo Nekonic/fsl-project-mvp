@@ -152,7 +152,7 @@ def test_the_score_is_the_objectives_and_the_free_actions(as_operator, running, 
 
     score = as_operator.get(url(running, "score/")).json()
 
-    assert set(score) == {"pending", "objectives", "free_actions", "mistakes"}
+    assert set(score) == {"pending", "objectives", "free_actions", "mistakes", "mistakes_allowed"}
     assert [one["actions"] for one in score["free_actions"]["by_origin"]] == [1]
     assert score["objectives"]["lost"] == [] and score["objectives"]["kept"]
 

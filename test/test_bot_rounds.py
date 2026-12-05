@@ -18,7 +18,7 @@ def attack_bot_baseline(played: plays.Played) -> list[plays.Answer]:
 def terminal_version(played: plays.Played) -> dict | None:
     deadline = time.monotonic() + plays.SCORE_WAIT
     while True:
-        head = max(plays.waf_versions(played), key=lambda line: line["version"], default=None)
+        head = plays.head_version(played, "waf")
         if (head and head["source"] == "terminal") or time.monotonic() >= deadline:
             return head
         time.sleep(plays.POLL)
@@ -32,7 +32,8 @@ def bot_rule_alerts(played: plays.Played, marker: str) -> list[dict]:
 
 def defence_bot_turn(played: plays.Played, marker: str) -> dict:
     listed = plays.alerts_until(played, lambda listed: bool(plays.marked(listed, marker)))
-    shell = plays.tested_and_appended(played, plays.CRS_EXCLUSIONS, plays.BOT_SEARCH_RULE)
+    shell = plays.in_shell(played, "defence", plays.appended_and_reloaded(plays.CRS_EXCLUSIONS, plays.BOT_SEARCH_RULE),
+                          plays.RELOAD_SECONDS)
     head = terminal_version(played)
     live = plays.waf_files(played)[plays.CRS_EXCLUSIONS]
     fresh = plays.fired(played, CONTROL)["marker"]

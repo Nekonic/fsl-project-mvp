@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "preact/hooks";
 import type { Schemas } from "../api/client";
 import { useResource } from "../api/hooks";
 import { clock } from "../format";
@@ -7,7 +6,7 @@ import { AsideCard, ErrorNotice, Loading, Pane, RowLine, Table, Text, type Colum
 import type { PaneProps } from "./types";
 import { useDockTitle } from "../console/dockTitle";
 
-export type Engine = "ids" | "waf";
+type Engine = "ids" | "waf";
 export type AppliedVersion = Schemas["AppliedVersion"];
 
 export interface EngineVersion extends AppliedVersion {
@@ -20,55 +19,11 @@ const VERSIONS_PATH = {
 } as const;
 
 const APPLY_EVENTS = ["rule.applied", "round.started", "round.ended"];
-export const UNRECORDED_REREAD_MS = 5_000;
 
-const versionReaders = new Map<string, Set<() => void>>();
-
-const answeredVersions = new Map<string, AppliedVersion[]>();
-
-export function reloadRuleVersions(round: number, engine: Engine): void {
-  versionReaders.get(`${round}:${engine}`)?.forEach((reload) => reload());
-}
-
-export function showAnsweredVersion(round: number, engine: Engine, version: AppliedVersion): void {
-  const key = `${round}:${engine}`;
-  answeredVersions.set(key, [...(answeredVersions.get(key) ?? []).filter((one) => one.version !== version.version), version]);
-  reloadRuleVersions(round, engine);
-}
-
-export function withAnsweredVersions(key: string, read: AppliedVersion[] | undefined): AppliedVersion[] {
-  const answered = answeredVersions.get(key) ?? [];
-  const known = new Set((read ?? []).map((one) => one.version));
-  return [...(read ?? []), ...answered.filter((one) => !known.has(one.version))];
-}
-
-export function useRereadUntilRecorded(round: number, engine: Engine, recorded: boolean | undefined, ended: boolean, reread: () => void, paused = false): void {
-  const was = useRef(recorded);
-  useEffect(() => {
-    if (was.current === false && recorded === true) reloadRuleVersions(round, engine);
-    was.current = recorded;
-    if (recorded !== false || ended || paused) return undefined;
-    const timer = setInterval(reread, UNRECORDED_REREAD_MS);
-    return () => clearInterval(timer);
-  }, [round, engine, recorded, ended, reread, paused]);
-}
-
-export function useRuleVersions(round: number, engine: Engine) {
+function useRuleVersions(round: number, engine: Engine) {
   const shown = useResource(VERSIONS_PATH[engine], { params: { round_id: round } }, { refreshOn: { round, kinds: APPLY_EVENTS } });
-  const { reload } = shown;
-  useEffect(() => {
-    const key = `${round}:${engine}`;
-    const readers = versionReaders.get(key) ?? new Set<() => void>();
-    versionReaders.set(key, readers);
-    readers.add(reload);
-    return () => {
-      readers.delete(reload);
-      if (!readers.size) versionReaders.delete(key);
-    };
-  }, [round, engine, reload]);
-  const versions: EngineVersion[] = withAnsweredVersions(`${round}:${engine}`, shown.data).map((one) => ({ ...one, engine }));
-  const head = versions.reduce<EngineVersion | undefined>((best, one) => (!best || one.version > best.version ? one : best), undefined);
-  return { versions, head, error: shown.error, loading: shown.loading && !shown.data && !versions.length, reload: shown.reload };
+  const versions: EngineVersion[] = (shown.data ?? []).map((one) => ({ ...one, engine }));
+  return { versions, error: shown.error, loading: shown.loading && !shown.data };
 }
 
 export function versionNoteKey(version: AppliedVersion): StringKey | null {

@@ -40,8 +40,8 @@ def two_allocations(stack_is_up):
         seen["applied"] = plays.apply_ids(first, committed + PROBE)
         seen["first_tuning"] = plays.waf_files(first)[plays.CRS_EXCLUSIONS]
         seen["second_tuning"] = plays.waf_files(second)[plays.CRS_EXCLUSIONS]
-        seen["first_rules"] = plays.ids_rules(first)["text"]
-        seen["second_rules"] = plays.ids_rules(second)["text"]
+        seen["first_rules"] = plays.ids_rules(first)
+        seen["second_rules"] = plays.ids_rules(second)
         seen["served"] = probed(first)
         seen["refused"] = probed(second)
     finally:

@@ -4,25 +4,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { clock } from "../format";
 import { AsideDock } from "../console/AsideDock";
-import { t, tFor, type StringKey } from "../strings";
+import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
 import { inLastMinute, opponentFacts, shownPhase, timeLeft } from "../console/RoundHeader";
 import { FiredState } from "./AttackCases";
 import { Brief } from "./Brief";
 import { shellStateOf, TerminalDefence } from "./Terminal";
-import { IdsRules } from "./IdsRules";
 import { mistakeLines } from "./Mistakes";
 import { fallenNames, lootClosedText } from "./Loot";
 import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesOf, zoneCaption, type Palette } from "./Map";
 import { readdirSync, readFileSync } from "node:fs";
 import { objectiveLossLabel, Objectives, objectivesChanged } from "./Objectives";
 import { Kibana, presetKibana } from "./Kibana";
-import { benignTitles, caseColumns, linesByKind, rememberTest, RuleProblems, RuleTestSection, RuleTestTable, RUNNING_TEST_READ_EVERY_MS, Untested } from "./RuleBench";
-import { reloadRuleVersions, RuleVersions, UNRECORDED_REREAD_MS, useRereadUntilRecorded, versionNoteKey } from "./RuleVersions";
+import { RuleVersions, versionNoteKey } from "./RuleVersions";
 import { judgeWaitText, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
 import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
 import { objectiveLabel } from "./staff/RoundSetupEditor";
-import { changedFiles, Waf } from "./Waf";
 import { newestSpentFirst, Origins, SpentCard } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
@@ -44,17 +41,6 @@ afterEach(() => {
 function roundDetailUrl(url: string): boolean {
   const parts = url.split("?")[0]!.split("/");
   return url.startsWith("/api/rounds/") && parts.length === 5;
-}
-
-function outcomeLine(section: StringKey): string[] {
-  const line = [...document.querySelectorAll(".stats")].find((one) => one.querySelector(".stat-label")?.textContent === t(section));
-  return line ? [...line.querySelectorAll(".stat")].map((one) => one.textContent ?? "") : [];
-}
-
-function summaryOf(attack: number[], probe: number[], benign: number[], requests: number[]) {
-  const cases = ([count, refused, alerted, denied]: number[]) => ({ count: count!, refused: refused!, alerted: alerted!, denied: denied!, passed: count! - refused! - denied! });
-  const [count, refused, denied, passed] = requests;
-  return { attack_cases: cases(attack), tool_cases: cases([0, 0, 0, 0]), probe_cases: cases(probe), benign_cases: cases(benign), attacker_requests: { count: count!, refused: refused!, denied: denied!, passed: passed! } };
 }
 
 describe("Origins", () => {
@@ -146,28 +132,6 @@ describe("Brief", () => {
     expect(await screen.findByText(t("origins.current"))).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText("http://board.com/").length).toBe(1));
     expect(screen.getByText("http://board.com/").closest(".roundbar")).toBeNull();
-  });
-});
-
-describe("IdsRules buttons", () => {
-  it("gives every button on the tab a name and shows no applied-versions table or 자세히 fold, which the side card and the problem text already cover", async () => {
-    const versions = [1, 2, 3].map((version) => ({ version, applied_at: "2026-11-21T10:00:00Z", tested: version, same_as_tested: true, sha: `9be1c04f7a3d2e58a${version}`, source: "terminal" }));
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply(versions);
-      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
-      if (url.includes("/tests/")) return reply({ test: 3, running: false, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors: [], cases: [], untested: [], against_applied: [] });
-      return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", path: "/var/lib/suricata/rules/local.rules", version: 3, recorded: true, tested: 3 });
-    }));
-    render(<IdsRules round={57} side="defence" placement="main" />);
-    await screen.findByText(t("rule_test.passed.ids"));
-    expect(document.querySelectorAll("td button").length).toBe(0);
-    expect(document.body.textContent).not.toContain(t("versions.title"));
-    expect(document.querySelector("summary")).toBeNull();
-    const nameless = [...document.querySelectorAll("button, summary")].filter((one) => !(one.textContent ?? "").trim() && !one.getAttribute("aria-label"));
-    expect(nameless.map((one) => one.outerHTML)).toEqual([]);
   });
 });
 
@@ -343,23 +307,6 @@ function cellsOf(text: string): string[] {
   return [...row.querySelectorAll("td")].map((cell) => cell.textContent ?? "");
 }
 
-describe("Untested", () => {
-  it("says a shared reason once above the cases it covers", () => {
-    const untested = [1, 2, 3].map((n) => ({ case: `board-tool-${n}`, title: `도구 ${n}`, reason: n === 1 ? "tool_case" : "not_recorded" }));
-    render(<Untested untested={untested as Parameters<typeof Untested>[0]["untested"]} />);
-    expect(screen.getAllByText(tFor("rule_test.untested", "not_recorded"))).toHaveLength(1);
-    expect(screen.queryByText(tFor("rule_test.untested", "tool_case"))).toBeNull();
-    expect(screen.getByText("도구 1")).toBeTruthy();
-  });
-});
-
-describe("benignTitles", () => {
-  it("names failed and untested benign cases by their titles", () => {
-    const result = { cases: [{ case: "corp-normal-home", title: "메인 페이지 방문" }], untested: [{ case: "corp-normal-signup", title: "회원가입", reason: "not_recorded" }] } as unknown as Parameters<typeof benignTitles>[0];
-    expect(benignTitles(result, ["corp-normal-home", "corp-normal-signup", "corp-other"])).toBe("메인 페이지 방문, 회원가입, corp-other");
-  });
-});
-
 describe("ConfirmButton", () => {
   it("stays armed however long the reader takes, and disarms on a press elsewhere or Escape", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -486,8 +433,6 @@ describe("r24 objective cards and reason lines", () => {
     expect(urls.some((url) => url.includes("/score/"))).toBe(false);
   });
 
-
-
 });
 
 describe("ScoreReport", () => {
@@ -516,18 +461,11 @@ describe("ScoreReport", () => {
     expect(judgeWaitText(null, 0)).toBe(t("score.pending"));
   });
 
-
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
     const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
     expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), ""]);
   });
-
-
-
-
-
-
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
     const at = "2026-01-01T03:04:00Z";
@@ -553,46 +491,6 @@ describe("ScoreReport", () => {
     expect(cellsOf("181.8.0.10")).toEqual(["181.8.0.10", "1", "0", "0", "0", ""]);
     expect(screen.getByText(t("r30.score.col.spent"))).toBeTruthy();
     expect(screen.queryByText(t("origins.spent"))).toBeNull();
-  });
-
-  it("shows a deny row as deny and counts each attacker request once: by the rules, by deny or passed (review r36 A1)", () => {
-    const row = { malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "probe" as const, alerts: [] };
-    render(<RuleTestSection engine="waf" stale={false} result={{
-      test: 731, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [],
-      cases: [{ ...row, case: "a", title: "attack a", sent: true, refused: true, denied: true }, { ...row, case: "p", title: "probe p", sent: false, refused: true }],
-      attack_cases: { count: 1, refused: 0, alerted: 0, denied: 1, passed: 0 },
-      probe_cases: { count: 1, refused: 1, alerted: 0, denied: 0, passed: 0 },
-      summary: summaryOf([1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 0], [7, 1, 4, 2]),
-      attacker_requests: { count: 7, replayed: 3, refused: 1, tool_runs: 3, origin_denied: 4, passed: 2, passed_requests: [{ method: "GET", host: "board.com", path: "/board/", count: 2 }] },
-    } as never} />);
-    const caseTable = screen.getByText("probe p").closest("table")!;
-    const badges = [...caseTable.querySelectorAll(".badges > span")].map((one) => one.textContent);
-    expect(badges.filter((one) => one === t("r30.rule_test.deny"))).toHaveLength(1);
-    expect(badges).not.toContain(t("rule_test.missed"));
-    const of = (section: StringKey, total: string, refused: string, denied: string, passedKey: StringKey, passed: string) => [
-      `${t(section)}${t("r30.rule_test.count.denied_value", { count: total })}`, `${t("rule_test.refused")}${refused}`,
-      `${t("r30.rule_test.deny")}${denied}`, `${t(passedKey)}${passed}`];
-    expect(outcomeLine("case_kind.attack")).toEqual(of("case_kind.attack", "1", "0", "1", "rule_test.missed", "0"));
-    expect(outcomeLine("r25.case_kind.probe")).toEqual(of("r25.case_kind.probe", "1", "1", "0", "rule_test.missed", "0"));
-    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual(of("r40.rule_test.section.attacker", "7", "1", "4", "rule_test.missed", "2"));
-    expect(document.body.textContent).not.toMatch(/\d\/\d/);
-    expect(screen.getByText("GET board.com/board/")).toBeTruthy();
-    expect(document.body.textContent).not.toContain("다시 보내지 않습니다");
-  });
-
-
-
-
-
-
-  it("counts the tool runs in the rule test summary beside the other sections (review r41 B6)", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{
-      test: 732, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [], against_applied: [], cases: [],
-      summary: { ...summaryOf([0, 0, 0, 0], [6, 0, 6, 0], [9, 0, 0, 0], [0, 0, 0, 0]), tool_runs: { count: 2, denied: 1, untested: 1 } },
-      untested_tools: [{ tool: "sqlmap", runs: 1, denied: 1 }, { tool: "nikto", runs: 1, denied: 0 }],
-    } as never} />);
-    expect(outcomeLine("r42.rule_test.section.tool_runs")).toEqual([
-      `${t("r42.rule_test.section.tool_runs")}${t("r42.rule_test.run_count", { count: "2" })}`, `${t("r30.rule_test.deny")}1`, `${t("rule_test.untested")}1`]);
   });
 
   it("titles the free actions per origin, and leaves the table out when no origin sent anything (review r41 B4)", () => {
@@ -624,7 +522,6 @@ describe("ScoreReport", () => {
     expect(cellsOf("5.188.10.10").slice(1)).toEqual(["9", "0", "0", "0", "3", ""]);
   });
 
-
   it("counts the requests per origin", () => {
     render(<ScoreReport score={score} />);
     expect(screen.getByRole("columnheader", { name: t("r40.result.requests") })).toBeTruthy();
@@ -638,10 +535,8 @@ describe("free actions labels", () => {
   it("names the refusals in the rule test's words: by the rules apart from deny (review r39 2.2, 2.3)", () => {
     render(<ScoreReport score={score} />);
     expect(t("r40.result.requests")).toBe(t("r32.debrief.fact.requests"));
-    expect(t("r40.result.rule_refused")).toBe(t("rule_test.refused"));
     expect(t("r40.result.rule_refused")).toBe(t("r32.debrief.fact.blocked"));
-    expect(t("r40.result.denied")).toBe(t("r30.rule_test.deny"));
-    expect(t("r40.debrief.fact.denied")).toBe(t("r30.rule_test.deny"));
+    expect(t("r40.result.denied")).toBe(t("r40.debrief.fact.denied"));
     expect(screen.getByRole("columnheader", { name: t("r40.result.rule_refused") })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: t("r40.result.denied") })).toBeTruthy();
     expect(screen.queryByRole("columnheader", { name: t("r40.result.limited") })).toBeNull();
@@ -673,7 +568,7 @@ describe("Map sizes", () => {
     const read = new Set(readFileSync("src/panes/Map.tsx", "utf-8").match(/--map-[\w-]+/g));
     for (const file of readdirSync("src/panes/map-symbols").filter((name) => name.endsWith(".svg"))) {
       const svg = readFileSync(`src/panes/map-symbols/${file}`, "utf-8");
-      expect(svg).not.toMatch(/stroke-width(="|:)\d/);
+      expect(svg).not.toMatch(/stroke-width(=\x22|:)\d/);
       for (const name of svg.match(/--map-[\w-]+/g) ?? []) read.add(name);
     }
     expect([...read].filter((name) => !tokens.includes(`${name}:`))).toEqual([]);
@@ -735,375 +630,6 @@ describe("Kibana preset", () => {
   });
 });
 
-describe("Waf", () => {
-  const HTTP = "/etc/waf/http.conf";
-  const SETUP = "/etc/waf/crs-setup.conf";
-
-  function wafAnswering(recorded: boolean) {
-    const sent: Array<{ url: string; body: unknown }> = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (init?.method === "POST") {
-        sent.push({ url, body: JSON.parse(String(init.body)) });
-        return reply({ ok: true, errors: [] });
-      }
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/waf/versions/")) {
-        return reply([{ version: 2, applied_at: "2026-11-21T10:00:00Z", tested: null, same_as_tested: false, sha: "9be1c04f7a3d2e58aa", source: "terminal" }]);
-      }
-      return reply({ files: [{ path: SETUP, text: "deny all;\n" }, { path: HTTP, text: "" }], sha: "9be1c04f7a3d2e58aa", version: 2, recorded });
-    }));
-    return sent;
-  }
-
-  it("shows the current text of each file with no applied-versions table, and checks only the changed file", async () => {
-    document.cookie = "cr_csrf=token";
-    const sent = wafAnswering(true);
-    render(<Waf round={7} side="defence" placement="main" />);
-
-    const editor = await screen.findByLabelText("crs-setup.conf");
-    expect((editor as HTMLTextAreaElement).value).toBe("deny all;\n");
-    expect(screen.queryByText(t("versions.source.terminal"))).toBeNull();
-    expect(screen.queryByText(t("versions.title"))).toBeNull();
-    expect(document.querySelector(".pane-meta")).toBeNull();
-    expect(screen.queryByText(t("waf.not_running"))).toBeNull();
-
-    fireEvent.input(editor, { target: { value: "deny 203.0.113.9;\n" } });
-    fireEvent.click(screen.getByText(t("rules.check")));
-
-    await waitFor(() => expect(sent.length).toBe(1));
-    expect(sent[0]?.url).toContain("/api/rounds/7/defence/waf/check/");
-    expect(sent[0]?.body).toEqual({ files: { [SETUP]: "deny 203.0.113.9;\n" } });
-  });
-
-  it("brings the check's answer into view after an edit far down the file (review r47 C6)", async () => {
-    document.cookie = "cr_csrf=token";
-    wafAnswering(true);
-    const scrolled: Element[] = [];
-    const was = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function scrolledTo(this: Element) { scrolled.push(this); };
-    try {
-      render(<Waf round={7} side="defence" placement="main" />);
-      fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
-      fireEvent.click(screen.getByText(t("rules.check")));
-      await waitFor(() => expect(screen.getByText(t("rules.check_ok"))).toBeTruthy());
-      await waitFor(() => expect(scrolled.some((element) => element.classList.contains("outcome-anchor"))).toBe(true));
-    } finally {
-      Element.prototype.scrollIntoView = was;
-    }
-  });
-
-  it.each([true, false])("offers apply only after a test of the edited files passed (passed: %s)", async (passed) => {
-    document.cookie = "cr_csrf=token";
-    wafAnswering(true);
-    const answered = vi.mocked(fetch).getMockImplementation()!;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === "POST" && String(input).endsWith("/waf/test/")) {
-        return new Response(JSON.stringify({ test: 5, ok: true, passed, failed_benign: passed ? [] : ["board-normal-search"], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      return answered(input, init);
-    }));
-    render(<Waf round={7} side="defence" placement="main" />);
-
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
-    const apply = screen.getByText(t("rules.apply")).closest("button")!;
-    expect(apply.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
-
-    if (passed) await waitFor(() => expect(screen.getByText(t("rule_test.passed.waf"))).toBeTruthy());
-    else await waitFor(() => expect(screen.getByText(t("rule_test.failed_benign.waf", { count: 1 }))).toBeTruthy());
-    expect(apply.disabled).toBe(!passed);
-  });
-
-  it("keeps unapplied edits per round across a reload and drops them once the live version moved on", async () => {
-    document.cookie = "cr_csrf=token";
-    localStorage.clear();
-    wafAnswering(true);
-    const first = render(<Waf round={8} side="defence" placement="main" />);
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
-    first.unmount();
-
-    render(<Waf round={8} side="defence" placement="main" />);
-    expect(((await screen.findByLabelText("crs-setup.conf")) as HTMLTextAreaElement).value).toBe("deny 203.0.113.9;\n");
-    cleanup();
-
-    render(<Waf round={9} side="defence" placement="main" />);
-    expect(((await screen.findByLabelText("crs-setup.conf")) as HTMLTextAreaElement).value).toBe("deny all;\n");
-    cleanup();
-
-    localStorage.setItem("cr.waf_draft.8", JSON.stringify({ base: 1, files: { [SETUP]: "deny 203.0.113.9;\n" } }));
-    render(<Waf round={8} side="defence" placement="main" />);
-    expect(((await screen.findByLabelText("crs-setup.conf")) as HTMLTextAreaElement).value).toBe("deny all;\n");
-  });
-
-  it("restores the passing test of a kept draft so it can be applied after a reload", async () => {
-    document.cookie = "cr_csrf=token";
-    localStorage.clear();
-    const draft = { [SETUP]: "deny 203.0.113.9;\n", [HTTP]: "" };
-    localStorage.setItem("cr.waf_draft.10", JSON.stringify({ base: 2, files: { [SETUP]: "deny 203.0.113.9;\n" } }));
-    rememberTest(10, "waf", JSON.stringify(Object.entries(draft).sort(([one], [other]) => one.localeCompare(other))), 11);
-    wafAnswering(true);
-    const answered = vi.mocked(fetch).getMockImplementation()!;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/waf/tests/11/")) {
-        return new Response(JSON.stringify({ test: 11, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      return answered(input, init);
-    }));
-    render(<Waf round={10} side="defence" placement="main" />);
-
-    expect(await screen.findByText(t("rule_test.passed.waf"))).toBeTruthy();
-    await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
-  });
-
-  it("keeps the editor with the applied files, and no sentence, old mode notice or edited mark, between an apply and the fresh read of the WAF (review r49 F8)", async () => {
-    document.cookie = "cr_csrf=token";
-    localStorage.clear();
-    wafAnswering(true);
-    const answered = vi.mocked(fetch).getMockImplementation()!;
-    let applied = false;
-    let landFresh: () => void = () => undefined;
-    const fresh = new Promise<void>((resolve) => { landFresh = resolve; });
-    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (init?.method === "POST" && url.endsWith("/waf/test/")) {
-        return json({ test: 5, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-      }
-      if (init?.method === "POST" && url.endsWith("/waf/apply/")) {
-        applied = true;
-        return json({ version: 3, applied_at: "2026-11-21T10:05:00Z", same_as_tested: true, sha: "c0ffee00c0ffee00aa" });
-      }
-      if (applied && url.endsWith("/defence/waf/")) {
-        await fresh;
-        return json({ files: [{ path: SETUP, text: "deny 203.0.113.7;\n" }, { path: HTTP, text: "" }], sha: "c0ffee00c0ffee00aa", version: 3, recorded: true, rule_engine: "On" });
-      }
-      return answered(input, init);
-    }));
-    render(<Waf round={12} side="defence" placement="main" />);
-
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.7;\n" } });
-    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
-    await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByText(t("rules.apply")));
-
-    await waitFor(() => expect(screen.getByText(t("rules.apply")).closest("button")?.getAttribute("aria-busy")).not.toBe("true"));
-    expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).value).toBe("deny 203.0.113.7;\n");
-    expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(true);
-    expect(document.body.textContent).not.toContain(t("common.loading"));
-    expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
-    expect([...document.querySelectorAll("option")].map((option) => option.textContent).filter((label) => label?.endsWith(" *"))).toEqual([]);
-
-    landFresh();
-    await waitFor(() => expect((screen.getByLabelText("crs-setup.conf") as HTMLTextAreaElement).readOnly).toBe(false));
-    expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On"].join(""));
-  });
-
-  it("does not tell the learner to switch the mode in an ended round", async () => {
-    wafAnswering(true);
-    const answered = vi.mocked(fetch).getMockImplementation()!;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/defence/state/") || roundDetailUrl(String(input))) {
-        return new Response(JSON.stringify({ phase: "ended" }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      return answered(input, init);
-    }));
-    render(<Waf round={13} side="defence" placement="main" />);
-
-    await screen.findByLabelText("crs-setup.conf");
-    await waitFor(() => expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull());
-    expect(screen.queryByRole("button", { name: t("rules.apply") })).toBeNull();
-    expect(document.body.textContent).not.toContain("끝난 라운드라");
-    expect(document.body.textContent).not.toContain("차단하지 않았");
-    expect(document.body.textContent).not.toContain("번 버전을 적용했습니다");
-    expect(document.body.textContent).not.toContain(["Sec", "Rule", "Engine On으로"].join(""));
-  });
-
-  it("keeps the test button ready while it re-reads a WAF changed from the terminal", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    wafAnswering(false);
-    render(<Waf round={15} side="defence" placement="main" />);
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.9;\n" } });
-    await waitFor(() => expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false));
-    const answered = vi.mocked(fetch).getMockImplementation()!;
-    let rereads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).endsWith("/defence/waf/")) {
-        rereads += 1;
-        return new Promise<Response>(() => undefined);
-      }
-      return answered(input, init);
-    }));
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
-    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await vi.waitFor(() => expect(rereads).toBe(1));
-    expect(screen.queryByRole("button", { name: "읽는 중" })).toBeNull();
-    expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false);
-    vi.useRealTimers();
-  });
-
-  it("lists the applied version as soon as the apply answers, before the versions are read again", async () => {
-    document.cookie = "cr_csrf=token";
-    localStorage.clear();
-    wafAnswering(true);
-    const answered = vi.mocked(fetch).getMockImplementation()!;
-    let applied = false;
-    const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (init?.method === "POST" && url.endsWith("/waf/test/")) {
-        return json({ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-      }
-      if (init?.method === "POST" && url.endsWith("/waf/apply/")) {
-        applied = true;
-        return json({ version: 3, applied_at: "2026-11-21T10:05:00Z", same_as_tested: true, sha: "c0ffee00c0ffee00aa" });
-      }
-      if (url.endsWith("/ids/rules/versions/")) return json([]);
-      if (applied && (url.endsWith("/waf/versions/") || url.endsWith("/defence/waf/"))) return new Promise<Response>(() => undefined);
-      return answered(input, init);
-    }));
-    render(<><Waf round={16} side="defence" placement="main" /><RuleVersions round={16} side="defence" placement="aside" /></>);
-    const third = t("versions.line", { engine: tFor("engine", "waf"), version: 3 });
-
-    fireEvent.input(await screen.findByLabelText("crs-setup.conf"), { target: { value: "deny 203.0.113.7;\n" } });
-    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
-    await waitFor(() => expect((screen.getByText(t("rules.apply")).closest("button") as HTMLButtonElement).disabled).toBe(false));
-    expect(screen.queryByText(third)).toBeNull();
-    fireEvent.click(screen.getByText(t("rules.apply")));
-
-    expect(await screen.findByText(third)).toBeTruthy();
-  });
-
-  it("asks for no applied version before the round's first one exists (review r47 C4)", async () => {
-    const asked: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      asked.push(url);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "created" });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/waf/versions/")) return reply([]);
-      return reply({ files: [{ path: SETUP, text: "deny all;\n" }], sha: "9be1c04f7a3d2e58aa", version: 0, recorded: false });
-    }));
-    render(<Waf round={8} side="defence" placement="main" />);
-    await screen.findByLabelText("crs-setup.conf");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(asked.filter((url) => /\/waf\/versions\/\d+\/$/.test(url))).toEqual([]);
-  });
-
-  it("says when the files on the WAF are not the recorded version", async () => {
-    wafAnswering(false);
-    render(<Waf round={7} side="defence" placement="main" />);
-
-    expect(await screen.findByText(t("waf.not_running"))).toBeTruthy();
-  });
-});
-
-describe("rule test for the learner", () => {
-  const row = (name: string, malicious: boolean, sent: boolean, refused: boolean) => ({ case: name, title: `title ${name}`, malicious, alerted: refused, refused, corroborated: null, recorded_run: false, kind: malicious ? (sent ? "attack" : "probe") : "benign", sent, alerts: [] });
-  const result = {
-    test: 41, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], untested: [{ case: "board-sqli-orderby-sqlmap", reason: "tool_case" }],
-    against_applied: [{ case: "board-xss", was: false, now: true }],
-    cases: [row("board-sqli-search", true, true, true), row("board-xss", true, false, true), row("board-path", true, false, false), row("board-normal-search", false, false, false)],
-    attacker_requests: { replayed: 0, refused: 0, tool_runs: 2 },
-    attack_cases: { count: 1, refused: 1, alerted: 1 }, probe_cases: { count: 2, refused: 1, alerted: 1 },
-    summary: summaryOf([1, 1, 1, 0], [2, 1, 1, 0], [1, 0, 0, 0], [0, 0, 0, 0]),
-    untested_tools: [{ tool: "sqlmap", runs: 2 }],
-  };
-
-  it("counts the attacker's own attacks apart from probes, lists each probe the count names, and names untested work by tool", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={result as never} />);
-    expect(outcomeLine("case_kind.attack")).toContain(`${t("rule_test.refused")}1`);
-    expect(outcomeLine("r25.case_kind.probe")).toContain(`${t("r25.case_kind.probe")}${t("r30.rule_test.count.denied_value", { count: "2" })}`);
-    expect(outcomeLine("r25.case_kind.probe")).toContain(`${t("rule_test.missed")}1`);
-    expect(document.body.textContent).toContain("title board-sqli-search");
-    expect(document.body.textContent).toContain("title board-xss");
-    expect(document.body.textContent).toContain("title board-path");
-    expect(document.body.textContent).not.toContain("board-sqli-orderby-sqlmap");
-    expect(screen.getByText(t("r26.rule_test.tool_runs", { tool: "sqlmap", runs: "2" }))).toBeTruthy();
-  });
-});
-
-describe("RuleTestTable", () => {
-  it("names an attack row the attacker sent as an attack and one replayed only from probes as probes", () => {
-    render(<RuleTestTable cases={[
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "attack" as const, sent: true, denied: false, alerts: [] },
-      { case: "board-xss", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] },
-    ]} />);
-    const heads = [...document.querySelectorAll("td[colspan]")].map((cell) => cell.textContent);
-    expect(heads).toEqual([t("case_kind.attack"), t("r25.case_kind.probe")]);
-    expect(linesByKind([{ case: "x", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] }]))
-      .toEqual([{ head: "benign" }, expect.objectContaining({ case: "x" })]);
-  });
-
-  it("shows an attack the test did not stop in plain words, with no badge", () => {
-    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] }]} />);
-    expect(screen.getByText(t("rule_test.missed")).className).toBe("");
-    expect(document.querySelector(".badge")).toBeNull();
-  });
-
-  it("puts no tag on a replayed tool case and no grey line under the table", () => {
-    render(<RuleTestTable cases={[{ case: "board-sqli-orderby-sqlmap", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, kind: "tool" as const, sent: false, denied: false, alerts: [{ rule: "2006445", signature: "ET WEB_SERVER SQL Injection" }] }]} />);
-    expect(screen.getByText(t("rule_test.alerted")).className).toBe("tone-ok");
-    expect(document.querySelector(".badge")).toBeNull();
-    expect(document.body.textContent).not.toContain("pcap");
-  });
-
-  it("opens a refused row to the request the WAF refused, as it was recorded", () => {
-    render(<RuleTestTable cases={[{ case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: true, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [], request: { method: "GET", host: "board.com", path: "/search/?q=O%27Reilly", body: null } }]} />);
-    expect(screen.getByText(t("rule_test.refused_request"))).toBeTruthy();
-    expect(document.body.textContent).toContain("GET /search/?q=O%27Reilly");
-    expect(document.body.textContent).toContain("Host: board.com");
-  });
-
-  it("folds repeated alerts of one rule into one line with a count", () => {
-    const alert = { rule: "942100", signature: "SQL Injection Attack Detected via libinjection" };
-    render(<RuleTestTable cases={[{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [alert, alert, alert, { rule: "949110", signature: "Inbound Anomaly Score Exceeded" }] }]} />);
-    expect(screen.getAllByText("942100").length).toBe(1);
-    expect(screen.getByText(t("r53.rule_test.rule_matches", { count: "3" }).replace(/\u00a0/g, " "))).toBeTruthy();
-    expect(screen.getByText("949110")).toBeTruthy();
-  });
-
-  it("says what the signature must contain when it does not match the case", () => {
-    render(<RuleTestTable cases={[{ case: "corp-role", malicious: true, alerted: true, refused: false, corroborated: false, expect: "[administrator]", recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [{ rule: "10001", signature: "wp_capabilities injection" }] }]} />);
-    expect(screen.getByText(t("corroborated.expect", { expect: "[administrator]" }))).toBeTruthy();
-  });
-
-  it("hides the signature match and alert columns when no row drew an alert", () => {
-    const quiet = [{ case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] }];
-    expect(caseColumns(quiet).map((column) => column.key)).toEqual(["case", "result"]);
-    const loud = [...quiet, { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [{ rule: "942100", signature: "SQL Injection" }] }];
-    expect(caseColumns(loud).map((column) => column.key)).toEqual(["case", "result", "corroborated", "alerts"]);
-  });
-
-  it("leaves the signature match blank for a row that drew no alert, whatever the API says", () => {
-    render(<RuleTestTable cases={[
-      { case: "board-sqli-orderby", malicious: true, alerted: false, refused: null, corroborated: false, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] },
-      { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] },
-    ]} />);
-    expect(screen.queryByText(t("corroborated.no"))).toBeNull();
-    expect(screen.queryByText(t("corroborated.yes"))).toBeNull();
-  });
-
-  it("says per case whether the WAF refused it and whether the IDS alerted on it", () => {
-    render(<RuleTestTable cases={[
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] },
-      { case: "board-normal-search", malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] },
-      { case: "board-xss", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] },
-      { case: "board-normal-sort", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] },
-    ]} />);
-    expect(screen.getByText(t("rule_test.refused"))).toBeTruthy();
-    expect(screen.getByText(t("rule_test.let_through"))).toBeTruthy();
-    expect(screen.getByText(t("rule_test.alerted"))).toBeTruthy();
-    expect(screen.getByText(t("rule_test.no_alert"))).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/정탐|미탐|오탐|정상 통과/);
-  });
-});
-
 describe("time limit", () => {
   const ends = "2026-12-03T05:40:00Z";
   const at = (seconds: number) => Date.parse(ends) - seconds * 1000;
@@ -1128,123 +654,7 @@ describe("time limit", () => {
   });
 });
 
-describe("rule panes of an ended round", () => {
-  const rules = "alert http any any -> any any (msg:\"sqli\"; sid:1000001;)\n";
-
-  function endedAnswering(rulesBody: unknown, test: unknown) {
-    localStorage.clear();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/defence/state/") || roundDetailUrl(url)) return reply({ phase: "ended" });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.includes("/tests/")) return reply(test);
-      return reply(rulesBody);
-    }));
-  }
-
-  it("says only that the round ended, with no step to take, on the IDS pane", async () => {
-    endedAnswering({ text: rules, version: 1, recorded: false, tested: 9 },
-      { test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-    render(<IdsRules round={81} side="defence" placement="main" />);
-    expect(await screen.findByText(t("rule_test.passed.ended.ids"))).toBeTruthy();
-    expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull();
-    const text = document.body.textContent ?? "";
-    expect(text).not.toContain(t("ids.not_running"));
-  });
-
-  it("says only that the round ended, with no step to take, on the WAF pane", async () => {
-    endedAnswering({ files: [{ path: "/etc/waf/crs-setup.conf", text: "deny all;\n" }], sha: "9be1c04f7a3d2e58aa", version: 2, recorded: false, rule_engine: "On" }, {});
-    render(<Waf round={82} side="defence" placement="main" />);
-    const editor = await screen.findByLabelText("crs-setup.conf");
-    fireEvent.input(editor, { target: { value: "deny 203.0.113.9;\n" } });
-    const text = document.body.textContent ?? "";
-    for (const key of ["waf.not_running", "rules.apply_needs_test"] as const) {
-      expect(text).not.toContain(t(key));
-    }
-  });
-});
-
-describe("rule test counters", () => {
-  const replayed = [
-    { case: "board-sqli-search", malicious: true, alerted: false, refused: null, corroborated: null, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [] },
-    { case: "board-normal-search", malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] },
-  ];
-
-  it("shows no counters when the engine refused the rules", () => {
-    render(<RuleTestSection engine="ids" stale={false} result={{ test: 5, ok: false, passed: false, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [] } as never} />);
-    expect(screen.getByText(t("rule_test.failed_engine"))).toBeTruthy();
-    expect(document.body.textContent).not.toContain(t("rule_test.count.attack_alerted"));
-    expect(document.body.textContent).not.toContain(t("rule_test.count.benign_alerted"));
-  });
-
-  it("names the cases it counts in full, attack cases and benign cases", () => {
-    render(<RuleTestSection engine="ids" stale={false} result={{ test: 6, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: replayed, untested: [], against_applied: [], summary: summaryOf([0, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [0, 0, 0, 0]) } as never} />);
-    expect(screen.getByText(t("r26.rule_test.count.probe_alerted"))).toBeTruthy();
-    expect(screen.queryByText(t("rule_test.count.attack_alerted"))).toBeNull();
-    expect(t("rule_test.count.attack_alerted")).toMatch(/공격$/);
-    expect(t("rule_test.count.benign_alerted")).toMatch(/정상 요청$/);
-  });
-});
-
-describe("WAF test of the attacker's own requests", () => {
-  it("says how many of the attacker's requests the rules refused and how many passed, from the summary the platform sends", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 727, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 738, refused: 720 }, summary: summaryOf([0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [738, 720, 0, 18]) } as never} />);
-    expect(outcomeLine("r40.rule_test.section.attacker")).toEqual([
-      `${t("r40.rule_test.section.attacker")}${t("r30.rule_test.count.denied_value", { count: "738" })}`, `${t("rule_test.refused")}720`,
-      `${t("r30.rule_test.deny")}0`, `${t("rule_test.missed")}18`]);
-  });
-
-  it("says nothing about the attacker's requests when the attacker has sent none", () => {
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 728, ok: true, passed: true, failed_benign: [], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.queryByText(t("r40.rule_test.section.attacker"))).toBeNull();
-  });
-
-  it("shows nothing about the attacker's requests on an IDS test", () => {
-    render(<RuleTestSection engine="ids" stale={false} result={{ test: 729, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [], attacker_requests: { replayed: 0, refused: 0 } } as never} />);
-    expect(screen.queryByText(t("r40.rule_test.section.attacker"))).toBeNull();
-  });
-});
-
-describe("IdsRules", () => {
-  it("asks for no reload, and repeats no test result, while the sensor's changed file has not passed a test (review r47 C2)", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "running" });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
-      return reply({ text: "alert http any any -> any any (sid:7;)\n", path: "/etc/suricata/rules/local.rules", version: 1, recorded: false, tested: null });
-    }));
-    render(<IdsRules round={63} side="defence" placement="main" />);
-    await screen.findByText("/etc/suricata/rules/local.rules");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.body.textContent).not.toContain(t("ids.not_running"));
-    expect(document.querySelector(".notice-info")).toBeNull();
-  });
-
-  it("puts each Suricata error line of a refused rule on its own line", () => {
-    render(<RuleProblems problems={[
-      { path: "text", code: "suricata_syntax", line: 15, message: "E: detect: error parsing signature" },
-      { path: "text", code: "suricata_syntax", message: "E: suricata: Loading signatures failed." },
-    ]} />);
-    const first = screen.getByText(/E: detect: error parsing signature/);
-    const second = screen.getByText("E: suricata: Loading signatures failed.");
-    expect(first.closest(".stack-sm")).toBe(second.closest(".stack-sm"));
-    expect(first.closest(".mono")).not.toBe(second.closest(".mono"));
-  });
-
-  it("says a failed WAF test in one line with the counts and the mistake, leaving the request names to the table (review r45 C7)", () => {
-    const benign = { case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색", malicious: false, kind: "benign", outcome: "refused", alerts: [] };
-    render(<RuleTestSection engine="waf" stale={false} result={{ test: 627, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: ["175.192.0.11"], errors: [], cases: [benign], untested: [], against_applied: [], mistake: { kinds: ["benign_refused", "customer_denied"], counted: true, left: 1 } } as never} />);
-    const line = [t("rule_test.failed_benign.waf", { count: 1 }), t("rule_test.denied_customers", { addresses: "175.192.0.11" }), t("rule_test.mistake.counted", { count: 2 })].join(t("rule_test.failed.and"));
-    const notice = screen.getByText(line);
-    expect(notice.textContent).not.toContain("작은따옴표");
-    expect(document.body.textContent).toContain("작은따옴표가 들어간 일반 검색");
-  });
-
+describe("Mistakes", () => {
   it("names how many benign requests one counted mistake refused and lists each request on its own row", () => {
     const [made] = mistakeLines([{ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
       cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }, { case: "board-normal-list", title: "글 목록" }], addresses: ["175.192.0.11"] }]);
@@ -1252,209 +662,20 @@ describe("IdsRules", () => {
     expect(made?.line).toContain("175.192.0.11");
     expect(made?.requests).toEqual(["작은따옴표가 들어간 일반 검색", "글 목록"]);
   });
-
-  it("words a failed IDS test as alerting on a benign case, not blocking it", () => {
-    render(<RuleTestSection engine="ids" stale={false} result={{ test: 4, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [] } as never} />);
-    const said = document.body.textContent ?? "";
-    expect(said).toContain("알림");
-    expect(said).not.toMatch(/막았|차단/);
-  });
-
-  it("shows the last test of the rules on the sensor in a browser that never ran it", async () => {
-    const rules = "alert http any any -> any any (msg:\"sqli\"; sid:1000001;)\n";
-    localStorage.clear();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/tests/9/")) return reply({ test: 9, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-      return reply({ text: rules, version: 1, recorded: true, tested: 9 });
-    }));
-    render(<IdsRules round={51} side="defence" placement="main" />);
-
-    expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
-    expect(screen.getByText(t("rule_test.passed.ids"))).toBeTruthy();
-  });
-
-  it("shows a test still replaying as running and reads it again until it has finished", async () => {
-    const rules = "alert http any any -> any any (msg:\"sqli\"; sid:1000001;)\n";
-    localStorage.clear();
-    let reads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/tests/12/")) {
-        reads += 1;
-        const running = reads === 1;
-        return reply({ test: 12, running, ok: !running, passed: !running, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors: [], cases: [], untested: [], against_applied: [] });
-      }
-      return reply({ text: rules, version: 1, recorded: true, tested: 12 });
-    }));
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      render(<IdsRules round={54} side="defence" placement="main" />);
-      expect(await screen.findByText((text) => text === t("r20.rules.testing_elapsed", { seconds: Number(/\d+/.exec(text)?.[0] ?? -1) }))).toBeTruthy();
-      expect(screen.queryByText(t("rule_test.title"))).toBeNull();
-      await vi.advanceTimersByTimeAsync(RUNNING_TEST_READ_EVERY_MS);
-      expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("reads the sensor's rules again before a test and tests what the terminal wrote, with no sentence about it (review r55 S3)", async () => {
-    let sensor = "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n";
-    const tested: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/rules/test/")) {
-        tested.push(JSON.parse(String(init?.body)).text);
-        return reply({ test: 3, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-      }
-      return reply({ text: sensor, version: 1, recorded: true });
-    }));
-    render(<IdsRules round={52} side="defence" placement="main" />);
-    await screen.findByText(/sid:1000001/);
-    sensor = "alert http any any -> any any (msg:\"two\"; sid:9000005;)\n";
-    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
-    await waitFor(() => expect(tested).toEqual([sensor]));
-    expect(await screen.findByText(/sid:9000005/)).toBeTruthy();
-    expect(screen.queryByText(/sid:1000001/)).toBeNull();
-    expect(document.querySelector(".notice-info")).toBeNull();
-  });
-
-  it("shows the test counter as soon as the test is pressed, while the sensor's rules are still being read again (review r49 F2)", async () => {
-    const rules = "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n";
-    let rulesReads = 0;
-    let releaseReread: () => void = () => undefined;
-    const rereadHeld = new Promise<void>((resolve) => { releaseReread = resolve; });
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return reply({ phase: "running" });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/rules/test/")) return reply({ test: 4, ok: true, passed: true, failed_benign: [], untested_benign: [], errors: [], cases: [], untested: [], against_applied: [] });
-      if (url.endsWith("/ids/rules/")) {
-        rulesReads += 1;
-        if (rulesReads > 1) await rereadHeld;
-      }
-      return reply({ text: rules, version: 1, recorded: true });
-    }));
-    render(<IdsRules round={57} side="defence" placement="main" />);
-    await screen.findByText(/sid:1000001/);
-    await waitFor(() => expect((screen.getByRole("button", { name: t("rules.test") }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
-    expect(await screen.findByText(t("r20.rules.testing_elapsed", { seconds: 0 }))).toBeTruthy();
-    expect(rulesReads).toBe(2);
-    releaseReread();
-    expect(await screen.findByText(t("rule_test.title"))).toBeTruthy();
-  });
-
-  it("turns the test button off once the round has ended instead of waiting for a 409", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/defence/state/") || roundDetailUrl(url)) return reply({ phase: "ended" });
-      return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded: true });
-    }));
-    render(<IdsRules round={53} side="defence" placement="main" />);
-    await waitFor(() => expect(screen.queryByRole("button", { name: t("rules.test") })).toBeNull());
-  });
-});
-
-describe("rule versions after an apply", () => {
-  it("reloads the sidebar's 적용 기록 when the WAF pane applies, with no event needed", async () => {
-    let applied = 1;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/waf/versions/")) {
-        return reply(Array.from({ length: applied }, (_, index) => ({ version: index + 1, applied_at: `2026-11-21T10:0${index}:00Z`, tested: null, same_as_tested: false, sha: `sha${index + 1}`, source: "console" })));
-      }
-      return reply([]);
-    }));
-    render(<RuleVersions round={61} side="defence" placement="main" />);
-    await screen.findByText("sha1");
-    applied = 2;
-    reloadRuleVersions(61, "waf");
-    expect(await screen.findByText("sha2")).toBeTruthy();
-  });
 });
 
 describe("rule versions while the round is preparing", () => {
-  it("shows the starting rules with no time until the server settles the round's start, then the one time it sends (review r39 2.4)", async () => {
-    let settled = false;
+  it("shows the starting rules with no time until the server settles the round's start (review r39 2.4)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/waf/versions/")) return reply([{ version: 1, applied_at: settled ? "2026-11-21T07:46:00Z" : null, tested: null, same_as_tested: false, sha: "sha1", source: "setup" }]);
+      if (url.endsWith("/waf/versions/")) return reply([{ version: 1, applied_at: null, tested: null, same_as_tested: false, sha: "sha1", source: "setup" }]);
       return reply([]);
     }));
     render(<RuleVersions round={62} side="defence" placement="aside" />);
     await screen.findByText(t("versions.line", { engine: tFor("engine", "waf"), version: 1 }));
     expect(document.querySelector(".row-line-time")?.textContent).toBe("");
-    settled = true;
-    reloadRuleVersions(62, "waf");
-    await waitFor(() => expect(document.querySelector(".row-line-time")?.textContent).toBe(clock("2026-11-21T07:46:00Z")));
-  });
-});
-
-describe("re-reading rules changed from the terminal", () => {
-  it("does not re-read while a rule test runs", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const reread = vi.fn();
-    function Reader({ paused }: { paused: boolean }) {
-      useRereadUntilRecorded(70, "waf", false, false, reread, paused);
-      return null;
-    }
-    const shown = render(<Reader paused />);
-    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 3);
-    expect(reread).not.toHaveBeenCalled();
-    shown.rerender(<Reader paused={false} />);
-    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    expect(reread).toHaveBeenCalledTimes(1);
-    vi.useRealTimers();
-  });
-});
-
-describe("IdsRules after a terminal reload", () => {
-  it("reads the sensor's rules again while they differ from the last applied version, until it is recorded", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    let recorded = false;
-    let reads = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (/\/api\/rounds\/\d+\/$/.test(url)) return new Response(JSON.stringify({ phase: "running" }), { status: 200, headers: { "Content-Type": "application/json" } });
-      const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-      if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/versions/")) return reply([]);
-      if (url.endsWith("/defence/state/")) return reply({ phase: "running" });
-      reads += 1;
-      return reply({ text: "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n", version: 1, recorded });
-    }));
-    render(<IdsRules round={62} side="defence" placement="main" />);
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
-    recorded = true;
-    const before = reads;
-    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS);
-    await vi.waitFor(() => expect(vi.getTimerCount()).toBe(0));
-    expect(reads).toBeGreaterThan(before);
-    const after = reads;
-    await vi.advanceTimersByTimeAsync(UNRECORDED_REREAD_MS * 2);
-    expect(reads).toBe(after);
-    vi.useRealTimers();
   });
 });
 
@@ -1618,12 +839,6 @@ describe("r26 console and result fixes", () => {
 });
 
 describe("r31 one-line checks", () => {
-  it("names the files a terminal change left apart from the applied version", () => {
-    const live = [{ path: "/etc/nginx/defence/corp.com.conf", text: "deny 5.188.10.10;\n" }, { path: "/etc/nginx/http.conf", text: "" }];
-    const applied = [{ path: "/etc/nginx/defence/corp.com.conf", text: "" }, { path: "/etc/nginx/http.conf", text: "" }];
-    expect(changedFiles(live, applied)).toEqual(["corp.com.conf"]);
-    expect(changedFiles(live, undefined)).toEqual([]);
-  });
 
   it("shrinks every address label by the one scale the tightest needs", () => {
     expect(sharedScale([{ width: 100, free: 80 }, { width: 0, free: 10 }, { width: 50, free: 45 }])).toBe(0.8);
@@ -1631,12 +846,3 @@ describe("r31 one-line checks", () => {
   });
 });
 
-describe("r32 rule test after a terminal change", () => {
-  it("hides the old test table until a new test runs", () => {
-    const result = { ok: true, passed: true, test: 1, cases: [{ case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "attack" as const, sent: true, denied: false, alerts: [] }], untested: [], failed_benign: [], untested_benign: [], against_applied: [], errors: [] } as never;
-    const page = render(<RuleTestSection result={result} stale staleShownAbove engine="waf" />);
-    expect(page.container.querySelector("table")).toBeNull();
-    page.rerender(<RuleTestSection result={result} stale={false} staleShownAbove engine="waf" />);
-    expect(page.container.querySelector("table")).not.toBeNull();
-  });
-});

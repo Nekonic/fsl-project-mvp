@@ -7,10 +7,8 @@ import { RoundAttack } from "./pages/RoundAttack";
 import { RoundDefence } from "./pages/RoundDefence";
 import { RoundLobby } from "./pages/RoundLobby";
 import { Postures } from "./pages/staff/Postures";
-import { shownCases } from "./panes/RuleBench";
 import { appliedOrder, type EngineVersion } from "./panes/RuleVersions";
 import { requestPath } from "./panes/Site";
-import { UNCHECKED_REREAD_MS, useRereadUntilChecked } from "./panes/Waf";
 import { forgetRounds, rememberEndReason, rememberLootTaken, rememberRoundLine } from "./roundMemory";
 import { t } from "./strings";
 import { Tile } from "./ui";
@@ -293,23 +291,4 @@ describe("backend r36 wiring", () => {
     expect(underTheirRows(rows as never).map((row) => (row as { id?: string; for_row?: string }).id ?? (row as { for_row?: string }).for_row)).toEqual(["s1", "s1", "c1"]);
   });
 
-  it("keeps the deny row out of the attack cases (A5)", () => {
-    const attack = { case: "a1", title: "A1", malicious: true, sent: true, denied: false, refused: true, alerted: false, alerts: [], corroborated: null, recorded_run: false, kind: "attack" as const };
-    expect(shownCases([attack, { ...attack, case: "a2" }] as never).map((row) => row.case)).toEqual(["a1", "a2"]);
-  });
-
-  it("reads the WAF files again a second later while the disk read is behind (WAF)", () => {
-    vi.useFakeTimers();
-    const reread = vi.fn();
-    function Reader({ read }: { read: { checked: boolean } }) {
-      useRereadUntilChecked(read, false, reread);
-      return null;
-    }
-    const shown = render(<Reader read={{ checked: false }} />);
-    vi.advanceTimersByTime(UNCHECKED_REREAD_MS);
-    expect(reread).toHaveBeenCalledTimes(1);
-    shown.rerender(<Reader read={{ checked: true }} />);
-    vi.advanceTimersByTime(UNCHECKED_REREAD_MS * 3);
-    expect(reread).toHaveBeenCalledTimes(1);
-  });
 });

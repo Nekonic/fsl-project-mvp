@@ -645,10 +645,6 @@ def replay_script(scratch: Scratch, probes: Sequence[dict]) -> str:
     ]) + "\n"
 
 
-def replayed_statuses(output: str, probes: Sequence[dict]) -> dict[str, int]:
-    return {marker: answer["status"] for marker, answer in replayed_answers(output, probes).items()}
-
-
 def refused_by_waf(status: int, upstream: str) -> bool:
     return status in REFUSED_STATUSES and upstream != str(status)
 

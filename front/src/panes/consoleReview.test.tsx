@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t } from "../strings";
 import { MistakesLine } from "./Mistakes";
-import { BenchOutcome, MISTAKES_ALLOWED, RuleTestSection, type RuleBench } from "./RuleBench";
 import { ScoreReport } from "./Score";
-import { includedWhere } from "./Waf";
 
 afterEach(() => cleanup());
+
+const MISTAKES_ALLOWED = 3;
 
 const made = (at: string, address: string) => ({ kinds: ["customer_denied" as const], engine: "waf" as const, test: 1, at, cases: [], addresses: [address] });
 const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51:00Z", "73.0.0.12"), made("2026-12-02T18:52:00Z", "175.192.0.11")];
@@ -22,7 +22,7 @@ describe("the chances-left banner", () => {
 
 describe("the result of a round the defender lost by mistakes", () => {
   it("lists the three mistakes that ended it", () => {
-    render(<ScoreReport score={{ ...score, mistakes: three }} />);
+    render(<ScoreReport score={{ ...score, mistakes: three, mistakes_allowed: MISTAKES_ALLOWED }} />);
     expect(screen.getByText(t("result.mistakes_title"))).toBeTruthy();
     expect(screen.getByText(t("result.mistakes_ended", { allowed: MISTAKES_ALLOWED }))).toBeTruthy();
     const said = document.body.textContent ?? "";
@@ -32,7 +32,7 @@ describe("the result of a round the defender lost by mistakes", () => {
   it("lists each mistake without a note on why it was counted, and restates no penalty rule, with no note on what its dash means", () => {
     const same = (at: string, test: number) => ({ kinds: ["benign_refused" as const], engine: "waf" as const, test, at, cases: [{ case: "board-normal-search", title: "Normal search" }], addresses: [] });
     const lost = score.objectives.lost.map((objective) => ({ ...objective, penalty: true, detected: false, responded: false }));
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost }, mistakes: [same("2026-12-02T18:50:00Z", 701), same("2026-12-02T18:51:00Z", 702), same("2026-12-02T18:52:00Z", 703)] }} />);
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost }, mistakes: [same("2026-12-02T18:50:00Z", 701), same("2026-12-02T18:51:00Z", 702), same("2026-12-02T18:52:00Z", 703)], mistakes_allowed: MISTAKES_ALLOWED }} />);
     const said = document.body.textContent ?? "";
     expect(said).not.toContain("따로 셌습니다");
     expect(said).not.toContain("모두 잃은 것으로 셉니다");
@@ -42,29 +42,5 @@ describe("the result of a round the defender lost by mistakes", () => {
   it("shows no mistake section when there were none", () => {
     render(<ScoreReport score={score} />);
     expect(screen.queryByText(t("result.mistakes_title"))).toBeNull();
-  });
-});
-
-describe("a rule test around the round's end", () => {
-  const failed = { test: 706, ok: true, passed: false, failed_benign: ["board-normal-search"], untested_benign: [], denied_customers: [], errors: [], cases: [], untested: [], against_applied: [], mistake: null };
-
-  it("says a test that finished after the end was not counted and still states its result", () => {
-    render(<RuleTestSection engine="ids" stale ended result={{ ...failed, after_end: true } as never} />);
-    expect(screen.getByText(t("rule_test.after_end"))).toBeTruthy();
-    expect(screen.getByText(t("rule_test.failed_benign.ids", { count: 1 }))).toBeTruthy();
-  });
-
-  it("leaves the running test to the header's elapsed seconds, with no banner", () => {
-    const bench = { busy: null, running: true, problems: [], failure: undefined, passed: false, applied: undefined } as unknown as RuleBench;
-    render(<BenchOutcome bench={bench} onReload={() => undefined} />);
-    expect(document.body.textContent).toBe("");
-  });
-});
-
-describe("where a WAF file is included", () => {
-  it("names the server block of a site file and the http block of http.conf", () => {
-    expect(includedWhere("/etc/nginx/defence/board.com.conf")).toBe(t("waf.file.server_block", { host: "board.com" }));
-    expect(includedWhere("/etc/nginx/defence/http.conf")).toBe(t("waf.file.http_block"));
-    expect(includedWhere("/srv/other/board.com.conf")).toBeNull();
   });
 });

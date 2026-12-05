@@ -10,8 +10,6 @@ const endReasons = new Map<number, string>();
 const matchups = new Map<number, string>();
 const glimpses = new Map<number, RoundGlimpse>();
 const scores = new Map<number, ScoreShown>();
-const mistakesLeft = new Map<number, number>();
-const mistakeListeners = new Set<() => void>();
 
 export interface RoundGlimpse {
   round: number;
@@ -183,26 +181,7 @@ export function rememberedScore(round: number): ScoreShown | undefined {
   return scores.get(round);
 }
 
-export function hearMistakesLeft(round: number, left: number): void {
-  const was = mistakesLeft.get(round);
-  if (was !== undefined && was <= left) return;
-  mistakesLeft.set(round, left);
-  mistakeListeners.forEach((listener) => listener());
-}
-
-export function heardMistakesLeft(round: number): number | undefined {
-  return mistakesLeft.get(round);
-}
-
-export function onMistakesHeard(listener: () => void): () => void {
-  mistakeListeners.add(listener);
-  return () => {
-    mistakeListeners.delete(listener);
-  };
-}
-
 export function forgetRounds(): void {
-  mistakesLeft.clear();
   scores.clear();
   rounds.clear();
   allocations.clear();

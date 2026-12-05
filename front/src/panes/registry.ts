@@ -2,7 +2,6 @@ import type { FunctionComponent } from "preact";
 import { AttackCases } from "./AttackCases";
 import { Brief } from "./Brief";
 import { Origins } from "./Origins";
-import { IdsRules } from "./IdsRules";
 import { Kibana } from "./Kibana";
 import { Loot } from "./Loot";
 import { MapPane } from "./Map";
@@ -11,7 +10,6 @@ import { RuleVersions } from "./RuleVersions";
 import { Site } from "./Site";
 import { TerminalDefence, TerminalKali } from "./Terminal";
 import type { PaneProps } from "./types";
-import { Waf } from "./Waf";
 
 export const panes = {
   kibana: Kibana,
@@ -19,8 +17,6 @@ export const panes = {
   terminal_defence: TerminalDefence,
   site: Site,
   map: MapPane,
-  ids_rules: IdsRules,
-  waf: Waf,
   loot: Loot,
   objectives: Objectives,
   origins: Origins,

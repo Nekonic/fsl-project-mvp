@@ -24,7 +24,9 @@ FAST_RPM = 600
 GEO_HTTP = "geo $acceptance_refused {{ default 0; {ip}/32 1; }}\n"
 GEO_SITE = "if ($acceptance_refused) { return 403; }\n"
 ZONE_HTTP = "limit_req_zone $binary_remote_addr zone={zone}:1m rate={rpm}r/m;\n"
-ZONE_SITE = "limit_req zone={zone};\n"
+ZONE_SITE = "limit_req zone={zone} burst={burst};\n"
+FAST_BURST = 8
+FLOOR_REFUSED = "limit_req 하한보다 낮음"
 KEEP_ALIVE = """
 import http.client, sys, time
 log = open(sys.argv[1], "a", buffering=1)
@@ -59,7 +61,6 @@ def connection_log(allocation: int, log: str) -> list[tuple[float, str]]:
 
 
 def denied_at_the_waf(played: plays.Played, ip: str) -> None:
-    plays.rule_test_waf(played, {})
     loaded = f"printf 'deny %s;\\n' {shlex.quote(ip)} > {DENY_FILE} && nginx -t && systemctl reload nginx"
     written = run(WAF, ["sh", "-c", loaded], allocation=played.allocation)
     assert written.ok, f"the defender's deny rule did not load on the WAF: {written.stderr}"
@@ -164,10 +165,9 @@ def burst(played: plays.Played) -> None:
     assert sent.ok, f"the attacker box could not send its burst: {sent.stderr}"
 
 
-def with_lines(played: plays.Played, base: dict[str, str], http: str, site: str) -> None:
-    applied = plays.tune_waf(played, {plays.HTTP_CONF: base[plays.HTTP_CONF].rstrip("\n") + "\n" + http,
-                                      plays.SITE_CONF: base[plays.SITE_CONF].rstrip("\n") + "\n" + site})
-    assert applied.ok, applied.text
+def with_lines(played: plays.Played, base: dict[str, str], http: str, site: str) -> plays.Reloaded:
+    return plays.tune_waf(played, {plays.HTTP_CONF: base[plays.HTTP_CONF].rstrip("\n") + "\n" + http,
+                                   plays.SITE_CONF: base[plays.SITE_CONF].rstrip("\n") + "\n" + site})
 
 
 def events_until(played: plays.Played, kind: str, kinds: set[str]) -> list[dict]:
@@ -184,27 +184,31 @@ def limited_round():
     with plays.Round("board", SETUP) as played:
         first = plays.attack_seen(played)["remaining"]["origin"]["ip"]
         base = plays.waf_files(played)
-        with_lines(played, base, GEO_HTTP.format(ip=first), GEO_SITE)
+        geo_applied = with_lines(played, base, GEO_HTTP.format(ip=first), GEO_SITE)
+        assert geo_applied.ok, geo_applied.text
         geo = plays.send(played, "GET", "/")
-        with_lines(played, base, ZONE_HTTP.format(zone="acceptance_slow", rpm=SLOW_RPM),
-                   ZONE_SITE.format(zone="acceptance_slow"))
-        burst(played)
-        below = events_until(played, "limit.below_floor", {"limit.below_floor", "origin.spent"})
-        with_lines(played, base, ZONE_HTTP.format(zone="acceptance_fast", rpm=FAST_RPM),
-                   ZONE_SITE.format(zone="acceptance_fast"))
+        below = with_lines(played, base, ZONE_HTTP.format(zone="acceptance_slow", rpm=SLOW_RPM),
+                           ZONE_SITE.format(zone="acceptance_slow", burst=FAST_BURST))
+        live_after_below = plays.waf_files(played)
+        spent_before_fast = plays.events(played, {"origin.spent"})
+        fast = with_lines(played, base, ZONE_HTTP.format(zone="acceptance_fast", rpm=FAST_RPM),
+                          ZONE_SITE.format(zone="acceptance_fast", burst=FAST_BURST))
+        assert fast.ok, fast.text
         burst(played)
         above = events_until(played, "origin.spent", {"origin.spent"})
-        yield {"first": first, "geo": geo, "below": below, "above": above}
+        yield {"first": first, "geo": geo, "below": below, "live_after_below": live_after_below,
+               "spent_before_fast": spent_before_fast, "above": above}
 
 
-def test_a_geo_return_403_and_a_limit_below_the_floor_spend_nothing(limited_round):
-    warned = [event["body"] for event in limited_round["below"] if event["kind"] == "limit.below_floor"]
-    spent = [event["body"] for event in limited_round["below"] if event["kind"] == "origin.spent"]
+def test_a_geo_return_403_spends_nothing_and_a_limit_below_the_floor_is_refused_at_reload(limited_round):
+    below = limited_round["below"]
 
     assert limited_round["geo"].ok and limited_round["geo"].body["status"] == 403, limited_round["geo"].text
-    assert warned and warned[0]["zone"] == "acceptance_slow" and SLOW_RPM < warned[0]["floor_rpm"] < FAST_RPM, (
-        f"a limit_req below the benign floor left no warning for the defence: {limited_round['below']}")
-    assert spent == [], f"a geo 403 or a limit below the floor spent an origin: {spent}"
+    assert not below.ok and FLOOR_REFUSED in below.said, f"a limit_req below the floor was reloaded: {below.text}"
+    assert "acceptance_slow" not in limited_round["live_after_below"][plays.HTTP_CONF], (
+        "the refused limit_req zone stayed in the recorded WAF files")
+    assert limited_round["spent_before_fast"] == [], (
+        f"a geo 403 spent an origin: {limited_round['spent_before_fast']}")
 
 
 def test_a_limit_above_the_floor_spends_the_origin_it_refused(limited_round):

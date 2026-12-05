@@ -111,24 +111,6 @@ export function Progress({ value, max, label }: ProgressProps) {
   );
 }
 
-export interface StatProps {
-  label: ComponentChildren;
-  value: ComponentChildren;
-}
-
-export function Stat({ label, value }: StatProps) {
-  return (
-    <span class="stat">
-      <span class="stat-label">{label}</span>
-      <b class="stat-value">{value}</b>
-    </span>
-  );
-}
-
-export function Stats({ children }: { children: ComponentChildren }) {
-  return <div class="stats">{children}</div>;
-}
-
 export interface KeyValueProps {
   items: Array<[ComponentChildren, ComponentChildren]>;
   facts?: boolean;

@@ -232,31 +232,29 @@ def test_a_bot_defence_player_reaches_its_side_with_its_token(browser, board_rou
     player = rounds.playing(board_round, "defence", bot_name="defender-bot")
     token = issue_token(player)
 
-    answer = browser.get(url(board_round, "probes/"), HTTP_AUTHORIZATION=f"Bearer {token}")
-    test = browser.post(url(board_round, "ids/rules/test/"), {"text": SEARCH_RULE}, format="json",
-                        HTTP_AUTHORIZATION=f"Bearer {token}")
+    answer = browser.get(url(board_round, "waf/versions/"), HTTP_AUTHORIZATION=f"Bearer {token}")
+    state = browser.get(url(board_round, "state/"), HTTP_AUTHORIZATION=f"Bearer {token}")
 
     assert answer.status_code == 200
-    assert test.status_code == 200 and test.json()["ok"] is True
+    assert state.status_code == 200 and state.json()["round"] == board_round.pk
 
 
 def test_writes_after_the_round_ended_are_refused_and_reads_still_answer(as_defender, board_round):
     board_round.phase, board_round.ended = "ended", board_round.started + timedelta(minutes=5)
     board_round.save()
 
-    write = as_defender.post(url(board_round, "waf/apply/"), {"files": {HTTP: "deny all;\n"}, "base_version": 0},
-                             format="json")
+    write = as_defender.post(url(board_round, "forfeit/"), format="json")
 
     assert write.status_code == 409
     assert write.json()["errors"][0]["code"] == "round_closed"
-    assert as_defender.get(url(board_round, "probes/")).status_code == 200
+    assert as_defender.get(url(board_round, "waf/versions/")).status_code == 200
 
 
 def test_writes_before_the_round_started_are_refused(as_defender, board_round):
     board_round.phase = "created"
     board_round.save()
 
-    answer = as_defender.post(url(board_round, "waf/check/"), {"files": {HTTP: "deny all;\n"}}, format="json")
+    answer = as_defender.post(url(board_round, "forfeit/"), format="json")
 
     assert answer.status_code == 409
     assert answer.json()["errors"][0]["code"] == "round_not_started"
@@ -316,24 +314,6 @@ def test_a_posture_naming_some_waf_files_starts_the_rest_from_stock(board_round,
     assert cyber_range.gateway.files[HTTP] == "deny 192.0.2.7;\n"
     assert cyber_range.gateway.files[BOARD] == ""
     assert cyber_range.sensors["sensor"].rules == BASELINE
-
-
-def test_an_ended_round_shows_its_own_applied_versions_not_the_slot_s_live_files(as_defender, board_round,
-                                                                                 cyber_range):
-    service.apply_posture(board_round)
-    board_round.phase, board_round.ended = "ended", board_round.started + timedelta(minutes=5)
-    board_round.save()
-    [ids] = service.versions(board_round, "ids")
-    [waf] = service.versions(board_round, "waf")
-    cyber_range.sensors["sensor"].rules = BASELINE + SEARCH_RULE
-    cyber_range.gateway.files[SETUP] = cyber_range.gateway.stock_setup + "SecRuleEngine On\n"
-
-    rules = as_defender.get(url(board_round, "ids/rules/")).json()
-    files = as_defender.get(url(board_round, "waf/")).json()
-
-    assert (rules["text"], rules["version"], rules["recorded"]) == (ids.files["local.rules"], 1, True)
-    assert {one["path"]: one["text"] for one in files["files"]} == {path: text for path, text in waf.files.items() if "corp.com" not in path}
-    assert (files["version"], files["recorded"], files["rule_engine"]) == (1, True, "DetectionOnly")
 
 
 def refused_request(at, marker, ip):

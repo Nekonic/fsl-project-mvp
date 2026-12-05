@@ -51,25 +51,6 @@ the exit code is 0. `round_events` adds `screen_time` to each event: the time th
 HH:MM:SS, the only times the brief lets a bot write. A refusal made before anything was sent (`"local": true`: unknown tool, an argument the
 spec does not take, a value of the wrong type or outside its enum) exits 2, an unreachable platform exits 3.
 
-A rule test takes minutes (a WAF test 3 to 6.5 minutes in rounds 277 and 278), past Claude Code's 120 s
-command limit, and the platform answers `defence_waf_test` and `defence_ids_test` only when the test ends. So
-`call` and the one-line form do not wait for it: they write a job file with the arguments (never the token)
-under `~/.cache/cr-bots/tests/round-<n>/` (`CR_BOT_TESTS_DIR`), start a detached
-`python -m bots.cli finish-test <job file>` that makes the call and stores its answer there, and print
-`{running: true, job, poll}` at once. The poll command reads the job:
-
-```
-python -m bots.cli defence_waf_test --json-file call.json
-python -m bots.cli defence_waf_test_result --job 1
-```
-
-It prints `{running: true, running_s}` until the answer is stored, then the test's own answer; its `body.test`
-is the test id for `defence_waf_apply`'s `tested` and for `defence_waf_test_result` by id. A second test of the
-same engine while one runs is refused locally with `test_running`, before the relay counts it. The poll answers
-`unknown_job` when no job of that number exists in the round, `job_lost` when the job's worker stopped without an
-answer (start the test again) and `job_failed` when the job's call raised, with the error in the message. `run`
-keeps the blocking call.
-
 ## The shell
 
 Each side has a `shell` tool beside its API tools, offered only while the schema has that side's terminal
@@ -87,13 +68,16 @@ replaces the one before. The bot needs `ssh` on its path and a route to the jump
 the answer is local, with the code `ssh_unavailable`.
 
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
-`sudo systemctl reload nginx`. The reload loads only files a passing `defence_waf_test` of the round named,
-and is recorded as the next WAF version on the next API request, like a human's reload in the terminal.
+`sudo systemctl reload nginx`. A reload of files that can refuse a request (the rule engine `On`, `deny`,
+`limit_req`, `limit_conn`, `return`) waits while the platform's rule test replays the round's benign cases, and
+goes live only when it passed; it is recorded as the next WAF version on the next API request, like a human's
+reload in the terminal. An AI defender's failed reloads are refused the same way and never counted.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule
-test and the rule reload under sudo (`sudo -l` lists them); the IDS rules have no write API. The reload loads
-only a file a passing `defence_ids_test` named and refuses rules that carry `config: logging`; a reload is
-recorded as the next IDS version on the next API request.
+check, the rule reload, packet capture on the capture interface and `suricata -r` on its own capture under sudo
+(`sudo -l` lists them); the IDS rules have no write API. The reload refuses rules that carry `config: logging`,
+goes live otherwise and then warns which benign requests alerted; a reload is recorded as the next IDS version on
+the next API request.
 
 ## Plugging in a model
 
@@ -112,9 +96,9 @@ The provider turns these into its model's own message format. A `Turn` with no c
 
 The attacker plays from a set of source addresses (origins). An origin is spent when the WAF's nginx error log
 names it in an `access forbidden by rule` line (a `deny`) or a `limiting requests` line (a limit_req). A CRS
-rule's 403 does not spend it. A rate limit below twice the busiest benign customer's per-origin rate spends
-nothing, and the defender is warned instead (`limit.below_floor`); so does a zone keyed by anything but the
-client address (`limit.shared_key`).
+rule's 403 does not spend it. A rate limit below twice the busiest benign customer's per-origin rate is refused
+at the reload. A zone keyed by anything but the client address spends nothing, and the defender is warned
+instead (`limit.shared_key`).
 
 Every successful attack answer carries `remaining: {origin: {id, label, ip}, left, total, spent}`, and every
 attack answer, errors included, the headers `X-Origin` and `X-Origins-Left`. A spent origin is dropped at the
@@ -183,7 +167,7 @@ note, which the debrief never shows, and when that turn ends the launcher tells 
 send it again through `call.json`. It runs with the read-only commands that could reach a
 file or the environment denied, in `--safe-mode` with no setting sources,
 from an empty working directory and a configuration directory of its own. One setting is passed on the command
-line: `bashOutputMaxChars` 128000, so an answer such as `defence_waf` (about 42 KB) comes back inline; past
+line: `bashOutputMaxChars` 128000, so an answer such as `defence_waf_version` (about 42 KB) comes back inline; past
 Claude Code's default of 30,000 characters it is saved to a file the child cannot read, since every file-reading
 command is denied. So no CLAUDE.md, auto-memory, hooks,
 skills or MCP servers reach it, and it never sees a checkout. The image holds `bots/` and `openapi/schema.yaml` only;
@@ -251,10 +235,5 @@ Every refusal is `{errors: [{path, code, line?, params?}]}`. Codes a bot meets:
 | `round_closed` | 409 | the round has ended; reads still work for 15 minutes |
 | `round_running` | 409 | the score is read only after the end |
 | `origins_spent` | 409 | every attack origin is spent |
-| `stale_version` | 409 | `base_version` is not the applied version; `params` has the current one |
-| `test_busy` | 409 | another rule test of this engine is running |
-| `not_tested` | 409 | no rule test of this round passed with the same WAF files |
-| `suricata_syntax` | 422 | the Suricata text was refused, with `line` |
-| `crs_refused`, `apply_refused` | 422 | the WAF files or the apply was refused |
 | `attacker_unavailable`, `tool_unavailable`, `range_unavailable` | 503 | the attacker box or the range is not answering |
 | `sensor_unavailable`, `waf_unavailable`, `elastic_unavailable` | 503 | a sensor, the WAF or the alert store is not answering |

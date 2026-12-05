@@ -23,11 +23,10 @@ from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
 from sandbox import crs, suricata
 from sandbox.runner import Runner
 from telemetry import events as log
-from training.models import RuleSet, RuleTest
+from training.models import RuleTest
 
 logger = logging.getLogger(__name__)
 
-CHECK_SCRATCH_ID = 999999
 DEFENCE = "defence"
 IDS_FILE = "local.rules"
 STAGED = "staged"
@@ -244,47 +243,12 @@ def shown(table: verdicts.VerdictTable, requests: Mapping[str, dict] | None = No
                    "recorded_run": row.recorded_run,
                    **({"request": requests[row.case]} if row.case in requests else {})} for row in table.cases],
         "untested": [{"case": row.case, "reason": row.reason} for row in table.untested],
-        "against_applied": [{"case": row.case, "was": row.was, "now": row.now} for row in table.against_applied],
     }
-
-
-def table_of(result: Mapping[str, Any]) -> verdicts.VerdictTable:
-    return verdicts.VerdictTable(
-        cases=tuple(verdicts.CaseVerdict(case=row["case"], malicious=row["malicious"],
-                                         alerted=bool(row.get("alerted")), refused=row.get("refused"),
-                                         corroborated=row["corroborated"],
-                                         alerts=tuple((alert["rule"], alert["signature"]) for alert in row["alerts"]),
-                                         recorded_run=row["recorded_run"]) for row in result.get("cases", ())),
-        untested=(),
-        against_applied=(),
-    )
 
 
 def failed(found: Sequence[dict]) -> dict:
     return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "denied_customers": [],
-            "actions": [], "errors": list(found), "cases": [],
-            "untested": [], "against_applied": []}
-
-
-def applied_table(round_id: int, engine: str) -> verdicts.VerdictTable | None:
-    head = RuleSet.objects.filter(round_id=round_id, engine=engine).select_related("tested").order_by("-version").first()
-    if head is None or head.tested is None or not head.same_as_tested or not head.tested.syntax_ok:
-        return None
-    return table_of(head.tested.result)
-
-
-def origin_denied_markers(files: Mapping[str, str], wired: Wired, attacks: Sequence[dict]) -> list[str]:
-    sent_from = [(marker, source) for attack in attacks if not attack.get("body_missing")
-                 for marker, source in zip(attack.get("markers") or [attack["marker"]], attack.get("sources") or ())]
-    denied = set(crs.denied_addresses(files, sorted({source for _, source in sent_from if source}), wired.waf))
-    return [marker for marker, source in sent_from if source in denied]
-
-
-def attack_lines(attacks: Sequence[dict], replayed: Mapping[str, dict], unseen: Mapping[str, str]) -> list[dict]:
-    return [{"marker": marker, "method": attack["method"], "host": attack.get("host"), "path": attack["path"],
-             "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
-            for attack in attacks if not attack.get("body_missing")
-            for marker in attack.get("markers") or [attack["marker"]]]
+            "actions": [], "errors": list(found), "cases": [], "untested": []}
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
@@ -300,12 +264,9 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         alerted = {alert.marker for alert in alerts}
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
-        origin_denied = []
-        lines = []
         refused = frozenset()
         denied = []
         requests = {}
-        deny_refused = []
     else:
         denied = crs.denied_addresses(given, customers, wired.waf)
         unseen = unseen_markers(attacks, test_id)
@@ -320,26 +281,13 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         actions = [{"marker": marker, "refused": bool(replayed.get(unseen[attack["marker"]], {}).get("refused"))}
                    for attack in attacks if not attack.get("body_missing")
                    for marker in attack.get("markers") or [attack["marker"]]]
-        origin_denied = origin_denied_markers(given, wired, attacks)
-        lines = attack_lines(attacks, replayed, unseen)
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
-        deny_refused = [recording.case for recording in tested if replayed.get(recording.marker, {}).get("denied")]
-    table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine,
-                           applied_table(round_id, engine), refused)
+    table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine, refused)
     return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
-            "actions": actions, "origin_denied": origin_denied, "attack_lines": lines, "errors": [],
-            "deny_refused": deny_refused, **with_denies(shown(table, requests), deny_refused, round_id, engine)}
-
-
-def with_denies(result: dict, deny_refused: Sequence[str], round_id: int, engine: str) -> dict:
-    head = RuleSet.objects.filter(round_id=round_id, engine=engine).select_related("tested").order_by("-version").first()
-    was_denied = set((head.tested.result.get("deny_refused") or ()) if head and head.tested else ())
-    now_denied = set(deny_refused)
-    return {**result, "against_applied": [{**change, "was_denied": change["was"] and change["case"] in was_denied,
-                                           "now_denied": change["now"] and change["case"] in now_denied}
-                                          for change in result["against_applied"]]}
+            "actions": actions, "errors": [],
+            **shown(table, requests)}
 
 
 def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[dict]:
@@ -395,6 +343,3 @@ def run(found, player, engine: str, given: Any, recordings: Sequence[Recording],
     return made
 
 
-def check_waf(found, files: Mapping[str, str], wired: Wired) -> list[dict]:
-    with busy(found.allocation_id, ENGINE_WAF):
-        return waf_errors(files, wired, CHECK_SCRATCH_ID)

@@ -955,7 +955,7 @@ describe("debrief alert lines", () => {
   it("names a WAF access refusal by its status rather than the raw request line", () => {
     const row = { lane: "defence", kind: "alerts", at: null, engine: "waf", rule: "403", signature: "403 GET / HTTP/1.1", count: 1, rules: 1, blocked: 0, denied: 1, limited: 0 };
     expect(rowParts(row)).toEqual({ main: t("r40.debrief.denied_requests", { engine: tFor("engine", "waf"), count: "1" }), sub: [], facts: [[t("r32.debrief.fact.status"), "403"]], rules: [], rulesMore: "" });
-    expect(rowParts(row).main).toContain(t("r30.rule_test.deny"));
+    expect(rowParts(row).main).toContain(t("r40.debrief.fact.denied"));
     expect(rowParts({ ...row, rule: "503", signature: "503 GET / HTTP/1.1", denied: 0, limited: 1 }).main).toBe(t("r40.debrief.limited_requests", { engine: tFor("engine", "waf"), count: "1" }));
   });
 
@@ -968,7 +968,7 @@ describe("debrief alert lines", () => {
 
   it("names a request line's refusals by the rules apart from deny, in the rule test's words (review r39 2.2)", () => {
     const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
-    expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("r52.col.alerted_requests"), "2건"], [t("rule_test.refused"), "1건"], [t("r30.rule_test.deny"), "2건"]]);
+    expect(actionFacts(row as never)).toEqual([[t("r32.debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("r32.debrief.fact.requests"), "3건"], [t("r52.col.alerted_requests"), "2건"], [t("r32.debrief.fact.blocked"), "1건"], [t("r40.debrief.fact.denied"), "2건"]]);
   });
 
   it("splits a command row's origin by the requests each address sent, as the result does (review r45 D1)", () => {

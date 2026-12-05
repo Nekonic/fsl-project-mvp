@@ -436,8 +436,22 @@ def alerts_until(played: Played, until: Callable[[list[dict]], bool], timeout: f
         time.sleep(POLL)
 
 
-def ids_rules(played: Played) -> dict:
-    return done("defence_ids_rules", played.defence, round_id=played.round)
+RELOAD_SECONDS = 300
+IDS_BENIGN_ALERTED = "정상 요청에 알림이 뜸."
+WAF_BENIGN_REFUSED = "적용하지 않음. 정상 요청을 막음."
+
+
+def versions(played: Played, engine: str) -> list[dict]:
+    return done(f"defence_{engine}_versions", played.defence, round_id=played.round)
+
+
+def head_version(played: Played, engine: str) -> dict | None:
+    return max(versions(played, engine), key=lambda one: one["version"], default=None)
+
+
+def version_number(played: Played, engine: str) -> int:
+    head = head_version(played, engine)
+    return head["version"] if head else 0
 
 
 def sensor_device(wargame: str) -> dict:
@@ -445,11 +459,28 @@ def sensor_device(wargame: str) -> dict:
     return next(device for device in devices.values() if "sensor" in (device.get("roles") or []))
 
 
+def ids_rules(played: Played) -> str:
+    ran = in_shell(played, "ids", f"cat {sensor_device(played.wargame)['rules']}")
+    assert ran.get("ok"), json.dumps(ran)[:2000]
+    return ran["stdout"]
+
+
 def ids_written_and_reloaded(wargame: str, text: str) -> str:
     sensor = sensor_device(wargame)
     rules = sensor["rules"]
     return (f"cp {rules} ~/previous.rules && printf %s {shlex.quote(text)} > {rules} && sudo suricata -T "
             f"&& sudo {sensor['reload']} || {{ cat ~/previous.rules > {rules}; exit 1; }}")
+
+
+def waf_written_and_reloaded(files: dict[str, str]) -> str:
+    paths = list(files)
+    saved = [f"cat {path} > ~/previous.{at}" for at, path in enumerate(paths)]
+    written = [f"printf %s {shlex.quote(files[path])} > {path}" for path in paths]
+    restored = [f"cat ~/previous.{at} > {path}" for at, path in enumerate(paths)]
+    reloaded = " && ".join([*written, "sudo nginx -t", "sudo nginx -s reload"])
+    if not restored:
+        return reloaded
+    return " && ".join(saved) + f" && {{ {reloaded} || {{ {'; '.join(restored)}; exit 1; }}; }}"
 
 
 @dataclass(frozen=True)
@@ -462,65 +493,71 @@ class Reloaded:
         return bool(self.shell.get("ok")) and self.version is not None
 
     @property
+    def said(self) -> str:
+        return f"{self.shell.get('stdout') or ''}{self.shell.get('stderr') or ''}"
+
+    @property
     def text(self) -> str:
-        return json.dumps({"shell": self.shell, "version": self.version})[:2000]
+        return json.dumps({"shell": self.shell, "version": self.version}, ensure_ascii=False)[:2000]
 
 
-def apply_ids(played: Played, text: str, timeout: float = SCORE_WAIT) -> Reloaded:
-    before = ids_rules(played)["version"]
-    rule_test_ids(played, text)
-    ran = in_shell(played, "ids", ids_written_and_reloaded(played.wargame, text))
+def recorded_after(played: Played, engine: str, before: int, ran: dict, timeout: float) -> Reloaded:
     deadline = time.monotonic() + timeout
     while ran.get("ok"):
-        shown = ids_rules(played)
-        if shown["recorded"] and shown["version"] > before:
-            return Reloaded(ran, max(ids_versions(played), key=lambda one: one["version"]))
+        head = head_version(played, engine)
+        if head is not None and head["version"] > before:
+            return Reloaded(ran, head)
         if time.monotonic() >= deadline:
             break
         time.sleep(POLL)
     return Reloaded(ran, None)
 
 
+def ids_reloaded(played: Played, text: str) -> dict:
+    return in_shell(played, "ids", ids_written_and_reloaded(played.wargame, text), RELOAD_SECONDS)
+
+
+def apply_ids(played: Played, text: str, timeout: float = SCORE_WAIT) -> Reloaded:
+    before = version_number(played, "ids")
+    return recorded_after(played, "ids", before, ids_reloaded(played, text), timeout)
+
+
+def benign_alerted(shell: dict) -> bool:
+    return IDS_BENIGN_ALERTED in (shell.get("stderr") or "")
+
+
 def sensor_runs_the_declared_rules(played: Played) -> str:
-    live = ids_rules(played)["text"]
+    live = ids_rules(played)
     if live != declared_rules(played.wargame):
         return f"the sensor's live rules are not {starting_rules_path(played.wargame)}: {live[:300]!r}"
     checked = in_shell(played, "ids", "sudo suricata -T")
     return "ok" if checked.get("ok") else json.dumps(checked)[:2000]
 
 
-def tested_field(tested: int | None) -> dict:
-    return {"tested": tested} if tested is not None else {}
+def waf_files(played: Played) -> dict[str, str]:
+    head = head_version(played, "waf")
+    shown = done("defence_waf_version", played.defence, round_id=played.round, version=head["version"])
+    return {one["path"]: one["text"] for one in shown["files"]}
 
 
-def tune_waf(played: Played, files: dict[str, str], tested: int | None = None) -> Answer:
-    if tested is None:
-        tested = (rule_test_waf(played, files).body or {}).get("test")
-    version = done("defence_waf", played.defence, round_id=played.round)["version"]
-    return ask("defence_waf_apply", played.defence,
-               {"files": files, "base_version": version, **tested_field(tested)}, round_id=played.round)
+def appended(played: Played, path: str, *lines: str) -> dict[str, str]:
+    return {path: waf_files(played)[path].rstrip("\n") + "\n" + "".join(lines)}
 
 
-def rule_test_ids(played: Played, text: str, cases: list[str] | None = None) -> Answer:
-    return ask("defence_ids_test", played.defence, {"text": text, **({"cases": cases} if cases else {})},
-               round_id=played.round)
+def tune_waf(played: Played, files: dict[str, str], timeout: float = SCORE_WAIT) -> Reloaded:
+    before = version_number(played, "waf")
+    current = waf_files(played)
+    changed = {path: text for path, text in files.items() if current.get(path) != text}
+    ran = in_shell(played, "defence", waf_written_and_reloaded(changed), RELOAD_SECONDS)
+    return recorded_after(played, "waf", before, ran, timeout)
 
 
-def rule_test_waf(played: Played, files: dict[str, str], cases: list[str] | None = None) -> Answer:
-    return ask("defence_waf_test", played.defence, {"files": files, **({"cases": cases} if cases else {})},
-               round_id=played.round)
-
-
-def ids_versions(played: Played) -> list[dict]:
-    return done("defence_ids_versions", played.defence, round_id=played.round)
-
-
-def waf_versions(played: Played) -> list[dict]:
-    return done("defence_waf_versions", played.defence, round_id=played.round)
-
-
-def probes_listed(played: Played) -> list[dict]:
-    return done("defence_probes", played.defence, round_id=played.round)
+def recorded_cases(wargame: str) -> set[str]:
+    manifest = WARGAMES / wargame / "probes" / "manifest.json"
+    if not manifest.is_file():
+        return set()
+    cases = json.loads(manifest.read_text()).get("cases") or {}
+    return {case for case, entry in cases.items() if entry is not None}
 
 
 def traffic(played: Played) -> dict:
@@ -534,27 +571,15 @@ def defence_waf_terminal_grant(played: Played) -> Answer:
 TERMINALS = {"attack": "attack_terminal", "defence": "defence_waf_terminal", "ids": "defence_ids_terminal"}
 
 
-def in_shell(played: Played, terminal: str, command: str) -> dict:
+def in_shell(played: Played, terminal: str, command: str, seconds: int | None = None) -> dict:
     client = played.attack if terminal == "attack" else played.defence
 
     def grant() -> dict:
         answer = ask(TERMINALS[terminal], client, round_id=played.round)
         return {"ok": answer.ok, "status": answer.status, "body": answer.body}
 
-    return bot_shell.run((played.round, terminal), {"command": command}, grant)
-
-
-def tested_and_appended(played: Played, path: str, text: str) -> dict:
-    rule_test_waf(played, {path: waf_files(played)[path] + text})
-    return in_shell(played, "defence", appended_and_reloaded(path, text))
-
-
-def waf_files(played: Played) -> dict[str, str]:
-    return {one["path"]: one["text"] for one in done("defence_waf", played.defence, round_id=played.round)["files"]}
-
-
-def appended(played: Played, path: str, *lines: str) -> dict[str, str]:
-    return {path: waf_files(played)[path].rstrip("\n") + "\n" + "".join(lines)}
+    return bot_shell.run((played.round, terminal), {"command": command, **({"timeout": seconds} if seconds else {})},
+                         grant)
 
 
 def score(played: Played, correlation: str | None = None, client=None) -> Answer:
@@ -587,10 +612,6 @@ def score_when_ready(played: Played, until: Callable[[dict], bool], timeout: flo
 
 def naming(listed: list[dict], marker: str, expect: str) -> list[dict]:
     return [alert for alert in marked(listed, marker) if expect.lower() in alert["signature"].lower()]
-
-
-def replayed(tested: dict) -> dict[str, dict]:
-    return {row["case"]: row for row in tested["cases"]}
 
 
 def events(played: Played, kinds: set[str] | None = None) -> list[dict]:

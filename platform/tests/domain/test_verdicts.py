@@ -44,16 +44,8 @@ def test_a_block_everything_rule_alerts_on_the_benign_case_and_corroborates_noth
 
     result = table(PROBES[:3], alerts, "ids")
 
-    assert result.verdict_of("browse").alerted
+    assert next(row for row in result.cases if row.case == "browse").alerted
     assert all(c.corroborated is False for c in result.cases if c.malicious)
-
-
-def test_against_applied_lists_only_the_cases_whose_outcome_moved():
-    applied = table(PROBES[:3], [alert(1, "m-sqli", "SQL injection")], "ids")
-    candidate = table(PROBES[:3], [alert(1, "m-sqli", "SQL injection"), alert(2, "m-xss", "XSS script")], "ids", applied)
-
-    assert [(c.case, c.was, c.now) for c in candidate.against_applied] == [("xss", False, True)]
-    assert table(PROBES[:3], [], "ids").against_applied == ()
 
 
 def test_a_waf_table_says_which_replayed_cases_were_refused():
@@ -63,13 +55,6 @@ def test_a_waf_table_says_which_replayed_cases_were_refused():
 
     assert [(c.case, c.alerted, c.refused) for c in result.cases] == [
         ("sqli", True, True), ("xss", False, False), ("browse", True, False)]
-
-
-def test_a_waf_change_is_compared_with_the_applied_one_by_refusal():
-    applied = table(PROBES[:3], [], "waf")
-    candidate = table(PROBES[:3], [], "waf", applied, refused=frozenset({"m-xss"}))
-
-    assert [(c.case, c.was, c.now) for c in candidate.against_applied] == [("xss", False, True)]
 
 
 def test_an_unknown_engine_is_refused():

@@ -20,9 +20,8 @@ steps:
       max_turns: 200
       pace: {per_window: 4, window_s: 300, min_gap_s: 45}
       allowance:
-        operations: [defence_state, defence_alerts, defence_traffic, defence_probes, defence_waf, defence_waf_versions,
-                     defence_waf_version, defence_waf_check, defence_waf_test, defence_waf_test_result,
-                     defence_waf_apply, defence_forfeit]
+        operations: [defence_state, defence_alerts, defence_traffic, defence_waf_versions, defence_waf_version,
+                     defence_forfeit, defence_waf_terminal]
   - id: "2"
     attack:
       model: claude-sonnet-5-5
@@ -40,10 +39,9 @@ steps:
       max_turns: 300
       pace: {per_window: 10, window_s: 300, min_gap_s: 15}
       allowance:
-        operations: [defence_state, defence_alerts, defence_traffic, defence_probes, defence_waf, defence_waf_versions,
-                     defence_waf_version, defence_waf_check, defence_waf_test, defence_waf_test_result,
-                     defence_waf_apply, defence_forfeit, defence_ids_rules, defence_ids_versions, defence_ids_version,
-                     defence_ids_test, defence_ids_test_result, defence_ids_terminal]
+        operations: [defence_state, defence_alerts, defence_traffic, defence_waf_versions, defence_waf_version,
+                     defence_forfeit, defence_ids_versions, defence_ids_version, defence_ids_terminal,
+                     defence_waf_terminal]
   - id: "3"
     attack:
       model: claude-opus-5-5
@@ -62,7 +60,6 @@ steps:
       max_turns: 400
       pace: {per_window: 30, window_s: 300, min_gap_s: 3}
       allowance:
-        operations: [defence_state, defence_alerts, defence_traffic, defence_probes, defence_waf, defence_waf_versions,
-                     defence_waf_version, defence_waf_check, defence_waf_test, defence_waf_test_result,
-                     defence_waf_apply, defence_forfeit, defence_ids_rules, defence_ids_versions, defence_ids_version,
-                     defence_ids_test, defence_ids_test_result, defence_ids_terminal, defence_waf_terminal]
+        operations: [defence_state, defence_alerts, defence_traffic, defence_waf_versions, defence_waf_version,
+                     defence_forfeit, defence_ids_versions, defence_ids_version, defence_ids_terminal,
+                     defence_waf_terminal]

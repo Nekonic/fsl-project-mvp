@@ -54,25 +54,25 @@
 | 쪽 | 도구 | 하는 일 |
 |---|---|---|
 | 공격 | Kali 터미널, 대상 사이트 창, 공격 API | 사이트를 공격하고, 빼낸 값을 loot로 제출 |
-| 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 알림 목록, 방어 API | WAF 파일과 IDS 룰을 고쳐 공격을 막음 |
+| 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 방어 API | WAF 파일과 IDS 룰을 터미널에서 고쳐 공격을 막음 |
 
+- 콘솔 왼쪽 메뉴는 Kibana, 구성도, 터미널뿐이고, 오른쪽 열에 적용 기록이 있음. 룰 편집 패널과 테스트 버튼은 없음.
 - IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 반영함.
-  콘솔에는 IDS 룰 편집 폼이 없고, 지금 룰과 변경 이력, 룰 테스트만 있음.
-- WAF 파일은 콘솔에서 고쳐 적용하거나, WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 반영함.
+- WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 반영함.
+- 결과는 Kibana에서 봄.
 - 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄.
 
-### 룰 테스트와 반영
+### reload 검사
 
-WAF나 IDS 변경은 같은 파일로 룰 테스트를 통과해야 적용됩니다. 콘솔과 터미널 모두 같습니다.
-
-1. 룰 테스트는 정상 케이스와 공격 케이스의 저장된 요청(probes)과, 이 라운드에서 공격자가 지금까지 보낸 요청을 다시 보냄.
-   WAF는 임시 인스턴스에, IDS는 센서의 오프라인 실행(`-r`)에 보냄.
-2. 엔진이 파일을 받아들이고, 정상 케이스를 하나도 막지 않으면(WAF) 또는 정상 케이스에서 알림이 하나도 나지 않으면(IDS) 통과임.
-3. 플랫폼은 통과한 파일의 해시를 WAF VM과 인프라 VM의 root 전용 파일 `/var/lib/cr-reloaded/<waf|ids>.passed`에 적음.
-   라운드를 시작할 때 이 파일을 비움.
-4. 콘솔은 통과한 테스트가 없으면 `409 not_tested`로 거절함. 터미널 reload도 목록에 없는 해시면 불러오지 않음.
-5. 콘솔과 reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
-6. 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 요청 때 그 스냅샷을 새 버전으로 기록함.
+1. WAF reload는 막을 수 있는 파일(`SecRuleEngine On`, `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`)일 때만
+   검사함. 플랫폼이 정상 케이스의 저장된 요청(probes)과 이 라운드에서 공격자가 보낸 요청을 임시 인스턴스에 다시 보냄.
+   정상 요청을 하나라도 막거나 정상 고객 IP를 deny하면 reload를 거부하고 실수로 셈.
+2. `limit_req`가 워게임의 하한(rate와 burst)보다 낮으면 테스트 없이 거부하고 실수로 세지 않음.
+3. 막을 수 없는 WAF 파일(DetectionOnly이고 위 지시어가 없음)은 검사 없이 불러옴.
+4. IDS reload는 검사 없이 불러옴. 그 뒤 플랫폼이 정상 케이스의 pcap을 새 룰로 돌려, 알림이 난 정상 요청을 경고로 보여 줌.
+   IDS 변경은 실수로 세지 않음.
+5. reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
+6. 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 읽기 때 그 스냅샷을 새 버전으로 기록함.
 
 자세한 규칙은
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "방어 API와 룰 테스트"에 있습니다.
@@ -540,11 +540,11 @@ sudo docker compose start platform refill
 ### 방어 쪽 WAF 파일
 
 - 방어 플레이어가 고치는 파일은 `crs-setup.conf`, REQUEST-900과 RESPONSE-999 예외 파일, nginx 방어 파일(`/etc/nginx/defence/`)뿐임.
-- `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정, `include`는 측정에 쓰므로 콘솔이 거부함.
-  터미널의 `sudo nginx -s reload`, `-t`, `-T`도 이런 설정이 든 파일은 불러오지 않음.
+- `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정, `include`는 측정에 쓰므로, 터미널의
+  `sudo nginx -s reload`, `-t`, `-T`가 이런 설정이 든 파일은 불러오지 않음.
 - 라운드는 `crs-setup.conf` 맨 아래 `SecRuleEngine DetectionOnly`로 시작함. 이 모드의 CRS는 알림만 내고 막지 않음. 막으려면 방어자가 `On`으로 바꿈.
-- 정상 고객 IP를 deny하는 파일은 룰 테스트가 거부함.
-- 사람 방어자는 정상 케이스를 막는 테스트와 정상 고객 IP deny를 실수로 한 번씩 세고, 3번이면 방어 실패로 끝남.
+- 정상 고객 IP를 deny하는 파일은 reload 검사가 거부함.
+- 사람 방어자는 정상 케이스를 막는 WAF reload와 정상 고객 IP deny를 실수로 한 번씩 세고, 3번이면 방어 실패로 끝남.
 
 ### 계정과 로그인
 

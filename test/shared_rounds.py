@@ -37,15 +37,10 @@ CATCH_ALL = (
     f'alert http any any -> any any (msg:"{CATCH_ALL_MESSAGE}"; '
     'flow:established,to_server; http.uri; content:"/"; sid:9009997; rev:1;)\n'
 )
-GENERIC_PROBE = (
-    'alert http any any -> any any (msg:"generic probe"; '
-    'flow:established,to_server; http.uri; content:"1=1"; sid:9009994; rev:1;)\n'
-)
 PORTED_MESSAGE = "ported SQLi probe"
 CATCH_ALL_SETUP = plays.Setup(wargame="board", title="Acceptance catch-all rules board", suricata_rules=CATCH_ALL)
 NOISY_WAIT = 6 * plays.BENIGN_EVERY_S + 120.0
 CATCH_ALL_ATTACKS = ("board-sqli-search", "board-xss-script-tag-in-search", "board-path-traversal-static")
-CATCH_ALL_BENIGN = ("board-normal-search", "board-normal-search-with-apostrophe")
 
 SHELL_ATTACK = "/search/?q=%27%20OR%201%3D1--%20{token}"
 WINDOW_GAP_SECONDS = 6
@@ -130,8 +125,8 @@ def full_run(stack_is_up):
 
         plays.alerts_until(played, ready)
         scored = plays.score(played).body
-        tested = plays.rule_test_ids(played, plays.ids_rules(played)["text"])
-        assert tested.ok, tested.text
+        reloaded = plays.ids_reloaded(played, plays.ids_rules(played))
+        assert reloaded.get("ok"), reloaded
         return {
             "own_sources": {"127.0.0.1", "::1", *platform_addresses(log_collector(played.allocation)),
                             *run(WAF, ["hostname", "-I"], allocation=played.allocation).stdout.split()},
@@ -139,7 +134,7 @@ def full_run(stack_is_up):
             "score": scored,
             "markers": markers,
             "benign": benign,
-            "rule_test": tested.body,
+            "ids_reload": reloaded,
             "alerts": plays.alerts(played),
             "cases": plays.cases_listed(played),
             "declared": plays.declared_cases("board"),
@@ -202,9 +197,9 @@ def rules_round(stack_is_up):
     seen = {}
     with plays.Round("board") as played:
         baseline = runs_the_declared_rules(played)
-        seen["rules_before_invalid"] = plays.ids_rules(played)["text"]
+        seen["rules_before_invalid"] = plays.ids_rules(played)
         seen["invalid"] = plays.apply_ids(played, NOT_A_RULE)
-        seen["rules_after_invalid"] = plays.ids_rules(played)["text"]
+        seen["rules_after_invalid"] = plays.ids_rules(played)
 
         applied = plays.apply_ids(played, BUFFERLESS)
         assert applied.ok, applied.text
@@ -218,7 +213,7 @@ def rules_round(stack_is_up):
     noisy_rules = baseline + PORTED_RULE + NOISY_RULE
     with plays.Round("board", plays.Setup(wargame="board", title="Acceptance noisy rules board",
                                           suricata_rules=noisy_rules)) as played:
-        seen["noisy_rules"] = (plays.ids_rules(played)["text"], noisy_rules)
+        seen["noisy_rules"] = (plays.ids_rules(played), noisy_rules)
         noisy_markers = {name: plays.fired(played, name)["marker"] for name in (CONTROL, UNION)}
         seen["noisy_markers"] = noisy_markers
 
@@ -232,9 +227,9 @@ def rules_round(stack_is_up):
 
         plays.alerts_until(played, ported_caught)
         seen["noisy_alerts"] = plays.alerts_until(played, benign_alerted, timeout=NOISY_WAIT)
-        noisy_test = plays.rule_test_ids(played, noisy_rules)
-        assert noisy_test.ok, noisy_test.text
-        seen["noisy_test"] = noisy_test.body
+        noisy_reload = plays.ids_reloaded(played, noisy_rules)
+        assert noisy_reload.get("ok"), noisy_reload
+        seen["noisy_reload"] = noisy_reload
         seen["noisy_origins"] = {origin["ip"] for origin in plays.attack_seen(played)["origins"]}
         seen["attacker_processes"] = run(ATTACKER, ["ps", "-eo", "user=,args="], allocation=played.allocation).stdout
 
@@ -251,10 +246,9 @@ def rules_round(stack_is_up):
                             and alert["request_id"] not in attack_markers for alert in listed))
 
         seen["catch_all_alerts"] = plays.alerts_until(played, caught_both_ways, timeout=NOISY_WAIT)
-        for name, text in (("catch_all_test", CATCH_ALL), ("generic_test", GENERIC_PROBE)):
-            tested = plays.rule_test_ids(played, text)
-            assert tested.ok, tested.text
-            seen[name] = tested.body
+        catch_all_reload = plays.ids_reloaded(played, CATCH_ALL)
+        assert catch_all_reload.get("ok"), catch_all_reload
+        seen["catch_all_reload"] = catch_all_reload
     return seen
 
 

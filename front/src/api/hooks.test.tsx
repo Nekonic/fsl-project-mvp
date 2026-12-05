@@ -81,10 +81,10 @@ describe("useResource refreshOn", () => {
     const answers: Array<() => void> = [];
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       reads.push(String(input));
-      return new Promise<Response>((done) => answers.push(() => done(json({ text: "alert" }))));
+      return new Promise<Response>((done) => answers.push(() => done(json([]))));
     }));
     function RulesRead() {
-      const rules = useResource("/api/rounds/{round_id}/defence/ids/rules/", { params: { round_id: 73 } });
+      const rules = useResource("/api/rounds/{round_id}/defence/ids/rules/versions/", { params: { round_id: 73 } });
       return <span>{rules.data ? "read" : "waiting"}</span>;
     }
     const first = render(<RulesRead />);
@@ -93,7 +93,7 @@ describe("useResource refreshOn", () => {
     const second = render(<RulesRead />);
     await settle();
     await vi.advanceTimersByTimeAsync(500);
-    expect(reads).toEqual(["/api/rounds/73/defence/ids/rules/"]);
+    expect(reads).toEqual(["/api/rounds/73/defence/ids/rules/versions/"]);
     answers.splice(0).forEach((answer) => answer());
     await settle();
     await vi.advanceTimersByTimeAsync(10);

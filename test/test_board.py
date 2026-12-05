@@ -1,17 +1,16 @@
 import plays
-from shared_rounds import BENIGN_SEARCH, CONTROL, UNION
+from shared_rounds import CONTROL, UNION
 
 
 def test_an_attack_on_the_board_is_detected_and_a_benign_request_passes(full_run):
     expect = next(case["expect"] for case in full_run["declared"] if case["name"] == CONTROL)
-    replayed = plays.replayed(full_run["rule_test"])
 
     assert plays.marked(full_run["alerts"], full_run["markers"][CONTROL]), "the board SQLi raised no alert"
     assert plays.naming(full_run["alerts"], full_run["markers"][CONTROL], expect), (
         f"the alert did not mention the attack's own mechanism {expect!r}"
     )
-    assert BENIGN_SEARCH in replayed and not replayed[BENIGN_SEARCH]["alerted"], (
-        f"an ordinary board search raised an alert in the rule test: {replayed.get(BENIGN_SEARCH)}"
+    assert not plays.benign_alerted(full_run["ids_reload"]), (
+        f"an ordinary board request raised an alert in the reload check: {full_run['ids_reload']}"
     )
 
 

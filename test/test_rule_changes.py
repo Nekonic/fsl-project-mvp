@@ -1,17 +1,15 @@
 import plays
-from shared_rounds import BENIGN_SEARCH
 
 
-def test_criterion_4_a_rule_that_alerts_on_a_benign_case_fails_its_rule_test(rules_round):
+def test_criterion_4_a_rule_that_alerts_on_a_benign_case_is_warned_at_reload(rules_round):
     live, posted = rules_round["noisy_rules"]
     assert live == posted, "the round's start posture did not reach the sensor"
 
-    tested = rules_round["noisy_test"]
-    assert not tested["passed"] and BENIGN_SEARCH in tested["failed_benign"], (
-        f"a rule hitting the query 모니터 was tested and the benign search for '모니터 암' "
-        f"did not fail it: {tested['failed_benign']}"
+    reloaded = rules_round["noisy_reload"]
+    assert plays.benign_alerted(reloaded) and "/search/" in reloaded["stderr"], (
+        f"a rule hitting the query 모니터 was reloaded and the benign search for '모니터 암' "
+        f"drew no warning: {reloaded}"
     )
-    assert plays.replayed(tested)[BENIGN_SEARCH]["alerted"], plays.replayed(tested)[BENIGN_SEARCH]
 
 
 def test_invalid_rule_is_rejected_and_not_applied(rules_round):

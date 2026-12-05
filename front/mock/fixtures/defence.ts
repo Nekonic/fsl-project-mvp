@@ -1,8 +1,4 @@
-import type { components } from "../../src/api/schema";
-import { minutesFromNow, refuse, reply } from "../fixture";
-
-type RuleTestResult = components["schemas"]["RuleTestResult"];
-type RuleError = components["schemas"]["RuleError"];
+import { minutesFromNow, reply } from "../fixture";
 
 const idsText = [
   "# Suricata rules for this network. sids 9000000-9999999.",
@@ -25,100 +21,6 @@ const wafFiles: Record<string, string> = {
   "/etc/nginx/defence/corp.com.conf": "",
 };
 
-const LOGGING = /(^|[\s;{}])(access_log|log_format|error_log|set_real_ip_from|real_ip_header)\b|SecAudit/;
-
-function unbalancedLines(text: string): RuleError[] {
-  return text.split("\n").flatMap((line, index) => {
-    if (!line.startsWith("alert")) return [];
-    const opened = (line.match(/\(/g) ?? []).length - (line.match(/\\\(/g) ?? []).length;
-    const closed = (line.match(/\)/g) ?? []).length - (line.match(/\\\)/g) ?? []).length;
-    return opened === closed ? [] : [{ path: "text", code: "suricata_syntax", line: index + 1, message: "invalid character in pcre" }];
-  });
-}
-
-function refusedFiles(files: Record<string, string> | undefined): RuleError[] {
-  return Object.entries(files ?? {}).flatMap(([path, text]) => text.split("\n").flatMap((line, index) =>
-    LOGGING.test(line) ? [{ path, code: "crs_refused", line: index + 1, message: "the platform's measurement stays as it is" }] : []));
-}
-
-const benign = ["board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list", "board-normal-sort", "board-normal-comment"];
-
-function idsResult(test: number, errors: RuleError[]): RuleTestResult {
-  if (errors.length) return { test, running: false, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
-  return {
-    test,
-    running: false,
-    ok: true,
-    passed: true,
-    failed_benign: [],
-    untested_benign: [],
-    denied_customers: [],
-    mistake: null,
-    errors: [],
-    cases: [
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, kind: "attack" as const, sent: true, denied: false, alerts: [{ rule: "9000001", signature: "SQLi attempt - URI" }] },
-      { case: "board-xss-script-tag-in-search", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [{ rule: "9000003", signature: "XSS attempt - script tag or event handler" }] },
-      { case: "board-sqli-orderby-sqlmap-detect", malicious: true, alerted: true, refused: null, corroborated: true, recorded_run: true, kind: "tool" as const, sent: false, denied: false, alerts: [{ rule: "9000005", signature: "SQLi attempt - sort parameter" }] },
-      { case: "board-path-traversal-static", malicious: true, alerted: true, refused: null, corroborated: false, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [{ rule: "9000004", signature: "path traversal attempt" }] },
-      ...benign.map((name) => ({ case: name, malicious: false, alerted: false, refused: null, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] })),
-    ],
-    untested: [],
-    against_applied: [{ case: "board-sqli-orderby-sqlmap-detect", was: false, now: true, was_denied: false, now_denied: false }],
-    attacker_requests: { count: 0, replayed: 0, refused: 0, tool_runs: 1, origin_denied: 0, passed: 0, passed_requests: [], rest: 0 },
-    attack_cases: { count: 1, refused: 0, alerted: 1, denied: 0, passed: 1 },
-    probe_cases: { count: 2, refused: 0, alerted: 2, denied: 0, passed: 2 },
-    summary: {
-      attack_cases: { count: 1, refused: 0, alerted: 1, denied: 0, passed: 1 },
-      tool_cases: { count: 1, refused: 0, alerted: 1, denied: 0, passed: 1 },
-      probe_cases: { count: 2, refused: 0, alerted: 2, denied: 0, passed: 2 },
-      benign_cases: { count: benign.length, refused: 0, alerted: 0, denied: 0, passed: benign.length },
-      attacker_requests: { count: 162, refused: 0, denied: 0, passed: 0, untested: 162 },
-      tool_runs: { count: 1, denied: 0, untested: 1 },
-    },
-    untested_tools: [{ tool: "sqlmap", runs: 1, denied: 0 }],
-  };
-}
-
-function wafResult(test: number, errors: RuleError[]): RuleTestResult {
-  if (errors.length) return { test, running: false, ok: false, passed: false, failed_benign: [], untested_benign: [], denied_customers: [], mistake: null, errors, cases: [], untested: [], against_applied: [] };
-  return {
-    test,
-    running: false,
-    ok: true,
-    passed: true,
-    failed_benign: [],
-    untested_benign: [],
-    denied_customers: [],
-    mistake: null,
-    errors: [],
-    cases: [
-      { case: "board-sqli-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "attack" as const, sent: true, denied: false, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
-      { case: "board-xss-script-tag-in-search", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [{ rule: "941100", signature: "XSS Attack Detected via libinjection" }] },
-      { case: "board-path-traversal-static", malicious: true, alerted: true, refused: true, corroborated: true, recorded_run: false, kind: "probe" as const, sent: false, denied: false, alerts: [{ rule: "930100", signature: "Path Traversal Attack (/../)" }] },
-      { case: "board-sqli-orderby", title: "sort 파라미터 SQL 인젝션", malicious: true, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "attack" as const, sent: true, denied: true, alerts: [] },
-      { case: "board-normal-search-with-apostrophe", malicious: false, alerted: true, refused: false, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection" }] },
-      ...benign.filter((name) => name !== "board-normal-search-with-apostrophe").map((name) => ({ case: name, malicious: false, alerted: false, refused: false, corroborated: null, recorded_run: false, kind: "benign" as const, sent: false, denied: false, alerts: [] })),
-    ],
-    untested: [{ case: "board-sqli-orderby-sqlmap", reason: "tool_case" }],
-    against_applied: [],
-    attacker_requests: { count: 49, replayed: 46, refused: 41, tool_runs: 2, origin_denied: 3, passed: 5, passed_requests: [{ method: "GET", host: "board.com", path: "/board/?page=2", count: 3 }, { method: "POST", host: "board.com", path: "/login/", count: 2 }], rest: 0 },
-    attack_cases: { count: 2, refused: 1, alerted: 1, denied: 1, passed: 0 },
-    probe_cases: { count: 2, refused: 2, alerted: 2, denied: 0, passed: 0 },
-    summary: {
-      attack_cases: { count: 2, refused: 1, alerted: 1, denied: 1, passed: 0 },
-      tool_cases: { count: 0, refused: 0, alerted: 0, denied: 0, passed: 0 },
-      probe_cases: { count: 2, refused: 2, alerted: 2, denied: 0, passed: 0 },
-      benign_cases: { count: benign.length, refused: 0, alerted: 1, denied: 0, passed: benign.length },
-      attacker_requests: { count: 49, refused: 41, denied: 3, passed: 5, untested: 0 },
-    },
-    untested_tools: [{ tool: "nikto", runs: 1, denied: 0 }, { tool: "sqlmap", runs: 1, denied: 0 }],
-  };
-}
-
-let nextTest = 13;
-const testFinishesAt = new Map<number, number>();
-const idsHead = { version: 2 };
-const wafHead = { version: 2 };
 
 const alerts = [
   { engine: "ids", rule: "9000001", signature: "SQLi attempt - URI", uri: "/search/?q=' OR 1=1--", blocked: false, at: -18 },
@@ -140,21 +42,14 @@ const alerts = [
 }));
 
 export const fixtures = [
-  reply("get", "/api/rounds/{round_id}/defence/ids/rules/", () => ({ text: idsText, path: "/var/lib/suricata/rules/local.rules", version: idsHead.version, recorded: true, tested: null })),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/", [
     { version: 2, applied_at: minutesFromNow(-6), tested: null, same_as_tested: false, sha: "5d1f0a9c3b7e44c2", source: "terminal" },
     { version: 1, applied_at: minutesFromNow(-14), tested: null, same_as_tested: false, sha: "a03c9e1d22f84b10", source: "setup" },
   ]),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/", [], { variant: "untested" }),
-  reply("post", "/api/rounds/{round_id}/defence/ids/rules/test/", (asked) => idsResult(nextTest++, unbalancedLines(asked.body?.text ?? ""))),
-  refuse("post", "/api/rounds/{round_id}/defence/ids/rules/test/", 409, [{ path: "", code: "test_busy" }], { variant: "busy" }),
-  reply("get", "/api/rounds/{round_id}/defence/ids/rules/tests/{test_id}/", (asked) => idsResult(Number(asked.params.test_id), [])),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/{version}/", (asked) => ({
     version: Number(asked.params.version), applied_at: minutesFromNow(-6), tested: null, same_as_tested: false,
     sha: "5d1f0a9c3b7e44c2", source: "terminal" as const, files: [{ path: "local.rules", text: idsText }],
-  })),
-  reply("get", "/api/rounds/{round_id}/defence/waf/", () => ({
-    files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })), sha: "9be1c04f7a3d2e58", version: wafHead.version, recorded: true, tested: null, rule_engine: "DetectionOnly" as const, checked: true,
   })),
   reply("get", "/api/rounds/{round_id}/defence/waf/versions/", [
     { version: 2, applied_at: minutesFromNow(-9), tested: null, same_as_tested: false, sha: "9be1c04f7a3d2e58", source: "terminal" },
@@ -164,26 +59,6 @@ export const fixtures = [
     version: Number(asked.params.version), applied_at: minutesFromNow(-9), tested: null, same_as_tested: false,
     sha: "9be1c04f7a3d2e58", source: "terminal" as const, files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })),
   })),
-  reply("post", "/api/rounds/{round_id}/defence/waf/check/", (asked) => {
-    const errors = refusedFiles(asked.body?.files);
-    return { ok: errors.length === 0, errors };
-  }),
-  reply("post", "/api/rounds/{round_id}/defence/waf/test/", (asked) => wafResult(nextTest++, refusedFiles(asked.body?.files))),
-  reply("get", "/api/rounds/{round_id}/defence/waf/tests/{test_id}/", (asked) => wafResult(Number(asked.params.test_id), [])),
-  reply("post", "/api/rounds/{round_id}/defence/waf/test/", () => {
-    const test = nextTest++;
-    testFinishesAt.set(test, Date.now() + 10_000);
-    return { ...wafResult(test, []), running: true };
-  }, { variant: "test-running" }),
-  reply("get", "/api/rounds/{round_id}/defence/waf/tests/{test_id}/", (asked) => {
-    const test = Number(asked.params.test_id);
-    return { ...wafResult(test, []), running: Date.now() < (testFinishesAt.get(test) ?? 0) };
-  }, { variant: "test-running" }),
-  reply("post", "/api/rounds/{round_id}/defence/waf/apply/", (asked) => {
-    wafHead.version += 1;
-    Object.assign(wafFiles, asked.body?.files ?? {});
-    return { version: wafHead.version, applied_at: minutesFromNow(0), same_as_tested: asked.body?.tested !== null && asked.body?.tested !== undefined, sha: "c4e8a1f05b9d7362" };
-  }),
   reply("get", "/api/rounds/{round_id}/defence/alerts/", (asked) => {
     const after = Number(asked.query.get("after") ?? 0);
     const before = asked.query.get("before");
@@ -207,9 +82,4 @@ export const fixtures = [
     next: "",
     settle_seconds: 15,
   }),
-  reply("get", "/api/rounds/{round_id}/defence/probes/", [
-    { case: "board-sqli-search", malicious: true, recorded: true, tool_case: false },
-    { case: "board-sqli-orderby-sqlmap", malicious: true, recorded: true, tool_case: true },
-    { case: "board-normal-search", malicious: false, recorded: true, tool_case: false },
-  ]),
 ];

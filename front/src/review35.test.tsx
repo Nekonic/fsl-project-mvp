@@ -12,7 +12,6 @@ import { Kibana } from "./panes/Kibana";
 import { Objectives } from "./panes/Objectives";
 import { JudgeWait } from "./panes/Score";
 import { readableAddress } from "./panes/Site";
-import { inFileOrder } from "./panes/Waf";
 import { latestPerTitle } from "./panes/staff/ProblemList";
 import { forgetRounds, rememberAllocation, rememberEndReason, rememberMatchup, rememberRound, rememberScore } from "./roundMemory";
 import { t } from "./strings";
@@ -285,12 +284,6 @@ describe("r34 B5-B11, C2", () => {
   it("gives the debrief's two team columns the same width", () => {
     const css = readFileSync(join(__dirname, "theme/components.css"), "utf8");
     expect(css).toMatch(/\.debrief-timeline table \{[^}]*table-layout: fixed;/);
-  });
-
-  it("shows the WAF files in one fixed order whatever order the read gives", () => {
-    const one = [{ path: "/etc/nginx/http.conf", text: "" }, { path: "/etc/modsecurity/crs-setup.conf", text: "" }, { path: "/etc/nginx/defence/board.com.conf", text: "" }];
-    const other = [one[1]!, one[2]!, one[0]!];
-    expect(inFileOrder(one).map((file) => file.path)).toEqual(inFileOrder(other).map((file) => file.path));
   });
 
   it("shows the site address decoded, the way a browser shows it", () => {

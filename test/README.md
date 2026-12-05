@@ -44,14 +44,16 @@ acceptance check reads as "passed".
    Every answer carries the action's marker, and `plays.marked` ties the alerts
    in `GET defence/alerts/` to it by `request_id`.
 4. The platform fires the benign cases itself, every `benign_every_s`, so benign
-   traffic comes from the customers, never from the attack player. A rule test
-   (`plays.rule_test_ids`, `plays.rule_test_waf`) replays every benign case and
-   fails when one is refused (WAF) or alerted on (IDS).
+   traffic comes from the customers, never from the attack player. A reload in
+   the terminal is the rule test: a WAF reload that can refuse waits while the
+   platform replays every benign case and is refused when one is refused
+   (`plays.WAF_BENIGN_REFUSED`); an IDS reload goes live and warns when one
+   alerted (`plays.benign_alerted`).
 5. The score is read as the operator (`GET /api/rounds/<id>/score/`): the lost
    objectives with their detection and response marks, and the free actions by
    origin. There is no per-case TP, FP, FN, TN; a test that needs to know
    whether a case was detected reads the alerts by marker (`plays.marked`,
-   `plays.naming` for the case's `expect`) or the rule test's `cases`.
+   `plays.naming` for the case's `expect`).
 6. `plays.close` ends the round and closes the allocation, which deletes the slot's
    stack and builds it again.
 
@@ -65,10 +67,13 @@ deleted at teardown, or disabled when its round still runs and the delete is ref
 terminal (`attack`, `defence` for the WAF, `ids` for the sensor) over the SSH
 grant a human's terminal uses (`bots/shell.py`); `plays.apply_ids` writes the
 sensor's rule file there, runs `sudo suricata -T` and the topology's reload,
-and waits for the next IDS version. WAF
-postures are file edits: `plays.appended` adds lines to a live WAF file
+and waits for the next IDS version (`plays.ids_reloaded` only reloads and
+returns the shell's answer). WAF
+postures are file edits: `plays.appended` adds lines to the recorded WAF file
 (`plays.paranoia`, `plays.RULE_ENGINE_OFF` for `crs-setup.conf`) and
-`plays.tune_waf` applies them.
+`plays.tune_waf` writes the changed files in the WAF terminal, reloads nginx,
+puts the old files back when the reload is refused, and waits for the next WAF
+version.
 
 ## Shared rounds
 
@@ -85,7 +90,7 @@ pass in any order.
 | `full_run` (every malicious case, one sqlmap run) | `test_acceptance`, `test_board`, `test_objectives`, `test_topology` |
 | `board_round` | loot (one digest changed, the round's own, then the previous round's in the next), objectives and the score kept from a player while the round runs; a tested WAF rule refusing the SQLi goes live before the loot, so its losses are answered (`test_score_reveal`) |
 | `origins_round` | origins (the next origin's traffic arrives from it) and the tool case |
-| `rules_round` | three rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the noisy rule fails its rule test; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then rule tests of it and of a `generic probe` rule that catches the SQLi without naming it |
+| `rules_round` | three rounds on one allocation: the invalid and the buffer-less rule; the noisy and the ported rule, where benign alerts show where benign traffic comes from and the reload of the noisy rule warns; the catch-all rule of `test_indiscriminate_defence` with the WAF's rule engine off, then an IDS reload of it that warns about the normal requests |
 | `terminal_round` | the attacker box, the command feed and the front door |
 | `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
 | `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |

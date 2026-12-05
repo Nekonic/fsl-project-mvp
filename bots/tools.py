@@ -65,43 +65,23 @@ DESCRIPTIONS = {
                       "(source IP). Pass the previous answer's `next` as `after`.",
     "defence_traffic": "Read the requests the WAF saw per source IP: requests, refused, last seen. Pass the "
                        "previous answer's `next` as `after`.",
-    "defence_probes": "List the round's probe set the rule test replays: case, malicious, recorded, tool case.",
-    "defence_ids_rules": "Read the rule file the Suricata sensor runs now, the last recorded IDS version and "
-                         "whether the file is that version (a file edited in the IDS terminal and not reloaded is "
-                         "not).",
     "defence_ids_versions": "List the recorded Suricata rule versions: each one's hash, whether it came from the "
-                            "round's setup or a reload in the IDS terminal, and whether it was the tested text.",
-    "defence_ids_test": "Test Suricata rule text against the recorded probes, never the live range. Answers "
-                        "per case whether it alerted, and corroboration. It passes only when no benign case "
-                        "alerts and the sensor accepts the rules; only a file a passing test named can be "
-                        "reloaded. Only one test runs at a time.",
-    "defence_ids_test_result": "Read a stored Suricata rule test by its id.",
-    "defence_waf": "Read the WAF files the defence edits (the CRS setup file, the request and response "
-                   "exclusion files, the nginx files for deny and limit_req) as they are now, their hash, the "
-                   "last recorded version and whether the files are that version.",
+                            "round's setup or a reload in the IDS terminal.",
     "defence_waf_versions": "List the recorded WAF versions: each one's hash, whether it came from the round's "
-                            "setup, the console or a reload in the terminal, and whether it was the tested set.",
+                            "setup or a reload in the terminal, and whether a passing reload check named the set.",
     "defence_waf_version": "Read one recorded WAF version with the text of every file.",
     "defence_ids_version": "Read one recorded Suricata rule version with its text.",
-    "defence_waf_check": "Check WAF files with nginx -t on a scratch copy without applying them; `files` maps a "
-                         "file path to its whole text and leaves out the files you keep. Errors name the file "
-                         "and line.",
-    "defence_waf_test": "Test WAF files against the recorded probes, never the live range. Tool cases are "
-                        "listed as untested. It passes only when no benign case is refused and nginx accepts the "
-                        "files; only files a passing test named can be applied or reloaded. Only one test runs at "
-                        "a time.",
-    "defence_waf_test_result": "Read a stored WAF test by its id.",
-    "defence_waf_apply": "Write WAF files, run nginx -t and reload, rolling back if nginx refuses them. "
-                         "`base_version` must be the version you read. Refused with not_tested unless a passing "
-                         "defence_waf_test of this round named the same files.",
     "defence_waf_terminal": "Get a short-lived shell on the WAF as analyst: a web terminal URL and an SSH jump grant. "
-                        "The WAF files are writable there, with sudo nginx -t and an nginx reload; the reload "
-                        "loads only files a passing defence_waf_test named, and is recorded as the next WAF "
-                        "version on the next request.",
+                            "The WAF files are writable there, with sudo nginx -t and an nginx reload. A reload of "
+                            "files that can refuse a request (the rule engine On, deny, limit_req, limit_conn, return) "
+                            "waits while the platform replays the round's normal requests against them; it is "
+                            "refused when one is refused or a normal customer's address is denied, and that counts "
+                            "as a mistake. A reload is recorded as the next WAF version on the next request.",
     "defence_ids_terminal": "Get a short-lived shell on the Suricata sensor's host as analyst: a web terminal URL and "
-                            "an SSH jump grant. The rule file is writable there, with the rule test and the rule "
-                            "reload under sudo; the reload loads only a file a passing defence_ids_test named, and "
-                            "is recorded as the next IDS version on the next request.",
+                            "an SSH jump grant. The rule file is writable there, with the rule check and the rule "
+                            "reload under sudo, sudo packet capture on the sensor's capture interface into your home and "
+                            "sudo suricata -r on your own capture. A reload goes live, then warns which normal "
+                            "requests alerted; it is recorded as the next IDS version on the next request.",
     "defence_forfeit": "Give up the round as the defender. Ends the round.",
 }
 
@@ -118,14 +98,18 @@ SHELL_DESCRIPTIONS = {
     ("defence", SHELL): "Run one shell command on the WAF as analyst, over the same SSH grant a human defender's "
                         "terminal uses (defence_waf_terminal). Each call is a new login, so cd and variables do not carry "
                         "over. The WAF files are writable there, with sudo nginx -t, sudo nginx -T and sudo systemctl "
-                        "reload nginx; the reload loads only files a passing defence_waf_test named, and is recorded "
-                        "as the next WAF version on the next request.",
+                        "reload nginx. A reload of files that can refuse a request (the rule engine On, deny, limit_req, "
+                        "limit_conn, return) waits up to four minutes while the platform replays the round's normal "
+                        "requests; it is refused when one is refused, a normal customer's address is denied or a "
+                        "limit_req is below the round's floor. A reload is recorded as the next WAF version on the "
+                        "next request.",
     ("defence", IDS_SHELL): "Run one shell command on the Suricata sensor's host as analyst, over the same SSH grant "
                             "a human defender's IDS terminal uses (defence_ids_terminal). Each call is a new login. "
-                            "The rule file is writable there and the eve log readable; `sudo -l` lists the rule test "
-                            "and the rule reload you may run. The reload loads only a file a passing defence_ids_test "
-                            "named and refuses one that turns off the sensor's logging; a reload is recorded as the "
-                            "next IDS version on the next request.",
+                            "The rule file is writable there and the eve log readable; `sudo -l` lists the rule check, "
+                            "the rule reload, packet capture on the capture interface and suricata -r on a capture you made. "
+                            "The reload refuses a file that turns off the sensor's logging, goes live otherwise and "
+                            "then warns which normal requests alerted; a reload is recorded as the next IDS version "
+                            "on the next request.",
 }
 
 
