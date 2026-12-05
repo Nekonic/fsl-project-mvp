@@ -55,10 +55,6 @@ def wargame_objectives(wargame_id: str) -> list[dict[str, str]]:
     return [{"key": tier.key, "name": tier.name} for tier in catalog.read(source(), wargame_id).objectives]
 
 
-def case_expects(wargame_id: str) -> dict[str, str | None]:
-    return {case.name: case.expect for case in catalog.read(source(), wargame_id).cases}
-
-
 def titled(rows, titles: Mapping[str, str]) -> list[dict]:
     return [{**row, "title": titles.get(row["case"], row["case"])} for row in rows]
 

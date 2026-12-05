@@ -304,6 +304,10 @@ def adapter(cloud: Cloud, slots: int = 2, **build) -> openstack.OpenStack:
     return openstack.OpenStack(declaration.read(), spec, openstack.http_reader(spec, "secret"), build=built)
 
 
+def every_slot(adapter: openstack.OpenStack) -> list[openstack.OpenStack]:
+    return [adapter.in_slot(number) for number in range(1, adapter.slots + 1)]
+
+
 class Runner:
     def __init__(self):
         self.ran: list[tuple[str, str]] = []

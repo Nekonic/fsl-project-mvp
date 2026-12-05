@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from cr.config import WAF_FILES
 from sandbox import crs, suricata
+from sandbox.refill import Refill
 from sandbox.crs import READ_FILES, WRITE_FILE
 from sandbox.runner import Ran, RangeUnavailable, decoded
 
@@ -402,3 +403,21 @@ def corp_runner(state: dict[str, str], binlog: str = "") -> FakeRunner:
     for table, rows in state.items():
         runner.answer(table, rows)
     return runner
+
+
+class MemoryStore:
+    def __init__(self):
+        self._held: dict[int, Refill] = {}
+        self._guard = threading.Lock()
+
+    def get(self, slot: int) -> Refill | None:
+        with self._guard:
+            return self._held.get(slot)
+
+    def put(self, refill: Refill) -> None:
+        with self._guard:
+            self._held[refill.slot] = refill
+
+    def slots(self) -> list[int]:
+        with self._guard:
+            return sorted(self._held)

@@ -229,7 +229,7 @@ def test_a_case_line_counts_the_alerts_the_score_counts_not_every_alert_with_its
             rounds.detection("late", end + timedelta(minutes=1), marker="m1"),
             rounds.detection("elsewhere", AT + timedelta(seconds=2), marker="m1", src_ip="203.0.113.99")]
 
-    assert debrief.scored_alerts(found, (fired,), seen) == {"m1": 1}
+    assert debrief.alerts_of(debrief.scored_matches(found, (fired,), seen)) == {"m1": 1}
 
 
 def test_the_debrief_reads_the_round_s_alerts_and_actions_once_however_many_parts_use_them(monkeypatch):
@@ -561,9 +561,9 @@ def test_a_case_line_counts_a_deny_refusal_as_refused_not_as_an_alert(monkeypatc
                              marker="m1", engine="waf", rule="403", signature="403 GET /submit/ HTTP/1.1",
                              blocked=True)
 
-    assert debrief.scored_alerts(found, (fired,), [denied]) == {"m1": 0}, (
+    assert debrief.alerts_of(debrief.scored_matches(found, (fired,), [denied])) == {"m1": 0}, (
         "review r22 A5: the attack row said 알림 1건 for the deny that the defence lane shows as 접근 차단")
-    assert debrief.scored_refused(found, (fired,), [denied]) == {"m1": {"blocked": 0, "denied": 1, "limited": 0}}
+    assert debrief.refused_of(debrief.scored_matches(found, (fired,), [denied])) == {"m1": {"blocked": 0, "denied": 1, "limited": 0}}
 
 
 def test_a_request_group_counts_the_requests_a_deny_refused_as_blocked_and_no_second_row_counts_them_again():

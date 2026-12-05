@@ -51,24 +51,6 @@ class Store(Protocol):
         ...
 
 
-class MemoryStore:
-    def __init__(self):
-        self._held: dict[int, Refill] = {}
-        self._guard = threading.Lock()
-
-    def get(self, slot: int) -> Refill | None:
-        with self._guard:
-            return self._held.get(slot)
-
-    def put(self, refill: Refill) -> None:
-        with self._guard:
-            self._held[refill.slot] = refill
-
-    def slots(self) -> list[int]:
-        with self._guard:
-            return sorted(self._held)
-
-
 class FileStore:
     def __init__(self, directory: str | Path):
         self.directory = Path(directory)
@@ -142,11 +124,6 @@ def release(store: Store, slot: int) -> None:
 
 def failed(store: Store, slot: int, reason: str) -> None:
     store.put(replace(standing(store, slot), state=FAILED, reason=reason))
-
-
-def configured_by_hand(store: Store, slot: int) -> None:
-    if standing(store, slot).state == FAILED:
-        release(store, slot)
 
 
 def advance(store: Store, clock: Clock, adapter) -> Refill:

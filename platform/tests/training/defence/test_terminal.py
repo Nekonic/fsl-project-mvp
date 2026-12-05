@@ -1,7 +1,4 @@
-import io
-
 import pytest
-from django.core.management import CommandError, call_command
 
 from cr import config as service
 from sandbox import jump
@@ -82,15 +79,6 @@ def test_the_waf_shell_opens_as_analyst_not_root_on_the_address_the_player_s_gra
     assert (shell.address, shell.account) == (WAF_MANAGEMENT, "analyst")
 
 
-def test_the_terminal_lookup_prints_the_one_line_the_terminal_script_splits(as_defender, board_round, defender):
-    as_defender.get(BASE.format(round=board_round.pk))
-    printed = io.StringIO()
-
-    call_command("terminal_shell", "defence", str(board_round.pk), stdout=printed)
-
-    assert printed.getvalue().split() == [WAF_MANAGEMENT, WAF_MANAGEMENT, "analyst"]
-
-
 def test_the_running_platform_answers_the_terminal_script_s_lookup_with_the_same_line(as_defender, board_round,
                                                                                       defender, client):
     as_defender.get(BASE.format(round=board_round.pk))
@@ -106,17 +94,14 @@ def test_the_running_platform_refuses_the_lookup_of_a_player_without_a_grant(boa
     assert answer.status_code == 403 and answer.content.decode() == "not_a_player"
 
 
-def test_the_terminal_lookup_refuses_a_player_without_a_grant(board_round, defender):
-    with pytest.raises(CommandError, match="not_a_player"):
-        call_command("terminal_shell", "defence", str(board_round.pk))
-
-
-def test_the_terminal_lookup_refuses_once_the_round_ended_and_the_grant_went(as_defender, board_round, defender):
+def test_the_running_platform_refuses_the_lookup_once_the_round_ended_and_the_grant_went(as_defender, board_round,
+                                                                                         defender, client):
     as_defender.get(BASE.format(round=board_round.pk))
     match.end_round(board_round, "ended_by_operator")
 
-    with pytest.raises(CommandError, match="round_closed"):
-        call_command("terminal_shell", "defence", str(board_round.pk))
+    answer = client.get(f"/terminal-shell/defence/{board_round.pk}/")
+
+    assert answer.status_code == 403 and answer.content.decode() == "round_closed"
 
 
 def test_the_ids_terminal_is_a_second_grant_to_analyst_on_the_sensor_s_host_beside_the_waf_one(

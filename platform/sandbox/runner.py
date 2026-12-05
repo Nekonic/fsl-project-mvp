@@ -74,22 +74,6 @@ class Launcher(Protocol):
     ) -> Ran:
         ...
 
-class Substrate(Protocol):
-    def describe(self) -> Shape:
-        ...
-
-    def segments(self) -> tuple[Segment, ...]:
-        ...
-
-    def runner(self, role: str, segment_id: str = "") -> Runner:
-        ...
-
-    def node_runner(self, role: str) -> Runner:
-        ...
-
-    def launcher(self, segment_id: str) -> Launcher:
-        ...
-
 def reporting(argv: list[str]) -> list[str]:
     return ["sh", "-c", f'"$@"; {EXIT_REPORT}', "sh", *argv]
 

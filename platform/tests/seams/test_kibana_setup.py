@@ -1,8 +1,6 @@
 import json
 import pathlib
 import re
-import urllib.parse
-from datetime import datetime, timedelta, timezone
 
 from cr.config import KibanaConfig
 from sandbox import kibana
@@ -70,31 +68,6 @@ def test_the_alert_search_matches_what_the_console_links_to():
         "Suricata and ModSecurity name the same thing differently; the data "
         "view folds each pair into one column"
     )
-
-
-def unquoted(path):
-    return urllib.parse.unquote(path)
-
-
-def test_the_discover_link_opens_the_session_view_inside_its_own_space():
-    start = datetime(2026, 10, 10, 5, 0, tzinfo=timezone.utc)
-    end = start + timedelta(minutes=30)
-    view = kibana.session_view_id("logs-2-*")
-
-    closed = unquoted(kibana.discover_path(view, start, end, kibana.query("")))
-    running = unquoted(kibana.discover_path(view, start, None, kibana.query("")))
-
-    assert closed.startswith("/kibana/s/soc-logs-2/app/discover#/?"), (
-        "a link that overrides the saved search's query marks it 'Unsaved changes'; "
-        "the pane opens an unsaved Discover state on the session's view in the session's space instead"
-    )
-    assert "dataSource:(dataViewId:'soc-logs-2',type:dataView)" in closed
-    assert "from:'2026-10-10T05:00:00+00:00',to:'2026-10-10T05:30:00+00:00'" in closed
-    assert "to:now" in running
-    assert "grid:(columns:(" in closed and "source_ip:(width:" in closed and "'@timestamp':(width:" in closed, (
-        "the saved search sets the column widths; a link that replaces the state keeps them, or an IP wraps"
-    )
-    assert "_index" not in closed and "logs'" not in closed, "no link reaches the shared view or another index"
 
 
 def a_session_view(pattern="logs-2-*"):

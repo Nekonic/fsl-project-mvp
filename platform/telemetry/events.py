@@ -19,7 +19,6 @@ NUMBER = (int,)
 FLAG = (bool,)
 MAYBE_TEXT = (str, type(None))
 MAYBE_NUMBER = (int, type(None))
-MAYBE_FLAG = (bool, type(None))
 TEXTS = (list,)
 
 

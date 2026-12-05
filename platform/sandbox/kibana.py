@@ -160,44 +160,6 @@ def send_json(request):
         return json.loads(answer.read() or b"{}")
 
 
-def rison(text):
-    return "'" + text.replace("!", "!!").replace("'", "!'") + "'"
-
-
-def query(narrowed="", alerts=True):
-    return " and ".join(part for part in (
-        f"({ALERTS_QUERY})" if alerts else "",
-        f"({narrowed})" if narrowed else "",
-    ) if part)
-
-
-def rison_key(name):
-    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) else rison(name)
-
-
-def grid_state():
-    return ",".join(f"{rison_key(name)}:(width:{width})" for name, width in COLUMN_WIDTHS.items())
-
-
-def discover_path(view, start, end, kql="", columns=SESSION_COLUMNS):
-    until = rison(end.isoformat()) if end else "now"
-    global_state = f"(time:(from:{rison(start.isoformat())},to:{until}))"
-    app_state = (
-        f"(columns:!({','.join(columns)}),"
-        f"dataSource:(dataViewId:{rison(view)},type:dataView),"
-        "filters:!(),"
-        f"grid:(columns:({grid_state()})),"
-        f"query:(language:kuery,query:{rison(kql)}),"
-        "sort:!(!('@timestamp',desc)))"
-    )
-    safe = "()!:,'*@-._~"
-    return (
-        f"{BASE_PATH}/s/{view}/app/discover#/"
-        f"?_g={urllib.parse.quote(global_state, safe=safe)}"
-        f"&_a={urllib.parse.quote(app_state, safe=safe)}"
-    )
-
-
 def session_view_id(pattern):
     return SPACE_PREFIX + re.sub(r"[^a-z0-9]+", "-", pattern.lower()).strip("-")
 

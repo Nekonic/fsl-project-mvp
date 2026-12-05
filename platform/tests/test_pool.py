@@ -35,7 +35,7 @@ def stacks(cloud):
 def test_each_slot_is_one_stack_and_the_pool_spreads_the_wargames_over_the_slots(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
 
-    for one in adapter.every_slot():
+    for one in fakecloud.every_slot(adapter):
         assert one.ensure_slot().active
 
     assert {name: stack["tags"][2] for name, stack in stacks(cloud).items()} == {
@@ -51,7 +51,7 @@ def test_the_slots_are_read_side_by_side_so_one_slow_setup_check_does_not_hold_t
     import threading
 
     adapter = fakecloud.adapter(cloud, slots=3)
-    for one in adapter.every_slot():
+    for one in fakecloud.every_slot(adapter):
         one.ensure_slot()
     openstack.forget()
     together = threading.Barrier(3, timeout=5)
@@ -93,7 +93,7 @@ def test_the_servers_of_one_slot_are_checked_side_by_side_so_a_cold_read_waits_f
 
 def test_the_slots_share_three_lan_security_groups_and_the_fabric_teardown_removes_them(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
-    for one in adapter.every_slot():
+    for one in fakecloud.every_slot(adapter):
         one.ensure_slot()
 
     lan_groups = {group["id"]: group for group in cloud.groups if group["name"].startswith(fabric.LAN_GROUP_PREFIX)}
@@ -145,7 +145,7 @@ def test_a_session_slot_opens_only_on_a_stack_built_for_its_wargame(cloud):
 
 def test_what_earlier_ranges_left_and_slots_beyond_the_pool_are_listed_and_removed(cloud):
     wide = fakecloud.adapter(cloud, slots=2)
-    for one in wide.every_slot():
+    for one in fakecloud.every_slot(wide):
         one.ensure_slot()
     cloud.servers.append({"id": "srv-range", "name": "cr-range", "status": "ACTIVE",
                           "metadata": {"cr_host": "cr-range"}, "addresses": {}})
@@ -237,7 +237,7 @@ def test_the_pool_holds_as_many_slots_of_each_wargame_as_the_cloud_settings_ask_
     adapter = openstack.connect(dataclasses.replace(signed, pool="board=3 corp=1"), declared)
 
     assert adapter.slots == 4 and adapter.reach.ssh_user == "ubuntu"
-    assert [one.wargame for one in adapter.every_slot()] == ["board", "board", "board", "corp"]
+    assert [one.wargame for one in fakecloud.every_slot(adapter)] == ["board", "board", "board", "corp"]
     assert pool.assigned(5, ("board", "corp"), (("board", 3), ("corp", 1))) == ""
     with pytest.raises(openstack.RangeUnavailable, match="CR_OPENSTACK_POOL"):
         openstack.connect(dataclasses.replace(signed, pool="board=0"), declared)
@@ -247,7 +247,7 @@ def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
     adapter = fakecloud.adapter(cloud, slots=2)
     rules = fakecloud.ROOT / "deploy/suricata/rules"
 
-    started = {one.wargame: one.baseline_rules("sensor") for one in adapter.every_slot()}
+    started = {one.wargame: one.baseline_rules("sensor") for one in fakecloud.every_slot(adapter)}
 
     assert started == {"board": (rules / "board.rules").read_text(), "corp": (rules / "corp.rules").read_text()}
     assert started["board"] != started["corp"], "a corp round would start on the board's signatures"

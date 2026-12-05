@@ -3,6 +3,7 @@ import pytest
 from sandbox import refill
 from sandbox.pool import Plan
 from sandbox.runner import Drifted, RangeUnavailable
+from testing.fakes import MemoryStore
 
 
 class Clock:
@@ -42,7 +43,7 @@ BUILDING = Plan(standing=(("cr-slot-1-kali", "s1", "BUILD"),), stack_id="new")
 
 @pytest.fixture(params=["memory", "files"])
 def store(request, tmp_path):
-    return refill.MemoryStore() if request.param == "memory" else refill.FileStore(tmp_path / "refill")
+    return MemoryStore() if request.param == "memory" else refill.FileStore(tmp_path / "refill")
 
 
 def test_a_claimed_slot_refills_one_advance_at_a_time_until_its_new_stack_is_set_up(store):
@@ -99,17 +100,6 @@ def test_a_slot_that_cannot_be_refilled_fails_with_the_reason(store, plan, confi
 
     assert failed.state == refill.FAILED and said in failed.reason
     assert refill.standing(store, 1).shown() == {"state": "failed", "reason": failed.reason}
-
-
-def test_a_failed_slot_configured_by_hand_is_idle_again_and_can_be_claimed(store):
-    clock = Clock()
-    refill.claim(store, clock, 1)
-    refill.failed(store, 1, "boom")
-
-    refill.configured_by_hand(store, 1)
-
-    assert refill.standing(store, 1).state == refill.IDLE
-    assert refill.claim(store, clock, 1)
 
 
 def test_an_idle_slot_advances_to_nothing(store):

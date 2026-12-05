@@ -287,7 +287,6 @@ CAPTION_CHAR = 8
 CAPTION_NAMES = {"internet": 51, "dmz": 33, "web": 95, "database": 44, "mgmt": 51}
 SPAN = 170
 ROW = 320
-DB_ROW = 210
 TIER = 220
 SENSOR_DROP = 200
 OFFSET = 22

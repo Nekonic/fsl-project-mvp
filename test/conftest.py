@@ -132,13 +132,6 @@ def a_test_closes_the_allocations_it_opened(the_run_leaves_no_allocation_open):
     close_opened_since(count)
 
 
-def target_code(path: str = "/", allocation: int | None = None) -> int:
-    probe = run(ATTACKER, ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "20",
-                           f"{TARGET_PUBLIC}{path}"], allocation=allocation)
-    code = probe.stdout.strip()
-    return int(code) if code.isdigit() else 0
-
-
 def from_attacker(path: str, allocation: int | None = None) -> None:
     result = run(ATTACKER, ["curl", "-s", "-o", "/dev/null", "--max-time", "20", f"{TARGET_PUBLIC}{path}"],
                  allocation=allocation)

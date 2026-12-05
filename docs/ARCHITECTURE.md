@@ -212,7 +212,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표, 정상 고객 IP deny 확인
                mistakes.py    사람 방어자의 실수(정상 케이스 차단, 정상 고객 IP deny) 기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
-    management/commands/  prune  terminal_shell  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
+    management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
                loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate)
                effect.py    경계: corp 정답 데이터(MySQL 바이너리 로그)

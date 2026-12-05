@@ -158,15 +158,6 @@ def refused_of(matches: Mapping[str, list[DetectionRecord]]) -> dict[str, dict[s
     return {marker: refusals_in(matched) for marker, matched in matches.items()}
 
 
-def scored_alerts(found: Round, acted: Sequence[ActionRecord], seen: Sequence[DetectionRecord]) -> dict[str, int]:
-    return alerts_of(scored_matches(found, acted, seen))
-
-
-def scored_refused(found: Round, acted: Sequence[ActionRecord],
-                   seen: Sequence[DetectionRecord]) -> dict[str, dict[str, int]]:
-    return refused_of(scored_matches(found, acted, seen))
-
-
 def action_detail(at: datetime, given: Mapping[str, Any]) -> dict:
     shown = {key: given[key] for key in ACTION_DETAIL if given.get(key)}
     if "path" in shown:

@@ -187,10 +187,6 @@ def problem_of(setup: Setup) -> int:
     return KNOWN[key]
 
 
-def acceptance_problem(wargame: str) -> int:
-    return problem_of(acceptance_setup(wargame))
-
-
 def slots() -> list[dict]:
     try:
         answer = ask("staff_range", operator())
@@ -564,10 +560,6 @@ def traffic(played: Played) -> dict:
     return done("defence_traffic", played.defence, round_id=played.round)
 
 
-def defence_waf_terminal_grant(played: Played) -> Answer:
-    return ask("defence_waf_terminal", played.defence, round_id=played.round)
-
-
 TERMINALS = {"attack": "attack_terminal", "defence": "defence_waf_terminal", "ids": "defence_ids_terminal"}
 
 
@@ -639,12 +631,3 @@ def topology(played: Played) -> dict:
 
 def round_shown(played: Played, client=None) -> Answer:
     return ask("round_read", client or operator(), round_id=played.round)
-
-
-def ended_round(played: Played, timeout: float) -> dict:
-    deadline = time.monotonic() + timeout
-    while True:
-        shown = done("round_read", operator(), round_id=played.round)
-        if shown["phase"] == "ended" or time.monotonic() >= deadline:
-            return shown
-        time.sleep(POLL)

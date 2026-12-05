@@ -577,10 +577,6 @@ class OpenStack:
     def slots(self) -> int:
         return max(1, self.build.slots)
 
-    @property
-    def max_sessions(self) -> int:
-        return self.slots
-
     def in_slot(self, number: int) -> "OpenStack":
         if not 1 <= number <= self.slots:
             raise RangeUnavailable(
@@ -588,9 +584,6 @@ class OpenStack:
             )
         return OpenStack(self.declared, self._cloud, self._get, self.rediscover, self.build,
                          slot=number, reach=self.reach)
-
-    def every_slot(self) -> list["OpenStack"]:
-        return [self.in_slot(number) for number in range(1, self.slots + 1)]
 
     @property
     def wargame(self) -> str:
@@ -1151,15 +1144,13 @@ class OpenStack:
             if plan.blocked:
                 raise Drifted("; ".join(plan.blocked))
             wanted = wargame or self.wargame or plan.wargame
-            deleted = ()
             if plan.boot:
                 self._create(wanted)
             elif renew and not plan.stack.startswith("DELETE") and (
                     plan.failures or plan.stale or not plan.serves(wanted)):
                 self._delete(plan.stack_id)
-                deleted = ((stack_name(self.slot), plan.stack_id),)
         self._shape = None
-        return replace(self.plan_slot(), rebuilt=deleted)
+        return self.plan_slot()
 
     def _create(self, wargame: str) -> None:
         _held.pop(self._key, None)
@@ -1206,9 +1197,6 @@ class OpenStack:
 
     def reset_slot(self) -> list[tuple[str, str]]:
         return [(stack_name(self.slot), ident) for _, ident in self.teardown_slot()]
-
-    def rebuild_slot(self, kept: frozenset[str] = frozenset()) -> list[tuple[str, str]]:
-        return self.reset_slot()
 
     def play(self, wargame: str) -> None:
         stack = self._stacks().get(self.slot)

@@ -36,7 +36,6 @@ class Plan:
     blocked: tuple[str, ...] = ()
     slot: int = 1
     stale: tuple[str, ...] = ()
-    rebuilt: tuple[tuple[str, str], ...] = ()
     wargame: str = ""
     stack: str = ""
     stack_id: str = ""

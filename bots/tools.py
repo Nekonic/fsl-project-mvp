@@ -259,10 +259,6 @@ def shells(side: str, schema: dict) -> list[str]:
     return [tool for tool, terminal in SHELL_TERMINALS[side].items() if terminal in granted]
 
 
-def has_shell(side: str, schema: dict, tool: str = SHELL) -> bool:
-    return tool in shells(side, schema)
-
-
 def shell_spec(side: str, tool: str = SHELL) -> dict:
     return {"name": tool, "description": SHELL_DESCRIPTIONS[(side, tool)], "input_schema": {
         "type": "object", "additionalProperties": False, "required": ["command"],

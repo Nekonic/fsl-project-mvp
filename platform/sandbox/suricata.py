@@ -14,7 +14,6 @@ from pathlib import PurePosixPath
 from cr.config import SensorConfig
 from cr.errors import EngineRefused, FieldError, Unavailable
 
-RULE_PATH = "/var/lib/suricata/rules/local.rules"
 MARKER_HEADER = "x-request-id"
 CHECK_SCRATCH = "/tmp/cr-rule-check"
 AT_LINE = re.compile(r"\bat line (\d+)\b")
