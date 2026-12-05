@@ -8,8 +8,8 @@ from domain.types import ActionRecord, CaseMatch, CaseRecord, CorrelationResult,
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
 
 
-def result(*matches, warnings=()):
-    return CorrelationResult(matches=tuple(matches), unmatched_detection_ids=(), warnings=tuple(warnings))
+def result(*matches):
+    return CorrelationResult(matches=tuple(matches))
 
 
 def match(case_id, malicious, detected):

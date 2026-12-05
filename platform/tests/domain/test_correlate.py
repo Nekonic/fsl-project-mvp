@@ -32,7 +32,6 @@ def test_marker_case_matches_detection_with_same_marker():
 
     assert result.matches[0].detected is True
     assert result.matches[0].detection_ids == ("d1",)
-    assert result.unmatched_detection_ids == ()
 
 
 def test_the_marker_comes_from_the_action_not_the_case_id():
@@ -111,7 +110,6 @@ def test_window_slack_is_two_seconds_on_either_side():
     )
 
     assert result.matches[0].detection_ids == ("edge", "late-edge")
-    assert result.unmatched_detection_ids == ("too-early", "too-late")
 
 
 def test_window_case_never_matches_by_marker_and_marker_case_never_by_window():
@@ -141,12 +139,6 @@ def test_an_unknown_strategy_is_refused():
         correlate([case(correlation="psychic")], [])
     with pytest.raises(ValueError):
         correlate([case()], [], strategy="psychic")
-
-
-def test_warnings_name_missing_markers_and_missing_source_ips():
-    assert ("no_marker",) in correlate([case()], [det(src_ip="10.0.0.1")]).warnings
-    assert correlate([case()], []).warnings == ()
-    assert any(w[0] == "no_source_ip" for w in correlate([case(correlation="window")], []).warnings)
 
 
 def test_a_window_case_with_a_path_matches_as_the_whole_window_does_and_reads_only_its_own_path():

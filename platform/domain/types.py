@@ -165,8 +165,6 @@ class CaseMatch:
 @dataclass(frozen=True)
 class CorrelationResult:
     matches: tuple[CaseMatch, ...]
-    unmatched_detection_ids: tuple[str, ...]
-    warnings: tuple[tuple[str, ...], ...]
 
 
 @dataclass(frozen=True)

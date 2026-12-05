@@ -76,16 +76,6 @@ class Breach:
     first_action_at: datetime | None = None
 
 
-@dataclass(frozen=True)
-class Scoreboard:
-    objectives: int
-    difficulty_total: int
-    detected: int
-    responded: int
-    coverage: float | None
-    damage: int
-
-
 def attempts(cases: Sequence[CaseRecord], result: CorrelationResult,
              detections: Sequence[DetectionRecord]) -> tuple[Attempt, ...]:
     signatures = {detection.detection_id: detection.signature for detection in detections}
@@ -327,14 +317,5 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
     return tuple(found)
 
 
-def tally(lost: Sequence[Breach]) -> Scoreboard:
-    total = sum(breach.difficulty for breach in lost)
-    detected_difficulty = sum(breach.difficulty for breach in lost if breach.detected)
-    return Scoreboard(
-        objectives=len(lost),
-        difficulty_total=total,
-        detected=sum(1 for breach in lost if breach.detected),
-        responded=sum(1 for breach in lost if breach.responded),
-        coverage=detected_difficulty / total if total else None,
-        damage=total,
-    )
+def damage(lost: Sequence[Breach]) -> int:
+    return sum(breach.difficulty for breach in lost)

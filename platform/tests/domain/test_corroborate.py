@@ -38,8 +38,6 @@ def test_indiscriminate_signatures_are_those_that_fired_on_benign_cases():
             CaseMatch("sqli", "sqli", True, ("d2",), True),
             CaseMatch("free", "free", None, ("d3",), True),
         ),
-        unmatched_detection_ids=(),
-        warnings=(),
     )
 
     noise = indiscriminate_signatures(result, {"d1": "catch-all", "d2": "SQLi", "d3": "free noise"})

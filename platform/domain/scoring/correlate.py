@@ -9,7 +9,6 @@ from datetime import timedelta
 from domain.types import (
     CORRELATION_MARKER,
     CORRELATION_STRATEGIES,
-    CORRELATION_WINDOW,
     CaseMatch,
     CaseRecord,
     CorrelationResult,
@@ -31,11 +30,9 @@ def correlate(
         _require_known(case.correlation, f"case {case.case_id!r}")
 
     matches: list[CaseMatch] = []
-    matched: set[str] = set()
     found = DetectionIndex.of(detections, cases)
     for case in cases:
         hits = tuple(d.detection_id for d in found.matching(case))
-        matched.update(hits)
         matches.append(
             CaseMatch(
                 case_id=case.case_id,
@@ -46,11 +43,7 @@ def correlate(
             )
         )
 
-    return CorrelationResult(
-        matches=tuple(matches),
-        unmatched_detection_ids=tuple(d.detection_id for d in detections if d.detection_id not in matched),
-        warnings=_warnings(cases, detections),
-    )
+    return CorrelationResult(matches=tuple(matches))
 
 
 Timed = tuple[list, list[tuple[int, DetectionRecord]]]
@@ -136,13 +129,3 @@ def _require_known(strategy: str, whose: str) -> None:
         raise ValueError(
             f"unknown correlation strategy {strategy!r} for {whose}; expected one of {CORRELATION_STRATEGIES}"
         )
-
-
-def _warnings(cases: Sequence[CaseRecord], detections: Sequence[DetectionRecord]) -> tuple[tuple[str, ...], ...]:
-    warnings: list[tuple[str, ...]] = []
-    if any(c.correlation == CORRELATION_MARKER for c in cases) and detections and not any(d.marker for d in detections):
-        warnings.append(("no_marker",))
-    missing_ip = [c.name for c in cases if c.correlation == CORRELATION_WINDOW and c.source_ip is None]
-    if missing_ip:
-        warnings.append(("no_source_ip", ", ".join(missing_ip)))
-    return tuple(warnings)
