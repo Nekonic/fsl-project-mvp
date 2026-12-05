@@ -111,7 +111,7 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 | Kolla-Ansible cloud with Heat, Glance, Nova, Neutron (ML2/OVN) | done (this cloud) | §2 |
 | Project `fsl-range`, member user, clouds.yaml entry, quota check, flavor choice | `bin/cloud init` as admin (2026-11-15); flavors and quotas are never created or raised by it | §3 |
 | Base image, stock Ubuntu 24.04, upload with checksum check | `bin/cloud init` when missing; done (this cloud, 2026-10-20) | §3.6 |
-| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`); `cr-target-bake4` from `dev` on 2026-11-30 (board post 16); `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` from `fix-all-range` on 2026-11-30; `cr-infra-bake5` from `fix-live` on 2026-11-30 (a bot's own `Host` and `Accept`); `cr-kali-bake7` from `range-2` on 2026-11-30 (auditd command record shipped off the box; `install.sh` 39 min, snapshot 13 min, 14,502,133,760 bytes; `cr-kali-bake5` deleted for room). `cr-infra-bake6` from `dev` on 2026-12-01 UTC+9 (the router's 514/tcp from Kali and the relay of its records), which the range runs since; `cr-kali-bake8` from `cmd-record-2` on 2026-12-01 UTC+9 (prompt marks for the command record, root's shell bash; `cr-kali-bake6` deleted for room); `cr-kali-bake9` from `dev` on 2026-12-01 UTC+9 (the command record follows forks), which the range runs since | §3.6 |
+| Role images `cr-<role>-bake1` | baked by hand from `deploy/roles/<role>/install.sh`; active in Glance (this cloud, 2026-11-18). Rebaked from `restructure` on 2026-11-23 as `cr-infra-bake2`, `cr-waf-bake3` and `cr-target-bake2`, the range on `cr-kali-bake2` (the kali snapshot failed, §3.6); the §3.7-§3.10 checks passed on that range; `cr-kali-bake3` from `restructure` on 2026-11-24; `cr-kali-bake4` from `bot-rounds` on 2026-11-25 (the learner tunnel); `cr-waf-bake4` and `cr-target-bake3` from `integrate` on 2026-11-25 (each slot's own wargame is the WAF's default server; corp's links follow the address typed); `cr-waf-bake5` from `waf-920350` on 2026-11-25 (CRS 920350 removed), which the range ran from `waf5`; `cr-kali-bake5`, `cr-waf-bake6` and `cr-infra-bake3` from `sweep-fix` on 2026-11-28; `cr-waf-bake7` from `gate2-fix5` on 2026-11-29 (CRS's 403 goes on to the defence's `deny`); `cr-target-bake4` from `dev` on 2026-11-30 (board post 16); `cr-waf-bake8`, `cr-infra-bake4` and `cr-kali-bake6` from `fix-all-range` on 2026-11-30; `cr-infra-bake5` from `fix-live` on 2026-11-30 (a bot's own `Host` and `Accept`); `cr-kali-bake7` from `range-2` on 2026-11-30 (auditd command record shipped off the box; `install.sh` 39 min, snapshot 13 min, 14,502,133,760 bytes; `cr-kali-bake5` deleted for room). `cr-infra-bake6` from `dev` on 2026-12-01 UTC+9 (the router's 514/tcp from Kali and the relay of its records), which the range runs since; `cr-kali-bake8` from `cmd-record-2` on 2026-12-01 UTC+9 (prompt marks for the command record, root's shell bash; `cr-kali-bake6` deleted for room); `cr-kali-bake9` from `dev` on 2026-12-01 UTC+9 (the command record follows forks); `cr-target-bake5` from `fix-batch-3` on 2026-12-01 UTC+9; `cr-kali-bake10`, `cr-waf-bake9` and `cr-infra-bake7` from `dev` on 2026-12-06 UTC+9 (rules change only in the terminal, rsyslog no longer folds repeats), which the range runs since | §3.6 |
 | `cloud.yaml`: every cloud-specific value, validated | written by `bin/cloud init` (2026-11-15) | §4 |
 | Platform and wargame images on GHCR (`.github/workflows/images.yml`) | done (public, pulled 2026-10-11) | §5 |
 | Heat stack pulls images instead of `--build` | done (2026-10-11) | §5 |
@@ -669,7 +669,7 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-12-01 `cr-kali-bake9`, `cr-waf-bake8`, `cr-infra-bake6`, `cr-target-bake4`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-12-06 `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`, `cr-target-bake5`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -951,6 +951,22 @@ database commits without waiting on the disk) on a `dba.small` builder from
 standing: ssh answered 80 s after the create, `install.sh` 18 min (exit 0,
 `CR_IMAGE_TAG` the `target_tag` of `cloud.yaml`), snapshot 9.5 min,
 6,734,217,216 bytes, `min_disk` 30 GB. The builder was deleted after it.
+
+On 2026-12-06 (UTC+9) `cr-kali-bake10`, `cr-waf-bake9` and `cr-infra-bake7`
+were baked from `dev` (rules change only in the terminal: the reload
+wrappers' check and warning; rsyslog no longer folds repeated lines; the
+WAF access line's millisecond time; the command record's typed line) on
+the development VM's network `cr-dev` with the group `cr-bake`, reached
+directly from the development VM. Two `dba.small` builders beside the
+`m1.medium` kali one failed with `No valid host was found.` while the
+four-slot pool stood, so the pool was emptied first (`staff_pool_empty`, no
+allocation open) and the three ran at once; the unused `cr-kali-bake8` was
+deleted first for Glance room. kali from `cr-kali-base`: `install.sh` 37.5 min
+(exit 0), snapshot 10 min (`queued` about 8 min, then `saving`),
+14,089,388,032 bytes; WAF on `dba.small`: `install.sh` 22.5 min (exit 0),
+snapshot 3 min, 4,802,412,544 bytes; infra on `dba.small`: `install.sh` 3 min
+(exit 0), snapshot 2.5 min, 3,534,618,624 bytes; each `min_disk` 30 GB. The
+builders were deleted before the replace.
 
 ### 3.7 The side split's rebake (infra and WAF)
 

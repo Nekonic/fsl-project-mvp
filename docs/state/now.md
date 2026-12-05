@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-05 22:45 (UTC+9)
+갱신: 2026-12-06 05:25 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,11 +17,11 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 55차 리뷰 결함을 고친 상태. 2026-12-05 10:56 배포 |
+| 코드 | `dev` 최신. 룰은 터미널에서만 고치는 변경까지. 2026-12-06 05:22 replace로 배포 |
 | `dev`와 VM | 같은 커밋. 배포 안 된 커밋 0개. CI `tests` 통과 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
-| 역할 이미지 | `cr-kali-bake9`, `cr-waf-bake8`, `cr-infra-bake6`, `cr-target-bake5` |
+| 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`, `cr-target-bake5` (12-06부터) |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
 | 터미널 시계 | 웹 터미널은 `TZ='<+09>-9'`로 열려 `date`가 `+09`로 찍힘(`platform/vm-terminal.sh`). 학습자 PC에서 ssh로 들어가면 kali는 UTC+9(`Asia/Seoul`), waf와 infra는 UTC로 찍힘(12-05 `date`) |
@@ -62,7 +62,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 | range | 학습자는 range를 한 번에 하나만 가짐. 목표를 잃은 range에서는 다음 라운드를 열지 못하고 반납만 함 |
 | 복기 | 친 명령 한 줄이 한 행이고, 그 줄이 보낸 요청과 알림이 그 아래에 붙음 |
 | 복기 | `deny`와 `limit_req`가 막은 요청을 그 행에 보여 줌. 요청 경로는 디코드해서 보여 줌 |
-| WAF와 IDS 룰 | 콘솔의 IDS 룰 패널, WAF 패널, 룰 테스트와 테스트 버튼을 없앰(12-06, `dev`에만 있음). 룰은 터미널에서 고침. 막을 수 있는 WAF reload만 플랫폼이 정상 요청으로 검사하고, IDS reload는 정상 요청에 알림이 나면 경고만 함. 역할 이미지를 다시 구워야 VM에 들어감 |
+| WAF와 IDS 룰 | 콘솔의 IDS 룰 패널, WAF 패널, 룰 테스트와 테스트 버튼을 없앰(12-06). 룰은 터미널에서 고침. 막을 수 있는 WAF reload만 플랫폼이 정상 요청으로 검사하고, IDS reload는 정상 요청에 알림이 나면 경고만 함 |
 | 탈취 데이터 제출 | sqlmap 출력 표, CSV, JSON을 그대로 붙여 넣어도 받음. 판정 기준은 그대로: 라운드 시작 때 저장한 원본과 정확히 일치해야 함 |
 | 콘솔 | 첫 화면부터 칸 크기가 고정됨. 코드 글꼴은 JetBrains Mono를 제품에 넣어 씀 |
 | 봇 | 거절당한 봇은 다시 시작함. 봇 메모는 복기 행에 붙음. 승인된 학습자는 누구나 봇 라운드를 열 수 있음 |
@@ -72,22 +72,19 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-06 03:55 열린 allocation이 없어서 slot 네 개를 모두 지우고(`staff_pool_empty`) kali, waf, infra 이미지를 동시에 구웠음. 05:22 replace가 exit 0으로 끝났고, `bin/facts`에서 VM이 `origin/dev`와 같은 커밋이고 slot 네 개 모두 free, refill idle임. slot 1의 VM 네 대가 새 이미지로 뜬 것을 `openstack server show`로 확인함.
 - 2026-12-05 22:22 `bin/facts`: `origin/dev`와 VM이 같은 커밋이고 CI `tests`가 통과했음. slot 상태는 admin 로그인이 `401 wrong_credentials`로 거절되어 읽지 못했음.
 - 22:40 https://fsl.aps.or.kr/api/auth/csrf/ 가 Cloudflare를 거쳐 200으로 답함. `GET /api/auth/signup/`이 Turnstile 사이트 키를 주므로 Turnstile이 켜져 있음.
 - 55차 리뷰는 라운드 1071-1079에서 했음. 결함 목록은 `~/.cache/fsl-work/review-r55-findings.md`에 있고, 56차에서 고쳤음.
 - 57차 리뷰는 네 갈래(board-pvp, corp-defence, def-vs-ai, newcomer-staff)로 돌고 있고, 22:40에 결함 목록 파일은 없음.
 
-## 역할 이미지를 다시 구울 때까지 남는 문제
+## 역할 이미지에 남은 문제
 
-아래 다섯 가지는 역할 파일에서 고쳤거나 이미지를 다시 구울 때 고치기로 미룬 것이고, 지금 이미지에는 들어 있지 않습니다. 리뷰에서도 결함으로 세지 않습니다. 이미지를 다시 구우면 `bin/cloud up --replace`로 VM을 다시 만듭니다.
+12-06에 구운 `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`에는 그전까지 미뤄 둔 수정(복기의 친 줄, 터미널 reload 문구와 시각, WAF 접근 로그의 밀리초 시각, rsyslog 반복 줄 접기 끔)이 들어 있습니다. 남은 것은 하나입니다.
 
 | 이미지 | 증상 | 수정 위치 |
 |---|---|---|
-| kali | 복기에 친 줄 대신 실행된 프로그램을 이어 붙인 줄이 보임 | `deploy/roles/kali/bashrc` (12-03) |
 | waf | WAF 터미널에서 `sed -i`가 실패함(디렉터리 쓰기 권한) | 아직 안 고침. 29차 리뷰에서 찾아 재굽기 때 고치기로 미룸 |
-| waf, infra | 터미널 reload 문구, reload 시각이 늦게 찍힘 | 문구는 `deploy/roles/waf/nginx`, `deploy/roles/infra/suricatasc` (12-04) |
-| waf | 1초 안의 요청 순서를 모름 → 접근 로그에 밀리초 시각을 남김 | `deploy/roles/waf/sites.conf` (12-04) |
-| kali, waf, infra | rsyslog가 같은 줄이 반복되면 접어서 한 줄만 보냄 → 접기를 끔 | 세 역할의 `install.sh` (12-05) |
 
 ## main에 올리는 절차
 
