@@ -17,7 +17,7 @@ WORK = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work")
 ORDERS = WORK / "user-orders.md"
 DONE = "끝남"
 CHECK = "검사"
-UNSEEN = "안 본 것"
+UNSEEN = "미확인"
 FAST_BUDGET_SECONDS = 10.0
 SLOW_SECONDS = 300.0
 CELL_BREAK = re.compile(r"(?<!\\)\|")
@@ -150,7 +150,7 @@ def check_all(orders: list[Order], fast_only: bool) -> list[Outcome]:
 
 
 def table(outcomes: list[Outcome]) -> str:
-    lines = ["| # | 지시 | 검사 | 결과 | 안 본 것 |", "|---|---|---|---|---|"]
+    lines = ["| # | 지시 | 검사 | 결과 | 미확인 |", "|---|---|---|---|---|"]
     for outcome in outcomes:
         result = outcome.result + (f": {outcome.detail}" if outcome.result == "fail" and outcome.detail else "")
         lines.append(f"| {outcome.order.number} | {outcome.order.said[:50]} | "

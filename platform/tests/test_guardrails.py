@@ -23,7 +23,7 @@ facts = load("cr_facts", ROOT / "bin/facts")
 reply = load("cr_reply_check", ROOT / ".claude/hooks/reply-check.py")
 release = load("cr_release_check", ROOT / "bin/release-check")
 
-ORDERS = """| # | 지시 (사용자 말) | 날짜 | 상태 | 근거 / 남은 것 | 검사 | 안 본 것 |
+ORDERS = """| # | 지시 (사용자 말) | 날짜 | 상태 | 근거 / 남은 일 | 검사 | 미확인 |
 |---|---|---|---|---|---|---|
 | 1 | done and true | 11-28 | 끝남 | x | fast `true` | nothing |
 | 2 | done but false | 11-28 | 끝남 | x | fast `echo a \\| grep -q b` | the rest |

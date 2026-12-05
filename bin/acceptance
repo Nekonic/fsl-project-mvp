@@ -49,7 +49,7 @@ WORK = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work")
 LOCK = WORK / "acceptance.lock"
 NOT_THE_FINAL_CHECK = (
     "bin/acceptance (모듈 전체)는 최종 검증 전용입니다: 리뷰 라운드가 결함 0건을 낸 뒤에만 "
-    "CR_FINAL_CHECK=1 을 붙여 실행합니다. 수정 중에는 --only 로 바뀐 것이 닿는 모듈만 돌립니다 "
+    "CR_FINAL_CHECK=1 을 붙여 실행합니다. 수정 중에는 --only 로 바뀐 코드가 닿는 모듈만 돌립니다 "
     "(bin/verify --changed --live 가 고릅니다)."
 )
 
