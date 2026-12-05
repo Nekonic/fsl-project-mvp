@@ -157,7 +157,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                bots.py(난이도·공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
-  users/       accounts.py(로그인·가입·승인, 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
+  users/       accounts.py(로그인·가입·승인·삭제, 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급·조회·폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작)
@@ -385,7 +385,7 @@ sequenceDiagram
 | 태그(스키마) | 경로 | 내용 |
 |---|---|---|
 | `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/` | 로그인, 가입, 비밀번호 변경 |
-| `staff` | `/api/staff/users/`, `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 승인, 사용 중지, 임시 비밀번호 발급, 차단 |
+| `staff` | `/api/staff/users/`, `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/probes/`(내려받기), `/api/staff/wargames/<id>/probes/record/`, `/api/staff/probes/<a>/` | pool 운영, probes 만들기와 내려받기(`training/round`, `training/content`) |

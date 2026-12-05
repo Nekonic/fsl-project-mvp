@@ -50,6 +50,8 @@ def keep(found: Round) -> RoundRecord | None:
                 problem_revision=(found.snapshot.get("problem") or {}).get("revision"), matchup=found.matchup,
                 attack_user=getattr(players.get("attack"), "user", None),
                 defence_user=getattr(players.get("defence"), "user", None),
+                attack_username=getattr(players.get("attack"), "seated_username", None) or "",
+                defence_username=getattr(players.get("defence"), "seated_username", None) or "",
                 steps={side: player.step for side, player in players.items() if player.step},
                 card=getattr(players.get("attack"), "card", ""), started=found.started,
                 ended=found.ended, end_reason=found.end_reason, ended_by=found.ended_by,
@@ -94,8 +96,8 @@ OPENER = "opener"
 def as_forfeit(found: RoundRecord) -> RoundRecord:
     if found.end_reason != OPERATOR_END or found.ended_by_role != OPENER:
         return found
-    sides = (("attack", found.attack_user), ("defence", found.defence_user))
-    side = next((side for side, user in sides if user is not None and user.username == found.ended_by), None)
+    sides = (("attack", found.attack_player), ("defence", found.defence_player))
+    side = next((side for side, username in sides if username is not None and username == found.ended_by), None)
     if side is not None:
         found.end_reason, found.ended_by, found.ended_by_role = f"forfeit_{side}", "", ""
     return found

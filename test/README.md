@@ -61,7 +61,7 @@ posture, probe cases, side and matchups) to `plays.play` or
 `played.attack` and `played.defence` are the clients of the two players: a bot's
 player token, or the signed-in operator. A `pvp` round passes `humans=`, a
 second account per side from `plays.human_account`, a context manager (signed up and approved;
-at teardown rejected if it is still pending, disabled otherwise). `plays.in_shell` runs one command in a
+deleted at teardown, or disabled when its round still runs and the delete is refused). `plays.in_shell` runs one command in a
 terminal (`attack`, `defence` for the WAF, `ids` for the sensor) over the SSH
 grant a human's terminal uses (`bots/shell.py`); `plays.apply_ids` writes the
 sensor's rule file there, runs `sudo suricata -T` and the topology's reload,

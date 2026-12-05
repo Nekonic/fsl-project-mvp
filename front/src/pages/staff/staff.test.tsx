@@ -109,6 +109,42 @@ describe("Users", () => {
     await vi.waitFor(() => expect(page.container.textContent).not.toContain("waiting-one"));
   });
 
+  it("deletes an approved or disabled account after a second press that warns it cannot be undone, but never the signed-in one (user-orders #128)", async () => {
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "DELETE") {
+        sent.push(url);
+        return url.includes("learner-two") ? new Response(JSON.stringify({ errors: [{ path: "", code: "account_in_play" }] }), { status: 409, headers: { "Content-Type": "application/json" } }) : new Response(null, { status: 204 });
+      }
+      if (url.startsWith("/api/staff/blocks/")) return json([]);
+      return json([
+        { username: "operator", email: "op@example.com", approved: true, disabled: false, is_staff: true, joined: "2026-01-01T00:00:00Z" },
+        { username: "learner-one", email: "one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-01-02T00:00:00Z" },
+        { username: "learner-two", email: "two@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-01-03T00:00:00Z" },
+      ]);
+    }));
+    const page = render(
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
+        <Users params={{}} />
+      </SessionContext.Provider>,
+    );
+    await vi.waitFor(() => expect(page.container.textContent).toContain("learner-two"));
+    const named = (text: string) => [...page.container.querySelectorAll("button")].filter((button) => button.textContent === text);
+    expect(named(t("users.delete")).length).toBe(2);
+    expect(named(t("users.delete"))[0]?.className).toContain("btn-danger");
+    fireEvent.click(named(t("users.delete"))[0] as HTMLButtonElement);
+    expect(sent).toEqual([]);
+    expect(page.container.textContent).toContain(t("users.delete_warning"));
+    fireEvent.click(named(t("users.delete_confirm"))[0] as HTMLButtonElement);
+    await vi.waitFor(() => expect(page.container.textContent).not.toContain("learner-one"));
+    fireEvent.click(named(t("users.delete"))[0] as HTMLButtonElement);
+    fireEvent.click(named(t("users.delete_confirm"))[0] as HTMLButtonElement);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.account_in_play")));
+    expect(sent).toEqual(["/api/staff/users/learner-one/", "/api/staff/users/learner-two/"]);
+    expect(page.container.textContent).toContain("learner-two");
+  });
+
   it("keeps a disabled account apart from one waiting for approval", () => {
     const account = { username: "x", email: "x@example.com", approved: false, is_staff: false, joined: "2026-01-01T00:00:00Z" };
     expect(standingOf({ ...account, disabled: true })).toBe("disabled");

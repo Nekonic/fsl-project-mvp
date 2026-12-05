@@ -279,9 +279,9 @@ def human_account() -> Iterator[tuple[str, Any]]:
 
 
 def account_removed(username: str) -> Answer:
-    rejected = ask("staff_user_reject", operator(), username=username)
-    if rejected.ok:
-        return rejected
+    deleted = ask("staff_user_delete", operator(), username=username)
+    if deleted.ok:
+        return deleted
     return ask("staff_user_disable", operator(), username=username)
 
 

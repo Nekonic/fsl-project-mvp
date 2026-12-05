@@ -86,6 +86,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The first account is `admin` / `123456`. (2026-11-20)
 - A failed sign-in blocks the client, not the account; staff after three failures. (2026-11-16)
 - An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. No email reset before v1.0.0. (2026-12-04)
+- Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
 - A slot is refilled by the `refill` service, which also reads every running or unjudged round on each pass. (2026-11-30)
 - GeoLite2-City is fetched again every week. (2026-11-30)
@@ -14520,3 +14521,37 @@ not done; the session still wrote it, because the safety lines it repeats in eve
 `.claude/hooks/reply-check.py` now sends back a reply with a sentence that pairs a secret (비밀번호, 토큰, 키,
 password, token) with not printing, showing, leaving or reading it. Text in backticks is not checked.
 `test_a_reply_saying_a_password_was_not_printed_is_sent_back` holds three such sentences and four that pass.
+
+## 2026-12-05 — An account can be deleted; its rounds keep its name
+
+Replaces: `staff_user_reject|not_pending`
+
+The user (user-orders #128, #131): "왜 삭제를 해도 문제가 없는걸로 안했고", "삭제 빨간버튼 왜 안했어?", "이건 많아봐야
+계정 10개 미만으로 놔둘건데", "왜 계정 재사용을 안한건지". This replaces the 2026-12-04 review r35 A7 rule "A played
+account cannot be deleted (its player rows keep it), so it stays disabled".
+
+Every foreign key to the user was found in the models and migrations: `Player.user` (was PROTECT),
+`Allocation.opened_by` (was PROTECT), `RoundRecord.attack_user`, `RoundRecord.defence_user` and `Problem.author`
+(SET_NULL), and the CASCADE rows of the account itself (`VpnProfile`, `DisabledAccount`, `PasswordChangeRequired`).
+`Player.username`, `RoundRecord.attack_username`, `RoundRecord.defence_username` and `Problem.author_name` now hold the
+name as text, written when the seat is taken, the record kept or the problem made, and filled for existing rows by
+migration `training 0012`. The round read, the records list, the record and the problem show the account's name, or
+the kept text once the account is gone.
+
+`DELETE /api/staff/users/{username}/` (operationId `staff_user_delete`, was `staff_user_reject` for pending sign-ups
+only) deletes a pending, approved or disabled account. It refuses the caller's own account (409 `own_account`), which
+also keeps the last staff account: the caller is an active staff account other than the one deleted. An account
+seated in a round not yet ended, or that opened a range not yet returned, is refused with 409 `account_in_play`
+rather than ending its round: `Player.user` and `Allocation.opened_by` use `on_delete` functions that raise Django's
+`ProtectedError` for such rows and set the rest to NULL, so the check lives in the store and `users/` stays a leaf
+that imports no training module.
+
+계정 관리 shows a red 삭제 next to 사용 중지 (approved) and 다시 사용 (disabled); the second press reads 삭제 확인
+with "되돌릴 수 없습니다." beside it, since 사용 중지 next to it can be undone and 삭제 cannot. The signed-in account's own row has neither.
+
+`plays.human_account` deletes its `acceptance-*` account at teardown and disables it only when the delete is refused.
+
+Tests: `platform/tests/users/test_staff_users.py`, `platform/tests/training/round/test_records.py` (a deleted
+account's ended round on the records list, the record and the round), `platform/tests/training/test_names_kept_as_text.py`
+(the migration), `platform/tests/training/content/test_staff_problems.py`, `platform/tests/test_acceptance_accounts.py`,
+`front/src/pages/staff/staff.test.tsx`.

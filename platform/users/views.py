@@ -108,9 +108,9 @@ class Users(APIView):
 class Account(APIView):
     permission_classes = [users.IsStaff]
 
-    @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_user_reject")
+    @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_user_delete")
     def delete(self, request, username: str):
-        service.reject(username)
+        service.delete(username, by=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

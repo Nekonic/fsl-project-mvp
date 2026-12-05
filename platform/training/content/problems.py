@@ -153,7 +153,8 @@ def exported(found: Problem) -> dict:
 def document(found: Problem) -> dict:
     shown = exported(found)
     shown["problem"] = {"id": found.pk, **shown["problem"], "revision": found.revision,
-                        "author": found.author.username if found.author else None, "updated": found.updated}
+                        "author": found.author.username if found.author else (found.author_name or None),
+                        "updated": found.updated}
     return shown
 
 
@@ -245,7 +246,7 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
     validated(doc)
     with transaction.atomic():
         if problem_id is None:
-            found = Problem(author=author)
+            found = Problem(author=author, author_name=author.username if author else "")
         else:
             moved = Problem.objects.filter(pk=problem_id, revision=expected).update(revision=F("revision") + 1)
             found = Problem.objects.filter(pk=problem_id).first()

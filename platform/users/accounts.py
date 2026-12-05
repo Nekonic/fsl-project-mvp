@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 from django.contrib import auth
 from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import ProtectedError
 from django.middleware.csrf import get_token
 from django.utils import timezone
 
@@ -163,11 +165,15 @@ def disable(username: str, by):
     return found
 
 
-def reject(username: str) -> None:
+def delete(username: str, by) -> None:
     found = user(username)
-    if found.is_active or DisabledAccount.objects.filter(user=found).exists():
-        raise errors.Conflict(code="not_pending")
-    found.delete()
+    if found.pk == by.pk:
+        raise errors.Conflict(code="own_account")
+    try:
+        with transaction.atomic():
+            found.delete()
+    except ProtectedError as in_play:
+        raise errors.Conflict(code="account_in_play") from in_play
 
 
 def standing_blocks():
