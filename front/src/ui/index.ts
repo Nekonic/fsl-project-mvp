@@ -21,7 +21,7 @@ export { CodeEditor, type CodeEditorProps } from "./Editor";
 export { OpRow, ServerDots, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerDot, type MapFrameProps } from "./Ops";
 export {
   Split, EditorCard, EditorHead, EditorStrip, EditorSection, EditorBand, FieldNote, EditorGroup, Chips, PickList, LineList,
-  WithUnit, PublishRow, FilePick,
-  type PickItem, type PickGroup, type LineItem,
+  WithUnit, PublishRow, FilePick, EditorFoot, FilePane,
+  type PickItem, type PickGroup, type LineItem, type FileChoice,
 } from "./EditorParts";
 export { matchupTileLook, pvpTileLook, roundTileLook, sideTileLook, phaseTone, type TileLook } from "./looks";

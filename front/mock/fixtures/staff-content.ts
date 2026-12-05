@@ -94,6 +94,7 @@ export const fixtures = [
     return { ok: errors.length === 0, errors };
   }),
   reply("get", "/api/staff/postures/", () => postures),
+  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "board", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} }], { variant: "postures-left-by-tests" }),
   reply("get", "/api/staff/postures/{posture_id}/", (asked) => postures.find((posture) => posture.id === Number(asked.params.posture_id)) ?? (postures[0] as Posture)),
   reply("post", "/api/staff/postures/", (asked) => {
     const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "board", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {} };

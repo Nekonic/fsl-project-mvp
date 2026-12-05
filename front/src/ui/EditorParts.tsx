@@ -249,3 +249,34 @@ export function FilePick({ label, busy, accept = "application/json,.json", onFil
     </>
   );
 }
+
+export function EditorFoot({ status, tone = "plain", children }: { status?: ComponentChildren; tone?: "plain" | "danger" | "ok"; children: ComponentChildren }) {
+  return (
+    <div class="editor-foot">
+      <span class={cx("editor-foot-status", tone !== "plain" && `is-${tone}`)} role={tone === "danger" ? "alert" : undefined}>{status}</span>
+      <div class="editor-actions">{children}</div>
+    </div>
+  );
+}
+
+export interface FileChoice {
+  path: string;
+  note: ComponentChildren;
+  bad?: boolean;
+}
+
+export function FilePane({ files, current, onPick, label, children }: { files: FileChoice[]; current: string; onPick: (path: string) => void; label?: string; children: ComponentChildren }) {
+  return (
+    <div class="file-pane">
+      <div class="file-choices" role="group" aria-label={label}>
+        {files.map((file) => (
+          <button key={file.path} type="button" class={cx("file-choice", file.bad && "is-bad")} aria-pressed={file.path === current} title={file.path} onClick={() => onPick(file.path)}>
+            <span class="file-choice-name">{file.path.split("/").pop() ?? file.path}</span>
+            <span class="file-choice-note">{file.note}</span>
+          </button>
+        ))}
+      </div>
+      <div class="file-pane-main">{children}</div>
+    </div>
+  );
+}
