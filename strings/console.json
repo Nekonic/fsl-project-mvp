@@ -387,7 +387,6 @@
   "rules.check": "문법 검사",
   "rules.check_ok": "문법 검사를 통과했습니다.",
   "rules.checking": "문법을 검사하는 중입니다.",
-  "ids.reread": "센서의 룰 파일이 화면과 달라 새로 읽었습니다. 내용을 확인하고 다시 테스트하세요.",
   "versions.not_same_as_tested": "테스트한 룰과 다름",
   "versions.starting_rules": "시작 룰",
   "versions.col.version": "버전",

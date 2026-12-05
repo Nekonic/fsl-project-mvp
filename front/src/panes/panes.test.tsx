@@ -1212,7 +1212,7 @@ describe("IdsRules", () => {
     await screen.findByText("/etc/suricata/rules/local.rules");
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.body.textContent).not.toContain(t("ids.not_running"));
-    expect(document.querySelector(".notice")).toBeNull();
+    expect(document.querySelector(".notice-info")).toBeNull();
   });
 
   it("puts each Suricata error line of a refused rule on its own line", () => {
@@ -1295,7 +1295,7 @@ describe("IdsRules", () => {
     }
   });
 
-  it("reads the sensor's rules again before a test and does not test text the terminal has changed", async () => {
+  it("reads the sensor's rules again before a test and tests what the terminal wrote, with no sentence about it (review r55 S3)", async () => {
     let sensor = "alert http any any -> any any (msg:\"one\"; sid:1000001;)\n";
     const tested: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1314,10 +1314,10 @@ describe("IdsRules", () => {
     await screen.findByText(/sid:1000001/);
     sensor = "alert http any any -> any any (msg:\"two\"; sid:9000005;)\n";
     fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
-    expect(await screen.findByText(t("ids.reread"))).toBeTruthy();
-    expect(tested).toEqual([]);
-    fireEvent.click(screen.getByRole("button", { name: t("rules.test") }));
     await waitFor(() => expect(tested).toEqual([sensor]));
+    expect(await screen.findByText(/sid:9000005/)).toBeTruthy();
+    expect(screen.queryByText(/sid:1000001/)).toBeNull();
+    expect(document.querySelector(".notice-info")).toBeNull();
   });
 
   it("shows the test counter as soon as the test is pressed, while the sensor's rules are still being read again (review r49 F2)", async () => {
