@@ -1,4 +1,6 @@
 import json
+import logging
+import time
 from dataclasses import asdict
 
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
@@ -17,6 +19,7 @@ from training.round import debrief as debriefs
 from training.round import lifecycle as service
 from training.round import records
 from training.round import serializers
+from training.round import site as site_pane
 from training.round.views_catch_up import CatchingUpView
 from users import permissions as accounts
 from users import permissions as users
@@ -447,17 +450,30 @@ class Passthrough(renderers.BaseRenderer):
         return json.dumps(data).encode("utf-8")
 
 
+site_log = logging.getLogger("training.round.site")
+
+
 @extend_schema(exclude=True)
 class SiteProxy(CatchingUpView):
     authentication_classes = (auth.PlayerTokenAuthentication, users.FramedSessionAuthentication)
     permission_classes = [auth.InRound]
     renderer_classes = [Passthrough]
 
+    def initial(self, request, *args, **kwargs):
+        self.began = time.monotonic()
+        self.waits_for_spend = site_pane.page_load(request.method, request.headers)
+        super().initial(request, *args, **kwargs)
+        self.read = time.monotonic()
+
     def answer(self, request, round_id: int, host: str, rest: str = ""):
         path = "/" + rest + (f"?{request.META['QUERY_STRING']}" if request.META.get("QUERY_STRING") else "")
         body = request.body or None
         fetched = service.browse(request.round, request.players, request.method, host, path, dict(request.headers),
                                  body)
+        done = time.monotonic()
+        site_log.info("round %s site pane %s %s %s: %.2f s before the send (round reads %s), %.2f s to the target and "
+                      "back, %.2f s in all", round_id, request.method, host, path, self.read - self.began,
+                      "awaited" if self.waits_for_spend else "not awaited", done - self.read, done - self.began)
         kind = next((value for name, value in fetched.headers if name.lower() == "content-type"), "text/plain")
         answered = Response(fetched.body, status=fetched.status, content_type=kind)
         for name, value in fetched.headers:

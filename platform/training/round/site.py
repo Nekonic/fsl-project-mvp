@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import re
 import threading
 from collections import deque
 from collections.abc import Mapping, Sequence
@@ -24,6 +25,8 @@ PASSED_ON = ("Accept", "Accept-Language", "Content-Type", "User-Agent")
 NOT_RETURNED = frozenset({"connection", "content-length", "keep-alive", "set-cookie", "transfer-encoding",
                           "content-encoding"})
 ATTACK_PANE, BROWSE_PANE = "attack", "browse"
+SCRIPT_ELEMENT = re.compile(rb"<script\b[^>]*>.*?</script\s*>", re.IGNORECASE | re.DOTALL)
+PAGE_LOADS = frozenset({"document", "iframe", "frame"})
 
 kept: dict[tuple[int, str], deque] = {}
 jars: dict[tuple[int, str, str], dict[str, str]] = {}
@@ -91,6 +94,15 @@ def remember(found: Round, pane: str, method: str, host: str, path: str, status:
             "status": status, "size": size, "path": path, "source": source, "sent_at": sent_at})
 
 
+def without_scripts(headers: Sequence[tuple[str, str]], body: bytes) -> bytes:
+    kind = next((value for name, value in headers if name.lower() == "content-type"), "")
+    return SCRIPT_ELEMENT.sub(b"", body) if kind.split(";")[0].strip().lower() == "text/html" else body
+
+
+def page_load(method: str, headers: Mapping[str, str]) -> bool:
+    return method != "GET" or headers.get("Sec-Fetch-Dest", "document") in PAGE_LOADS
+
+
 def browse(found: Round, playing: Sequence[Player], method: str, host: str, path: str,
            headers: Mapping[str, str], body: bytes | None) -> Fetched:
     auth.refuse_write(found)
@@ -113,7 +125,7 @@ def browse(found: Round, playing: Sequence[Player], method: str, host: str, path
     keep_cookies(found.pk, pane, host, sent.headers)
     remember(found, pane, method, host, path, sent.status, len(sent.body), sent.source_ip, sent.started)
     returned = tuple((name, value) for name, value in sent.headers if name.lower() not in NOT_RETURNED)
-    return Fetched(status=sent.status, headers=returned, body=sent.body, origins_left=left)
+    return Fetched(status=sent.status, headers=returned, body=without_scripts(returned, sent.body), origins_left=left)
 
 
 def requests_of(found: Round, playing: Sequence[Player], after: int = 0) -> list[dict]:

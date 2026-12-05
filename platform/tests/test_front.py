@@ -566,6 +566,20 @@ def test_kibana_pages_ask_for_a_signed_in_session_and_refusals_go_to_the_gate():
     assert pages.values("set") == [["$kibana", "http://kibana:5601"]]
 
 
+def test_a_kibana_app_page_keeps_kibana_s_inline_csp_probe_from_running_so_the_console_logs_no_refusal():
+    found, page = kibana_location("s/[^/]+/app/")
+    pages = location(console(), "/kibana/")
+
+    assert found.match("/kibana/s/soc-logs-1/app/discover") and not found.match("/kibana/s/soc-logs-1/internal/search")
+    assert page.values("sub_filter") == [["<script>// kbnUnsafeInlineTest", '<script type="text/plain">// kbnUnsafeInlineTest']], (
+        "review r55 S10: Kibana's inline probe was refused by its own CSP on every console load")
+    assert ["Accept-Encoding", ""] in page.values("proxy_set_header")
+    assert page.values("gzip") == [["on"]]
+    for name in ("auth_request", "error_page", "set"):
+        assert page.values(name) == pages.values(name), name
+    assert [one.args for one in page.children("if")] == [one.args for one in pages.children("if")]
+
+
 def test_the_space_switcher_lists_only_the_current_space_and_a_lookup_across_spaces_is_refused():
     listing, block = kibana_location("s/(?<kibana_current>")
     assert listing.match("/kibana/s/soc-logs-1/api/spaces/space").group("kibana_current") == "soc-logs-1"

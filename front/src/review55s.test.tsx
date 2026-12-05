@@ -5,6 +5,8 @@ import { forgetPressed, notePressed, shownStartingSeconds, StartingFor } from ".
 import { follow, FOLLOW_BEFORE_START_EVERY_MS, FOLLOW_EVERY_MS, followUntilStarted } from "./api/follow";
 import { forgetServerClock } from "./api/serverClock";
 import { ShellFrame } from "./panes/Terminal";
+import { Kibana } from "./panes/Kibana";
+import { Site } from "./panes/Site";
 
 afterEach(() => {
   cleanup();
@@ -80,5 +82,46 @@ describe("the terminal's wait (review r55 S4)", () => {
     first.unmount();
     render(<ShellFrame src="about:blank#kali" title="kali" />);
     expect(screen.getByRole("status").textContent).not.toBe(t("terminal.connecting", { seconds: 0 }));
+  });
+});
+
+describe("the Kibana pane's wait (review r55 S5)", () => {
+  it("counts its seconds from the first read until Kibana has drawn its page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.includes("/kibana/")) return json({ space_url: "about:blank#kibana" });
+      return json({ phase: "running", ends_at: null, judge_at: null });
+    }));
+    render(<Kibana round={5505} side="defence" placement="main" />);
+    expect(await screen.findByText(/^Kibana 여는 중 \d+초$/)).toBeTruthy();
+    const frame = await waitFor(() => {
+      const found = document.querySelector("iframe");
+      expect(found).not.toBeNull();
+      return found as HTMLIFrameElement;
+    });
+    expect(screen.getByRole("status").textContent).toMatch(/^Kibana 여는 중 \d+초$/);
+    await waitFor(() => {
+      const page = frame.contentDocument;
+      if (page && !page.querySelector(".euiHeader")) page.body.innerHTML = '<header class="euiHeader"></header>';
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+  });
+});
+
+describe("the site pane's wait (review r55 S6)", () => {
+  it("counts its seconds from the moment it opens, while the target's address is still being read", async () => {
+    let answerState: (value: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/state/")) return new Promise<Response>((resolve) => { answerState = resolve; });
+      if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
+      if (url.includes("/site/requests/")) return Promise.resolve(json([]));
+      return Promise.resolve(json({ user: "learner-one", is_staff: false }));
+    }));
+    render(<Site round={5506} side="attack" placement="main" />);
+    expect(screen.getByText(/^사이트 여는 중 \d+초$/)).toBeTruthy();
+    expect(document.querySelector("iframe")).toBeNull();
+    answerState(json({ target: { hosts: ["board.com"] } }));
   });
 });

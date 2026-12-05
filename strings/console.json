@@ -378,6 +378,7 @@
   "site.column.request": "요청",
   "site.column.status": "상태",
   "r54.site.opening_for": "사이트 여는 중 {seconds}초",
+  "r56.kibana.opening_for": "Kibana 여는 중 {seconds}초",
   "site.not_secure": "주의 요함",
   "site.reload": "새로고침",
   "site.address": "주소",
