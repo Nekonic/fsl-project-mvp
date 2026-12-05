@@ -83,7 +83,7 @@ ITEMS_OPENED = (
     "못한 것은 니가 제대로 확인을 안한거잖아\"). DECISIONS 2026-12-05, check 14."
 )
 STOP_HELD = (
-    "확인하지 않은 것이 남아 있어 답장을 보낼 수 없습니다.\n{entries}\n"
+    "미확인 항목이 남아 있어 답장을 보낼 수 없습니다.\n{entries}\n"
     "요청 실패는 `.claude/bin/probe <url>`로 같은 요청을 다시 보내 누가 답했는지(server, cf-ray, 본문) 보거나, 같은 "
     "주소에서 2xx를 받으면 지워집니다. 에이전트가 넘긴 항목은 그 항목의 주소·경로·대상을 넣은 명령(osc openstack CLI, "
     "curl, 읽기 전용 ssh, git, grep)을 돌리면 지워집니다. 2시간이 지나면 저절로 닫힙니다. 결과를 보고 쓰세요. 12-05에 "

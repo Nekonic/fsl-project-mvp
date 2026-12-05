@@ -4,12 +4,12 @@
 
 ## 다른 문서는 무엇을 다루나
 
-| 알고 싶은 것 | 볼 곳 |
+| 내용 | 볼 곳 |
 |---|---|
 | 점수 정의, 지켜야 할 규칙 | `CLAUDE.md` |
 | 포트, 네트워크 구성, 로그 경로 | `README.md`의 "구성" |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
-| 지금 클라우드에서 돌아가는 것 | `docs/state/now.md` |
+| 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
 | 결정과 그 이유 | `docs/DECISIONS.md`(지금 다섯 단위 구조는 2026-11-21 항목) |
 | 2026-11-19 설계(지금 구조와 다른 부분이 있는 기록) | [specs/2026-11-19-side-split-design.md](specs/2026-11-19-side-split-design.md) |
@@ -82,7 +82,7 @@
 | `training/` | `training` | 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API, 레슨 자리 | `Wargame`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
 | `scoring/` | `scoring` | 대상의 정답 데이터, baseline, 목표, 점수 | `ObjectiveLoss` |
 
-함께 쓰는 것: `cr/`(설정, 오류, URL, 스키마), `domain/`(Django 없는 규칙 함수), `testing/`(가짜 클라우드, 가짜
+공통 모듈: `cr/`(설정, 오류, URL, 스키마), `domain/`(Django 없는 규칙 함수), `testing/`(가짜 클라우드, 가짜
 range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`, `round/`, `traffic/`, `attack/`, `defence/`,
 `lessons/`로 나뉩니다.
 
@@ -262,7 +262,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 
 ### 화면 바꾸는 법
 
-| 바꿀 것 | 고칠 파일 |
+| 변경 대상 | 고칠 파일 |
 |---|---|
 | 색, 글꼴, 크기, 간격, 둥글기(지도 포함) | `front/src/theme/tokens.css`. 지도 아이콘(`panes/map-symbols/node-*.svg`)은 색과 둥글기를 `var(--map-…)`로 적고, `panes/Map.tsx`가 그리기 전에 토큰 값으로 바꿔 넣음. cytoscape의 모서리, 글꼴 크기, 투명도도 `--map-…` 토큰에서 읽음 |
 | 카드, 버튼, 표 같은 모양 | `front/src/theme/components.css`. 페이지와 패널에는 스타일이 없음(진행 막대 너비만 예외) |
@@ -286,7 +286,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 2. 주인 파일에서 패턴이 사라졌을 때
 3. 예외 목록이 `CLAUDE.md`의 목록과 다를 때
 
-| 아는 것 | 주인 파일 | 예외(코드에 남은 것) |
+| 대상 | 주인 파일 | 코드에 남은 예외 |
 |---|---|---|
 | Elasticsearch(검색, 삭제, bulk, ingest 파이프라인) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
@@ -826,7 +826,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   모든 시각을 UTC+9로 보여 주고, Kibana 공간은 `sandbox/kibana.py`가 넣는 `dateFormat:tz`로 같은 시간대를 씁니다.
   터미널 출력은 도구가 찍는 그대로입니다.
 
-## 아직 없는 것
+## 남은 작업
 
 - API에 없어서 목업과 다른 곳: 로비의 연 시각, CRS 미리 보기가 없습니다.
 - range에서 아직 돌리지 않은 것(밖에서 들어오는 학습자의 UDP 등)을 포함해 남은 일은 지시 목록 `~/.cache/fsl-work/user-orders.md`에 한 번씩 적고, `docs/STATE.md`의 "Not live-verified"는 그 번호만 적습니다.

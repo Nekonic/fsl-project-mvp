@@ -6,9 +6,9 @@ IDS(Suricata)로 방어합니다. 공격이 성공했는지는 공격당한 사�
 
 ## 어디부터 읽을지
 
-| 알고 싶은 것 | 문서 |
+| 내용 | 문서 |
 |---|---|
-| 지금 클라우드에서 도는 버전과 확인한 것 | [docs/state/now.md](docs/state/now.md) |
+| 지금 클라우드에서 도는 버전과 확인 결과 | [docs/state/now.md](docs/state/now.md) |
 | 점수를 어떻게 매기는지, 작업 규칙 | [CLAUDE.md](CLAUDE.md) |
 | 코드 구조, 파일 지도, 용어, 라운드 흐름, API | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | OpenStack 준비, 이미지 굽기, 플랫폼 VM 운영(영어) | [docs/OPENSTACK.md](docs/OPENSTACK.md) |
@@ -51,7 +51,7 @@ IDS(Suricata)로 방어합니다. 공격이 성공했는지는 공격당한 사�
 
 ### 공격 플레이어와 방어 플레이어가 하는 일
 
-| 쪽 | 쓰는 것 | 하는 일 |
+| 쪽 | 도구 | 하는 일 |
 |---|---|---|
 | 공격 | Kali 터미널, 대상 사이트 창, 공격 API | 사이트를 공격하고, 빼낸 값을 loot로 제출 |
 | 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 알림 목록, 방어 API | WAF 파일과 IDS 룰을 고쳐 공격을 막음 |
@@ -113,9 +113,9 @@ WAF나 IDS 변경은 같은 파일로 통과한 룰 테스트가 있어야 올�
 정의 전체는 [CLAUDE.md](CLAUDE.md) "How the score works", 계산과 API 응답은 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "점수"에 있습니다.
 
 - 점수는 공격자가 빼앗은 목표입니다. 목표를 잃었는지는 대상 사이트의 데이터가 정합니다.
-  - board: 제출한 loot가 라운드 시작 때 새로 정한 계정 비밀번호 해시와 정확히 같으면 잃은 것입니다.
+  - board: 제출한 loot가 라운드 시작 때 새로 정한 계정 비밀번호 해시와 정확히 같으면 목표를 잃습니다.
     이전 라운드의 해시나 기본 비밀번호로는 맞지 않습니다.
-  - corp: MySQL 바이너리 로그에 관리자 추가, 회원 가입 설정 변경, 글 생성이나 덮어쓰기가 남으면 잃은 것입니다.
+  - corp: MySQL 바이너리 로그에 관리자 추가, 회원 가입 설정 변경, 글 생성이나 덮어쓰기가 남으면 목표를 잃습니다.
 - 잃은 목표마다 탐지와 대응을 O/X로 매기고, 첫 공격부터 첫 대응까지 걸린 초를 옆에 적습니다.
   - 탐지 O: 그 목표의 공격 행동 가운데 하나라도 `expect`를 통과한 알림을 받음
   - 대응 O: 목표를 잃기 전에 그 공격의 출발지 IP를 소진시킴, 또는 그 공격을 실제로 막는 WAF 버전을 올림.
@@ -209,7 +209,7 @@ flowchart TB
 | 학습자 ssh → 센서 | 같은 2222 → infra 22번, `analyst` 계정. 방어 플레이어만 |
 | 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 대상 컨테이너는 target VM에서 `docker exec` |
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
-| Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 것만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
+| Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
 | log-server → collector | `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, nginx 접근 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
 
 ### 플랫폼 VM의 서비스(`compose.yaml`)
@@ -579,4 +579,4 @@ sudo docker compose start platform refill
 
 ## 현재 상태
 
-클라우드에서 지금 돌아가는 버전과 확인한 것은 [docs/state/now.md](docs/state/now.md)에만 적습니다.
+클라우드에서 지금 돌아가는 버전과 확인 결과는 [docs/state/now.md](docs/state/now.md)에만 적습니다.

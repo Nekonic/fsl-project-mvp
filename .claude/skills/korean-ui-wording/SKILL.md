@@ -51,7 +51,7 @@ description: Load before writing or changing any Korean text a learner or operat
 
 ## 4. 그 밖의 슬롭
 
-`blog-writing-original.md`(사용자가 준 블로그 스킬) 3절 표를 그대로 적용합니다. 말투(평서체·감상)는 가져오지 않습니다. 자주 걸리는 것:
+`blog-writing-original.md`(사용자가 준 블로그 스킬) 3절 표를 그대로 적용합니다. 말투(평서체·감상)는 가져오지 않습니다. 자주 걸리는 예:
 
 - 묻지 않은 해명: "판정이 아닙니다", "스스로 적은"
 - 짧은 "~입니다. ~이 아닙니다." 정의문 잇기, "A는 ~하고, B는 ~한다" 대구

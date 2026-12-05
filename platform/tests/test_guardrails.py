@@ -202,9 +202,11 @@ def test_a_recommendation_in_a_question_needs_a_basis_on_its_line():
 
 
 def test_a_command_for_the_user_to_run_says_what_was_checked_and_what_was_not():
-    assert "확인한 것" in reply.verdict("`bin/cloud up` 을 실행해 주세요.", [])
-    assert reply.verdict("`bin/cloud up` 을 실행해 주세요. 확인한 것: 템플릿 렌더링. 확인하지 않은 것: Heat 쪽 쿼터.",
+    assert "확인, 미확인이(가) 없습니다" in reply.verdict("`bin/cloud up` 을 실행해 주세요.", [])
+    assert "확인이(가) 없습니다" in reply.verdict("`bin/cloud up` 을 실행해 주세요. 미확인: Heat 쪽 쿼터.", [])
+    assert reply.verdict("`bin/cloud up` 을 실행해 주세요. 확인: 템플릿 렌더링. 미확인: Heat 쪽 쿼터.",
                          []) == ""
+    assert reply.verdict("`bin/cloud up` 을 실행해 주세요.\n\n| 확인 | 미확인 |\n|---|---|\n| 템플릿 | 쿼터 |", []) == ""
 
 
 def test_a_word_the_user_asked_about_needs_its_meaning_in_the_same_reply():

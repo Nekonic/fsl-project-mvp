@@ -29,11 +29,11 @@ SENTENCE_END = re.compile(r"(?<=[.?？!。])\s+|\n+")
 RECOMMENDATION = re.compile(r"추천|권장|제안|권고")
 BASIS = re.compile(r"\b[\w-]+(?:[./][\w-]+)+:\d+|`[^`\n]+`|https?://\S+|\"[^\"\n]{2,}\"|“[^”\n]{2,}”|「[^」\n]{2,}」")
 RUN_REQUEST = re.compile(r"(실행|돌려|입력|붙여 ?넣어|쳐)\s?(해\s?)?주세요|실행하세요|돌리세요|입력하세요|붙여 ?넣으세요")
-CHECKED = re.compile(r"(?<![안못] )(확인한 것|확인했|확인됨|확인된 것|검사한 것|본 것|봤)")
+CHECKED = re.compile(r"(?<![안못] )(확인한 것|확인했|확인됨|확인된 것|검사한 것|본 것|봤)|(?<!미)확인(?: 결과)?\s*\**\s*[:|]")
 UNCHECKED = re.compile(r"확인하지 않|확인 안 |확인 못 |확인하지 못|안 본 것|못 본 것|보지 않은|미확인")
 TOO_MANY = (
     "답장이 한 번에 {count}가지를 묻습니다. 한 답장에서 묻는 결정은 {most}개까지입니다. 직접 정할 수 있는 것은 "
-    "정해서 진행하고, 남은 것 가운데 지금 막히는 {most}개만 물으세요. 한 번에 여러 개를 물어 답하기 어려웠던 "
+    "정해서 진행하고, 나머지 가운데 지금 막히는 {most}개만 물으세요. 한 번에 여러 개를 물어 답하기 어려웠던 "
     "일에서 나온 규칙입니다(DECISIONS 2026-11-30 12번)."
 )
 NO_BASIS = (
@@ -43,8 +43,8 @@ NO_BASIS = (
 )
 RUN_WITHOUT_SCOPE = (
     "답장이 사용자에게 명령을 실행하라고 하는데 {missing}이(가) 없습니다. 실행을 부탁할 때는 그 명령에 대해 "
-    "확인한 것과 확인하지 않은 것을 함께 씁니다. 사용자가 그 명령을 어디까지 믿고 돌려도 되는지 알게 하려는 "
-    "것입니다(DECISIONS 2026-11-30 12번)."
+    "확인과 미확인을 함께 씁니다. 사용자가 그 명령을 어디까지 믿고 돌려도 되는지 알게 하려는 "
+    "규칙입니다(DECISIONS 2026-11-30 12번)."
 )
 CITED = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[\w-]+\.[A-Za-z]{1,5}):\d+")
 UNOPENED = (
@@ -147,7 +147,7 @@ def unsupported_recommendations(reply: str) -> list[str]:
 def run_scope_missing(reply: str, prose: str) -> list[str]:
     if "`" not in reply or not RUN_REQUEST.search(prose):
         return []
-    return [name for name, pattern in (("확인한 것", CHECKED), ("확인하지 않은 것", UNCHECKED))
+    return [name for name, pattern in (("확인", CHECKED), ("미확인", UNCHECKED))
             if not pattern.search(prose)]
 
 

@@ -526,7 +526,7 @@
   "range.op_done.empty": "slot stack을 모두 지웠습니다.",
   "range.op_done.leftovers": "남은 자원을 정리했습니다.",
   "range.op_done.fabric_build": "공유 네트워크를 만들었습니다.",
-  "range.op_done.fabric_present": "공유 네트워크가 이미 있어 새로 만든 것이 없습니다.",
+  "range.op_done.fabric_present": "공유 네트워크가 이미 있어 새로 만들지 않았습니다.",
   "range.op_done.fabric_remove": "공유 네트워크를 지웠습니다.",
   "range.op_busy.fill": "pool을 채우는 중입니다.",
   "range.confirm.empty": "사용 중인 range도 끊깁니다. 계속할까요?",
