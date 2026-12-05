@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-06 05:25 (UTC+9)
+갱신: 2026-12-06 07:55 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,11 +17,11 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 룰은 터미널에서만 고치는 변경까지. 2026-12-06 05:22 replace로 배포 |
+| 코드 | `dev` 최신. 룰은 터미널에서만 고치는 변경, infra `analyst` 홈 수정, acceptance 테스트 세 개 수정까지. 2026-12-06 06:14 replace, 07:42 refresh로 배포 |
 | `dev`와 VM | 같은 커밋. 배포 안 된 커밋 0개. CI `tests` 통과 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
-| 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`, `cr-target-bake5` (12-06부터) |
+| 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake8`, `cr-target-bake5` (12-06 06:14부터) |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
 | 터미널 시계 | 웹 터미널은 `TZ='<+09>-9'`로 열려 `date`가 `+09`로 찍힘(`platform/vm-terminal.sh`). 학습자 PC에서 ssh로 들어가면 kali는 UTC+9(`Asia/Seoul`), waf와 infra는 UTC로 찍힘(12-05 `date`) |
@@ -72,6 +72,10 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-06 05:27-05:40 라운드 1095(board 샌드박스, `r49-newcomer`)에서 터미널만으로 룰을 고침. 블루팀 콘솔 왼쪽은 Kibana, 구성도, 터미널이고 오른쪽은 적용 기록. WAF: 작은따옴표 검색을 막는 룰과 `SecRuleEngine On`은 "정상 요청을 막음", 막힌 요청 한 줄, "실수 1/3"으로 거절(4초), `SecRuleEngine On`만은 검사 뒤 적용(8.5초), `DetectionOnly`는 검사 없이 적용(2.3초), `rate=30r/m burst=2`는 "하한 rate=90r/m burst=4"로 거절하고 실수로 세지 않음. IDS: `/search/`에 걸리는 룰은 적용되고 "정상 요청에 알림이 뜸"과 요청 세 줄을 보여 줌. Kibana에 공격자 IP의 WAF 차단(403, CRS 942100 등)과 IDS 알림이 보임. 결과 화면은 "방어자 실수 1/3회". 스크린샷은 `~/.cache/fsl-work/fix-1206/term-live/`.
+- 같은 라운드에서 infra의 `/home/analyst`가 다른 uid(1001) 것이라 IDS 터미널이 홈에 못 들어가고 `sudo tcpdump -w ~/cap.pcap`이 쓰지 못했음. `analyst.sh`를 고치고 `cr-infra-bake8`을 구워 06:14 replace(exit 0, 24.5분). 라운드 1096에서 `sudo tcpdump -i br0 -w ~/attack.pcap`으로 레드팀 콘솔의 SQL 인젝션 요청을 잡고, 새 룰을 넣은 뒤 `sudo suricata -r ~/attack.pcap`의 `~/replay/attack/eve.json`에서 새 룰 알림을 확인, reload 뒤 Kibana에 그 룰의 알림이 뜸.
+- 06:25-07:38 이 변경이 닿는 acceptance 32개 모듈을 플랫폼 VM에서 돌림(`bin/acceptance --only`, 두 번에 나눔). 실패 4건은 모두 테스트가 낡은 탓이었음: 플레이어가 받는 점수에는 난이도와 합이 없는데(12-03) `test_bot_rounds`와 `test_pvp`가 스태프 점수와 비교했고, `test_operator_log`는 `cr-kali-bake10` 전의 명령 기록(프로그램별)을 기대했음. 테스트를 고쳐 07:42 refresh 뒤 세 모듈 6개 모두 통과.
+- 05:43 오래된 테스트 계정 90개를 지움. 남은 계정은 admin, pvp-defender, r49-newcomer, r49-joiner, r32-board-pvp, r32-board-pvp-def, r32-corp-defence 일곱 개.
 - 2026-12-06 03:55 열린 allocation이 없어서 slot 네 개를 모두 지우고(`staff_pool_empty`) kali, waf, infra 이미지를 동시에 구웠음. 05:22 replace가 exit 0으로 끝났고, `bin/facts`에서 VM이 `origin/dev`와 같은 커밋이고 slot 네 개 모두 free, refill idle임. slot 1의 VM 네 대가 새 이미지로 뜬 것을 `openstack server show`로 확인함.
 - 2026-12-05 22:22 `bin/facts`: `origin/dev`와 VM이 같은 커밋이고 CI `tests`가 통과했음. slot 상태는 admin 로그인이 `401 wrong_credentials`로 거절되어 읽지 못했음.
 - 22:40 https://fsl.aps.or.kr/api/auth/csrf/ 가 Cloudflare를 거쳐 200으로 답함. `GET /api/auth/signup/`이 Turnstile 사이트 키를 주므로 Turnstile이 켜져 있음.
@@ -80,7 +84,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 역할 이미지에 남은 문제
 
-12-06에 구운 `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`에는 그전까지 미뤄 둔 수정(복기의 친 줄, 터미널 reload 문구와 시각, WAF 접근 로그의 밀리초 시각, rsyslog 반복 줄 접기 끔)이 들어 있습니다. 남은 것은 하나입니다.
+12-06에 구운 `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`(같은 날 홈 소유자를 고친 `cr-infra-bake8`로 바꿈)에는 그전까지 미뤄 둔 수정(복기의 친 줄, 터미널 reload 문구와 시각, WAF 접근 로그의 밀리초 시각, rsyslog 반복 줄 접기 끔)이 들어 있습니다. 남은 것은 하나입니다.
 
 | 이미지 | 증상 | 수정 위치 |
 |---|---|---|
