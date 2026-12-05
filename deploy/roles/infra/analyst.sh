@@ -16,6 +16,7 @@ CLOSED="/usr/local/share/slot /var/lib/cr-ruletest"
 account_made() {
   id "$ACCOUNT" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$ACCOUNT"
   usermod --groups adm --password '*' "$ACCOUNT"
+  chown -R "$ACCOUNT:$ACCOUNT" "/home/$ACCOUNT"
   chmod 0750 "/home/$ACCOUNT"
 }
 

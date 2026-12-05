@@ -44,6 +44,14 @@ def test_the_sensor_s_analyst_is_the_account_the_ids_terminal_opens_and_reads_th
         "it runs after the rule file, the router's files and the customers' program are in place")
 
 
+@pytest.mark.parametrize("role", ["infra", "waf"])
+def test_the_analyst_s_home_belongs_to_the_account_even_when_the_bake_found_it_already_there(role):
+    made = re.search(r"^account_made\(\) \{\n(.*?)^\}\n", (ROOT / "deploy/roles" / role / "analyst.sh").read_text(),
+                     re.M | re.S)[1]
+    assert 'chown -R "$ACCOUNT:$ACCOUNT" "/home/$ACCOUNT"' in made, (
+        "cr-infra-bake7 kept a /home/analyst of an earlier uid, so the analyst could not write a capture in it")
+
+
 @pytest.mark.parametrize("wargame", WARGAMES)
 def test_its_root_commands_are_the_rule_test_the_offline_replay_the_capture_and_the_reload_the_topology_names(
         wargame):
