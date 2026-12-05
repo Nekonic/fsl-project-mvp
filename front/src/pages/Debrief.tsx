@@ -79,10 +79,6 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
     params.text = text(row, "text");
   }
   if (typeof row.count === "number") params.count = row.count;
-  if (row.kind === "defence.mistake") {
-    params.mistake = mistakesOf(row).map((one) => tFor("debrief.mistake", one)).join(t("mistakes.and"));
-    params.left = text(row, "left");
-  }
   if (typeof row.alerts === "number") params.alerts = row.alerts;
   return params;
 }

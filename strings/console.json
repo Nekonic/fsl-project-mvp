@@ -660,6 +660,7 @@
   "r26.nav.records.staff": "기록",
   "r26.lobby.objectives": "목표",
   "debrief.row.loot.refused.blank_hashes": "제출한 해시가 비어 있음",
+  "debrief.row.loot.refused.blank_usernames": "제출한 아이디가 비어 있음",
   "r26.loot.blank_hashes": "제출한 해시 {blank}개가 비어 있습니다.",
   "r37.loot.blank_usernames": "아이디가 빈 줄이 {count}개 있습니다.",
   "r28.loot.blank_rows": "{names}의 해시가 비어 있음",

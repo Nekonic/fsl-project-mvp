@@ -859,6 +859,7 @@ describe("debrief row facts", () => {
 
   it("says a refused loot of blank hashes was blank", () => {
     expect(rowText({ lane: "attack", kind: "loot.refused", at: null, reason: "blank_hashes", matched: 0 })).toBe(t("debrief.row.loot.refused.blank_hashes"));
+    expect(rowText({ lane: "attack", kind: "loot.refused", at: null, reason: "blank_usernames", matched: 0 })).toBe(t("debrief.row.loot.refused.blank_usernames"));
   });
 });
 
