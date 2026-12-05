@@ -468,6 +468,22 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .editor-band { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--border); }
 .editor-band h3 { font-weight: 700; color: var(--text); }
 .editor-group { display: flex; flex-direction: column; gap: 8px; }
+.editor-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--panel); border-radius: 0 0 var(--radius-lg) var(--radius-lg); box-shadow: 0 -6px 12px -10px rgba(15, 23, 42, 0.25); }
+.editor-foot-status { min-width: 0; flex: 1 1 240px; font-size: var(--text-md); color: var(--text); }
+.editor-foot-status.is-ok { color: var(--success-text); font-weight: 600; }
+.editor-foot-status.is-danger { color: var(--danger-text); font-weight: 600; }
+.editor-foot .editor-actions { margin-left: auto; }
+.file-pane { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1023px) { .file-pane { grid-template-columns: minmax(0, 1fr); } }
+.file-pane-main { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.file-choices { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; background: var(--panel); }
+.file-choice { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 9px 12px; border-top: 1px solid var(--border-subdued); border-left: 4px solid transparent; }
+.file-choice:first-child { border-top: 0; }
+.file-choice:hover { background: var(--border-subdued); }
+.file-choice[aria-pressed="true"] { background: var(--raised); border-left-color: var(--lime); }
+.file-choice.is-bad { border-left-color: var(--danger); }
+.file-choice-name { min-width: 0; flex: 1; font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.file-choice-note { flex: none; font-size: var(--text-sm); color: var(--text); white-space: nowrap; }
 
 .publish-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .publish-row.is-ruled { padding-top: 16px; border-top: 1px solid var(--border); }

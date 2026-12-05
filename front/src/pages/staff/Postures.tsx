@@ -4,7 +4,7 @@ import type { PageProps } from "../../routes";
 import { navigate, usePlace } from "../../router";
 import { AppPage } from "../../shell/AppPage";
 import { t } from "../../strings";
-import { Button, PageBody, Section, Stack, Split } from "../../ui";
+import { Button, PageBody, Section, Stack } from "../../ui";
 import { PostureEditor } from "../../panes/staff/PostureEditor";
 import { PostureList } from "../../panes/staff/PostureList";
 
@@ -14,23 +14,40 @@ function postureHref(id: number | typeof NEW_POSTURE): string {
   return `${to.staffPostures()}?id=${id}`;
 }
 
+function copyHref(id: number): string {
+  return `${postureHref(NEW_POSTURE)}&from=${id}`;
+}
+
+function idOf(asked: string | null): number | null {
+  const id = Number(asked);
+  return asked && Number.isInteger(id) && id > 0 ? id : null;
+}
+
 export function Postures(_props: PageProps) {
   const place = usePlace();
-  const [changes, setChanges] = useState(0);
   const asked = place.search.get("id");
-  const opened = asked === NEW_POSTURE ? null : asked ? Number(asked) : undefined;
+  const copyOf = idOf(place.search.get("from"));
+  const opened = asked === NEW_POSTURE ? null : idOf(asked);
+  const editing = asked === NEW_POSTURE || opened !== null;
+  const [named, setNamed] = useState<{ id: number; name: string } | null>(null);
+  const openedName = opened !== null && named?.id === opened ? named.name : "";
+  const editingLabel = opened === null ? t("staff.posture.new_title") : openedName;
+  const crumbs = editing && editingLabel
+    ? [{ label: t("page.staff.postures"), href: to.staffPostures() }, { label: editingLabel }]
+    : [{ label: t("page.staff.postures") }];
   return (
-    <AppPage title={t("page.staff.postures")} crumbs={[{ label: t("page.staff.postures") }]}>
+    <AppPage title={t("page.staff.postures")} crumbs={crumbs}>
       <PageBody>
         <Stack gap="md">
-          <Section large title={t("page.staff.postures")}
-            actions={<Button tone="primary" href={postureHref(NEW_POSTURE)}>{t("staff.postures.new")}</Button>} />
-          <Split list={<PostureList current={opened ?? null} version={changes} hrefOf={postureHref} />}>
-            {opened === undefined
-              ? null
-              : <PostureEditor key={asked} postureId={opened}
-                onSaved={(id) => { setChanges((was) => was + 1); if (id !== opened) navigate(postureHref(id), true); }} />}
-          </Split>
+          {!editing && (
+            <Section large title={t("page.staff.postures")}
+              actions={<Button tone="primary" href={postureHref(NEW_POSTURE)}>{t("staff.postures.new")}</Button>} />
+          )}
+          {editing
+            ? <PostureEditor key={`${asked}-${copyOf ?? ""}`} postureId={opened} copyOf={opened === null ? copyOf : null} copyHref={copyHref}
+              onName={(id, name) => setNamed({ id, name })}
+              onSaved={(id) => { if (id !== opened) navigate(postureHref(id), true); }} />
+            : <PostureList hrefOf={postureHref} />}
         </Stack>
       </PageBody>
     </AppPage>

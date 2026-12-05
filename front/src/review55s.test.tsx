@@ -162,14 +162,16 @@ describe("a console whose range was returned (review r55 S9)", () => {
 });
 
 describe("the staff posture list (review r55 S11)", () => {
-  it("stays empty without waiting for the wargame read when only test postures exist", async () => {
+  it("shows an empty table without waiting for the wargame read when only test postures exist", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/staff/wargames/")) return new Promise<Response>(() => undefined);
       return Promise.resolve(json([{ id: 2, wargame: "board", name: "posture for Acceptance board", waf_files: {} }]));
     }));
-    const list = render(<PostureList current={null} version={0} hrefOf={(id) => `/staff/postures/?id=${id}`} />);
-    await waitFor(() => expect(list.container.textContent).toBe(""));
+    const list = render(<PostureList hrefOf={(id) => `/staff/postures/?id=${id}`} />);
+    await waitFor(() => expect(list.container.querySelector("thead")).not.toBeNull());
+    expect(list.container.querySelectorAll("tbody tr")).toHaveLength(0);
+    expect(list.container.textContent).not.toContain("posture for Acceptance board");
     expect(list.container.querySelector(".loading")).toBeNull();
   });
 });

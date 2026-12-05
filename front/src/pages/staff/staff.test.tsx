@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionContext } from "../../api/hooks";
 import { t } from "../../strings";
+import { Postures } from "./Postures";
 import { Problems } from "./Problems";
 import { Range } from "./Range";
 import { RESET_COLUMN_WIDTH, standingOf, Users } from "./Users";
@@ -176,6 +177,78 @@ describe("Problems", () => {
     watch.disconnect();
     expect(page.container.textContent).toContain(t("wargame.board"));
     expect(seen.some((text) => /(^|[^.])board(?!\.com)/.test(text.replaceAll(t("wargame.board"), "")))).toBe(false);
+  });
+});
+
+describe("Postures", () => {
+  const FILES = ["/etc/crs/crs-setup.conf", "/etc/crs/rules/before-crs.conf", "/etc/defence/http.conf"];
+  const RULE = "alert http any any -> any any (msg:\"probe\"; sid:1;)";
+  const stored = [
+    { id: 1, wargame: "board", name: "baseline", suricata_rules: `${RULE}\n${RULE}`, waf_files: { "/etc/crs/crs-setup.conf": "one\ntwo\n" } },
+    { id: 2, wargame: "board", name: "stock", suricata_rules: "", waf_files: {} },
+    { id: 3, wargame: "board", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} },
+  ];
+
+  function serve(): void {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/staff/wargames/") return json([{ id: "board", title: "board", waf_files: FILES, cards: [], objectives: [] }]);
+      if (url === "/api/staff/postures/") return json(stored);
+      const one = new RegExp("^/api/staff/postures/(\\d+)/$").exec(url);
+      if (one) return json(stored.find((posture) => posture.id === Number(one[1])));
+      return new Promise<Response>(() => undefined);
+    }));
+  }
+
+  function at(path: string) {
+    history.replaceState(null, "", path);
+    return render(<Postures params={{}} />);
+  }
+
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it("lists every kept posture across the page with its IDS rule count and changed WAF files, under the title alone", async () => {
+    serve();
+    const page = at("/staff/postures");
+    await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
+    const rows = [...page.container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
+    expect(rows).toEqual([
+      ["baseline", t("wargame.board"), t("staff.posture.rule_count", { count: 2 }), "crs-setup.conf"],
+      ["stock", t("wargame.board"), t("staff.posture.ids_stock"), t("staff.posture.waf_stock")],
+    ]);
+    expect(page.container.querySelector("section")!.textContent).toBe(`${t("page.staff.postures")}${t("staff.postures.new")}`);
+    expect(page.container.querySelector(".split")).toBeNull();
+  });
+
+  it("opens one posture across the page with its fields first, every WAF file listed, and save at the end", async () => {
+    serve();
+    const page = at("/staff/postures?id=1");
+    expect([...page.container.querySelectorAll(".topnav-crumbs span, .topnav-crumbs a")].every((crumb) => crumb.textContent?.trim())).toBe(true);
+    await vi.waitFor(() => expect(page.container.querySelectorAll(".file-choice")).toHaveLength(3));
+    const notes = [...page.container.querySelectorAll(".file-choice")].map((choice) => choice.textContent);
+    expect(notes).toEqual([
+      `crs-setup.conf${t("staff.posture.file_lines", { count: 2 })}`,
+      `before-crs.conf${t("staff.posture.file_stock")}`,
+      `http.conf${t("staff.posture.file_stock")}`,
+    ]);
+    const name = page.container.querySelector("input")!;
+    const save = [...page.container.querySelectorAll("button")].find((button) => button.textContent === t("staff.save"))!;
+    const list = page.container.querySelector(".file-choices")!;
+    expect(name.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(list.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.container.querySelector(".editor-head .editor-actions")).toBeNull();
+    expect(page.container.querySelector(".topnav-crumbs [aria-current]")!.textContent).toBe("baseline");
+    fireEvent.click(page.container.querySelectorAll(".file-choice")[2]!);
+    expect(page.container.textContent).toContain("/etc/defence/http.conf");
+  });
+
+  it("starts a copy with the source's rules and files and an empty name", async () => {
+    serve();
+    const page = at("/staff/postures?id=new&from=1");
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.posture.rule_count", { count: 2 })));
+    expect(page.container.querySelector("input")!.value).toBe("");
+    expect(page.container.textContent).toContain(t("staff.posture.new_title"));
+    expect(page.container.textContent).toContain(t("staff.posture.unsaved"));
   });
 });
 
