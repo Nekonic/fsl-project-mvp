@@ -112,7 +112,6 @@ class Round(models.Model):
     phase = models.CharField(max_length=8, choices=PHASES, default=Phase.CREATED.value)
     snapshot = models.JSONField(default=dict)
     baseline = models.JSONField(null=True, blank=True)
-    read_of = models.JSONField(default=dict)
     traffic = models.JSONField(default=dict)
     started = models.DateTimeField(null=True, blank=True)
     ends_at = models.DateTimeField(null=True, blank=True)
@@ -193,7 +192,6 @@ class RoundRecord(models.Model):
     round_number = models.PositiveIntegerField(unique=True)
     wargame = models.ForeignKey(Wargame, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     problem = models.ForeignKey(Problem, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    problem_revision = models.PositiveIntegerField(null=True, blank=True)
     matchup = models.CharField(max_length=16, choices=MATCHUPS)
     attack_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                     related_name="+")
@@ -236,7 +234,6 @@ class CustomerRequest(models.Model):
     method = models.CharField(max_length=8)
     path = models.TextField()
     status = models.PositiveSmallIntegerField()
-    refused_by = models.CharField(max_length=8, blank=True, default="")
     sent_at = models.DateTimeField()
     elapsed_ms = models.PositiveIntegerField(default=0)
     benign_case = models.CharField(max_length=100, null=True, blank=True)

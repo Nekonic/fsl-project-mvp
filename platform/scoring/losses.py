@@ -132,8 +132,7 @@ def window_of(at: datetime, actions: Sequence[ActionRecord]) -> tuple[ActionReco
                         key=lambda action: action.started_at))
 
 
-def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] = (),
-                    now: datetime | None = None) -> tuple[Fallen, ...]:
+def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] = ()) -> tuple[Fallen, ...]:
     if objective_model(found) != EFFECT_OBSERVED or not found.baseline or found.started is None:
         return ()
     changes = effect.read_changes(reach(secret(found)["role"]), found.started)
@@ -147,8 +146,6 @@ def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] 
             continue
         fell += lose(found, [tier], at, window[0].started_at - CLOCK_SKEW,
                      max(action.ended_at for action in window) + CLOCK_SKEW, window[-1].marker)
-    found.read_of = {"effects_read_at": (now or timezone.now()).isoformat(), "changes": len(changes)}
-    found.save(update_fields=["read_of"])
     return tuple(fell)
 
 

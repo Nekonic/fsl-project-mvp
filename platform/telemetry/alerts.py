@@ -98,7 +98,7 @@ def row_of(found, detection: Mapping[str, Any]) -> Detection:
     request = as_request(detection)
     return Detection(round=found, detection_id=str(detection["detection_id"]), engine=ENGINE_OF[detection["source"]],
                      rule=rule_of(detection), signature=str(detection.get("signature") or ""),
-                     severity=detection.get("severity"), timestamp=request["timestamp"], src_ip=request["src_ip"],
+                     timestamp=request["timestamp"], src_ip=request["src_ip"],
                      marker=request["marker"], uri=request["uri"], blocked=blocked(detection),
                      raw=detection.get("raw") or {})
 

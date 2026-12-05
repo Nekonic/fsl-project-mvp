@@ -26,7 +26,6 @@ def test_suricata_alert_becomes_one_detection():
 
     assert det["source"] == "suricata"
     assert det["signature"] == "ET WEB SQL Injection"
-    assert det["severity"] == 1
     assert det["src_ip"] == "172.20.0.5"
     assert det["marker"] == MARKER
     assert det["timestamp"] == datetime(2026, 9, 18, 12, 0, 1, 500000, tzinfo=timezone.utc)

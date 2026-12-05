@@ -82,16 +82,6 @@ def test_a_change_the_target_recorded_after_the_round_s_end_time_loses_nothing()
     assert list(ObjectiveLoss.objects.filter(round=found).values_list("key", flat=True)) == ["corp-rogue-admin"]
 
 
-def test_each_observation_records_when_the_target_was_read(corp_target):
-    found = started(corp_target)
-
-    losses.observe_effects(found, corp_target, [], now=ROGUE_ADMIN_AT)
-
-    found.refresh_from_db()
-    assert found.read_of["effects_read_at"] == ROGUE_ADMIN_AT.isoformat()
-    assert found.read_of["changes"] > 0
-
-
 def test_a_board_round_has_no_effects_to_observe(corp_target):
     found = rounds.opened(rounds.problem())
 

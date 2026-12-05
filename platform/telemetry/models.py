@@ -26,7 +26,6 @@ class Detection(models.Model):
     engine = models.CharField(max_length=8, choices=ENGINE_CHOICES)
     rule = models.CharField(max_length=64, blank=True, default="")
     signature = models.TextField(blank=True, default="")
-    severity = models.IntegerField(null=True, blank=True)
     timestamp = models.DateTimeField()
     src_ip = models.GenericIPAddressField(null=True, blank=True)
     marker = models.CharField(max_length=128, null=True, blank=True)

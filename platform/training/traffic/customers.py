@@ -325,7 +325,6 @@ def row_of(found: Round, record: Mapping[str, Any]) -> CustomerRequest:
         user=str(record.get("user", ""))[:32], origin=str(record.get("origin", ""))[:32],
         source_ip=record.get("source_ip") or None, method=str(record.get("method", ""))[:8],
         path=str(record.get("path", "")), status=int(record.get("status") or 0),
-        refused_by=str(record.get("refused_by") or "")[:8],
         sent_at=parse_datetime(str(record.get("sent_at") or "")) or timezone.now(),
         elapsed_ms=max(0, int(record.get("elapsed_ms") or 0)))
 

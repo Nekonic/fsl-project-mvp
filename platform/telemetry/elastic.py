@@ -137,7 +137,7 @@ def _normalize_access(doc_id: str, doc: dict[str, Any]) -> list[dict[str, Any]]:
     if not record["refused"]:
         return []
     return [{"detection_id": doc_id, "source": "nginx", "signature": f"{record['status']} {record['request']}",
-             "severity": None, "timestamp": record["at"], "src_ip": record["source_ip"],
+             "timestamp": record["at"], "src_ip": record["source_ip"],
              "marker": record["marker"], "blocked": True, "raw": doc}]
 
 
@@ -151,7 +151,6 @@ def _normalize_suricata(doc_id: str, doc: dict[str, Any]) -> list[dict[str, Any]
             "detection_id": doc_id,
             "source": "suricata",
             "signature": alert.get("signature", ""),
-            "severity": alert.get("severity"),
             "timestamp": _parse_time(doc.get("timestamp")),
             "src_ip": doc.get("src_ip"),
             "marker": suricata_marker(doc.get("http") or {}),
@@ -183,7 +182,6 @@ def _normalize_modsecurity(doc_id: str, doc: dict[str, Any]) -> list[dict[str, A
                 "detection_id": f"{doc_id}:{position}",
                 "source": "modsecurity",
                 "signature": signature,
-                "severity": _as_int(details.get("severity")),
                 "timestamp": timestamp,
                 "src_ip": src_ip,
                 "marker": marker,
