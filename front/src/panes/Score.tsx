@@ -61,8 +61,9 @@ function responseTimeCell(line: ObjectiveLine): ComponentChild {
 }
 
 function Taken({ line }: { line: ObjectiveLine }) {
-  if (line.lost && line.penalty) return <Text tone="danger" strong>{objectiveLossLabel({ state: "lost", penalty: true }, "attack")}</Text>;
-  return <Mark on={line.lost} tone="danger" />;
+  if (!line.lost) return null;
+  if (line.penalty) return <Text tone="danger" strong>{objectiveLossLabel({ state: "lost", penalty: true })}</Text>;
+  return <Mark on tone="danger" />;
 }
 
 function Objectives({ score }: { score: ScoreShown }) {

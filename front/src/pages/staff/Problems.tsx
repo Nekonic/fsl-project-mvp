@@ -23,7 +23,7 @@ export function Problems({ params }: PageProps) {
     <AppPage title={t("page.staff.problems")} crumbs={[{ label: t("page.staff.problems") }]}>
       <PageBody>
         <Stack gap="md">
-          <Section large title={t("page.staff.problems")}
+          <Section
             actions={<>
               <ImportButton busy={imported.busy} onFile={(file) => void imported.pick(file)} />
               <Button tone="primary" href={`${to.staffProblems()}/${NEW_PROBLEM}`}>{t("staff.problems.new")}</Button>

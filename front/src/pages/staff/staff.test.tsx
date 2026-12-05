@@ -207,7 +207,7 @@ describe("Postures", () => {
 
   afterEach(() => history.replaceState(null, "", "/"));
 
-  it("lists every kept posture across the page with its IDS rule count and changed WAF files, under the title alone", async () => {
+  it("lists every kept posture across the page with its IDS rule count and changed WAF files, under its 추가 button alone", async () => {
     serve();
     const page = at("/staff/postures");
     await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
@@ -216,7 +216,8 @@ describe("Postures", () => {
       ["baseline", t("wargame.board"), t("staff.posture.rule_count", { count: 2 }), "crs-setup.conf"],
       ["stock", t("wargame.board"), t("staff.posture.ids_stock"), t("staff.posture.waf_stock")],
     ]);
-    expect(page.container.querySelector("section")!.textContent).toBe(`${t("page.staff.postures")}${t("staff.postures.new")}`);
+    expect(page.container.querySelector("section")!.textContent).toBe(t("staff.postures.new"));
+    expect(page.container.querySelector("h1, h2.section-title-lg")).toBeNull();
     expect(page.container.querySelector(".split")).toBeNull();
   });
 

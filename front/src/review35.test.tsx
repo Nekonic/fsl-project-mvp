@@ -58,7 +58,7 @@ const sideState = (round: number, more: Record<string, unknown> = {}) => ({
 const judgedScore = { pending: false, objectives: { lost: [{ key: "a", name: "Objective A", detected: true, responded: true, penalty: false, response_seconds: 343, difficulty: 1 }], kept: [{ key: "b", name: "Objective B" }], weighted: 0 }, free_actions: { by_origin: [] }, mistakes: [] };
 const pendingScore = { ...judgedScore, pending: true };
 
-const MARK_WORDS = () => [t("objective.lost"), t("objective.kept"), t("objective.lost.defence"), t("objective.kept.defence"), "343"];
+const MARK_WORDS = () => [t("objective.lost"), "343"];
 
 function shownMarks(): string[] {
   const text = document.body.textContent ?? "";
@@ -114,7 +114,7 @@ describe("achieved marks kept and no detection or response mark while the result
   ];
 
   it.each(cases.flatMap(([name, answer]) => (["attack", "defence"] as const).flatMap((side) => (["aside", "aside-lead", "main"] as const).map((placement) => [name, side, placement, answer] as const))))(
-    "%s: %s %s card keeps the achieved mark only", async (_name, side, placement, answer) => {
+    "%s: %s %s card keeps the 탈취됨 mark only", async (_name, side, placement, answer) => {
       serve(answer(101));
       render(<Objectives round={101} side={side} placement={placement} />);
       await screen.findByText("Objective A");

@@ -11,7 +11,7 @@ import { navigate, usePlace } from "../router";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t } from "../strings";
-import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, matchupTileLook, type Crumb } from "../ui";
+import { Button, ConfirmButton, ErrorNotice, Hero, Loading, PageBody, type Crumb } from "../ui";
 import { closeWarningOf, endReasonText } from "./roundText";
 import { useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRound, rememberedAllocation, rememberedEndReason, rememberedRound, rememberedScore } from "../roundMemory";
@@ -103,7 +103,6 @@ export function Result({ params }: PageProps) {
     >
       {shown && painted && (
         <Hero
-          look={matchupTileLook(shown.matchup)}
           title={t("round.name", { round })}
           lead={over && endReasonOfResult(shown, round) ? [endReasonOfResult(shown, round)] : []}
           actions={<>

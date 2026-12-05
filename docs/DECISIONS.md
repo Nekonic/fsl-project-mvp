@@ -105,10 +105,11 @@ in the same commit. Below it the entries are append-only, newest last.
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
-- No learner screen shows a score, points or an objective's difficulty: each objective shows whether the attacker achieved it, with its detection and response marks; the weighting stays inside the platform. (2026-12-03)
+- No learner screen shows a score, points or an objective's difficulty: an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result and debrief tables head the column 탈취 with O or an empty cell, beside the detection and response marks; the weighting stays inside the platform. (2026-12-06)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
+- A list page (계정 관리, 문제 관리, 방어 설정, range, 기록, 내 PC 접속) carries no page title, since the top menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
 - The learner map keeps the 2026-12-03 layout (dark dotted canvas, segment boxes, address chips beside the links) and wears AWS (aws4) service tiles as draw.io v32.7.4 draws them, the same on both consoles: Kali client, router router, switch transit_gateway, WAF waf, IDS network_firewall, web server traditional_server, DB generic_database, log server cloudwatch_logs. The user chose them from the draw.io sets: "AWS (aws4) 서비스 타일로 하자. 그나마 낫다"; the Cisco 2019 icons and the Toss style B redraw were rejected ("구성도 누가 이렇게 하라고 했냐"). The defender's map carries no Kali address. (2026-12-03)
@@ -14586,3 +14587,30 @@ reason and the closed loot form 출발지 IP가 모두 차단됨, a tool stopped
 word list. `front/src/wording.test.ts` fails on any console string that pairs IP with 잃. The objective's own words
 (방어 실패로 잃음 for a penalty loss) are a different thing and stay. Earlier entries quoting 잃은 IP are kept as
 written.
+
+## 2026-12-06 — Objectives marked 탈취됨; list pages and heroes lose their title and icon
+
+The user, 2026-12-03: "점수 없어 그냥 털렸냐 안털렸냐로 해", and on 2026-12-06, answering the recommendations for the
+objective mark, the list page titles and the hero icons (user-orders #136): "추천으로 다 해봐".
+
+Objective cards on both consoles show nothing beside an objective not taken and 탈취됨 in red text, not a badge,
+beside one taken (`objective.lost`); a penalty loss keeps 방어 실패로 잃음. The 탐지 and 대응 marks are unchanged,
+and a card keeps the row their marks fill once an objective falls, so the card does not grow when one falls
+(`npm run layout` holds it). The result and debrief tables head the column 탈취 (`result.achieved`) and show O for a
+taken objective and an empty cell otherwise, also while the judge is pending. The loot submission row marks the
+objectives it took with the same red 탈취됨, and the end reason reads 목표 모두 탈취됨. `objective.kept`,
+`objective.lost.defence` and `objective.kept.defence` are gone: both sides read the same words. Sentences that tell of
+the attacker reaching an objective (the debrief's 달성한 목표 row, the refusal on a fallen range, the late-response
+reasons) keep the verb 달성, and the bot prompt asks for 달성했습니다 in a sentence and names 탈취됨 as the mark.
+This replaces the 2026-12-03 rule that each objective shows 달성됨 or 달성 안 됨.
+
+계정 관리, 문제 관리, 방어 설정, range, 기록 and 내 PC 접속 drop their large page title: the top menu and the
+breadcrumb already name the page. 문제 관리 (가져오기, 추가) and 방어 설정 (추가) keep their buttons on the right of
+the first row; the other pages start with their first card or table.
+
+The range, result, debrief and record heroes drop the coloured square icon left of the title, and `matchupTileLook`
+with it; the home page keeps its tiles' icons (the 2026-12-03 rule that the home page keeps its design).
+
+Tests: `front/src/panes/objectiveWords.test.ts`, `front/src/pages/listTitles.test.tsx`, `front/src/review34.test.tsx`
+(no hero icon for any matchup), `front/src/panes/panes.test.tsx`, `front/src/wording.test.ts`,
+`platform/tests/test_bots.py`.

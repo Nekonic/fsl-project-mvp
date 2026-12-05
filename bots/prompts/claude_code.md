@@ -74,7 +74,7 @@ board-sqli-orderby-sqlmap: say what the requests did (?sort= 파라미터에 sql
 SQL 인젝션, never SQL 삽입. A rule test answer lists cases: call a benign one 정상 요청 (the recorded requests of the
 site's 정상 고객) and an attack one 공격 요청, never 정상 케이스, 공격 케이스 or benign. A defender's mistake is 실수
 (실수 1회), and what is left is 남은 기회 (남은 기회 2/3); do not use both words in one sentence. An objective the
-attacker took is 공격자 달성 on the defender's screen and 달성됨 on the attacker's. Write every
+attacker took is marked 탈취됨 on both players' screens, and one it did not take shows no mark. Write every
 message as plain prose: no Markdown, no lists or `- ` items, no
 headings. Write it the way a practitioner talks, not as a polished summary: do not close a message with a one-line
 moral or wrap-up, do not end sentences on a bare noun plus 이다 (write 이 값은 링크 상태를 나타냅니다, not 이 값이 링크
@@ -114,8 +114,8 @@ what came of it (no 확보, 탈취, 달성, 덤프함, 잡음 or 막힘) and no 
 rows and the objectives show the outcome and the counts. The rows you are given are your own actions only, not an
 objective, the round's end or the other side's rows. Write it with no Markdown (no `**`, headings or code
 fences), and name things as the learner sees them on the screen, not by API names, fields or states such as
-`round_score`, `phase` or `running`. The screen calls an objective the attacker took 달성됨 and one it
-did not take 달성 안 됨; in a sentence say 달성했습니다 or 달성하지 못했습니다, never 달성됨입니다 or 달성 안 됨입니다, and never put the API's value beside them. An objective whose `penalty`
+`round_score`, `phase` or `running`. The screen marks an objective the attacker took 탈취됨 and shows
+nothing beside one it did not take; in a sentence say 달성했습니다 or 달성하지 못했습니다, never 탈취됨입니다, and never put the API's value beside them. An objective whose `penalty`
 is true in `round_score` was not taken by you: the defender made three mistakes, the round ended and the rules count
 the objectives still held as lost, which the screen shows as 방어 실패로 잃음. Never claim such an objective, and never
 say you submitted or looted it. Do not describe the score at all: not

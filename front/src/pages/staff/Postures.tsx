@@ -40,7 +40,7 @@ export function Postures(_props: PageProps) {
       <PageBody>
         <Stack gap="md">
           {!editing && (
-            <Section large title={t("page.staff.postures")}
+            <Section
               actions={<Button tone="primary" href={postureHref(NEW_POSTURE)}>{t("staff.postures.new")}</Button>} />
           )}
           {editing

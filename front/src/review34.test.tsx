@@ -182,16 +182,15 @@ const endedRound = (round: number, matchup: string) => ({ round, allocation: 967
   started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", ended_by: "red", ended_by_role: "opener", operated: true, judge_at: null });
 const score = { pending: true, objectives: { lost: [], kept: [], weighted: 0 }, free_actions: { by_origin: [] }, mistakes: null };
 
-function heroIcon(): [string | null | undefined, string | null | undefined] {
-  const icon = document.querySelector(".hero-icon");
-  return [icon?.querySelector("svg")?.getAttribute("data-icon"), icon?.getAttribute("data-tone")];
+function heroIcons(): number {
+  return document.querySelectorAll(".hero-main svg").length;
 }
 
 function crumbs(): string[] {
   return [...document.querySelectorAll(".topnav-crumbs > *:not([aria-hidden])")].map((one) => one.textContent ?? "");
 }
 
-describe("one icon per matchup and one breadcrumb pattern (r33 B7, B8)", () => {
+describe("no hero icon and one breadcrumb pattern (r33 B8; 2026-12-06)", () => {
   function answering(matchup: string) {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -205,24 +204,24 @@ describe("one icon per matchup and one breadcrumb pattern (r33 B7, B8)", () => {
     }));
   }
 
-  it.each([["pvp", "flag", "red"], ["def_vs_bot", "shield", "blue"], ["atk_vs_bot", "swords", "red"]])("shows %s with one icon on the range, the result and the debrief", async (matchup, icon, tone) => {
+  it.each(["pvp", "def_vs_bot", "atk_vs_bot", "sandbox"])("shows %s with no icon beside the title on the range, the result and the debrief", async (matchup) => {
     answering(matchup);
-    const seen: Array<[unknown, unknown]> = [];
+    const seen: number[] = [];
     history.replaceState(null, "", `/allocations/967?matchup=${matchup}`);
     render(<RoundLobby params={{ allocation: "967" }} />);
-    await waitFor(() => expect(document.querySelector(".hero-icon")).toBeTruthy());
-    seen.push(heroIcon());
+    await waitFor(() => expect(document.querySelector(".hero-title")).toBeTruthy());
+    seen.push(heroIcons());
     cleanup();
     render(<Result params={{ round: "71" }} />);
-    await waitFor(() => expect(document.querySelector(".hero-icon")).toBeTruthy());
-    seen.push(heroIcon());
+    await waitFor(() => expect(document.querySelector(".hero-title")).toBeTruthy());
+    seen.push(heroIcons());
     expect(crumbs()).toEqual([t(homeCrumb), t("allocation.name", { allocation: 967 }), t("result.crumb")]);
     cleanup();
     render(<Debrief params={{ round: "71" }} />);
-    await waitFor(() => expect(document.querySelector(".hero-icon")).toBeTruthy());
-    seen.push(heroIcon());
+    await waitFor(() => expect(document.querySelector(".hero-title")).toBeTruthy());
+    seen.push(heroIcons());
     await waitFor(() => expect(crumbs()).toEqual([t(homeCrumb), t("allocation.name", { allocation: 967 }), t("result.crumb"), t("page.debrief")]));
-    expect(seen).toEqual([[icon, tone], [icon, tone], [icon, tone]]);
+    expect(seen).toEqual([0, 0, 0]);
   });
 });
 
@@ -251,7 +250,6 @@ describe("range page reloaded with no query (round 1007)", () => {
     await waitFor(() => expect(new URLSearchParams(location.search).get("matchup")).toBe("def_vs_bot"));
     expect(new URLSearchParams(location.search).get("problem")).toBe("16");
     expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
-    expect(heroIcon()[0]).toBe("shield");
     problemsAnswer(json([{ id: 16, wargame: "board", title: "Problem", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["2"], published: true }]));
     await screen.findByText(t("lobby.create_submit"));
     expect(document.querySelector<HTMLInputElement>("input[name=matchup][value=def_vs_bot]")?.checked).toBe(true);
@@ -259,7 +257,7 @@ describe("range page reloaded with no query (round 1007)", () => {
 });
 
 describe("ended console while the judge is pending (round 1007)", () => {
-  it.each(["aside", "aside-lead", "main"] as const)("keeps the achieved mark on the %s objective cards and shows no detection mark until the result is judged (r36 B1)", async (placement) => {
+  it.each(["aside", "aside-lead", "main"] as const)("keeps the 탈취됨 mark on the %s objective cards and shows no detection mark until the result is judged (r36 B1)", async (placement) => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
@@ -269,8 +267,8 @@ describe("ended console while the judge is pending (round 1007)", () => {
     render(<Objectives round={72} side="defence" placement={placement} />);
     await screen.findByText("Objective A");
     await settle();
-    expect(document.body.textContent).toContain(t("objective.lost.defence"));
-    expect(document.body.textContent).toContain(t("objective.kept.defence"));
+    expect(document.body.textContent).toContain(t("objective.lost"));
+    expect([...document.querySelectorAll(".objective-line:not(.is-lost) .objective-head")].map((head) => head.textContent)).toEqual(["Objective B"]);
     expect(document.querySelector(".objective-marks")?.textContent).not.toContain(t("r24.objective.detected", { mark: t("mark.yes") }));
   });
 

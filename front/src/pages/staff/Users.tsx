@@ -5,7 +5,7 @@ import { clock, count, day } from "../../format";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { errorText, t, tFor, type StringKey } from "../../strings";
-import { Badge, Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, PageBody, Row, Section, Stack, Table, Text, type BadgeTone, type Column, RowActions, IdentityCell } from "../../ui";
+import { Badge, Button, Card, ConfirmButton, CardHead, ErrorNotice, Loading, PageBody, Row, Stack, Table, Text, type BadgeTone, type Column, RowActions, IdentityCell } from "../../ui";
 
 type Account = Schemas["Account"];
 type Block = Schemas["Block"];
@@ -184,14 +184,12 @@ export function Users(_props: PageProps) {
   return (
     <AppPage title={t("page.staff.users")} crumbs={[{ label: t("page.staff.users") }]}>
       <PageBody>
-        <Section title={t("users.title")} large>
-          {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
-            <Stack>
-              {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} />)}
-              <BlocksCard />
-            </Stack>
-          )}
-        </Section>
+        {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
+          <Stack>
+            {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} />)}
+            <BlocksCard />
+          </Stack>
+        )}
       </PageBody>
     </AppPage>
   );

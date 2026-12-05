@@ -7,7 +7,7 @@ import type { Schemas } from "../api/client";
 import { clock } from "../format";
 import { setHash } from "../router";
 import { t } from "../strings";
-import { AsideCard, Badge, Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Stack, Text, TextArea, PaneColumn } from "../ui";
+import { AsideCard, Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Stack, Text, TextArea, PaneColumn } from "../ui";
 import { objectivesChanged } from "./Objectives";
 import { PAST_LIMIT_CHECK_EVERY_MS } from "../console/RoundHeader";
 import { attackWritesOpen, useAttackState, type AttackState } from "./Origins";
@@ -187,7 +187,7 @@ export function SubmissionRow({ submission }: { submission: LootSubmission }) {
     <ListRow
       id={<Text mono>{clock(submission.at)}</Text>}
       main={submission.lost ? <Text strong>{submission.objectives.join(", ")}</Text> : <Stack gap="sm">{submissionLines(submission).map((line) => <Text key={line}>{line}</Text>)}</Stack>}
-      side={submission.lost ? <Badge tone="danger">{t("objective.lost")}</Badge> : undefined}
+      side={submission.lost ? <Text tone="danger" strong>{t("objective.lost")}</Text> : undefined}
     />
   );
 }

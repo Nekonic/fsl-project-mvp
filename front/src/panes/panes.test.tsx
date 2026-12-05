@@ -212,12 +212,14 @@ function docked(pane: import("preact").JSX.Element) {
 }
 
 describe("Objectives", () => {
-  it("shows each objective with its Korean state and no tally, on the defence side as the attacker's achievement", async () => {
+  it("marks a taken objective 탈취됨 in red text and shows nothing beside one not taken, with no tally", async () => {
     vi.stubGlobal("fetch", answering({ objectives }));
     render(docked(<Objectives round={41} side="defence" placement="aside-lead" />));
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
     expect(document.querySelector(".card-head")?.textContent).toBe(t("pane.objectives"));
-    expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
+    expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
+    expect(screen.getByText(t("objective.lost")).classList.contains("tone-danger")).toBe(true);
+    expect(screen.getByText(t("objective.lost")).closest(".badge")).toBeNull();
     expect(screen.getByText(t("objective.unseen"))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
   });
@@ -248,7 +250,7 @@ describe("Objectives", () => {
     render(placement === "main" ? <Objectives round={46} side="defence" placement={placement} /> : docked(<Objectives round={46} side="defence" placement={placement} />));
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
     expect(screen.getAllByText(t("objective.lost_by_penalty")).length).toBe(2);
-    expect(screen.getAllByText(t("objective.lost.defence")).length).toBe(1);
+    expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
     expect(screen.queryByText(t("objective.unseen"))).toBeNull();
   });
 
@@ -262,7 +264,7 @@ describe("Objectives", () => {
 
   it("labels a penalty loss with the same words the result page uses", () => {
     render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost: score.objectives.lost.map((objective) => ({ ...objective, penalty: true })) } } as never} />);
-    expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }, "attack")).length).toBe(score.objectives.lost.length);
+    expect(screen.getAllByText(objectiveLossLabel({ state: "lost", penalty: true }) ?? "").length).toBe(score.objectives.lost.length);
   });
 
   it("shows no 판정 대기 badge on a fallen objective until the final judge", async () => {
@@ -491,7 +493,7 @@ describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
-    expect(cellsOf("Board admin account")).toEqual(["Board admin account", t("mark.no"), "", "", ""]);
+    expect(cellsOf("Board admin account")).toEqual(["Board admin account", "", "", "", ""]);
     expect(document.body.textContent).not.toContain("deny함");
     expect(document.body.textContent).not.toContain("대응 O인");
     expect(document.body.textContent).not.toContain("막았거나");

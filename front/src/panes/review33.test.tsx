@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RoundHeader } from "../console/RoundHeader";
 import { freeActionLines, lossOrBlock } from "../pages/Debrief";
 import { t } from "../strings";
-import { matchupTileLook, pvpTileLook } from "../ui";
 import { Objectives } from "./Objectives";
 import { deniedRuns, UntestedTools } from "./RuleBench";
 
@@ -47,14 +46,6 @@ describe("round header after the time runs out", () => {
     render(<RoundHeader round={53} side="defence" />);
     await waitFor(() => expect(screen.getByText(t("round.see_result"))).toBeTruthy());
     expect(screen.queryByText(t("round.forfeit"))).toBeNull();
-  });
-});
-
-describe("icons by matchup", () => {
-  it("uses the flag for 1:1, the shield for defence against a bot and the swords for attack against a bot", () => {
-    expect(matchupTileLook("pvp")).toBe(pvpTileLook);
-    expect(matchupTileLook("def_vs_bot").icon).toBe("shield");
-    expect(matchupTileLook("atk_vs_bot").icon).toBe("swords");
   });
 });
 

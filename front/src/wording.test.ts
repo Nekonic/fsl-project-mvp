@@ -225,10 +225,10 @@ describe("one name for each thing", () => {
     expect(entries.filter(([, text]) => text.includes("SQL 삽입")).map(([key]) => key)).toEqual([]);
   });
 
-  it("calls an objective the attacker took 달성, never 얻은, 넘어간 or 잃은 apart from the penalty", () => {
+  it("marks an objective the attacker took 탈취됨, never 얻은, 넘어간 or 잃은 apart from the penalty", () => {
     expect(entries.filter(([, text]) => OBJECTIVE_DROPPED.test(text)).map(([key]) => key)).toEqual([]);
-    expect(t("objective.lost.defence")).toBe("달성 O");
-    expect(t("objective.kept.defence")).toBe("달성 X");
+    expect(t("objective.lost")).toBe("탈취됨");
+    expect(t("result.achieved")).toBe("탈취");
   });
 
   it("says 실수 for one mistake and 남은 기회 for the count, never both in one sentence, and counts a mistake as 실수 N회", () => {

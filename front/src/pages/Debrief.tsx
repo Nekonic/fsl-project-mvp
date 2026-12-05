@@ -12,7 +12,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringParams } from "../strings";
 import {
-  Badge, Badges, Button, Card, CardHead, ErrorNotice, Hero, KeyValue, Loading, Notice, PageBody, Stack, Table, Task, Text, matchupTileLook, type Column,
+  Badge, Badges, Button, Card, CardHead, ErrorNotice, Hero, KeyValue, Loading, Notice, PageBody, Stack, Table, Task, Text, type Column,
 } from "../ui";
 
 type DebriefShown = Schemas["Debrief"];
@@ -667,7 +667,7 @@ export function Debrief({ params }: PageProps) {
   useSettledWhenJudged(round, debrief !== undefined && !readsAgain(debrief));
   return (
     <AppPage title={t("page.debrief")} crumbs={[...rangeCrumbs(ended.data), { label: t("result.crumb"), href: to.result(round, side) }, { label: t("page.debrief") }]}>
-      <Hero look={debrief ? matchupTileLook(debrief.matchup) : undefined} title={t("page.debrief")}
+      <Hero title={t("page.debrief")}
         actions={<Button tone="ghost" href={to.result(round, side)}>{t("result.crumb")}</Button>} />
       <PageBody>
         {shown.error?.has("round_running") && <Notice tone="warn">{t("debrief.running")}</Notice>}

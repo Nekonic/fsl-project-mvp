@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { HeroArt, Icon, type IconName } from "./Icon";
-import type { TileLook } from "./looks";
+import { HeroArt } from "./Icon";
 
 export interface HeroStat {
   value: ComponentChildren;
@@ -20,19 +19,15 @@ export interface HeroProps {
   facts?: HeroFact[];
   lead?: ComponentChildren[];
   stats?: HeroStat[];
-  icon?: IconName;
-  look?: TileLook;
   art?: boolean;
   actions?: ComponentChildren;
 }
 
-export function Hero({ eyebrow, title, badge, facts = [], lead = [], stats = [], icon, look, art, actions }: HeroProps) {
-  const shownIcon = look?.icon ?? icon;
+export function Hero({ eyebrow, title, badge, facts = [], lead = [], stats = [], art, actions }: HeroProps) {
   return (
     <header class="hero">
       <div class="page-wrap hero-inner">
         <div class="hero-main">
-          {shownIcon && <span class="hero-icon" data-tone={look?.tone}><Icon name={shownIcon} size={38} /></span>}
           <div class="hero-text">
             {eyebrow && <span class="hero-eyebrow">{eyebrow}</span>}
             {badge ? <div class="hero-titled"><h1 class="hero-title">{title}</h1>{badge}</div> : <h1 class="hero-title">{title}</h1>}

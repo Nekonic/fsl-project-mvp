@@ -3,7 +3,7 @@ import { useAction, useResource, useSession } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
-import { Button, Card, CardHead, Code, ConfirmButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Section, Stack, Text } from "../ui";
+import { Button, Card, CardHead, Code, ConfirmButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
 
 type Ssh = Schemas["Ssh"];
 type RoundLine = Schemas["RoundLine"];
@@ -141,12 +141,10 @@ export function Access(_props: PageProps) {
   return (
     <AppPage title={t("nav.access")} crumbs={[{ label: t("nav.access") }]}>
       <PageBody>
-        <Section title={t("nav.access")}>
-          <Stack>
-            <Profile />
-            {round ? <SshSnippet round={round} /> : null}
-          </Stack>
-        </Section>
+        <Stack>
+          <Profile />
+          {round ? <SshSnippet round={round} /> : null}
+        </Stack>
       </PageBody>
     </AppPage>
   );

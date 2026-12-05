@@ -5,7 +5,6 @@ import { RoundHeader } from "./console/RoundHeader";
 import { RoundLobby, seatsOfUser } from "./pages/RoundLobby";
 import { playsTheWargame } from "./pages/roundText";
 import { t, tFor } from "./strings";
-import { matchupTileLook, pvpTileLook } from "./ui";
 
 const ME = "learner-one";
 const SEATS = [
@@ -53,10 +52,9 @@ afterEach(() => {
 });
 
 describe("sandbox matchup", () => {
-  it("is named 샌드박스, plays the wargame like 1:1 대전 and has its own look", () => {
+  it("is named 샌드박스 and plays the wargame like 1:1 대전", () => {
     expect(tFor("matchup", "sandbox")).toBe("샌드박스");
     expect([playsTheWargame("sandbox"), playsTheWargame("pvp"), playsTheWargame("def_vs_bot")]).toEqual([true, true, false]);
-    expect(matchupTileLook("sandbox")).not.toBe(pvpTileLook);
   });
 
   it("seats the learner in both seat cards on the range page and sends both seats under their name", async () => {

@@ -5,7 +5,7 @@ import { t, type StringKey } from "../strings";
 import { useDockTitle } from "../console/dockTitle";
 import { useRoundOver } from "../console/roundOver";
 import { rememberedObjectives, rememberObjectives, roundGlimpse } from "../roundMemory";
-import { AsideCard, Badge, ErrorNotice, Pane } from "../ui";
+import { AsideCard, Badge, ErrorNotice, Pane, Text } from "../ui";
 import { cx } from "../ui/classes";
 import type { PaneProps, Side } from "./types";
 
@@ -19,18 +19,14 @@ export interface ObjectiveShown {
 
 export const OBJECTIVES_SETTLING_READ_EVERY_MS = 5_000;
 
-const LABELS: Record<Side, { lost: StringKey; kept: StringKey }> = {
-  attack: { lost: "objective.lost", kept: "objective.kept" },
-  defence: { lost: "objective.lost.defence", kept: "objective.kept.defence" },
-};
-
-export function objectiveLossLabel(objective: Pick<ObjectiveShown, "state" | "penalty">, side: Side): string {
-  if (objective.state === "lost" && objective.penalty) return t("objective.lost_by_penalty");
-  return t(objective.state === "lost" ? LABELS[side].lost : LABELS[side].kept);
+export function objectiveLossLabel(objective: Pick<ObjectiveShown, "state" | "penalty">): string | null {
+  if (objective.state !== "lost") return null;
+  return t(objective.penalty ? "objective.lost_by_penalty" : "objective.lost");
 }
 
-function LossBadge({ objective, side }: { objective: ObjectiveShown; side: Side }) {
-  return <Badge tone={objective.state === "lost" ? "danger" : "neutral"}>{objectiveLossLabel(objective, side)}</Badge>;
+function LossMark({ objective }: { objective: ObjectiveShown }) {
+  const label = objectiveLossLabel(objective);
+  return label ? <Text tone="danger" strong>{label}</Text> : null;
 }
 
 const STATE_PATH = {
@@ -120,12 +116,12 @@ function ObjectiveMarks({ objective, marks, ended }: { objective: ObjectiveShown
   );
 }
 
-function ObjectiveLine({ objective, side, marks, ended }: { objective: ObjectiveShown; side: Side; marks: Marks | null; ended: boolean }) {
+function ObjectiveLine({ objective, marks, ended }: { objective: ObjectiveShown; marks: Marks | null; ended: boolean }) {
   return (
     <div class={cx("objective-line", objective.state === "lost" && "is-lost")}>
       <div class="objective-head">
         <span>{objective.name}</span>
-        <LossBadge objective={objective} side={side} />
+        <LossMark objective={objective} />
       </div>
       <ObjectiveMarks objective={objective} marks={marks} ended={ended} />
     </div>
@@ -138,7 +134,7 @@ export function Objectives({ round, side, placement }: PaneProps) {
   useDockTitle(t("pane.objectives"));
   const body = error && !objectives.length ? <ErrorNotice error={error} /> : (
     <div class="objective-list">
-      {objectives.map((objective) => <ObjectiveLine key={objective.key} objective={objective} side={side} marks={marks} ended={ended} />)}
+      {objectives.map((objective) => <ObjectiveLine key={objective.key} objective={objective} marks={marks} ended={ended} />)}
     </div>
   );
   if (placement === "main") return <Pane title={t("pane.objectives")}>{body}</Pane>;

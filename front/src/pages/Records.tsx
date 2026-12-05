@@ -7,7 +7,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
-import { Badge, Button, ErrorNotice, Hero, Loading, PageBody, Row, Section, Stack, Table, type Column } from "../ui";
+import { Badge, Button, ErrorNotice, Hero, Loading, PageBody, Row, Stack, Table, type Column } from "../ui";
 import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
 import { endReasonText, endedByText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
@@ -83,14 +83,12 @@ export function Records(_props: PageProps) {
   return (
     <AppPage title={title} crumbs={[{ label: title }]}>
       <PageBody>
-        <Section title={title}>
-          <Stack>
-            {records.error && <ErrorNotice error={records.error} />}
-            {!records.data && records.loading && <Loading>{t("common.loading")}</Loading>}
-            {lines && <Table columns={columns} rows={lines} rowKey={(line) => line.record} />}
-            {lines && <RecordPages page={page} more={more} />}
-          </Stack>
-        </Section>
+        <Stack>
+          {records.error && <ErrorNotice error={records.error} />}
+          {!records.data && records.loading && <Loading>{t("common.loading")}</Loading>}
+          {lines && <Table columns={columns} rows={lines} rowKey={(line) => line.record} />}
+          {lines && <RecordPages page={page} more={more} />}
+        </Stack>
       </PageBody>
     </AppPage>
   );
@@ -113,7 +111,7 @@ export function RecordPage({ params }: PageProps) {
     : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: listTitle, href: to.records() }, { label: title }]}>
-      <Hero icon="score" title={title} lead={lead}
+      <Hero title={title} lead={lead}
         badge={record?.incomplete ? <Badge tone="warn">{t("records.incomplete")}</Badge> : undefined} />
       <PageBody>
         {shown.error && <ErrorNotice error={shown.error} />}

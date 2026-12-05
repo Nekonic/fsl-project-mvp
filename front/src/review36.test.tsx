@@ -269,12 +269,12 @@ describe("r35 B5-B10", () => {
     expect(document.querySelector(".lane-shared")).toBeNull();
   });
 
-  it("drops the postures card title that repeats the page title (B10)", async () => {
+  it("shows no title on the postures list, which the top menu and the breadcrumb already name (B10; 2026-12-06)", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/events/") ? json({ events: [], next: 0 }) : json([]))));
     render(<Postures params={{}} />);
     await settle();
     const titles = [...document.querySelectorAll("h1, h2")].map((node) => node.textContent);
-    expect(titles.filter((title) => title === t("page.staff.postures"))).toHaveLength(1);
+    expect(titles.filter((title) => title === t("page.staff.postures"))).toHaveLength(0);
   });
 });
 

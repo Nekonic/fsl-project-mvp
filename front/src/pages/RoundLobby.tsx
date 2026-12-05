@@ -12,7 +12,7 @@ import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, Hero, Input, Label, Loading, Notice, PageBody,
-  InView, Parts, Row, Select, Stack, Table, Task, Text, matchupTileLook, phaseTone, type Column,
+  InView, Parts, Row, Select, Stack, Table, Task, Text, phaseTone, type Column,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { useSecondsWhile } from "../elapsed";
@@ -648,7 +648,7 @@ export function RoundLobby({ params }: PageProps) {
 
   return (
     <AppPage title={name} crumbs={[{ label: name }]}>
-      <Hero look={matchupTileLook(askedMatchup ?? matchupFor(problems.data?.find((one) => one.id === asked)))} title={name} badge={state}
+      <Hero title={name} badge={state}
         lead={shown ? [<Parts items={[wargameName(shown.wargame), host].filter(Boolean)} />] : []}
         facts={facts}
         actions={shown && shown.closed === null

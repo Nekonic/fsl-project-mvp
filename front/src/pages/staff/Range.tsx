@@ -7,7 +7,7 @@ import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { wargameName } from "../../wargame";
 import { errorLine, errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Section, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
+import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Stack, Table, Text, type BadgeTone, type Column, type DotTone, ServerDots, OpRow, RowActions } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
@@ -312,8 +312,7 @@ export function Range(_props: PageProps) {
   return (
     <AppPage title={t("page.staff.range")} crumbs={[{ label: t("page.staff.range") }]}>
       <PageBody>
-        <Section title={t("page.staff.range")} large>
-          <Stack>
+        <Stack>
             {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
               <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} wargames={byWargame} probeAllocations={new Set(probeAllocations.values())} />
             )}
@@ -323,8 +322,7 @@ export function Range(_props: PageProps) {
               <RecordingCard wargames={wargames.data} allocations={probeAllocations}
                 onAllocation={(wargame, allocation) => setProbeAllocations((was) => new Map(was).set(wargame, allocation))} />
             )}
-          </Stack>
-        </Section>
+        </Stack>
       </PageBody>
     </AppPage>
   );
