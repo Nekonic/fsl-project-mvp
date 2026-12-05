@@ -337,7 +337,7 @@ sequenceDiagram
   R->>S: board 비밀번호 새로 설정, baseline 읽기
   R->>A: 출발지 pool 채우기(edge의 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
-  loop 라운드에 API 요청이 올 때와 refill 서비스가 돌 때(한 번에 하나, CR_READ_EVERY_SECONDS 간격, CR_READ_IN_BACKGROUND=1이면 따로 도는 스레드에서)
+  loop 라운드에 API 요청이 올 때와 refill 서비스가 돌 때(한 번에 하나, `READ_EVERY_SECONDS`(5초) 간격, CR_READ_IN_BACKGROUND=1이면 따로 도는 스레드에서)
     R->>D: 알림 수집, 터미널 reload 기록
     R->>A: 오류 로그로 출발지 소진, 명령 기록 읽기, 박스에서 끝난 도구 실행 닫기
     R->>S: corp 변경 관찰, 목표 정리

@@ -322,7 +322,7 @@ same seat.
   events (`training/round/retention.py`). It does this when an allocation
   opens and in `manage.py prune`.
 - Before it deletes them, each round that started is kept as a record
-  (`training/round/records.py`) for `CR_RETAIN_RECORDS_DAYS` (default 90):
+  (`training/round/records.py`) for 90 days (`RETAIN_RECORDS_DAYS`):
   with its score and players, readable through `records_list` and
   `record_read`.
 - The alerts stay in Elasticsearch.

@@ -7,14 +7,14 @@ CR_SOURCE = Path(os.environ.get("CR_SOURCE") or BASE_DIR.parent)
 CR_PROBES_OUT = Path(os.environ.get("CR_PROBES_OUT") or CR_SOURCE / "wargames")
 ALLOCATION_IDLE_MINUTES = int(os.environ.get("CR_ALLOCATION_IDLE_MINUTES") or 30)
 RETAIN_CLOSED_MINUTES = int(os.environ.get("CR_RETAIN_CLOSED_MINUTES") or 60)
-READ_EVERY_SECONDS = float(os.environ.get("CR_READ_EVERY_SECONDS") or 5)
+READ_EVERY_SECONDS = 5.0
 READ_IN_BACKGROUND = os.environ.get("CR_READ_IN_BACKGROUND", "") == "1"
 JUDGE_AFTER_SECONDS = float(os.environ.get("CR_JUDGE_AFTER_SECONDS") or 30)
-SLOW_REQUEST_SECONDS = float(os.environ.get("CR_SLOW_REQUEST_SECONDS") or 3)
+SLOW_REQUEST_SECONDS = 3.0
 REFILL_EVERY_SECONDS = float(os.environ.get("CR_REFILL_EVERY_SECONDS") or 5)
 PVP_TIME_LIMIT_SECONDS = int(os.environ.get("CR_PVP_TIME_LIMIT_SECONDS") or 900)
-RETAIN_RECORDS_DAYS = int(os.environ.get("CR_RETAIN_RECORDS_DAYS") or 90)
-BOT_LAUNCHER_KEY = os.environ.get("CR_BOT_LAUNCHER_KEY", "")
+RETAIN_RECORDS_DAYS = 90
+BOT_LAUNCHER_KEY = ""
 BOT_LAUNCHER_KEY_FILE = Path(os.environ.get("CR_BOT_LAUNCHER_KEY_FILE") or "/run/secrets/bots_launcher_key")
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "") == "1"
@@ -90,7 +90,7 @@ TEMPLATES = [
 ]
 
 DB_HOST = os.environ.get("CR_DB_HOST", "").strip()
-DB_PASSWORD_FILE = Path(os.environ.get("CR_DB_PASSWORD_FILE") or "/run/secrets/store_password")
+DB_PASSWORD_FILE = Path("/run/secrets/store_password")
 
 
 def store_password() -> str:
@@ -107,7 +107,7 @@ if DB_HOST:
             "HOST": DB_HOST,
             "PORT": os.environ.get("CR_DB_PORT") or "5432",
             "NAME": os.environ.get("CR_DB_NAME") or "cr",
-            "USER": os.environ.get("CR_DB_USER") or "cr",
+            "USER": "cr",
             "PASSWORD": store_password(),
             "CONN_MAX_AGE": 60,
             "CONN_HEALTH_CHECKS": True,
