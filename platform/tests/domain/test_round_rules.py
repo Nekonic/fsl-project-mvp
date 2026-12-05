@@ -12,7 +12,11 @@ from domain.round_rules import (
     ended,
     may_end,
     may_start_scored,
+    bot_sides,
     mistake_kinds,
+    mistakes_counted,
+    one_player_holds_both_seats,
+    plays_a_problem,
 )
 
 T0 = datetime(2026, 9, 18, 12, 0, 0, tzinfo=timezone.utc)
@@ -75,3 +79,15 @@ def test_a_change_that_refuses_a_benign_case_and_denies_a_customer_keeps_both_ki
     assert mistake_kinds(["board-normal-search"], ["73.0.0.11"]) == ("benign_refused", "customer_denied")
     assert mistake_kinds([], ["73.0.0.11"]) == ("customer_denied",)
     assert mistake_kinds([], []) == ()
+
+
+def test_a_sandbox_round_is_a_1_1_round_one_player_holds_both_seats_of():
+    assert bot_sides("sandbox") == bot_sides("pvp") == ()
+    assert plays_a_problem("sandbox") is plays_a_problem("pvp") is False
+    assert mistakes_counted("sandbox") is mistakes_counted("pvp") is True
+    assert one_player_holds_both_seats("sandbox") is True
+    assert [one for one in Matchup if one_player_holds_both_seats(one)] == [Matchup.SANDBOX]
+
+
+def test_no_problem_offers_the_sandbox_matchup():
+    assert all(Matchup.SANDBOX not in offered for offered in ALLOWED_MATCHUPS.values())

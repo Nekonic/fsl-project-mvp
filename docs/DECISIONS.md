@@ -46,6 +46,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Attack and bots
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
+- 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
 - A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
 - A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
 - Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. (2026-11-25)
@@ -14511,3 +14512,21 @@ Two reviews of the first version ran 29 payloads through it. Missed failures: a 
 Not adopted: refusing a reply by cause words (rewording passes), a model judging every reply (a `prompt` hook asks
 another model, so the same reply can pass one run and fail the next), denying a brief that asks for an unverified
 list (rewording passes; it is checklist item 5 in `before-delegate.sh` instead), another memory note alone.
+
+## 2026-12-05 — 샌드박스: a 1:1 round one learner plays alone
+
+The user, 2026-12-05 (user-orders #129): "1:1 대전에 혼자 할 수 있도록 샌드박스 모드 따로 추가".
+
+A new matchup `sandbox`, shown as 샌드박스, sits next to 1:1 대전 in the range page's 라운드 만들기. Both seats
+are human (`PLAYERS`), and the creator takes both at once (`one_player_holds_both_seats`), so the round starts
+without a second player. Everything else is the 1:1 round: no problem, the wargame's objectives and cases, the pvp
+time limit (`CR_PVP_TIME_LIMIT_SECONDS`, 15 minutes), the 1:1 score, result and debrief, and the defender's mistakes
+counted. The two seats are two `Player` rows with the same user, so every side check already lets the learner into
+both consoles; the console bar shows a link to the other console (레드팀 콘솔, 블루팀 콘솔) where a 1:1 round shows
+the opponent, and the range page shows both. Records keep the matchup and the learner on both sides.
+
+A learner cannot seat another account in a sandbox round (`creator_unseated`); staff may name one account, which
+takes both seats, and never two (`invalid_choice`). No problem offers `sandbox`, as none offers `pvp`.
+
+Not adopted: a separate solo seat or a third side (every side check, the event audiences and the jump grants are
+per seat already), and starting the round on create (the start stays the learner's press, as in every round).

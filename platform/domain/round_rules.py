@@ -9,6 +9,7 @@ class Matchup(StrEnum):
     PVP = "pvp"
     DEF_VS_BOT = "def_vs_bot"
     ATK_VS_BOT = "atk_vs_bot"
+    SANDBOX = "sandbox"
 
 
 class Phase(StrEnum):
@@ -30,7 +31,11 @@ PLAYERS = {
     Matchup.PVP: {Side.ATTACK: HUMAN, Side.DEFENCE: HUMAN},
     Matchup.DEF_VS_BOT: {Side.ATTACK: BOT, Side.DEFENCE: HUMAN},
     Matchup.ATK_VS_BOT: {Side.ATTACK: HUMAN, Side.DEFENCE: BOT},
+    Matchup.SANDBOX: {Side.ATTACK: HUMAN, Side.DEFENCE: HUMAN},
 }
+
+WARGAME_MATCHUPS = (Matchup.PVP, Matchup.SANDBOX)
+ONE_PLAYER_BOTH_SEATS = frozenset({Matchup.SANDBOX})
 
 ALLOWED_MATCHUPS = {
     Side.ATTACK: frozenset({Matchup.ATK_VS_BOT}),
@@ -52,7 +57,11 @@ def bot_sides(matchup: str) -> tuple[str, ...]:
 
 
 def plays_a_problem(matchup: str) -> bool:
-    return Matchup(matchup) != Matchup.PVP
+    return Matchup(matchup) not in WARGAME_MATCHUPS
+
+
+def one_player_holds_both_seats(matchup: str) -> bool:
+    return Matchup(matchup) in ONE_PLAYER_BOTH_SEATS
 
 
 @dataclass(frozen=True)

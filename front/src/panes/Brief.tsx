@@ -2,6 +2,7 @@ import { useResource } from "../api/hooks";
 import { useDockTitle } from "../console/dockTitle";
 import { rememberMatchup, rememberRound, rememberedMatchup, roundGlimpse } from "../roundMemory";
 import { wargameAbout, wargameLead, wargameName } from "../wargame";
+import { playsTheWargame } from "../pages/roundText";
 import { t } from "../strings";
 import { ErrorNotice, KeyValue, Loading, Pane, Stack, Text, Written } from "../ui";
 import type { PaneProps } from "./types";
@@ -33,7 +34,7 @@ export function Brief({ round, side, placement }: PaneProps) {
   rememberMatchup(round, state.data?.matchup ?? detail.data?.matchup);
   const matchup = state.data?.matchup ?? detail.data?.matchup ?? rememberedMatchup(round);
   const titleKnown = state.data !== undefined || matchup !== undefined;
-  const pvp = matchup === "pvp";
+  const pvp = playsTheWargame(matchup);
   const wargame = detail.data?.wargame ?? roundGlimpse(round)?.wargame;
   const brief = pvp
     ? (wargame ? { title: wargameName(wargame), summary: "", body: wargameAbout(wargame) || wargameLead(wargame) } : undefined)

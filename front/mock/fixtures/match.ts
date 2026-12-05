@@ -36,6 +36,10 @@ export const fixtures = [
   reply("get", "/api/rounds/{round_id}/", (asked) => ({
     ...runningRound, round: Number(asked.params.round_id), ends_at: minutesFromNow(-0.1), ending: true,
   }), { variant: "r36-timeout" }),
+  reply("get", "/api/rounds/{round_id}/", (asked) => ({
+    ...runningRound, round: Number(asked.params.round_id), matchup: "sandbox",
+    players: runningRound.players.map((player) => ({ ...player, username: "learner-two" })),
+  }), { variant: "sandbox-running" }),
   reply("get", "/api/rounds/{round_id}/events/", (asked) => ({ events: [], next: Number(asked.query.get("after") ?? 0), more: false, judged: false })),
   reply("get", "/api/rounds/{round_id}/topology/", topology),
   reply("get", "/api/rounds/{round_id}/topology/", attackTopology, { variant: "learner" }),

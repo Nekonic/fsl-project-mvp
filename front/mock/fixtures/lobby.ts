@@ -7,12 +7,14 @@ const bot = (side: "attack" | "defence", name: string, step = "") => ({
 
 const waiting = { round: 43, wargame: "board", problem: 7 as number | null, problem_title: "Board wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
 const running = { round: 45, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
+const sandboxCreated = { round: 46, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "sandbox", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-two")] };
+const sandboxRunning = { ...sandboxCreated, phase: "running" as const };
 const finished = { round: 40, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "ended" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", null)] };
 
 interface AllocationShape {
   ready?: boolean;
   closed?: string | null;
-  rounds?: Array<typeof waiting | typeof finished | typeof running>;
+  rounds?: Array<typeof waiting | typeof finished | typeof running | typeof sandboxCreated | typeof sandboxRunning>;
 }
 
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
@@ -33,6 +35,9 @@ export const fixtures = [
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [running, finished] }), { variant: "allocation-running" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { closed: minutesFromNow(-1) }), { variant: "allocation-closed" }),
   refuse("get", "/api/allocations/{allocation_id}/", 403, [{ path: "", code: "not_operator" }], { variant: "not-operator" }),
+  reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [finished] }), { variant: "sandbox" }),
+  reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [sandboxCreated, finished] }), { variant: "sandbox-created" }),
+  reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [sandboxRunning, finished] }), { variant: "sandbox-running" }),
   reply("post", "/api/allocations/{allocation_id}/close/", { closed: minutesFromNow(0) }),
   reply("post", "/api/allocations/{allocation_id}/rounds/", (asked) => {
     const players = asked.body?.players ?? {};

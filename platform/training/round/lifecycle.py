@@ -164,6 +164,25 @@ def refuse_one_account_twice(players: dict[str, dict]) -> None:
             named.add(username)
 
 
+def seated_alone(players: dict[str, dict], by=None) -> dict[str, dict]:
+    named = list(dict.fromkeys(users_of(players)))
+    if len(named) > 1:
+        raise errors.Invalid(code="invalid_choice", path=f"players.{round_rules.Side.DEFENCE.value}.username")
+    if by is not None and not by.is_staff and named and named[0] != by.username:
+        raise errors.Invalid(code="creator_unseated", path="players")
+    username = named[0] if named else getattr(by, "username", None)
+    if not username:
+        raise errors.Invalid(code="creator_unseated", path="players")
+    return {side.value: {"username": username} for side in (round_rules.Side.ATTACK, round_rules.Side.DEFENCE)}
+
+
+def seated(players: dict[str, dict], matchup: str, by=None) -> dict[str, dict]:
+    if round_rules.one_player_holds_both_seats(matchup):
+        return seated_alone(players, by)
+    refuse_one_account_twice(players)
+    return seated_creator(players, matchup, users_of(players), by)
+
+
 def create_round(held: Allocation, problem_id: int | None, matchup: str, players: dict[str, dict], by=None) -> Created:
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
@@ -175,8 +194,7 @@ def create_round(held: Allocation, problem_id: int | None, matchup: str, players
     if Round.objects.filter(allocation=held).exclude(phase=ENDED).exists():
         raise errors.Conflict(code="round_open")
     refuse_fallen(held)
-    refuse_one_account_twice(players)
-    players = seated_creator(players, matchup, users_of(players), by)
+    players = seated(players, matchup, by)
     tokens: dict[str, str] = {}
     with transaction.atomic():
         found = Round.objects.create(allocation=held, problem=problem, matchup=matchup, snapshot=frozen)

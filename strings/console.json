@@ -187,6 +187,7 @@
   "matchup.pvp": "1:1 대전",
   "matchup.def_vs_bot": "공격 봇 상대 방어",
   "matchup.atk_vs_bot": "방어 봇 상대 공격",
+  "matchup.sandbox": "샌드박스",
   "phase.created": "대기",
   "r49.phase.awaiting": "{seat} 대기",
   "phase.starting": "준비 중",

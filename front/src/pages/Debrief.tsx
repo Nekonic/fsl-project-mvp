@@ -7,7 +7,7 @@ import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, useReadAgainWhilePendi
 import type { Side } from "../panes/types";
 import { usePlace } from "../router";
 import { rangeCrumbs } from "./Result";
-import { endedByText, endedReason } from "./roundText";
+import { endedByText, endedReason, playsTheWargame } from "./roundText";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { hasString, t, tFor, type StringParams } from "../strings";
@@ -641,7 +641,7 @@ export function DebriefReport({ debrief, side, endedBy = "", judgeAt = null }: {
   return (
     <Stack gap="lg">
       {debrief.pending && <JudgeWait judgeAt={judgeAtOf(debrief as DebriefShown & JudgeTime) ?? judgeAt} />}
-      {debrief.matchup !== "pvp" && <Bots bots={bots} />}
+      {!playsTheWargame(debrief.matchup) && <Bots bots={bots} />}
       {debrief.card && <AttackCard card={debrief.card} />}
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} endedBy={endedBy} />
       {debrief.score ? <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove /> : null}

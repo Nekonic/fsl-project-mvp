@@ -86,9 +86,10 @@ def test_every_side_allows_only_its_own_bot_matchup():
     assert errors(both) == []
 
 
-def test_no_side_takes_pvp_for_a_problem():
+@pytest.mark.parametrize("matchup", ["pvp", "sandbox"])
+def test_no_side_takes_a_wargame_matchup_for_a_problem(matchup):
     for side in ("attack", "defence", "both"):
-        doc = changed(ROUND, lambda d: (d["problem"].update(side=side), d["round"].update(matchups=["pvp"])))
+        doc = changed(ROUND, lambda d: (d["problem"].update(side=side), d["round"].update(matchups=[matchup])))
 
         assert errors(doc) == [("round.matchups[0]", "matchup_not_allowed")]
 

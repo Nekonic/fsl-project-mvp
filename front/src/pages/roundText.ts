@@ -5,6 +5,11 @@ import { wargameName } from "../wargame";
 type Problem = Schemas["LearnerProblemSummary"];
 
 const BOT_MATCHUPS = ["def_vs_bot", "atk_vs_bot"];
+const WARGAME_MATCHUPS = ["pvp", "sandbox"];
+
+export function playsTheWargame(matchup: string | null | undefined): boolean {
+  return matchup !== null && matchup !== undefined && WARGAME_MATCHUPS.includes(matchup);
+}
 
 export function botRoundProblems(problems: Problem[]): Problem[] {
   return problems.filter((problem) => problem.matchups.some((one) => BOT_MATCHUPS.includes(one)));
