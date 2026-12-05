@@ -469,3 +469,174 @@ def test_tool_calls_inside_an_agent_never_touch_the_main_ledger(tmp_path):
     assert open_check({**URLLIB_403, "agent_id": "a1", "agent_type": "workflow-subagent"}, tmp_path) is None
     assert not (tmp_path / "open-checks/s1.json").exists()
     assert stop(tmp_path, CLOUDFLARE_REPLY) is None
+
+
+def ran(work, command, output, event="PostToolUse", session="s1", **extra):
+    payload = {"session_id": session, "hook_event_name": event, "tool_name": "Bash", "tool_input": {"command": command}}
+    if event == "PostToolUseFailure":
+        payload["error"] = output
+    else:
+        payload["tool_response"] = {"stdout": output, "stderr": "", **extra}
+    return open_check(payload, work)
+
+
+def open_keys(work, session="s1"):
+    path = work / f"open-checks/{session}.json"
+    return [entry["key"] for entry in json.loads(path.read_text(encoding="utf-8"))["entries"]] if path.exists() else []
+
+
+def test_a_failure_with_no_address_in_the_command_still_opens_by_command_or_ssh_host(tmp_path):
+    said = ran(tmp_path, "python3 fetch.py", "Traceback\nurllib.error.HTTPError: HTTP Error 403: Forbidden",
+               "PostToolUseFailure")
+    assert "HTTP Error 403" in said["hookSpecificOutput"]["additionalContext"]
+    assert open_keys(tmp_path) == ["command: python3 fetch.py"]
+    ran(tmp_path, "ssh ubuntu@192.168.2.247 uptime",
+        "ssh: connect to host 192.168.2.247 port 22: Connection timed out", "PostToolUseFailure")
+    assert "ssh 192.168.2.247" in open_keys(tmp_path)
+    ran(tmp_path, ".claude/bin/probe http://192.168.2.247/", "curl 1: error timed out\nanswered: network(timed out)")
+    assert open_keys(tmp_path) == []
+
+
+def test_skipped_tools_count_only_as_the_program_that_runs(tmp_path):
+    assert ran(tmp_path, "curl -i https://fsl.aps.or.kr/x; echo pytest", "HTTP/2 403\n") is not None
+    assert ran(tmp_path / "b", "echo curl https://fsl.aps.or.kr/x; uv run bin/cloud up", "HTTP/2 403") is None
+
+
+def test_only_a_probe_that_answered_on_the_same_address_clears_a_request(tmp_path):
+    ran(tmp_path, "curl -i https://fsl.aps.or.kr/api/x", "HTTP/2 403\n")
+    ran(tmp_path, "echo probe fsl.aps.or.kr", "probe fsl.aps.or.kr")
+    ran(tmp_path, ".claude/bin/probe https://fsl.aps.or.kr/api/x", "usage")
+    ran(tmp_path, ".claude/bin/probe https://fsl.aps.or.kr/", "curl 1: 200\nanswered: origin nginx-modsecurity")
+    assert open_keys(tmp_path) == ["fsl.aps.or.kr/api/x"]
+    ran(tmp_path, ".claude/bin/probe https://fsl.aps.or.kr/api/x", "curl 1: 403\nanswered: cloudflare")
+    assert open_keys(tmp_path) == []
+
+
+def test_a_success_on_another_path_of_the_same_host_does_not_clear_the_failed_one(tmp_path):
+    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/api/x", "HTTP/2 403\n")
+    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/", "HTTP/2 200\n")
+    assert open_keys(tmp_path) == ["fsl.aps.or.kr/api/x"]
+    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/api/x/", "HTTP/2 200\n")
+    assert open_keys(tmp_path) == []
+
+
+def test_a_web_fetch_failure_opens_its_address_and_a_later_fetch_of_it_clears_it(tmp_path):
+    fetch = {"session_id": "s1", "hook_event_name": "PostToolUseFailure", "tool_name": "WebFetch",
+             "tool_input": {"url": "https://fsl.aps.or.kr/docs", "prompt": "read"},
+             "error": "Request failed with status code 403"}
+    said = open_check(fetch, tmp_path)
+    assert ".claude/bin/probe https://fsl.aps.or.kr/docs" in said["hookSpecificOutput"]["additionalContext"]
+    assert open_keys(tmp_path) == ["fsl.aps.or.kr/docs"]
+    open_check({**fetch, "hook_event_name": "PostToolUse", "tool_response": {"result": "ok"}}, tmp_path)
+    assert open_keys(tmp_path) == []
+    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
+    assert all(settings[event][0]["matcher"] == "Bash|WebFetch" for event in ("PostToolUse", "PostToolUseFailure"))
+
+
+def test_a_background_command_is_checked_when_its_notification_arrives(tmp_path):
+    assert ran(tmp_path, "curl -i https://fsl.aps.or.kr/api/x", "", backgroundTaskId="b123") is None
+    assert open_keys(tmp_path) == []
+    output = tmp_path / "b123.output"
+    output.write_text("HTTP/2 403\nserver: cloudflare\n")
+    said = open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit",
+                       "prompt": f"<task-notification>\n<task-id>b123</task-id>\n<output-file>{output}</output-file>\n"
+                                 "<status>completed</status>\n<summary>Background command \"x\" completed (exit code 0)"
+                                 "</summary>\n</task-notification>"}, tmp_path)
+    assert "fsl.aps.or.kr/api/x" in said["hookSpecificOutput"]["additionalContext"]
+    assert open_keys(tmp_path) == ["fsl.aps.or.kr/api/x"]
+
+
+def test_wget_openstack_and_a_bare_cloudflare_body_are_failures(tmp_path):
+    assert ran(tmp_path, "wget -q https://fsl.aps.or.kr/a", "ERROR 403: Forbidden.", "PostToolUseFailure")
+    assert ran(tmp_path, "~/.cache/fsl-work/osc/bin/openstack quota show", "Forbidden (HTTP 403)", "PostToolUseFailure")
+    assert ran(tmp_path, "curl -s https://fsl.aps.or.kr/b", "error code: 1010")
+    assert open_keys(tmp_path) == ["fsl.aps.or.kr/a", "command: ~/.cache/fsl-work/osc/bin/openstack quota show",
+                                   "fsl.aps.or.kr/b"]
+
+
+def test_an_item_clears_only_by_a_command_naming_its_address_or_its_subject(tmp_path):
+    open_check(notification(tmp_path, "확인 못 한 것: Cloudflare WAF rule blocks urllib\n\n"
+                                      "확인하지 못한 것: https://fsl.aps.or.kr/api/x 응답 rule"), tmp_path)
+    assert len(open_keys(tmp_path)) == 2
+    ran(tmp_path, "echo rule cloudflare urllib", "rule cloudflare urllib")
+    ran(tmp_path, "grep -rn rule docs/", "")
+    assert len(open_keys(tmp_path)) == 2
+    ran(tmp_path, "grep -rn cloudflare docs/ | grep urllib", "")
+    assert open_keys(tmp_path) == ["https://fsl.aps.or.kr/api/x 응답 rule"]
+    ran(tmp_path, "curl -sI https://fsl.aps.or.kr/api/x", "HTTP/2 200")
+    assert open_keys(tmp_path) == []
+
+
+def test_reworded_labels_still_name_items():
+    assert open_checks.unverified_items("Likely cause: Cloudflare refuses urllib.") == ["Cloudflare refuses urllib."]
+    assert open_checks.unverified_items("Open questions:\n- the Kibana space lookup") == ["the Kibana space lookup"]
+    assert open_checks.unverified_items("추정: WAF 규칙이 urllib를 막음") == ["WAF 규칙이 urllib를 막음"]
+    assert open_checks.unverified_items("확인 필요: 공유기 포트 포워딩") == ["공유기 포트 포워딩"]
+    assert open_checks.unverified_items("미확인 항목: ES 인덱스 매핑") == ["ES 인덱스 매핑"]
+    assert open_checks.unverified_items("Unverified items: ES ingest pipeline") == ["ES ingest pipeline"]
+
+
+def test_text_that_only_mentions_the_words_names_no_item():
+    for text in ("| 계정 | 미확인 이메일 수 |\n|---|---|\n| a | 3 |\n| b | 0 |",
+                 "| 항목 | 상태 |\n|---|---|\n| 결과 페이지 | 미확인 |",
+                 "Accounts show verified or unverified\n- fixed the badge color\n- moved the button",
+                 "Tokens not verified: the API returns 401 for refresh",
+                 "확인하지 못한 것은 없어요.", "확인 안 된 부분은 없다.", "미확인: 없음", "| 확인 못 한 것 |\n|---|\n| — |"):
+        assert open_checks.unverified_items(text) == [], text
+
+
+def test_a_named_command_backs_an_item_only_when_it_is_about_that_item():
+    commands = ["ls -la /tmp", "~/.cache/fsl-work/osc/bin/openstack quota show -f json"]
+    assert not open_checks.backed("WAF log (`ls -la /tmp` 2분 넘게 걸림)", commands)
+    assert open_checks.backed("quota 수치 (`~/.cache/fsl-work/osc/bin/openstack quota show -f json` 2분 넘게 걸림)",
+                              commands)
+
+
+def test_an_ordinary_dont_x_do_y_prompt_is_not_a_stop_order(tmp_path):
+    ran(tmp_path, "curl -i https://fsl.aps.or.kr/x", "HTTP/2 403")
+    open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": "추측하지 말고 확인해"}, tmp_path)
+    assert stop(tmp_path, "`curl fsl.aps.or.kr` 로 볼 수 있습니다.")["decision"] == "block"
+    open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": "멈춰"}, tmp_path)
+    assert stop(tmp_path, "`curl fsl.aps.or.kr` 로 볼 수 있습니다.") is None
+
+
+def test_an_intended_refusal_file_content_and_test_runs_open_nothing(tmp_path):
+    for command, output in (
+            ("curl -s -o /dev/null -w '%{http_code}' 'http://10.20.0.5/?q=<script>alert(1)</script>'", "403"),
+            ("curl -si 'http://10.20.0.5/search?q=1%27%20or%201=1'", "HTTP/1.1 403 Forbidden\nServer: nginx"),
+            ("ssh cr-waf 'curl -si http://127.0.0.1/?id=1+union+select'", "HTTP/1.1 403 Forbidden"),
+            ("[ \"$(curl -s -o /dev/null -w '%{http_code}' http://10.20.0.5/admin)\" = 403 ]", "403"),
+            ("grep -rn 'HTTP/1.1 403' docs/", "docs/DECISIONS.md:12: curl http://board.local/login gave HTTP/1.1 403"),
+            ("grep -rn \"timed out\" docs/", "docs/x.md: https://code.claude.com timed out"),
+            ("git log --oneline -20", "abc Kibana at https://kibana.example timed out fix"),
+            ("cd platform && uv run python manage.py test cr", "AssertionError: 500 != 200 : http://testserver/api/\n500"),
+            ("cd test && uv run python test_event_time.py", "waiting for http://192.168.2.247:9200\nread timed out"),
+            ("ssh ubuntu@192.168.2.247 'sudo grep \"timed out\" /var/log/syslog'", "kernel: timed out")):
+        assert ran(tmp_path, command, output) is None, command
+    assert open_keys(tmp_path) == []
+
+
+def test_a_retried_subagent_stop_passes_and_a_long_transcript_is_read_quickly(tmp_path):
+    payload = {"session_id": "s1", "hook_event_name": "SubagentStop", "agent_id": "a1", "stop_hook_active": True,
+               "agent_transcript_path": "/nonexistent", "last_assistant_message": "확인 못 한 것: quota 수치"}
+    assert open_check(payload, tmp_path) is None
+    transcript = tmp_path / "long.jsonl"
+    filler = json.dumps({"type": "user", "message": {"role": "user", "content": [
+        {"type": "tool_result", "content": "x" * 3000}]}}) + "\n"
+    with open(transcript, "w", encoding="utf-8") as handle:
+        handle.write(filler * 10_000)
+        handle.write(json.dumps({"message": {"content": [{"type": "tool_use", "name": "Bash",
+                                                          "input": {"command": "openstack quota show"}}]}}) + "\n")
+    started = time.perf_counter()
+    report, commands = open_checks.agent_report({"agent_transcript_path": str(transcript)})
+    assert commands == ["openstack quota show"] and time.perf_counter() - started < 1.0
+
+
+def test_a_malformed_ledger_entry_is_dropped_and_the_rest_still_hold(tmp_path):
+    ran(tmp_path, "curl -i https://fsl.aps.or.kr/x", "HTTP/2 403")
+    path = tmp_path / "open-checks/s1.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["entries"].append({"kind": "request"})
+    path.write_text(json.dumps(state))
+    held = stop(tmp_path, "끝났습니다.")
+    assert held["decision"] == "block" and "fsl.aps.or.kr/x" in held["reason"]

@@ -81,7 +81,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|WebFetch",
         "hooks": [
           {
             "type": "command",
@@ -93,7 +93,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|WebFetch",
         "hooks": [
           {
             "type": "command",
