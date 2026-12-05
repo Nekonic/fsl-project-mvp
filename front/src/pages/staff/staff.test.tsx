@@ -171,7 +171,7 @@ describe("Postures", () => {
 
   afterEach(() => history.replaceState(null, "", "/"));
 
-  it("lists every kept posture across the page with its IDS rule count and changed WAF files, and says once what a posture is", async () => {
+  it("lists every kept posture across the page with its IDS rule count and changed WAF files, under the title alone", async () => {
     serve();
     const page = at("/staff/postures");
     await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
@@ -180,13 +180,14 @@ describe("Postures", () => {
       ["baseline", t("wargame.board"), t("staff.posture.rule_count", { count: 2 }), "crs-setup.conf"],
       ["stock", t("wargame.board"), t("staff.posture.ids_stock"), t("staff.posture.waf_stock")],
     ]);
-    expect(page.container.textContent).toContain(t("staff.postures.lead"));
+    expect(page.container.querySelector("section")!.textContent).toBe(`${t("page.staff.postures")}${t("staff.postures.new")}`);
     expect(page.container.querySelector(".split")).toBeNull();
   });
 
   it("opens one posture across the page with its fields first, every WAF file listed, and save at the end", async () => {
     serve();
     const page = at("/staff/postures?id=1");
+    expect([...page.container.querySelectorAll(".topnav-crumbs span, .topnav-crumbs a")].every((crumb) => crumb.textContent?.trim())).toBe(true);
     await vi.waitFor(() => expect(page.container.querySelectorAll(".file-choice")).toHaveLength(3));
     const notes = [...page.container.querySelectorAll(".file-choice")].map((choice) => choice.textContent);
     expect(notes).toEqual([
@@ -200,6 +201,7 @@ describe("Postures", () => {
     expect(name.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(list.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(page.container.querySelector(".editor-head .editor-actions")).toBeNull();
+    expect(page.container.querySelector(".topnav-crumbs [aria-current]")!.textContent).toBe("baseline");
     fireEvent.click(page.container.querySelectorAll(".file-choice")[2]!);
     expect(page.container.textContent).toContain("/etc/defence/http.conf");
   });

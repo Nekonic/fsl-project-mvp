@@ -481,7 +481,6 @@
   "staff.field.document": "문제 파일",
   "staff.unsaved": "저장하지 않은 변경 사항이 사라집니다.",
   "staff.postures.new": "추가",
-  "staff.postures.lead": "라운드를 시작할 때 IDS와 WAF에 넣을 룰과 설정 파일입니다. 문제 관리에서 문제마다 하나를 고릅니다.",
   "staff.posture.new_title": "새 방어 설정",
   "staff.posture.name": "이름",
   "staff.posture.rule_count": "룰 {count}개",

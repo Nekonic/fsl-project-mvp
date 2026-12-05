@@ -4,7 +4,7 @@ import type { PageProps } from "../../routes";
 import { navigate, usePlace } from "../../router";
 import { AppPage } from "../../shell/AppPage";
 import { t } from "../../strings";
-import { Button, PageBody, Section, Stack, Text } from "../../ui";
+import { Button, PageBody, Section, Stack } from "../../ui";
 import { PostureEditor } from "../../panes/staff/PostureEditor";
 import { PostureList } from "../../panes/staff/PostureList";
 
@@ -31,8 +31,9 @@ export function Postures(_props: PageProps) {
   const editing = asked === NEW_POSTURE || opened !== null;
   const [named, setNamed] = useState<{ id: number; name: string } | null>(null);
   const openedName = opened !== null && named?.id === opened ? named.name : "";
-  const crumbs = editing
-    ? [{ label: t("page.staff.postures"), href: to.staffPostures() }, { label: opened === null ? t("staff.posture.new_title") : openedName }]
+  const editingLabel = opened === null ? t("staff.posture.new_title") : openedName;
+  const crumbs = editing && editingLabel
+    ? [{ label: t("page.staff.postures"), href: to.staffPostures() }, { label: editingLabel }]
     : [{ label: t("page.staff.postures") }];
   return (
     <AppPage title={t("page.staff.postures")} crumbs={crumbs}>
@@ -40,9 +41,7 @@ export function Postures(_props: PageProps) {
         <Stack gap="md">
           {!editing && (
             <Section large title={t("page.staff.postures")}
-              actions={<Button tone="primary" href={postureHref(NEW_POSTURE)}>{t("staff.postures.new")}</Button>}>
-              <Text>{t("staff.postures.lead")}</Text>
-            </Section>
+              actions={<Button tone="primary" href={postureHref(NEW_POSTURE)}>{t("staff.postures.new")}</Button>} />
           )}
           {editing
             ? <PostureEditor key={`${asked}-${copyOf ?? ""}`} postureId={opened} copyOf={opened === null ? copyOf : null} copyHref={copyHref}
