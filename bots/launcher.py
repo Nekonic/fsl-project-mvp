@@ -19,8 +19,8 @@ import requests
 
 from bots import play, rest, signin, tools
 from bots.relay import Relay
-from bots.watch import (INTENT_LINE, INTENT_LINES, TIMELINE_ROWS_MAX, EndWatch, SeatGone, Unread, Watch, interval_of,
-                        lines_to_rewrite, next_start, own_rows)
+from bots.watch import (INTENT_LINE, INTENT_LINES, NOT_PROSE, TIMELINE_ROWS_MAX, EndWatch, SeatGone, Unread, Watch,
+                        interval_of, lines_to_rewrite, next_start, own_rows)
 
 PLATFORM_VARIABLE = "CR_PLATFORM_URL"
 KEY_FILE_VARIABLE = "CR_BOT_LAUNCHER_KEY_FILE"
@@ -82,7 +82,6 @@ WATCHED_SIDES = frozenset({"defence"})
 ROUND_ENDED = "round_ended"
 KOREAN_SYLLABLE = re.compile("[\uac00-\ud7a3]")
 LATIN_LETTER = re.compile("[A-Za-z]")
-NOT_PROSE = re.compile(r"`[^`\n]*`|https?://\S+")
 LATIN_PER_SYLLABLE = 3
 PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+")

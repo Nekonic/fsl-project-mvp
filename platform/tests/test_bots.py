@@ -836,6 +836,36 @@ def test_a_korean_closing_ends_the_run_with_no_second_ask():
     assert transcript.finish(0, False, gate.note)["closing"] == KOREAN_CLOSING
 
 
+NOTE_SAMPLES = ("", "공격 IP를 deny로 막았습니다.", "Budget is nearly exhausted. 예산이 거의 남지 않았습니다. 남은 턴 3번.",
+                "`curl http://board.com/?id=1` 로 SQL injection을 확인했습니다.", "WAF 2 버전에서 1.2.3.45와 1.2.3.4를 막음",
+                "IDS 3 rule set reloaded via permission mode", "버전 2.1 은 그대로", "pending 상태가 이어졌습니다! 다음 단계.")
+NOTE_ROWS = ({"kind": "rule.applied", "version": 2, "denies": ["1.2.3.4", "1.2.3.45", ""]},
+             {"kind": "rule.refused", "version": 3}, {"kind": "case", "version": 2, "denies": ["1.2.3.4"]}, {})
+NESTED = ("한 줄", {"a": ["둘", {"b": "셋", "c": 4}], "d": None}, [1, ("넷", "다섯")], 7)
+
+
+def test_the_bots_filter_a_note_exactly_as_the_debrief_that_shows_it_does():
+    from training.round import debrief
+
+    alike = {"NOT_PROSE": (launcher.NOT_PROSE, watch.NOT_PROSE, debrief.NOT_PROSE),
+             "PARAGRAPH_BREAK": (launcher.PARAGRAPH_BREAK, debrief.PARAGRAPH_BREAK),
+             "SENTENCE_BREAK": (launcher.SENTENCE_BREAK, debrief.SENTENCE_BREAK),
+             "WORKING_TALK": (launcher.WORKING_TALK, debrief.WORKING_TALK),
+             "KOREAN": (launcher.KOREAN_SYLLABLE, debrief.KOREAN),
+             "LATIN": (launcher.LATIN_LETTER, debrief.LATIN)}
+    for name, patterns in alike.items():
+        assert len({(one.pattern, one.flags) for one in patterns}) == 1, f"bots and the debrief differ on {name}"
+    assert launcher.LATIN_PER_SYLLABLE == debrief.LATIN_PER_SYLLABLE
+    assert watch.VERSIONED_KINDS == debrief.VERSIONED_KINDS
+    for text in NOTE_SAMPLES:
+        assert launcher.written_in_korean(text) == debrief.written_in_korean(text), text
+        assert launcher.without_working_talk(text) == debrief.without_working_talk(text), text
+        for row in NOTE_ROWS:
+            assert watch.without_row_facts(text, row) == debrief.without_row_facts(text, row), (text, row)
+    for value in NESTED:
+        assert watch.strings_in(value) == debrief.strings_in(value), value
+
+
 def test_a_closing_that_opens_with_english_working_notes_keeps_only_the_korean_note():
     gate, said, closed = closing_gate()
     transcript = launcher.Transcript(hidden=())
