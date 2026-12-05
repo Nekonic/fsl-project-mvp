@@ -58,6 +58,10 @@ DETECTION_ONLY = {SETUP: "SecRuleEngine DetectionOnly\n"}
     ({**DETECTION_ONLY, BOARD: "if ($http_user_agent ~ sqlmap) { return 403; }\n"}, True),
     ({**DETECTION_ONLY, HTTP: "# deny 203.0.113.9;\n"}, False),
     ({**DETECTION_ONLY, HTTP: "allow 203.0.113.9;\n"}, False),
+    ({**DETECTION_ONLY, BOARD: "modsecurity_rules 'SecRuleEngine On';\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "location /wp-admin/ {\n    auth_basic \"admin\";\n}\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "client_max_body_size 1k;\n"}, True),
+    ({**DETECTION_ONLY, CORP: "auth_request /check;\n"}, True),
 ])
 def test_a_reload_asks_the_platform_only_when_the_files_can_refuse_a_request(tmp_path, files, blocks):
     assert blocking(laid_out(tmp_path, files)) is blocks, (

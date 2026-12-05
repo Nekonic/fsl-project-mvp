@@ -39,7 +39,8 @@ DETECTION_ONLY = "SecRuleEngine DetectionOnly"
 NGINX_MEASUREMENT = re.compile(r"(?:^|[\s;{}])(access_log|log_format|error_log|open_log_file_cache"
                                r"|set_real_ip_from|real_ip_header|real_ip_recursive)\b")
 MODSECURITY_MEASUREMENT = re.compile(r"\b(SecAudit\w*|SecDebugLog\w*|ctl:audit\w*)", re.IGNORECASE)
-INCLUDED = re.compile(r"(?:^|[\s;{}])(include)\b|^\s*((?i:Include(?:Optional)?))(?:\s|$)")
+INCLUDED = re.compile(r"(?:^|[\s;{}])(include|modsecurity_rules_file|modsecurity_rules_remote)\b"
+                      r"|^\s*((?i:Include(?:Optional)?))(?:\s|$)")
 NGINX_ERROR = re.compile(r"\[(?:emerg|alert|crit|error)\]\s*(?:\d+#\d+:\s*)?(?:\*\d+\s+)?(?P<message>.*?)(?: in (?P<file>\S+):(?P<line>\d+))?$")
 RULES_ERROR = re.compile(r"File: (?P<file>\S+?)\.? Line: (?P<line>\d+)")
 PROXIED = re.compile(r"proxy_pass\s+[^;]+;")

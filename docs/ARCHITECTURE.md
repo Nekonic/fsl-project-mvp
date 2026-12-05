@@ -495,12 +495,13 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `log_format`, `access_log`, 요청 마커, 감사 로그는 읽기 전용인 `conf.d/sites.conf`와 `modsecurity.conf`에
   있고, 방어 파일 어느 줄 어느 자리에든 `access_log`, `log_format`, `error_log`, `open_log_file_cache`, `SecAudit*`, `ctl:audit*`가
   있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
-  검사하지 않은 파일을 불러올 수 있는 nginx `include`와 ModSecurity `Include`, `IncludeOptional`도 거부함.
+  검사하지 않은 파일을 불러올 수 있는 nginx `include`, `modsecurity_rules_file`, `modsecurity_rules_remote`와
+  ModSecurity `Include`, `IncludeOptional`도 거부함.
   룰 테스트의 scratch도 같은 검사를 함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
 - WAF reload는 막을 수 있는 파일일 때만 룰 테스트를 거침(2026-12-06 결정). 래퍼(`deploy/roles/waf/nginx`)가
-  스냅샷에서 `SecRuleEngine On`(또는 설정이 없음), `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`
+  스냅샷에서 `SecRuleEngine On`(또는 설정이 없음), `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`, `client_max_body_size`, `modsecurity*`
   가운데 하나를 찾고, 그 해시가 이번 라운드에 통과한 목록(`/var/lib/cr-reloaded/waf.passed`)에 없으면
   `waf.request`를 쓰고 기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)가 요청을 가져가 `limit_req`가
   워게임 하한(`limit_floor_rpm`, `limit_floor_burst`)보다 낮으면 테스트 없이 거부하고(실수로 세지 않음), 아니면
@@ -778,16 +779,16 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
   여섯 개(root:analyst 0664)만 쓸 수 있으며, `sudo nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`만
   root로 돌림. `nginx`는 sudo의 `secure_path`에서 먼저 찾는 래퍼 `/usr/local/sbin/nginx`이고(`deploy/roles/waf/nginx`),
   `-s reload`일 때만 방어 파일을 `/var/lib/cr-reloaded/waf`에 복사해 root 전용 파일로 원래 경로에 깔고, 측정용 설정
-  검사와 통과한 테스트 목록(`/var/lib/cr-reloaded/waf.passed`) 확인을 거친 뒤 `nginx -t`와
+  검사와, 막을 수 있는 파일이면 플랫폼의 검사(아래 WAF reload 항목)를 거친 뒤 `nginx -t`와
   reload를 거쳐 master의 새 worker가 뜨면 파일을 root:analyst 0664로 돌려줌.
   `systemctl reload nginx`도 drop-in(`nginx-reload.conf`)으로 같은 래퍼를 부름. 측정용 설정(`log_format`, `access_log`, rsyslog, 로그 전송)은 읽기 전용이고, ssh 포워딩이 막혀
   있으며 네트워크는 loopback만 닿음.
 - `deploy/roles/infra/analyst.sh`: 센서 쪽 계정 `analyst`. `local.rules`만 ACL(`u:analyst:rw`)로 쓸 수 있음.
   센서 컨테이너가 시작할 때 룰 폴더 소유자를 자기 사용자로 바꾸는데(`chown -R`), ACL은 그대로 남기 때문임.
-  root 명령은 `/usr/local/bin/suricata -T`(센서 컨테이너에서 `-T`만 돌리는 래퍼)와
-  `/usr/local/bin/suricatasc -c reload-rules`뿐임. 이 래퍼는 reload 전에 룰 파일을 `/var/lib/cr-reloaded/ids`에
-  복사하고, `config: logging` 룰이 있거나 그 해시가 통과한 테스트 목록(`/var/lib/cr-reloaded/ids.passed`)에 없으면
-  불러오지 않고 멈추고, 아니면 원래 경로에 root 전용으로 깔고, reload가 끝나면 ACL을 돌려줌(`/var/lib/cr-reloaded`는 두 박스 모두 root 0700). `suricata.yaml`, 룰 폴더, eve 로그, rsyslog는 읽기 전용이고,
+  root 명령은 `/usr/local/bin/suricata -T`와 `-r <pcap>`(센서 이미지로 돌리는 래퍼), `/usr/local/sbin/tcpdump`
+  (`br0`에서 자기 홈으로만 쓰는 래퍼), `/usr/local/bin/suricatasc -c reload-rules`뿐임. 이 래퍼는 reload 전에 룰 파일을
+  `/var/lib/cr-reloaded/ids`에 복사하고, `config: logging` 룰이 있으면 불러오지 않고 멈추고, 아니면 원래 경로에 root
+  전용으로 깔고, reload가 끝나면 ACL을 돌려준 뒤 플랫폼에 정상 요청 알림을 물어 경고로 찍음(`/var/lib/cr-reloaded`는 두 박스 모두 root 0700). `suricata.yaml`, 룰 폴더, eve 로그, rsyslog는 읽기 전용이고,
   `/usr/local/share/slot`(edge.nft, 로그 중계)과 `/var/lib/cr-ruletest`는 root 0700, 고객 홈과 프로그램 폴더는
   `cr-users` 0750임. nft 울타리(`/etc/nftables.conf`)는 WAF보다 좁아서 `lo`로 나가는 패킷도 목적지가
   `127.0.0.0/8`, `::1`일 때만 통과시킴(로그 중계가 자기 주소의 514번에 있기 때문). 이 파일에는 그 테이블만

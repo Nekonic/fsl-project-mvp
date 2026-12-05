@@ -163,7 +163,8 @@ the result page counts it apart under `free_actions`.
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
 user's ruling). The benign cases still matter: a WAF reload that can refuse
 a request (`SecRuleEngine On`, a `ctl:ruleEngine=On`, or an nginx `deny`,
-`limit_req`, `limit_conn` or `return` in the defence files) goes live only
+`limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`,
+`client_max_body_size` or a `modsecurity` directive in the defence files) goes live only
 after a rule test of the same files that replayed every benign case of the
 round and refused none of them; a benign case with no recording fails the
 test, and a reload that can refuse nothing goes live with no test

@@ -147,7 +147,9 @@ WRAPPER_LINES = ["deny 203.0.113.9;", "access_log /etc/cron.d/x x;", "  log_form
                  "set_real_ip_from 127.0.0.1;", "real_ip_header X-Forwarded-For;", "include /home/analyst/x.conf;",
                  "  IncludeOptional /tmp/x.conf", "SecAuditEngine Off", "SecRule ARGS \"@rx x\" \"id:1,ctl:auditEngine=Off\"",
                  "# access_log off;", "limit_req zone=perip burst=5;", "SecRuleEngine DetectionOnly",
-                 "location / { error_log /dev/null; }", "access_logging on;"]
+                 "location / { error_log /dev/null; }", "access_logging on;",
+                 "modsecurity_rules_file /home/analyst/x.conf;", "  modsecurity_rules_remote k https://x/r;",
+                 "modsecurity_rules 'SecRuleEngine On';"]
 
 
 @pytest.mark.parametrize("line", WRAPPER_LINES)

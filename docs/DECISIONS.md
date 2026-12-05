@@ -29,7 +29,7 @@ in the same commit. Below it the entries are append-only, newest last.
 
 ### Defence
 
-- A WAF reload that can refuse a request (`SecRuleEngine On`, `ctl:ruleEngine=On`, or an nginx `deny`, `limit_req`, `limit_conn` or `return` in the defence files) goes live only after the platform's rule test of the same files replayed every benign case of the round and refused none; a benign case with no recording fails the test; a reload that can refuse nothing goes live with no test. The wrapper asks the platform and waits; no answer in time refuses the reload and counts nothing. (2026-12-06)
+- A WAF reload that can refuse a request (`SecRuleEngine On`, `ctl:ruleEngine=On`, or an nginx `deny`, `limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`, `client_max_body_size` or `modsecurity*` directive in the defence files) goes live only after the platform's rule test of the same files replayed every benign case of the round and refused none; a benign case with no recording fails the test; a reload that can refuse nothing goes live with no test. The wrapper asks the platform and waits; no answer in time refuses the reload and counts nothing. (2026-12-06)
 - An IDS reload goes live with no test; the platform then replays the benign cases against the reloaded rules and the wrapper warns of those that alerted, counting nothing. (2026-12-06)
 - A `limit_req` stricter than the wargame's floor (board: 90 r/m, burst 4) is refused at the reload before any test, naming the floor, and counts nothing. (2026-12-06)
 - The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so a terminal reload that can refuse a request never loads files no rule test passed. (2026-12-03)
@@ -14747,3 +14747,17 @@ The user, 2026-12-06 (user-orders #141-#146, approved with "진행시켜"): "버
   baked again.
 
 Replaces: `defence_waf_apply|defence_waf_test|defence_ids_test|defence_waf_check|defence_probes|defence_ids_rules\b` in `platform/`, `bots/`, `test/`, `front/src/`, `openapi/`
+
+## 2026-12-06 — Review of the terminal-only change: more nginx directives that refuse ask for the check
+
+A review of the two entries above found that an nginx defence file could refuse every customer with no rule test
+while the engine stayed in DetectionOnly: `modsecurity_rules 'SecRuleEngine On';` in a site file turns the engine
+on for that site, and `auth_basic`, `auth_request` and `client_max_body_size` refuse requests by themselves. The
+wrapper's list of directives that make a reload ask the platform gains `auth_basic`, `auth_request`,
+`client_max_body_size` and any `modsecurity` directive. `modsecurity_rules_file` and `modsecurity_rules_remote` load
+a file the platform never reads, as `include` does, so the wrapper and `crs.measurement_in` refuse them as they
+refuse `include`. Tests: `platform/tests/test_reload_wrappers.py`, `platform/tests/test_analyst.py`.
+
+`docs/THREAT-MODEL.md`, `docs/ARCHITECTURE.md` (the two analyst accounts) and `docs/OPENSTACK.md` (the role table,
+the WAF account and the IDS checks) still described the passed lists and the rule test API; they now read as the
+code does.

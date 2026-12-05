@@ -721,7 +721,7 @@ with the links resolved.
 |---|---|---|
 | `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42; sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
 | `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, and `/etc/nginx/slot/board.listen` and `corp.listen`, the `listen` of each `server` (images baked before 2026-11-25 lack them, so their default server is always board and a corp slot's bare address reaches no site) |
-| `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging` or one whose sha256 is not in `/var/lib/cr-reloaded/ids.passed`, and loads that copy), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
+| `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and then prints the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`br0` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
 | `target` | `compute.base_image` | Docker and Compose; board's and corp's compose files rendered for a VM (`render.py`: fronts published on the stack's addresses, databases on the internal `<w>_backend`), their images pulled from GHCR at `CR_IMAGE_TAG` (required), brought up once and their volumes kept as the pristine data, `wargames.service` |
 
 The Ubuntu roles point apt at the Kakao mirror, purge `snapd` and
@@ -1004,9 +1004,11 @@ disables its linger, ends its logind sessions and kills its processes):
   `/var/lib/cr-crstest` (0700); write `/var/lib/cr-reloaded` (root 0700),
   where the wrapper's `-s reload` copies the six files, installs the copies
   over the live paths as root-only files, refuses them when they set the
-  platform's logging or include a file, or when their hash is not in
-  `/var/lib/cr-reloaded/waf.passed` (the platform lists there each rule test
-  of the round that passed, and clears it at the round's setup), runs
+  platform's logging or include a file, or, when they can refuse a request
+  and their hash is not in `/var/lib/cr-reloaded/waf.passed`, when the
+  platform's rule test asked through `waf.request` and answered in
+  `waf.result` fails them (the platform lists each passed hash there and
+  clears it at the round's setup), runs
   `nginx -t`, reloads, waits
   for a new worker, writes the reload time (`at`) and then gives the files
   back to `root:analyst 0664` (a save during the reload is refused); forward ports or sockets over its ssh login
@@ -1159,14 +1161,12 @@ refused before the write lands):
   `logger -T -n <the infra's log server address> -P 514 -t modsecurity x` fail;
 - `getfacl /var/lib/suricata/rules/local.rules` still names `user:analyst:rw-`
   after `sudo systemctl restart sensor.service`;
-- a rule added in the IDS terminal and reloaded is refused with "match no
-  rule test that passed" until `POST defence/ids/rules/test/` with the same
-  text passed; then it is the next IDS version with `source: terminal` and
-  that test on the next API request (`GET defence/ids/rules/versions/`); a
+- a rule added in the IDS terminal and reloaded is the next IDS version with
+  `source: terminal` on the next API request (`GET defence/ids/rules/versions/`;
+  since 2026-12-06 no passed test is asked, the check list above predates it); a
   rule with `config: logging disable, type tx, scope tx;` is refused by the
   reload before it loads, also when it is continued over lines with a
-  backslash; `sudo ls -l /var/lib/cr-reloaded/ids.passed` shows a root-only
-  file the round's setup emptied; `sudo ls /var/lib/cr-reloaded/ids/var/lib/suricata/rules`
+  backslash; `sudo ls /var/lib/cr-reloaded/ids/var/lib/suricata/rules`
   shows the copy after a reload and `ls /var/lib/cr-reloaded` fails as
   `analyst`; a file edited after a reload and before the next request is
   left as it is, and the version holds what was reloaded;

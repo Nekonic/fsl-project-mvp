@@ -64,7 +64,7 @@
 
 ### reload 검사
 
-1. WAF reload는 막을 수 있는 파일(`SecRuleEngine On`, `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`)일 때만
+1. WAF reload는 막을 수 있는 파일(`SecRuleEngine On`, `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`, `client_max_body_size`, `modsecurity*`)일 때만
    검사함. 플랫폼이 정상 케이스의 저장된 요청(probes)과 이 라운드에서 공격자가 보낸 요청을 임시 인스턴스에 다시 보냄.
    정상 요청을 하나라도 막거나 정상 고객 IP를 deny하면 reload를 거부하고 실수로 셈.
 2. `limit_req`가 워게임의 하한(rate와 burst)보다 낮으면 테스트 없이 거부하고 실수로 세지 않음.
