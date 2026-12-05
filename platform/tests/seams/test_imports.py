@@ -200,7 +200,7 @@ def test_the_checker_sees_a_framework_import_an_app_import_and_a_relative_import
 APPS = ("users", "telemetry", "training", "scoring")
 TRAINING_PARTS = ("content", "round", "traffic", "attack", "defence")
 SURFACES = {
-    "users": {"users/accounts.py", "users/permissions.py", "users/vpn.py"},
+    "users": {"users/permissions.py", "users/vpn.py"},
     "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/waf_log.py", "telemetry/command_log.py"},
     "scoring": set(SCORING_SURFACE),
     "training/content": {"training/content/problems.py", "training/content/probes.py", "training/content/bot_catalog.py"},
@@ -210,8 +210,7 @@ SURFACES = {
     "training/defence": {"training/defence/rules.py", "training/defence/terminal.py",
                          "training/defence/kibana_gate.py"},
 }
-SHARED_TO_VIEWS = {"cr/errors.py", "training/round/auth.py", "training/round/views_catch_up.py", "users/permissions.py",
-                   "users/accounts.py"}
+SHARED_TO_VIEWS = {"cr/errors.py", "training/round/auth.py", "training/round/views_catch_up.py", "users/permissions.py"}
 SERVER_LINES = {"training/defence/views_kibana.py": {"cr/strings.py"}}
 STAFF_RANGE_VIEWS = {"training/round/views.py": {"sandbox/service.py"}}
 VIEW_FRAMEWORKS = ("rest_framework", "drf_spectacular")
@@ -337,7 +336,7 @@ def test_rule_9_across_a_unit_or_training_part_only_its_surface_or_a_lower_model
 
 def test_the_checker_sees_a_reach_into_another_unit_s_inner_module(monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "targets", lambda path: {"users/blocks.py", "training/attack/cases.py",
-                                                                        "users/accounts.py"})
+                                                                        "users/permissions.py"})
 
     assert cross_part_strays("training/content/problems.py") == ["users/blocks.py"]
 

@@ -45,7 +45,18 @@ class PlayerLine(serializers.Serializer):
         return bot_runs.left_of_round(run, player.round) if run else None
 
 
-class RoundLine(serializers.Serializer):
+class StartingAndEnding:
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_starting_since(self, found) -> str | None:
+        since = lifecycle.starting_since(found)
+        return since.isoformat() if since else None
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_ending(self, found) -> bool:
+        return lifecycle.is_ending(found)
+
+
+class RoundLine(StartingAndEnding, serializers.Serializer):
     round = serializers.IntegerField(source="pk")
     wargame = serializers.CharField(source="allocation.wargame_id")
     problem = serializers.IntegerField(source="problem_id", allow_null=True)
@@ -55,15 +66,6 @@ class RoundLine(serializers.Serializer):
     ending = serializers.SerializerMethodField()
     starting_since = serializers.SerializerMethodField()
     players = PlayerLine(many=True, source="players.all")
-
-    @extend_schema_field(serializers.DateTimeField(allow_null=True))
-    def get_starting_since(self, found) -> str | None:
-        since = lifecycle.starting_since(found)
-        return since.isoformat() if since else None
-
-    @extend_schema_field(serializers.BooleanField())
-    def get_ending(self, found) -> bool:
-        return lifecycle.is_ending(found)
 
 
 class AllocationShown(serializers.Serializer):
@@ -167,7 +169,7 @@ class Forfeited(serializers.Serializer):
     reason = serializers.ChoiceField(choices=REASONS, source="end_reason")
 
 
-class RoundShown(serializers.Serializer):
+class RoundShown(StartingAndEnding, serializers.Serializer):
     round = serializers.IntegerField(source="pk")
     allocation = serializers.IntegerField(source="allocation_id")
     wargame = serializers.CharField(source="allocation.wargame_id")
@@ -185,15 +187,6 @@ class RoundShown(serializers.Serializer):
     ended_by_role = serializers.ChoiceField(choices=ENDED_BY_ROLES, allow_blank=True)
     operated = serializers.SerializerMethodField()
     judge_at = serializers.SerializerMethodField()
-
-    @extend_schema_field(serializers.DateTimeField(allow_null=True))
-    def get_starting_since(self, found) -> str | None:
-        since = lifecycle.starting_since(found)
-        return since.isoformat() if since else None
-
-    @extend_schema_field(serializers.BooleanField())
-    def get_ending(self, found) -> bool:
-        return lifecycle.is_ending(found)
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))
     def get_judge_at(self, found):

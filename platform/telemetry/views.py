@@ -6,7 +6,7 @@ from telemetry import alerts as alert_feed
 from telemetry import events as log
 from telemetry import serializers
 from training.round import auth
-from training.round.views_catch_up import ALERTS_READ, CatchingUpView
+from training.round.views_catch_up import ALERTS_READ, CatchingUpView, given
 
 
 class RoundEvents(CatchingUpView):
@@ -25,12 +25,6 @@ class RoundEvents(CatchingUpView):
                 else log.after(request.round.pk, asked["after"], viewer, kinds=asked.get("kinds")))
         return Response(serializers.Page({"events": page.events, "next": page.next, "more": page.more,
                                           "judged": request.round.judged_at is not None}).data)
-
-
-def given(serializer, data):
-    checked = serializer(data=data)
-    checked.is_valid(raise_exception=True)
-    return checked.validated_data
 
 
 class DefenceView(CatchingUpView):

@@ -20,21 +20,14 @@ from training.round import lifecycle as service
 from training.round import records
 from training.round import serializers
 from training.round import site as site_pane
-from training.round.views_catch_up import CatchingUpView
-from users import permissions as accounts
-from users import permissions as users
+from training.round.views_catch_up import CatchingUpView, given
+from users import permissions
 
 TAGS = ["match"]
 BOT_TAGS = ["bots"]
 RECORD_TAGS = ["records"]
 REFUSAL_HEADER = "X-Error-Code"
 STAFF_TAGS = ["staff"]
-
-
-def given(serializer, data):
-    checked = serializer(data=data)
-    checked.is_valid(raise_exception=True)
-    return checked.validated_data
 
 
 def shown_allocation(held, serializer=serializers.AllocationShown):
@@ -361,7 +354,7 @@ class BotRunFinish(LauncherView):
 
 
 class StaffRange(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.Range, operation_id="staff_range")
     def get(self, request):
@@ -373,7 +366,7 @@ def shown_removed(found) -> Response:
 
 
 class StaffFabric(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.Fabric, operation_id="staff_fabric")
     def get(self, request):
@@ -389,7 +382,7 @@ class StaffFabric(MatchView):
 
 
 class StaffLeftovers(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.RemovedList, operation_id="staff_leftovers_remove")
     def delete(self, request):
@@ -397,7 +390,7 @@ class StaffLeftovers(MatchView):
 
 
 class StaffPool(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.Pool, operation_id="staff_pool")
     def get(self, request):
@@ -413,7 +406,7 @@ class StaffPool(MatchView):
 
 
 class RecordProbes(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, request=None, responses={202: serializers.ProbeAllocation},
                    operation_id="staff_probes_record")
@@ -423,7 +416,7 @@ class RecordProbes(MatchView):
 
 
 class ProbeRecordings(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.ProbeRecordings, operation_id="staff_probes_download")
     def get(self, request, wargame_id: str):
@@ -431,7 +424,7 @@ class ProbeRecordings(MatchView):
 
 
 class ProbeProgress(MatchView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF_TAGS, responses=serializers.ProbeProgress, operation_id="staff_probes_progress")
     def get(self, request, allocation_id: int):
@@ -456,7 +449,7 @@ site_log = logging.getLogger("training.round.site")
 
 @extend_schema(exclude=True)
 class SiteProxy(CatchingUpView):
-    authentication_classes = (auth.PlayerTokenAuthentication, users.FramedSessionAuthentication)
+    authentication_classes = (auth.PlayerTokenAuthentication, permissions.FramedSessionAuthentication)
     permission_classes = [auth.InRound]
     renderer_classes = [Passthrough]
 

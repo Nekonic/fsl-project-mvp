@@ -19,5 +19,11 @@ class CatchingUpView(APIView):
             lifecycle.refuse_if_unread(request.round, what)
 
 
+def given(serializer, data):
+    checked = serializer(data=data)
+    checked.is_valid(raise_exception=True)
+    return checked.validated_data
+
+
 def end_if_all_objectives_lost(request) -> None:
     lifecycle.end_if_all_objectives_lost(request.round)

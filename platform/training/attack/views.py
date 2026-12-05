@@ -7,15 +7,9 @@ from rest_framework.response import Response
 from training.attack import actions as service
 from training.attack import serializers
 from training.round import auth
-from training.round.views_catch_up import CatchingUpView, end_if_all_objectives_lost
+from training.round.views_catch_up import CatchingUpView, end_if_all_objectives_lost, given
 
 TAGS = ["attack"]
-
-
-def given(serializer, data):
-    found = serializer(data=data)
-    found.is_valid(raise_exception=True)
-    return found.validated_data
 
 
 def answered(serializer, request, payload, code=status.HTTP_200_OK):

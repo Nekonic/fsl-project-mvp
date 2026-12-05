@@ -7,7 +7,7 @@ from rest_framework.views import APIView
 
 from cr import strings
 from training.defence import kibana_gate as service
-from users import permissions as accounts
+from users import permissions
 
 JSON = "application/json"
 
@@ -31,7 +31,7 @@ class FirstRenderer(negotiation.BaseContentNegotiation):
         return renderers[0], renderers[0].media_type
 
 
-class KibanaSession(accounts.SessionAuthentication):
+class KibanaSession(permissions.SessionAuthentication):
     def enforce_csrf(self, request):
         return None
 

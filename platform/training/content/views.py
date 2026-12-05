@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from training.content import problems as service
 from training.content import serializers
-from users import permissions as accounts
+from users import permissions
 
 CATALOG = ["catalog"]
 STAFF = ["staff"]
@@ -34,7 +34,7 @@ class OneProblem(APIView):
 
 
 class StaffProblems(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.StaffProblem(many=True), operation_id="staff_problems")
     def get(self, request):
@@ -48,7 +48,7 @@ class StaffProblems(APIView):
 
 
 class StaffProblem(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.StoredDocument, operation_id="staff_problem")
     def get(self, request, problem_id: int):
@@ -68,7 +68,7 @@ class StaffProblem(APIView):
 
 
 class Export(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.Document, operation_id="staff_problem_export")
     def get(self, request, problem_id: int):
@@ -76,7 +76,7 @@ class Export(APIView):
 
 
 class Import(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, request=serializers.Document, responses={201: serializers.StoredDocument},
                    operation_id="staff_problem_import")
@@ -86,7 +86,7 @@ class Import(APIView):
 
 
 class Validate(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, request=serializers.Document, responses=serializers.Validation,
                    operation_id="staff_problem_validate")
@@ -96,7 +96,7 @@ class Validate(APIView):
 
 
 class Postures(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.Posture(many=True), operation_id="staff_postures")
     def get(self, request):
@@ -109,7 +109,7 @@ class Postures(APIView):
 
 
 class OnePosture(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.Posture, operation_id="staff_posture")
     def get(self, request, posture_id: int):
@@ -122,7 +122,7 @@ class OnePosture(APIView):
 
 
 class Wargames(APIView):
-    permission_classes = [accounts.IsStaff]
+    permission_classes = [permissions.IsStaff]
 
     @extend_schema(tags=STAFF, responses=serializers.Wargame(many=True), operation_id="staff_wargames")
     def get(self, request):

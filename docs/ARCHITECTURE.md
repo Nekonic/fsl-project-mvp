@@ -123,7 +123,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 9. 단위나 `training/`의 부분 경계를 넘을 때는 그쪽의 공개 모듈(테스트의 `SURFACES`)이나 낮은 계층의 모델만
    import함.
 10. view와 serializer는 자기 부분, DRF, `cr.errors`, `training/round/auth.py`, `training/round/views_catch_up.py`,
-    `users/permissions.py`, `users/accounts.py`만 import함. 스태프 range view만 `sandbox/service.py`를 씀.
+    `users/permissions.py`만 import함. 스태프 range view만 `sandbox/service.py`를 씀.
 11. `objective.lost` 이벤트는 `scoring/`에서만 남김(종류 선언은 `telemetry/events.py`).
 12. `bots/`, `test/`, `bin/`, `front/`는 `platform/`을 import하지 않음. `/api/`의 클라이언트임.
 15. 모델 FK와 마이그레이션 의존성은 같은 앱이나 아래로만 향함: `auth` < `users` < `training` < `telemetry` <
