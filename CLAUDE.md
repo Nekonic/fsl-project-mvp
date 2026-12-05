@@ -62,7 +62,12 @@ is still written. Since 2026-11-30 a version goes to `main` only through the
 ruling lacks its order row (`bin/release-check`); a stop is also blocked by a quoted ruling with no order
 row or a `검사` on `pvp-check` files; briefs reaching `/opt/cr` must forbid
 chown; `pgrep -f`/`pkill -f` are denied; questions are held to three, each
-recommendation with its basis (the table in that entry). Each hook was added
+recommendation with its basis (the table in that entry). Since 2026-12-05
+`.claude/hooks/open-checks.py` holds a stop while a failed request has not been
+resent with `.claude/bin/probe` (or answered 2xx) or an item an agent returned
+as unchecked has had no command run on it (two hours at most), and sends back an
+agent report whose unchecked items carry no command it ran and no reason (check
+14). Each hook was added
 because a written rule had not stopped a mistake, and each refuses one narrow
 thing; its message says why. When its words seem to ask for more (stop all
 work, ask, wait), do what the user evidently wants: on 2026-12-03 an Esc

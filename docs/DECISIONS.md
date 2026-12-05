@@ -128,6 +128,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
 - The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
+- A failed request or an item an agent returned unchecked holds the reply until a command looks at it (`.claude/hooks/open-checks.py`, `.claude/bin/probe`). (2026-12-05)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
 - Passwords hash with Argon2id at OWASP's minimum (19 MiB, 2 iterations, parallelism 1); an older PBKDF2 hash moves over at its next sign-in. (2026-12-04)
@@ -14472,3 +14473,39 @@ longer waits for the wargame read when it has nothing to group.
 Tests: `platform/tests/training/round/test_lifecycle.py`, `platform/tests/training/round/test_panes.py`,
 `platform/tests/test_front.py`, `front/src/review55s.test.tsx`, `front/src/pages/pages.test.tsx`,
 `front/src/panes/panes.test.tsx`.
+
+## 2026-12-05 — Check 14: a failed request and an agent's unchecked item stay open until a command looks
+
+Two mistakes on 2026-12-05 that no hook saw. One urllib request to `https://fsl.aps.or.kr` got `HTTP Error 403`; the
+session switched to the VM address and wrote that Cloudflare refuses Python requests, without sending it again or
+looking at who answered (the user: "인터넷 문제인지 waf에서 막은지도 확인안했어?"). Then the docs workflow's agents
+returned five items as "확인 못 한 것", all checkable with one command each, and the session relayed them as a table
+(the user: "확인하지 못한 것은 니가 제대로 확인을 안한거잖아"). The written rules allowed both: the output style said
+to write "확인 안 한 것" once, and memory said to mark "미검증" and move on, and to conclude after one round. After the
+user approved the plan ("어 만들고"), the hook and the probe below were built, and those lines now say a checkable
+item is run, not labelled.
+
+| # | Mechanism | Where | Blocks |
+|---|---|---|---|
+| 14 | a failed request or an unchecked item stays open until a command looks | `.claude/hooks/open-checks.py` (PostToolUse and PostToolUseFailure on Bash, UserPromptSubmit, Stop, SubagentStop), `.claude/bin/probe` | a stop while the session's ledger (`~/.cache/fsl-work/open-checks/<session>.json`) holds an entry under two hours old: a host whose request printed a 4xx or 5xx status or a connection error (not under `bin/verify`, pytest, `bin/acceptance`, `bin/cloud`), until `.claude/bin/probe` runs on that host or the host answers 2xx; or an item a task notification's output listed under a "not checked" label, until a Bash command touching it runs. When the user's last message said to stop (`하지 말고`, `멈춰`, `그만`), a reply passes that names a command for each entry in backticks. A subagent's report goes back while an item under such a label lacks a command it ran (backticked) and a reason it cannot settle it here (the user's machine, changes state, over 2 minutes) |
+
+`.claude/bin/probe URL` sends the same request three times with curl and three with Python urllib, prints status,
+`server`, `cf-ray`, `cf-mitigated` and 200 bytes of body for each, sends the same path to the origin named in
+`~/.cache/fsl-work/probe-origins` (`fsl.aps.or.kr http://192.168.2.247:8000`), and ends with who answered: `cloudflare`,
+`origin nginx-modsecurity` or `network(<error>)`. Its first run settled incident 1: curl got 200 three times, urllib 403
+`error code: 1010` from `server: cloudflare` three times, the origin 200 to both, and urllib with curl's User-Agent got
+200; so Cloudflare does refuse urllib's default User-Agent, which the session had written without checking.
+
+SubagentStop fires for workflow agents: a headless `claude -p` run with only a logging hook recorded `SubagentStop`
+with `agent_type` `workflow-subagent`, `last_assistant_message` and `agent_transcript_path`.
+
+Replay of the 12-05 session transcript (1189 replies, 11-24 to 12-05) through the hook, with no check ever run in
+reply: the 13:08:38 reply is held (`fsl.aps.or.kr` 'HTTP Error 403'), the 13:16:46 table is held (seven items from
+the workflow's output), and 7 of the docs workflow's 8 agent reports go back. Holds start 5 times in the whole
+transcript: the two incidents, two requests to the platform VM on 11-27 (a timeout, a refused connection) and one
+agent item on 12-04. Of the last 50 replies 9 are held: the two incidents and seven later replies of the same hour,
+held by the same seven items because the replay never runs the checks the hold asks for.
+
+Not adopted: refusing a reply by cause words (rewording passes), a model judging every reply (a `prompt` hook asks
+another model, so the same reply can pass one run and fail the next), denying a brief that asks for an unverified
+list (rewording passes; it is checklist item 5 in `before-delegate.sh` instead), another memory note alone.

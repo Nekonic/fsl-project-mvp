@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
+
+TRIES = 3
+TIMEOUT = 5
+BODY_BYTES = 200
+HEADERS = ("server", "cf-ray", "cf-mitigated")
+ORIGINS = Path(os.environ.get("CR_WORK_DIR") or Path.home() / ".cache/fsl-work") / "probe-origins"
+USAGE = "usage: .claude/bin/probe URL [METHOD]"
+
+
+def by_curl(url: str, method: str) -> dict:
+    with tempfile.NamedTemporaryFile() as body:
+        done = subprocess.run(
+            ["curl", "-sS", "-X", method, "--max-time", str(TIMEOUT), "-o", body.name, "-D", "-", url],
+            capture_output=True, text=True, timeout=TIMEOUT + 5)
+        if done.returncode != 0:
+            return {"error": (done.stderr.strip() or f"curl exit {done.returncode}")[:160]}
+        blocks = [block for block in re.split(r"\r?\n\r?\n", done.stdout) if block.startswith("HTTP/")]
+        lines = blocks[-1].splitlines() if blocks else []
+        status = int(lines[0].split()[1]) if lines else 0
+        headers = {}
+        for line in lines[1:]:
+            name, _, value = line.partition(":")
+            headers[name.strip().lower()] = value.strip()
+        return {"status": status, "headers": headers, "body": Path(body.name).read_bytes()[:BODY_BYTES]}
+
+
+def by_urllib(url: str, method: str) -> dict:
+    request = urllib.request.Request(url, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as answer:
+            return {"status": answer.status, "headers": {k.lower(): v for k, v in answer.headers.items()},
+                    "body": answer.read(BODY_BYTES)}
+    except urllib.error.HTTPError as refused:
+        return {"status": refused.code, "headers": {k.lower(): v for k, v in refused.headers.items()},
+                "body": refused.read(BODY_BYTES)}
+    except Exception as failed:
+        return {"error": f"{type(failed).__name__}: {failed}"[:160]}
+
+
+def line(client: str, attempt: int, answer: dict) -> str:
+    if "error" in answer:
+        return f"{client} {attempt}: error {answer['error']}"
+    headers = " ".join(f"{name}={answer['headers'].get(name, '-')}" for name in HEADERS)
+    body = answer["body"].decode("utf-8", errors="replace").replace("\n", " ")
+    return f"{client} {attempt}: {answer['status']} {headers} body={body!r}"
+
+
+def origin_for(host: str) -> str | None:
+    try:
+        rows = ORIGINS.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    for row in rows:
+        parts = row.split()
+        if len(parts) == 2 and parts[0] == host:
+            return parts[1].rstrip("/")
+    return None
+
+
+CLOUDFLARE_BODY = re.compile(rb"^error code: \d{4}|cloudflare|just a moment", re.I)
+
+
+def from_cloudflare(answer: dict, origin_passed: bool) -> bool:
+    headers = answer.get("headers") or {}
+    if "cf-mitigated" in headers:
+        return True
+    if headers.get("server", "").lower() != "cloudflare":
+        return False
+    return origin_passed or bool(CLOUDFLARE_BODY.search(answer.get("body") or b""))
+
+
+def who_answered(answers: list[dict], origin_answers: list[dict]) -> str:
+    answered = [answer for answer in answers if "error" not in answer]
+    if not answered:
+        return f"network({answers[-1]['error']})" if answers else "network(no attempt)"
+    origin_passed = any(answer.get("status", 999) < 400 for answer in origin_answers)
+    refused = [answer for answer in answered if answer["status"] >= 400]
+    if any(from_cloudflare(answer, origin_passed) for answer in refused):
+        return "cloudflare"
+    return "origin nginx-modsecurity"
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help"):
+        print(USAGE)
+        return 2
+    url = argv[0]
+    method = (argv[1] if len(argv) > 1 else "GET").upper()
+    parts = urlsplit(url)
+    if not parts.scheme or not parts.hostname:
+        print(USAGE)
+        return 2
+    paths = [parts.path or "/"]
+    if paths[0] == "/" and not parts.query:
+        paths.append("/api/auth/csrf/")
+    answers = []
+    origin_answers = []
+    tally = {}
+    for path in paths:
+        target = urlunsplit((parts.scheme, parts.netloc, path, parts.query, ""))
+        print(f"== {method} {target}")
+        for attempt in range(1, TRIES + 1):
+            for client, send in (("curl", by_curl), ("urllib", by_urllib)):
+                answer = send(target, method)
+                answers.append(answer)
+                tally.setdefault(client, []).append(str(answer.get("status", "error")))
+                print(line(client, attempt, answer))
+        origin = origin_for(parts.hostname)
+        if origin:
+            direct = origin + urlunsplit(("", "", path, parts.query, ""))
+            print(f"== origin {method} {direct}")
+            for client, send in (("curl", by_curl), ("urllib", by_urllib)):
+                answer = send(direct, method)
+                origin_answers.append(answer)
+                print(line(client, 1, answer))
+    print("statuses: " + "; ".join(f"{client} {' '.join(codes)}" for client, codes in tally.items()))
+    print(f"answered: {who_answered(answers, origin_answers)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
