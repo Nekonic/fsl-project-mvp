@@ -9,7 +9,7 @@ import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
   Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
-  Tile, Tiles, phaseTone, pvpTileLook, sideTileLook, type Column,
+  Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
@@ -80,7 +80,7 @@ function MyPlayers({ rounds, held }: { rounds: RoundLine[]; held: HeldRange[] })
           <ListRow key={`r${line.round}`} id={t("round.name", { round: line.round })} href={sides[0] ? to.player(line.round, sides[0]) : to.result(line.round)}
             main={<><Text tone="heading">{roundTitle(line)}</Text><Text small>{tFor("matchup", line.matchup)}</Text></>}
             side={<>
-              <Badge tone={phaseTone(line.phase)}>{tFor("phase", line.phase)}</Badge>
+              <Text tone={phaseWordTone(line.phase)}>{tFor("phase", line.phase)}</Text>
               {sides.map((side) => (
                 <Button key={side} tone="ghost" small href={to.player(line.round, side)}>{t(side === "attack" ? "page.attack" : "page.defence")}</Button>
               ))}

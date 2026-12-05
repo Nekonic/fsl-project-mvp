@@ -216,5 +216,6 @@ describe("every console slot keeps its height from the first paint to the judged
       expect({ step, ...now }).toEqual({ step, ...first });
     }
     expect(document.querySelector(".objective-marks")?.textContent).toContain(t("r24.objective.detected", { mark: t("mark.yes") }));
+    expect(document.querySelector(".objective-marks .badge:not(.is-reserved)")).toBeNull();
   });
 });

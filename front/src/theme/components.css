@@ -525,9 +525,9 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .objective-line.is-lost { border-left-color: var(--danger); }
 .objective-head { display: flex; align-items: center; gap: 8px; }
 .objective-head > :first-child { flex: 1; min-width: 0; color: var(--text); }
-.objective-marks { flex-wrap: nowrap; }
-.objective-line:not(.is-lost) > .objective-head { transform: translateY(calc((22px + 6px) / 2)); }
-.objective-line:not(.is-lost) > .objective-marks { visibility: hidden; }
+.objective-marks { flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 22px; }
+.objective-line:not(:has(> .objective-marks > :not(.is-reserved))) > .objective-head { transform: translateY(calc((22px + 6px) / 2)); }
+.objective-line:not(:has(> .objective-marks > :not(.is-reserved))) > .objective-marks { visibility: hidden; }
 .score-objectives table { table-layout: fixed; width: 100%; }
 .score-objectives th:nth-child(n+2) { width: 128px; }
 .score-origins table { table-layout: fixed; width: 100%; }

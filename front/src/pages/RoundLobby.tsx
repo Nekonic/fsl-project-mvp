@@ -635,9 +635,8 @@ export function RoundLobby({ params }: PageProps) {
   const name = t("allocation.name", { allocation: allocationId });
   const closing = close.busy && shown?.closed === null;
   const closingFor = useSecondsWhile(closing);
-  const state = !shown ? null : shown.closed !== null
-    ? <Badge>{t("lobby.closed")}</Badge>
-    : shown.ready ? null : <Badge tone="warn">{t("lobby.preparing")}</Badge>;
+  const state = shown && shown.closed === null && !shown.ready ? <Badge tone="warn">{t("lobby.preparing")}</Badge> : null;
+  const closedWord = shown && shown.closed !== null ? t("lobby.closed") : "";
   const host = shown ? wargameHost(shown.wargame) : "";
   const facts = shown
     ? [
@@ -649,7 +648,7 @@ export function RoundLobby({ params }: PageProps) {
   return (
     <AppPage title={name} crumbs={[{ label: name }]}>
       <Hero title={shown ? wargameName(shown.wargame) : name} badge={state}
-        lead={host ? [host] : []}
+        lead={host || closedWord ? [<Parts items={[host, closedWord].filter(Boolean)} />] : []}
         facts={facts}
         actions={shown && shown.closed === null
           ? <ConfirmButton busy={close.busy} confirm={t("lobby.close_confirm")} warning={closeWarning} onConfirm={() => void giveBack()}>{closing ? t("lobby.closing_elapsed", { seconds: closingFor }) : t("lobby.close")}</ConfirmButton>

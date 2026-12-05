@@ -6,7 +6,7 @@ import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
 import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, mistakesOnTheirTest, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
-import { byEndDescending, playerOf, RECORDS_PER_PAGE, Records } from "./Records";
+import { byEndDescending, playerOf, RecordPage, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
@@ -1384,6 +1384,17 @@ describe("Records pages", () => {
     expect(asked).toEqual([`/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=0`, `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=50`,
       `/api/records/?limit=${RECORDS_PER_PAGE + 1}&offset=100`]);
     history.replaceState(null, "", "/");
+  });
+});
+
+describe("Record page", () => {
+  it("says beside the end time that a record was kept before its judge, as a word and not a badge", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ record: 41, round_number: 812, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+      started: null, ended: "2026-01-01T00:00:00Z", end_reason: "time_up", incomplete: true, debrief: null, score: null })));
+    const page = render(<RecordPage params={{ record: "41" }} />);
+    await screen.findByText(t("records.incomplete"));
+    expect(page.container.querySelector(".hero-title")?.textContent).toBe("p");
+    expect(page.container.querySelector(".hero .badge")).toBeNull();
   });
 });
 

@@ -14647,3 +14647,9 @@ The objective marks, the list page titles and the hero icons follow the entry ab
 button names (`pool 채우기` and the rest) wait for the user. The objective card keeps its hidden row for the marks:
 without it the blue console's lead card leaves 90 px empty until the judge, which `npm run layout` refuses.
 
+A second look at the screens found four places the first pass left: the console objective card still drew 탐지 and 대응
+as badges (now coloured words, as in the debrief); a taken objective with no mark yet (the red console while the round
+runs) sat above an empty band (now centred like a row not taken); the home page drew a round's phase as a badge (now
+the coloured word the range page uses); and the range page drew 반납됨 as a badge beside the title (now a word after
+the host). The record page had lost 판정 전 보관 with its badge; it now reads after the end time.
+

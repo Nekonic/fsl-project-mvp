@@ -86,8 +86,8 @@ function useJudgedMarks(round: number, ended: boolean): { marks: Marks | null; j
   return { judging: false, marks: new Map(score.data.objectives.lost.map((lost) => [lost.key, { detected: lost.detected, responded: lost.responded, penalty: lost.penalty, responseSeconds: responseSeconds(lost) }])) };
 }
 
-function MarkBadge({ label, on }: { label: StringKey; on: boolean }) {
-  return <Badge tone={on ? "info" : "neutral"}>{t(label, { mark: t(on ? "mark.yes" : "mark.no") })}</Badge>;
+function MarkWord({ label, on }: { label: StringKey; on: boolean }) {
+  return <Text tone={on ? "info" : undefined}>{t(label, { mark: t(on ? "mark.yes" : "mark.no") })}</Text>;
 }
 
 export function respondedText(responded: boolean, seconds: number | null): string {
@@ -107,10 +107,10 @@ function ObjectiveMarks({ objective, marks, ended }: { objective: ObjectiveShown
   const seen = !ended && objective.state === "lost" && !objective.penalty && typeof objective.seen === "boolean" ? objective.seen : null;
   return (
     <span class="badges objective-marks">
-      {judged ? <MarkBadge label="r24.objective.detected" on={judged.detected} />
-        : seen !== null ? <MarkBadge label="r24.objective.detected" on={seen} />
+      {judged ? <MarkWord label="r24.objective.detected" on={judged.detected} />
+        : seen !== null ? <MarkWord label="r24.objective.detected" on={seen} />
           : <ReservedBadge />}
-      {judged ? <Badge tone={judged.responded ? "info" : "neutral"}>{respondedText(judged.responded, judged.responseSeconds)}</Badge>
+      {judged ? <Text tone={judged.responded ? "info" : undefined}>{respondedText(judged.responded, judged.responseSeconds)}</Text>
         : <ReservedBadge />}
     </span>
   );

@@ -7,7 +7,7 @@ import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
 import { navigate, usePlace } from "../router";
 import { t, tFor } from "../strings";
-import { Button, ErrorNotice, Hero, Loading, PageBody, Row, Stack, Table, Text, type Column } from "../ui";
+import { Button, ErrorNotice, Hero, Loading, PageBody, Parts, Row, Stack, Table, Text, type Column } from "../ui";
 import { DebriefReport, readsAgain, stepsLine } from "./Debrief";
 import { endReasonText, endedByText, problemOrNone } from "./roundText";
 import { wargameName } from "../wargame";
@@ -107,7 +107,8 @@ export function RecordPage({ params }: PageProps) {
   const title = record ? t("round.name", { round: record.round_number }) : t("page.record");
   const listTitle = t(useSession().me?.is_staff ? "r26.nav.records.staff" : "page.records");
   const heading = record ? problemTitle(record) || title : t("page.record");
-  const lead = record ? [endedAt(record)].filter(Boolean) : [];
+  const leadParts = record ? [endedAt(record), record.incomplete ? t("records.incomplete") : ""].filter(Boolean) : [];
+  const lead = leadParts.length ? [<Parts items={leadParts} />] : [];
   return (
     <AppPage title={t("page.record")} crumbs={[{ label: listTitle, href: to.records() }, { label: title }]}>
       <Hero title={heading} lead={lead} />
