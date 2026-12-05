@@ -34,10 +34,21 @@ def laid_out(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
-def blocking(root: Path) -> bool:
-    script = (assignments(NGINX, "CRS", "ENGINE_FILES", "SITE_FILES")
-              + functions(NGINX, "engine_on", "refusing_directives", "blocking") + 'blocking "$1"')
+def blocking(root: Path, started: str | None = None) -> bool:
+    mark = root / "waf.started"
+    if started is not None:
+        mark.write_text(started + "\n")
+    script = (assignments(NGINX, "CRS", "ENGINE_FILES", "SITE_FILES", "CANNOT_REFUSE")
+              + f"STARTED={mark}\n"
+              + functions(NGINX, "engine_on", "site_directives", "sites_cannot_refuse", "sites_sha",
+                          "sites_as_started", "blocking") + 'blocking "$1"')
     return subprocess.run(["sh", "-c", script, "sh", str(root)], capture_output=True).returncode == 0
+
+
+def sites_sha(root: Path) -> str:
+    script = assignments(NGINX, "SITE_FILES") + functions(NGINX, "sites_sha") + 'sites_sha "$1"'
+    return subprocess.run(["sh", "-c", script, "sh", str(root)], capture_output=True, text=True,
+                          check=True).stdout.strip()
 
 
 DETECTION_ONLY = {SETUP: "SecRuleEngine DetectionOnly\n"}
@@ -54,18 +65,48 @@ DETECTION_ONLY = {SETUP: "SecRuleEngine DetectionOnly\n"}
     ({**DETECTION_ONLY, HTTP: "deny 203.0.113.9;\n"}, True),
     ({**DETECTION_ONLY, BOARD: "location /wp-admin/ {\n    deny all;\n}\n"}, True),
     ({**DETECTION_ONLY, HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=120r/m;\n"}, False),
+    ({**DETECTION_ONLY, HTTP: "limit_req_zone $binary_remote_addr\n    zone=perip:10m rate=120r/m;\n"}, False),
+    ({**DETECTION_ONLY, HTTP: "limit_conn_zone $binary_remote_addr zone=held:10m;\n"}, False),
     ({**DETECTION_ONLY, BOARD: "limit_req zone=perip burst=5;\n"}, True),
     ({**DETECTION_ONLY, BOARD: "if ($http_user_agent ~ sqlmap) { return 403; }\n"}, True),
     ({**DETECTION_ONLY, HTTP: "# deny 203.0.113.9;\n"}, False),
     ({**DETECTION_ONLY, HTTP: "allow 203.0.113.9;\n"}, False),
+    ({**DETECTION_ONLY, BOARD: 'add_header X-Frame-Options "DENY" always;\n'}, False),
+    ({**DETECTION_ONLY, BOARD: 'add_header X-Note "#"; deny all;\n'}, True),
+    ({**DETECTION_ONLY, BOARD: "allow 10.0.0.1; deny all;\n"}, True),
     ({**DETECTION_ONLY, BOARD: "modsecurity_rules 'SecRuleEngine On';\n"}, True),
     ({**DETECTION_ONLY, BOARD: "location /wp-admin/ {\n    auth_basic \"admin\";\n}\n"}, True),
     ({**DETECTION_ONLY, BOARD: "client_max_body_size 1k;\n"}, True),
     ({**DETECTION_ONLY, CORP: "auth_request /check;\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "rewrite ^/(.*)$ /nowhere/$1 last;\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "location / {\n    proxy_pass http://127.0.0.1:9;\n}\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "location /search/ {\n    try_files $uri =404;\n}\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "location /static/ {\n}\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "error_page 502 =403 /x;\n"}, True),
+    ({**DETECTION_ONLY, BOARD: "'deny' all;\n"}, True),
 ])
-def test_a_reload_asks_the_platform_only_when_the_files_can_refuse_a_request(tmp_path, files, blocks):
+def test_a_reload_asks_the_platform_unless_no_site_directive_can_refuse_and_the_engine_only_detects(
+        tmp_path, files, blocks):
     assert blocking(laid_out(tmp_path, files)) is blocks, (
         "user 2026-12-06: 차단모드로 했으면 무조건 검사하고 아니면 굳이 검사 필요없잖아")
+
+
+def test_site_files_as_the_round_started_skip_the_check_while_the_engine_only_detects(tmp_path):
+    started = {**DETECTION_ONLY, BOARD: "deny 203.0.113.9;\n"}
+    sha = sites_sha(laid_out(tmp_path, started))
+
+    assert blocking(laid_out(tmp_path, started), started=sha) is False
+    assert blocking(laid_out(tmp_path, {**started, EXCLUSIONS: "SecRuleRemoveById 942100\n"}), started=sha) is False
+    assert blocking(laid_out(tmp_path, {**started, BOARD: "deny 203.0.113.10;\n"}), started=sha) is True
+    assert blocking(laid_out(tmp_path, {**started, SETUP: "SecRuleEngine On\n"}), started=sha) is True
+
+
+def test_the_platform_s_own_reload_marks_the_site_files_it_started_the_round_with():
+    wrapper = NGINX.read_text()
+    reload = wrapper[wrapper.index("trap handed_back EXIT"):]
+
+    assert 'if listed "$sha"; then\n  started=$(sites_sha "$staged")\nelif blocking "$staged"; then\n  checked "$sha"\nfi' in reload
+    assert reload.index('"$NGINX" -s reload') < reload.index('printf \'%s\\n\' "$started" > "$STARTED"')
 
 
 @pytest.mark.parametrize("files", [{SETUP: "SecRuleEngine On\n"}, DETECTION_ONLY, {},
@@ -209,7 +250,7 @@ def test_the_waf_wrapper_asks_only_after_the_measurement_check_and_before_nginx_
     wrapper = NGINX.read_text()
     reload = wrapper[wrapper.index("trap handed_back EXIT"):]
 
-    assert (reload.index("refuse_measured $(for file") < reload.index('if ! listed "$sha" && blocking "$staged"; then')
+    assert (reload.index("refuse_measured $(for file") < reload.index('elif blocking "$staged"; then')
             < reload.index('"$NGINX" -t') < reload.index('"$NGINX" -s reload'))
     assert reload.index("exec 9>>\"$SNAPSHOT.lock\"") > reload.index('"$NGINX" -s reload'), (
         "the snapshot readers' lock is taken only to swap the snapshot, never while the platform tests")
@@ -221,3 +262,13 @@ def test_the_ids_wrapper_reloads_with_no_test_and_asks_for_the_warning_after_the
     assert wrapper.index('mv "$staged" "$SNAPSHOT"') < wrapper.index('warned "$sha"')
     assert wrapper.index("exec 9>&-") < wrapper.index('warned "$sha"')
     assert "테스트" not in wrapper
+
+
+@pytest.mark.parametrize("text", ["bots/tools.py", "bots/README.md", "bots/prompts/defender.md"])
+def test_the_bot_texts_name_the_directives_a_reload_skips_the_check_for(text):
+    skipped = re.search(r'^CANNOT_REFUSE="([^"]+)"$', NGINX.read_text(), re.M)[1].split("|")
+    said = " ".join((ROOT / text).read_text().split())
+
+    assert all(directive in said for directive in skipped)
+    assert "the ones the round started with" in said
+    assert "deny, limit_req, limit_conn, return" not in said.replace("`", "")

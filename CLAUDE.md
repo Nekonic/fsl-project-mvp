@@ -161,14 +161,14 @@ an action sent from that same origin names) is attributed to objectives by its o
 the result page counts it apart under `free_actions`.
 
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
-user's ruling). The benign cases still matter: a WAF reload that can refuse
-a request (`SecRuleEngine On`, a `ctl:ruleEngine=On`, or an nginx `deny`,
-`limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`,
-`client_max_body_size` or a `modsecurity` directive in the defence files) goes live only
+user's ruling). The benign cases still matter: a WAF reload goes live only
 after a rule test of the same files that replayed every benign case of the
-round and refused none of them; a benign case with no recording fails the
-test, and a reload that can refuse nothing goes live with no test
-(2026-12-06). The reload wrapper on cr-waf asks the platform, which runs the
+round and refused none of them, run again at every such reload even for
+files that passed before; a benign case with no recording fails the test.
+Only a reload that cannot refuse a request skips it: the CRS engine only
+detects (no `SecRuleEngine On`, no `ctl:ruleEngine=On`) and the nginx defence
+files either are the ones the round started with or hold no directive but
+`allow`, `limit_req_zone`, `limit_conn_zone` and `add_header` (2026-12-06). The reload wrapper on cr-waf asks the platform, which runs the
 test, and prints only the normal requests it refused and the mistake count;
 the rest is read in Kibana. A `limit_req` below the wargame's floor is refused
 before any test and counts nothing. An IDS reload goes live with no test; the

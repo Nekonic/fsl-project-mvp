@@ -308,11 +308,6 @@ def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recordin
         return failed(refused_files(refused))
 
 
-def permitted(engine: str, files: Mapping[str, str], wired: Wired) -> None:
-    if engine == ENGINE_WAF:
-        crs.permit(wired.gateway, wired.waf, crs.loaded_sha(files, wired.waf))
-
-
 def forget_passed(wired: Wired) -> None:
     crs.forget_passed(wired.gateway, wired.waf)
     crs.forget_asked(wired.gateway, wired.waf)
@@ -330,8 +325,6 @@ def run(found, player, engine: str, given: Any, recordings: Sequence[Recording],
         try:
             result = outcome(engine, given if engine == ENGINE_IDS else files, wired, recordings, made.pk, found.pk,
                              attacks, customers)
-            if result["passed"]:
-                permitted(engine, files, wired)
         except BaseException:
             made.delete()
             raise

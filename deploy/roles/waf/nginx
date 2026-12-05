@@ -6,6 +6,7 @@ PID=/run/nginx.pid
 ANALYST=analyst
 SNAPSHOT=/var/lib/cr-reloaded/waf
 PASSED=/var/lib/cr-reloaded/waf.passed
+STARTED=/var/lib/cr-reloaded/waf.started
 REQUEST=/var/lib/cr-reloaded/waf.request
 CLAIMED=/var/lib/cr-reloaded/waf.claimed
 RESULT=/var/lib/cr-reloaded/waf.result
@@ -16,6 +17,7 @@ CRS=/etc/nginx/modsecurity/crs
 DEFENCE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf /etc/nginx/defence/corp.com.conf"
 ENGINE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf"
 SITE_FILES="/etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf /etc/nginx/defence/corp.com.conf"
+CANNOT_REFUSE="allow|limit_req_zone|limit_conn_zone|add_header"
 
 measured() {
   sed 's/#.*//' "$@" | grep -Eq '(^|[[:space:];{}])(access_log|log_format|error_log|open_log_file_cache|set_real_ip_from|real_ip_header|real_ip_recursive|include|modsecurity_rules_file|modsecurity_rules_remote)([^[:alnum:]_]|$)' && return 0
@@ -43,13 +45,58 @@ engine_on() {
     grep -v '^[[:space:]]*#' | grep -Eiq 'ctl:ruleEngine[[:space:]]*=[[:space:]]*On([^[:alnum:]_]|$)'
 }
 
-refusing_directives() {
-  for file in $SITE_FILES; do sed 's/#.*//' "$1$file" 2>/dev/null; echo; done |
-    grep -Eq '(^|[[:space:];{}])(deny|limit_req|limit_conn|return|modsecurity|modsecurity_rules|auth_basic|auth_request|client_max_body_size)([[:space:];]|$)'
+site_directives() {
+  for file in $SITE_FILES; do cat "$1$file" 2>/dev/null; printf '\n'; done | awk '
+    { text = text $0 "\n" }
+    END {
+      n = length(text); first = 1; word = ""
+      for (i = 1; i <= n; i++) {
+        c = substr(text, i, 1)
+        if (word == "" && c == "#") {
+          while (i <= n && substr(text, i, 1) != "\n") i++
+          continue
+        }
+        if (word == "" && (c == "\"" || c == "\047")) {
+          for (i++; i <= n && substr(text, i, 1) != c; i++) if (substr(text, i, 1) == "\\") i++
+          if (first) print "\"quoted\""
+          first = 0
+          continue
+        }
+        if (c == ";" || c == "{" || c == "}") {
+          if (word != "" && first) print word
+          word = ""; first = 1
+          continue
+        }
+        if (c == " " || c == "\t" || c == "\r" || c == "\n") {
+          if (word != "" && first) print word
+          if (word != "") first = 0
+          word = ""
+          continue
+        }
+        word = word c
+      }
+      if (word != "" && first) print word
+    }'
+}
+
+sites_cannot_refuse() {
+  ! site_directives "$1" | grep -Evxq "$CANNOT_REFUSE"
+}
+
+sites_sha() {
+  for file in $SITE_FILES; do
+    printf '%s  %s\n' "$(sha256sum < "$1$file" | cut -d' ' -f1)" "$file"
+  done | sha256sum | cut -d' ' -f1
+}
+
+sites_as_started() {
+  [ "$(sites_sha "$1")" = "$(cat "$STARTED" 2>/dev/null)" ]
 }
 
 blocking() {
-  engine_on "$1" || refusing_directives "$1"
+  engine_on "$1" && return 0
+  sites_as_started "$1" && return 1
+  ! sites_cannot_refuse "$1"
 }
 
 listed() {
@@ -119,21 +166,41 @@ checked() {
 }
 
 case "$*" in
-  "-s reload") ;;
-  -t|-T) refuse_measured $DEFENCE_FILES; exec "$NGINX" "$@" ;;
+  "-s reload"|-t|-T) ;;
   *) exec "$NGINX" "$@" ;;
 esac
 trap '' INT TERM HUP
 exec 8>>"$SNAPSHOT.reload.lock"
 flock 8
 staged=$(mktemp -d "$SNAPSHOT.new.XXXXXX")
+held=""
+pending=""
+started=""
 
 handed_back() {
-  for file in $DEFENCE_FILES; do
-    chown root:"$ANALYST" "$file"
+  [ -z "$pending" ] || rm -f "$pending"
+  for file in $held; do
+    chown "$ANALYST:$ANALYST" "$file"
     chmod 0664 "$file"
   done
   rm -rf "$staged"
+}
+
+copied() {
+  mkdir -p "$staged$(dirname "$1")"
+  if ! dd if="$1" of="$staged$1" iflag=nofollow,nonblock status=none 2>/dev/null; then
+    echo "적용하지 않음. 일반 파일이 아닌 방어 파일이 있음: $1" >&2
+    exit 1
+  fi
+}
+
+installed() {
+  pending=$(mktemp "$1.XXXXXX")
+  cat "$staged$1" > "$pending"
+  chmod 0644 "$pending"
+  mv -f "$pending" "$1"
+  pending=""
+  held="$held $1"
 }
 
 workers() {
@@ -146,14 +213,20 @@ workers() {
 
 trap handed_back EXIT
 for file in $DEFENCE_FILES; do
-  mkdir -p "$staged$(dirname "$file")"
-  cp "$file" "$staged$file"
-  install -m 0644 -o root -g root "$staged$file" "$file.reloading"
-  mv "$file.reloading" "$file"
+  copied "$file"
+done
+for file in $DEFENCE_FILES; do
+  installed "$file"
 done
 refuse_measured $(for file in $DEFENCE_FILES; do echo "$staged$file"; done)
+if [ "$*" != "-s reload" ]; then
+  "$NGINX" "$@"
+  exit 0
+fi
 sha=$(loaded_sha "$staged")
-if ! listed "$sha" && blocking "$staged"; then
+if listed "$sha"; then
+  started=$(sites_sha "$staged")
+elif blocking "$staged"; then
   checked "$sha"
 fi
 "$NGINX" -t
@@ -165,6 +238,7 @@ until workers | grep -qvxF "$before"; do
   [ "$tries" -lt 100 ] || { echo "nginx started no worker on the reloaded files" >&2; exit 1; }
   sleep 0.1
 done
+[ -z "$started" ] || printf '%s\n' "$started" > "$STARTED"
 date +%s.%N > "$staged/at"
 exec 9>>"$SNAPSHOT.lock"
 flock 9

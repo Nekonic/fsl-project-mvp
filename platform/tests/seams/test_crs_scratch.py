@@ -31,7 +31,7 @@ def configs(script: str) -> list[str]:
     return base64.b64decode(LAID_CONFIG.search(script)[1]).decode().split("\nnext\n")
 
 
-LIVE_FILES = 'base64 -w0 "$f" 2>/dev/null'
+LIVE_FILES = "iflag=nofollow,nonblock status=none 2>/dev/null | base64 -w0"
 EMPTY_LIVE = "\n" * len(WAF.files)
 
 

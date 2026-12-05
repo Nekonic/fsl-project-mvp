@@ -73,11 +73,11 @@ the round after three such refusals; you are not counted, but nothing refused ca
    request and response exclusion files and the nginx files that hold `deny` and `limit_req` (`http.conf` at the
    http level, one per site at the server level) are writable there, with `sudo nginx -t`, `sudo nginx -T` and
    `sudo systemctl reload nginx`. The logging (`log_format`, `access_log`, `error_log`, the audit log) is the
-   platform's and is refused. A reload of files that can refuse a request (the rule engine `On`, `deny`,
-   `limit_req`, `limit_conn`, `return`) waits up to four minutes while the platform replays every benign case of
-   the round against them; it goes live only when none was refused and no customer address is denied, and
-   otherwise prints the refused normal requests or the denied addresses. A reload in `DetectionOnly` with none
-   of those goes live at once. A reload is recorded as the next WAF version on the next request. Each call is a
+   platform's and is refused. A reload is checked unless the rule engine is `DetectionOnly` and the nginx files
+   hold nothing but `allow`, `limit_req_zone`, `limit_conn_zone` and `add_header` or are the ones the round
+   started with. A checked reload waits up to four minutes while the platform replays every benign case of the
+   round against them; it goes live only when none was refused and no customer address is denied, and otherwise
+   prints the refused normal requests or the denied addresses. An unchecked reload goes live at once. A reload is recorded as the next WAF version on the next request. Each call is a
    new login: `cd` and variables do not carry over.
 5. The same reload check replays the attacker's requests of this round against the files you reload: a WAF
    version that refuses them is what the response mark reads. Read alerts and refusals in `defence_alerts`,

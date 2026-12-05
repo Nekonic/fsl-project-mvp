@@ -82,7 +82,7 @@ def test_it_writes_the_defence_files_and_nothing_else_of_the_nginx_crs_logging_o
                                                     "/etc/rsyslog.conf", "/etc/rsyslog.d", "/usr/local/share/slot"}
     assert '\\( -group adm -o -group "$ACCOUNT" \\) -perm -g+w -exec chmod g-w {} +' in script
     assert tuple(defence) == WafConfig().files, "the files the analyst may write are the ones the platform reads"
-    assert 'chown root:"$ACCOUNT" "$file"' in script and 'chmod 0664 "$file"' in script
+    assert 'chown "$ACCOUNT:$ACCOUNT" "$file"' in script and 'chmod 0664 "$file"' in script
     assert script.index("\nnothing_writable_by_its_groups\n") < script.index("\ndefence_files_writable\n"), (
         "the defence files are made writable after every other file is made read-only")
     assert not any(file.endswith(("modsecurity.conf", "/conf.d/sites.conf")) for file in defence), (
@@ -119,12 +119,13 @@ def test_the_platform_s_logging_lies_outside_what_the_analyst_writes():
     assert "install -m 0644 suricata.yaml /etc/suricata/suricata.yaml" in (sensor / "install.sh").read_text()
 
 
-@pytest.mark.parametrize(("role", "wrapper", "reloading", "snapshot", "loaded"), [
-    ("waf", "nginx", '"$NGINX" -s reload', WafConfig().snapshot, WafConfig().files),
+@pytest.mark.parametrize(("role", "wrapper", "reloading", "snapshot", "loaded", "copy", "lay"), [
+    ("waf", "nginx", '"$NGINX" -s reload', WafConfig().snapshot, WafConfig().files,
+     'dd if="$1" of="$staged$1" iflag=nofollow,nonblock', 'cat "$staged$1" > "$pending"'),
     ("infra", "suricatasc", "sensor suricatasc -c reload-rules)", SensorConfig(name="cr-ids").snapshot,
-     (SensorConfig(name="cr-ids").rules,))])
+     (SensorConfig(name="cr-ids").rules,), 'cp "$', 'install -m 0644 -o root -g root "$staged')])
 def test_a_reload_snapshots_the_files_it_loads_where_the_analyst_cannot_write(role, wrapper, reloading, snapshot,
-                                                                               loaded):
+                                                                               loaded, copy, lay):
     script = (ROOT / "deploy/roles" / role / "analyst.sh").read_text()
     reload = (ROOT / "deploy/roles" / role / wrapper).read_text()
     names = dict(re.findall(r'^([A-Z_]+)=("[^"]*"|\S+)$', reload, re.M))
@@ -134,9 +135,9 @@ def test_a_reload_snapshots_the_files_it_loads_where_the_analyst_cannot_write(ro
     assert 'install -d -m 0700 -o root -g root "$SNAPSHOT_DIR"' in script
     assert script.rstrip().endswith("\nreload_snapshot_closed")
     assert tuple(listed.split()) == loaded, "the wrapper copies the files the platform reads back"
-    assert reload.index('cp "$') < reload.index(reloading) < reload.index('mv "$staged" "$SNAPSHOT"'), (
+    assert reload.index(copy) < reload.index(reloading) < reload.index('mv "$staged" "$SNAPSHOT"'), (
         "the files are copied before the reload and the snapshot is kept only after it")
-    assert reload.index('install -m 0644 -o root -g root "$staged') < reload.index(reloading), (
+    assert reload.index(lay) < reload.index(reloading), (
         "the engine loads the snapshot's copy, which the analyst cannot write until the reload is done")
     assert "trap handed_back EXIT" in reload and "trap '' INT TERM HUP" in reload
     assert 'flock 9' in reload and 'mktemp -d "$SNAPSHOT.new.XXXXXX"' in reload, "two reloads never share a snapshot"
@@ -172,7 +173,9 @@ def test_the_reload_wrapper_checks_the_snapshot_before_nginx_tests_or_loads_it_a
 
     assert reload.index("refuse_measured $(for file in $DEFENCE_FILES; do echo \"$staged$file\"") < reload.index(
         '"$NGINX" -t')
-    assert '-t|-T) refuse_measured $DEFENCE_FILES; exec "$NGINX" "$@" ;;' in wrapper
+    assert '"-s reload"|-t|-T) ;;' in wrapper
+    assert reload.index("refuse_measured $(for file in $DEFENCE_FILES") < reload.index('"$NGINX" "$@"\n  exit 0'), (
+        "a bare test or dump checks the same copies the reload would load")
 
 
 SEARCH_LINE = 'alert http any any -> any any (msg:"SQL"; content:"union"; sid:1;)\n'
@@ -233,3 +236,101 @@ def test_the_waf_wrapper_hashes_a_snapshot_as_the_platform_lists_a_passed_test(t
     assert ran.stdout.strip() == crs.loaded_sha(files)
 
 
+
+
+def wrapper_part(*names: str) -> str:
+    wrapper = (WAF / "nginx").read_text()
+    return "".join(re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", wrapper, re.M | re.S)[0] for name in names)
+
+
+def test_the_analyst_edits_the_defence_files_in_place_with_sed_i():
+    script = text()
+    writable = script[script.index("defence_files_writable() {"):]
+
+    assert 'chown root:"$ACCOUNT" "$dir"' in writable and 'chmod 1775 "$dir"' in writable, (
+        "sed -i writes a new file beside the old one and renames it over, so the analyst writes the directory; "
+        "the sticky bit keeps every root-owned CRS file there out of the analyst's reach")
+    assert 'dirname "$file"' in writable
+    dirs = {str(Path(path).parent) for path in WafConfig().files}
+    assert dirs == {"/etc/nginx/defence", "/etc/nginx/modsecurity/crs", "/etc/nginx/modsecurity/crs/rules"}
+
+
+def test_sed_i_works_on_a_defence_file_its_owner_holds_in_a_sticky_group_writable_directory(tmp_path):
+    folder = tmp_path / "defence"
+    folder.mkdir()
+    folder.chmod(0o1775)
+    edited = folder / "board.com.conf"
+    edited.write_text("deny 203.0.113.9;\n")
+    edited.chmod(0o664)
+
+    subprocess.run(["sed", "-i", "s/203.0.113.9/203.0.113.10/", str(edited)], check=True)
+
+    assert edited.read_text() == "deny 203.0.113.10;\n" and oct(edited.stat().st_mode & 0o777) == "0o664"
+
+
+def test_the_crs_rules_load_by_name_so_a_file_the_analyst_adds_beside_the_exclusions_loads_nowhere(tmp_path):
+    install = (WAF / "install.sh").read_text()
+    function = re.search(r"^rules_included_by_name\(\) \{\n.*?^\}\n", install, re.M | re.S)[0]
+    tree = tmp_path / "modsecurity"
+    (tree / "crs/rules").mkdir(parents=True)
+    for name in ("REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf", "REQUEST-942-APPLICATION-ATTACK-SQLI.conf",
+                 "RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf", "unicode.data"):
+        (tree / "crs/rules" / name).write_text("")
+    (tree / "modsecurity.conf").write_text((WAF / "modsecurity.conf").read_text().replace("/etc/nginx/modsecurity", str(tree)))
+
+    subprocess.run(["sh", "-c", f"set -eu; MODSEC_DIR={tree}\n" + function + "rules_included_by_name"], check=True)
+
+    included = re.findall(r"^Include (\S+)$", (tree / "modsecurity.conf").read_text(), re.M)
+    assert included == [f"{tree}/crs/crs-setup.conf"] + [
+        f"{tree}/crs/rules/{name}" for name in ("REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
+                                                "REQUEST-942-APPLICATION-ATTACK-SQLI.conf",
+                                                "RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf")]
+    assert install.index('install -m 0644 modsecurity.conf "$MODSEC_DIR/modsecurity.conf"\nrules_included_by_name\n')
+    assert (tree / "modsecurity.conf").read_text().count("\n") == (WAF / "modsecurity.conf").read_text().count("\n") + 2
+
+
+def test_the_reload_refuses_a_defence_file_the_analyst_swapped_for_a_link(tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("root:hash\n")
+    live = tmp_path / "live"
+    live.mkdir()
+    (live / "http.conf").symlink_to(secret)
+    staged = tmp_path / "staged"
+
+    ran = subprocess.run(["sh", "-c", f"set -eu; staged={staged}\n" + wrapper_part("copied") + 'copied "$1"; echo copied',
+                          "sh", str(live / "http.conf")], capture_output=True, text=True)
+
+    assert ran.returncode == 1 and "copied" not in ran.stdout
+    assert ran.stderr.startswith("적용하지 않음. 일반 파일이 아닌 방어 파일이 있음")
+    assert not (staged / str(live / "http.conf").lstrip("/")).exists() or (
+        staged / str(live / "http.conf").lstrip("/")).read_text() == ""
+
+
+def test_the_reload_lays_its_copy_over_a_link_instead_of_writing_through_it(tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("root:hash\n")
+    live = tmp_path / "live"
+    live.mkdir()
+    target = live / "http.conf"
+    target.symlink_to(secret)
+    staged = tmp_path / "staged"
+    (staged / str(live).lstrip("/")).mkdir(parents=True)
+    (staged / str(target).lstrip("/")).write_text("deny all;\n")
+
+    subprocess.run(["sh", "-c", f'set -eu; staged={tmp_path}/staged; held=""\n' + wrapper_part("installed")
+                    + 'installed "$1"', "sh", str(target)], check=True)
+
+    assert not target.is_symlink() and target.read_text() == "deny all;\n"
+    assert secret.read_text() == "root:hash\n"
+    assert sorted(path.name for path in live.iterdir()) == ["http.conf"]
+
+
+def test_the_reload_hands_back_only_the_files_it_laid_down_itself():
+    wrapper = (WAF / "nginx").read_text()
+    handed = wrapper_part("handed_back")
+
+    assert "for file in $held; do" in handed and "$DEFENCE_FILES" not in handed
+    assert 'chown "$ANALYST:$ANALYST" "$file"' in handed
+    reload = wrapper[wrapper.index("trap handed_back EXIT"):]
+    assert reload.index('copied "$file"') < reload.index('installed "$file"') < reload.index('"$NGINX" "$@"'), (
+        "nginx -t and -T read the root-owned copies too, so a link swapped in cannot leak a file through an error")

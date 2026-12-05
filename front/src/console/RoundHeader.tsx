@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { followUntilStarted, holdAllocation } from "../api/follow";
-import { useAction, useResource, useSession } from "../api/hooks";
+import { useAction, useEvents, useResource, useSession } from "../api/hooks";
 import { to } from "../links";
 import { navigate } from "../router";
 import type { Side } from "../panes/types";
@@ -194,12 +194,24 @@ export function knownEndReason(shown: Pick<Schemas["RoundShown"], "phase" | "end
 
 const MISTAKE_EVENTS = ["defence.mistake", "round.ended"];
 
+const MISTAKE_HEARD = ["defence.mistake"];
+
+export function leftHeard(events: Array<{ body: Record<string, unknown> }>): number | undefined {
+  const lefts = events.map((event) => event.body.left).filter((left): left is number => typeof left === "number");
+  return lefts.length ? Math.min(...lefts) : undefined;
+}
+
 function useMistakesFact(round: number, side: Side): { facts: RoundFact[]; answered: boolean } {
   const state = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
+  const [heard, setHeard] = useState<number | undefined>(undefined);
+  useEvents(side === "defence" ? round : null, MISTAKE_HEARD, (events) => {
+    const left = leftHeard(events);
+    if (left !== undefined) setHeard((was) => (was === undefined ? left : Math.min(was, left)));
+  });
   const answered = side !== "defence" || state.data !== undefined || state.error !== undefined;
   const mistakes = state.data?.mistakes;
   if (side !== "defence" || !mistakes?.counted) return { facts: [], answered };
-  const left = mistakes.left;
+  const left = heard === undefined ? mistakes.left : Math.min(mistakes.left, heard);
   return { facts: [{ label: "", value: t("mistakes.left", { left, allowed: mistakes.allowed }), tone: left <= 1 ? "danger" : undefined }], answered };
 }
 

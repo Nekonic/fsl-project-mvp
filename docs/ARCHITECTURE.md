@@ -500,14 +500,15 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   룰 테스트의 scratch도 같은 검사를 함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
-- WAF reload는 막을 수 있는 파일일 때만 룰 테스트를 거침(2026-12-06 결정). 래퍼(`deploy/roles/waf/nginx`)가
-  스냅샷에서 `SecRuleEngine On`(또는 설정이 없음), `ctl:ruleEngine=On`, nginx `deny`, `limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`, `client_max_body_size`, `modsecurity*`
-  가운데 하나를 찾고, 그 해시가 이번 라운드에 통과한 목록(`/var/lib/cr-reloaded/waf.passed`)에 없으면
-  `waf.request`를 쓰고 기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)가 요청을 가져가 `limit_req`가
+- WAF reload는 막을 수 없는 파일이 아니면 reload마다 룰 테스트를 거침(2026-12-06 결정). 래퍼(`deploy/roles/waf/nginx`)는
+  스냅샷의 CRS가 탐지만 하고(`SecRuleEngine On`이나 설정 없음, `ctl:ruleEngine=On`이 없음) nginx 방어 파일이 라운드
+  시작 때와 같거나(플랫폼이 직접 불러올 때 `/var/lib/cr-reloaded/waf.started`에 적은 해시) 지시어가 `allow`,
+  `limit_req_zone`, `limit_conn_zone`, `add_header`뿐일 때만 검사를 건너뜀. 그 밖에는 해시가 플랫폼이 직접 불러오는
+  중인 목록(`/var/lib/cr-reloaded/waf.passed`)에 없으면 `waf.request`를 쓰고 기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)가 요청을 가져가 `limit_req`가
   워게임 하한(`limit_floor_rpm`, `limit_floor_burst`)보다 낮으면 테스트 없이 거부하고(실수로 세지 않음), 아니면
   룰 테스트를 돌려 실수를 세고 `waf.result`에 답함. 래퍼는 막힌 정상 요청, deny한 정상 고객 IP, 실수 횟수만
-  찍음. 240초 안에 답이 없으면 reload를 거부하고 실수로 세지 않음. 막을 수 없는 파일(DetectionOnly이고 위
-  지시어가 없음)은 테스트 없이 불러옴.
+  찍음. 240초 안에 답이 없으면 reload를 거부하고 실수로 세지 않음. 막힌 요청 경로는 플랫폼이 디코딩해 답함
+  (`domain.traffic.readable_path`, 복기와 같음).
 - 룰 테스트는 엔진이 받아들이고(WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지
   않아야 통과임(`passed`, 걸린 케이스는 `failed_benign`). 고객 주소를 `deny`하는 파일도 통과시키지 않음
   (`denied_customers`). probes가 없어 시험하지 못한 정상 케이스가 하나라도 있거나 시험한 정상 케이스가 없으면
@@ -516,10 +517,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`defender_failed`)로 끝남. 크롤러와 스캐너 주소를 막는 것은 세지 않음. AI 방어자는 같은 거부를 받지만 세지
   않음. 결과(`RuleTest.result`)는 저장만 하고 API로 내보내지 않음. 버전의 `tested`와 `same_as_tested`, 대응 O의
   근거(`rules.applied`)가 이것을 씀.
-- 통과하면 `ruletest.permitted`가 박스가 계산하는 해시를 `sandbox.crs.permit`으로 root 전용 파일
-  `/var/lib/cr-reloaded/waf.passed`에 적음. 해시는 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은
-  것의 sha256(`crs.loaded_sha`)임. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`). 플랫폼이 직접
-  불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)은 `crs.apply`가 reload 전에 그 해시를 목록에 넣음.
+- 통과해도 해시를 어디에도 적지 않음. 같은 파일을 다시 reload하면 다시 검사함. 예전 테스트는 그 뒤에 온 공격을
+  재생하지 않았으므로 대응 O의 근거가 될 수 없기 때문임. 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes
+  만들기의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그 해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진
+  순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를 `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를
+  적용할 때 목록을 비움(`ruletest.forget_passed`).
 - IDS reload는 테스트 없이 불러옴. 래퍼(`deploy/roles/infra/suricatasc`)가 reload한 뒤 `ids.request`를 쓰고,
   플랫폼(`rules.answer_ids_reload`)이 정상 케이스의 pcap을 불러온 룰로 오프라인 재생해 알림이 난 요청을 답함.
   래퍼는 그 요청을 경고로 찍고 0으로 끝남. IDS 변경은 어디서도 실수로 세지 않음. 방어자는 `sudo tcpdump`로
@@ -776,11 +778,14 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일
-  여섯 개(root:analyst 0664)만 쓸 수 있으며, `sudo nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`만
+  여섯 개(analyst:analyst 0664)만 쓸 수 있으며(그 디렉터리 셋은 root:analyst 1775라 `sed -i`도 됨. sticky 비트라
+  root 소유 CRS 파일은 지우거나 바꿀 수 없고, CRS 룰은 굽기 때 이름으로 불러와(`install.sh`의
+  `rules_included_by_name`) 새로 만든 `.conf`는 어디서도 불러오지 않음), `sudo nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`만
   root로 돌림. `nginx`는 sudo의 `secure_path`에서 먼저 찾는 래퍼 `/usr/local/sbin/nginx`이고(`deploy/roles/waf/nginx`),
-  `-s reload`일 때만 방어 파일을 `/var/lib/cr-reloaded/waf`에 복사해 root 전용 파일로 원래 경로에 깔고, 측정용 설정
-  검사와, 막을 수 있는 파일이면 플랫폼의 검사(아래 WAF reload 항목)를 거친 뒤 `nginx -t`와
-  reload를 거쳐 master의 새 worker가 뜨면 파일을 root:analyst 0664로 돌려줌.
+  `-s reload`, `-t`, `-T`일 때 방어 파일을 링크를 따라가지 않고(`dd iflag=nofollow`) `/var/lib/cr-reloaded/waf`에
+  복사해 root 전용 파일로 원래 경로에 바꿔 깔고(링크면 거부), 측정용 설정 검사와, 막을 수 있는 파일이면 플랫폼의
+  검사(아래 WAF reload 항목)를 거친 뒤 `nginx -t`와 reload를 거쳐 master의 새 worker가 뜨면 자기가 깐 파일만
+  analyst:analyst 0664로 돌려줌. 플랫폼의 읽기와 쓰기(`sandbox/crs.py`)도 링크를 따라가지 않음.
   `systemctl reload nginx`도 drop-in(`nginx-reload.conf`)으로 같은 래퍼를 부름. 측정용 설정(`log_format`, `access_log`, rsyslog, 로그 전송)은 읽기 전용이고, ssh 포워딩이 막혀
   있으며 네트워크는 loopback만 닿음.
 - `deploy/roles/infra/analyst.sh`: 센서 쪽 계정 `analyst`. `local.rules`만 ACL(`u:analyst:rw`)로 쓸 수 있음.

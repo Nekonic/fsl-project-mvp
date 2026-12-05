@@ -104,6 +104,21 @@ rsyslog_may_read_the_waf_logs() {
   systemctl reload apparmor
 }
 
+rules_included_by_name() {
+  conf="$MODSEC_DIR/modsecurity.conf"
+  glob="Include $MODSEC_DIR/crs/rules/*.conf"
+  grep -qxF "$glob" "$conf"
+  while IFS= read -r line; do
+    if [ "$line" = "$glob" ]; then
+      for rule in "$MODSEC_DIR"/crs/rules/*.conf; do printf 'Include %s\n' "$rule"; done
+    else
+      printf '%s\n' "$line"
+    fi
+  done < "$conf" > "$conf.new"
+  chmod 0644 "$conf.new"
+  mv "$conf.new" "$conf"
+}
+
 logs_emptied() {
   install -m 0644 -o www-data -g adm /dev/null "$AUDIT_LOG"
   install -m 0644 -o www-data -g adm /dev/null "$ACCESS_LOG"
@@ -131,6 +146,7 @@ for site in http.conf board.com.conf corp.com.conf; do
 done
 
 install -m 0644 modsecurity.conf "$MODSEC_DIR/modsecurity.conf"
+rules_included_by_name
 install -m 0644 sites.conf /etc/nginx/conf.d/sites.conf
 sites_listening
 rm -f /etc/nginx/sites-enabled/default

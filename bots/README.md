@@ -68,9 +68,10 @@ replaces the one before. The bot needs `ssh` on its path and a route to the jump
 the answer is local, with the code `ssh_unavailable`.
 
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
-`sudo systemctl reload nginx`. A reload of files that can refuse a request (the rule engine `On`, `deny`,
-`limit_req`, `limit_conn`, `return`) waits while the platform's rule test replays the round's benign cases, and
-goes live only when it passed; it is recorded as the next WAF version on the next API request, like a human's
+`sudo systemctl reload nginx`. A reload is checked unless the rule engine only detects and the nginx files hold
+nothing but `allow`, `limit_req_zone`, `limit_conn_zone` and `add_header` or are the ones the round started with. A
+checked reload waits while the platform's rule test replays the round's benign cases, and goes live only when it
+passed; it is recorded as the next WAF version on the next API request, like a human's
 reload in the terminal. An AI defender's failed reloads are refused the same way and never counted.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule

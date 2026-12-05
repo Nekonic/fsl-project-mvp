@@ -32,7 +32,8 @@ def test_a_blocking_reload_the_benign_requests_pass_is_permitted_and_its_version
     service.record_terminal_reload(board_round)
 
     assert answer(cyber_range) == ["pass"]
-    assert sha in cyber_range.gateway.passed and cyber_range.gateway.asked is None
+    assert sha not in cyber_range.gateway.passed and cyber_range.gateway.asked is None, (
+        "a passed check lists nothing on the WAF, so the next reload of the same files is checked again")
     made = RuleTest.objects.get(round=board_round)
     assert made.result["passed"] is True and made.result["mistake"] is None
     cyber_range.gateway.edited(SETUP, ON, reloaded=True)
@@ -146,7 +147,8 @@ def test_an_ids_reload_is_recorded_with_no_test_and_its_alerts_on_normal_request
 
     head = service.versions(board_round, "ids")[-1]
     assert (head.source, head.files["local.rules"]) == ("terminal", SEARCH_RULE)
-    assert node.answered.splitlines()[1:] == ["checked", "alerted GET board.com /search/?q=it%27s"]
+    assert node.answered.splitlines()[1:] == ["checked", "alerted GET board.com /search/?q=it's"], (
+        "the terminal shows the path decoded, as the debrief does")
     assert node.asked is None
     assert not Mistake.objects.filter(round=board_round).exists(), (
         "user 2026-12-06: an IDS change counts no mistake")
@@ -165,3 +167,32 @@ def test_a_round_that_ended_answers_the_reload_but_counts_no_mistake(board_round
     assert answer(cyber_range) == ["fail", "request GET board.com /search/?q=hello"]
     assert not Mistake.objects.filter(round=board_round).exists()
     assert not Event.objects.filter(round_id=board_round.pk, kind="defence.mistake").exists()
+
+
+def test_a_reload_of_files_that_passed_before_is_checked_again_and_its_version_carries_the_newer_check(
+        board_round, defender, cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    sha = asked(cyber_range, **{SETUP: ON})
+    service.record_terminal_reload(board_round)
+    first = RuleTest.objects.get(round=board_round)
+
+    assert asked(cyber_range, **{SETUP: ON}) == sha
+    service.record_terminal_reload(board_round)
+
+    assert answer(cyber_range) == ["pass"]
+    newer = RuleTest.objects.filter(round=board_round).exclude(pk=first.pk).get()
+    cyber_range.gateway.edited(SETUP, ON, reloaded=True)
+    service.record_terminal_reload(board_round)
+    head = service.versions(board_round, "waf")[-1]
+    assert head.tested_id == newer.pk, (
+        "the newer check replayed the attacks sent since the first one, which response O reads")
+
+
+def test_a_refused_normal_request_is_shown_with_its_path_decoded(board_round, defender, cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    cyber_range.gateway.blocks = {"probe-board-normal-search-with-apostrophe": "Inbound Anomaly Score Exceeded"}
+    asked(cyber_range, **{SETUP: ON})
+
+    service.record_terminal_reload(board_round)
+
+    assert answer(cyber_range)[:2] == ["fail", "request GET board.com /search/?q=it's"]

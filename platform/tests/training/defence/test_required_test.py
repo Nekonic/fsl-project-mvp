@@ -58,14 +58,14 @@ def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(board_round, cy
     assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == []
 
 
-def test_a_passing_waf_test_lists_the_hash_the_reload_wrapper_computes_and_an_ids_test_lists_nothing(
-        board_round, cyber_range):
+def test_a_passing_test_lists_nothing_so_the_next_reload_of_the_same_files_is_checked_again(board_round,
+                                                                                              cyber_range):
     waf = waf_test(board_round, {HTTP: DENY})
     ids = rule_test(board_round, "ids", LOGIN_RULE)
 
     assert waf["passed"] is True and ids["passed"] is True
-    assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == [
-        crs.loaded_sha({**cyber_range.gateway.files, HTTP: DENY})]
+    assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == [], (
+        "an older test never replayed the attacks sent after it, so its pass is not reused")
     assert not any("cr-reloaded" in " ".join(one.argv) and "passed" in " ".join(one.argv)
                    for one in cyber_range.nodes["sensor"].sent), "user 2026-12-06: an IDS reload applies with no test"
 

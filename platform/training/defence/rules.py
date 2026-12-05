@@ -15,6 +15,7 @@ from django.utils import timezone
 from cr import config, errors
 from cr.config import configured
 from domain.round_rules import MISTAKES_ALLOWED, Phase
+from domain.traffic import readable_path
 from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
@@ -524,6 +525,10 @@ def floor_refusal(found: Round, files: Mapping[str, str]) -> list[str]:
               for one in below)]
 
 
+def request_line(kind: str, asked: Mapping[str, Any]) -> str:
+    return one_line(f"{kind} {asked['method']} {asked.get('host') or '-'} {readable_path(asked['path'])}")
+
+
 def waf_reload_lines(made: RuleTest) -> list[str]:
     result = made.result or {}
     if not made.syntax_ok:
@@ -533,7 +538,7 @@ def waf_reload_lines(made: RuleTest) -> list[str]:
         return ["pass"]
     rows = {row["case"]: row for row in result.get("cases") or ()}
     lines = ["fail"]
-    lines += [one_line(f"request {asked['method']} {asked.get('host') or '-'} {asked['path']}")
+    lines += [request_line("request", asked)
               for case in result.get("failed_benign") or () if (asked := rows.get(case, {}).get("request"))]
     lines += [one_line(f"unrecorded {case}") for case in result.get("untested_benign") or ()]
     lines += [one_line(f"denied {address}") for address in result.get("denied_customers") or ()]
@@ -576,7 +581,7 @@ def answer_ids_reload(found: Round) -> None:
     made = tested(found, defence_player(found), ENGINE_IDS, snapshot.text, list(benign.values()))
     alerted = [benign[case] for case in made.result.get("failed_benign") or () if case in benign]
     suricata.answer(node, sensor, sha, ["checked", *(
-        one_line(f"alerted {asked['method']} {asked.get('host') or '-'} {asked['path']}")
+        request_line("alerted", asked)
         for asked in (ruletest.refused_request(one) for one in alerted if one.request.is_file()))])
 
 

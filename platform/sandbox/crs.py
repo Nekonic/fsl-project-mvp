@@ -28,8 +28,9 @@ REVOKE = ('[ -f "$1" ] || exit 0; umask 077; { grep -vxF "$2" "$1" || [ $? -eq 1
           '&& mv "$1.new" "$1"')
 SETTLE_POLLS = 50
 MOST_BYTES = 200000
-READ_FILES = 'for f in "$@"; do base64 -w0 "$f" 2>/dev/null; echo; done'
-WRITE_FILE = 'cat > "$1"'
+READ_FILES = 'for f in "$@"; do dd if="$f" iflag=nofollow,nonblock status=none 2>/dev/null | base64 -w0; echo; done'
+WRITE_FILE = ('t=$(mktemp "$1.XXXXXX") || exit 1; '
+              'if cat > "$t" && chmod 0644 "$t" && mv -f "$t" "$1"; then exit 0; fi; rm -f "$t"; exit 1')
 READ_STOCK = 'base64 -w0 "$1"'
 READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exit 1; '
                  'for f in "$@"; do base64 -w0 "$d$f" || exit 1; echo; done')
@@ -568,7 +569,7 @@ def _prepared(files: Mapping[str, str], gateway, config: WafConfig, scratch: Scr
         f"-e 's#@upstream_port@#{scratch.upstream_port}#g' "
         f"-e 's#^\\(\\s*\\)modsecurity on;#&\\n\\1{UPSTREAM_STATUS_LINE}#' "
         f"{shlex.quote(config.probe_template)} > {scratch.conf}; "
-        f"find {scratch.sites} -name '*.conf' -exec sed -i -E "
+        f"find {scratch.sites} -type f -name '*.conf' -exec sed -i -E "
         f"'s#proxy_pass[[:space:]]+[^;]+;#proxy_pass http://{LOOPBACK}:{scratch.upstream_port};#g' {{}} +"
     )
     ran = gateway(["sh", "-c", script])

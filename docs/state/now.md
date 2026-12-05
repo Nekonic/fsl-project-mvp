@@ -84,11 +84,12 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 역할 이미지에 남은 문제
 
-12-06에 구운 `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`(같은 날 홈 소유자를 고친 `cr-infra-bake8`로 바꿈)에는 그전까지 미뤄 둔 수정(복기의 친 줄, 터미널 reload 문구와 시각, WAF 접근 로그의 밀리초 시각, rsyslog 반복 줄 접기 끔)이 들어 있습니다. 남은 것은 하나입니다.
+12-06에 구운 `cr-kali-bake10`, `cr-waf-bake9`, `cr-infra-bake7`(같은 날 홈 소유자를 고친 `cr-infra-bake8`로 바꿈)에는 그전까지 미뤄 둔 수정(복기의 친 줄, 터미널 reload 문구와 시각, WAF 접근 로그의 밀리초 시각, rsyslog 반복 줄 접기 끔)이 들어 있습니다. 아래 둘은 코드에서 고쳤고 다음 waf 굽기에 들어갑니다.
 
 | 이미지 | 증상 | 수정 위치 |
 |---|---|---|
-| waf | WAF 터미널에서 `sed -i`가 실패함(디렉터리 쓰기 권한) | 아직 안 고침. 29차 리뷰에서 찾아 재굽기 때 고치기로 미룸 |
+| waf | WAF 터미널에서 `sed -i`가 실패함(디렉터리 쓰기 권한) | 12-06 `deploy/roles/waf/analyst.sh`(디렉터리 root:analyst 1775, 파일 analyst 소유), `nginx`(링크 거부), `install.sh`(CRS 룰을 이름으로 불러옴). 굽기 전 |
+| waf | 검사를 건너뛰는 nginx 파일을 막는 지시어 목록으로 골라 `rewrite`, `try_files` 같은 것은 검사 없이 들어감 | 12-06 `deploy/roles/waf/nginx`: 막을 수 없는 지시어(`allow`, `limit_req_zone`, `limit_conn_zone`, `add_header`)만 있거나 라운드 시작 때와 같을 때만 건너뜀. 굽기 전 |
 
 ## main에 올리는 절차
 

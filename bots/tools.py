@@ -72,9 +72,10 @@ DESCRIPTIONS = {
     "defence_waf_version": "Read one recorded WAF version with the text of every file.",
     "defence_ids_version": "Read one recorded Suricata rule version with its text.",
     "defence_waf_terminal": "Get a short-lived shell on the WAF as analyst: a web terminal URL and an SSH jump grant. "
-                            "The WAF files are writable there, with sudo nginx -t and an nginx reload. A reload of "
-                            "files that can refuse a request (the rule engine On, deny, limit_req, limit_conn, return) "
-                            "waits while the platform replays the round's normal requests against them; it is "
+                            "The WAF files are writable there, with sudo nginx -t and an nginx reload. A reload is "
+                            "checked unless the rule engine only detects and the nginx files hold nothing but allow, "
+                            "limit_req_zone, limit_conn_zone and add_header or are the ones the round started with; "
+                            "a checked reload waits while the platform replays the round's normal requests; it is "
                             "refused when one is refused or a normal customer's address is denied, and that counts "
                             "as a mistake. A reload is recorded as the next WAF version on the next request.",
     "defence_ids_terminal": "Get a short-lived shell on the Suricata sensor's host as analyst: a web terminal URL and "
@@ -98,9 +99,10 @@ SHELL_DESCRIPTIONS = {
     ("defence", SHELL): "Run one shell command on the WAF as analyst, over the same SSH grant a human defender's "
                         "terminal uses (defence_waf_terminal). Each call is a new login, so cd and variables do not carry "
                         "over. The WAF files are writable there, with sudo nginx -t, sudo nginx -T and sudo systemctl "
-                        "reload nginx. A reload of files that can refuse a request (the rule engine On, deny, limit_req, "
-                        "limit_conn, return) waits up to four minutes while the platform replays the round's normal "
-                        "requests; it is refused when one is refused, a normal customer's address is denied or a "
+                        "reload nginx. A reload is checked unless the rule engine only detects and the nginx files "
+                        "hold nothing but allow, limit_req_zone, limit_conn_zone and add_header or are the ones the "
+                        "round started with; a checked reload waits up to four minutes while the platform replays the "
+                        "round's normal requests; it is refused when one is refused, a normal customer's address is denied or a "
                         "limit_req is below the round's floor. A reload is recorded as the next WAF version on the "
                         "next request.",
     ("defence", IDS_SHELL): "Run one shell command on the Suricata sensor's host as analyst, over the same SSH grant "

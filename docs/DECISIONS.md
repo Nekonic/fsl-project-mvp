@@ -29,10 +29,11 @@ in the same commit. Below it the entries are append-only, newest last.
 
 ### Defence
 
-- A WAF reload that can refuse a request (`SecRuleEngine On`, `ctl:ruleEngine=On`, or an nginx `deny`, `limit_req`, `limit_conn`, `return`, `auth_basic`, `auth_request`, `client_max_body_size` or `modsecurity*` directive in the defence files) goes live only after the platform's rule test of the same files replayed every benign case of the round and refused none; a benign case with no recording fails the test; a reload that can refuse nothing goes live with no test. The wrapper asks the platform and waits; no answer in time refuses the reload and counts nothing. (2026-12-06)
+- A WAF reload goes live only after the platform's rule test of the same files replayed every benign case of the round and refused none, run again at every such reload even for files that passed before; a benign case with no recording fails the test. Only a reload that cannot refuse a request skips it: the CRS engine only detects and the nginx defence files are the round's starting ones or hold no directive but `allow`, `limit_req_zone`, `limit_conn_zone` and `add_header`. The wrapper asks the platform and waits; no answer in time refuses the reload and counts nothing. (2026-12-06)
 - An IDS reload goes live with no test; the platform then replays the benign cases against the reloaded rules and the wrapper warns of those that alerted, counting nothing. (2026-12-06)
 - A `limit_req` stricter than the wargame's floor (board: 90 r/m, burst 4) is refused at the reload before any test, naming the floor, and counts nothing. (2026-12-06)
-- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so a terminal reload that can refuse a request never loads files no rule test passed. (2026-12-03)
+- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, and nothing else is listed there, so a terminal reload that can refuse a request never loads files without its own rule test. (2026-12-06)
+- The analyst edits the defence files in place (`sed -i` included): their directories are group-writable and sticky, the files are the analyst's, and every root read or write of them refuses or replaces a link instead of following it. (2026-12-06)
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
@@ -14761,3 +14762,46 @@ refuse `include`. Tests: `platform/tests/test_reload_wrappers.py`, `platform/tes
 `docs/THREAT-MODEL.md`, `docs/ARCHITECTURE.md` (the two analyst accounts) and `docs/OPENSTACK.md` (the role table,
 the WAF account and the IDS checks) still described the passed lists and the rule test API; they now read as the
 code does.
+
+## 2026-12-06 — A reload skips the check only when it cannot refuse; every checked reload is tested again; sed -i works on the WAF
+
+The user, 2026-12-06: "리로드 할때 일단 차단모드로 했으면 무조건 검사하고 아니면 굳이 검사 필요없잖아. 그리고 검사에 시간
+오래걸리지도 않잖아." A review of the terminal reload found six gaps; each is closed here.
+
+- **Which nginx files are checked.** The wrapper picked the reloads to check by a list of directives that refuse
+  (`deny`, `limit_req`, `return` and the rest); `rewrite`, a `proxy_pass` to nowhere, `try_files`, an empty
+  `location` and others could refuse every customer with no check. The list is turned around: while the CRS engine
+  only detects, a reload skips the check only when the nginx defence files hold no directive but `allow`,
+  `limit_req_zone`, `limit_conn_zone` and `add_header` (read as nginx tokenizes, so a `#` or `;` inside quotes hides
+  nothing), or when they are the ones the round started with (the hash the wrapper writes to
+  `/var/lib/cr-reloaded/waf.started` on the platform's own reload). Anything else is checked. ModSecurity rules under
+  DetectionOnly still skip; the `limit_req` floor refusal stays.
+- **No reuse of a passed check.** A passed test wrote its hash to `waf.passed`, and a later reload of the same files
+  skipped the check and was recorded with the old test, which never replayed the attacks sent after it, so the
+  version could not earn response O for them. A passed test now lists nothing; every reload that needs the check runs
+  it (about 4.5 s), and the version carries the newest passing test of its files. `waf.passed` holds only the
+  platform's own reloads while they run.
+- **Decoded paths.** The refused normal requests the WAF wrapper prints and the IDS wrapper's warning showed paths
+  URL-encoded. The platform writes them decoded with `domain.traffic.readable_path`, as the site pane and the debrief
+  read them; no role image changes for it.
+- **Bot texts.** `bots/tools.py`, `bots/README.md` and `bots/prompts/defender.md` named only `deny`, `limit_req`,
+  `limit_conn` and `return`; they now state the rule above.
+- **The round bar's 남은 기회.** It re-read the defence state when the follow poll (every 3 s) brought a
+  `defence.mistake` event, and that read waits for the round's log reader (up to 2 s) before it answers, so the bar
+  could show 3/3 for about five seconds after the terminal printed 실수 1/3. The bar now takes `left` from the event
+  itself, so it follows within one poll; the state read still follows.
+- **sed -i on the WAF.** `sed -i` writes a new file beside the old one and renames it over, which the analyst could
+  not do in root's directories. The three directories of the defence files are root:analyst 1775 and the files the
+  analyst's: the sticky bit keeps every root-owned CRS file out of reach, and the CRS rules load by name (the bake
+  rewrites the `rules/*.conf` include into one line per file), so a new `.conf` beside the exclusion files loads
+  nowhere. Since the analyst can now put a link where a defence file was, every root read or write of those paths
+  stops following links: the wrapper copies with `dd iflag=nofollow` (a link is refused) and lays its copies with
+  `mktemp` and `mv`, `nginx -t` and `-T` read the same root-owned copies, the wrapper hands back only the files it
+  laid, and `sandbox/crs.py` reads with `dd iflag=nofollow` and writes with `mktemp` and `mv`.
+- **Not measured.** The wrapper, the directory modes and the include list reach a range only with the next waf bake.
+
+Tests: `platform/tests/test_reload_wrappers.py`, `platform/tests/test_analyst.py`,
+`platform/tests/training/defence/test_terminal_reload_check.py`, `platform/tests/training/defence/test_required_test.py`,
+`front/src/mistakesHeader.test.tsx`.
+
+Replaces: `refusing_directives` in `deploy/`, `platform/`

@@ -52,8 +52,12 @@ nothing_writable_by_its_groups() {
 defence_files_writable() {
   for file in $DEFENCE_FILES; do
     [ -f "$file" ] || install -m 0644 /dev/null "$file"
-    chown root:"$ACCOUNT" "$file"
+    chown "$ACCOUNT:$ACCOUNT" "$file"
     chmod 0664 "$file"
+  done
+  for dir in $(for file in $DEFENCE_FILES; do dirname "$file"; done | sort -u); do
+    chown root:"$ACCOUNT" "$dir"
+    chmod 1775 "$dir"
   done
 }
 
