@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useResource } from "../api/hooks";
-import { useSecondsWhile } from "../elapsed";
+import { forgetElapsed, useElapsedSeconds } from "../elapsed";
 import { errorText, t, type StringKey } from "../strings";
 import { Button, FrameEmpty, Pane } from "../ui";
 import type { PaneProps } from "./types";
@@ -36,11 +36,44 @@ export const TERMINAL_RETRY_AFTER_MS = 2_000;
 export const TERMINAL_RETRIES = 5;
 export const TERMINAL_GIVE_UP_MS = 30_000;
 
-interface ShellWindow extends Window {
-  term?: { buffer?: { active?: { length?: number; getLine?: (row: number) => { translateToString?: (trim?: boolean) => string } | undefined } } };
+interface ShellLine {
+  translateToString?: (trim?: boolean) => string;
 }
 
-export type ShellState = "connecting" | "ready" | "refused";
+interface ShellBuffer {
+  length?: number;
+  baseY?: number;
+  cursorY?: number;
+  getLine?: (row: number) => ShellLine | undefined;
+}
+
+interface ShellWindow extends Window {
+  term?: { buffer?: { active?: ShellBuffer } };
+}
+
+export type ShellState = "connecting" | "output" | "ready" | "refused";
+
+export const SHELL_SETTLED_MS = 3_000;
+const PROMPT_AT_CURSOR = /[$#%>]$/;
+const HELD_KEYS = ["keydown", "keypress", "keyup", "paste", "compositionstart", "compositionupdate", "compositionend", "beforeinput", "input"];
+
+function screenOf(buffer: ShellBuffer): { text: string; cursor: string } {
+  const lines: string[] = [];
+  for (let row = 0; row < Math.min(buffer.length ?? 0, 200); row += 1) lines.push(buffer.getLine?.(row)?.translateToString?.(true) ?? "");
+  const at = buffer.cursorY === undefined ? lines.map((line) => line.trim()).filter(Boolean).length - 1 : (buffer.baseY ?? 0) + buffer.cursorY;
+  const cursor = buffer.cursorY === undefined ? (lines.filter((line) => line.trim())[at] ?? "") : (lines[at] ?? "");
+  return { text: lines.join("\n").trim(), cursor: cursor.trimEnd() };
+}
+
+export function shellScreen(frame: HTMLIFrameElement | null): string {
+  try {
+    const buffer = (frame?.contentWindow as ShellWindow | null | undefined)?.term?.buffer?.active;
+    if (buffer?.getLine) return screenOf(buffer).text;
+    return (frame?.contentDocument?.querySelector(".xterm-rows, .xterm-accessibility")?.textContent ?? "").trim();
+  } catch {
+    return "";
+  }
+}
 
 export function shellStateOf(frame: HTMLIFrameElement | null): ShellState {
   const shown = frame?.contentWindow as ShellWindow | null | undefined;
@@ -57,35 +90,69 @@ export function shellStateOf(frame: HTMLIFrameElement | null): ShellState {
   }
   const buffer = shown?.term?.buffer?.active;
   if (buffer?.getLine) {
-    for (let row = 0; row < Math.min(buffer.length ?? 0, 200); row += 1) {
-      if (buffer.getLine(row)?.translateToString?.(true).trim()) return "ready";
-    }
-    return "connecting";
+    const screen = screenOf(buffer);
+    if (!screen.text) return "connecting";
+    return PROMPT_AT_CURSOR.test(screen.cursor) ? "ready" : "output";
   }
   const rows = page.querySelector(".xterm-rows, .xterm-accessibility");
-  return rows && (rows.textContent ?? "").trim() ? "ready" : "connecting";
+  const text = (rows?.textContent ?? "").trim();
+  if (!text) return "connecting";
+  return PROMPT_AT_CURSOR.test(text) ? "ready" : "output";
+}
+
+function holdKeysUntilReady(frame: HTMLIFrameElement | null, ready: { current: boolean }, held: WeakSet<Document>): void {
+  let page: Document | null | undefined;
+  try {
+    page = frame?.contentDocument;
+  } catch {
+    return;
+  }
+  if (!page || held.has(page)) return;
+  held.add(page);
+  const refuse = (event: Event) => {
+    if (ready.current) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  HELD_KEYS.forEach((kind) => page?.addEventListener(kind, refuse, true));
 }
 
 export function ShellFrame({ src, title }: { src: string; title: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const ready = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ShellState>("connecting");
   const [gaveUp, setGaveUp] = useState(false);
-  const seconds = useSecondsWhile(state !== "ready" && !gaveUp);
+  const waiting = state !== "ready" && !gaveUp;
+  const seconds = useElapsedSeconds(waiting ? `shell:${src}` : null);
   useEffect(() => {
+    ready.current = false;
     setState("connecting");
     setGaveUp(false);
     const began = Date.now();
+    const held = new WeakSet<Document>();
+    let seen = "";
+    let seenSince = began;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const timer = setInterval(() => {
+      holdKeysUntilReady(frame.current, ready, held);
       const now = shellStateOf(frame.current);
-      if (now === "ready") {
+      const screen = now === "output" ? shellScreen(frame.current) : "";
+      if (screen !== seen) {
+        seen = screen;
+        seenSince = Date.now();
+      }
+      const settled = now === "output" && Date.now() - seenSince >= SHELL_SETTLED_MS;
+      if (now === "ready" || settled) {
+        ready.current = true;
+        forgetElapsed(`shell:${src}`);
         setState("ready");
         clearInterval(timer);
       } else if (now === "refused" && retry === undefined && attempt < TERMINAL_RETRIES) {
         retry = setTimeout(() => setAttempt((was) => was + 1), TERMINAL_RETRY_AFTER_MS);
         clearInterval(timer);
       } else if (Date.now() - began > TERMINAL_GIVE_UP_MS || (now === "refused" && attempt >= TERMINAL_RETRIES)) {
+        forgetElapsed(`shell:${src}`);
         setGaveUp(true);
         clearInterval(timer);
       }

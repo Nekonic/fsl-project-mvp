@@ -4,6 +4,7 @@ import { t } from "./strings";
 import { forgetPressed, notePressed, shownStartingSeconds, StartingFor } from "./console/RoundHeader";
 import { follow, FOLLOW_BEFORE_START_EVERY_MS, FOLLOW_EVERY_MS, followUntilStarted } from "./api/follow";
 import { forgetServerClock } from "./api/serverClock";
+import { ShellFrame } from "./panes/Terminal";
 
 afterEach(() => {
   cleanup();
@@ -59,5 +60,25 @@ describe("the start count (review r55 S1)", () => {
     await vi.advanceTimersByTimeAsync(1);
     await waitFor(() => expect(reads.length).toBe(5));
     stopFollowing();
+  });
+});
+
+describe("the terminal's wait (review r55 S4)", () => {
+  it("holds the keys typed while it connects instead of sending them to a shell that is not there yet", async () => {
+    render(<ShellFrame src="about:blank" title="waf" />);
+    const frame = document.querySelector("iframe") as HTMLIFrameElement;
+    await waitFor(() => {
+      const typed = new KeyboardEvent("keydown", { key: "c", cancelable: true, bubbles: true });
+      frame.contentDocument?.body.dispatchEvent(typed);
+      expect(typed.defaultPrevented).toBe(true);
+    });
+  });
+
+  it("keeps counting one wait when the frame is shown again", async () => {
+    const first = render(<ShellFrame src="about:blank#kali" title="kali" />);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe(t("terminal.connecting", { seconds: 1 })), { timeout: 3_000 });
+    first.unmount();
+    render(<ShellFrame src="about:blank#kali" title="kali" />);
+    expect(screen.getByRole("status").textContent).not.toBe(t("terminal.connecting", { seconds: 0 }));
   });
 });

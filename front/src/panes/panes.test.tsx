@@ -405,6 +405,11 @@ describe("shellStateOf", () => {
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["", ""]))).toBe("connecting");
     expect(shellStateOf(frameWith('<div class="xterm"></div>', ["", "analyst@kali:~$ "]))).toBe("ready");
   });
+
+  it("is not ready on typed keys echoed before the shell's prompt (review r55 S4)", () => {
+    expect(shellStateOf(frameWith('<div class="xterm"></div>', ["cat /etc", ""]))).toBe("output");
+    expect(shellStateOf(frameWith('<div class="xterm"></div>', ["┌──(kali㉿kali)-[~]", "└─$ "]))).toBe("ready");
+  });
 });
 
 describe("FiredBadge", () => {
