@@ -114,7 +114,8 @@ def player_of(found: Round, side: str, client: str, asked: dict, setup: dict, by
     if client == BOT:
         return seat_of(found, side, asked, setup, by)
     if "username" in asked:
-        return Player.objects.create(round=found, side=side, client=HUMAN, user=playing_user(asked["username"], path))
+        seated = playing_user(asked["username"], path)
+        return Player.objects.create(round=found, side=side, client=HUMAN, user=seated, username=seated.username)
     if asked.get("open") is True:
         return Player.objects.create(round=found, side=side, client=HUMAN)
     raise errors.Invalid(code="invalid_choice", path=path)
@@ -225,7 +226,7 @@ def join(found: Round, side: str, user) -> Player:
         return player
     if Player.objects.filter(round=found, user=user).exclude(side=side).exists():
         raise errors.Conflict(code="already_playing")
-    if not Player.objects.filter(pk=player.pk, user=None, client=HUMAN).update(user=user):
+    if not Player.objects.filter(pk=player.pk, user=None, client=HUMAN).update(user=user, username=user.username):
         raise errors.Conflict(code="player_taken")
     log.append(found.pk, "player.joined", {"side": side, "client": HUMAN})
     player.refresh_from_db()

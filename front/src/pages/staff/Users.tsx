@@ -12,6 +12,7 @@ type Block = Schemas["Block"];
 type Standing = "pending" | "active" | "disabled";
 
 export const RESET_COLUMN_WIDTH = "16rem";
+export const MANAGE_COLUMN_WIDTH = "17rem";
 
 export function standingOf(account: Account): Standing {
   if (account.approved) return "active";
@@ -39,8 +40,9 @@ function roleBadge(account: Account) {
   );
 }
 
-function AccountsCard({ section, accounts, onChanged, onRejected }: { section: StandingSection; accounts: Account[]; onChanged: (account: Account) => void; onRejected: (username: string) => void }) {
-  const reject = useRowAction<string, "delete", "/api/staff/users/{username}/">("delete", "/api/staff/users/{username}/");
+function AccountsCard({ section, accounts, onChanged, onRemoved }: { section: StandingSection; accounts: Account[]; onChanged: (account: Account) => void; onRemoved: (username: string) => void }) {
+  const remove = useRowAction<string, "delete", "/api/staff/users/{username}/">("delete", "/api/staff/users/{username}/");
+  const removeFor = (account: Account) => void remove.run(account.username, { params: { username: account.username } }).then((said) => said.ok && onRemoved(account.username));
   const approve = useRowAction<string, "post", "/api/staff/users/{username}/approve/">("post", "/api/staff/users/{username}/approve/");
   const disable = useRowAction<string, "post", "/api/staff/users/{username}/disable/">("post", "/api/staff/users/{username}/disable/");
   const reset = useRowAction<string, "post", "/api/staff/users/{username}/password/">("post", "/api/staff/users/{username}/password/");
@@ -51,6 +53,12 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
   };
   const { me } = useSession();
   const settled = (said: { data?: Account }) => said.data && onChanged(said.data);
+  const deleteButton = (account: Account) => (
+    <ConfirmButton tone="danger" small busy={remove.busyFor(account.username)} confirm={t("users.delete_confirm")}
+      warning={t("users.delete_warning", { username: account.username })} onConfirm={() => removeFor(account)}>
+      {t("users.delete")}
+    </ConfirmButton>
+  );
   const every: Record<StandingSection["columns"][number], Column<Account>> = {
     account: { key: "account", label: t("users.col.account"), cell: (account) => <IdentityCell name={account.username} /> },
     email: { key: "email", label: t("users.col.email"), cell: (account) => <Text cut>{account.email}</Text> },
@@ -59,15 +67,15 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
     approve: {
       key: "approve", label: "", kind: "end",
       cell: (account) => {
-        const failed = approve.errorFor(account.username) ?? reject.errorFor(account.username);
+        const failed = approve.errorFor(account.username) ?? remove.errorFor(account.username);
         return (
           <RowActions error={failed && errorText(failed)}>
             <Button tone="primary" small busy={approve.busyFor(account.username)}
               onClick={() => void approve.run(account.username, { params: { username: account.username } }).then(settled)}>
               {t("users.approve")}
             </Button>
-            <ConfirmButton small busy={reject.busyFor(account.username)} confirm={t("users.reject_confirm")}
-              onConfirm={() => void reject.run(account.username, { params: { username: account.username } }).then((said) => said.ok && onRejected(account.username))}>
+            <ConfirmButton small busy={remove.busyFor(account.username)} confirm={t("users.reject_confirm")}
+              onConfirm={() => removeFor(account)}>
               {t("users.reject")}
             </ConfirmButton>
           </RowActions>
@@ -75,15 +83,19 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
       },
     },
     enable: {
-      key: "enable", label: "", kind: "end",
-      cell: (account) => (
-        <RowActions error={approve.errorFor(account.username) && errorText(approve.errorFor(account.username))}>
-          <Button small busy={approve.busyFor(account.username)}
-            onClick={() => void approve.run(account.username, { params: { username: account.username } }).then(settled)}>
-            {t("users.enable")}
-          </Button>
-        </RowActions>
-      ),
+      key: "enable", label: "", kind: "end", width: MANAGE_COLUMN_WIDTH,
+      cell: (account) => {
+        const failed = approve.errorFor(account.username) ?? remove.errorFor(account.username);
+        return (
+          <RowActions error={failed && errorText(failed)}>
+            <Button small busy={approve.busyFor(account.username)}
+              onClick={() => void approve.run(account.username, { params: { username: account.username } }).then(settled)}>
+              {t("users.enable")}
+            </Button>
+            {deleteButton(account)}
+          </RowActions>
+        );
+      },
     },
     reset: {
       key: "reset", label: t("users.col.password"), kind: "nowrap", width: RESET_COLUMN_WIDTH,
@@ -97,15 +109,20 @@ function AccountsCard({ section, accounts, onChanged, onRejected }: { section: S
       ),
     },
     disable: {
-      key: "disable", label: "", kind: "end",
-      cell: (account) => account.username === me?.user ? <Text>{t("users.self")}</Text> : (
-        <RowActions error={disable.errorFor(account.username) && errorText(disable.errorFor(account.username))}>
-          <ConfirmButton small busy={disable.busyFor(account.username)} confirm={t("users.disable_confirm")}
-            onConfirm={() => void disable.run(account.username, { params: { username: account.username } }).then(settled)}>
-            {t("users.disable")}
-          </ConfirmButton>
-        </RowActions>
-      ),
+      key: "disable", label: "", kind: "end", width: MANAGE_COLUMN_WIDTH,
+      cell: (account) => {
+        if (account.username === me?.user) return <Text>{t("users.self")}</Text>;
+        const failed = disable.errorFor(account.username) ?? remove.errorFor(account.username);
+        return (
+          <RowActions error={failed && errorText(failed)}>
+            <ConfirmButton small busy={disable.busyFor(account.username)} confirm={t("users.disable_confirm")}
+              onConfirm={() => void disable.run(account.username, { params: { username: account.username } }).then(settled)}>
+              {t("users.disable")}
+            </ConfirmButton>
+            {deleteButton(account)}
+          </RowActions>
+        );
+      },
     },
   };
   return (
@@ -161,7 +178,7 @@ function BlocksCard() {
 export function Users(_props: PageProps) {
   const users = useResource("/api/staff/users/", {});
   const changed = (account: Account) => users.data && users.setData(users.data.map((one) => (one.username === account.username ? account : one)));
-  const rejected = (username: string) => users.data && users.setData(users.data.filter((one) => one.username !== username));
+  const removed = (username: string) => users.data && users.setData(users.data.filter((one) => one.username !== username));
   const of = (standing: Standing) => (users.data ?? []).filter((account) => standingOf(account) === standing);
   const shown = SECTIONS.filter((section) => section.standing === "active" || of(section.standing).length > 0);
   return (
@@ -170,7 +187,7 @@ export function Users(_props: PageProps) {
         <Section title={t("users.title")} large>
           {users.error ? <ErrorNotice error={users.error} /> : !users.data ? <Loading>{t("common.loading")}</Loading> : (
             <Stack>
-              {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRejected={rejected} />)}
+              {shown.map((section) => <AccountsCard key={section.standing} section={section} accounts={of(section.standing)} onChanged={changed} onRemoved={removed} />)}
               <BlocksCard />
             </Stack>
           )}

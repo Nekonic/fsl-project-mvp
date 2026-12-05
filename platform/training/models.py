@@ -9,6 +9,21 @@ from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 PROBLEM_SIDES = [("attack", "attack"), ("defence", "defence"), ("both", "both")]
 
 
+def kept_unless(still_held, collector, field, sub_objs, using) -> None:
+    held = list(still_held(sub_objs)[:20])
+    if held:
+        raise models.ProtectedError(f"{field.model.__name__}.{field.name} is still in play", set(held))
+    models.SET_NULL(collector, field, sub_objs, using)
+
+
+def null_once_round_ended(collector, field, sub_objs, using) -> None:
+    kept_unless(lambda seats: seats.exclude(round__phase=Phase.ENDED.value), collector, field, sub_objs, using)
+
+
+def null_once_closed(collector, field, sub_objs, using) -> None:
+    kept_unless(lambda allocations: allocations.filter(closed=None), collector, field, sub_objs, using)
+
+
 class Wargame(models.Model):
     id = models.CharField(max_length=32, primary_key=True)
     title = models.CharField(max_length=200)
@@ -44,6 +59,7 @@ class Problem(models.Model):
     revision = models.PositiveIntegerField(default=1)
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                related_name="+")
+    author_name = models.CharField(max_length=150, blank=True, default="")
     updated = models.DateTimeField(auto_now=True)
     start_posture = models.ForeignKey(Posture, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
 
@@ -78,7 +94,7 @@ class Allocation(models.Model):
     wargame = models.ForeignKey(Wargame, on_delete=models.PROTECT, related_name="+")
     purpose = models.CharField(max_length=8, choices=PURPOSES)
     slot = models.PositiveIntegerField(null=True, blank=True)
-    opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+    opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=null_once_closed, null=True, blank=True,
                                   related_name="+")
     opened = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
@@ -122,8 +138,9 @@ class Player(models.Model):
     round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="players")
     side = models.CharField(max_length=8, choices=PLAYER_SIDES)
     client = models.CharField(max_length=8, choices=CLIENTS)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=null_once_round_ended, null=True, blank=True,
                              related_name="+")
+    username = models.CharField(max_length=150, blank=True, default="")
     bot_name = models.CharField(max_length=64, blank=True, default="")
     token_hash = models.CharField(max_length=64, null=True, blank=True, unique=True)
     token_revoked_at = models.DateTimeField(null=True, blank=True)
@@ -133,6 +150,10 @@ class Player(models.Model):
     class Meta:
         ordering = ["round_id", "side"]
         constraints = [models.UniqueConstraint(fields=["round", "side"], name="one_player_per_side")]
+
+    @property
+    def seated_username(self) -> str | None:
+        return self.user.username if self.user_id else (self.username or None)
 
 
 RUN_STATES = [(state, state) for state in ("queued", "running", "finished", "failed")]
@@ -178,6 +199,8 @@ class RoundRecord(models.Model):
                                     related_name="+")
     defence_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                      related_name="+")
+    attack_username = models.CharField(max_length=150, blank=True, default="")
+    defence_username = models.CharField(max_length=150, blank=True, default="")
     steps = models.JSONField(default=dict)
     card = models.CharField(max_length=16, blank=True, default="")
     started = models.DateTimeField(null=True, blank=True)
@@ -193,6 +216,14 @@ class RoundRecord(models.Model):
 
     class Meta:
         ordering = ["-round_number"]
+
+    @property
+    def attack_player(self) -> str | None:
+        return self.attack_user.username if self.attack_user_id else (self.attack_username or None)
+
+    @property
+    def defence_player(self) -> str | None:
+        return self.defence_user.username if self.defence_user_id else (self.defence_username or None)
 
 
 class CustomerRequest(models.Model):

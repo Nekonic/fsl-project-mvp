@@ -10,6 +10,7 @@ const accounts: Account[] = [
   { username: "learner-one", email: "learner-one@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T10:00:00Z" },
   { username: "learner-two", email: "learner-two@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-11-03T11:00:00Z" },
   { username: "learner-three", email: "learner-three@example.com", approved: true, disabled: false, is_staff: false, joined: "2026-11-12T12:00:00Z" },
+  { username: "learner-four", email: "learner-four@example.com", approved: false, disabled: true, is_staff: false, joined: "2026-11-14T09:30:00Z" },
 ];
 
 function accountWith(username: string | undefined, approved: boolean): Account {
@@ -60,6 +61,8 @@ export const fixtures = [
   reply("post", "/api/staff/users/{username}/approve/", (asked) => accountWith(asked.params.username, true)),
   reply("post", "/api/staff/users/{username}/disable/", (asked) => accountWith(asked.params.username, false)),
   refuse("post", "/api/staff/users/{username}/disable/", 409, [{ path: "", code: "own_account" }], { variant: "own-account" }),
+  reply("delete", "/api/staff/users/{username}/", undefined),
+  refuse("delete", "/api/staff/users/{username}/", 409, [{ path: "", code: "account_in_play" }], { variant: "account-in-play" }),
   reply("get", "/api/staff/blocks/", [
     { id: 11, kind: "address", value: "192.0.2.31", username: "admin", reason: "failures", failures: 10, created: minutesFromNow(-20), until: minutesFromNow(25) },
     { id: 12, kind: "fingerprint", value: "a41f9c0e", username: "learner-three", reason: "failures", failures: 5, created: minutesFromNow(-10), until: minutesFromNow(12) },

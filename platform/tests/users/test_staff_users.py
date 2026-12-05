@@ -1,4 +1,7 @@
+from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
+
+from users.models import VpnProfile
 
 from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
@@ -51,22 +54,40 @@ def test_staff_cannot_disable_their_own_account(as_staff, staff):
     refused(as_staff.post(f"/api/staff/users/{staff.username}/disable/"), 409, "own_account")
 
 
-def test_staff_reject_a_waiting_sign_up_and_it_is_gone_but_an_approved_or_disabled_account_is_not_rejected(
-        as_staff, learner, make_user):
+def test_staff_delete_a_waiting_an_approved_and_a_disabled_account_and_each_is_gone(as_staff, learner, make_user):
     make_user("waiting", active=False)
     make_user("stopped", active=False)
     as_staff.post("/api/staff/users/stopped/disable/")
 
-    answer = as_staff.delete("/api/staff/users/waiting/")
+    answers = [as_staff.delete(f"/api/staff/users/{username}/").status_code
+               for username in ("waiting", learner.username, "stopped")]
 
-    assert answer.status_code == 204
-    assert "waiting" not in {account["username"] for account in as_staff.get("/api/staff/users/").json()}
-    refused(as_staff.delete(f"/api/staff/users/{learner.username}/"), 409, "not_pending")
-    refused(as_staff.delete("/api/staff/users/stopped/"), 409, "not_pending")
+    assert answers == [204, 204, 204]
+    assert {"waiting", "learner", "stopped"}.isdisjoint(
+        account["username"] for account in as_staff.get("/api/staff/users/").json())
+    assert not get_user_model().objects.filter(username__in=["waiting", "learner", "stopped"]).exists()
     refused(as_staff.delete("/api/staff/users/nobody/"), 404, "unknown_user")
 
 
-def test_a_learner_cannot_reject_a_sign_up(as_learner, make_user):
+def test_staff_cannot_delete_their_own_account(as_staff, staff):
+    refused(as_staff.delete(f"/api/staff/users/{staff.username}/"), 409, "own_account")
+
+    assert get_user_model().objects.filter(pk=staff.pk, is_staff=True).exists()
+
+
+def test_a_deleted_account_takes_its_vpn_profile_and_its_sessions_with_it(as_staff, learner):
+    signed_in = APIClient(REMOTE_ADDR=CALLER)
+    assert signed_in.login(username="learner", password=PASSWORD)
+    VpnProfile.objects.create(user=learner, public_key="pc", server_public_key="sp", server_private_key="sk",
+                              address="10.200.0.2", port=51900)
+
+    assert as_staff.delete(f"/api/staff/users/{learner.username}/").status_code == 204
+
+    assert not VpnProfile.objects.exists()
+    refused(signed_in.get("/api/me/"), 401, "not_signed_in")
+
+
+def test_a_learner_cannot_delete_an_account(as_learner, make_user):
     make_user("waiting", active=False)
 
     refused(as_learner.delete("/api/staff/users/waiting/"), 403, "not_staff")

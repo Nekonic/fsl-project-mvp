@@ -5,6 +5,7 @@ from django.db.models.signals import post_delete
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from tests.shape import refused
 from tests.training.round.conftest import bot_round, pvp
 from telemetry.models import Detection
 from training.models import BotRun, Round, RoundRecord
@@ -200,3 +201,26 @@ def test_a_round_a_player_ended_from_the_console_before_forfeits_had_their_own_r
                       900: ("ended_by_operator", "operator", "staff")}, (
         "review r34 C1: the staff records showed one forfeit as ○○ 님이 중간에 끝냄 and another as 공격 기권")
     assert (record["end_reason"], record["ended_by"]) == ("forfeit_defence", "")
+
+
+def test_a_deleted_account_s_ended_round_still_names_it_on_the_records_the_record_and_the_round(
+        allocation, learner, other, staff):
+    desk = APIClient(REMOTE_ADDR="203.0.113.9")
+    desk.force_authenticate(staff)
+    found = service.start_round(pvp(allocation, other, learner))
+
+    refused(desk.delete(f"/api/staff/users/{other.username}/"), 409, "account_in_play")
+    service.end_round(found, "ended_by_operator")
+    refused(desk.delete(f"/api/staff/users/{learner.username}/"), 409, "account_in_play")
+    allocations.close_allocation(allocation)
+    kept = records.keep(Round.objects.get(pk=found.pk))
+    deleted = [desk.delete(f"/api/staff/users/{username}/").status_code for username in (other.username,
+                                                                                          learner.username)]
+
+    assert deleted == [204, 204], "user-orders #128: a played account could not be deleted"
+    [line] = desk.get("/api/records/").json()
+    record = desk.get(f"/api/records/{kept.pk}/").json()
+    players = {player["side"]: player["username"] for player in desk.get(f"/api/rounds/{found.pk}/").json()["players"]}
+    assert (line["attack_player"], line["defence_player"]) == ("opponent", "learner")
+    assert (record["attack_player"], record["defence_player"]) == ("opponent", "learner")
+    assert players == {"attack": "opponent", "defence": "learner"}

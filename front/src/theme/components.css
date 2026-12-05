@@ -355,6 +355,7 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .case-request > summary { cursor: pointer; color: var(--text); }
 .confirm-held { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
+td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; align-items: flex-start; }
 .row-line { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border-subdued); }
 .row-line:first-child { border-top: 0; }
 .row-line > :first-child { flex: 1; min-width: 0; }

@@ -270,3 +270,14 @@ def test_the_check_of_an_empty_draft_names_what_publishing_it_still_needs_while_
         ("problem.summary", "required"), ("problem.body", "required"), ("round.bot_steps", "required"),
         ("round.cards", "cards_missing")}
     assert as_staff.post("/api/staff/problems/", draft, format="json").status_code == 201
+
+
+def test_a_problem_still_names_its_author_after_the_author_s_account_is_deleted(saved, as_staff, make_user):
+    writer = make_user("writer", staff=True)
+    as_staff.force_authenticate(writer)
+    written = as_staff.post("/api/staff/problems/", factories.round_problem(), format="json").json()
+    as_staff.force_authenticate(Problem.objects.get(pk=saved["problem"]["id"]).author)
+
+    assert as_staff.delete("/api/staff/users/writer/").status_code == 204
+
+    assert as_staff.get(f"/api/staff/problems/{written['problem']['id']}/").json()["problem"]["author"] == "writer"
