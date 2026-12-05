@@ -5,7 +5,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, mistakesOnTheirTest, readsAgain, respondedText, rowParts, rowText, techniqueName } from "./Debrief";
+import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, mistakesOnTheirTest, readsAgain, respondedText, rowParts, techniqueName } from "./Debrief";
 import { byEndDescending, playerOf, RecordPage, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -23,6 +23,8 @@ import { BOT_QUEUED_READ_EVERY_MS, openSeat, RoundLobby } from "./RoundLobby";
 import { heldRangeLine, heldRangeOf, Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles } from "./Home";
 import { wargameName } from "../wargame";
 import { Table, TopNav } from "../ui";
+
+const rowText = (...args: Parameters<typeof rowParts>): string => rowParts(...args).main;
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -145,7 +147,8 @@ describe("RoundLobby rounds", () => {
   it("names an unpublished problem by the title on the round line and offers no second seat to a seated player", async () => {
     lobbyWith([{ round: 70, wargame: "board", problem: 9, problem_title: "Draft problem", matchup: "atk_vs_bot", phase: "created", players: [human("attack", null), human("defence", "learner-one")] }]);
     expect(await screen.findByText("Draft problem")).toBeTruthy();
-    expect(screen.queryByText(t("player.join"))).toBeNull();
+    const join = t("home.join_side", { side: "", ro: "" }).trim();
+    expect(screen.queryAllByRole("button").filter((button) => button.textContent?.endsWith(join))).toEqual([]);
   });
 
   it("shows no problem for a pvp round, which opens from the wargame", async () => {
@@ -1184,7 +1187,7 @@ describe("result of a round still ending", () => {
       vi.advanceTimersByTime(SCORE_PENDING_READ_EVERY_MS);
       expect(screen.queryAllByText(t("score.pending"))).toHaveLength(0);
     });
-    expect(screen.getAllByText(t("result.objectives_title")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(t("result.objective")).length).toBeGreaterThan(0);
     history.replaceState(null, "", "/");
   });
 });
@@ -1702,7 +1705,7 @@ describe("debrief and result page judged together", () => {
   it("shows the debrief's result pending once when the debrief is, whatever the kept score says", () => {
     render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect([...document.querySelectorAll(".notice")].filter((notice) => notice.textContent === t("score.pending"))).toHaveLength(1);
-    expect(document.body.textContent).toContain(t("mark.pending"));
+    expect(document.body.textContent).toContain(t("score.pending"));
   });
 });
 

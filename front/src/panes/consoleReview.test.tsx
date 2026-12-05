@@ -2,7 +2,6 @@ import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 import { score } from "../../mock/fixtures/result";
 import { t } from "../strings";
-import { MistakesLine } from "./Mistakes";
 import { ScoreReport } from "./Score";
 
 afterEach(() => cleanup());
@@ -11,14 +10,6 @@ const MISTAKES_ALLOWED = 3;
 
 const made = (at: string, address: string) => ({ kinds: ["customer_denied" as const], engine: "waf" as const, test: 1, at, cases: [], addresses: [address] });
 const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51:00Z", "73.0.0.12"), made("2026-12-02T18:52:00Z", "175.192.0.11")];
-
-describe("the chances-left banner", () => {
-  it("shows only the chances left, with no fold, no detail and no rule lines", () => {
-    const view = render(<MistakesLine mistakes={{ counted: true, allowed: MISTAKES_ALLOWED, left: 0, made: three }} />);
-    expect(view.container.textContent).toBe(t("mistakes.left", { left: 0, allowed: MISTAKES_ALLOWED }));
-    expect(view.container.querySelector("details, button, [title]")).toBeNull();
-  });
-});
 
 describe("the result of a round the defender lost by mistakes", () => {
   it("lists the three mistakes that ended it", () => {

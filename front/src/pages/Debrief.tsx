@@ -330,10 +330,6 @@ function commandRest(row: TimelineRow): string[] {
   return rest ? [t("r46.debrief.more_commands", { count: count(rest) })] : [];
 }
 
-export function rowText(row: TimelineRow, marks: ObjectiveMark[] = [], pending = false, endedBy = ""): string {
-  return rowParts(row, marks, pending, endedBy).main;
-}
-
 function eventText(row: TimelineRow, params: StringParams): string {
   if (row.kind === "origin.spent" && row.by === GIVEN_UP_BY) return t("debrief.row.origin.given_up", params);
   if (row.kind === "commands.stopped") {

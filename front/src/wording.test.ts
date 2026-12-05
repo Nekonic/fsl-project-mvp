@@ -38,7 +38,7 @@ describe("console wording", () => {
 
 
   it("gives no guessed duration while a round starts or a range is returned, and names no round that may not run", () => {
-    for (const key of ["lobby.starting", "lobby.closing_elapsed", "lobby.creating_elapsed"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
+    for (const key of ["lobby.closing_elapsed", "lobby.creating_elapsed"] as const) expect(t(key)).not.toMatch(/\d+(초|분)/);
   });
 
   it("keeps none of the WAF pane's mechanism sentences: what a terminal reload needs, what the rule test leaves unchecked", () => {
@@ -103,9 +103,7 @@ describe("console wording", () => {
   });
 
   it("writes the range table's state cells as 개조식", () => {
-    for (const key of ["lobby.starting"] as const) {
-      expect(t(key)).not.toMatch(POLITE);
-    }
+    expect(t("r33.lobby.starting_elapsed")).not.toMatch(POLITE);
   });
 
 
@@ -113,7 +111,6 @@ describe("console wording", () => {
   it("keeps none of the mechanism sentences, screen pointers and obvious tails cut in review 27", () => {
     expect(allEntries().filter(([, text]) => MECHANISM_CUT.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
     expect(Object.keys(table).filter((key) => MECHANISM_CUT_KEYS.includes(key))).toEqual([]);
-    expect(t("score.pending")).toBe(t("mark.pending"));
   });
 });
 

@@ -90,8 +90,6 @@ function Objectives({ score }: { score: ScoreShown }) {
   );
 }
 
-export const ATTACK_BOT_MATCHUP = "def_vs_bot";
-
 export function spentText(origin: Pick<OriginActivity, "spent_at" | "spent_by">): string {
   if (!origin.spent_at) return "";
   const by = origin.spent_by === "player" ? t("r23.result.spent_by.player") : origin.spent_by ?? "";

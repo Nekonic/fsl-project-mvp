@@ -184,7 +184,7 @@ describe("Objectives", () => {
     expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
     expect(screen.getByText(t("objective.lost")).classList.contains("tone-danger")).toBe(true);
     expect(screen.getByText(t("objective.lost")).closest(".badge")).toBeNull();
-    expect(screen.getByText(t("objective.unseen"))).toBeTruthy();
+    expect(screen.getByText(t("r24.objective.detected", { mark: t("mark.no") }))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\b(TP|FP|FN|TN)\b/);
   });
 
@@ -215,7 +215,7 @@ describe("Objectives", () => {
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
     expect(screen.getAllByText(t("objective.lost_by_penalty")).length).toBe(2);
     expect(screen.getAllByText(t("objective.lost")).length).toBe(1);
-    expect(screen.queryByText(t("objective.unseen"))).toBeNull();
+    expect(screen.queryByText(t("r24.objective.detected", { mark: t("mark.no") }))).toBeNull();
   });
 
   it("leaves out the detection and response columns and says why in one line when no objective fell", () => {
@@ -235,8 +235,8 @@ describe("Objectives", () => {
     vi.stubGlobal("fetch", answering({ objectives: [{ key: "a", name: "Objective A", state: "lost", seen: null }] }));
     render(<Objectives round={45} side="defence" placement="aside-lead" />);
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
-    expect(screen.queryByText(t("mark.pending"))).toBeNull();
-    expect(screen.queryByText(t("objective.unseen"))).toBeNull();
+    expect(screen.queryByText(t("score.pending"))).toBeNull();
+    expect(screen.queryByText(t("r24.objective.detected", { mark: t("mark.no") }))).toBeNull();
   });
 
   it("shows no tally before the round has its objectives", async () => {
@@ -429,7 +429,7 @@ describe("r24 objective cards and reason lines", () => {
       return reply({ phase: "running", objectives: [{ key: "k", name: "Board accounts, partial", state: "lost", seen: true, penalty: false }] });
     }));
     render(<Objectives round={951} side="defence" placement="aside-lead" />);
-    expect(await screen.findByText(t("objective.seen"))).toBeTruthy();
+    expect(await screen.findByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeTruthy();
     expect(urls.some((url) => url.includes("/score/"))).toBe(false);
   });
 
@@ -451,7 +451,7 @@ describe("ScoreReport", () => {
     const judgeAt = new Date(Date.now() + 95_000).toISOString();
     render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "", "", "", ""]);
-    expect(document.body.textContent).not.toContain(t("mark.pending"));
+    expect(document.body.textContent).not.toContain(t("score.pending"));
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
 

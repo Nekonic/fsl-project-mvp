@@ -32,10 +32,6 @@ export function CardHead({ title, meta, actions }: CardHeadProps) {
   );
 }
 
-export function CardLead({ children }: { children: ComponentChildren }) {
-  return <div class="card-lead">{children}</div>;
-}
-
 export function CardTitle({ children }: { children: ComponentChildren }) {
   return <h1 class="card-title">{children}</h1>;
 }
@@ -65,15 +61,6 @@ export function Section({ title, sub, actions, large, children }: SectionProps) 
 
 export function Group({ children }: { children: ComponentChildren }) {
   return <section class="group">{children}</section>;
-}
-
-export function GroupHead({ title, sub }: { title: ComponentChildren; sub?: ComponentChildren }) {
-  return (
-    <div class="group-head">
-      <h4>{title}</h4>
-      {sub !== undefined && <span class="section-sub">{sub}</span>}
-    </div>
-  );
 }
 
 export interface StackProps {

@@ -1,5 +1,4 @@
-import { createContext, type ComponentChildren } from "preact";
-import { useContext } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 import { cx } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
@@ -74,16 +73,10 @@ export function ConsoleLayout({ rail, aside, children }: ConsoleLayoutProps) {
   );
 }
 
-const PaneShown = createContext(true);
-
-export function usePaneShown(): boolean {
-  return useContext(PaneShown);
-}
-
 export function KeptPane({ shown, children }: { shown: boolean; children: ComponentChildren }) {
   return (
     <div class={shown ? "pane" : "pane pane-kept"} aria-hidden={shown ? undefined : true} inert={shown ? undefined : true}>
-      <PaneShown.Provider value={shown}>{children}</PaneShown.Provider>
+      {children}
     </div>
   );
 }
@@ -145,15 +138,6 @@ export function PaneSection({ title, meta, actions, ruled, children }: PaneSecti
   );
 }
 
-export function Aside({ head, children }: { head?: ComponentChildren; children?: ComponentChildren }) {
-  return (
-    <aside class="aside">
-      {head}
-      <div class="aside-body">{children}</div>
-    </aside>
-  );
-}
-
 export interface AsideCardProps {
   title?: ComponentChildren;
   meta?: ComponentChildren;
@@ -177,17 +161,6 @@ export function AsideCard({ title, meta, lost, children }: AsideCardProps) {
 
 export function RowLine({ children }: { children: ComponentChildren }) {
   return <div class="row-line">{children}</div>;
-}
-
-export interface FrameProps {
-  src: string;
-  title: string;
-  dark?: boolean;
-  sandbox?: string;
-}
-
-export function Frame({ src, title, dark, sandbox }: FrameProps) {
-  return <iframe class={dark ? "term-frame" : "frame"} src={src} title={title} sandbox={sandbox} />;
 }
 
 export interface FrameEmptyProps {

@@ -147,7 +147,3 @@ export function FormGrid({ four, children }: { four?: boolean; children: Compone
 export function FormActions({ children }: { children: ComponentChildren }) {
   return <div class="form-actions">{children}</div>;
 }
-
-export function Filters({ children }: { children: ComponentChildren }) {
-  return <div class="filters">{children}</div>;
-}

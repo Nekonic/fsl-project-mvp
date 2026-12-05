@@ -42,10 +42,6 @@ export function endReasonText(line: EndedLine): string {
   return endedReason(line.end_reason, endedByText(line));
 }
 
-export function roundUnderway(rounds: { phase: string }[]): boolean {
-  return rounds.some((line) => line.phase === "running" || line.phase === "starting");
-}
-
 export function closeWarningOf(rounds: { phase: string; round: number }[]): string | undefined {
   const underway = rounds.find((line) => line.phase === "running" || line.phase === "starting");
   return underway ? t("lobby.close_warning_running", { round: underway.round }) : undefined;

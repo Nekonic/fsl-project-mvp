@@ -1,7 +1,6 @@
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
-import { Banner } from "../ui";
 
 export const ADDRESSES_SHOWN = 3;
 
@@ -10,7 +9,6 @@ export function addressList(addresses: string[]): string {
   return t("r56.addresses.folded", { shown: addresses.slice(0, ADDRESSES_SHOWN).join(", "), rest: count(addresses.length - ADDRESSES_SHOWN) });
 }
 
-type Mistakes = Schemas["Mistakes"];
 type MistakeMade = Omit<Schemas["MistakeMade"], "test"> & { test?: number | null };
 
 function kindText(one: MistakeMade, kind: MistakeMade["kinds"][number]): string {
@@ -33,9 +31,4 @@ export function mistakeLines(made: MistakeMade[]): MistakeLine[] {
     line: `${at + 1}. ${clock(one.at)} ${mistakeText(one)}`,
     requests: one.kinds.includes("benign_refused") ? one.cases.map((row) => row.title || row.case) : [],
   }));
-}
-
-export function MistakesLine({ mistakes }: { mistakes: Mistakes }) {
-  if (!mistakes.counted) return null;
-  return <Banner tone={mistakes.left <= 1 ? "danger" : "plain"} oneLine title={t("mistakes.left", { left: mistakes.left, allowed: mistakes.allowed })} />;
 }

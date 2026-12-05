@@ -34,7 +34,7 @@ describe("ended console objective cards", () => {
       : { phase: "ended", objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }] })));
     render(<Objectives round={52} side="defence" placement="main" />);
     await waitFor(() => expect(screen.getByText("Objective A")).toBeTruthy());
-    expect(screen.queryByText(t("objective.seen"))).toBeNull();
+    expect(screen.queryByText(t("r24.objective.detected", { mark: t("mark.yes") }))).toBeNull();
   });
 });
 

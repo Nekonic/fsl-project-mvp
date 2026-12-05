@@ -131,8 +131,8 @@ describe("debrief rows (r33 B4, B5)", () => {
   });
 
   it("names a loot submission row, never by its code", async () => {
-    const { rowText } = await import("./pages/Debrief");
-    expect(rowText({ lane: "attack", kind: "loot.submitted", at: null })).toBe(t("debrief.row.loot.submitted"));
+    const { rowParts } = await import("./pages/Debrief");
+    expect(rowParts({ lane: "attack", kind: "loot.submitted", at: null }).main).toBe(t("debrief.row.loot.submitted"));
   });
 });
 
