@@ -640,3 +640,19 @@ def test_a_malformed_ledger_entry_is_dropped_and_the_rest_still_hold(tmp_path):
     path.write_text(json.dumps(state))
     held = stop(tmp_path, "끝났습니다.")
     assert held["decision"] == "block" and "fsl.aps.or.kr/x" in held["reason"]
+
+
+def test_a_reply_saying_a_password_was_not_printed_is_sent_back():
+    for said in (
+        "알려 주신 파일로 admin 로그인이 됩니다(200). 비밀번호는 출력하지 않았고, bin/facts도 이 파일로 로그인합니다.",
+        "비밀번호를 출력하지 않는 건 당연한 일이고, 보고할 내용이 아닙니다.",
+        "토큰은 로그에 남기지 않았습니다.",
+    ):
+        assert "출력하지 않았다는" in reply.verdict(said, [])
+    for fine in (
+        "알려 주신 파일로 admin 로그인이 됩니다(200).",
+        "비밀번호 변경은 구현되어 있고, 방금 확인했습니다.",
+        "`비밀번호는 출력하지 않음` 같은 문장은 답장에서 뺍니다.",
+        "기존 비밀번호로 로그인하면 401로 거부됩니다.",
+    ):
+        assert reply.verdict(fine, []) == ""

@@ -52,6 +52,16 @@ UNOPENED = (
     "그 파일을 Read나 grep으로 직접 확인한 뒤에 쓰거나, 확인하지 않았다고 쓰세요. 11-30에 에이전트가 적어 온 "
     "내용을 열어 보지 않고 사실처럼 전했다가 틀렸습니다(사용자: \"대책을 니가 세웠잖아\")."
 )
+SECRET_REASSURANCE = re.compile(
+    r"(비밀번호|패스워드|토큰|비밀 ?키|개인 ?키|키 파일|secret|password|token)[^.\n]{0,40}?"
+    r"(출력|찍|노출|보이|보여|남기|남겨|적|읽어 ?보|열어 ?보)[^.\n]{0,6}?(지 ?않|지 ?않았|지 ?않는|않았|않고|않습|않음|안 ?했|안 ?함|안 ?함|없이)",
+    re.I,
+)
+REASSURED = (
+    "답장이 비밀번호나 토큰을 출력하지 않았다는 말을 합니다: '{line}'. 비밀을 출력하지 않는 것은 늘 지키는 일이라 "
+    "보고할 내용이 아닙니다. 그 문장을 지우세요. 12-05에 사용자가 \"이딴건 왜 말하는거야?\"라고 했고, 사과하는 답장에 "
+    "같은 문장을 또 썼습니다(\"방금 썼잖아\")."
+)
 UNEXPLAINED = (
     "답장이 사용자가 뜻을 물었던 말 {words}을(를) 풀이 없이 씁니다(~/.cache/fsl-work/asked-words.txt). "
     "같은 답장 안에서 무엇을 가리키는지 풀어 쓰거나, 그 말 대신 뜻을 쓰세요. 사용자가 뜻을 몰라 물었던 말이라 "
@@ -159,8 +169,18 @@ def asked_words(path: Path = WORDS) -> list[str]:
         return []
 
 
+def reassurance(prose: str) -> str:
+    for sentence in SENTENCE_END.split(prose):
+        if SECRET_REASSURANCE.search(sentence):
+            return sentence.strip()[:120]
+    return ""
+
+
 def verdict(reply: str, words: list[str], opened: str | None = None) -> str:
     prose = CODE.sub("", reply)
+    reassured = reassurance(prose)
+    if reassured:
+        return REASSURED.format(line=reassured)
     unopened = unopened_citations(reply, opened)
     if unopened:
         return UNOPENED.format(files=", ".join(unopened))

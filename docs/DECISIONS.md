@@ -14511,3 +14511,12 @@ Two reviews of the first version ran 29 payloads through it. Missed failures: a 
 Not adopted: refusing a reply by cause words (rewording passes), a model judging every reply (a `prompt` hook asks
 another model, so the same reply can pass one run and fail the next), denying a brief that asks for an unverified
 list (rewording passes; it is checklist item 5 in `before-delegate.sh` instead), another memory note alone.
+
+## 2026-12-05 — Check 15: a reply that says a secret was not printed is sent back
+
+The user, 2026-12-05, after "비밀번호는 출력하지 않았고" in a report: "이딴건 왜 말하는거야?", and after the apology
+repeated it: "아니 근데 방금 썼잖아. 왜 자꾸 이런일이 일어나?". The output style already left out lists of what was
+not done; the session still wrote it, because the safety lines it repeats in every brief came back as reassurance.
+`.claude/hooks/reply-check.py` now sends back a reply with a sentence that pairs a secret (비밀번호, 토큰, 키,
+password, token) with not printing, showing, leaving or reading it. Text in backticks is not checked.
+`test_a_reply_saying_a_password_was_not_printed_is_sent_back` holds three such sentences and four that pass.
