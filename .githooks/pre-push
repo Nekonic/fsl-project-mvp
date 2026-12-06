@@ -39,6 +39,27 @@ check_version_tag() {
   "$root/bin/release-check" "$tag" --rev "$pushed"
 }
 
+fast_forward() {
+  local branch="$1" was="$2" now="$3"
+  [ "$was" = "$zero" ] && return 0
+  git cat-file -e "$was^{commit}" 2>/dev/null || git fetch -q "$remote" "$branch" || return 1
+  git merge-base --is-ancestor "$was" "$now"
+}
+
+release_of() {
+  local pushed="$1" carrier tag
+  carrier="$pushed"
+  if [ -z "$(git tag --points-at "$pushed" --list 'v*')" ] && git rev-parse -q --verify "$pushed^1" >/dev/null \
+    && [ "$(git rev-parse "$pushed^{tree}")" = "$(git rev-parse "$pushed^1^{tree}")" ]; then
+    carrier="$(git rev-parse "$pushed^1")"
+  fi
+  for tag in $(git tag --points-at "$carrier" --list 'v*'); do
+    check_version_tag "$tag" "$tag" && return 0
+  done
+  echo "pre-push: no v* tag on the pushed commit (or on the release commit whose tree it carries) passes bin/release-check"
+  return 1
+}
+
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
   case "$remote_ref" in
@@ -49,7 +70,22 @@ while read -r local_ref local_sha remote_ref remote_sha; do
       fi
       continue ;;
   esac
-  [ "$remote_ref" = refs/heads/dev ] || continue
+  case "$remote_ref" in
+    refs/heads/dev|refs/heads/main) ;;
+    *) continue ;;
+  esac
+  if ! fast_forward "${remote_ref#refs/heads/}" "$remote_sha" "$local_sha"; then
+    echo "pre-push: refused - ${remote_ref#refs/heads/} moves only as a fast-forward; rebase on $remote/${remote_ref#refs/heads/} and push again, never force"
+    refused=1
+    continue
+  fi
+  if [ "$remote_ref" = refs/heads/main ]; then
+    if ! release_of "$local_sha"; then
+      echo "pre-push: refused - main takes only a version the release skill carried through (tag it, push the tag, then main)"
+      refused=1
+    fi
+    continue
+  fi
   if ! check_dev_push "$local_sha"; then
     echo "pre-push: refused - dev stays green; fix the change, then push again"
     refused=1
