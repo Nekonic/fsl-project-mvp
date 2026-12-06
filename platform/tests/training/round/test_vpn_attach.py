@@ -45,7 +45,7 @@ def test_an_attached_profile_lists_only_its_round_s_wargame_target(cloud, alloca
     attacker = vpn.issue(other, "192.0.2.10").profile
     service.start_round(pvp(allocation, other, learner))
 
-    assert vpn.targets(VpnProfile.objects.get(pk=attacker.pk)) == (("board", "http://121.134.88.42/"),)
+    assert vpn.targets(VpnProfile.objects.get(pk=attacker.pk)) == (("board", "http://board.fsl.aps.or.kr/"),)
 
 
 def test_a_pvp_start_reads_the_slot_through_one_range_for_the_allocation(cloud, allocation, learner, other,
