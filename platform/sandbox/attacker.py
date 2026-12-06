@@ -616,8 +616,20 @@ def stop_run(box, run_id: int) -> None:
     ), f"stop run {run_id}")
 
 
+LEAVE_FROM = (
+    "route=$(ip route show default | head -n 1 | sed 's/ src [^ ]*//'); "
+    "[ -z \"$route\" ] || ip route replace $route src \"$leaving\"; "
+)
+WEAR_ORIGIN = (
+    "set -e; /usr/local/sbin/set-origin \"$1\"; . /etc/slot.env; leaving=${1:-$INTERNET_ADDRESS}; "
+    + LEAVE_FROM +
+    "shipped=$(iptables -t nat -S ORIGIN-SNAT | sed -n 's/^-A ORIGIN-SNAT \\(.*\\) -j RETURN$/\\1/p' | head -n 1); "
+    "[ -z \"$shipped\" ] || iptables -t nat -R ORIGIN-SNAT 1 $shipped -j SNAT --to-source \"$INTERNET_ADDRESS\""
+)
+
+
 def wear_origin(chosen: dict, box) -> None:
-    ran = box(["sudo", "/usr/local/sbin/set-origin", chosen["source_ip"]])
+    ran = box(["sudo", "sh", "-c", WEAR_ORIGIN, "wear-origin", chosen["source_ip"]])
     if not ran.ok:
         raise AttackerUnavailable(
             f"the box could not wear {chosen['source_ip']}: {ran.output.strip()[:200]}"
@@ -631,6 +643,7 @@ def hold_origins(box, addresses: Iterable[str]) -> None:
         "'{ split($4, held, \"/\") } held[1] == wanted { print $2; exit }'); "
         "[ -n \"$dev\" ] || { echo \"no NIC holds $INTERNET_ADDRESS\" >&2; exit 1; }; "
         "sysctl -qw \"net.ipv4.conf.$dev.promote_secondaries=1\"; "
+        "leaving=$INTERNET_ADDRESS; " + LEAVE_FROM +
         "for one in $(ip -o -4 addr show dev \"$dev\" | awk '{ print $4 }'); do "
         "[ \"${one%/*}\" = \"$INTERNET_ADDRESS\" ] || ip addr del \"$one\" dev \"$dev\"; done; "
         f"for one in {held}; do ip addr replace \"$one\" dev \"$dev\"; done"

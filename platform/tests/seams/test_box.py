@@ -64,12 +64,14 @@ def test_a_box_on_no_network_is_unavailable():
     assert refused.value.code == "attacker_unavailable"
 
 
-def test_wearing_an_origin_runs_set_origin_with_its_address():
+def test_wearing_an_origin_runs_set_origin_and_makes_it_the_source_kali_s_own_packets_leave_from():
     kali = FakeRunner()
 
     box.wear_origin(box.find(SHAPE, "hk", CONFIG), kali)
 
-    assert kali.sent[0].argv == ["sudo", "/usr/local/sbin/set-origin", "103.152.220.12"]
+    [sent] = kali.sent
+    assert sent.argv[:3] == ["sudo", "sh", "-c"] and sent.argv[4:] == ["wear-origin", "103.152.220.12"]
+    assert sent.argv[3].index('/usr/local/sbin/set-origin "$1"') < sent.argv[3].index("ip route replace")
     with pytest.raises(box.AttackerUnavailable):
         box.wear_origin(box.find(SHAPE, "hk", CONFIG), FakeRunner().answer("set-origin", "no", 1))
 
@@ -84,6 +86,7 @@ def test_holding_the_round_s_origins_keeps_only_the_fixed_address_beside_them():
     assert sent.argv[:3] == ["sudo", "sh", "-c"]
     assert '[ "${one%/*}" = "$INTERNET_ADDRESS" ] || ip addr del' in script
     assert script.index("ip addr del") < script.index("103.152.220.201/32") < script.index("5.188.10.77/32")
+    assert script.index('leaving=$INTERNET_ADDRESS') < script.index("ip route replace") < script.index("ip addr del")
     with pytest.raises(box.AttackerUnavailable):
         box.hold_origins(FakeRunner().answer("ip addr", "no", 1), ["5.188.10.77"])
 

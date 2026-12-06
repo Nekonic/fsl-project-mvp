@@ -666,6 +666,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   고객 주소는 infra의 `customers`에 /32로(먼저 비움) 붙이고 `Round.traffic["addresses"]`에 적음. `Origin` 행,
   `origins.customer_origins`, `training.defence.rules.customer_addresses`가 이 값을 읽음. slot은 부팅 때 옛 고정
   주소로 뜨고 라운드 시작이 바꿈.
+- 출발지를 쓸 때(`attacker.wear_origin`) `set-origin`의 SNAT과 함께 kali 기본 경로의 `src`도 그 주소로 바꿈.
+  nmap `-sS` 같은 raw 패킷 도구는 응답을 SNAT이 되돌리기 전에 잡으므로, `src`가 고정 주소로 남으면 응답을 못
+  알아보고 포트를 `filtered`로 적음. 로그 전송(121.134.88.42:514)만 고정 주소로 SNAT해 소진된 출발지에 막히지
+  않게 함. 주소를 다시 붙이기 전(`hold_origins`)에는 `src`를 고정 주소로 돌려 기본 경로가 지워지지 않게 함.
 - 라운드를 시작할 때 `sandbox.edge.restart`가 `pool`과 `spent`를 비우고 새 라운드의 주소로 다시 채움. slot은
   할당을 반납할 때만 다시 만들어지므로, 그러지 않으면 같은 할당의 다음 라운드가 앞 라운드에서 소진된 출발지를
   물려받음. 라운드 중에는 다시 채우지 않음.
