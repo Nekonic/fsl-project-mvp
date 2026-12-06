@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections.abc import Mapping, Sequence
@@ -91,19 +92,20 @@ def case_titles(found: Round) -> dict[str, str]:
     return content.case_titles(wargame) if wargame else {}
 
 
-_customers_of: dict[int, tuple[str, ...]] = {}
+_customers_of: dict[tuple[int, str], tuple[str, ...]] = {}
 
 
 def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[str, ...]:
-    held = _customers_of.get(found.pk)
+    drawn = (found.traffic or {}).get(drawing.HELD)
+    key = (found.pk, json.dumps(drawn, sort_keys=True))
+    held = _customers_of.get(key)
     if held is None:
         cfg = cfg or configured()
         described = substrate.range_of(found, cfg).describe()
-        drawn = (found.traffic or {}).get(drawing.HELD)
         origins = drawing.customers_held(customers.customer_origins(described, cfg.box), drawn)
         held = tuple(address for origin in origins for address in origin["addresses"])
         if drawn:
-            _customers_of[found.pk] = held
+            _customers_of[key] = held
     return held
 
 
