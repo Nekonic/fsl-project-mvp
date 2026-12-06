@@ -97,6 +97,12 @@ class PasswordChange(APIView):
         return Response(shown_me(request.user))
 
 
+class AccountNames(APIView):
+    @extend_schema(tags=ACCOUNTS, responses=serializers.AccountName(many=True), operation_id="account_names")
+    def get(self, request):
+        return Response(serializers.AccountName([{"username": name} for name in service.approved_names()], many=True).data)
+
+
 class Users(APIView):
     permission_classes = [users.IsStaff]
 

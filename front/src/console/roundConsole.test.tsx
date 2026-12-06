@@ -332,7 +332,7 @@ describe("description card from the first paint", () => {
   it("knows the matchup from the range page before the console opens, so the card never arrives late", async () => {
     serve((url) => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
-      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       if (url === "/api/allocations/905/") return json({ allocation: 905, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0,
         rounds: [{ ...roundDetail(105), problem_title: null }] });
       return undefined;

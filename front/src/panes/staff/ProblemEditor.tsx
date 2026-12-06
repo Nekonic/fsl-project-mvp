@@ -27,14 +27,11 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
-  const [errorsFromSave, setErrorsFromSave] = useState(false);
-  const [checked, setChecked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [exportError, setExportError] = useState<ApiError | undefined>(undefined);
   const create = useAction("post", "/api/staff/problems/");
   const update = useAction("put", "/api/staff/problems/{problem_id}/");
-  const validate = useAction("post", "/api/staff/problems/validate/");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<ApiError | undefined>(undefined);
   const saveError = problemId ? update.error : create.error;
@@ -48,7 +45,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   useEffect(() => {
     if (!saveError) return;
     setErrors(saveError.errors.filter((error) => !HELD_APART.includes(error.code)));
-    setErrorsFromSave(true);
   }, [saveError]);
   useEffect(() => {
     if (problemId !== null || draft !== null || !wargames.length) return;
@@ -66,22 +62,13 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const chosenWargame = wargames.find((wargame) => wargame.id === draft.problem.wargame);
   const change = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
-    setChecked(false);
     setSaved(false);
   };
   const changeProblem = (patch: Partial<Draft["problem"]>) => change({ problem: { ...draft.problem, ...patch } });
   const stale = update.error?.has("stale_revision") ? update.error : undefined;
 
-  const runCheck = async () => {
-    const said = await validate.run({ body: built(draft) });
-    setErrors(asShownErrors(said?.errors ?? []));
-    setErrorsFromSave(false);
-    setChecked(Boolean(said) && said?.ok === true);
-  };
-
   const runSave = async () => {
     const body = built(draft);
-    setChecked(false);
     const said = problemId && revision !== undefined
       ? await update.run({ params: { problem_id: problemId }, body: { ...body, base_revision: revision } })
       : await create.run({ body });
@@ -159,7 +146,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         <EditorHead
           title={draft.problem.title || t("staff.problem.new_title")}
           actions={<>
-            <Button busy={validate.busy} onClick={() => void runCheck()}>{t("common.validate")}</Button>
             {problemId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
             <Button tone="primary" busy={create.busy || update.busy} disabled={problemId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>
           </>} />
@@ -171,13 +157,11 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
           </EditorStrip>
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
-        {validate.error && <EditorStrip tone="danger" title={errorText(validate.error)} />}
         {pathed.length > 0 && (
-          <EditorStrip title={t(errorsFromSave ? "staff.save_errors_title" : "staff.errors_title")}>
+          <EditorStrip title={t("staff.save_errors_title")}>
             <ErrorList items={pathed} />
           </EditorStrip>
         )}
-        {checked && <EditorStrip tone="ok" title={t("staff.valid")} />}
         {saved && !unsaved && <EditorStrip tone="ok" title={t("staff.saved")} />}
 
         <EditorSection ruled>

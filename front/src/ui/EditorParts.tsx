@@ -107,7 +107,6 @@ export function Chips({ value, options, onValue, label }: ChipsProps) {
 
 export interface PickItem {
   id: number | string;
-  no?: ComponentChildren;
   title: ComponentChildren;
   sub?: ComponentChildren[];
   state?: { tone: TextTone; text: ComponentChildren };
@@ -128,7 +127,6 @@ export function PickList({ groups }: { groups: PickGroup[] }) {
           <div class="list-group">{group.title}</div>
           {group.items.map((item) => (
             <Link key={item.id} href={item.href} className="pick-row" current={item.current}>
-              {item.no !== undefined && <span class="pick-no">{item.no}</span>}
               <span class="pick-main">
                 <span class="pick-title">{item.title}</span>
                 {item.sub?.map((line, place) => <span key={place} class="pick-sub">{line}</span>)}

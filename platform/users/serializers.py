@@ -44,6 +44,10 @@ class PasswordReset(serializers.Serializer):
     temporary_password = serializers.CharField()
 
 
+class AccountName(serializers.Serializer):
+    username = serializers.CharField()
+
+
 class Account(serializers.Serializer):
     username = serializers.CharField()
     email = serializers.CharField()

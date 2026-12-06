@@ -390,7 +390,7 @@ sequenceDiagram
 
 | 태그(스키마) | 경로 | 내용 |
 |---|---|---|
-| `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/` | 로그인, 가입, 비밀번호 변경 |
+| `accounts` | `/api/auth/csrf/`, `login/`, `signup/`, `logout/`, `password/`, `/api/me/`, `/api/accounts/` | 로그인, 가입, 비밀번호 변경, 라운드 자리에 고를 승인된 아이디 목록 |
 | `staff` | `/api/staff/users/`, `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |

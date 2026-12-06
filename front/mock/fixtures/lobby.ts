@@ -29,6 +29,7 @@ const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
 });
 
 export const fixtures = [
+  reply("get", "/api/accounts/", [{ username: "blue-one" }, { username: "learner-one" }, { username: "learner-two" }, { username: "red-one" }]),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id)),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [finished] }), { variant: "allocation-free" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { ready: false, rounds: [] }), { variant: "allocation-starting" }),

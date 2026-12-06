@@ -12,7 +12,7 @@ import { ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, Hero, Input, Label, Loading, Notice, PageBody,
-  InView, Parts, Row, Select, Stack, Table, Task, Text, phaseWordTone, type Column,
+  InView, Parts, Row, Select, Stack, Table, Task, Text, phaseWordTone, type Column, type Option,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
 import { useSecondsWhile } from "../elapsed";
@@ -28,19 +28,17 @@ type Allocation = Schemas["AllocationDetail"];
 type RoundLine = Schemas["RoundLine"];
 type PlayerLine = Schemas["PlayerLine"];
 type Side = Schemas["PlayerSideEnum"];
-type PlayerKind = "self" | "user" | "bot" | "driven" | "open";
+type PlayerKind = "user" | "bot" | "driven" | "open";
 type PlayerAsk = Schemas["PlayerAskRequest"];
 type StepLine = Schemas["StepLine"];
 type Problem = Schemas["LearnerProblemSummary"];
 
 const SIDES: Side[] = ["attack", "defence"];
-const HUMAN_KINDS: PlayerKind[] = ["user", "open"];
-const CREATOR_KINDS: PlayerKind[] = ["self", "user", "open"];
-const PLAYERS_FOR: Record<Matchup, Record<Side, PlayerKind>> = {
-  pvp: { attack: "open", defence: "open" },
-  sandbox: { attack: "self", defence: "self" },
-  def_vs_bot: { attack: "bot", defence: "open" },
-  atk_vs_bot: { attack: "open", defence: "bot" },
+const PLAYERS_FOR: Record<Matchup, Record<Side, "human" | "bot">> = {
+  pvp: { attack: "human", defence: "human" },
+  sandbox: { attack: "human", defence: "human" },
+  def_vs_bot: { attack: "bot", defence: "human" },
+  atk_vs_bot: { attack: "human", defence: "bot" },
 };
 const INLINE_PATHS = ["problem", "matchup", ...SIDES.flatMap((side) => [`players.${side}`, `players.${side}.username`, `players.${side}.bot.name`, `players.${side}.bot.step`, `players.${side}.bot`])];
 export const BOT_QUEUED_READ_EVERY_MS = 3_000;
@@ -249,10 +247,9 @@ interface PlayerChoice {
 }
 
 function askOf(choice: PlayerChoice): PlayerAsk {
-  if (choice.kind === "self") return { username: choice.username };
   if (choice.kind === "bot") return { bot: { step: choice.step } };
   if (choice.kind === "driven") return { bot: { name: choice.bot.trim() } };
-  if (choice.kind === "user") return { username: choice.username.trim() };
+  if (choice.username) return { username: choice.username };
   return { open: true };
 }
 
@@ -270,8 +267,8 @@ interface PlayerPickProps {
   side: Side;
   alone: boolean;
   botSide: boolean;
-  selfSeated: boolean;
-  creatorPicks: boolean;
+  openable: boolean;
+  names: string[];
   me: string;
   staff: boolean;
   steps: StepLine[];
@@ -280,22 +277,31 @@ interface PlayerPickProps {
   onChoice: (choice: PlayerChoice) => void;
 }
 
-function humanKinds(selfSeated: boolean, creatorPicks: boolean): PlayerKind[] {
-  if (selfSeated) return ["user"];
-  return creatorPicks ? CREATOR_KINDS : HUMAN_KINDS;
+function seatOptions(names: string[], chosen: string, openable: boolean): Option[] {
+  const listed = chosen && !names.includes(chosen) ? [...names, chosen] : names;
+  return [...(openable ? [{ value: "", label: t("lobby.player_kind.open") }] : []), ...listed.map((name) => ({ value: name, label: name }))];
 }
 
-function PlayerPick({ side, alone, botSide, selfSeated, creatorPicks, me, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
-  const kinds: PlayerKind[] = alone ? ["self"] : botSide ? (staff ? ["bot", "driven"] : ["bot"]) : humanKinds(selfSeated, creatorPicks);
+function PlayerPick({ side, alone, botSide, openable, names, me, staff, steps, choice, errors, onChoice }: PlayerPickProps) {
+  const botKinds: Array<"bot" | "driven"> = staff ? ["bot", "driven"] : ["bot"];
   const stepError = errors[`players.${side}.bot.step`] ?? errors[`players.${side}.bot`] ?? errors[`players.${side}`];
+  const seatError = errors[`players.${side}.username`] ?? errors[`players.${side}`];
   return (
     <Card pad="md">
       <Stack gap="sm">
         <Text strong tone="heading" small>{t(`col.${side}_player`)}</Text>
         {alone && <Text strong mono tone="heading">{me}</Text>}
-        {kinds.length > 1 && (
+        {botSide && botKinds.length > 1 && (
           <Choices inline name={`player-${side}`} value={choice.kind} onValue={(kind) => onChoice({ ...choice, kind: kind as PlayerKind })}
-            options={kinds.map((kind) => ({ value: kind, label: t(`lobby.player_kind.${kind}`, { name: me }) }))} />
+            options={botKinds.map((kind) => ({ value: kind, label: t(`lobby.player_kind.${kind}`) }))} />
+        )}
+        {!alone && !botSide && (
+          <>
+            <Select label={t(`col.${side}_player`)} value={choice.username} bad={Boolean(seatError)}
+              options={seatOptions(names, choice.username, openable)}
+              onValue={(username) => onChoice({ ...choice, kind: username ? "user" : "open", username, edited: true })} />
+            {seatError && <Text tone="danger" small>{seatError}</Text>}
+          </>
         )}
         {choice.kind === "bot" && (
           <Stack gap="sm">
@@ -308,11 +314,6 @@ function PlayerPick({ side, alone, botSide, selfSeated, creatorPicks, me, staff,
         {choice.kind === "driven" && (
           <Field label={t("lobby.bot_name")} error={errors[`players.${side}.bot.name`] ?? errors[`players.${side}`]}>
             <Input mono spellcheck={false} value={choice.bot} onValue={(bot) => onChoice({ ...choice, bot })} />
-          </Field>
-        )}
-        {choice.kind === "user" && (
-          <Field label={t("lobby.username")} error={errors[`players.${side}.username`] ?? errors[`players.${side}`]}>
-            <Input mono spellcheck={false} value={choice.username} onValue={(username) => onChoice({ ...choice, username, edited: true })} />
           </Field>
         )}
       </Stack>
@@ -404,9 +405,10 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     attack: seatAsked(askedPlayers.attack, askedStep),
     defence: seatAsked(askedPlayers.defence, askedStep),
   });
-  const [chosenMine, setMine] = useState<Side | null>(null);
   const [tokens, setTokens] = useState<Array<{ side: string; token: string; bot: string }>>([]);
   const [copied, setCopied] = useState("");
+  const accounts = useResource("/api/accounts/", {});
+  const names = (accounts.data ?? []).map((account) => account.username);
   const create = useAction("post", "/api/allocations/{allocation_id}/rounds/");
   const [made, setMade] = useState<number | null>(null);
   useEffect(() => setMade(null), [allocation]);
@@ -423,22 +425,19 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const problemRead = useProblemRead(chosen);
   const formSettled = pvp || !chosen || problemRead.data !== undefined || problemRead.error !== undefined;
   const offered = stepsOf(chosenProblem, steps);
-  const seatsSelf = (side: Side) => !staff && !pvp && PLAYERS_FOR[matchup][side] !== "bot";
-  const creatorPicks = !staff && matchup === "pvp" && Boolean(me?.user);
+  const openable = (side: Side) => staff || pvp || PLAYERS_FOR[matchup][side] === "bot";
   const askedMine = SIDES.find((side) => me?.user && askedPlayers[side] === me.user);
-  const mine: Side = chosenMine ?? askedMine ?? (askedPlayers.attack && !askedPlayers.defence ? "defence" : "attack");
+  const creatorSide: Side | undefined = staff || !me?.user ? undefined
+    : pvp ? (askedMine ?? (askedPlayers.attack && !askedPlayers.defence ? "defence" : "attack"))
+      : SIDES.find((side) => PLAYERS_FOR[matchup][side] !== "bot");
   const seatOf = (side: Side): PlayerChoice => {
-    if (alone) return { ...players[side], kind: "self", username: me?.user ?? "" };
-    if (creatorPicks && side === mine) return { ...players[side], kind: "self", username: me?.user ?? "" };
-    const choice = players[side].kind === "self" || (creatorPicks && players[side].username === me?.user && !players[side].edited)
-      ? { ...players[side], kind: "open" as PlayerKind, username: "" }
-      : players[side];
-    const botSide = PLAYERS_FOR[matchup][side] === "bot";
-    const self = seatsSelf(side);
-    const kind = botSide ? (choice.kind === "driven" && staff ? "driven" : "bot") : self || choice.kind === "user" ? "user" : "open";
+    const choice = players[side];
+    if (alone) return { ...choice, kind: "user", username: me?.user ?? "" };
     const step = offered.some((one) => one.id === choice.step) ? choice.step : (offered[0]?.id ?? "");
-    const username = self && !choice.edited && !choice.username ? (me?.user ?? "") : choice.username;
-    return { ...choice, kind, step, username };
+    if (PLAYERS_FOR[matchup][side] === "bot") return { ...choice, kind: choice.kind === "driven" && staff ? "driven" : "bot", step };
+    const fallback = side === creatorSide ? (me?.user ?? "") : "";
+    const username = choice.edited ? (choice.username || (openable(side) ? "" : fallback)) : (choice.username || fallback);
+    return { ...choice, kind: username ? "user" : "open", step, username };
   };
   const unended = allocation.rounds.some((line) => line.phase !== "ended");
   const closed = allocation.closed !== null;
@@ -448,8 +447,8 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
     setMatchup(next);
     setSearch({ matchup: next });
     setPlayers((was) => ({
-      attack: { ...was.attack, kind: PLAYERS_FOR[next].attack },
-      defence: { ...was.defence, kind: PLAYERS_FOR[next].defence },
+      attack: { ...was.attack, username: "", edited: false },
+      defence: { ...was.defence, username: "", edited: false },
     }));
   };
   const pickProblem = (next: string) => {
@@ -458,11 +457,9 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   };
   const seats = { attack: seatOf("attack"), defence: seatOf("defence") };
   const pickSeat = (side: Side, choice: PlayerChoice) => {
-    if (choice.kind === "self") setMine(side);
-    else if (creatorPicks && side === mine) setMine(SIDES.find((other) => other !== side) ?? side);
-    const leftSelf = seats[side].kind === "self" && choice.kind !== "self";
-    const next = leftSelf ? { ...choice, username: "", edited: true } : choice;
-    setPlayers((was) => ({ ...was, [side]: choice.kind === "self" ? was[side] : next }));
+    const other = SIDES.find((one) => one !== side) ?? side;
+    const taken = choice.kind === "user" && PLAYERS_FOR[matchup][other] !== "bot" && seats[other].username === choice.username;
+    setPlayers((was) => ({ ...was, [side]: choice, ...(taken ? { [other]: { ...was[other], username: "", edited: true } } : {}) }));
   };
   const stepless = SIDES.some((side) => seats[side].kind === "bot" && !seats[side].step);
   const fallen = allocation.objective_fallen;
@@ -528,9 +525,8 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           {pvp && errors.problem && <Text tone="danger" small>{errors.problem}</Text>}
           <Columns shape="two">
             {SIDES.map((side) => (
-              <PlayerPick key={side} side={side} alone={alone} botSide={PLAYERS_FOR[matchup][side] === "bot"} selfSeated={seatsSelf(side)} staff={staff} steps={offered}
-                choice={seats[side]} errors={errors}
-                creatorPicks={creatorPicks} me={me?.user ?? ""}
+              <PlayerPick key={side} side={side} alone={alone} botSide={PLAYERS_FOR[matchup][side] === "bot"} openable={openable(side)} staff={staff} steps={offered}
+                choice={seats[side]} errors={errors} names={names} me={me?.user ?? ""}
                 onChoice={(choice) => pickSeat(side, choice)} />
             ))}
           </Columns>

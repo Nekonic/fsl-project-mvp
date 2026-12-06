@@ -3,6 +3,28 @@ info:
   title: Cyber range
   version: '1'
 paths:
+  /api/accounts/:
+    get:
+      operationId: account_names
+      tags:
+      - accounts
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountName'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/allocations/:
     get:
       operationId: allocation_list
@@ -2589,6 +2611,13 @@ components:
       - email
       - is_staff
       - joined
+      - username
+    AccountName:
+      type: object
+      properties:
+        username:
+          type: string
+      required:
       - username
     Alert:
       type: object

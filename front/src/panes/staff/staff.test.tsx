@@ -184,10 +184,9 @@ describe("WargameCatalog", () => {
 });
 
 describe("ProblemEditor", () => {
-  it("titles a refused save as a save that failed, and a check as a check", async () => {
+  it("titles a refused save as a save that failed and offers no separate check", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.startsWith("/api/staff/problems/validate/")) return json({ ok: false, errors: [{ path: "problem.title", code: "required" }] });
       if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
         return new Response(JSON.stringify({ errors: [{ path: "problem.title", code: "required" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
       }
@@ -199,9 +198,7 @@ describe("ProblemEditor", () => {
     fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "" } });
     fireEvent.click(buttonNamed(page.container, t("staff.save")));
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.save_errors_title")));
-    expect(page.container.textContent).not.toContain(t("staff.errors_title"));
-    fireEvent.click(buttonNamed(page.container, t("common.validate")));
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.errors_title")));
+    expect([...page.container.querySelectorAll("button")].map((button) => button.textContent)).not.toContain("검사");
   });
 
   it("shows the start defence setting once", async () => {

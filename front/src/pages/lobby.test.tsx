@@ -43,6 +43,7 @@ describe("range page reloaded with no query (round 1007)", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url === "/api/problems/") return problems;
+      if (url.startsWith("/api/accounts/")) return json([]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "2", attack: { pace: 1 }, defence: { pace: 1 } }]);
       if (url === "/api/allocations/968/") return json({ allocation: 968, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
       return notFound();
@@ -65,7 +66,7 @@ describe("a range with an empty seat", () => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
-      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       if (url === "/api/allocations/961/") return json({ allocation: 961, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
       return notFound();
     }));
@@ -93,7 +94,7 @@ describe("a range with an empty seat", () => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
-      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/")) return json([]);
+      if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       if (url === "/api/allocations/971/") return json({ allocation: 971, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
       return json({ errors: [{ path: "", code: "not_found" }] }, 404);
     }));

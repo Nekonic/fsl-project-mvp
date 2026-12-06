@@ -33,7 +33,6 @@ export function ProblemList({ current, version }: ProblemListProps) {
     title: wargameLabel(group.wargame),
     items: group.items.map((problem) => ({
       id: problem.id,
-      no: problem.id,
       title: problem.title,
       sub: [tFor("side", problem.side)],
       state: problem.published ? undefined : { tone: "warn" as const, text: t("staff.unpublished") },

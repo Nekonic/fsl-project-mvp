@@ -145,6 +145,10 @@ def users():
     return get_user_model().objects.select_related("disabled_account").order_by("is_active", "-date_joined")
 
 
+def approved_names() -> list[str]:
+    return list(get_user_model().objects.filter(is_active=True).order_by("username").values_list("username", flat=True))
+
+
 def approve(username: str):
     found = user(username)
     DisabledAccount.objects.filter(user=found).delete()

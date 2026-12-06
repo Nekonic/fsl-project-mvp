@@ -14931,3 +14931,27 @@ by hand in `/opt/cr/.env`, lost on every rebuild, while `compose.yaml` defaults 
 
 Tests: `platform/tests/test_guardrails.py`, `platform/tests/seams/test_cloud_config.py`,
 `platform/tests/test_deployment.py`, `platform/tests/test_prebuilt_images.py`.
+
+## 2026-12-06 — Round seats are picked from the account list; the problem list drops its numbers and the editor its check button
+
+The user, on the range page's 라운드 만들기 card: "아이디로 지정에서 아이디를 왜 하나하나 다 직접치게 해놨어? 그냥
+아이디중에 누굴 할지 해야지 왜 그렇게 만들었지? 수정해라.", then chose "목록 + 비워 두기 유지" (user-orders #152).
+Each human seat is now one select: 비워 두기 (the open seat another learner joins later, kept wherever it was offered)
+and every approved account, the creator's own included, sorted by name. The 아이디로 지정 choice and its typed
+username field are gone. Picking an account the other human seat holds empties that seat, so one account is never
+sent twice; switching the matchup puts the creator back in their default seat. The names come from a new
+operation any signed-in caller may read, `account_names` (`GET /api/accounts/`), which returns the usernames of
+active accounts and nothing else (no email, no staff flag), the same set `playing_user` seats. The round create
+API is unchanged, `creator_unseated` included.
+
+The user, on 문제 관리: "문제 관리에서 왜 이딴식으로 번호를 매겨?" (user-orders #154). The problem list showed each
+problem's database id as a large number before its title; the rows are now titles under their wargame, and the
+list component no longer has a number slot. The posture list and the other staff lists show names, not ids.
+
+The user, on the problem editor's 검사 button: "검사 저건 뭐하는거야?", then chose 삭제 (user-orders #155). Save runs
+the same server validation and shows its errors under 저장하지 못했습니다, so the button goes with its separate
+"검사 결과" titles. `staff_problem_validate` stays: the round setup editor still calls it to check an item before
+adding it.
+
+Tests: `platform/tests/users/test_account_names.py`, `front/src/pages/pages.test.tsx` (the creator's seat),
+`front/src/panes/staff/staff.test.tsx`.
