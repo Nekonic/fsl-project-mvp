@@ -1,8 +1,8 @@
 {
-  "body": "csrfmiddlewaretoken=OZUc66R0zs5Yt6mjNq4ma3QCw5IEedsqrbTOu6IjVpZum0EOE3yONWCKlMBIsgxZ&body=%EB%8C%93%EA%B8%80+%EC%88%98%EA%B9%8C%EC%A7%80+%EA%B0%99%EC%9D%B4+%EB%BD%91%EC%9C%BC%EB%A0%A4%EB%A9%B4+LEFT+JOIN+%ED%95%98%EA%B3%A0+COUNT+%EC%93%B0%EB%A9%B4+%EB%90%A9%EB%8B%88%EB%8B%A4.+%EC%A0%80%EB%8A%94+annotate%28Count%28%27comments%27%29%29%EB%A1%9C+%ED%96%88%EC%96%B4%EC%9A%94.",
+  "body": "csrfmiddlewaretoken=PeSYj6rKeCpRNhvA8kEMEn6k6C2xrQQ8ovaC6GeSYoavhu0rWHIxB0fKTHLaUE08&body=%EB%8C%93%EA%B8%80+%EC%88%98%EA%B9%8C%EC%A7%80+%EA%B0%99%EC%9D%B4+%EB%BD%91%EC%9C%BC%EB%A0%A4%EB%A9%B4+LEFT+JOIN+%ED%95%98%EA%B3%A0+COUNT+%EC%93%B0%EB%A9%B4+%EB%90%A9%EB%8B%88%EB%8B%A4.+%EC%A0%80%EB%8A%94+annotate%28Count%28%27comments%27%29%29%EB%A1%9C+%ED%96%88%EC%96%B4%EC%9A%94.",
   "headers": {
     "Content-Type": "application/x-www-form-urlencoded",
-    "Cookie": "csrftoken=YNtsa1XvIVCqdaEKW6qDe8C943F7y1avBZs4y1OO4SwW64WfNJU5R1ohTKybM4f4",
+    "Cookie": "csrftoken=i9c2sP4Fh7DHw5oQYsiZmUYyq569NK3KRquGfpRN1Tol0iTHMPmKjx7YdaPMgydK",
     "Origin": "http://board.fsl.aps.or.kr",
     "Referer": "http://board.fsl.aps.or.kr/posts/16/"
   },

@@ -15055,9 +15055,12 @@ What waits for the next bake, kept working meanwhile: the nginx defence files ke
 the old name beside the new until the WAF bake; nothing a learner sees or sends uses it. corp's pristine database
 holds `siteurl` `http://corp.com` from the bake and corp-wp's `extra_hosts` maps `corp.com` to 127.0.0.1, so a
 WordPress loopback request to the new name goes to public DNS until the target bake; the repo's `CR_WP_URL` and
-`extra_hosts` already carry the new name. The probes' pcaps still carry `Host: board.com`: they feed only the IDS
-replay, which warns and counts nothing, and `bin/record-probes` records them again once the platform runs this
-version. The problem texts that name the old sites (problems 16, 17, 19, 20, 41, 43) are edited through the staff API.
+`extra_hosts` already carry the new name. The probes were recorded again on 12-07 with `bin/record-probes` and carry
+the new names. That recording first wrote the 24-byte pcap header alone for every probe of a single request: the
+capture is stopped right after the answer, and libpcap had not yet handed tcpdump the packets it buffers. The capture
+now runs tcpdump with `--immediate-mode` and answers only once tcpdump says it is listening (`suricata.capture`).
+The problem texts that name the old sites (problems 16, 17, 19, 20, 41, 43) were edited through the staff API on
+12-07, only the site names changed.
 
 Tests: `platform/tests/seams/test_stack_plan.py`, `platform/tests/seams/test_crs.py`, `platform/tests/test_vpn.py`.
 
