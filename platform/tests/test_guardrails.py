@@ -250,6 +250,20 @@ def test_a_brief_reaching_the_platform_vm_must_forbid_chown_under_opt_cr(tmp_pat
     assert decision("facts.txt: slots (http://192.168.2.247:8000) are free") == "allow"
 
 
+def test_a_message_to_a_running_agent_is_held_only_to_the_chown_line(tmp_path):
+    def decision(message):
+        said = hook(".claude/hooks/before-delegate.sh",
+                    json.dumps({"tool_name": "SendMessage", "tool_input": {"to": "a", "message": message}}),
+                    CR_WORK_DIR=str(tmp_path)).stdout
+        return json.loads(said)["hookSpecificOutput"]["permissionDecision"] if said.strip() else "allow"
+
+    assert decision("also restart the platform: ssh ubuntu@192.168.2.247 'cd /opt/cr'") == "deny"
+    assert decision("ssh ubuntu@192.168.2.247 ls. Never chown anything under /opt/cr.") == "allow"
+    assert decision("stop after the unit tests") == "allow"
+    matcher = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["matcher"]
+    assert "SendMessage" in matcher.split("|")
+
+
 def test_an_allowed_brief_carries_the_words_the_user_asked_about(tmp_path):
     (tmp_path / "facts.txt").write_text("facts")
     (tmp_path / "asked-words.txt").write_text("대본\n\n그룹\n", encoding="utf-8")
@@ -299,6 +313,45 @@ def test_a_push_to_a_branch_other_than_dev_passes_the_hook():
                           capture_output=True, timeout=20)
 
     assert done.returncode == 0 and done.stdout == ""
+
+
+def pushed_to(repository, line):
+    return subprocess.run([str(repository / ".githooks/pre-push"), "origin", "unused"], cwd=repository, text=True,
+                          input=line + "\n", capture_output=True, timeout=60)
+
+
+def test_main_takes_only_a_released_tag_and_dev_and_main_only_fast_forwards(tmp_path):
+    def git(*arguments):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *arguments], cwd=tmp_path,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    (tmp_path / ".githooks").mkdir()
+    (tmp_path / ".githooks/pre-push").write_bytes((ROOT / ".githooks/pre-push").read_bytes())
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin/release-check").write_text('#!/bin/sh\n[ "$1" = v1.0.0 ]\n')
+    for path in (".githooks/pre-push", "bin/release-check"):
+        (tmp_path / path).chmod(0o755)
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    first = git("rev-parse", "HEAD")
+    git("commit", "-qm", "two", "--allow-empty")
+    second = git("rev-parse", "HEAD")
+    zero = "0" * 40
+
+    refused = pushed_to(tmp_path, f"refs/heads/x {second} refs/heads/main {zero}")
+    assert refused.returncode == 1 and "release skill" in refused.stdout
+    git("tag", "v0.9.0", second)
+    assert pushed_to(tmp_path, f"refs/heads/x {second} refs/heads/main {zero}").returncode == 1
+    git("tag", "-a", "v1.0.0", second, "-m", "v1.0.0")
+    assert pushed_to(tmp_path, f"refs/heads/x {second} refs/heads/main {first}").returncode == 0
+    git("checkout", "-q", "-b", "on-main", second)
+    git("commit", "-qm", "v1.0.0 on main", "--allow-empty")
+    merged = git("rev-parse", "HEAD")
+    assert pushed_to(tmp_path, f"refs/heads/x {merged} refs/heads/main {second}").returncode == 0
+    for branch in ("main", "dev"):
+        forced = pushed_to(tmp_path, f"refs/heads/x {first} refs/heads/{branch} {second}")
+        assert forced.returncode == 1 and "fast-forward" in forced.stdout, branch
 
 
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):

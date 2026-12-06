@@ -17,6 +17,18 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
+forbids_chown() {
+  if printf '%s\n' "$1" | grep -qE '/opt/cr|ssh[^[:cntrl:]]*192\.168\.2\.247|ubuntu@192\.168\.2\.247' \
+    && ! printf '%s\n' "$1" | grep -iF chown | grep -F /opt/cr | grep -qiE 'never|do not|don.t|no chown|금지|하지 말|말 것'; then
+    deny "The $2 reaches the platform VM (ssh to 192.168.2.247 or /opt/cr) without a line forbidding chown under /opt/cr. Add one line, for example: Never chown anything under /opt/cr; its secret files belong to uid 10001 (deploy/openstack/platform.yaml) and the platform cannot read them otherwise. Why: on 2026-11-30 a chown there took the platform secrets from uid 10001 (DECISIONS, check 10). Only chown is meant; reading, editing and docker commands there are not refused."
+  fi
+}
+
+if [ "$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null)" = SendMessage ]; then
+  forbids_chown "$(printf '%s' "$payload" | jq -r '.tool_input.message // empty | if type == "string" then . else tojson end' 2>/dev/null)" "message"
+  exit 0
+fi
+
 brief="$(printf '%s' "$payload" | jq -r '[.tool_input.prompt, .tool_input.script, .tool_input.description] | map(select(. != null) | tostring) | join("\n")' 2>/dev/null)"
 if [ ! -f "$facts" ]; then
   deny "No $facts. Run bin/facts first, read what it printed, and name facts.txt in the brief (quote the lines the delegated work depends on). Why: briefs written from memory sent agents to act on stale facts (DECISIONS 2026-11-28, check 3)."
@@ -29,10 +41,7 @@ case "$brief" in
   *) deny "The brief does not name facts.txt. Every fact a brief gives (what dev holds, what the VM runs, slot states, settings) comes from $facts, written by bin/facts in the last $oldest_minutes minutes; name the file and quote the lines used. A brief that uses no fact from it only has to name it." ;;
 esac
 
-if printf '%s\n' "$brief" | grep -qE '/opt/cr|ssh[^[:cntrl:]]*192\.168\.2\.247|ubuntu@192\.168\.2\.247' \
-  && ! printf '%s\n' "$brief" | grep -iF chown | grep -F /opt/cr | grep -qiE 'never|do not|don.t|no chown|금지|하지 말|말 것'; then
-  deny "The brief reaches the platform VM (ssh to 192.168.2.247 or /opt/cr) without a line forbidding chown under /opt/cr. Add one line, for example: Never chown anything under /opt/cr; its secret files belong to uid 10001 (deploy/openstack/platform.yaml) and the platform cannot read them otherwise. Why: on 2026-11-30 a chown there took the platform secrets from uid 10001 (DECISIONS, check 10). Only chown is meant; reading, editing and docker commands there are not refused."
-fi
+forbids_chown "$brief" "brief"
 
 words="$(grep -v '^[[:space:]]*$' "$asked" 2>/dev/null | paste -sd, - | sed 's/,/, /g')"
 note=""

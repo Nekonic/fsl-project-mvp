@@ -46,7 +46,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Workflow|Agent",
+        "matcher": "Workflow|Agent|SendMessage",
         "hooks": [
           {
             "type": "command",
@@ -144,7 +144,6 @@
       "Bash(cd *)",
       "Bash(git *)",
       "Bash(docker *)",
-      "Bash(colima *)",
       "Bash(curl *)",
       "Bash(cat *)",
       "Bash(ls *)",
@@ -157,15 +156,7 @@
       "Bash(mkdir *)",
       "Bash(touch *)",
       "Bash(diff *)",
-      "Bash(jq *)",
-      "Bash(git push origin HEAD:dev*)",
-      "Bash(git push -q origin HEAD:dev*)",
-      "Bash(git push origin range-host-proto*)",
-      "Bash(git push -q origin range-host-proto*)",
-      "Bash(git push origin HEAD*)",
-      "Bash(git push -q origin HEAD*)",
-      "Bash(git push cloud *)",
-      "Bash(git push -q cloud *)"
+      "Bash(jq *)"
     ],
     "deny": [
       "Bash(rm -rf /*)",
