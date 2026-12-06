@@ -164,6 +164,21 @@ def test_a_release_record_names_its_tag_its_commit_and_every_step():
                                    commit) == ["the record has no '- [x] docs-review: <evidence>' line"]
 
 
+def test_an_open_order_row_blocks_a_tag_until_it_quotes_the_users_deferral():
+    ledger = ORDERS + (
+        '| 6 | not started | 12-06 | 남음 | 사용자 12-06 "이거 해줘" | | |\n'
+        '| 7 | put off | 12-06 | 남음 | 미룸: 사용자 12-06 "이건 다음 버전에" | | |\n'
+        '| 8 | put off, curly | 12-06 | 진행 | 미룸: 사용자 12-06 “나중에 해” | | |\n'
+        '| 9 | blocked | 12-06 | 막힘 | x | | |\n')
+    checker = release.orders_check()
+
+    assert release.open_orders_undeferred(checker, ledger) == [("5", "still going"), ("6", "not started")]
+    problems = release.problems_of("v1.0.0", Path("/nonexistent"), "", "", ledger, "")
+    assert [p for p in problems if p.startswith("user-orders")] == [
+        "user-orders #5 is open without '미룸: 사용자 MM-DD \"<quote>\"': still going",
+        "user-orders #6 is open without '미룸: 사용자 MM-DD \"<quote>\"': not started"]
+
+
 def test_a_version_tag_push_without_its_release_record_is_refused(tmp_path):
     (tmp_path / "user-orders.md").write_text(ORDERS, encoding="utf-8")
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
@@ -372,6 +387,9 @@ def test_main_takes_only_a_released_tag_and_dev_and_main_only_fast_forwards(tmp_
     for branch in ("main", "dev"):
         forced = pushed_to(tmp_path, f"refs/heads/x {first} refs/heads/{branch} {second}")
         assert forced.returncode == 1 and "fast-forward" in forced.stdout, branch
+        deleted = pushed_to(tmp_path, f"(delete) {zero} refs/heads/{branch} {second}")
+        assert deleted.returncode == 1 and "never deleted" in deleted.stdout, branch
+    assert pushed_to(tmp_path, f"(delete) {zero} refs/heads/work {second}").returncode == 0
 
 
 def test_a_commit_message_with_an_attribution_line_is_refused(tmp_path):
@@ -488,6 +506,19 @@ def test_a_failed_request_holds_the_reply_until_someone_looks_at_who_answered(tm
     assert open_check(VM_CURL, tmp_path) is None
     held = stop(tmp_path, CLOUDFLARE_REPLY)
     assert held["decision"] == "block" and "fsl.aps.or.kr" in held["reason"]
+
+
+def test_the_same_open_items_hold_the_stop_once_in_a_row_and_stay_for_the_next_reply(tmp_path):
+    open_check(URLLIB_403, tmp_path)
+    assert stop(tmp_path, CLOUDFLARE_REPLY)["decision"] == "block"
+    again = {"session_id": "s1", "hook_event_name": "Stop", "stop_hook_active": True,
+             "last_assistant_message": CLOUDFLARE_REPLY}
+    assert open_check(again, tmp_path) is None
+    assert open_check(again, tmp_path) is None
+    assert stop(tmp_path, CLOUDFLARE_REPLY)["decision"] == "block"
+    open_check({**URLLIB_403, "tool_input": {"command": "curl -fsS https://other.example.org/x"}}, tmp_path)
+    held = open_check(again, tmp_path)
+    assert held["decision"] == "block" and "other.example.org" in held["reason"]
 
 
 def test_a_probe_or_a_later_success_from_the_same_host_clears_the_request(tmp_path):

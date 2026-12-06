@@ -61,7 +61,14 @@ release_of() {
 }
 
 while read -r local_ref local_sha remote_ref remote_sha; do
-  [ "$local_sha" = "$zero" ] && continue
+  if [ "$local_sha" = "$zero" ]; then
+    case "$remote_ref" in
+      refs/heads/dev|refs/heads/main)
+        echo "pre-push: refused - ${remote_ref#refs/heads/} is never deleted"
+        refused=1 ;;
+    esac
+    continue
+  fi
   case "$remote_ref" in
     refs/tags/v*)
       if ! check_version_tag "${remote_ref#refs/tags/}" "$local_sha"; then

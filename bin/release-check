@@ -21,6 +21,8 @@ SECTION = re.compile(r"^## (?P<title>.+)$", re.M)
 ITEM_START = re.compile(r"^(?:- |\d+\. )")
 DEFERRAL = re.compile(
     r"(?:[Tt]he user|사용자)(?:[^\"“\n]|\n(?!\n)){0,160}?[\"“][^\"”\n]*[가-힣][^\"”\n]*[\"”]")
+OPEN_STATES = ("진행", "남음")
+ORDER_DEFERRAL = re.compile(r"미룸: 사용자 \d{2}-\d{2} [\"“][^\"”\n]*[가-힣][^\"”\n]*[\"”]")
 STEP_LINE = re.compile(r"^- \[x\] (?P<step>[a-z-]+): *(?P<evidence>\S.*)$", re.M)
 
 
@@ -59,6 +61,21 @@ def backlog_items(state: str) -> list[str]:
 
 def undeferred(items: list[str]) -> list[str]:
     return [item for item in items if not DEFERRAL.search(item)]
+
+
+def open_orders_undeferred(checker, orders: str) -> list[tuple[str, str]]:
+    header, found = None, []
+    for line in orders.splitlines():
+        if not line.startswith("|") or set(line) <= set("|-: "):
+            continue
+        cells = checker.cells_of(line)
+        if header is None:
+            header = cells
+            continue
+        row = dict(zip(header, cells))
+        if row.get("상태", "") in OPEN_STATES and not ORDER_DEFERRAL.search(line):
+            found.append((row.get("#", ""), cells[1] if len(cells) > 1 else ""))
+    return found
 
 
 def record_problems(record: str, tag: str, commit: str) -> list[str]:
@@ -102,6 +119,8 @@ def problems_of(tag: str, record: Path, state: str, decisions: str, orders: str,
         first = item.splitlines()[0].strip()[:100]
         problems.append(f"{STATE}: a backlog item without a quoted user deferral: {first}")
     checker = orders_check()
+    for number, said in open_orders_undeferred(checker, orders):
+        problems.append(f"user-orders #{number} is open without '미룸: 사용자 MM-DD \"<quote>\"': {said[:80]}")
     for ruling in checker.uncovered(checker.rulings_in(decisions), orders):
         problems.append(f"{DECISIONS} {ruling.date} 「{ruling.subject}」 has no row in user-orders.md")
     return problems

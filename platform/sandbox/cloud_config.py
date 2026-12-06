@@ -21,6 +21,7 @@ SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
 POOL = {"board": 3, "corp": 1}
 TARGET_TAG = "cf8d735e66c5115ce3d8e06dbdef7967635532ef"
+BOT_RUNS = 2
 RETIRED = {"network": ("estate", "mtu"), "compute": ("slots",), "flavors": ("range",)}
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
                         "172.24.0.0/14", "172.28.0.0/14", "192.168.0.0/16")
@@ -219,6 +220,7 @@ class Cloud:
     public_url: str = ""
     trusted_proxies: tuple[str, ...] = ()
     backups_keep: int = 1
+    bot_runs: int = BOT_RUNS
     signed_in: Identity | None = None
 
     def heat_parameters(self, floating_ip_id: str = "") -> dict[str, str]:
@@ -238,7 +240,7 @@ class Cloud:
             "pool": joined(self.pool), "images": joined(self.images), "target_tag": self.target_tag,
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
             "allowed": ",".join(self.allowed), "public_url": self.public_url,
-            "trusted_proxies": ",".join(self.trusted_proxies),
+            "trusted_proxies": ",".join(self.trusted_proxies), "bot_runs": str(self.bot_runs),
         }
 
     @property
@@ -371,6 +373,12 @@ def _pool(value) -> str | None:
     return None if sum(value.values()) else "holds no slot"
 
 
+def _bot_runs(value) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return "must be a whole number of bot runs played at once, 1 or more"
+    return None
+
+
 def _keep(value) -> str | None:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         return "must be a whole number of backups, 1 or more: the one just taken is always kept"
@@ -389,7 +397,8 @@ SCHEMA = {
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
     "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
-                 "public_url": (_public_url, False), "trusted_proxies": (_trusted_proxies, False)},
+                 "public_url": (_public_url, False), "trusted_proxies": (_trusted_proxies, False),
+                 "bot_runs": (_bot_runs, False)},
     "backups": {"keep": (_keep, False)},
 }
 SETTINGS = ("cloud",)
@@ -502,6 +511,7 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         public_url=str(platform.get("public_url") or "").rstrip("/"),
         trusted_proxies=tuple(str(ipaddress.ip_network(str(entry))) for entry in platform.get("trusted_proxies") or ()),
         backups_keep=backups.get("keep") or 1,
+        bot_runs=platform.get("bot_runs") or BOT_RUNS,
     )
 
 

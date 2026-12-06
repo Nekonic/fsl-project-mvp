@@ -138,6 +138,9 @@ in the same commit. Below it the entries are append-only, newest last.
 - The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
 - A failed request or an item an agent returned unchecked holds the reply until a command looks at it (`.claude/hooks/open-checks.py`, `.claude/bin/probe`). (2026-12-05)
+- The same open items hold a stop once in a row and are checked again at the next reply. (2026-12-06)
+- A `v*` tag is refused while an order row is `진행` or `남음` without `미룸: 사용자 MM-DD "<quote>"`; `dev` and `main` are never deleted. (2026-12-06)
+- Defined terms (seam, posture) stay in code and documents; a reply to the user says their meaning instead. (2026-12-06)
 - A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
@@ -14903,3 +14906,28 @@ found three slips:
 - `CLAUDE.md` had dropped that a wording finding goes to the backlog (2026-11-29); the clause is back.
 
 Tests: `platform/tests/test_guardrails.py`.
+
+## 2026-12-06 — Open checks hold a stop once; open order rows refuse a tag; dev and main are never deleted
+
+The user answered the three questions the hook audit left (the entry "The hooks refuse only what they mean and watch
+what they missed" above), choosing the recommended option each time:
+
+- The user, 2026-12-06: "한 번만 막기 (추천)" (user-orders #157). `.claude/hooks/open-checks.py` holds a stop at most
+  once in a row for the same open items, as the 2026-11-28 rule says a Stop hook does not block a second time in a
+  row: when the stop comes back with `stop_hook_active` and no item has opened since the last hold, it passes. The
+  items stay in the ledger and hold the next reply again. A new item opened in between holds once more.
+- The user, 2026-12-06: "태그 거부 (추천)" (user-orders #158). `bin/release-check` refuses a `v*` tag while a row of
+  `~/.cache/fsl-work/user-orders.md` is `진행` or `남음` and carries no `미룸: 사용자 MM-DD "<the user's words>"`.
+  The marker `미룸:` keeps a deferral apart from the quote of the order itself, which most rows carry. The ledger's
+  header and the `release` skill's step 2 give the form. On the ledger of 2026-12-06 the open rows block a tag, as
+  intended: every one is done, or the user defers it in their own words.
+- The user, 2026-12-06: "답장에서만 풀어 씀 (추천)" (user-orders #159). Defined terms such as seam and posture stay
+  in code and documents; only a reply to the user says the meaning instead. The memory note on plain language says so.
+
+Two more from the same audit, decided without a question: the bot run limit the cloud used (`CR_BOT_RUNS_MAX=5`, set
+by hand in `/opt/cr/.env`, lost on every rebuild, while `compose.yaml` defaults to 2) is now `platform.bot_runs` in
+`cloud.yaml`, 5 in `cloud.example.yaml`, written into `.env` by a rebuild (the stack template) and by
+`up --refresh`; and `.githooks/pre-push` refuses deleting `dev` or `main` (`git push origin :dev` went through).
+
+Tests: `platform/tests/test_guardrails.py`, `platform/tests/seams/test_cloud_config.py`,
+`platform/tests/test_deployment.py`, `platform/tests/test_prebuilt_images.py`.

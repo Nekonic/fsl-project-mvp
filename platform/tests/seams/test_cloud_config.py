@@ -218,6 +218,17 @@ def test_a_public_address_with_a_path_or_no_scheme_is_refused(given):
     assert "public http:// or https:// address" in refusal(changed(platform__public_url=given))
 
 
+def test_the_bot_runs_at_once_are_five_in_the_example_two_when_left_out_and_reach_the_stack(tmp_path):
+    assert cloud.parse(DOCUMENT).bot_runs == 5
+    left_out = cloud.parse(changed(platform__bot_runs=None))
+    assert left_out.bot_runs == cloud.BOT_RUNS == 2
+    given = dataclasses.replace(cloud.parse(changed(platform__bot_runs=3)),
+                                signed_in=cloud.signed_in("fsl-range", written_clouds(tmp_path, **{"fsl-range": ENTRY})))
+    assert given.heat_parameters()["bot_runs"] == "3"
+    for wrong in (0, "5", True):
+        assert "platform.bot_runs" in refusal(changed(platform__bot_runs=wrong))
+
+
 def test_the_trusted_proxies_are_optional_and_reach_the_stack_as_networks(tmp_path):
     assert cloud.parse(changed(platform__trusted_proxies=None)).trusted_proxies == ()
     given = dataclasses.replace(cloud.parse(changed(platform__trusted_proxies=["192.0.2.10", "198.51.100.0/24"])),

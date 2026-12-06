@@ -1118,7 +1118,7 @@ class StandingPlatform(NewPlatform):
 
 def refreshing(monkeypatch, module, host, published=lambda name, tag: None):
     cloud = Namespace(repository="https://example.invalid/cr.git", ref="dev", key_file="~/.ssh/key", public_url="",
-                      trusted_proxies=("192.0.2.10/32",))
+                      trusted_proxies=("192.0.2.10/32",), bot_runs=5)
     waited = []
     monkeypatch.setattr(module, "commit_of", lambda repository, ref: HEAD)
     monkeypatch.setattr(module, "published", published)
@@ -1140,8 +1140,8 @@ def test_a_refresh_moves_the_checkout_to_the_ref_pulls_and_recreates_the_platfor
     checkout = next(i for i, command in enumerate(ran) if f"checkout -q --detach {HEAD}" in command)
     assert "fetch -q origin dev" in ran[checkout] and not ran[checkout].startswith("sudo")
     [tag] = [command for command in ran if "/opt/cr/.env.kept" in command]
-    assert "-e '^CR_IMAGE_TAG='" in tag and "-e '^CR_TRUSTED_PROXIES='" in tag and not tag.startswith("sudo")
-    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\nCR_PUBLIC_URL=\nCR_TRUSTED_PROXIES=192.0.2.10/32\n".encode()
+    assert "-e '^CR_IMAGE_TAG='" in tag and "-e '^CR_TRUSTED_PROXIES='" in tag and "-e '^CR_BOT_RUNS_MAX='" in tag and not tag.startswith("sudo")
+    assert host.fed[tag] == f"CR_IMAGE_TAG={HEAD}\nCR_PUBLIC_URL=\nCR_TRUSTED_PROXIES=192.0.2.10/32\nCR_BOT_RUNS_MAX=5\n".encode()
     assert ran[-1] == module.refresh_command()
     assert ran.index(tag) > checkout and "pull --quiet" in ran[-1]
     assert "up -d --force-recreate --no-deps platform refill bots collector" in ran[-1], (

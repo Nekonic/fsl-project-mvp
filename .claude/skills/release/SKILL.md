@@ -12,7 +12,8 @@ runs `bin/release-check` on every `v*` tag push, and on a push to `main` for the
 `v*` tag on the pushed commit (or on its first parent when the commit is the
 `merge -s ours` of step 7, with the same tree), and refuses it while the record
 lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
-no quoted user deferral, or a user ruling in `docs/DECISIONS.md` has no row in
+no quoted user deferral, a `진행` or `남음` row of
+`~/.cache/fsl-work/user-orders.md` carries no `미룸: 사용자 MM-DD "<quote>"`, or a user ruling in `docs/DECISIONS.md` has no row in
 `~/.cache/fsl-work/user-orders.md`. Why: on 2026-11-30 a version was readied
 for `main` with rulings missing from the order list and known defects neither
 fixed nor deferred (the user: "왜 자꾸 안고치고 내려고해?"). The steps are for a
@@ -49,7 +50,9 @@ record goes into the repo's documents with its hash.
 2. **Orders.** Run `bin/orders-check` (all rows, not `--fast`). It must print
    0 defects and no `빠진 지시` line. Every row still `남음` or `진행` is either
    done now (its `검사` passes, state `끝남`) or carries the user's own words
-   deferring it, quoted in its row. A deferral the user did not say is not
+   deferring it, quoted in its row as `미룸: 사용자 MM-DD "<the words>"`;
+   `bin/release-check` refuses the tag while a `진행` or `남음` row has no such
+   text (DECISIONS 2026-12-06). A deferral the user did not say is not
    written. A `검사` never reads `~/.cache/fsl-work/pvp-check/` (rewritten on
    every run; `bin/orders-check` refuses it).
 

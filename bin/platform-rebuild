@@ -866,9 +866,10 @@ def refresh(cloud, address: str, clock=time.monotonic) -> float:
         if not turnstile:
             turnstile_off_said()
         host.ssh(checkout_command(f"origin {shlex.quote(cloud.ref)}", commit))
-        host.ssh(lines_rewrite(f"{CHECKOUT}/.env", ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES")),
+        host.ssh(lines_rewrite(f"{CHECKOUT}/.env", ("CR_IMAGE_TAG", "CR_PUBLIC_URL", "CR_TRUSTED_PROXIES",
+                                                 "CR_BOT_RUNS_MAX")),
                  f"CR_IMAGE_TAG={commit}\nCR_PUBLIC_URL={cloud.public_url}\n"
-                 f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\n".encode())
+                 f"CR_TRUSTED_PROXIES={','.join(cloud.trusted_proxies)}\nCR_BOT_RUNS_MAX={cloud.bot_runs}\n".encode())
         host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(TURNSTILE_NAMES.values())),
                  turnstile.encode())
         sync_venv(host, check=False)

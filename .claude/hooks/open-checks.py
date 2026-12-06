@@ -96,7 +96,8 @@ STOP_HELD = (
     "403 한 번으로 'Cloudflare가 거부'라고 썼고(사용자: \"인터넷 문제인지 waf에서 막은지도 확인안했어?\"), 확인할 수 "
     "있는 다섯 가지를 '확인하지 못한 것'으로 넘겼습니다(\"확인하지 못한 것은 니가 제대로 확인을 안한거잖아\"). "
     "DECISIONS 2026-12-05 14번. 실패로 끝난 작업은 답장에서 그 작업(id나 [이름])과 무엇이 실패했는지 말하거나, 다시 돌려 "
-    "실패 없는 알림을 받으면 지워집니다. 사용자가 멈추라고 한 턴이면 항목마다 돌릴 명령을 백틱으로 같은 줄에 쓰면 통과합니다."
+    "실패 없는 알림을 받으면 지워집니다. 사용자가 멈추라고 한 턴이면 항목마다 돌릴 명령을 백틱으로 같은 줄에 쓰면 통과합니다. "
+    "같은 항목으로는 연달아 한 번만 막고, 항목은 남아 다음 답장에서 다시 봅니다."
 )
 RUN_FAILED = re.compile(r"<status>(?:failed|killed)</status>|<failures>\s*[^<\s]|<agents_error>\s*[1-9]")
 FAILED_AGENT = re.compile(r"\[([^\]\n]+)\] failed")
@@ -156,6 +157,8 @@ def read_state(text: str) -> dict:
                            and isinstance(value.get("started"), (int, float))} if isinstance(background, dict) else {}
     if not isinstance(state.get("last_prompt"), str):
         state["last_prompt"] = ""
+    held = state.get("held")
+    state["held"] = [key for key in held if isinstance(key, str)] if isinstance(held, list) else []
     return state
 
 
@@ -644,10 +647,17 @@ def on_stop(payload: dict, now: float) -> dict | None:
                             if not (entry["kind"] == "run" and run_reported(entry, reply))]
         entries = list(state["entries"])
         last_prompt = state["last_prompt"]
-    if not entries:
-        return None
-    if STOP_ORDER.search(last_prompt) and all(named_with_command(entry, reply) for entry in entries):
-        return None
+        keys = sorted(entry["key"] for entry in entries)
+        held_before = state["held"]
+        state["held"] = []
+        if not entries:
+            return None
+        if STOP_ORDER.search(last_prompt) and all(named_with_command(entry, reply) for entry in entries):
+            return None
+        if payload.get("stop_hook_active") and set(keys) <= set(held_before):
+            state["held"] = held_before
+            return None
+        state["held"] = keys
     return {"decision": "block", "reason": STOP_HELD.format(entries="\n".join(describe(e, now) for e in entries))}
 
 
