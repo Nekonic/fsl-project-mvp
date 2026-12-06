@@ -179,21 +179,23 @@ def test_facts_never_reads_a_setting_it_does_not_name():
 
 def test_a_question_without_its_context_is_sent_back_and_one_with_it_passes():
     assert "빠졌습니다" in reply.verdict("배포할까요?", [])
-    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금(`bin/facts`: slot 4개 free). "
-                         "답이 없으면 10분 뒤 배포합니다. 할까요?", []) == ""
+    assert reply.verdict("질문: 배포할지. 영향: VM이 20분 멈춤. 추천: 지금(`bin/facts`: slot 4개 free). 할까요?",
+                         []) == ""
+    assert "답이 없으면" not in reply.verdict("배포할까요?", [])
+    assert "AskUserQuestion" in reply.verdict("배포할까요?", [])
     assert reply.verdict("dev에 올렸습니다.", []) == ""
     assert reply.verdict("`ls?` 를 돌렸습니다.", []) == ""
 
 
 def test_more_than_three_questions_at_once_are_sent_back():
-    context = "질문: 무엇을 할지. 영향: x. 추천: y(`bin/facts`: free). 답이 없으면 y로 합니다."
+    context = "질문: 무엇을 할지. 영향: x. 추천: y(`bin/facts`: free)."
 
     assert "3개까지" in reply.verdict(context + " A 할까요? B 할까요? C 할까요? D 할까요?", [])
     assert reply.verdict(context + " A 할까요? B 할까요? C 할까요?", []) == ""
 
 
 def test_a_recommendation_in_a_question_needs_a_basis_on_its_line():
-    asked = "질문: 배포할지. 영향: VM 20분 멈춤. 답이 없으면 기다립니다. 할까요?\n추천: 지금{basis}"
+    asked = "질문: 배포할지. 영향: VM 20분 멈춤. 할까요?\n추천: 지금{basis}"
 
     assert "근거가 없습니다" in reply.verdict(asked.format(basis=""), [])
     for basis in ("(bin/verify:31)", "(`bin/facts` 결과: slot 1 free)", '("pvp 15분" 사용자 11-28)',
@@ -332,6 +334,23 @@ def test_the_turn_ends_at_the_last_user_text(tmp_path):
     transcript.write_text("\n".join(json.dumps(line) for line in lines))
     opened = reply.turn_tool_inputs({"transcript_path": str(transcript)})
     assert "new.py" in opened and "seen.py" not in opened
+
+
+def test_a_task_notification_or_a_system_reminder_does_not_end_the_turn(tmp_path):
+    lines = [
+        {"type": "user", "message": {"role": "user", "content": "새 질문"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "input": {"file_path": "/repo/before.py"}}]}},
+        {"type": "user", "message": {"role": "user", "content": "<task-notification>\n<task-id>w1</task-id>"}},
+        {"type": "user", "message": {"role": "user", "content": [
+            {"type": "text", "text": "<system-reminder>note</system-reminder>"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "input": {"command": "grep -n x after.py"}}]}},
+    ]
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text("\n".join(json.dumps(line) for line in lines))
+    opened = reply.turn_tool_inputs({"transcript_path": str(transcript)})
+    assert "before.py" in opened and "after.py" in opened
 
 
 open_checks = load("cr_open_checks", ROOT / ".claude/hooks/open-checks.py")

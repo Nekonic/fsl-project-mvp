@@ -15,14 +15,13 @@ PARTS = {
     "무엇인지": re.compile(r"무엇|질문|결정할 것|정할 것|고를 것|선택지"),
     "영향": re.compile(r"영향|효과|바뀌는 것|달라지는 것|결과"),
     "추천": re.compile(r"추천|권장|제안|권고"),
-    "답이 없으면": re.compile(r"(답|응답|대답|회신)(이|을)? ?없으면|답하지 않으면|말씀이 없으면"),
 }
 INSTRUCTION = (
-    "답장이 사용자에게 묻는데 다음이 빠졌습니다: {missing}. 물을 때는 한 번에 네 가지를 씁니다: "
-    "무엇을 정하는지, 그 선택의 영향, 추천안, 답이 없으면 어떻게 진행하는지. CLAUDE.md의 'Do not ask' 목록에 "
-    "드는 일이면 묻지 말고 직접 정해 진행합니다. 답장을 고쳐 다시 쓰세요. 사용자가 답장만 읽고 바로 정할 수 있게 하려는 "
-    "규칙입니다(DECISIONS 2026-11-28 5번). 묻는 문장이 아닌데 걸렸다면(남의 말 인용 등) 그 부분을 백틱 안에 "
-    "두면 검사에서 빠집니다."
+    "답장이 사용자에게 묻는데 다음이 빠졌습니다: {missing}. 물을 때는 무엇을 정하는지, 그 선택의 영향, 근거를 붙인 "
+    "추천안을 함께 씁니다. 사용자가 정할 결정은 산문 질문 대신 AskUserQuestion 선택지로 묻고 추천안을 맨 앞에 둡니다"
+    "(사용자 12-06 \"결정 필요한거 채팅으로 그냥 해라\"). CLAUDE.md의 'Do not ask' 목록에 드는 일이면 묻지 말고 직접 "
+    "정해 진행합니다. 사용자가 답장만 읽고 바로 정할 수 있게 하려는 규칙입니다(DECISIONS 2026-11-28 5번). 묻는 문장이 "
+    "아닌데 걸렸다면(남의 말 인용 등) 그 부분을 백틱 안에 두면 검사에서 빠집니다."
 )
 MOST_QUESTIONS = 3
 SENTENCE_END = re.compile(r"(?<=[.?？!。])\s+|\n+")
@@ -47,6 +46,7 @@ RUN_WITHOUT_SCOPE = (
     "규칙입니다(DECISIONS 2026-11-30 12번)."
 )
 CITED = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[\w-]+\.[A-Za-z]{1,5}):\d+")
+NOT_THE_USER = ("<task-notification>", "<system-reminder>")
 UNOPENED = (
     "답장이 이번 턴에 열어 보지 않은 파일을 근거로 듭니다: {files}. 남이 적어 온 파일:줄을 옮기지 말고, "
     "그 파일을 Read나 grep으로 직접 확인한 뒤에 쓰거나, 확인하지 않았다고 쓰세요. 11-30에 에이전트가 적어 온 "
@@ -98,6 +98,13 @@ def last_reply(payload: dict) -> str:
     return ""
 
 
+def user_text(content) -> str | None:
+    if isinstance(content, str):
+        return content
+    texts = [block.get("text", "") for block in content or [] if isinstance(block, dict) and block.get("type") == "text"]
+    return "\n".join(texts) if texts else None
+
+
 def turn_tool_inputs(payload: dict) -> str | None:
     path = Path(payload.get("transcript_path") or "")
     if not path.is_file():
@@ -113,8 +120,8 @@ def turn_tool_inputs(payload: dict) -> str | None:
             continue
         message = entry.get("message") or {}
         content = message.get("content")
-        if entry.get("type") == "user" and (isinstance(content, str) or any(
-                isinstance(block, dict) and block.get("type") == "text" for block in content or [])):
+        typed = user_text(content) if entry.get("type") == "user" else None
+        if typed is not None and not typed.lstrip().startswith(NOT_THE_USER):
             break
         if entry.get("type") == "assistant":
             inputs += [json.dumps(block.get("input", {}), ensure_ascii=False)
