@@ -272,6 +272,14 @@ def test_pgrep_and_pkill_by_command_line_are_denied():
         "pkill -f bin/acceptance", "pgrep -af verify", "sudo pkill -9 -f x", "ls && pgrep -x sshd", "grep -f list x",
         "echo pkill",
     )] == [True, True, True, False, False, False]
+    assert [denied(command) for command in (
+        "pgrep -u ubuntu -f bin/acceptance", "pkill --full acceptance", "ssh h 'sudo pkill -f x'",
+        'bash -c "pkill -f x"', "x=$(timeout 5 pgrep -f y)", "A=1 /usr/bin/pkill -f y",
+    )] == [True] * 6
+    assert [denied(command) for command in (
+        "grep -n 'pkill -f' CLAUDE.md", "git log --grep 'pgrep -f'", 'grep -nE "a|pgrep -f|b" CLAUDE.md',
+        "git commit -m 'no pkill -f here'", "pgrep -x nginx",
+    )] == [False] * 5
 
 
 def test_facts_warns_when_a_secret_on_the_vm_is_not_the_platform_users():
