@@ -11,7 +11,8 @@ import re
 
 QUOTED = re.compile(r"'([^']*)'|\"((?:[^\"\\]|\\.)*)\"")
 SEPARATOR = re.compile(r"\$\(|[;&|(`\n{}]")
-RUNS_ITS_ARGUMENT = re.compile(r"(?:^|\s)(?:-c|eval|watch(?:\s+-\S+)*)\s*$")
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "su"}
+SHELL_COMMAND_FLAG = re.compile(r"^-[A-Za-z]*c$")
 WRAPPERS = {"sudo", "timeout", "nice", "exec", "command", "env", "xargs", "nohup", "time", "stdbuf", "ionice"}
 WRAPPER_ARGUMENT = re.compile(r"^(-\S*|\d\S*)$")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=\S*$")
@@ -23,22 +24,31 @@ def program(token):
     return token.rsplit("/", 1)[-1]
 
 
+def command_start(tokens):
+    index = 0
+    while index < len(tokens) and (tokens[index] in WRAPPERS or ASSIGNMENT.match(tokens[index])
+                                   or (index and WRAPPER_ARGUMENT.match(tokens[index]))):
+        index += 1
+    return index
+
+
 def segment_matches(segment):
     tokens = segment.split()
     if any(program(token) == "ssh" for token in tokens[:1]):
         starts = [index for index, token in enumerate(tokens) if program(token) in MATCHERS]
     else:
-        index = 0
-        while index < len(tokens) and (tokens[index] in WRAPPERS or ASSIGNMENT.match(tokens[index])
-                                       or (index and WRAPPER_ARGUMENT.match(tokens[index]))):
-            index += 1
+        index = command_start(tokens)
         starts = [index] if index < len(tokens) and program(tokens[index]) in MATCHERS else []
     return any(WHOLE_LINE.match(token) for start in starts for token in tokens[start + 1:])
 
 
 def runs_its_quoted_argument(before):
-    segment = SEPARATOR.split(before)[-1]
-    return bool(RUNS_ITS_ARGUMENT.search(segment)) or any(program(token) == "ssh" for token in segment.split())
+    tokens = SEPARATOR.split(before)[-1].split()
+    programs = [program(token) for token in tokens]
+    start = command_start(tokens)
+    if "ssh" in programs or (start < len(tokens) and programs[start] in ("eval", "watch")):
+        return True
+    return bool(tokens) and bool(SHELLS & set(programs)) and bool(SHELL_COMMAND_FLAG.match(tokens[-1]))
 
 
 def matches(text):

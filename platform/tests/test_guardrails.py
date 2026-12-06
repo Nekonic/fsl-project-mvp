@@ -309,8 +309,10 @@ def test_pgrep_and_pkill_by_command_line_are_denied():
     )] == [True] * 6
     assert [denied(command) for command in (
         "grep -n 'pkill -f' CLAUDE.md", "git log --grep 'pgrep -f'", 'grep -nE "a|pgrep -f|b" CLAUDE.md',
-        "git commit -m 'no pkill -f here'", "pgrep -x nginx",
-    )] == [False] * 5
+        "git commit -m 'no pkill -f here'", "pgrep -x nginx", 'grep -c "pkill -f" CLAUDE.md',
+        "git log -c 'pgrep -f'",
+    )] == [False] * 7
+    assert denied("sudo -u ubuntu bash -lc 'pkill -f x'") and denied("eval 'pkill -f x'")
 
 
 def test_facts_warns_when_a_secret_on_the_vm_is_not_the_platform_users():
