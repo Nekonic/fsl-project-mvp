@@ -145,8 +145,8 @@ def draw_addresses(found: Round, rng: random.Random | None = None) -> dict:
     subnets = {origin["id"]: origin["subnet"] for origin in [*serving, *attacking]}
     fixed = [origin["source_ip"] for origin in attacking if origin["default"]]
     gateways = [segment.gateway for segment in described.segments if segment.origin]
-    held = drawing.split(counts, [origin["id"] for origin in attacking], subnets,
-                         [*fixed, *gateways], rng or random.SystemRandom())
+    held = held_addresses(found) or drawing.split(counts, [origin["id"] for origin in attacking], subnets,
+                                                  [*fixed, *gateways], rng or random.SystemRandom())
     box.hold_origins(reached.runner(PROXY), sorted(held[drawing.ATTACKER].values()))
     customers.hold(reached.runner(customers.CUSTOMERS_ROLE),
                    sorted(address for placed in held[drawing.CUSTOMERS].values() for address in placed))

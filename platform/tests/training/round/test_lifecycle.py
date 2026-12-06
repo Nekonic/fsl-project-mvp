@@ -14,7 +14,8 @@ from tests.training.round.conftest import driven, pvp, url
 from training.content import catalog
 from training.content import problems as content
 from training.defence import rules
-from training.models import Allocation, Player, Round
+from training.attack import origins
+from training.models import Allocation, Origin, Player, Round
 from training.round import allocation as allocations
 from training.round import lifecycle as service
 from training.round import player_tokens, reading
@@ -425,6 +426,27 @@ def test_starting_freezes_the_snapshot_applies_the_posture_takes_the_baseline_an
     assert shown.index("round.starting") < shown.index("round.started"), (
         "review r53 W1: the other seat learned of the start only from its next round read")
     refused(as_operator.post(url(found, "start/")), 409, "round_started")
+
+
+def test_a_start_that_failed_after_the_draw_keeps_the_same_origins_when_pressed_again(
+        monkeypatch, as_operator, cloud, allocation, problem, learner):
+    found = driven(allocation, problem, learner)
+    first_fill = origins.fill_pool
+
+    def fill_then_fail(one):
+        first_fill(one)
+        raise sandbox.unavailable()
+
+    monkeypatch.setattr(origins, "fill_pool", fill_then_fail)
+    as_operator.post(url(found, "start/"))
+    found.refresh_from_db()
+    drawn = dict(found.traffic["addresses"]["attacker"])
+    monkeypatch.setattr(origins, "fill_pool", first_fill)
+
+    assert as_operator.post(url(found, "start/")).json() == {"phase": "running"}
+    found.refresh_from_db()
+    assert found.traffic["addresses"]["attacker"] == drawn
+    assert sorted(Origin.objects.filter(round=found).values_list("ip", flat=True)) == sorted(drawn.values())
 
 
 def test_a_start_opens_the_slot_s_connections_first_and_answers_running_without_waiting_for_kibana(
