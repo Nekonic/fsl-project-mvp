@@ -209,8 +209,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                cases.py       케이스 요청 만들기와 발사(X-Request-ID 마커)   tools.py  도구 인자
     defence/   rules.py       IDS 룰과 WAF 파일: 읽기, 검사, 테스트, posture 적용, WAF 쓰기, reload, 버전,
                               두 터미널의 reload 기록
-               ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표, 정상 고객 IP deny 확인
-               mistakes.py    사람 방어자의 실수(정상 케이스 차단, 정상 고객 IP deny) 기록과 남은 기회
+               ruletest.py    검사 → probe 묶음 → 오프라인 실행 → 판정표
+               mistakes.py    사람 방어자의 실수(실제 고객 요청이 WAF에 막힘) 기록과 남은 기회
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
@@ -524,6 +524,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 결과(`RuleTest.result`)는 저장만 하고
   이벤트로도 API로도 내보내지 않음. 버전의 `tested`와 `same_as_tested`, 대응 O의 근거(`rules.applied`)가 이것을 씀.
   예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
+  최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
+  테스트가 돌고 있으면 판정을 다음 읽기로 미룸. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
+  기회만 나감. 막힌 요청의 시각은 access log의 `msec`으로 버전에 맞춤.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
   해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
@@ -797,7 +800,7 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
   root 명령은 `/usr/local/bin/suricata -T`와 `-r <pcap>`(센서 이미지로 돌리는 래퍼), `/usr/local/sbin/tcpdump`
   (`br0`에서 자기 홈으로만 쓰는 래퍼), `/usr/local/bin/suricatasc -c reload-rules`뿐임. 이 래퍼는 reload 전에 룰 파일을
   `/var/lib/cr-reloaded/ids`에 복사하고, `config: logging` 룰이 있으면 불러오지 않고 멈추고, 아니면 원래 경로에 root
-  전용으로 깔고, reload가 끝나면 ACL을 돌려준 뒤 플랫폼에 정상 요청 알림을 물어 경고로 찍음(`/var/lib/cr-reloaded`는 두 박스 모두 root 0700). `suricata.yaml`, 룰 폴더, eve 로그, rsyslog는 읽기 전용이고,
+  전용으로 깔고, reload가 끝나면 ACL을 돌려줌(`/var/lib/cr-reloaded`는 두 박스 모두 root 0700). `suricata.yaml`, 룰 폴더, eve 로그, rsyslog는 읽기 전용이고,
   `/usr/local/share/slot`(edge.nft, 로그 중계)과 `/var/lib/cr-ruletest`는 root 0700, 고객 홈과 프로그램 폴더는
   `cr-users` 0750임. nft 울타리(`/etc/nftables.conf`)는 WAF보다 좁아서 `lo`로 나가는 패킷도 목적지가
   `127.0.0.0/8`, `::1`일 때만 통과시킴(로그 중계가 자기 주소의 514번에 있기 때문). 이 파일에는 그 테이블만

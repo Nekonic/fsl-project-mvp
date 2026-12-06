@@ -8,6 +8,7 @@ from telemetry.models import Event
 from tests import rounds
 from tests.training.defence.conftest import SEARCH_RULE
 from training.defence import rules as service
+from training.defence import ruletest
 from training.models import Mistake, Round, RuleSet, RuleTest
 from training.round import lifecycle
 
@@ -207,3 +208,45 @@ def test_no_reload_asked_runs_no_test(board_round, defender, cyber_range):
 
     assert not RuleTest.objects.filter(round=board_round).exists()
     assert cyber_range.gateway.reload_answer is None
+
+
+def test_while_the_round_runs_the_defender_reads_only_how_many_chances_are_left(board_round, defender, cyber_range,
+                                                                                es):
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "c1", CUSTOMER, 5)
+    service.count_mistakes(found)
+
+    shown = service.state(Round.objects.get(pk=board_round.pk))["mistakes"]
+
+    assert (shown["left"], shown["made"]) == (2, []), "user 2026-12-06: 전부 다 안보여주게 하자"
+
+
+def test_a_refusal_is_placed_under_a_version_by_its_logged_millisecond(board_round, defender, cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    live_from = RuleSet.objects.get(pk=head.pk).took_effect
+    second = live_from.replace(microsecond=0).isoformat()
+    es.add("c1", {"@timestamp": second, "time": second, "msec": f"{(live_from + timedelta(milliseconds=300)).timestamp():.3f}",
+                  "event": {"module": "nginx_access"}, "client_ip": CUSTOMER, "status": 403, "refused": True,
+                  "vhost": "board.com", "request": "GET / HTTP/1.1", "upstream_time": ""})
+
+    assert [one["version"] for one in service.count_mistakes(found)] == [head.version]
+
+
+def test_the_judge_waits_for_every_terminal_version_s_replay(board_round, defender, cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range)
+    RuleSet.objects.filter(pk=head.pk).update(tested=None, same_as_tested=False)
+    Round.objects.filter(pk=board_round.pk).update(phase="ended", ended=timezone.now() - timedelta(hours=1),
+                                                   ending_since=None, end_reason="time_limit")
+    found = Round.objects.get(pk=board_round.pk)
+
+    with ruletest.busy(found.allocation_id, "waf"):
+        assert lifecycle.judge_late(found) is False
+    assert Round.objects.get(pk=found.pk).judged_at is None
+
+    assert lifecycle.judge_late(Round.objects.get(pk=found.pk)) is True
+    assert RuleSet.objects.get(pk=head.pk).tested is not None, "response O reads the replay; the judge waits for it"

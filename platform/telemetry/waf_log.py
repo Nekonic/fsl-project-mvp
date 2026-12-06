@@ -81,9 +81,10 @@ def customer_refusals(found: Round, addresses: Sequence[str], since: str) -> tup
     found_refusals: list[CustomerRefusal] = []
     while True:
         events, moved = elastic.settled_access_events(cfg.url, index, since, now=now)
-        found_refusals += [CustomerRefusal(at=event["at"], ip=event["source_ip"], status=event["status"])
+        found_refusals += [CustomerRefusal(at=at, ip=event["source_ip"], status=event["status"])
                            for event in events
-                           if event["at"] is not None and event["source_ip"] in held and refused_by_the_waf(event)]
+                           if (at := event.get("logged") or event["at"]) is not None
+                           and event["source_ip"] in held and refused_by_the_waf(event)]
         if not events or moved == since:
             return found_refusals, moved
         since = moved

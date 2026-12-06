@@ -512,6 +512,8 @@ def judge_late(found: Round) -> bool:
     if (found.ended is None or found.judged_at is not None or found.ending_since is not None
             or at < found.ended + judge_after()):
         return False
+    if not defence.versions_replayed(found):
+        return False
     if not Round.objects.filter(not_being_read(at), pk=found.pk, phase=ENDED, judged_at=None,
                                 ending_since=None).update(reading_since=at):
         return False

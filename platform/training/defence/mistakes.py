@@ -7,7 +7,7 @@ from datetime import datetime
 from django.db import IntegrityError, transaction
 
 from domain import round_rules
-from domain.round_rules import CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED
+from domain.round_rules import CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED, Phase
 from domain.types import ENGINE_WAF
 from telemetry import events as log
 from telemetry import waf_log
@@ -36,13 +36,14 @@ def kinds_of(one: Mistake) -> list[str]:
 
 def summary(found: Round, titles: Mapping[str, str]) -> dict:
     made = list(Mistake.objects.filter(round=found, side=DEFENCE))
+    shown = made if found.phase == Phase.ENDED.value else []
     return {
         "counted": counted_for(found), "allowed": MISTAKES_ALLOWED,
         "left": round_rules.mistakes_left(len(made)),
         "made": [{"kind": one.kind, "engine": one.engine, "test": one.test_id, "at": one.at,
                   "kinds": kinds_of(one),
                   "cases": [{"case": case, "title": titles.get(case, case)} for case in one.cases],
-                  "addresses": list(one.addresses)} for one in made],
+                  "addresses": list(one.addresses)} for one in shown],
     }
 
 

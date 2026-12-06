@@ -14981,6 +14981,10 @@ the IDS reload warning, "다 뺌"; for when a mistake counts, "실제 고객이 
   WAF version goes live, against the round's benign cases and the attacker's requests, and shows nothing of it:
   no `rule.tested` event, no terminal line. A version whose replay refused a benign case earns no response.
 - An IDS reload has no warning and no replay: the wrapper prints suricatasc's reply and nothing else.
+- The final judge first replays every terminal WAF version that has no test yet and waits while another replay
+  runs, so a version reloaded just before the end keeps its response mark. While the round runs, `defence_state`
+  lists no mistake, only the chances left; the result lists them. A refused request is placed under a version by
+  the access log's `msec`, not its whole-second `time`.
 
 Rules are still edited only in the terminal. The role images `waf` and `infra` change (`deploy/roles/waf/nginx`,
 `deploy/roles/infra/suricatasc`), so they are baked again before the range runs this.

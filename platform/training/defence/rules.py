@@ -531,14 +531,23 @@ def answer_waf_reload(found: Round) -> None:
         crs.answer(gateway, waf, sha, answered)
 
 
-def replay_waf_versions(found: Round) -> None:
+def replay_waf_versions(found: Round) -> bool:
     for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF, source=TERMINAL,
                                            tested=None).order_by("version"):
         try:
             made = tested(found, defence_player(found), ENGINE_WAF, rule_set.files, recordings(found))
         except errors.Conflict:
-            return
+            return False
         RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
+    return True
+
+
+def versions_replayed(found: Round) -> bool:
+    try:
+        return replay_waf_versions(found)
+    except Exception:
+        logger.exception("round %s: replaying the WAF versions before the judge failed", found.pk)
+        return True
 
 
 def count_mistakes(found: Round) -> list[dict]:
