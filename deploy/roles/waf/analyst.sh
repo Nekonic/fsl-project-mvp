@@ -10,7 +10,7 @@ FENCE=/etc/nftables.conf
 SNAPSHOT_DIR=/var/lib/cr-reloaded
 READ_ONLY="/etc/nginx /var/log/nginx /var/log/modsecurity /etc/rsyslog.conf /etc/rsyslog.d /usr/local/share/slot"
 CRS=/etc/nginx/modsecurity/crs
-DEFENCE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf /etc/nginx/defence/corp.com.conf"
+DEFENCE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/nginx/defence/http.conf /etc/nginx/defence/board.conf /etc/nginx/defence/corp.conf"
 
 account_made() {
   id "$ACCOUNT" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$ACCOUNT"

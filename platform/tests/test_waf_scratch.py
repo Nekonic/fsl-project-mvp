@@ -95,7 +95,7 @@ def test_the_scratch_instance_listens_on_loopback_only_and_keeps_every_file_unde
     assert re.findall(r"^\s*listen (.+)$", conf, re.M) == [f"127.0.0.1:{scratch.port} default_server;",
                                                          f"127.0.0.1:{scratch.port};"]
     assert re.findall(r"^\s*include (\S+);", conf, re.M) == [
-        f"{scratch.sites}/http.conf", f"{scratch.sites}/board.com.conf", f"{scratch.sites}/corp.com.conf"], (
+        f"{scratch.sites}/http.conf", f"{scratch.sites}/board.conf", f"{scratch.sites}/corp.conf"], (
         "the defence's nginx files load where the live site config loads them")
     assert f"proxy_pass http://127.0.0.1:{scratch.upstream_port};" in conf
     assert f"modsecurity_rules_file {scratch.tree}/modsecurity.conf;" in conf

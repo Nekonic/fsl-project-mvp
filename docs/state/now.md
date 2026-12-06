@@ -89,7 +89,9 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 역할 이미지에 남은 문제
 
-다음 굽기에서 바꿀 것(사이트 이름 변경, 12-07): WAF 방어 파일 이름이 아직 `/etc/nginx/defence/board.com.conf`, `corp.com.conf`이고 이미지의 `server_name`에 옛 이름이 함께 있음. target 이미지의 corp 원본 DB에 `siteurl`이 `http://corp.com`이고 corp-wp의 `extra_hosts`가 `corp.com`만 가리킴. 12-07 확인에서 WordPress가 멈추거나 옛 이름으로 보내는 일은 없었음.
+waf와 target은 사이트 이름 변경(12-07) 때문에 다시 구워야 함. 레포는 준비됨, 굽지는 않았음.
+- waf: 레포의 방어 파일은 `/etc/nginx/defence/board.conf`, `corp.conf`이고 `sites.conf`, `probe.conf`의 `server_name`은 새 이름만 가짐. 지금 이미지는 `board.com.conf`, `corp.com.conf`와 옛 `server_name`을 가지고 있어서, 굽기 전까지는 slot cloud-init `bootcmd`(`crs.files_renamed`)가 부팅 때 파일을 새 이름으로 옮기고 `sites.conf`, `probe.conf`, reload 래퍼의 경로를 고침. 이 변경을 배포하면 slot을 다시 만들어야 함(`--refresh` 뒤 `bin/cloud up`); 옛 slot의 WAF에는 새 이름 파일이 없음.
+- target: 레포의 corp는 `CR_WP_URL`이 `http://corp.fsl.aps.or.kr`, corp-wp `extra_hosts`가 `corp.fsl.aps.or.kr`임. 지금 이미지의 corp 원본 DB는 `siteurl`이 `http://corp.com`이고 `extra_hosts`가 `corp.com`만 가리킴. 다시 구우면 `wp core install`이 새 이름으로 DB를 만듦. 12-07 확인에서 WordPress가 멈추거나 옛 이름으로 보내는 일은 없었음.
 
 12-06에 구운 `cr-kali-bake10`, `cr-infra-bake8`, `cr-waf-bake10`에 그날 고친 것이 모두 들어 있습니다. `cr-waf-bake10`(18:29 replace)에 들어간 것: WAF 터미널의 `sed -i`(룰 폴더 쓰기 권한), reload 래퍼의 링크 거부, 막을 수 없는 nginx 지시어만 있을 때만 검사 건너뜀, `SecRuleEngine`을 ModSecurity처럼 읽음. 라운드에서는 아직 확인하지 않았습니다.
 

@@ -22,8 +22,8 @@ WAF_FILES = (
     f"{CRS_TREE}/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
     f"{CRS_TREE}/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
     f"{NGINX_SITES}/http.conf",
-    f"{NGINX_SITES}/board.com.conf",
-    f"{NGINX_SITES}/corp.com.conf",
+    f"{NGINX_SITES}/board.conf",
+    f"{NGINX_SITES}/corp.conf",
 )
 NGINX_RELOAD = "nginx -t 2>&1 && nginx -s reload 2>&1"
 NGINX_PID = "/tmp/nginx.pid"
@@ -72,6 +72,7 @@ class WafConfig:
     tree: str = CRS_TREE
     sites: str = NGINX_SITES
     served: str = "/etc/nginx/conf.d/sites.conf"
+    wrapper: str = "/usr/local/sbin/nginx"
     scratch: str = "/var/lib/cr-crstest"
     probe_template: str = "/usr/local/share/cr/probe.conf"
     probe_upstream: str = "/usr/local/share/cr/probe-upstream.py"

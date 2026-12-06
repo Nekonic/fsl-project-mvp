@@ -34,7 +34,7 @@ def test_the_defence_edits_crs_setup_both_exclusion_files_and_the_nginx_files_be
         "/etc/nginx/modsecurity/crs/crs-setup.conf",
         "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
         "/etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
-        "/etc/nginx/defence/http.conf", "/etc/nginx/defence/board.com.conf", "/etc/nginx/defence/corp.com.conf")
+        "/etc/nginx/defence/http.conf", "/etc/nginx/defence/board.conf", "/etc/nginx/defence/corp.conf")
     assert config.build({}).waf.files == WAF.files, "the topology's WAF device names the same files"
 
 
@@ -277,7 +277,7 @@ def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
 
 
 def test_a_site_s_defence_file_is_found_by_the_first_label_of_its_name_until_a_bake_renames_it():
-    assert crs.site_file("board.fsl.aps.or.kr") == "/etc/nginx/defence/board.com.conf"
-    assert crs.site_file("corp.fsl.aps.or.kr") == "/etc/nginx/defence/corp.com.conf"
+    assert crs.site_file("board.fsl.aps.or.kr") == "/etc/nginx/defence/board.conf"
+    assert crs.site_file("corp.fsl.aps.or.kr") == "/etc/nginx/defence/corp.conf"
     renamed = config.WafConfig(files=("/etc/nginx/defence/http.conf", "/etc/nginx/defence/board.fsl.aps.or.kr.conf"))
     assert crs.site_file("board.fsl.aps.or.kr", renamed) == "/etc/nginx/defence/board.fsl.aps.or.kr.conf"

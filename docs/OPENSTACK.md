@@ -1042,7 +1042,7 @@ disables its linger, ends its logind sessions and kills its processes):
   `/var/log/nginx` and `/var/log/modsecurity`; write the six defence files
   (analyst:analyst 0664): `crs-setup.conf`, REQUEST-900 and RESPONSE-999 under
   `/etc/nginx/modsecurity/crs`, and `/etc/nginx/defence/http.conf`,
-  `board.com.conf` and `corp.com.conf`, in place or with `sed -i`, since their
+  `board.conf` and `corp.conf`, in place or with `sed -i`, since their
   three directories are root:analyst 1775 (the sticky bit keeps the root-owned
   CRS files there out of reach, and the CRS rules load by name, so a new
   `.conf` beside the exclusion files loads nowhere); run `sudo nginx -t`, `sudo nginx -T`,
@@ -1101,12 +1101,12 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF after one reques
 - an IDS rule test (`POST defence/ids/rules/test/`) leaves
   `/var/log/suricata/eve.json` unchanged;
 - as `analyst`, `touch /etc/nginx/x` and `curl http://<the infra's address>/`
-  fail, while `echo >> /etc/nginx/defence/board.com.conf`, `sudo nginx -t`
+  fail, while `echo >> /etc/nginx/defence/board.conf`, `sudo nginx -t`
   and `curl http://127.0.0.1/` succeed and `sudo nginx -T` prints the
   configuration; `sudo nginx -s reload` of that edit prints that the files
   match no rule test that passed and loads nothing, and succeeds once
   `POST defence/waf/test/` with the same file passed;
-- a defender `deny <the worn origin>;` in `/etc/nginx/defence/board.com.conf`,
+- a defender `deny <the worn origin>;` in `/etc/nginx/defence/board.conf`,
   tested and reloaded, leaves an `access forbidden by rule` line that reaches
   Elasticsearch as module `nginx_error` and spends that origin
   (`X-Origins-Left` on the next attack answer is one lower); not run by hand

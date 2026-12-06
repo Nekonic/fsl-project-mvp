@@ -357,7 +357,7 @@ def test_the_waf_validates_its_configuration_and_reloads_as_the_platform_asks(wa
     assert waf.files == (f"{modsec}/crs/crs-setup.conf",
                          assigned("waf/install.sh")["EXCLUSIONS"].replace("$MODSEC_DIR", modsec),
                          assigned("waf/install.sh")["AFTER_EXCLUSIONS"].replace("$MODSEC_DIR", modsec),
-                         f"{sites}/http.conf", f"{sites}/board.com.conf", f"{sites}/corp.com.conf")
+                         f"{sites}/http.conf", f"{sites}/board.conf", f"{sites}/corp.conf")
     assert waf.reload.split()[:2] == ["nginx", "-t"] and "nginx -s reload" in waf.reload
     assert '[ -f "$EXCLUSIONS" ] || install -m 0644 /dev/null "$EXCLUSIONS"' in script
     assert '[ -f "$AFTER_EXCLUSIONS" ] || install -m 0644 /dev/null "$AFTER_EXCLUSIONS"' in script

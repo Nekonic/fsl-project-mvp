@@ -18,7 +18,7 @@ from training.round.player_tokens import issue_token
 
 BASE = "/api/rounds/{round}/defence/"
 HTTP = "/etc/nginx/defence/http.conf"
-BOARD = "/etc/nginx/defence/board.com.conf"
+BOARD = "/etc/nginx/defence/board.conf"
 SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 ATTACKER = "198.51.100.9"
 CUSTOMER = "203.0.113.50"

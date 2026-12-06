@@ -15064,3 +15064,14 @@ The problem texts that name the old sites (problems 16, 17, 19, 20, 41, 43) were
 
 Tests: `platform/tests/seams/test_stack_plan.py`, `platform/tests/seams/test_crs.py`, `platform/tests/test_vpn.py`.
 
+Later on 12-07 the repo was readied for the next waf and target bake, with nothing baked. The defence files are now
+`/etc/nginx/defence/board.conf` and `corp.conf`, short names a defender types in the WAF terminal and that do not
+change with the domain; `cr/config.py`, both topologies, `sites.conf`, `probe.conf`, `install.sh`, the reload
+wrapper, `analyst.sh`, the acceptance driver and the tests use them. `crs.site_file` still finds a site's file by
+the first label of its name. Until the WAF bake, a third boot command (`crs.files_renamed`, before
+`crs.names_served`) moves an image's `board.com.conf` and `corp.com.conf` to the new names, keeping owner, mode and
+content, and rewrites their paths in `sites.conf`, `probe.conf` and the reload wrapper; on a baked image it does
+nothing. A slot built before this change still holds the old files, so deploying it needs the slots built again.
+corp needs no repo change: `CR_WP_URL` and `extra_hosts` already carry the new name, and a target bake runs
+`wp core install` with it. Test: `platform/tests/seams/test_stack_plan.py`.
+

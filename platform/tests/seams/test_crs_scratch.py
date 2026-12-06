@@ -9,7 +9,7 @@ from testing.fakes import LAID_CONFIG, FakeRunner, replayed_requests
 
 WAF = WafConfig(reload="nginx -t 2>&1 && nginx -s reload 2>&1", pid="/run/nginx.pid")
 EXCLUSIONS = "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"
-BOARD = "/etc/nginx/defence/board.com.conf"
+BOARD = "/etc/nginx/defence/board.conf"
 FILES = {EXCLUSIONS: 'SecRule REQUEST_FILENAME "@beginsWith /search/" '
                      '"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:q"\n',
          BOARD: "location /accounts/login/ {\n    limit_req zone=login;\n    proxy_pass http://board:8000;\n}\n"}
@@ -77,7 +77,7 @@ def test_the_scratch_check_runs_nginx_t_on_its_own_prefix_and_never_writes_or_re
     assert "proxy_pass http://127.0.0.1:19007;" in script, "the copied site files proxy to the probe stub, not the target"
     assert exclusions.argv[4] == ("/var/lib/cr-crstest/test-7/modsecurity/crs/rules/"
                                   "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf") and exclusions.stdin == FILES[EXCLUSIONS]
-    assert board.argv[4] == "/var/lib/cr-crstest/test-7/sites/board.com.conf"
+    assert board.argv[4] == "/var/lib/cr-crstest/test-7/sites/board.conf"
     assert "proxy_pass http://127.0.0.1:19007;" in board.stdin and "board:8000" not in board.stdin
     assert tested.argv[-1].startswith("nginx -t -p /var/lib/cr-crstest/test-7 -c /var/lib/cr-crstest/test-7/nginx.conf")
     assert "rm -rf /var/lib/cr-crstest/test-7" in removed.argv[-1]
@@ -86,7 +86,7 @@ def test_the_scratch_check_runs_nginx_t_on_its_own_prefix_and_never_writes_or_re
 
 def test_nginx_errors_come_back_with_the_live_file_and_line():
     waf = FakeRunner().answer(LIVE_FILES, EMPTY_LIVE).answer("nginx -t -p", (
-        "nginx: [emerg] unknown directive \"limit_reqq\" in /var/lib/cr-crstest/test-7/sites/board.com.conf:2\n"
+        "nginx: [emerg] unknown directive \"limit_reqq\" in /var/lib/cr-crstest/test-7/sites/board.conf:2\n"
         "nginx: configuration file /var/lib/cr-crstest/test-7/nginx.conf test failed\n"), 1)
 
     assert crs.scratch_check(FILES, waf, WAF, 7) == [

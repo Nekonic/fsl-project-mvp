@@ -302,6 +302,15 @@ def names_served(names: Sequence[str], config: WafConfig = WafConfig()) -> str:
             f"[ -f \"$f\" ] && sed -i {edits} \"$f\"; done; true")
 
 
+def files_renamed(names: Sequence[str], config: WafConfig = WafConfig()) -> str:
+    sites = PurePosixPath(config.sites)
+    renamed = [(sites / f"{site_label(name)}.com.conf", PurePosixPath(site_file(name, config))) for name in names]
+    moves = "; ".join(f"[ -f {old} ] && [ ! -e {new} ] && mv {old} {new}" for old, new in renamed)
+    edits = " ".join(f"-e 's#/{_sed_literal(old.name)}#/{new.name}#g'" for old, new in renamed)
+    readers = " ".join(shlex.quote(path) for path in (config.served, config.probe_template, config.wrapper))
+    return f"{moves}; for f in {readers}; do [ -f \"$f\" ] && sed -i {edits} \"$f\"; done; true"
+
+
 def _sed_literal(text: str) -> str:
     return text.replace(".", "\\.")
 

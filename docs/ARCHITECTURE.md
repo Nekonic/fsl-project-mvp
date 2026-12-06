@@ -498,7 +498,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   플랫폼이 직접 쓰는 것은 라운드 시작의 posture와 되돌리기뿐임(`rules.apply_waf`, `rules.apply_ids`, `source: setup`).
 - WAF는 `files`(파일 경로 → 파일 전체 텍스트)를 받음. 방어 쪽이 고치는 WAF 파일은
   `crs-setup.conf`, `REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`, `RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf`,
-  `/etc/nginx/defence/`의 `http.conf`(http 블록), `board.com.conf`, `corp.com.conf`(각 server 블록)임.
+  `/etc/nginx/defence/`의 `http.conf`(http 블록), `board.conf`, `corp.conf`(각 server 블록)임.
   `log_format`, `access_log`, 요청 마커, 감사 로그는 읽기 전용인 `conf.d/sites.conf`와 `modsecurity.conf`에
   있고, 방어 파일 어느 줄 어느 자리에든 `access_log`, `log_format`, `error_log`, `open_log_file_cache`, `SecAudit*`, `ctl:audit*`가
   있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
@@ -793,9 +793,10 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
 - 사이트 이름: `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS(Cloudflare, DNS only)에서 edge의 인터넷 주소
   121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로 터널을
   탐. kali는 slot cloud-init `bootcmd`가 `/etc/hosts`와 cloud-init hosts 템플릿에서 그 주소의 줄(이미지의 `board.com`,
-  `corp.com` 포함)을 지우고 두 이름을 같은 주소로 적고(`stack_plan.hosts_named`), infra는 `slot-boot`가 `/etc/slot.env`의 `SITES`로 WAF 앞단 주소를 적음. 방어 파일 이름
-  `board.com.conf`, `corp.com.conf`는 다음 WAF 굽기까지 그대로이고 `crs.site_file`이 이름의 첫 label로 찾음
-  (DECISIONS 2026-12-07).
+  `corp.com` 포함)을 지우고 두 이름을 같은 주소로 적고(`stack_plan.hosts_named`), infra는 `slot-boot`가 `/etc/slot.env`의 `SITES`로 WAF 앞단 주소를 적음. 방어 파일은
+  `board.conf`, `corp.conf`이고 `crs.site_file`이 사이트 이름의 첫 label로 찾음. 그 전에 구운 WAF 이미지에서는
+  `bootcmd`(`crs.files_renamed`)가 `board.com.conf`, `corp.com.conf`를 새 이름으로 옮기고 `sites.conf`, `probe.conf`,
+  reload 래퍼의 경로를 고침(DECISIONS 2026-12-07).
   룰 테스트의 임시 인스턴스(`probe.conf`)는 board를 `default_server`로 두므로, 룰 테스트가 origin 요청을 다시 보낼 때
   어느 워게임의 이름도 아닌 `Host`(공인 IP 등)는 라운드 워게임의 이름으로 바꿔 보냄(`training/defence/rules.py`
   `origin_lines`). 그래야 라이브 WAF와 같은 사이트 설정이 적용됨.

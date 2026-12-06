@@ -317,7 +317,7 @@ def named_on_boot(definition: Definition, ports: tuple[Port, ...], role: str) ->
     if role == "kali":
         return [hosts_named(names, _Wired(definition, ports).facing("attacker", "edge"))]
     if role == "waf":
-        return [crs.names_served(names)]
+        return [crs.files_renamed(names), crs.names_served(names)]
     return []
 
 

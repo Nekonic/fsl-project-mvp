@@ -141,7 +141,7 @@ echo "load_module /usr/lib/nginx/modules/ngx_http_modsecurity_module.so;" > /etc
 [ -f "$EXCLUSIONS" ] || install -m 0644 /dev/null "$EXCLUSIONS"
 [ -f "$AFTER_EXCLUSIONS" ] || install -m 0644 /dev/null "$AFTER_EXCLUSIONS"
 install -d -m 0755 "$DEFENCE_DIR"
-for site in http.conf board.com.conf corp.com.conf; do
+for site in http.conf board.conf corp.conf; do
   [ -f "$DEFENCE_DIR/$site" ] || install -m 0644 /dev/null "$DEFENCE_DIR/$site"
 done
 

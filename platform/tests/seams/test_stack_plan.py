@@ -6,6 +6,7 @@ import subprocess
 import pytest
 import yaml
 
+from cr.config import WafConfig
 from sandbox import declaration
 from sandbox import stack_plan
 
@@ -212,7 +213,7 @@ def test_kali_names_both_sites_at_the_router_s_internet_address_on_every_boot(wa
 
 @pytest.mark.parametrize("wargame", ["board", "corp"])
 def test_the_waf_serves_each_site_name_in_its_own_server_live_and_in_the_rule_test_s_scratch(wargame, tmp_path):
-    [command] = boot_commands(planned(wargame).node("cr-waf"))
+    [_, command] = boot_commands(planned(wargame).node("cr-waf"))
     served, probe = "/etc/nginx/conf.d/sites.conf", "/usr/local/share/cr/probe.conf"
     for path, text in ((served, OLD_SITES_CONF), (probe, (ROOT / "deploy/roles/waf/probe.conf").read_text())):
         (tmp_path / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
@@ -226,6 +227,40 @@ def test_the_waf_serves_each_site_name_in_its_own_server_live_and_in_the_rule_te
     names = [line.strip() for line in (tmp_path / probe.lstrip("/")).read_text().splitlines() if "server_name" in line]
     assert names == ["server_name board.fsl.aps.or.kr;", "server_name corp.fsl.aps.or.kr;"], (
         "an image baked with the new names keeps one of each")
+
+
+@pytest.mark.parametrize("wargame", ["board", "corp"])
+def test_a_waf_baked_before_the_site_names_moves_its_defence_files_to_the_names_the_platform_reads(wargame, tmp_path):
+    commands = boot_commands(planned(wargame).node("cr-waf"))
+    defence, served = "/etc/nginx/defence", "/etc/nginx/conf.d/sites.conf"
+    probe, wrapper = "/usr/local/share/cr/probe.conf", "/usr/local/sbin/nginx"
+    (tmp_path / defence.lstrip("/")).mkdir(parents=True)
+    (tmp_path / defence.lstrip("/") / "board.com.conf").write_text("deny 10.0.0.9;\n")
+    (tmp_path / defence.lstrip("/") / "corp.com.conf").write_text("")
+    for path, text in ((served, OLD_SITES_CONF), (probe, "include @prefix@/sites/board.com.conf;\n"),
+                       (wrapper, 'SITE_FILES="/etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf '
+                                 '/etc/nginx/defence/corp.com.conf"\n')):
+        (tmp_path / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path.lstrip("/")).write_text(text)
+    (tmp_path / wrapper.lstrip("/")).chmod(0o755)
+
+    for _ in range(2):
+        for command in commands:
+            run_against(command, tmp_path, defence, served, probe, wrapper)
+
+    assert sorted(path.name for path in (tmp_path / defence.lstrip("/")).iterdir()) == ["board.conf", "corp.conf"]
+    assert (tmp_path / defence.lstrip("/") / "board.conf").read_text() == "deny 10.0.0.9;\n"
+    for path in (served, probe, wrapper):
+        assert ".com.conf" not in (tmp_path / path.lstrip("/")).read_text(), path
+    assert "include /etc/nginx/defence/board.conf;" in (tmp_path / served.lstrip("/")).read_text()
+    assert (tmp_path / wrapper.lstrip("/")).stat().st_mode & 0o777 == 0o755
+
+
+def test_the_platform_reads_the_waf_site_files_by_the_names_the_waf_image_installs():
+    installed = (ROOT / "deploy/roles/waf/install.sh").read_text()
+    for path in WafConfig().files:
+        if path.startswith("/etc/nginx/defence/"):
+            assert path.rsplit("/", 1)[1] in installed, path
 
 
 @pytest.mark.parametrize("role", ["infra", "target"])
