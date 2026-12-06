@@ -530,7 +530,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
   해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
-- IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수로 세지 않음.
+- IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수에 들어가지 않음.
   방어자는 `sudo tcpdump`로 자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음
   (`deploy/roles/infra/suricata`).
 - 터미널에서 reload한 파일도 다음 읽기 때 같은 검사를 거침. 검사 대상은 reload 때 남긴
