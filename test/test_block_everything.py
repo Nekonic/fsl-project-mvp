@@ -22,7 +22,7 @@ def fire_every_case(played: plays.Played) -> list[plays.Answer]:
 def blocked_round():
     with plays.Round("board", SETUP) as played:
         answers = fire_every_case(played)
-        tested = plays.in_shell(played, "defence", "sudo nginx -t && sudo nginx -s reload", plays.RELOAD_SECONDS)
+        tested = plays.in_shell(played, "defence", plays.waf_written_and_reloaded({}), plays.RELOAD_SECONDS)
         mistakes = plays.defence_seen(played)["mistakes"]
         state = plays.attack_seen(played)
         spent = plays.events(played, {"origin.spent"})

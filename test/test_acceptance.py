@@ -24,7 +24,7 @@ def test_criterion_3_benign_traffic_draws_no_alert_from_the_round_s_own_rules(fu
     reloaded = full_run["ids_reload"]
     noisy = plays.benign_alerts(full_run["alerts"], set(full_run["markers"].values()))
 
-    assert plays.said_nothing_more(reloaded), f"the IDS reload printed more than suricatasc's reply: {reloaded}"
+    assert plays.said_nothing_more(reloaded), f"the IDS reload printed more than the sensor's own reply: {reloaded}"
     assert not noisy, f"the round's own rules alerted on traffic no attack sent: {sorted(noisy)}"
 
 

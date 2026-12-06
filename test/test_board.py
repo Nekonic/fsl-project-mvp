@@ -10,7 +10,7 @@ def test_an_attack_on_the_board_is_detected_and_a_benign_request_passes(full_run
         f"the alert did not mention the attack's own mechanism {expect!r}"
     )
     assert plays.said_nothing_more(full_run["ids_reload"]), (
-        f"the IDS reload printed more than suricatasc's reply: {full_run['ids_reload']}"
+        f"the IDS reload printed more than the sensor's own reply: {full_run['ids_reload']}"
     )
 
 
