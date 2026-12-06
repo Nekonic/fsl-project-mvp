@@ -45,7 +45,7 @@ devices:
   cr-waf:
     node: cr-waf
     roles: [waf]
-    names: [board.com, corp.com]
+    names: [board.fsl.aps.or.kr, corp.fsl.aps.or.kr]
     files:
       - /etc/nginx/modsecurity/crs/crs-setup.conf
       - /etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf

@@ -24,9 +24,9 @@ def test_a_request_goes_out_from_the_box_with_the_action_s_own_marker_and_the_ch
     action = Action.objects.get(pk=body["action"])
     [sent] = sent_requests(cloud)
     assert f"X-Request-ID: {action.marker}" in sent.argv and "X-Request-ID: forged" not in sent.argv
-    assert "Host: board.com" in sent.argv and "Host: evil.test" not in sent.argv
+    assert "Host: board.fsl.aps.or.kr" in sent.argv and "Host: evil.test" not in sent.argv
     assert "Accept: text/html" in sent.argv
-    assert sent.argv[-1] == "http://board.com/search/?q=it%27s"
+    assert sent.argv[-1] == "http://board.fsl.aps.or.kr/search/?q=it%27s"
     assert sent.stdin == "a=1"
     assert (body["status"], body["body"], body["truncated"]) == (200, "<p>hello</p>", False)
     assert body["marker"] == action.marker
@@ -55,7 +55,7 @@ def test_a_refused_request_does_not_spend_the_origin_it_went_out_from(as_attacke
 
 
 def test_a_host_the_wargame_does_not_serve_is_refused_by_path_and_sends_nothing(as_attacker, attacker, cloud):
-    answer = as_attacker.post(url(attacker.round, "requests/"), {"method": "GET", "path": "/", "host": "corp.com"},
+    answer = as_attacker.post(url(attacker.round, "requests/"), {"method": "GET", "path": "/", "host": "corp.fsl.aps.or.kr"},
                               format="json")
 
     refused(answer, 400, "invalid_choice", path="host")

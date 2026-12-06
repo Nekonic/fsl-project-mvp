@@ -7,7 +7,7 @@ const objectives = [
 ];
 
 const brief = { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" };
-const target = { public_url: "http://board.com/", hosts: ["board.com"] };
+const target = { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] };
 
 export const remaining = {
   origin: { id: "ar-1", label: "AR", ip: "181.8.0.10" },

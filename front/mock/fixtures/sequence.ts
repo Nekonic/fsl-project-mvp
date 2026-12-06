@@ -67,7 +67,7 @@ function sideStateOf(round: number, step: SequenceStep) {
     round, matchup: "pvp", phase: phaseOf(step), started: reached(step, "starting") ? STARTED_AT : null, ends_at: endsAtOf(step),
     end_reason: reached(step, "pending") ? "time_limit" : "",
     brief: { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" },
-    target: { public_url: "http://board.com/", hosts: ["board.com"] },
+    target: { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] },
     objectives: objectivesOf(step, step === "judged"),
   };
 }

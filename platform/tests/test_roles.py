@@ -270,8 +270,8 @@ def test_kali_resolves_the_sites_to_the_router_s_public_address_and_routes_throu
     assert assigned("kali/install.sh")["ROUTER"] == router
     assert assigned("kali/slot-boot")["ROUTER"] == router
     assert assigned("infra/slot-boot")["ROUTER"] == router
-    assert sorted(device("cr-waf").names) == ["board.com", "corp.com"]
-    assert "'%s board.com\\n%s corp.com\\n'" in text("kali/install.sh")
+    assert sorted(device("cr-waf").names) == ["board.fsl.aps.or.kr", "corp.fsl.aps.or.kr"]
+    assert "'%s board.fsl.aps.or.kr\\n%s corp.fsl.aps.or.kr\\n'" in text("kali/install.sh")
     assert 'ip route replace default via "$ROUTER" dev "$internet" onlink src "$source"' in text("kali/slot-boot")
 
 
@@ -566,5 +566,5 @@ def test_a_request_by_the_bare_address_reaches_the_slot_s_own_wargame(wargame, t
 
     defaults = [site for site in listened if "default_server" in (tmp_path / f"{site}.listen").read_text()]
     assert defaults == [wargame], "nginx hands a Host it has no name for to its default server"
-    assert f"server_name {wargame}.com;" in listened[wargame]
+    assert f"server_name {wargame}.fsl.aps.or.kr;" in listened[wargame]
     assert all((tmp_path / f"{site}.listen").read_text().startswith("listen 80") for site in listened)

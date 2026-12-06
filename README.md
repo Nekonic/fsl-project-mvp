@@ -28,8 +28,8 @@
 
 | 워게임 | 사이트 | 구성 |
 |---|---|---|
-| `board` | `board.com` | Django 게시판, MySQL |
-| `corp` | `corp.com` | WordPress 회사 사이트, MySQL |
+| `board` | `board.fsl.aps.or.kr` | Django 게시판, MySQL |
+| `corp` | `corp.fsl.aps.or.kr` | WordPress 회사 사이트, MySQL |
 
 ### 실전 라운드
 
@@ -186,7 +186,7 @@ flowchart TB
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
 | target | board 또는 corp의 Docker 컨테이너. DB는 VM 안 Docker 내부망에만 있음 |
 
-- 라우터는 80/tcp를 WAF로 포트포워딩함. Kali에서 `board.com`, `corp.com`은 공인 IP 121.134.88.42로 풀림.
+- 라우터는 80/tcp를 WAF로 포트포워딩함. `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS와 Kali의 `/etc/hosts`에서 공인 IP 121.134.88.42로 풀림(DECISIONS 2026-12-07).
   VPN으로 들어온 학습자는 `http://121.134.88.42/`를 입력함. WAF는 이름 없는 `Host`를 그 stack의 사이트로 보냄.
 - 센서는 WAF와 대상 사이 트래픽을 봄. WAF가 막은 요청은 센서에 닿지 않고 WAF 로그에만 남음.
   센서가 보는 출발지는 WAF이므로, 알림의 출발지는 같은 요청의 `X-Forwarded-For`로 정함.
@@ -403,7 +403,7 @@ curl -s -b cookies.txt http://ADDRESS:8000/api/staff/range/
 - 사이트 창이 대상 사이트에서 받아 넘기는 응답에는 `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`이 붙음(`platform/nginx.conf`).
   대상 사이트의 스크립트는 하나도 돌지 않고, 폼 전송과 링크 이동은 됨.
   로그인하지 않고 열면 로그인 페이지로 가는 302를 받고, 이 응답에는 `frame-ancestors 'self'`만 붙음. 로그인하면 원래 주소로 돌아옴.
-- `board.com`과 `corp.com`은 range 안에서만 응답함.
+- `board.fsl.aps.or.kr`과 `corp.fsl.aps.or.kr`은 공개 DNS에 있지만, 그 주소 121.134.88.42에는 range 안과 WireGuard 터널로만 닿음.
   - 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나감.
   - 방어 플레이어의 요청은 infra VM에서 고객 주소로 나가고, 공격 행동으로 세지 않음.
 - API 계약은 `openapi/schema.yaml`임. 공격 쪽과 방어 쪽 스키마는 `/api/schema/attack/`, `/api/schema/defence/`임.

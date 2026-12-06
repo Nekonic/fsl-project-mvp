@@ -785,8 +785,17 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
   각 server는 403을 `location @refused`로 넘겨, CRS가 막은 요청도 방어 파일의 `deny`를 거치게 함(위 "출발지 IP 소진").
   각 server 블록의 `listen`은 `/etc/nginx/slot/<워게임>.listen`에서 읽고, WAF의 `slot-boot`가 `/etc/slot.env`의
   `WARGAMES`(그 stack의 워게임)에만 `default_server`를 붙임. 그래서 `Host`가 공인 IP인 요청도 그 stack의 사이트로
-  가고, `board.com`, `corp.com` 이름으로 보낸 요청은 전처럼 이름으로 갈림. corp의 WordPress는
-  `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를 `corp.com`으로 돌려보내지 않음.
+  가고, `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr` 이름으로 보낸 요청은 이름으로 갈림. 이 이름은 이미지가 아니라
+  slot의 cloud-init `bootcmd`가 매 부팅 nginx보다 먼저 각 server의 `server_name`에 더함(`crs.names_served`, 룰 테스트의
+  `probe.conf`도 같음). 다음 WAF 굽기 전까지 이미지의 `board.com`, `corp.com`도 함께 받지만 학습자가 보거나 보내는 곳에는
+  없음. corp의 WordPress는 `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를 이름으로
+  돌려보내지 않음.
+- 사이트 이름: `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS(Cloudflare, DNS only)에서 edge의 인터넷 주소
+  121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로 터널을
+  탐. kali는 slot cloud-init `bootcmd`가 `/etc/hosts`와 cloud-init hosts 템플릿에 두 이름을 같은 주소로 적고
+  (`stack_plan.hosts_named`), infra는 `slot-boot`가 `/etc/slot.env`의 `SITES`로 WAF 앞단 주소를 적음. 방어 파일 이름
+  `board.com.conf`, `corp.com.conf`는 다음 WAF 굽기까지 그대로이고 `crs.site_file`이 이름의 첫 label로 찾음
+  (DECISIONS 2026-12-07).
   룰 테스트의 임시 인스턴스(`probe.conf`)는 board를 `default_server`로 두므로, 룰 테스트가 origin 요청을 다시 보낼 때
   어느 워게임의 이름도 아닌 `Host`(공인 IP 등)는 라운드 워게임의 이름으로 바꿔 보냄(`training/defence/rules.py`
   `origin_lines`). 그래야 라이브 WAF와 같은 사이트 설정이 적용됨.

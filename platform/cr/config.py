@@ -71,6 +71,7 @@ class WafConfig:
     pid: str = NGINX_PID
     tree: str = CRS_TREE
     sites: str = NGINX_SITES
+    served: str = "/etc/nginx/conf.d/sites.conf"
     scratch: str = "/var/lib/cr-crstest"
     probe_template: str = "/usr/local/share/cr/probe.conf"
     probe_upstream: str = "/usr/local/share/cr/probe-upstream.py"
@@ -97,7 +98,7 @@ class BoxConfig:
     proxy: str = "cr-kali"
     customers: str = "cr-customers"
     way_in: str = "cr-edge"
-    target_url: str = "http://board.com"
+    target_url: str = "http://board.fsl.aps.or.kr"
     default_origin: str = ""
     tool_image: str = "cr-kali"
 

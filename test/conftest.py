@@ -19,7 +19,7 @@ pytest_plugins = ["shared_rounds"]
 
 REPO_ROOT = plays.REPO_ROOT
 PLATFORM_URL = plays.PLATFORM_URL
-TARGET_PUBLIC = "http://board.com"
+TARGET_PUBLIC = "http://board.fsl.aps.or.kr"
 REFILL_WAIT = 1800
 RESET_POLL = 2
 

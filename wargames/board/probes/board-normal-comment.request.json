@@ -3,10 +3,10 @@
   "headers": {
     "Content-Type": "application/x-www-form-urlencoded",
     "Cookie": "csrftoken=AUwbkF0xmXY9PEKbf8JJK4SpnLWLhynKGsqu9IbwPZVcyf6YOY9XggXSqG93IY1D",
-    "Origin": "http://board.com",
-    "Referer": "http://board.com/posts/7/"
+    "Origin": "http://board.fsl.aps.or.kr",
+    "Referer": "http://board.fsl.aps.or.kr/posts/7/"
   },
-  "host": "board.com",
+  "host": "board.fsl.aps.or.kr",
   "method": "POST",
   "path": "/posts/7/comments/"
 }

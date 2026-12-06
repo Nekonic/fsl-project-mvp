@@ -274,3 +274,10 @@ def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
     assert crs.rule_engine({SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly\n"}) == "DetectionOnly"
     assert crs.rule_engine({SETUP: "SecRuleEngine DetectionOnly\n", AFTER: "SecRuleEngine On\n"}) == "On"
     assert crs.detection_only({SETUP: "SecRuleEngine DetectionOnly\n"}, WAF) == {SETUP: "SecRuleEngine DetectionOnly\n"}
+
+
+def test_a_site_s_defence_file_is_found_by_the_first_label_of_its_name_until_a_bake_renames_it():
+    assert crs.site_file("board.fsl.aps.or.kr") == "/etc/nginx/defence/board.com.conf"
+    assert crs.site_file("corp.fsl.aps.or.kr") == "/etc/nginx/defence/corp.com.conf"
+    renamed = config.WafConfig(files=("/etc/nginx/defence/http.conf", "/etc/nginx/defence/board.fsl.aps.or.kr.conf"))
+    assert crs.site_file("board.fsl.aps.or.kr", renamed) == "/etc/nginx/defence/board.fsl.aps.or.kr.conf"

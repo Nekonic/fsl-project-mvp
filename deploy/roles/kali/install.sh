@@ -21,8 +21,8 @@ installed() {
 
 sites_named() {
   [ -f "$1" ] || return 0
-  sed -i -e '/[[:space:]]board\.com[[:space:]]*$/d' -e '/[[:space:]]corp\.com[[:space:]]*$/d' "$1"
-  printf '%s board.com\n%s corp.com\n' "$ROUTER" "$ROUTER" >> "$1"
+  sed -i -e '/[[:space:]]board\.fsl\.aps\.or\.kr[[:space:]]*$/d' -e '/[[:space:]]corp\.fsl\.aps\.or\.kr[[:space:]]*$/d' "$1"
+  printf '%s board.fsl.aps.or.kr\n%s corp.fsl.aps.or.kr\n' "$ROUTER" "$ROUTER" >> "$1"
 }
 
 key_only_login_for() {

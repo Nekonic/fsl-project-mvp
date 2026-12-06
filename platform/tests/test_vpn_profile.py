@@ -35,3 +35,7 @@ def test_the_relay_keeps_answering_the_learners_pc_while_it_is_heard_from_and_mo
 
     relay.heard_from(51820, stranger, 120.0 + vpn.CLIENT_IDLE_SECONDS + 1)
     assert relay.clients[51820] == stranger
+
+
+def test_each_wargame_s_target_is_its_site_name_which_public_dns_points_into_the_tunnel():
+    assert vpn.target_urls(ROOT) == (("board", "http://board.fsl.aps.or.kr/"), ("corp", "http://corp.fsl.aps.or.kr/"))

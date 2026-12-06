@@ -34,7 +34,7 @@ function shownRound(round: number) {
 function defenceState(round: number) {
   return {
     round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
     mistakes: { counted: true, allowed: 3, left: 3, made: [] },

@@ -19,7 +19,7 @@ const siteRequests = paths.map((path, index) => ({
   id: paths.length - index,
   at: minutesFromNow(-index * 0.1),
   method: "GET",
-  url: `http://board.com${path}`,
+  url: `http://board.fsl.aps.or.kr${path}`,
   status: path === "/favicon.ico" ? 404 : 200,
   size: 4096,
 }));
@@ -63,7 +63,7 @@ export const fixtures = [
     ends_at: minutesFromNow(10),
     end_reason: "",
     brief: { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" },
-    target: { public_url: "http://board.com/", hosts: ["board.com"] },
+    target: { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] },
     objectives: [
       { key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost" as const, penalty: false },
       { key: "board-auth-user-admin", name: "Board admin account", state: "kept" as const, penalty: false },

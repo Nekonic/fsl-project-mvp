@@ -7,7 +7,7 @@ from testing.fakes import FakeRunner
 
 KALI = "cr-kali"
 CUSTOMERS = "cr-customers"
-CONFIG = BoxConfig(attacker=KALI, proxy=KALI, customers=CUSTOMERS, target_url="http://board.com", default_origin="ru")
+CONFIG = BoxConfig(attacker=KALI, proxy=KALI, customers=CUSTOMERS, target_url="http://board.fsl.aps.or.kr", default_origin="ru")
 
 RU = Segment(id="ru", name="Internet", origin="Russia", subnet="5.188.10.0/24", network="cr-internet",
              gateway="5.188.10.1", nodes=(Node("cr-edge", "5.188.10.1"), Node(KALI, "5.188.10.10")))
@@ -20,7 +20,7 @@ SHAPE = Shape(segments=(RU, HK, MGMT), sensors=())
 
 def test_customers_send_only_from_the_customers_box_s_addresses_on_an_origin_never_kali_s():
     assert customers.customer_origins(SHAPE, CONFIG) == [
-        {"id": "hk", "label": "Hong Kong", "subnet": "103.152.220.0/24", "target_url": "http://board.com",
+        {"id": "hk", "label": "Hong Kong", "subnet": "103.152.220.0/24", "target_url": "http://board.fsl.aps.or.kr",
          "addresses": ["103.152.220.11", "103.152.220.12"], "operator": ""}]
 
 
@@ -37,8 +37,8 @@ def test_holding_the_round_s_addresses_empties_the_customers_link_first():
 
 
 def test_a_customer_command_runs_as_the_customers_account():
-    assert customers.as_customer(["curl", "-s", "http://board.com/"]) == [
-        "sudo", "setpriv", "--reuid=cr-users", "--regid=cr-users", "--init-groups", "curl", "-s", "http://board.com/"]
+    assert customers.as_customer(["curl", "-s", "http://board.fsl.aps.or.kr/"]) == [
+        "sudo", "setpriv", "--reuid=cr-users", "--regid=cr-users", "--init-groups", "curl", "-s", "http://board.fsl.aps.or.kr/"]
 
 
 def test_starting_writes_the_plan_empties_the_records_and_starts_the_unit():

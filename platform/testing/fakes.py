@@ -364,8 +364,8 @@ class Gateway(Recorded):
                 for marker, signature in self.blocks.items()))
         if "error.log" in text and text.startswith("sh -c cat"):
             return Ran(0, "".join(
-                f'1#1: *1 access forbidden by rule, client: 127.0.0.1, server: board.com, request: '
-                f'"{probe.get("method") or "GET"} {probe.get("path") or "/"} HTTP/1.1", host: "board.com"\n'
+                f'1#1: *1 access forbidden by rule, client: 127.0.0.1, server: board.fsl.aps.or.kr, request: '
+                f'"{probe.get("method") or "GET"} {probe.get("path") or "/"} HTTP/1.1", host: "board.fsl.aps.or.kr"\n'
                 for probe in self.probes if any(path in (probe.get("path") or "/") for path in self.denied_paths)))
         if "nginx -t -p" in text:
             return Ran(1, f"nginx: [emerg] {self.nginx_errors} in /x.conf:3") if self.nginx_errors else OK

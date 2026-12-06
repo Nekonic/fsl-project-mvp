@@ -8,7 +8,7 @@ from training.models import Action, Origin, RuleSet, RuleTest
 
 HTTP = "/etc/nginx/defence/http.conf"
 DENY = "deny 203.0.113.9;\n"
-FREE = {"method": "POST", "path": "/search/", "host": "board.com", "status": 200, "query": {"q": "' or 2=2--"},
+FREE = {"method": "POST", "path": "/search/", "host": "board.fsl.aps.or.kr", "status": 200, "query": {"q": "' or 2=2--"},
         "headers": {"Content-Type": "text/plain"}, "body": "x=1"}
 
 
@@ -71,7 +71,7 @@ def test_a_tunnelled_request_replayed_without_its_body_is_left_out_of_what_the_t
     Origin.objects.create(round=board_round, origin_id="o1", ip="5.188.10.10", label="current")
     for doc_id, request in (("a1", "GET /search/?q=%27+or+1%3D1-- HTTP/1.1"), ("a2", "POST /accounts/login/ HTTP/1.1")):
         es.add(doc_id, {"@timestamp": at.isoformat(), "time": at.isoformat(), "event": {"module": "nginx_access"},
-                        "client_ip": "5.188.10.10", "status": 200, "vhost": "board.com", "request": request})
+                        "client_ip": "5.188.10.10", "status": 200, "vhost": "board.fsl.aps.or.kr", "request": request})
 
     shown = waf_test(board_round, {HTTP: DENY})
 

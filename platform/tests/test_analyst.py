@@ -102,8 +102,8 @@ def test_the_site_config_keeps_the_logging_and_loads_the_defence_s_nginx_files_w
 
     assert "log_format access" in http_part and "access_log /var/log/nginx/access.json access;" in http_part
     assert "include /etc/nginx/defence/http.conf;" in http_part
-    assert "server_name board.com;\n    include /etc/nginx/defence/board.com.conf;" in servers
-    assert "server_name corp.com;\n    include /etc/nginx/defence/corp.com.conf;" in servers
+    assert "server_name board.fsl.aps.or.kr;\n    include /etc/nginx/defence/board.com.conf;" in servers
+    assert "server_name corp.fsl.aps.or.kr;\n    include /etc/nginx/defence/corp.com.conf;" in servers
     assert "install -m 0644 sites.conf /etc/nginx/conf.d/sites.conf" in (WAF / "install.sh").read_text()
 
 

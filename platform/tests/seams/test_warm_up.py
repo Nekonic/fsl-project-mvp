@@ -26,7 +26,7 @@ def test_corp_warms_up_on_its_benign_registration_and_board_needs_none():
     spec = corp_warm_up()
     registration = next(case for case in firing.load_cases(ROOT / spec.cases) if case["name"] == spec.case)
 
-    assert (spec.role, spec.case, spec.host) == ("corp", "corp-normal-registration", "corp.com")
+    assert (spec.role, spec.case, spec.host) == ("corp", "corp-normal-registration", "corp.fsl.aps.or.kr")
     assert set(spec.fields) <= set(registration["request"]["data"]), "the warm-up fills the form's own fields"
     assert spec.within < firing.request_timeout(registration) <= spec.timeout
     assert stack_plan.read(ROOT, "board").warm_up is None
@@ -39,8 +39,8 @@ def test_a_site_that_answers_the_registration_quickly_is_warm():
 
     fetched, posted = runner.sent
     assert took == 2.4
-    assert fetched.argv[-1] == "http://127.0.0.1/register/" and "Host: corp.com" in fetched.argv
-    assert posted.argv[-1] == "http://127.0.0.1/register/" and "Host: corp.com" in posted.argv
+    assert fetched.argv[-1] == "http://127.0.0.1/register/" and "Host: corp.fsl.aps.or.kr" in fetched.argv
+    assert posted.argv[-1] == "http://127.0.0.1/register/" and "Host: corp.fsl.aps.or.kr" in posted.argv
     body = posted.argv[posted.argv.index("--data-binary") + 1]
     assert "_wpnonce=ab12" in body and "sitecheck-a1" in body and "sujin.han" not in body
     assert posted.argv[posted.argv.index("--max-time") + 1] == str(int(corp_warm_up().timeout))

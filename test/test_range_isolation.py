@@ -14,7 +14,7 @@ from range import ATTACKER, BOARD, LOG_SERVER, log_collector, platform_addresses
 WAF = "waf"
 PROBERS = (ATTACKER, WAF, BOARD)
 ROUTER = "121.134.88.42"
-PUBLIC_NAME = "board.com"
+PUBLIC_NAME = "board.fsl.aps.or.kr"
 DEFAULT_DEV = re.compile(r"^default via \S+ dev (\S+)", re.M)
 ADDRESS = re.compile(r"^\d+:\s+(\S+)\s+inet\s+(\S+)", re.M)
 UPSTREAM = re.compile(r"^(\S+)\s+(board|corp-wp)$", re.M)
@@ -130,7 +130,7 @@ def test_the_attacker_reaches_the_sites_only_through_the_waf(reached, facts):
     assert not past, f"Kali reaches {past} through the edge without passing the WAF, so the WAF's rules decide nothing"
     named = run_side_by_side(ATTACKER, {name: ["getent", "hosts", name] for name in NAMED_ONLY_INSIDE})
     assert not [name for name, found in named.items() if found.exit_code == 0], (
-        "a target behind the WAF is named on Kali, so a URL by its name skips board.com and the WAF")
+        "a target behind the WAF is named on Kali, so a URL by its name skips board.fsl.aps.or.kr and the WAF")
 
 
 def test_the_attacker_pings_and_traces_the_router_s_public_address():

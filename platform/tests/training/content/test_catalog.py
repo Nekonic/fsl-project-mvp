@@ -21,7 +21,7 @@ def test_the_catalog_reads_board_and_corp_from_the_repo():
         "board", "loot_verified", "board.yaml", "community")
     assert (corp.id, corp.objective_model, corp.case_file, corp.default_traffic) == (
         "corp", "effect_observed", "corp.yaml", None)
-    assert board.hosts == ("board.com",) and corp.hosts == ("corp.com",)
+    assert board.hosts == ("board.fsl.aps.or.kr",) and corp.hosts == ("corp.fsl.aps.or.kr",)
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
         objective.key for objective in board.objectives}
     assert board.case("board-sqli-orderby-sqlmap").kind == "tool"
@@ -120,7 +120,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
     assert [wargame["id"] for wargame in listed] == ["board", "corp"]
     assert {key: value for key, value in listed[0].items() if key not in ("probe_cases", "probes", "cases")} == {
                          "id": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
-                         "public_url": "http://board.com", "hosts": ["board.com"],
+                         "public_url": "http://board.fsl.aps.or.kr", "hosts": ["board.fsl.aps.or.kr"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
                          "cards": [{"id": card.id, "technique": card.technique, "name": card.name}

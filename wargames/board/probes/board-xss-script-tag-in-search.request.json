@@ -1,6 +1,6 @@
 {
   "headers": {},
-  "host": "board.com",
+  "host": "board.fsl.aps.or.kr",
   "method": "GET",
   "path": "/search/?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E"
 }

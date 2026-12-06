@@ -1,4 +1,4 @@
 {
-  "body": "{\"success\":true,\"data\":{\"post_id\":1,\"url\":\"http:\\/\\/corp.com\\/2026\\/11\\/29\\/hello-world\\/\",\"message\":\"Your post has been submitted successfully!\"}}",
+  "body": "{\"success\":true,\"data\":{\"post_id\":1,\"url\":\"http:\\/\\/corp.fsl.aps.or.kr\\/2026\\/11\\/29\\/hello-world\\/\",\"message\":\"Your post has been submitted successfully!\"}}",
   "status": 200
 }

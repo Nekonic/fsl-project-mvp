@@ -45,7 +45,7 @@ devices:
   cr-waf:
     node: cr-waf
     roles: [waf]
-    names: [board.com, corp.com]
+    names: [board.fsl.aps.or.kr, corp.fsl.aps.or.kr]
     files:
       - /etc/nginx/modsecurity/crs/crs-setup.conf
       - /etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
@@ -68,11 +68,11 @@ watches:
 # registration, sent inside corp-wp, came back within 5 s.
 warm_up:
   role: corp
-  host: corp.com
+  host: corp.fsl.aps.or.kr
   cases: cases/corp.yaml
   case: corp-normal-registration
   within: 5
   timeout: 60
   fields:
     "user_login-5": "sitecheck-{attempt}"
-    "user_email-5": "sitecheck-{attempt}@corp.com"
+    "user_email-5": "sitecheck-{attempt}@corp.fsl.aps.or.kr"

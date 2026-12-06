@@ -17,7 +17,7 @@ DEPLOY = pathlib.Path(__file__).resolve().parents[3] / "deploy"
 FIXTURES = pathlib.Path(__file__).resolve().parents[1] / "fixtures"
 KALI = "cr-kali"
 EDGE = "cr-edge"
-CONFIG = BoxConfig(attacker=KALI, proxy=KALI, way_in=EDGE, target_url="http://board.com", default_origin="ru")
+CONFIG = BoxConfig(attacker=KALI, proxy=KALI, way_in=EDGE, target_url="http://board.fsl.aps.or.kr", default_origin="ru")
 
 RU = Segment(id="ru", name="Internet", origin="Russia", subnet="5.188.10.0/24", network="cr-internet",
              gateway="5.188.10.1", nodes=(Node(EDGE, "5.188.10.1"), Node(KALI, "5.188.10.10")))
@@ -94,10 +94,10 @@ def test_holding_the_round_s_origins_keeps_only_the_fixed_address_beside_them():
 def test_the_launch_runs_on_the_tool_image_the_config_names():
     launcher = FakeLauncher()
 
-    box.launch_with(launcher, CONFIG)(["curl", "-s", "http://board.com/"], timeout=5)
+    box.launch_with(launcher, CONFIG)(["curl", "-s", "http://board.fsl.aps.or.kr/"], timeout=5)
 
     assert launcher.images == [CONFIG.tool_image]
-    assert launcher.runner.sent[0].argv == ["curl", "-s", "http://board.com/"]
+    assert launcher.runner.sent[0].argv == ["curl", "-s", "http://board.fsl.aps.or.kr/"]
 
 
 AT = 1795000000
@@ -164,8 +164,8 @@ def test_a_pipeline_typed_once_is_one_row_in_the_typed_order_and_a_list_keeps_it
         *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
         forked(3, 100, 103, second=2), forked(4, 100, 104, second=2),
         *ran(5, 104, 100, "/usr/bin/tail", "tail", "-4", second=2),
-        *ran(6, 103, 100, "/usr/bin/nmap", "/usr/bin/env", "sh", "/usr/bin/nmap", "-p", "80", "board.com", second=2),
-        *ran(7, 103, 100, "/usr/lib/nmap/nmap", "/usr/lib/nmap/nmap", "--privileged", "-p", "80", "board.com",
+        *ran(6, 103, 100, "/usr/bin/nmap", "/usr/bin/env", "sh", "/usr/bin/nmap", "-p", "80", "board.fsl.aps.or.kr", second=2),
+        *ran(7, 103, 100, "/usr/lib/nmap/nmap", "/usr/lib/nmap/nmap", "--privileged", "-p", "80", "board.fsl.aps.or.kr",
              second=2),
         *mark(8, 105, 100, "idle", second=3), *mark(9, 106, 100, "typed", second=4),
         forked(10, 100, 107, second=4), *ran(11, 107, 100, "/usr/bin/id", "id", second=4),
@@ -175,7 +175,7 @@ def test_a_pipeline_typed_once_is_one_row_in_the_typed_order_and_a_list_keeps_it
 
     shipped = box.shipped(records)
 
-    assert [one.text for one in shipped.commands] == ["nmap -p 80 board.com | tail -4", "id; whoami"]
+    assert [one.text for one in shipped.commands] == ["nmap -p 80 board.fsl.aps.or.kr | tail -4", "id; whoami"]
     assert shipped.commands[0].at == datetime.fromtimestamp(AT + 2.123, timezone.utc)
 
 
@@ -188,7 +188,7 @@ def test_a_pipeline_whose_first_program_starts_before_the_shell_forks_the_next_i
         forked(794, 1845, 1943, second=2), grouped(795, 1845, 1943, 1942, second=2),
         *ran(796, 1943, 1845, "/usr/bin/grep", "grep", "--color=auto", "-iE", "href|form|input", second=2),
         forked(797, 1845, 1944, second=2), grouped(798, 1845, 1944, 1942, second=2),
-        *ran(799, 1942, 1845, "/usr/bin/curl", "curl", "-s", "http://board.com/posts/1/", second=2),
+        *ran(799, 1942, 1845, "/usr/bin/curl", "curl", "-s", "http://board.fsl.aps.or.kr/posts/1/", second=2),
         *ran(800, 1944, 1845, "/usr/bin/head", "head", "-30", second=2),
         forked(801, 1845, 1945, second=2), grouped(802, 1845, 1945, 1945, second=2),
         *ran(803, 1945, 1845, "/usr/bin/id", "id", second=2),
@@ -196,13 +196,13 @@ def test_a_pipeline_whose_first_program_starts_before_the_shell_forks_the_next_i
     ]
 
     assert [one.text for one in box.shipped(records).commands] == [
-        "clear; curl -s http://board.com/posts/1/ | grep --color=auto -iE 'href|form|input' | head -30; id"]
+        "clear; curl -s http://board.fsl.aps.or.kr/posts/1/ | grep --color=auto -iE 'href|form|input' | head -30; id"]
 
 
 def test_a_line_typed_while_a_program_holds_the_terminal_is_no_row_unless_the_shell_runs_it():
     records = [
         *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2), forked(3, 100, 103, second=2),
-        *ran(4, 103, 100, "/usr/bin/sqlmap", "/usr/bin/python3", "/usr/bin/sqlmap", "-u", "http://board.com/?id=1",
+        *ran(4, 103, 100, "/usr/bin/sqlmap", "/usr/bin/python3", "/usr/bin/sqlmap", "-u", "http://board.fsl.aps.or.kr/?id=1",
              second=2),
         *mark(5, 104, 100, "idle", second=60),
         *mark(6, 105, 100, "typed", second=60), forked(7, 100, 106, second=60),
@@ -212,7 +212,7 @@ def test_a_line_typed_while_a_program_holds_the_terminal_is_no_row_unless_the_sh
 
     shipped = box.shipped(records)
 
-    assert [one.text for one in shipped.commands] == ["sqlmap -u 'http://board.com/?id=1'", "id"]
+    assert [one.text for one in shipped.commands] == ["sqlmap -u 'http://board.fsl.aps.or.kr/?id=1'", "id"]
     assert shipped.commands[1].at == datetime.fromtimestamp(AT + 60.123, timezone.utc)
 
 
@@ -238,8 +238,8 @@ def test_a_learner_s_own_script_a_command_string_and_a_subshell_show_every_progr
     records = [
         *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2), forked(3, 100, 103, second=2),
         *ran(4, 103, 100, "/usr/bin/dash", "sh", "/home/kali/scan.sh", second=2),
-        *ran(5, 104, 103, "/usr/bin/nmap", "nmap", "-p", "80", "board.com", second=2),
-        *ran(6, 103, 100, "/usr/bin/curl", "curl", "http://board.com/", second=2),
+        *ran(5, 104, 103, "/usr/bin/nmap", "nmap", "-p", "80", "board.fsl.aps.or.kr", second=2),
+        *ran(6, 103, 100, "/usr/bin/curl", "curl", "http://board.fsl.aps.or.kr/", second=2),
         *mark(15, 110, 100, "idle", second=2), *mark(16, 111, 100, "typed", second=2),
         forked(7, 100, 105, second=3), *ran(8, 105, 100, "/usr/bin/bash", "bash", "-c", "id; whoami", second=3),
         *ran(9, 106, 105, "/usr/bin/id", "id", second=3), *ran(10, 105, 100, "/usr/bin/whoami", "whoami", second=3),
@@ -250,7 +250,7 @@ def test_a_learner_s_own_script_a_command_string_and_a_subshell_show_every_progr
     ]
 
     assert [one.text for one in box.shipped(records).commands] == [
-        "sh /home/kali/scan.sh", "nmap -p 80 board.com", "curl http://board.com/", "bash -c 'id; whoami'", "id",
+        "sh /home/kali/scan.sh", "nmap -p 80 board.fsl.aps.or.kr", "curl http://board.fsl.aps.or.kr/", "bash -c 'id; whoami'", "id",
         "whoami", "ls /tmp"]
 
 
@@ -259,7 +259,7 @@ def test_a_background_job_in_a_subshell_is_not_shown_piped_and_what_the_tool_spa
         *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
         forked(3, 100, 103, second=2), forked(4, 103, 104, second=2), forked(5, 100, 105, second=2),
         *ran(6, 105, 100, "/usr/bin/date", "date", second=2),
-        *ran(7, 104, 103, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", "--batch", second=2),
+        *ran(7, 104, 103, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.fsl.aps.or.kr/?id=1", "--batch", second=2),
         forked(8, 104, 106, second=2), *ran(9, 106, 104, "/sbin/ldconfig", "/sbin/ldconfig", "-p", second=2),
         forked(10, 104, 107, second=2), *ran(11, 107, 104, "/usr/bin/dash", "sh", "-c", "stty size", second=2),
         forked(12, 107, 108, second=2), *ran(13, 108, 107, "/usr/bin/stty", "stty", "size", second=2),
@@ -267,7 +267,7 @@ def test_a_background_job_in_a_subshell_is_not_shown_piped_and_what_the_tool_spa
     ]
 
     assert [one.text for one in box.shipped(records).commands] == [
-        "sqlmap -u 'http://board.com/?id=1' --batch; date"]
+        "sqlmap -u 'http://board.fsl.aps.or.kr/?id=1' --batch; date"]
 
 
 def test_a_shell_s_start_up_is_dropped_only_for_the_programs_kali_s_own_start_up_runs():
@@ -276,7 +276,7 @@ def test_a_shell_s_start_up_is_dropped_only_for_the_programs_kali_s_own_start_up
         forked(2, 100, 101, ses="5"), *ran(3, 101, 100, "/usr/bin/id", "id", "-u", ses="5"),
         forked(4, 100, 102, ses="5"), forked(5, 102, 103, ses="5"),
         *ran(6, 103, 102, "/usr/bin/locale", "locale", ses="5"),
-        forked(7, 100, 104, ses="5"), *ran(8, 104, 100, "/usr/bin/nmap", "nmap", "board.com", ses="5"),
+        forked(7, 100, 104, ses="5"), *ran(8, 104, 100, "/usr/bin/nmap", "nmap", "board.fsl.aps.or.kr", ses="5"),
         *mark(9, 105, 100, "idle", ses="5", second=1),
         forked(10, 100, 106, ses="5", second=2), *ran(11, 106, 100, "/usr/bin/id", "id", "-u", ses="5", second=2),
         *mark(12, 107, 100, "idle", ses="5", second=3),
@@ -284,14 +284,14 @@ def test_a_shell_s_start_up_is_dropped_only_for_the_programs_kali_s_own_start_up
 
     shipped = box.shipped(records)
 
-    assert [one.text for one in shipped.commands] == ["nmap board.com", "id -u"]
+    assert [one.text for one in shipped.commands] == ["nmap board.fsl.aps.or.kr", "id -u"]
     assert shipped.unmarked == ()
 
 
 def test_a_session_that_never_marks_is_recorded_in_full_and_told_once_and_the_user_manager_s_is_not_the_learner_s():
     records = [
-        *ran(1, 200, 199, "/usr/bin/bash", "bash", "-c", "nmap -sV board.com", ses="7", second=1),
-        *ran(2, 200, 199, "/usr/bin/nmap", "nmap", "-sV", "board.com", ses="7", second=1),
+        *ran(1, 200, 199, "/usr/bin/bash", "bash", "-c", "nmap -sV board.fsl.aps.or.kr", ses="7", second=1),
+        *ran(2, 200, 199, "/usr/bin/nmap", "nmap", "-sV", "board.fsl.aps.or.kr", ses="7", second=1),
         *ran(3, 300, 1, "/usr/lib/systemd/systemd", "/usr/lib/systemd/systemd", "--user", ses="8", second=1),
         *ran(4, 301, 300, "/usr/bin/dbus-daemon", "/usr/bin/dbus-daemon", "--session", ses="8", second=1),
         *ran(5, 201, 199, "/usr/bin/bash", "bash", "-c", "uname -a", ses="7", second=4),
@@ -301,7 +301,7 @@ def test_a_session_that_never_marks_is_recorded_in_full_and_told_once_and_the_us
     shipped = box.shipped(records)
 
     assert [(one.session, one.text) for one in shipped.commands] == [
-        ("7", "bash -c 'nmap -sV board.com'"), ("7", "nmap -sV board.com"), ("7", "bash -c 'uname -a'"),
+        ("7", "bash -c 'nmap -sV board.fsl.aps.or.kr'"), ("7", "nmap -sV board.fsl.aps.or.kr"), ("7", "bash -c 'uname -a'"),
         ("7", "uname -a")]
     assert shipped.unmarked == (box.Unmarked(session="7", since=shipped.commands[0].at),)
     assert box.unmarked_within(shipped, shipped.commands[2].at, None) == [
@@ -343,10 +343,10 @@ def test_heartbeats_are_read_apart_and_a_silence_longer_than_three_beats_is_a_st
 
 def test_a_run_starts_detached_into_its_own_folder_and_is_read_from_an_offset():
     kali = FakeRunner()
-    box.start_run(kali, 12, ["nmap", "-p", "80", "board.com"])
+    box.start_run(kali, 12, ["nmap", "-p", "80", "board.fsl.aps.or.kr"])
 
     script = kali.sent[0].argv[-1]
-    assert "/var/lib/cr-runs/12" in script and "setsid nohup" in script and "nmap -p 80 board.com" in script
+    assert "/var/lib/cr-runs/12" in script and "setsid nohup" in script and "nmap -p 80 board.fsl.aps.or.kr" in script
 
     reading = FakeRunner().answer("cr.output", "cr.exit=0\ncr.output=\nPORT 80 open\n")
     out = box.run_output(reading, 12, offset=3)
@@ -422,12 +422,12 @@ def typed_mark(serial, pid, shell, line, second=0):
 
 
 def test_a_line_shows_as_it_was_typed_not_as_the_alias_expanded_and_without_its_redirections():
-    typed = "curl -s http://board.com/ 2>&1 | grep -i form"
+    typed = "curl -s http://board.fsl.aps.or.kr/ 2>&1 | grep -i form"
     records = [
         *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, typed, second=2),
         forked(3, 100, 103, second=2), grouped(4, 100, 103, 103, second=2),
         forked(5, 100, 104, second=2), grouped(6, 100, 104, 103, second=2),
-        *ran(7, 103, 100, "/usr/bin/curl", "curl", "-s", "http://board.com/", second=2),
+        *ran(7, 103, 100, "/usr/bin/curl", "curl", "-s", "http://board.fsl.aps.or.kr/", second=2),
         *ran(8, 104, 100, "/usr/bin/grep", "grep", "--color=auto", "-i", "form", second=2),
         *mark(9, 105, 100, "idle", second=3),
     ]
@@ -437,12 +437,12 @@ def test_a_line_shows_as_it_was_typed_not_as_the_alias_expanded_and_without_its_
 
 
 def test_a_pipeline_still_running_shows_as_typed_but_a_list_still_running_keeps_its_programs_apart():
-    pipeline = "sqlmap -u 'http://board.com/?id=1' | grep -i dump"
+    pipeline = "sqlmap -u 'http://board.fsl.aps.or.kr/?id=1' | grep -i dump"
     still_piping = [
         *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, pipeline, second=2),
         forked(3, 100, 103, second=2), grouped(4, 100, 103, 103, second=2),
         forked(5, 100, 104, second=2), grouped(6, 100, 104, 103, second=2),
-        *ran(7, 103, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", second=2),
+        *ran(7, 103, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.fsl.aps.or.kr/?id=1", second=2),
         *ran(8, 104, 100, "/usr/bin/grep", "grep", "--color=auto", "-i", "dump", second=2),
     ]
     still_listing = [
@@ -455,65 +455,65 @@ def test_a_pipeline_still_running_shows_as_typed_but_a_list_still_running_keeps_
 
 
 def test_the_programs_of_a_list_still_running_carry_the_whole_line_when_the_mark_holds_no_text():
-    whole = "clear; sqlmap -u 'http://board.com/?id=1' --dump | tail -30"
+    whole = "clear; sqlmap -u 'http://board.fsl.aps.or.kr/?id=1' --dump | tail -30"
     records = [
         *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
         forked(3, 100, 103, second=2), *ran(4, 103, 100, "/usr/bin/clear", "clear", second=2),
         forked(5, 100, 104, second=3), grouped(6, 100, 104, 104, second=3),
         forked(7, 100, 105, second=3), grouped(8, 100, 105, 104, second=3),
-        *ran(9, 104, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", "--dump", second=3),
+        *ran(9, 104, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.fsl.aps.or.kr/?id=1", "--dump", second=3),
         *ran(10, 105, 100, "/usr/bin/tail", "tail", "-30", second=3),
     ]
 
     commands = box.shipped(records).commands
 
-    assert [one.text for one in commands] == ["clear", "sqlmap -u 'http://board.com/?id=1' --dump", "tail -30"]
+    assert [one.text for one in commands] == ["clear", "sqlmap -u 'http://board.fsl.aps.or.kr/?id=1' --dump", "tail -30"]
     assert {(one.typed, one.whole) for one in commands} == {("", whole)}, (
         "review r35 A2: round 1013's second sqlmap line lost clear; and | tail -30 in the debrief")
 
 
 def test_the_programs_of_a_list_still_running_carry_the_line_typed_and_one_mark_of_it():
-    typed = "clear; sqlmap -u 'http://board.com/?id=1' --dump | tail -30"
+    typed = "clear; sqlmap -u 'http://board.fsl.aps.or.kr/?id=1' --dump | tail -30"
     records = [
         *mark(1, 101, 100, "idle"), *typed_mark(2, 102, 100, typed, second=2),
         forked(3, 100, 103, second=2), *ran(4, 103, 100, "/usr/bin/clear", "clear", second=2),
         forked(5, 100, 104, second=3), grouped(6, 100, 104, 104, second=3),
         forked(7, 100, 105, second=3), grouped(8, 100, 105, 104, second=3),
-        *ran(9, 104, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.com/?id=1", "--dump", second=3),
+        *ran(9, 104, 100, "/usr/bin/sqlmap", "sqlmap", "-u", "http://board.fsl.aps.or.kr/?id=1", "--dump", second=3),
         *ran(10, 105, 100, "/usr/bin/tail", "tail", "-30", second=3),
     ]
 
     commands = box.shipped(records).commands
 
-    assert [one.text for one in commands] == ["clear", "sqlmap -u 'http://board.com/?id=1' --dump", "tail -30"]
+    assert [one.text for one in commands] == ["clear", "sqlmap -u 'http://board.fsl.aps.or.kr/?id=1' --dump", "tail -30"]
     assert {(one.typed, one.line) for one in commands} == {(typed, commands[0].line)} and commands[0].line, (
         "review r33 A1: round 1003's line came apart as clear, tail -30 and sqlmap, and the debrief could not "
         "join them")
 
 
 def test_the_programs_a_command_string_runs_carry_the_line_of_the_command_string():
-    looped = "bash -c 'for i in 1 2; do curl -s \"http://board.com/?q=$i\"; done'"
+    looped = "bash -c 'for i in 1 2; do curl -s \"http://board.fsl.aps.or.kr/?q=$i\"; done'"
     records = [
         *mark(1, 101, 100, "idle"), *mark(2, 102, 100, "typed", second=2),
         forked(3, 100, 103, second=2),
         syscall(4, 103, 100, "/usr/bin/bash", second=2),
-        execve(4, '"bash"', '"-c"', hexed('for i in 1 2; do curl -s "http://board.com/?q=$i"; done'), second=2),
-        forked(5, 103, 104, second=2), *ran(6, 104, 103, "/usr/bin/curl", "curl", "-s", "http://board.com/?q=1",
+        execve(4, '"bash"', '"-c"', hexed('for i in 1 2; do curl -s "http://board.fsl.aps.or.kr/?q=$i"; done'), second=2),
+        forked(5, 103, 104, second=2), *ran(6, 104, 103, "/usr/bin/curl", "curl", "-s", "http://board.fsl.aps.or.kr/?q=1",
                                             second=2),
-        forked(7, 103, 105, second=2), *ran(8, 105, 103, "/usr/bin/curl", "curl", "-s", "http://board.com/?q=2",
+        forked(7, 103, 105, second=2), *ran(8, 105, 103, "/usr/bin/curl", "curl", "-s", "http://board.fsl.aps.or.kr/?q=2",
                                             second=2),
         *mark(9, 106, 100, "idle", second=3),
         *mark(10, 107, 100, "typed", second=4), forked(11, 100, 108, second=4),
-        *ran(12, 108, 100, "/usr/bin/bash", "bash", "-c", "curl -s http://board.com/login/", second=4),
-        *ran(13, 108, 100, "/usr/bin/curl", "curl", "-s", "http://board.com/login/", second=4),
+        *ran(12, 108, 100, "/usr/bin/bash", "bash", "-c", "curl -s http://board.fsl.aps.or.kr/login/", second=4),
+        *ran(13, 108, 100, "/usr/bin/curl", "curl", "-s", "http://board.fsl.aps.or.kr/login/", second=4),
         *mark(14, 109, 100, "idle", second=5),
     ]
 
     commands = box.shipped(records).commands
 
     assert [one.text for one in commands] == [
-        looped, "curl -s 'http://board.com/?q=1'", "curl -s 'http://board.com/?q=2'",
-        "bash -c 'curl -s http://board.com/login/'", "curl -s http://board.com/login/"]
+        looped, "curl -s 'http://board.fsl.aps.or.kr/?q=1'", "curl -s 'http://board.fsl.aps.or.kr/?q=2'",
+        "bash -c 'curl -s http://board.fsl.aps.or.kr/login/'", "curl -s http://board.fsl.aps.or.kr/login/"]
     assert len({one.line for one in commands[:3]}) == 1 and commands[0].line, (
         "review r41 B1: round 1033's bash -c loop split into an empty outer row and an inner curl row")
     assert {one.whole for one in commands[:3]} == {looped}

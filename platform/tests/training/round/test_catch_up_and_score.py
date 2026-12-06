@@ -95,7 +95,7 @@ def test_a_read_spends_every_origin_the_waf_error_log_denies_and_the_round_ends(
         stamp = (running.started + timedelta(seconds=n + 1)).isoformat().replace("+00:00", "Z")
         es.add(f"e{n}", {"@timestamp": stamp, "event": {"module": "nginx_error"}, "error": {
             "message": f"2026/11/21 10:00:00 [error] 9#9: *1 access forbidden by rule, client: {origin.ip}, "
-                       'server: board.com, request: "GET / HTTP/1.1", host: "board.com"'}})
+                       'server: board.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "board.fsl.aps.or.kr"'}})
     monkeypatch.setattr("telemetry.elastic.requests.post", es.post)
 
     assert service.catch_up(running) == "origins_spent"

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import base64
 import ipaddress
+import re
 import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
 
+from sandbox import crs
 from sandbox.runner import RangeUnavailable
 
 DEFINITION = "wargames/{wargame}/topology.yaml"
@@ -27,6 +29,8 @@ WARGAME_COMPOSE = "/opt/wargames/*/compose.yaml"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
 SSHD_PAM = "/etc/pam.d/sshd"
+HOSTS_FILES = ("/etc/hosts", "/etc/cloud/templates/hosts.debian.tmpl")
+SITE_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 
 
 def timesyncd(server: str) -> str:
@@ -121,6 +125,10 @@ class Definition:
         twice = sorted({role for role in roles if roles.count(role) > 1})
         if twice:
             raise ValueError(f"{self.wargame}: roles {twice} are filled by more than one device")
+        for device in self.devices.values():
+            unnamed = [name for name in device.names if not SITE_NAME.fullmatch(name)]
+            if unnamed:
+                raise ValueError(f"{self.wargame}: {device.name} names {unnamed}, which are no host names")
         if self.warm_up is not None and self.warm_up.role not in roles:
             raise ValueError(f"{self.wargame}: the warm-up runs on the role {self.warm_up.role!r}, "
                              f"which no device fills")
@@ -290,6 +298,28 @@ def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot
     return {"WARGAMES": definition.wargame, **wired.upstreams()}
 
 
+def sed_literal(text: str) -> str:
+    return text.replace(".", "\\.")
+
+
+def hosts_named(names: tuple[str, ...], address: str) -> str:
+    dropped = " ".join(f"-e '/[[:space:]]{sed_literal(name)}$/d'" for name in names)
+    lines = "".join(f"{address} {name}\\n" for name in names)
+    return (f"for f in {' '.join(HOSTS_FILES)}; do [ -f \"$f\" ] || continue; "
+            f"sed -i {dropped} \"$f\"; printf '{lines}' >> \"$f\"; done")
+
+
+def named_on_boot(definition: Definition, ports: tuple[Port, ...], role: str) -> list[str]:
+    names = tuple(name for device in definition.devices.values() for name in device.names)
+    if not names:
+        return []
+    if role == "kali":
+        return [hosts_named(names, _Wired(definition, ports).facing("attacker", "edge"))]
+    if role == "waf":
+        return [crs.names_served(names)]
+    return []
+
+
 def slot_env(values: dict[str, str]) -> str:
     return "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
 
@@ -312,10 +342,10 @@ def managed_by(user: str, key: str) -> list:
 
 
 def user_data(node: str, role: str, env: dict[str, str], collector: str, manager: tuple[str, str] = ("", ""),
-              tag: str = "", answers: str = "") -> str:
+              tag: str = "", answers: str = "", named: list[str] | tuple[str, ...] = ()) -> str:
     document = {"users": managed_by(*manager)} if all(manager) else {}
     document["hostname"] = node.removeprefix("cr-")
-    document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM]]
+    document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM], *(["sh", "-c", line] for line in named)]
     document["write_files"] = [
         {"path": SLOT_ENV, "permissions": "0644", "content": slot_env(env)},
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},
@@ -344,6 +374,7 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
         env = environment(definition, ports, role, slot, upstream, collector, customers)
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
                           user_data=user_data(name, role, env, collector, manager, tag,
-                                              definition.answers.get(name, "")), env=env))
+                                              definition.answers.get(name, ""),
+                                              named_on_boot(definition, ports, role)), env=env))
     logged = next(port.lan for port in ports if port.device == definition.filling("log-server").name)
     return Plan(slot=slot, wargame=definition.wargame, lans=lans, nodes=tuple(nodes), logged=logged)

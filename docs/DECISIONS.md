@@ -96,6 +96,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
+- The range's sites are `board.fsl.aps.or.kr` and `corp.fsl.aps.or.kr`, public names at the edge's internet address, so a learner's PC reaches them over WireGuard with no setting changed; every party sends them, and a slot gets them from its cloud-init, not from a role image. (2026-12-07)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15021,3 +15022,41 @@ start replaces. The `121.134.88.40/29` link is not an origin block and is not to
 
 Tests: `platform/tests/domain/test_addresses.py`, `platform/tests/training/round/test_lifecycle.py`,
 `platform/tests/training/round/test_panes.py`.
+
+## 2026-12-07 — The sites are named board.fsl.aps.or.kr and corp.fsl.aps.or.kr, delivered by the slot's cloud-init
+
+The user (user-orders #163): "이걸 뺄지, 계속 사용하려면 wireguard에서도 바로 쓸 수 있게 해야하는데 그게 지금
+안되잖아. 그리고 사용자 설정을 바꾸는건 별로잖아.", then, with the Cloudflare A record `board.fsl.aps.or.kr` →
+121.134.88.42 (DNS only) on screen, "이렇게 하면 된다는거지?", and "그거 그냥 cloud init 바꾸면 되는거 아니야?".
+Until now the sites were `board.com` and `corp.com`, names only kali's `/etc/hosts` knew; a learner's PC on the
+WireGuard tunnel resolved them to the real domains and reached the range only by address.
+
+Now the WAF device's `names` in each `wargames/<id>/topology.yaml`, `hosts` and `public_url` in each `wargame.yaml`,
+the attacker's and customers' `target_url`, the cases, the recorded probes' `host`, `Origin` and `Referer`, the
+console strings and the tests all use `board.fsl.aps.or.kr` and `corp.fsl.aps.or.kr`. Both names point at the edge's
+internet address 121.134.88.42 in public DNS (Cloudflare, DNS only, added by the user), which is already in the
+tunnel's `AllowedIPs`, so the learner's own resolver sends them into the tunnel. The access page lists the site by
+its name (`sandbox/vpn.py` `target_urls`). A Host header no longer tells the attacker from a customer: both send
+the new names.
+
+No role image is baked for it. The stack plan renders two boot commands into the slot's cloud-init `bootcmd`,
+which runs on every boot before `slot-boot` and nginx: kali deletes and appends `121.134.88.42 <name>` for both
+names in `/etc/hosts` and in cloud-init's hosts template (`stack_plan.hosts_named`), and the WAF adds each name to
+the `server_name` of its site's server in `/etc/nginx/conf.d/sites.conf` and in the rule test's
+`/usr/local/share/cr/probe.conf` (`crs.names_served`), skipping a server that already names it. The infra already
+wrote `/etc/hosts` from `SITES` in `/etc/slot.env`. The board's Django checks a POST's `Origin` against its own
+`Host`, and corp's WordPress takes `WP_HOME` from the request's `Host`, so neither target needs a change at boot.
+
+What waits for the next bake, kept working meanwhile: the nginx defence files keep their names
+`/etc/nginx/defence/board.com.conf` and `corp.com.conf` (the WAF image creates them and its reload wrapper and
+`analyst.sh` list them); `crs.site_file` finds a site's file by the first label of its name, so it finds
+`board.com.conf` today and `board.fsl.aps.or.kr.conf` after a bake that renames them. The images' `server_name` keeps
+the old name beside the new until the WAF bake; nothing a learner sees or sends uses it. corp's pristine database
+holds `siteurl` `http://corp.com` from the bake and corp-wp's `extra_hosts` maps `corp.com` to 127.0.0.1, so a
+WordPress loopback request to the new name goes to public DNS until the target bake; the repo's `CR_WP_URL` and
+`extra_hosts` already carry the new name. The probes' pcaps still carry `Host: board.com`: they feed only the IDS
+replay, which warns and counts nothing, and `bin/record-probes` records them again once the platform runs this
+version. The problem texts that name the old sites (problems 16, 17, 19, 20, 41, 43) are edited through the staff API.
+
+Tests: `platform/tests/seams/test_stack_plan.py`, `platform/tests/seams/test_crs.py`, `platform/tests/test_vpn.py`.
+

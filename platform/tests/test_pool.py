@@ -121,12 +121,12 @@ def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker
     slot = fakecloud.adapter(cloud, slots=2).in_slot(2)
     slot.ensure_slot()
 
-    slot.runner("attacker")(["curl", "http://corp.com/"])
+    slot.runner("attacker")(["curl", "http://corp.fsl.aps.or.kr/"])
     slot.runner("corp-db")(["mysql", "-e", "select 1"])
     slot.runner("waf")(["nginx", "-t"])
     kali, target, waf = (cloud.control_address(2, node) for node in ("cr-kali", "cr-target", "cr-waf"))
 
-    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://corp.com/" in cloud.runner.sent_to(kali)[-1]
+    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://corp.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
     assert cloud.runner.sent_to(target)[-1].startswith("sudo docker exec corp-db sh -c "), (
         "api/effect.py reads corp's database with the commands it ran in the container")
     assert cloud.runner.sent_to(waf)[-1].endswith("sh nginx -t")

@@ -124,14 +124,14 @@ describe("Brief", () => {
       const url = String(input);
       const body = url.includes("/events/") ? { events: [], next: 0 } : {
         round: 8, phase: "running", matchup: "def_vs_bot", objectives: [], takes_loot: true, origins: [], remaining: { left: 1, total: 2, origin: { ip: "5.188.10.10", label: "RU" } },
-        brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] }, players: [],
+        brief: { title: "Problem", summary: "", body: "" }, target: { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] }, players: [],
       };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
     render(<><RoundHeader round={8} side="attack" /><Origins round={8} side="attack" placement="aside-lead" /><Brief round={8} side="attack" placement="aside" /></>);
     expect(await screen.findByText(t("origins.current"))).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("http://board.com/").length).toBe(1));
-    expect(screen.getByText("http://board.com/").closest(".roundbar")).toBeNull();
+    await waitFor(() => expect(screen.getAllByText("http://board.fsl.aps.or.kr/").length).toBe(1));
+    expect(screen.getByText("http://board.fsl.aps.or.kr/").closest(".roundbar")).toBeNull();
   });
 });
 
@@ -557,7 +557,7 @@ describe("Map labels", () => {
   it("names zones and devices through the string table", () => {
     expect(zoneCaption({ id: "board", caption: "database", owner: "board", subnet: "172.18.0.0/24", box: [0, 0, 1, 1] })).toBe(`${t("topology.zone.database", { owner: "board" })} 172.18.0.0/24`);
     expect(nodeLabel({ id: "router", kind: "router", name: "router" })).toBe(t("topology.name.router"));
-    expect(nodeLabel({ id: "board.com", kind: "server", name: "board.com" })).toBe("board.com");
+    expect(nodeLabel({ id: "board.fsl.aps.or.kr", kind: "server", name: "board.fsl.aps.or.kr" })).toBe("board.fsl.aps.or.kr");
     expect(nodeLabel({ id: "a", kind: "address", text: "10.0.0.1", more: 2 })).toBe(t("topology.address_more", { address: "10.0.0.1", more: 2 }));
   });
 });
@@ -727,24 +727,24 @@ describe("applied version note", () => {
 
 describe("Site pane", () => {
   it("loads the target from the console's own /site/ path in a frame that runs no script", () => {
-    render(<SiteFrame src={`${siteBase(12, "board.com")}/posts/1/`} title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
+    render(<SiteFrame src={`${siteBase(12, "board.fsl.aps.or.kr")}/posts/1/`} title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
     const frame = screen.getByTitle("site") as HTMLIFrameElement;
 
-    expect(frame.getAttribute("src")).toBe("/site/12/board.com/posts/1/");
+    expect(frame.getAttribute("src")).toBe("/site/12/board.fsl.aps.or.kr/posts/1/");
     expect(frame.getAttribute("sandbox")?.split(" ").sort()).toEqual(["allow-forms", "allow-same-origin"]);
   });
 
   it("says the site is opening over the frame until the frame has loaded", () => {
-    const page = render(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("site.opening_for", { seconds: 3 })} />);
+    const page = render(<SiteFrame src="/site/12/board.fsl.aps.or.kr/" title="site" frameRef={{ current: null }} onLoad={() => undefined} waiting={t("site.opening_for", { seconds: 3 })} />);
     expect(screen.getByRole("status").textContent).toBe(t("site.opening_for", { seconds: 3 }));
-    page.rerender(<SiteFrame src="/site/12/board.com/" title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
+    page.rerender(<SiteFrame src="/site/12/board.fsl.aps.or.kr/" title="site" frameRef={{ current: null }} onLoad={() => undefined} />);
     expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("reads the address the frame went to from the frame itself", () => {
     const at = (pathname: string, search: string) => ({ contentWindow: { location: { pathname, search } } }) as unknown as HTMLIFrameElement;
 
-    expect(framedPath(at("/site/12/board.com/posts/2/", "?page=3"))).toBe("/site/12/board.com/posts/2/?page=3");
+    expect(framedPath(at("/site/12/board.fsl.aps.or.kr/posts/2/", "?page=3"))).toBe("/site/12/board.fsl.aps.or.kr/posts/2/?page=3");
     expect(framedPath(at("/login/", ""))).toBeNull();
     expect(framedPath(null)).toBeNull();
   });

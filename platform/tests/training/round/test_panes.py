@@ -20,7 +20,7 @@ def running(allocation, learner, other):
 
 
 def site(found, rest="") -> str:
-    return f"/site-proxy/{found.pk}/board.com/{rest}"
+    return f"/site-proxy/{found.pk}/board.fsl.aps.or.kr/{rest}"
 
 
 def test_the_attack_player_s_site_pane_request_is_an_action_like_any_send(browser, cloud, running, other):
@@ -75,7 +75,7 @@ def test_the_defence_player_browses_with_the_allocation_s_marker_from_a_customer
     drawn = [one for placed in running.traffic["addresses"]["customers"].values() for one in placed]
     assert sent and any(f"--interface {address}" in sent[-1].text for address in drawn)
     listed = browser.get(url(running, "site/requests/")).json()
-    assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "http://board.com/", 200)]
+    assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "http://board.fsl.aps.or.kr/", 200)]
     assert browser.get(url(running, f"site/requests/?after={listed[-1]['id']}")).json() == []
 
 
@@ -89,7 +89,7 @@ def test_one_player_never_sees_the_other_player_s_site_requests_or_cookies(brows
     defence_listed = browser.get(url(running, "site/requests/")).json()
     browser.get(site(running))
 
-    assert [one["url"] for one in attack_listed] == ["http://board.com/posts/1/?q=모의 해킹"], (
+    assert [one["url"] for one in attack_listed] == ["http://board.fsl.aps.or.kr/posts/1/?q=모의 해킹"], (
         "review r35 A3: the site pane's request list showed the path percent-encoded")
     assert defence_listed == []
     assert "sessionid=attacker" not in customers.matching(running.allocation.browse_marker)[-1].text
@@ -278,7 +278,7 @@ def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_
 
     listed = browser.get(url(running, "site/requests/")).json()
 
-    assert [one["url"] for one in listed] == ["http://board.com/", "http://board.com/search/?q=hello"], (
+    assert [one["url"] for one in listed] == ["http://board.fsl.aps.or.kr/", "http://board.fsl.aps.or.kr/search/?q=hello"], (
         "review r41 B2: the site pane listed 3 requests with bootstrap.css while the debrief said 2")
     assert len(Action.objects.filter(round=running, kind="site")) == 3
 
@@ -312,5 +312,5 @@ def test_a_page_s_asset_does_not_wait_for_the_spend_read_and_each_answer_logs_it
 
     assert waited == [True, False, True], "review r55 S6: every asset waited up to 2 s for the origin spend read"
     lines = [record.getMessage() for record in caplog.records]
-    assert len(lines) == 3 and "GET board.com /static/vendor/bootstrap.min.css" in lines[1]
+    assert len(lines) == 3 and "GET board.fsl.aps.or.kr /static/vendor/bootstrap.min.css" in lines[1]
     assert "before the send (round reads not awaited)" in lines[1] and "to the target and back" in lines[1]

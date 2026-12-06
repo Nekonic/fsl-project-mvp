@@ -281,8 +281,29 @@ def denied_by_modsecurity(text: str, address) -> bool:
     return False
 
 
+def site_label(host: str) -> str:
+    return host.split(".")[0]
+
+
 def site_file(host: str, config: WafConfig = WafConfig()) -> str:
-    return str(PurePosixPath(config.sites) / f"{host}.conf")
+    named = PurePosixPath(config.sites) / f"{host}.conf"
+    held = [PurePosixPath(path) for path in config.files if PurePosixPath(path).parent == PurePosixPath(config.sites)]
+    if named in held:
+        return str(named)
+    return str(next((path for path in held if site_label(path.name) == site_label(host)), named))
+
+
+def names_served(names: Sequence[str], config: WafConfig = WafConfig()) -> str:
+    edits = " ".join(
+        f"-e '/server_name.*[[:space:]]{_sed_literal(name)}[[:space:];]/!"
+        f"s/^\\([[:space:]]*server_name[[:space:]][[:space:]]*{_sed_literal(site_label(name))}\\.[^;]*\\);/\\1 {name};/'"
+        for name in names)
+    return (f"for f in {shlex.quote(config.served)} {shlex.quote(config.probe_template)}; do "
+            f"[ -f \"$f\" ] && sed -i {edits} \"$f\"; done; true")
+
+
+def _sed_literal(text: str) -> str:
+    return text.replace(".", "\\.")
 
 
 def without_sites(files: Mapping[str, str], hosts: Sequence[str], config: WafConfig = WafConfig()) -> dict[str, str]:

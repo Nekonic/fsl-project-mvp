@@ -887,8 +887,8 @@ describe("debrief row facts", () => {
   });
 
   it("lists what a bot's free actions were", () => {
-    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, actions: [{ method: "GET", path: "/search/?q=1" }, "curl -s http://board.com/"] };
-    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1", "curl -s http://board.com/"]);
+    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, actions: [{ method: "GET", path: "/search/?q=1" }, "curl -s http://board.fsl.aps.or.kr/"] };
+    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1", "curl -s http://board.fsl.aps.or.kr/"]);
   });
 
   it("says a refused loot of blank hashes was blank", () => {
@@ -1010,7 +1010,7 @@ describe("debrief alert lines", () => {
   });
 
   it("names a request line's refusals by the rules apart from deny, in the rule test's words", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.com/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.fsl.aps.or.kr/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
     expect(actionFacts(row as never)).toEqual([[t("debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("requests.label"), "3건"], [t("col.alerted_requests"), "2건"], [t("requests.rule_refused"), "1건"], [t("requests.denied"), "2건"]]);
   });
 
@@ -1021,7 +1021,7 @@ describe("debrief alert lines", () => {
   });
 
   it("caps a long unrolled command line and says how many commands it left out", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.com/; seq 150", command_rest: 307, count: 525, actions: [] };
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.fsl.aps.or.kr/; seq 150", command_rest: 307, count: 525, actions: [] };
     expect(rowParts(row as never).sub).toEqual(["외 명령 307개"]);
     expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
   });
@@ -1072,7 +1072,7 @@ describe("debrief origin change", () => {
 describe("safeNext", () => {
   it("keeps a console path and a site pane path", () => {
     expect(safeNext("/rounds/12/attack")).toBe("/rounds/12/attack");
-    expect(safeNext("/site/12/board.com/posts/1/?q=a")).toBe("/site/12/board.com/posts/1/?q=a");
+    expect(safeNext("/site/12/board.fsl.aps.or.kr/posts/1/?q=a")).toBe("/site/12/board.fsl.aps.or.kr/posts/1/?q=a");
   });
 
   it.each([
@@ -1080,7 +1080,7 @@ describe("safeNext", () => {
     ["//evil.example/"],
     ["/\\evil.example/"],
     ["/login/?next=/"],
-    ["http://evil.example/site/12/board.com/"],
+    ["http://evil.example/site/12/board.fsl.aps.or.kr/"],
     ["javascript:alert(1)"],
   ])("sends %s home", (next) => {
     expect(safeNext(next)).toBe("/");
@@ -1093,7 +1093,7 @@ describe("attack console of a wargame that takes no loot", () => {
       const url = String(input);
       if (url === "/api/rounds/82/attack/state/") {
         return json({ round: 82, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.com/", hosts: ["corp.com"] },
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.fsl.aps.or.kr/", hosts: ["corp.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/82/events/")) return json({ events: [], next: 0 });
@@ -1112,7 +1112,7 @@ describe("attack console's case list", () => {
       const url = String(input);
       if (url === "/api/rounds/84/attack/state/") {
         return json({ round: 84, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.com/", hosts: ["board.com"] },
+          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: true });
       }
       if (url === "/api/rounds/84/attack/cases/") return json([]);
@@ -1135,7 +1135,7 @@ describe("attack console before the round starts", () => {
       const url = String(input);
       if (url === "/api/rounds/83/attack/state/") {
         return json({ round: 83, matchup: "pvp", phase: "waiting", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.com/", hosts: ["corp.com"] },
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.fsl.aps.or.kr/", hosts: ["corp.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
