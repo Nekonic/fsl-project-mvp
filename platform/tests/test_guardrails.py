@@ -522,8 +522,49 @@ def test_a_failure_with_no_address_in_the_command_still_opens_by_command_or_ssh_
     ran(tmp_path, "ssh ubuntu@192.168.2.247 uptime",
         "ssh: connect to host 192.168.2.247 port 22: Connection timed out", "PostToolUseFailure")
     assert "ssh 192.168.2.247" in open_keys(tmp_path)
-    ran(tmp_path, ".claude/bin/probe http://192.168.2.247/", "curl 1: error timed out\nanswered: network(timed out)")
+    ran(tmp_path, ".claude/bin/probe http://192.168.2.247/", "curl 1: 200\nanswered: origin, Server: nginx")
+    assert open_keys(tmp_path) == ["ssh 192.168.2.247"]
+    ran(tmp_path, "ssh -o BatchMode=yes -o ConnectTimeout=10 192.168.2.247 true", "")
     assert open_keys(tmp_path) == []
+
+
+def test_an_ssh_failure_points_at_an_ssh_check_and_an_http_answer_does_not_clear_it(tmp_path):
+    said = ran(tmp_path, "ssh ubuntu@10.0.0.99 uptime", "ssh: connect to host 10.0.0.99 port 22: Connection timed out",
+               "PostToolUseFailure")
+    told = said["hookSpecificOutput"]["additionalContext"]
+    assert "ssh -o BatchMode=yes -o ConnectTimeout=10 10.0.0.99 true" in told and "bin/probe" not in told
+    ran(tmp_path, ".claude/bin/probe http://10.0.0.99/", "curl 1: 200\nanswered: origin, Server: Apache")
+    assert open_keys(tmp_path) == ["ssh 10.0.0.99"]
+
+
+def test_the_probe_names_the_server_that_answered_instead_of_assuming_the_waf():
+    probe = load("cr_probe", ROOT / ".claude/bin/probe")
+    answers = [{"status": 200, "headers": {"server": "Apache"}}, {"status": 403, "headers": {}}]
+    assert probe.who_answered(answers, []) == "origin, Server: Apache, no Server header"
+    assert probe.who_answered([{"status": 403, "headers": {"server": "cloudflare", "cf-mitigated": "challenge"}}],
+                              []) == "cloudflare"
+
+
+def test_a_failed_workflow_holds_the_reply_until_the_reply_names_it(tmp_path):
+    prompt = ("<task-notification>\n<task-id>w0rm9k23y</task-id>\n<status>completed</status>\n"
+              "<failures>[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)</failures>\n"
+              "<agents_error>1</agents_error>\n</task-notification>")
+    said = open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": prompt}, tmp_path)
+    assert "w0rm9k23y" in said["hookSpecificOutput"]["additionalContext"]
+    assert open_keys(tmp_path) == ["run w0rm9k23y"]
+    assert stop(tmp_path, "다 끝났습니다.")["decision"] == "block"
+    assert stop(tmp_path, "rebake-replace 에이전트가 DNS 오류로 죽어 다시 돌립니다.") is None
+    assert open_keys(tmp_path) == []
+    clean = prompt.replace("<failures>[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)"
+                           "</failures>", "").replace("<agents_error>1", "<agents_error>0")
+    assert open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": clean}, tmp_path) is None
+    assert open_keys(tmp_path) == []
+
+
+def test_a_dns_failure_is_a_network_failure():
+    for said in ("getaddrinfo EAI_AGAIN api.anthropic.com", "Temporary failure in name resolution",
+                 "Can't reach the API server"):
+        assert open_checks.NETWORK_FAILURE.search(said), said
 
 
 def test_skipped_tools_count_only_as_the_program_that_runs(tmp_path):

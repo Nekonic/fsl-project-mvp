@@ -19,7 +19,8 @@ HTTP_FAILURE = re.compile(
 NETWORK_FAILURE = re.compile(
     r"URLError|Connection refused|ConnectionRefusedError|Connection reset|RemoteDisconnected|timed out"
     r"|Could not resolve|No route to host|Name or service not known|curl: \(\d+\)|Unable to establish connection"
-    r"|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET")
+    r"|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|getaddrinfo|Temporary failure in name resolution"
+    r"|Can't reach the API server")
 SSH_FAILURE = re.compile(r"ssh: connect to host \S+ port \d+: [^\n]+|ssh: Could not resolve hostname [^\n]+"
                          r"|kex_exchange_identification: [^\n]+|Connection closed by \S+ port \d+")
 PYTHON_FAILURE = re.compile(r"HTTP Error [45]\d\d|URLError|HTTPError|ConnectionRefusedError|RemoteDisconnected"
@@ -76,6 +77,11 @@ REQUEST_OPENED = (
     "also clears it. Why: on 2026-12-05 one urllib 403 became \"Cloudflare refused it\" with no second look (the "
     "user: \"인터넷 문제인지 waf에서 막은지도 확인안했어?\"). DECISIONS 2026-12-05, check 14."
 )
+SSH_OPENED = (
+    "{target}: this ssh failed ({said}) and nobody has looked at why. Run `{hint}` before switching host or naming a "
+    "cause; a later ssh to the same host that connects clears it. An HTTP answer from the host does not, since it says "
+    "nothing about sshd. DECISIONS 2026-12-05, check 14."
+)
 ITEMS_OPENED = (
     "The agent report ({source}) lists these as not checked: {items}. Each stays open, and the reply is held, until "
     "a Bash command naming its address, path or subject runs (read-only means: ~/.cache/fsl-work/osc/bin/openstack, "
@@ -89,7 +95,15 @@ STOP_HELD = (
     "curl, 읽기 전용 ssh, git, grep)을 돌리면 지워집니다. 2시간이 지나면 저절로 닫힙니다. 결과를 보고 쓰세요. 12-05에 "
     "403 한 번으로 'Cloudflare가 거부'라고 썼고(사용자: \"인터넷 문제인지 waf에서 막은지도 확인안했어?\"), 확인할 수 "
     "있는 다섯 가지를 '확인하지 못한 것'으로 넘겼습니다(\"확인하지 못한 것은 니가 제대로 확인을 안한거잖아\"). "
-    "DECISIONS 2026-12-05 14번. 사용자가 멈추라고 한 턴이면 항목마다 돌릴 명령을 백틱으로 같은 줄에 쓰면 통과합니다."
+    "DECISIONS 2026-12-05 14번. 실패로 끝난 작업은 답장에서 그 작업(id나 [이름])과 무엇이 실패했는지 말하거나, 다시 돌려 "
+    "실패 없는 알림을 받으면 지워집니다. 사용자가 멈추라고 한 턴이면 항목마다 돌릴 명령을 백틱으로 같은 줄에 쓰면 통과합니다."
+)
+RUN_FAILED = re.compile(r"<status>(?:failed|killed)</status>|<failures>\s*\S|<agents_error>\s*[1-9]")
+FAILED_AGENT = re.compile(r"\[([^\]\n]+)\] failed")
+RUN_OPENED = (
+    "Task {source} ended with a failure ({said}). It stays open, and the reply is held, until the reply names the run "
+    "({names}) and what failed, or a rerun reports back without a failure. Why: on 2026-12-06 a workflow whose agents "
+    "died on a DNS error (EAI_AGAIN) went unreported, because only Bash requests and unverified labels were watched."
 )
 SUBAGENT_HELD = (
     "Your report lists items as not checked without the check behind them: {items}. For each, either run a "
@@ -121,6 +135,9 @@ def well_formed(entry) -> bool:
     if entry.get("kind") == "item":
         return isinstance(entry.get("terms"), list) and bool(entry["terms"]) \
             and all(isinstance(term, str) for term in entry["terms"])
+    if entry.get("kind") == "run":
+        return isinstance(entry.get("said"), str) and isinstance(entry.get("names"), list) and bool(entry["names"]) \
+            and all(isinstance(name, str) and name for name in entry["names"])
     return False
 
 
@@ -266,7 +283,8 @@ def entries_for(request: dict, command: str, output: str, said: str, is_status: 
     if request["kind"] == "ssh":
         host = request["host"]
         return [{"kind": "request", "key": f"ssh {host}", "host": host, "path": None, "target": f"ssh {host}",
-                 "said": said, "hint": f".claude/bin/probe http://{host}/", "segment": request["segment"]}]
+                 "said": said, "hint": f"ssh -o BatchMode=yes -o ConnectTimeout=10 {host} true",
+                 "segment": request["segment"]}]
     urls = list(dict.fromkeys(request["urls"]))
     if urls:
         made = []
@@ -294,6 +312,8 @@ def same_target(entry: dict, host: str, path: str | None) -> bool:
 
 def clears_request(entry: dict, command: str, output: str, failed: bool, requests: list[dict]) -> bool:
     for host, path in probes_in(command, output):
+        if entry["key"].startswith("ssh "):
+            break
         if not entry["host"] or same_target(entry, host, path):
             return True
     if failed or HTTP_FAILURE.search(output) or NETWORK_FAILURE.search(output) or SSH_FAILURE.search(output):
@@ -356,7 +376,8 @@ def record_requests(state: dict, command: str, output: str, failed: bool, now: f
             if entry["key"] not in keys:
                 state["entries"].append({**entry, "opened": now})
                 keys.add(entry["key"])
-            opened.append(REQUEST_OPENED.format(target=entry["target"], said=said, hint=entry["hint"]))
+            told = SSH_OPENED if entry["key"].startswith("ssh ") else REQUEST_OPENED
+            opened.append(told.format(target=entry["target"], said=said, hint=entry["hint"]))
     return list(dict.fromkeys(opened))
 
 
@@ -467,6 +488,15 @@ def on_prompt(payload: dict, now: float) -> dict | None:
         if background:
             failed = bool(re.search(r"<status>(?:failed|killed)</status>|exit code [1-9]", prompt))
             return context("UserPromptSubmit", record_requests(state, background["command"], raw, failed, now))
+        run_key = f"run {source or '?'}"
+        state["entries"] = [entry for entry in state["entries"] if entry["key"] != run_key]
+        opened = []
+        names = list(dict.fromkeys(name for name in [source, *FAILED_AGENT.findall(prompt)] if name.strip()))
+        if RUN_FAILED.search(prompt) and names:
+            said = failure_summary(prompt)
+            state["entries"].append({"kind": "run", "key": run_key, "source": source, "names": names, "said": said,
+                                     "opened": now})
+            opened.append(RUN_OPENED.format(source=source or "?", said=said, names=", ".join(names)))
         items = unverified_items(agent_text(raw))
         keys = {entry["key"] for entry in state["entries"]}
         for item in items:
@@ -474,10 +504,21 @@ def on_prompt(payload: dict, now: float) -> dict | None:
                 anchors = item_anchors(item)
                 state["entries"].append({"kind": "item", "key": item, "source": source, "anchored": bool(anchors),
                                          "terms": anchors or terms(item), "opened": now})
-    if not items:
-        return None
-    listed = "; ".join(f"'{item}'" for item in items)
-    return context("UserPromptSubmit", [ITEMS_OPENED.format(source=source or "?", items=listed)])
+    if items:
+        listed = "; ".join(f"'{item}'" for item in items)
+        opened.append(ITEMS_OPENED.format(source=source or "?", items=listed))
+    return context("UserPromptSubmit", opened)
+
+
+def failure_summary(prompt: str) -> str:
+    listed = re.search(r"<failures>(.*?)</failures>", prompt, re.S)
+    if listed and listed.group(1).strip():
+        return listed.group(1).strip().splitlines()[0][:160]
+    count = re.search(r"<agents_error>\s*(\d+)", prompt)
+    if count and count.group(1) != "0":
+        return f"{count.group(1)} agents failed"
+    status = re.search(r"<status>(\w+)</status>", prompt)
+    return status.group(1) if status else "failed"
 
 
 def terms(text: str) -> list[str]:
@@ -572,6 +613,8 @@ def unverified_items(text: str) -> list[str]:
 
 def named_with_command(entry: dict, reply: str) -> bool:
     spans = [span.lower() for span in SPAN.findall(reply) if " " in span.strip()]
+    if entry["kind"] == "run":
+        return run_reported(entry, reply)
     if entry["kind"] == "request":
         keys = [entry["host"] or entry.get("segment", "")[:40].lower()]
     else:
@@ -581,9 +624,15 @@ def named_with_command(entry: dict, reply: str) -> bool:
 
 def describe(entry: dict, now: float) -> str:
     minutes = int((now - entry["opened"]) // 60)
+    if entry["kind"] == "run":
+        return f"- 작업 {entry.get('source') or '?'} 실패 '{entry['said']}' ({minutes}분 전)"
     if entry["kind"] == "request":
         return f"- {entry['target']} 요청 실패 '{entry['said']}' ({minutes}분 전): `{entry['hint']}`"
     return f"- 에이전트가 확인하지 않고 넘긴 '{entry['key'][:120]}' (작업 {entry.get('source') or '?'}, {minutes}분 전)"
+
+
+def run_reported(entry: dict, reply: str) -> bool:
+    return any(name and name in reply for name in entry.get("names", []))
 
 
 def on_stop(payload: dict, now: float) -> dict | None:
@@ -591,7 +640,9 @@ def on_stop(payload: dict, now: float) -> dict | None:
         return None
     reply = str(payload.get("last_assistant_message") or "")
     with ledger(payload) as state:
-        entries = list(open_entries(state, now))
+        state["entries"] = [entry for entry in open_entries(state, now)
+                            if not (entry["kind"] == "run" and run_reported(entry, reply))]
+        entries = list(state["entries"])
         last_prompt = state["last_prompt"]
     if not entries:
         return None

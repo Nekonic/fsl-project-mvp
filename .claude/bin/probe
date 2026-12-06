@@ -88,7 +88,8 @@ def who_answered(answers: list[dict], origin_answers: list[dict]) -> str:
     refused = [answer for answer in answered if answer["status"] >= 400]
     if any(from_cloudflare(answer, origin_passed) for answer in refused):
         return "cloudflare"
-    return "origin nginx-modsecurity"
+    servers = sorted({(answer.get("headers") or {}).get("server") or "no Server header" for answer in answered})
+    return "origin, Server: " + ", ".join(servers)
 
 
 def main(argv: list[str]) -> int:
