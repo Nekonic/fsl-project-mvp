@@ -4,7 +4,7 @@ import base64
 import binascii
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -19,6 +19,8 @@ DENY = "deny"
 LIMIT_REQ = "limit_req"
 ORIGIN_MARKER = "log:"
 WHOLE_LOG_PAGE = 5000
+FORBIDDEN = 403
+LIMITED_STATUSES = (429, 503)
 DENIED = re.compile(r"\baccess forbidden by rule, client: ([0-9A-Fa-f.:]+),")
 LIMITED = re.compile(r'\blimiting requests, excess: [0-9.]+ by zone "([^"]+)", client: ([0-9A-Fa-f.:]+),')
 
@@ -58,6 +60,33 @@ class Refusal:
     ip: str
     by: str
     zone: str = ""
+
+
+@dataclass(frozen=True)
+class CustomerRefusal:
+    at: datetime
+    ip: str
+    status: int
+
+
+def refused_by_the_waf(event: Mapping[str, Any]) -> bool:
+    if event["status"] == FORBIDDEN:
+        return bool(event["refused"])
+    return event["status"] in LIMITED_STATUSES and not event.get("upstream")
+
+
+def customer_refusals(found: Round, addresses: Sequence[str], since: str) -> tuple[list[CustomerRefusal], str]:
+    cfg = configured().elastic
+    index, now, held = cfg.index_of(found.allocation.slot or 0), read_now(), set(addresses)
+    found_refusals: list[CustomerRefusal] = []
+    while True:
+        events, moved = elastic.settled_access_events(cfg.url, index, since, now=now)
+        found_refusals += [CustomerRefusal(at=event["at"], ip=event["source_ip"], status=event["status"])
+                           for event in events
+                           if event["at"] is not None and event["source_ip"] in held and refused_by_the_waf(event)]
+        if not events or moved == since:
+            return found_refusals, moved
+        since = moved
 
 
 def refusal_in(line: str, at: datetime) -> Refusal | None:

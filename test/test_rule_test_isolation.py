@@ -49,11 +49,10 @@ def test_the_waf_starts_in_detection_only_and_crs_still_alerts_on_the_attack(tes
         "CRS in DetectionOnly logged no alert for the attack, so detection does not work before blocking is on")
 
 
-def test_both_reloads_replay_the_recorded_normal_requests(tested_round):
+def test_both_reloads_go_live_and_print_nothing_of_the_normal_requests(tested_round):
     assert PROBED in plays.recorded_cases("board"), (
         f"{PROBED} has no recorded probe; run bin/record-probes board and commit the manifest")
-    assert tested_round["ids"].get("ok") and plays.benign_alerted(tested_round["ids"]), (
-        f"the IDS reload did not warn that a catch-all rule alerted on the normal requests: {tested_round['ids']}")
+    assert plays.said_nothing_more(tested_round["ids"]), tested_round["ids"]
     assert tested_round["waf"].ok, tested_round["waf"].text
 
 

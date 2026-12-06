@@ -1,15 +1,15 @@
 import plays
 
 
-def test_criterion_4_a_rule_that_alerts_on_a_benign_case_is_warned_at_reload(rules_round):
+def test_criterion_4_a_rule_that_alerts_on_a_benign_case_shows_in_the_alerts_not_at_reload(rules_round):
     live, posted = rules_round["noisy_rules"]
     assert live == posted, "the round's start posture did not reach the sensor"
 
     reloaded = rules_round["noisy_reload"]
-    assert plays.benign_alerted(reloaded) and "/search/" in reloaded["stderr"], (
-        f"a rule hitting the query 모니터 was reloaded and the benign search for '모니터 암' "
-        f"drew no warning: {reloaded}"
-    )
+    assert plays.said_nothing_more(reloaded), (
+        f"user 2026-12-06: the IDS reload warning, 다 뺌; the reload printed more: {reloaded}")
+    assert plays.benign_alerts(rules_round["noisy_alerts"], set(rules_round["noisy_markers"].values())), (
+        "a rule hitting the query 모니터 drew no alert on the benign search for '모니터 암' in the alerts")
 
 
 def test_invalid_rule_is_rejected_and_not_applied(rules_round):

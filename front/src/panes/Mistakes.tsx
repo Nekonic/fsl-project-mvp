@@ -13,6 +13,7 @@ type MistakeMade = Omit<Schemas["MistakeMade"], "test"> & { test?: number | null
 
 function kindText(one: MistakeMade, kind: MistakeMade["kinds"][number]): string {
   const engine = t(one.engine === "waf" ? "mistakes.engine.waf" : "mistakes.engine.ids");
+  if (kind === "customer_refused") return t("mistakes.customer_refused", { engine, addresses: addressList(one.addresses) });
   if (kind === "customer_denied") return t("mistakes.customer_denied", { engine, addresses: addressList(one.addresses) });
   return t(one.engine === "waf" ? "mistakes.benign_refused.waf" : "mistakes.benign_refused.ids", { count: one.cases.length });
 }

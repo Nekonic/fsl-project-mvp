@@ -24,11 +24,11 @@ def test_the_experiment_is_valid_at_all(block_everything):
     )
 
 
-def test_a_rule_that_alerts_on_benign_traffic_is_warned_at_reload(block_everything):
+def test_a_rule_that_alerts_on_benign_traffic_reloads_with_no_warning(block_everything):
     reloaded, _, _ = block_everything
 
-    assert reloaded["ok"] and plays.benign_alerted(reloaded), (
-        f"the catch-all rule alerted on the recorded normal requests and the reload said nothing: {reloaded}")
+    assert plays.said_nothing_more(reloaded), (
+        f"user 2026-12-06: the IDS reload warning, 다 뺌; the reload printed more: {reloaded}")
 
 
 def test_every_attack_draws_only_the_catch_all_signature_that_also_fires_on_benign_traffic(block_everything):

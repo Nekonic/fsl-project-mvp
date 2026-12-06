@@ -22,12 +22,14 @@ def fire_every_case(played: plays.Played) -> list[plays.Answer]:
 def blocked_round():
     with plays.Round("board", SETUP) as played:
         answers = fire_every_case(played)
-        tested = plays.tune_waf(played, plays.waf_files(played))
+        tested = plays.in_shell(played, "defence", "sudo nginx -t && sudo nginx -s reload", plays.RELOAD_SECONDS)
+        mistakes = plays.defence_seen(played)["mistakes"]
         state = plays.attack_seen(played)
         spent = plays.events(played, {"origin.spent"})
         plays.end(played)
         scored = plays.score(played)
-        yield {"answers": answers, "state": state, "spent": spent, "scored": scored, "tested": tested}
+        yield {"answers": answers, "state": state, "spent": spent, "scored": scored, "tested": tested,
+               "mistakes": mistakes}
 
 
 def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
@@ -41,11 +43,12 @@ def test_crs_refusing_every_attack_spends_no_origin(blocked_round):
     assert all(origin["spent_at"] is None for origin in state["origins"]), state["origins"]
 
 
-def test_a_block_everything_defence_is_refused_at_reload_on_the_benign_cases(blocked_round):
+def test_a_block_everything_reload_goes_live_saying_nothing_and_the_starting_version_counts_no_mistake(blocked_round):
     tested = blocked_round["tested"]
 
-    assert not tested.ok and plays.WAF_BENIGN_REFUSED in tested.said, (
-        f"WAF files that refuse everything were reloaded without failing on the normal requests: {tested.text}")
+    assert plays.nginx_said_only(tested), (
+        f"user 2026-12-06: 저거 실전 환경에서는 보여주면 안돼; the reload printed more than nginx: {tested}")
+    assert blocked_round["mistakes"]["made"] == [], blocked_round["mistakes"]
     assert blocked_round["scored"].ok, blocked_round["scored"].text
     objectives = blocked_round["scored"].body["objectives"]
     assert objectives["lost"] == [] and objectives["weighted"] == 0, objectives

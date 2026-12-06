@@ -922,6 +922,14 @@ describe("debrief defender mistake", () => {
     expect(rowText(rows[0]!)).toContain(t("debrief.test.failed"));
     expect(rowText(rows[0]!)).not.toMatch(/막|차단|실수로 셈/);
   });
+
+  it("shows a real customer refused under a WAF version as its own row with the version", () => {
+    const rows = mistakesOnTheirTest([mistake("waf", 0, { mistake: "customer_refused", mistakes: ["customer_refused"], test: null, version: 3 })]);
+    expect(rows).toHaveLength(1);
+    const said = rowParts(rows[0]!);
+    expect(said.main).toBe(t("debrief.row.defence.mistake", { version: 3 }));
+    expect(said.facts).toEqual([[t("debrief.fact.mistake"), "1회"], [t("debrief.fact.left"), "2/3"]]);
+  });
 });
 
 describe("debrief free action span", () => {

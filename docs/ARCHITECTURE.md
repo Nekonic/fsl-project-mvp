@@ -35,8 +35,8 @@
    posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.
    출발지 주소를 채우고, Kibana space와 정상 고객 트래픽을 시작함.
 4. 라운드가 도는 동안 공격자는 kali에서 대상을 공격함. 방어자는 WAF 파일과 IDS 룰을 고침. 바꾼
-   WAF 파일이 막을 수 있으면 reload 때 룰 테스트를 통과해야 반영됨. IDS 룰은 바로 반영되고 정상 요청에 알림이
-   나면 경고만 받음.
+   WAF 파일은 reload하면 바로 반영되고(`limit_req`가 하한보다 낮을 때만 거부), IDS 룰도 바로 반영됨. 어느 쪽도
+   정상 요청에 대해 아무것도 알려 주지 않음. 실제 고객 요청이 WAF에 막히면 실수로 셈.
 5. 플랫폼은 API 요청이 올 때와 `refill` 서비스가 돌 때 라운드를 읽음. 알림을 모으고, 막힌 출발지를
    소진하고, 잃은 목표를 적음.
 6. 제한 시간, 목표 전부 잃음, 운영자 종료, 기권 같은 이유로 라운드가 끝남. 플랫폼은 공격자를 끊고
@@ -355,7 +355,7 @@ sequenceDiagram
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
   잃은 것이라 점수와 복기에 따로 표시함. loot 제출로 마지막 목표를 잃으면
   그 요청이 다음 읽기를 기다리지 않고 바로 `all_objectives_lost`로 끝냄(`lifecycle.end_if_all_objectives_lost`,
-  기권처럼 `close_round`). 그 사이 끝난 reload 검사가 실수로 세어져 `defender_failed`로 바뀌지 않음.
+  기권처럼 `close_round`). 그 사이 센 실수로 `defender_failed`가 되지 않음.
 - 할당은 `CR_ALLOCATION_IDLE_MINUTES`(기본 30분) 동안 하트비트가 없으면 만료됨. 운영자와 플레이어가 하트비트를
   보냄.
 - 라운드 읽기는 두 곳에서 부름. `refill` 서비스가 돌 때마다 `training/round/reading.read_every_round`가 진행 중이거나
@@ -506,33 +506,30 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   룰 테스트의 scratch도 같은 검사를 함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
-- WAF reload는 막을 수 없는 파일이 아니면 reload마다 룰 테스트를 거침(2026-12-06 결정). 래퍼(`deploy/roles/waf/nginx`)는
-  스냅샷의 CRS가 탐지만 하고(`SecRuleEngine On`이나 설정 없음, `ctl:ruleEngine=On`이 없음. 줄 끝 주석과 `\`로 이은 줄은
-  ModSecurity처럼 읽음) nginx 방어 파일이 라운드
-  시작 때와 같거나(플랫폼이 직접 불러올 때 `/var/lib/cr-reloaded/waf.started`에 적은 해시) 지시어가 `allow`,
-  `limit_req_zone`, `limit_conn_zone`, `add_header`뿐일 때만 검사를 건너뜀. 그 밖에는 해시가 플랫폼이 직접 불러오는
-  중인 목록(`/var/lib/cr-reloaded/waf.passed`)에 없으면 `waf.request`를 쓰고 기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)가 요청을 가져가 `limit_req`가
-  워게임 하한(`limit_floor_rpm`, `limit_floor_burst`)보다 낮으면 테스트 없이 거부하고(실수로 세지 않음), 아니면
-  룰 테스트를 돌려 실수를 세고 `waf.result`에 답함. 래퍼는 막힌 정상 요청, deny한 정상 고객 IP, 실수 횟수만
-  찍음. 240초 안에 답이 없으면 reload를 거부하고 실수로 세지 않음. 막힌 요청 경로는 플랫폼이 디코딩해 답함
-  (`domain.traffic.readable_path`, 복기와 같음).
-- 룰 테스트는 엔진이 받아들이고(WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지
-  않아야 통과임(`passed`, 걸린 케이스는 `failed_benign`). 고객 주소를 `deny`하는 파일도 통과시키지 않음
-  (`denied_customers`). probes가 없어 시험하지 못한 정상 케이스가 하나라도 있거나 시험한 정상 케이스가 없으면
-  통과하지 못함(`untested_benign`). 사람 방어자의 라운드에서는 이런 WAF 테스트가 실수 한 번으로 세어지고
-  (`training/defence/mistakes.py`, `defence.mistake`, 방어 상태의 `mistakes`), 세 번째 실수로 라운드는 방어 실패
-  (`defender_failed`)로 끝남. 크롤러와 스캐너 주소를 막는 것은 세지 않음. AI 방어자는 같은 거부를 받지만 세지
-  않음. 결과(`RuleTest.result`)는 저장만 하고 API로 내보내지 않음. 버전의 `tested`와 `same_as_tested`, 대응 O의
-  근거(`rules.applied`)가 이것을 씀.
-- 통과해도 해시를 어디에도 적지 않음. 같은 파일을 다시 reload하면 다시 검사함. 예전 테스트는 그 뒤에 온 공격을
-  재생하지 않았으므로 대응 O의 근거가 될 수 없기 때문임. 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes
-  만들기의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그 해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진
-  순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를 `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를
-  적용할 때 목록을 비움(`ruletest.forget_passed`).
-- IDS reload는 테스트 없이 불러옴. 래퍼(`deploy/roles/infra/suricatasc`)가 reload한 뒤 `ids.request`를 쓰고,
-  플랫폼(`rules.answer_ids_reload`)이 정상 케이스의 pcap을 불러온 룰로 오프라인 재생해 알림이 난 요청을 답함.
-  래퍼는 그 요청을 경고로 찍고 0으로 끝남. IDS 변경은 어디서도 실수로 세지 않음. 방어자는 `sudo tcpdump`로
-  자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음(`deploy/roles/infra/suricata`).
+- WAF reload는 nginx 그대로 적용되고 터미널에는 nginx가 찍는 것만 나옴(2026-12-06 결정, user-orders #162). 막힌 정상
+  요청 목록, 실수 횟수, 검사 중 줄은 없음. 정상 고객을 막는 파일도 다른 파일처럼 적용되고, 방어자는 로그로 알게 됨.
+  거부는 하나뿐임: 래퍼(`deploy/roles/waf/nginx`)는 스냅샷의 nginx 방어 파일에 `limit_req`나 `limit_req_zone`이 있고
+  해시가 플랫폼이 직접 불러오는 중인 목록(`/var/lib/cr-reloaded/waf.passed`)에 없을 때만 `waf.request`를 쓰고
+  기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)는 테스트 없이 워게임 하한(`limit_floor_rpm`,
+  `limit_floor_burst`)만 보고 `pass`나 `floor`로 답함. 하한보다 낮으면 래퍼가 하한을 찍고 거부하며 실수로 치지 않음.
+  60초 안에 답이 없으면 거부함.
+- 실수(`training/defence/mistakes.py`)는 실제 고객이 막혔을 때만 셈. 라운드 읽기(`rules.count_mistakes`)가 WAF
+  access log(`telemetry/waf_log.customer_refusals`)에서 고객 주소(`sandbox/customers.py`)의 요청 가운데 WAF가 막은
+  것(ModSecurity나 `deny`의 403, upstream 없이 `limit_req`가 답한 429·503)을 찾아, 그때 적용돼 있던 WAF 버전마다
+  한 번(`kind: customer_refused`, `defence.mistake` 이벤트에 버전 번호) 셈. 라운드 시작 버전, 공격자·크롤러의
+  막힌 요청, IDS 변경은 세지 않음. corp에는 고객이 없어 실수도 없음. AI 방어자는 세지 않음. 세 번째 실수로
+  라운드는 방어 실패(`defender_failed`)로 끝나고, 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
+- 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
+  (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
+  케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 결과(`RuleTest.result`)는 저장만 하고
+  이벤트로도 API로도 내보내지 않음. 버전의 `tested`와 `same_as_tested`, 대응 O의 근거(`rules.applied`)가 이것을 씀.
+  예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
+- 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
+  해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
+  `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
+- IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수로 세지 않음.
+  방어자는 `sudo tcpdump`로 자기 홈에 pcap을 남기고 `sudo suricata -r <pcap>`으로 지금 룰에 돌려 볼 수 있음
+  (`deploy/roles/infra/suricata`).
 - 터미널에서 reload한 파일도 다음 읽기 때 같은 검사를 거침. 검사 대상은 reload 때 남긴
   스냅샷임. 걸리면 기록하지 않고 마지막 버전 파일을 써서 reload하고 `rule.refused` 이벤트를 남김. IDS는
   `config: logging`이 든 룰(그 트랜잭션의 eve 기록을 끔)이 걸리는 대상이고, 백슬래시로 여러 줄에 이어 쓴 룰도 한

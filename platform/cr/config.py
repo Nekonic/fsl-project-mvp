@@ -61,8 +61,6 @@ class SensorConfig:
     scratch: str = "/var/lib/cr-ruletest"
     interface: str = "br0"
     snapshot: str = f"{RELOAD_SNAPSHOTS}/ids"
-    asked: str = f"{RELOAD_SNAPSHOTS}/ids.request"
-    answered: str = f"{RELOAD_SNAPSHOTS}/ids.result"
 
 
 @dataclass(frozen=True)

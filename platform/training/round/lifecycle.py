@@ -592,6 +592,7 @@ READS = (
     ("reading commands", lambda found: attack.read_commands(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: defence.record_terminal_reload(found)),
+    ("counting the defender's mistakes", lambda found: defence.count_mistakes(found)),
     ("the customers", lambda found: customers.catch_up(found)),
     (EDGE_KEPT, lambda found: origins.keep_edge(found)),
     ("settling the objectives", settle),

@@ -1,7 +1,7 @@
 import json
 import shutil
 
-from sandbox import crs, suricata
+from sandbox import crs
 from tests.training.defence.conftest import LOGIN_RULE, SEARCH_RULE, rule_test
 from training.defence import rules as service
 from training.models import RuleTest
@@ -70,26 +70,26 @@ def test_a_passing_test_lists_nothing_so_the_next_reload_of_the_same_files_is_ch
                    for one in cyber_range.nodes["sensor"].sent), "user 2026-12-06: an IDS reload applies with no test"
 
 
-def test_the_round_setup_clears_the_passed_tests_and_any_reload_left_asked_on_both_boxes(board_round, cyber_range):
+def test_the_round_setup_clears_the_passed_tests_and_any_reload_left_asked(board_round, cyber_range):
     service.apply_posture(board_round)
 
     sent = [one.argv for one in cyber_range.gateway.sent]
     assert ["sh", "-c", crs.FORGET, "sh", "/var/lib/cr-reloaded/waf.passed"] in sent
     assert ["sh", "-c", crs.REMOVED, "sh", "/var/lib/cr-reloaded/waf.request", "/var/lib/cr-reloaded/waf.claimed",
             "/var/lib/cr-reloaded/waf.result"] in sent
-    assert ["sh", "-c", suricata.REMOVED, "sh", "/var/lib/cr-reloaded/ids.request",
-            "/var/lib/cr-reloaded/ids.result"] in [one.argv for one in cyber_range.nodes["sensor"].sent]
 
 
-def test_a_terminal_reload_is_recorded_with_the_passed_test_of_its_files(board_round, cyber_range):
+def test_a_terminal_reload_is_recorded_with_its_own_replay_not_an_earlier_test_of_its_files(board_round,
+                                                                                             cyber_range):
     service.record_live_waf(board_round, service.SETUP)
-    tested = waf_test(board_round, {HTTP: DENY})
+    earlier = waf_test(board_round, {HTTP: DENY})
 
     cyber_range.gateway.edited(HTTP, DENY, reloaded=True)
     service.record_terminal_reload(board_round)
 
     head = service.versions(board_round, "waf")[-1]
-    assert head.source == "terminal" and head.tested_id == tested["test"] and head.same_as_tested is True
+    assert head.source == "terminal" and head.same_as_tested is True
+    assert head.tested_id not in (None, earlier["test"])
 
 
 def test_the_platform_s_own_waf_apply_leaves_no_untested_files_a_terminal_reload_could_load(board_round, cyber_range):

@@ -100,6 +100,10 @@ export function mistakesOnTheirTest(rows: TimelineRow[]): TimelineRow[] {
       shown.push(row);
       continue;
     }
+    if (!text(row, "test")) {
+      shown.push(row);
+      continue;
+    }
     const test = tested.get(`${text(row, "engine")}:${text(row, "test")}`);
     if (!test) {
       shown.push({ ...row, kind: "rule.tested", passed: false, mistake: row });
@@ -110,19 +114,23 @@ export function mistakesOnTheirTest(rows: TimelineRow[]): TimelineRow[] {
   return shown.map((row) => folded.get(row) ?? row);
 }
 
+function mistakeFacts(made: TimelineRow): Fact[] {
+  const madeCount = numberOf(made, "count") ?? 0;
+  const left = numberOf(made, "left") ?? 0;
+  return [
+    [t("debrief.fact.mistake"), t("debrief.fact.mistake_times", { count: madeCount })],
+    [t("debrief.fact.left"), t("debrief.fact.left_of", { left, allowed: madeCount + left })],
+  ];
+}
+
 function mistakeParts(row: TimelineRow, params: StringParams): RowParts {
   const main = t("debrief.row.rule.tested", params);
   const mistake = row.mistake;
   if (!mistake || typeof mistake !== "object") return parts(main);
   const made = mistake as TimelineRow;
-  const madeCount = numberOf(made, "count") ?? 0;
-  const left = numberOf(made, "left") ?? 0;
   return parts(main, {
     sub: mistakesOf(made).includes(CUSTOMER_DENIED) ? [t("debrief.mistake.customer_denied")] : [],
-    facts: [
-      [t("debrief.fact.mistake"), t("debrief.fact.mistake_times", { count: madeCount })],
-      [t("debrief.fact.left"), t("debrief.fact.left_of", { left, allowed: madeCount + left })],
-    ],
+    facts: mistakeFacts(made),
   });
 }
 
@@ -320,6 +328,7 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("debrief.penalty_rule")] });
   if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
   if (row.kind === "rule.tested" && row.mistake) return mistakeParts(row, params);
+  if (row.kind === "defence.mistake") return parts(t("debrief.row.defence.mistake", params), { facts: mistakeFacts(row) });
   if (fromSitePane(row)) return parts(t("debrief.site_requests"), { facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
   return parts(eventText(row, params), { rules: ownRuleLines(row) });

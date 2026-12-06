@@ -1,12 +1,19 @@
-from sandbox import crs, suricata
+from datetime import timedelta
+
+from django.utils import timezone
+
+from sandbox import crs
+from scoring.models import ObjectiveLoss
 from telemetry.models import Event
 from tests import rounds
 from tests.training.defence.conftest import SEARCH_RULE
 from training.defence import rules as service
-from training.models import Mistake, Round, RuleTest
+from training.models import Mistake, Round, RuleSet, RuleTest
+from training.round import lifecycle
 
 SETUP, EXCLUSIONS, AFTER, HTTP, BOARD, CORP = crs.WafConfig().files
-CUSTOMER = "73.0.0.11"
+CUSTOMER, OTHER_CUSTOMER = "73.0.0.11", "73.0.0.12"
+ATTACKER = "5.188.10.10"
 ON = "SecRuleEngine On\n"
 
 
@@ -23,63 +30,50 @@ def answer(cyber_range) -> list[str]:
     return lines
 
 
-def test_a_blocking_reload_the_benign_requests_pass_is_permitted_and_its_version_carries_the_test(board_round,
-                                                                                                  defender,
-                                                                                                  cyber_range):
+def reloaded(found, cyber_range, path=SETUP, text=ON) -> RuleSet:
+    cyber_range.gateway.edited(path, text, reloaded=True)
+    service.record_terminal_reload(found)
+    return service.versions(found, "waf")[-1]
+
+
+def back_in_time(found, *versions):
+    now = timezone.now()
+    Round.objects.filter(pk=found.pk).update(started=now - timedelta(minutes=10))
+    for minutes, version in zip((8, 6, 4), versions):
+        RuleSet.objects.filter(pk=version.pk).update(applied_at=now - timedelta(minutes=minutes), reloaded=None)
+    return Round.objects.get(pk=found.pk)
+
+
+def logged(es, doc_id, ip, minutes_ago, status=403, refused=True, upstream=""):
+    at = (timezone.now() - timedelta(minutes=minutes_ago)).isoformat()
+    es.add(doc_id, {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip,
+                    "status": status, "refused": refused, "vhost": "board.com", "request": "GET / HTTP/1.1",
+                    "upstream_time": upstream})
+
+
+def test_a_blocking_reload_goes_live_with_nothing_asked_and_nothing_answered(board_round, defender, cyber_range):
     service.record_live_waf(board_round, service.SETUP)
-    sha = asked(cyber_range, **{SETUP: ON})
+    cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
+
+    head = reloaded(board_round, cyber_range)
+
+    assert cyber_range.gateway.reload_answer is None, (
+        "user 2026-12-06: 실전에서 뭐뭐때문에 안됐다는건 나중에 전화오고 로그로 그때 아는거지")
+    assert head.source == "terminal"
+    assert not Mistake.objects.filter(round=board_round).exists()
+    assert not Event.objects.filter(round_id=board_round.pk, kind="rule.tested").exists()
+
+
+def test_a_reload_asked_for_with_no_low_limit_is_answered_pass_and_runs_no_test(board_round, defender, cyber_range):
+    service.record_live_waf(board_round, service.SETUP)
+    cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
+    asked(cyber_range, **{HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n",
+                          BOARD: "limit_req zone=perip burst=4 nodelay;\n"})
 
     service.record_terminal_reload(board_round)
 
     assert answer(cyber_range) == ["pass"]
-    assert sha not in cyber_range.gateway.passed and cyber_range.gateway.asked is None, (
-        "a passed check lists nothing on the WAF, so the next reload of the same files is checked again")
-    made = RuleTest.objects.get(round=board_round)
-    assert made.result["passed"] is True and made.result["mistake"] is None
-    cyber_range.gateway.edited(SETUP, ON, reloaded=True)
-    service.record_terminal_reload(board_round)
-    head = service.versions(board_round, "waf")[-1]
-    assert (head.source, head.tested_id, head.same_as_tested) == ("terminal", made.pk, True), (
-        "response O reads the version's rule test, so a terminal reload in blocking mode still proves a response")
-    assert not Mistake.objects.filter(round=board_round).exists()
-
-
-def test_a_blocking_reload_that_refuses_a_normal_request_is_refused_shows_it_and_counts_a_mistake(board_round,
-                                                                                                  defender,
-                                                                                                  cyber_range):
-    service.record_live_waf(board_round, service.SETUP)
-    cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
-    sha = asked(cyber_range, **{SETUP: ON})
-
-    service.record_terminal_reload(board_round)
-
-    assert answer(cyber_range) == ["fail", "request GET board.com /search/?q=hello", "mistakes 1 3"]
-    assert sha not in cyber_range.gateway.passed
-    [made] = Mistake.objects.filter(round=board_round)
-    assert (made.kind, made.engine, made.sha) == ("benign_refused", "waf", RuleTest.objects.get().sha)
-
-
-def test_a_reload_that_denies_a_normal_customer_s_address_is_refused_and_counts_a_mistake(board_round, defender,
-                                                                                          cyber_range):
-    service.record_live_waf(board_round, service.SETUP)
-    asked(cyber_range, **{HTTP: f"deny {CUSTOMER};\n"})
-
-    service.record_terminal_reload(board_round)
-
-    assert answer(cyber_range) == ["fail", f"denied {CUSTOMER}", "mistakes 1 3"]
-    assert Mistake.objects.get(round=board_round).kind == "customer_denied"
-
-
-def test_an_ai_defender_s_refused_reload_is_refused_the_same_and_counts_nothing(board_round, cyber_range):
-    rounds.playing(board_round, "defence", bot_name="defender")
-    service.record_live_waf(board_round, service.SETUP)
-    cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
-    asked(cyber_range, **{SETUP: ON})
-
-    service.record_terminal_reload(board_round)
-
-    assert answer(cyber_range) == ["fail", "request GET board.com /search/?q=hello"]
-    assert not Mistake.objects.filter(round=board_round).exists()
+    assert not RuleTest.objects.filter(round=board_round).exists()
 
 
 def test_a_limit_req_below_the_wargame_s_floor_is_refused_naming_the_floor_and_counts_nothing(board_round, defender,
@@ -96,35 +90,114 @@ def test_a_limit_req_below_the_wargame_s_floor_is_refused_naming_the_floor_and_c
     assert not Mistake.objects.filter(round=board_round).exists()
 
 
-def test_a_limit_req_at_the_floor_goes_on_to_the_rule_test(board_round, defender, cyber_range):
+def test_a_terminal_version_is_replayed_behind_and_carries_its_test_for_the_response_mark(board_round, defender,
+                                                                                         cyber_range):
     service.record_live_waf(board_round, service.SETUP)
-    asked(cyber_range, **{HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n",
-                          BOARD: "limit_req zone=perip burst=4 nodelay;\n"})
 
-    service.record_terminal_reload(board_round)
+    head = reloaded(board_round, cyber_range)
 
-    assert answer(cyber_range) == ["pass"]
+    head.refresh_from_db()
+    made = RuleTest.objects.get(round=board_round)
+    assert (head.tested_id, head.same_as_tested, made.result["passed"]) == (made.pk, True, True)
+    [response] = service.applied(board_round)
+    assert response.version == head.version, "response O still reads the version's replay test"
 
 
-def test_a_reload_the_terminal_gave_up_on_before_the_answer_counts_no_mistake(board_round, defender, cyber_range,
-                                                                              monkeypatch):
+def test_a_version_whose_replay_refuses_a_normal_request_goes_live_but_earns_no_response(board_round, defender,
+                                                                                        cyber_range):
     service.record_live_waf(board_round, service.SETUP)
     cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
-    asked(cyber_range, **{SETUP: ON})
-    tested = service.tested
 
-    def timed_out(*given, **named):
-        made = tested(*given, **named)
-        cyber_range.gateway.asked = None
-        return made
+    head = reloaded(board_round, cyber_range)
 
-    monkeypatch.setattr(service, "tested", timed_out)
+    head.refresh_from_db()
+    assert head.tested.result["failed_benign"] == ["board-normal-search"]
+    assert service.applied(board_round) == []
+    assert not Mistake.objects.filter(round=board_round).exists(), "a replay counts no mistake; a real customer does"
 
-    service.record_terminal_reload(board_round)
 
-    assert cyber_range.gateway.reload_answer is None
-    assert not Mistake.objects.filter(round=board_round).exists(), (
-        "a refusal for no answer is not counted, so a late verdict must not count either")
+def test_a_real_customer_refused_under_a_version_counts_one_mistake_once(board_round, defender, cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "c1", CUSTOMER, 5)
+    logged(es, "c2", OTHER_CUSTOMER, 5, status=503, refused=False)
+    logged(es, "c3", CUSTOMER, 4.5)
+
+    shown = service.count_mistakes(found)
+    again = service.count_mistakes(found)
+
+    assert shown == [{"version": head.version, "addresses": [CUSTOMER, OTHER_CUSTOMER], "left": 2}]
+    assert again == []
+    [made] = Mistake.objects.filter(round=board_round)
+    assert (made.kind, made.engine, made.sha) == ("customer_refused", "waf", head.sha)
+    event = Event.objects.get(round_id=board_round.pk, kind="defence.mistake")
+    assert (event.body["left"], event.body["version"]) == (2, head.version), "the header's 남은 기회 follows it"
+
+
+def test_a_customer_refused_under_the_round_s_starting_version_or_by_the_site_counts_nothing(board_round, defender,
+                                                                                            cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, "allow 203.0.113.9;\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "c1", CUSTOMER, 7)
+    logged(es, "c2", CUSTOMER, 5, refused=False)
+    logged(es, "c3", CUSTOMER, 5, status=503, refused=False, upstream="0.004")
+
+    assert service.count_mistakes(found) == []
+    assert not Mistake.objects.filter(round=board_round).exists()
+
+
+def test_an_attacker_s_refused_request_counts_nothing(board_round, defender, cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {ATTACKER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "a1", ATTACKER, 5)
+
+    assert service.count_mistakes(found) == []
+    assert not Mistake.objects.filter(round=board_round).exists()
+
+
+def test_an_ai_defender_is_never_counted(board_round, cyber_range, es):
+    rounds.playing(board_round, "defence", bot_name="defender")
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "c1", CUSTOMER, 5)
+
+    assert service.count_mistakes(found) == []
+    assert not Mistake.objects.filter(round=board_round).exists()
+
+
+def test_the_third_customer_mistake_ends_the_round_as_defender_failed(as_defender, board_round, defender,
+                                                                     cyber_range, es):
+    service.record_live_waf(board_round, service.SETUP)
+    versions = [reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n# {n}\n") for n in range(3)]
+    found = back_in_time(board_round, *versions)
+    for n, minutes in enumerate((7, 5, 3)):
+        logged(es, f"c{n}", CUSTOMER, minutes)
+
+    lifecycle.catch_up(found)
+
+    ended = Round.objects.get(pk=board_round.pk)
+    assert Mistake.objects.filter(round=board_round).count() == 3
+    assert (ended.phase, ended.end_reason) == ("ended", "defender_failed")
+    [lost] = ObjectiveLoss.objects.filter(round=board_round)
+    assert (lost.key, lost.penalty) == ("board-auth-user-admin", True)
+    shown = as_defender.get(f"/api/rounds/{board_round.pk}/score/").json()
+    assert [(one["kinds"], one["addresses"]) for one in shown["mistakes"]] == [(["customer_refused"], [CUSTOMER])] * 3
+
+
+def test_an_ids_reload_is_recorded_with_no_test_and_nothing_answered(board_round, defender, cyber_range):
+    service.record_live_ids(board_round, service.SETUP)
+    cyber_range.runner("sensor").edited(SEARCH_RULE, reloaded=True)
+
+    assert service.record_terminal_reload(board_round) is True
+
+    head = service.versions(board_round, "ids")[-1]
+    assert (head.source, head.files["local.rules"]) == ("terminal", SEARCH_RULE)
+    assert not RuleTest.objects.filter(round=board_round, engine="ids").exists(), "user 2026-12-06: 다 뺌"
+    assert not Mistake.objects.filter(round=board_round).exists()
 
 
 def test_no_reload_asked_runs_no_test(board_round, defender, cyber_range):
@@ -134,65 +207,3 @@ def test_no_reload_asked_runs_no_test(board_round, defender, cyber_range):
 
     assert not RuleTest.objects.filter(round=board_round).exists()
     assert cyber_range.gateway.reload_answer is None
-
-
-def test_an_ids_reload_is_recorded_with_no_test_and_its_alerts_on_normal_requests_come_back_as_a_warning(
-        board_round, defender, cyber_range):
-    service.record_live_ids(board_round, service.SETUP)
-    cyber_range.runner("sensor").edited(SEARCH_RULE, reloaded=True)
-    node = cyber_range.node_runner("sensor")
-    node.asked = suricata.loaded_sha(SEARCH_RULE)
-
-    assert service.record_terminal_reload(board_round) is True
-
-    head = service.versions(board_round, "ids")[-1]
-    assert (head.source, head.files["local.rules"]) == ("terminal", SEARCH_RULE)
-    assert node.answered.splitlines()[1:] == ["checked", "alerted GET board.com /search/?q=it's"], (
-        "the terminal shows the path decoded, as the debrief does")
-    assert node.asked is None
-    assert not Mistake.objects.filter(round=board_round).exists(), (
-        "user 2026-12-06: an IDS change counts no mistake")
-    assert set(RuleTest.objects.get(round=board_round).result["failed_benign"]) == {
-        "board-normal-search-with-apostrophe"}
-
-
-def test_a_round_that_ended_answers_the_reload_but_counts_no_mistake(board_round, defender, cyber_range):
-    service.record_live_waf(board_round, service.SETUP)
-    cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
-    asked(cyber_range, **{SETUP: ON})
-    Round.objects.filter(pk=board_round.pk).update(phase="ended")
-
-    service.record_terminal_reload(board_round)
-
-    assert answer(cyber_range) == ["fail", "request GET board.com /search/?q=hello"]
-    assert not Mistake.objects.filter(round=board_round).exists()
-    assert not Event.objects.filter(round_id=board_round.pk, kind="defence.mistake").exists()
-
-
-def test_a_reload_of_files_that_passed_before_is_checked_again_and_its_version_carries_the_newer_check(
-        board_round, defender, cyber_range):
-    service.record_live_waf(board_round, service.SETUP)
-    sha = asked(cyber_range, **{SETUP: ON})
-    service.record_terminal_reload(board_round)
-    first = RuleTest.objects.get(round=board_round)
-
-    assert asked(cyber_range, **{SETUP: ON}) == sha
-    service.record_terminal_reload(board_round)
-
-    assert answer(cyber_range) == ["pass"]
-    newer = RuleTest.objects.filter(round=board_round).exclude(pk=first.pk).get()
-    cyber_range.gateway.edited(SETUP, ON, reloaded=True)
-    service.record_terminal_reload(board_round)
-    head = service.versions(board_round, "waf")[-1]
-    assert head.tested_id == newer.pk, (
-        "the newer check replayed the attacks sent since the first one, which response O reads")
-
-
-def test_a_refused_normal_request_is_shown_with_its_path_decoded(board_round, defender, cyber_range):
-    service.record_live_waf(board_round, service.SETUP)
-    cyber_range.gateway.blocks = {"probe-board-normal-search-with-apostrophe": "Inbound Anomaly Score Exceeded"}
-    asked(cyber_range, **{SETUP: ON})
-
-    service.record_terminal_reload(board_round)
-
-    assert answer(cyber_range)[:2] == ["fail", "request GET board.com /search/?q=it's"]

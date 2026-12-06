@@ -68,16 +68,16 @@ replaces the one before. The bot needs `ssh` on its path and a route to the jump
 the answer is local, with the code `ssh_unavailable`.
 
 On the WAF, `analyst` can write the WAF files and run `sudo nginx -t`, `sudo nginx -T` and
-`sudo systemctl reload nginx`. A reload is checked unless the rule engine only detects and the nginx files hold
-nothing but `allow`, `limit_req_zone`, `limit_conn_zone` and `add_header` or are the ones the round started with. A
-checked reload waits while the platform's rule test replays the round's benign cases, and goes live only when it
-passed; it is recorded as the next WAF version on the next API request, like a human's
-reload in the terminal. An AI defender's failed reloads are refused the same way and never counted.
+`sudo systemctl reload nginx`. A reload goes live as nginx reloads it and prints only nginx's own output; the one
+refusal is a `limit_req` below the round's floor. It is recorded as the next WAF version on the next API request,
+like a human's reload in the terminal. The platform then replays the round's benign cases and the attacker's requests
+against that version in the background, for the response mark, and shows nothing of it. A human defender's mistake is
+a real customer's request the WAF refused while a version of theirs was live; an AI defender is never counted.
 
 On the sensor's host, `analyst` can write the rule file the topology names, read the eve log and run the rule
 check, the rule reload, packet capture on the capture interface and `suricata -r` on its own capture under sudo
 (`sudo -l` lists them); the IDS rules have no write API. The reload refuses rules that carry `config: logging`,
-goes live otherwise and then warns which benign requests alerted; a reload is recorded as the next IDS version on
+goes live otherwise with no other output; a reload is recorded as the next IDS version on
 the next API request.
 
 ## Plugging in a model

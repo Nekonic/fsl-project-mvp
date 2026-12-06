@@ -70,7 +70,7 @@ KINDS: dict[str, Kind] = {
     "objective.lost": Kind({"key": TEXT, "name": TEXT}, BOTH, staff_fields={"attributed_marker": MAYBE_TEXT},
                            optional={"penalty": FLAG}),
     "defence.mistake": Kind({"mistake": TEXT, "engine": TEXT, "test": MAYBE_NUMBER, "count": NUMBER, "left": NUMBER},
-                            DEFENCE_SIDE, optional={"mistakes": TEXTS}),
+                            DEFENCE_SIDE, optional={"mistakes": TEXTS, "version": NUMBER}),
 }
 
 

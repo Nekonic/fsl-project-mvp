@@ -20,11 +20,12 @@ def test_criterion_3_attack_cases_draw_alerts_that_name_their_mechanism(full_run
     assert named, f"no attack case drew an alert that names its mechanism: {sorted(expecting)}"
 
 
-def test_criterion_3_benign_cases_pass_the_rule_test(full_run):
+def test_criterion_3_benign_traffic_draws_no_alert_from_the_round_s_own_rules(full_run):
     reloaded = full_run["ids_reload"]
+    noisy = plays.benign_alerts(full_run["alerts"], set(full_run["markers"].values()))
 
-    assert reloaded["ok"] and not plays.benign_alerted(reloaded), (
-        f"the round's own rules alerted on the recorded normal requests at reload: {reloaded}")
+    assert plays.said_nothing_more(reloaded), f"the IDS reload printed more than suricatasc's reply: {reloaded}"
+    assert not noisy, f"the round's own rules alerted on traffic no attack sent: {sorted(noisy)}"
 
 
 def test_one_sqlmap_run_draws_many_alerts_under_its_one_marker(full_run):

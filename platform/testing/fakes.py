@@ -230,21 +230,9 @@ class SensorNode(Recorded):
     during: Callable[[], None] | None = None
     sensor: Sensor | None = None
     staged: set[str] = field(default_factory=set)
-    asked: str | None = None
-    answered: str | None = None
 
     def __call__(self, argv, stdin=None, timeout=60.0) -> Ran:
         one = self.note(argv, stdin, timeout)
-        if argv[:3] == ["sh", "-c", suricata.ASKED]:
-            return Ran(0, f"{self.asked}\n" if self.asked else "")
-        if argv[:3] == ["sh", "-c", suricata.ANSWER]:
-            self.answered = stdin
-            if self.asked == argv[6]:
-                self.asked = None
-            return OK
-        if argv[:3] == ["sh", "-c", suricata.REMOVED]:
-            self.asked = self.answered = None
-            return OK
         if argv[:3] == ["sh", "-c", suricata.READ_SNAPSHOT]:
             if self.sensor is None or self.sensor.snapshot is None:
                 return Ran(1, "cat: /var/lib/cr-reloaded/ids/at: No such file or directory")

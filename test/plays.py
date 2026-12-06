@@ -433,8 +433,6 @@ def alerts_until(played: Played, until: Callable[[list[dict]], bool], timeout: f
 
 
 RELOAD_SECONDS = 300
-IDS_BENIGN_ALERTED = "정상 요청에 알림이 뜸."
-WAF_BENIGN_REFUSED = "적용하지 않음. 정상 요청을 막음."
 
 
 def versions(played: Played, engine: str) -> list[dict]:
@@ -518,8 +516,17 @@ def apply_ids(played: Played, text: str, timeout: float = SCORE_WAIT) -> Reloade
     return recorded_after(played, "ids", before, ids_reloaded(played, text), timeout)
 
 
-def benign_alerted(shell: dict) -> bool:
-    return IDS_BENIGN_ALERTED in (shell.get("stderr") or "")
+def said_nothing_more(shell: dict) -> bool:
+    return bool(shell.get("ok")) and not (shell.get("stderr") or "").strip()
+
+
+def nginx_said_only(shell: dict) -> bool:
+    return bool(shell.get("ok")) and all(line.startswith("nginx: ")
+                                         for line in (shell.get("stderr") or "").splitlines() if line.strip())
+
+
+def benign_alerts(listed: list[dict], attack_markers: set[str]) -> set[str]:
+    return {alert["signature"] for alert in listed if alert["request_id"] and alert["request_id"] not in attack_markers}
 
 
 def sensor_runs_the_declared_rules(played: Played) -> str:

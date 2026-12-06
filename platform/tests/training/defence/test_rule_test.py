@@ -150,11 +150,11 @@ def test_a_second_test_while_one_runs_on_the_same_allocation_and_engine_is_busy(
     assert ids_test(board_round, SEARCH_RULE)["ok"] is True
 
 
-def test_a_test_records_the_event_for_the_defence_side_only(board_round):
-    made = ids_test(board_round, SEARCH_RULE)
+def test_a_test_records_no_event_a_player_could_read(board_round):
+    ids_test(board_round, SEARCH_RULE)
 
-    event = Event.objects.get(round_id=board_round.pk, kind="rule.tested")
-    assert event.body == {"test": made["test"], "engine": "ids", "ok": True, "passed": False} and event.player_side == "defence"
+    assert not Event.objects.filter(round_id=board_round.pk, kind="rule.tested").exists(), (
+        "user 2026-12-06: 전부 다 안보여주게 하자")
 
 
 def test_a_test_the_sensor_cannot_finish_leaves_no_test_behind(board_round, cyber_range):

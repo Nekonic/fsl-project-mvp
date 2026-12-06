@@ -3956,10 +3956,12 @@ components:
       enum:
       - benign_refused
       - customer_denied
+      - customer_refused
       type: string
       description: |-
         * `benign_refused` - benign_refused
         * `customer_denied` - customer_denied
+        * `customer_refused` - customer_refused
     MistakeMade:
       type: object
       properties:

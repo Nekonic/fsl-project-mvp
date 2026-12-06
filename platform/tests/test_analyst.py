@@ -215,8 +215,8 @@ def test_a_reload_reads_and_writes_where_the_platform_lists_passed_files_and_ans
 
     assert {f"PASSED={WafConfig().passed}\n", f"REQUEST={WafConfig().asked}\n", f"CLAIMED={WafConfig().claimed}\n",
             f"RESULT={WafConfig().answered}\n"} <= {line + "\n" for line in waf.splitlines()}
-    assert {f"REQUEST={sensor.asked}\n", f"RESULT={sensor.answered}\n"} <= {line + "\n" for line in ids.splitlines()}
-    assert "PASSED" not in ids, "user 2026-12-06: an IDS reload applies with no test"
+    assert sensor.snapshot in ids
+    assert "PASSED" not in ids and "REQUEST" not in ids, "user 2026-12-06: the IDS reload warning, 다 뺌"
 
 
 def test_the_waf_wrapper_hashes_a_snapshot_as_the_platform_lists_a_passed_test(tmp_path):

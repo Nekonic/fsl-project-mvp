@@ -64,8 +64,8 @@
 
 ### reload 검사
 
-WAF reload의 룰 테스트와 검사를 건너뛰는 경우, `limit_req` 하한, IDS reload 뒤의 경고, 실수를 세는 규칙은
-[DECISIONS.md](docs/DECISIONS.md) "Current rules"의 Defence에 있음.
+WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요청이 WAF에 막힘)를 세는 규칙은
+[DECISIONS.md](docs/DECISIONS.md) "Current rules"의 Defence에 있음. 어느 reload도 정상 요청에 대해 아무것도 찍지 않음.
 
 - reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
 - 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 읽기 때 그 스냅샷을 새 버전으로 기록함.
@@ -539,7 +539,7 @@ sudo docker compose start platform refill
 - 방어 플레이어가 고치는 파일은 `crs-setup.conf`, REQUEST-900과 RESPONSE-999 예외 파일, nginx 방어 파일(`/etc/nginx/defence/`)뿐임.
 - `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정, `include`는 측정에 쓰므로, 터미널의
   `sudo nginx -s reload`, `-t`, `-T`가 이런 설정이 든 파일은 불러오지 않음.
-- 시작 모드(`DetectionOnly`), reload 검사, 실수 세기는 [DECISIONS.md](docs/DECISIONS.md) "Current rules"의 Defence를 따름.
+- 시작 모드(`DetectionOnly`), `limit_req` 하한, 실수 세기는 [DECISIONS.md](docs/DECISIONS.md) "Current rules"의 Defence를 따름.
 
 ### 계정과 로그인
 

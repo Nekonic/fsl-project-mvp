@@ -14,8 +14,7 @@ from django.utils import timezone
 
 from cr import config, errors
 from cr.config import configured
-from domain.round_rules import MISTAKES_ALLOWED, Phase
-from domain.traffic import readable_path
+from domain.round_rules import Phase
 from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
@@ -91,10 +90,18 @@ def case_titles(found: Round) -> dict[str, str]:
     return content.case_titles(wargame) if wargame else {}
 
 
-def customer_addresses(found: Round, cfg: config.Config | None = None) -> list[str]:
-    cfg = cfg or configured()
-    described = substrate.range_of(found, cfg).describe()
-    return [address for origin in customers.customer_origins(described, cfg.box) for address in origin["addresses"]]
+_customers_of: dict[int, tuple[str, ...]] = {}
+
+
+def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[str, ...]:
+    held = _customers_of.get(found.allocation_id)
+    if held is None:
+        cfg = cfg or configured()
+        described = substrate.range_of(found, cfg).describe()
+        held = tuple(address for origin in customers.customer_origins(described, cfg.box)
+                     for address in origin["addresses"])
+        _customers_of[found.allocation_id] = held
+    return held
 
 
 def wargame_of(found: Round):
@@ -260,24 +267,11 @@ def tested(found: Round, player: Player | None, engine: str, given: Any,
            chosen: Sequence[ruletest.Recording]) -> RuleTest:
     engine_given(engine)
     waf = engine == ENGINE_WAF
-    made = ruletest.run(found, player, engine, given, chosen, wired(found), attack_requests(found) if waf else [],
-                        customer_addresses(found) if waf else [])
+    made = ruletest.run(found, player, engine, given, chosen, wired(found), attack_requests(found) if waf else [])
     found.refresh_from_db(fields=["phase", "ending_since"])
-    made.result = {**made.result, "after_end": found.phase == Phase.ENDED.value, "mistake": None}
+    made.result = {**made.result, "after_end": found.phase == Phase.ENDED.value}
     made.save(update_fields=["result"])
     return made
-
-
-def with_mistake(found: Round, player: Player | None, made: RuleTest) -> RuleTest:
-    if not made.result.get("after_end"):
-        made.result = {**made.result, "mistake": mistakes.counted(found, player, made)}
-        made.save(update_fields=["result"])
-    return made
-
-
-def passed_test(found: Round, engine: str, sha: str) -> RuleTest | None:
-    return next((test for test in RuleTest.objects.filter(round=found, engine=engine, sha=sha).order_by("-id")
-                 if test.syntax_ok and test.result.get("passed")), None)
 
 
 def refused_while_writing(sensors: Sequence[dict], refused: errors.DomainError) -> errors.EngineRefused:
@@ -353,8 +347,6 @@ def engine_held(found: Round, engine: str):
 def recorded(found: Round, engine: str, head: RuleSet | None, files: Mapping[str, str], sensors: Sequence[dict],
              tested: RuleTest | None, source: str = TERMINAL, reloaded: float | None = None) -> RuleSet:
     sha = ruletest.files_sha(files)
-    if tested is None and source == TERMINAL:
-        tested = passed_test(found, engine, sha)
     made = RuleSet.objects.create(round=found, engine=engine, version=(head.version if head else 0) + 1,
                                   files=dict(files), sha=sha, source=source, applied_at=timezone.now(),
                                   tested=tested,
@@ -470,9 +462,12 @@ def record_terminal_reload(found: Round) -> bool:
         waf = record_waf_terminal_reload(found)
     with engine_held(found, ENGINE_IDS):
         ids = record_ids_terminal_reload(found)
-    for engine, work in ((ENGINE_WAF, answer_waf_reload), (ENGINE_IDS, answer_ids_reload)):
-        checked_once(found, engine, work)
+    checked_once(found, ENGINE_WAF, answer_waf_reload)
+    checked_once(found, REPLAYED, replay_waf_versions)
     return waf or ids
+
+
+REPLAYED = "replay"
 
 
 _reload_checks: set[tuple[int, str]] = set()
@@ -525,64 +520,31 @@ def floor_refusal(found: Round, files: Mapping[str, str]) -> list[str]:
               for one in below)]
 
 
-def request_line(kind: str, asked: Mapping[str, Any]) -> str:
-    return one_line(f"{kind} {asked['method']} {asked.get('host') or '-'} {readable_path(asked['path'])}")
-
-
-def waf_reload_lines(made: RuleTest) -> list[str]:
-    result = made.result or {}
-    if not made.syntax_ok:
-        return ["invalid", *(one_line(f"error {one.get('path') or ''}:{one.get('line') or ''} {one.get('message', '')}")
-                             for one in result.get("errors") or ())]
-    if result.get("passed"):
-        return ["pass"]
-    rows = {row["case"]: row for row in result.get("cases") or ()}
-    lines = ["fail"]
-    lines += [request_line("request", asked)
-              for case in result.get("failed_benign") or () if (asked := rows.get(case, {}).get("request"))]
-    lines += [one_line(f"unrecorded {case}") for case in result.get("untested_benign") or ()]
-    lines += [one_line(f"denied {address}") for address in result.get("denied_customers") or ()]
-    if len(lines) == 1:
-        lines.append("unrecorded -")
-    mistake = result.get("mistake")
-    if mistake is not None:
-        lines.append(f"mistakes {MISTAKES_ALLOWED - mistake['left']} {MISTAKES_ALLOWED}")
-    return lines
-
-
 def answer_waf_reload(found: Round) -> None:
     gateway, waf = gateway_of(found)
     sha = crs.reload_asked(gateway, waf)
     if sha is None:
         return
     live = crs.read(gateway, waf)
-    refused = (["changed"] if crs.loaded_sha(live, waf) != sha else []) or floor_refusal(found, live)
-    if refused:
-        if crs.claimed(gateway, waf, sha):
-            crs.answer(gateway, waf, sha, refused)
-        return
-    player = defence_player(found)
-    made = tested(found, player, ENGINE_WAF, live, recordings(found))
-    if not crs.claimed(gateway, waf, sha):
-        return
-    crs.answer(gateway, waf, sha, waf_reload_lines(with_mistake(found, player, made)))
+    answered = (["changed"] if crs.loaded_sha(live, waf) != sha else []) or floor_refusal(found, live) or ["pass"]
+    if crs.claimed(gateway, waf, sha):
+        crs.answer(gateway, waf, sha, answered)
 
 
-def answer_ids_reload(found: Round) -> None:
-    node, sensor = sensor_node(found)
-    sha = suricata.reload_asked(node, sensor)
-    if sha is None:
-        return
-    snapshot = suricata.reloaded(node, sensor)
-    if snapshot is None:
-        suricata.answer(node, sensor, sha, ["changed"])
-        return
-    benign = {one.case: one for one in recordings(found) if not one.malicious}
-    made = tested(found, defence_player(found), ENGINE_IDS, snapshot.text, list(benign.values()))
-    alerted = [benign[case] for case in made.result.get("failed_benign") or () if case in benign]
-    suricata.answer(node, sensor, sha, ["checked", *(
-        request_line("alerted", asked)
-        for asked in (ruletest.refused_request(one) for one in alerted if one.request.is_file()))])
+def replay_waf_versions(found: Round) -> None:
+    for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF, source=TERMINAL,
+                                           tested=None).order_by("version"):
+        try:
+            made = tested(found, defence_player(found), ENGINE_WAF, rule_set.files, recordings(found))
+        except errors.Conflict:
+            return
+        RuleSet.objects.filter(pk=rule_set.pk).update(tested=made, same_as_tested=made.sha == rule_set.sha)
+
+
+def count_mistakes(found: Round) -> list[dict]:
+    if not mistakes.counted_for(found) or not found.counts_play:
+        return []
+    return mistakes.customer_refusals(found, defence_player(found), customer_addresses(found))
 
 
 def record_ids_terminal_reload(found: Round) -> bool:

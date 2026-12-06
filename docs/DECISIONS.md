@@ -14,14 +14,14 @@ in the same commit. Below it the entries are append-only, newest last.
 - The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
 - The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
-- Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert (after their first action when none alerted) whose required rule test replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23)
+- Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
 - A corp objective falls at its transaction's commit time, to the microsecond. (2026-11-29)
 - An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attack actions, no detection mark, counted at its difficulty once. (2026-12-03)
 - Every request from one of the round's attacker origins is the attacker's action; one with no declared case is a free action, reported under `free_actions` and never scored as a case. (2026-11-24)
 - A case whose request went out is recorded, answered or not. (2026-11-30)
-- There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the rule test's benign gate and the `expect` check stay. (2026-11-29)
+- There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the replay test's benign check for response O and the `expect` check stay. (2026-11-29)
 - Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
 - The final judge runs on the first read once `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is pending. (2026-11-22)
 - A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. (2026-12-03)
@@ -29,17 +29,16 @@ in the same commit. Below it the entries are append-only, newest last.
 
 ### Defence
 
-- A WAF reload goes live only after the platform's rule test of the same files replayed every benign case of the round and refused none, run again at every such reload even for files that passed before; a benign case with no recording fails the test. Only a reload that cannot refuse a request skips it: the CRS engine only detects and the nginx defence files are the round's starting ones or hold no directive but `allow`, `limit_req_zone`, `limit_conn_zone` and `add_header`. The wrapper asks the platform and waits; no answer in time refuses the reload and counts nothing. (2026-12-06)
-- An IDS reload goes live with no test; the platform then replays the benign cases against the reloaded rules and the wrapper warns of those that alerted, counting nothing. (2026-12-06)
-- A `limit_req` stricter than the wargame's floor (board: 90 r/m, burst 4) is refused at the reload before any test, naming the floor, and counts nothing. (2026-12-06)
-- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, and nothing else is listed there, so a terminal reload that can refuse a request never loads files without its own rule test. (2026-12-06)
+- A WAF reload goes live as nginx reloads it and the terminal prints only nginx's own output: no list of requests, no mistake count, no checking line; a version that refuses normal customers goes live like any other and the defender learns it from the logs. The platform replays the round's benign cases and the attacker's requests against each terminal version in the background and shows nothing of it. (2026-12-06)
+- An IDS reload goes live with no test, no replay and no warning; the terminal prints only suricatasc's reply. (2026-12-06)
+- A `limit_req` stricter than the wargame's floor (board: 90 r/m, burst 4) is the one refusal a reload meets: the wrapper asks the platform only when the nginx defence files hold a `limit_req` or `limit_req_zone`, the refusal names the floor, and it counts nothing. (2026-12-06)
+- The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so the wrapper does not ask the platform about its own write. (2026-12-06)
 - The analyst edits the defence files in place (`sed -i` included): their directories are group-writable and sticky, the files are the analyst's, and every root read or write of them refuses or replaces a link instead of following it. (2026-12-06)
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
-- Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading, which the platform tests. A ModSecurity `deny` of an address counts against a customer only while the engine refuses. (2026-12-06)
-- A rule test that finishes after its round ended counts no mistake; its result says so (`after_end`). (2026-12-03)
-- A human defender's third mistake ends the round as 방어 실패: a WAF rule test that refuses a benign case counts one, a WAF candidate that denies a customer's address counts one, one change counts once, a crawler's or scanner's address counts nothing, an IDS change counts nothing (2026-12-06); an AI defender gets the same refusal but is never counted. (2026-11-29)
+- Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
+- A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; corp has no customers and so no mistakes; an AI defender is never counted. (2026-12-06)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
 - Each wargame's sensor starts on its own rules (`board.rules`, `corp.rules`). (2026-11-28)
 - CRS 920350 is removed at the WAF. (2026-11-25)
@@ -14955,3 +14954,40 @@ adding it.
 
 Tests: `platform/tests/users/test_account_names.py`, `front/src/pages/pages.test.tsx` (the creator's seat),
 `front/src/panes/staff/staff.test.tsx`.
+
+## 2026-12-06 — A reload shows nothing but nginx's own output; a mistake is a real customer the WAF refused
+
+The user, on the reload wrapper listing the normal requests a blocking reload refused: "저거 실전 환경에서는
+보여주면 안돼. 학습할때만 해야지 실전에서 뭐뭐떄문에 안됐다는건 나중에 전화오고 로그로 그떄 아는거지"
+(user-orders #162), then chose: for a blocking WAF reload that refuses normal customers, "적용되고 로그로 알아냄";
+for showing the blocked list even while learning, "전부 다 안보여주게 하자 이거 학습할때도 좀 안좋을꺼같다"; for
+the IDS reload warning, "다 뺌"; for when a mistake counts, "실제 고객이 막혔을 때".
+
+- A WAF reload goes live as plain nginx does. The wrapper on cr-waf no longer asks the platform for a rule test,
+  prints no refused request, no denied address, no "실수 n/3" and no checking line. A `deny` of a customer's
+  address is a rule like any other.
+- The one refusal kept is a `limit_req` below the wargame's floor (the user, 2026-12-06: "limit_req 제한을 미리
+  정해놔. 이거 이상으로 쓰지 말라고"). The wrapper asks the platform only when the nginx defence files hold a
+  `limit_req` or `limit_req_zone`; the platform answers from the floor alone, with no test, and the refusal
+  names the floor and counts nothing.
+- A mistake is a real customer refused: a WAF version of the human defender's counts one when the WAF access log
+  shows a request from a customer address (`sandbox/customers.py`) refused while that version was live, a 403
+  ModSecurity or `deny` answered, or a 429 or 503 `limit_req` answered with no upstream. One per version, read
+  as the round's logs are read; the round's starting version, attackers, crawlers and IDS changes count nothing;
+  corp has no customers; an AI defender is never counted. The third ends the round as `defender_failed` with the
+  penalty losses as before. The console header's 남은 기회 follows the `defence.mistake` event, which now carries
+  the version; the result lists the mistake as the customers' addresses the WAF refused.
+- Response O still reads a version's replay test. The platform runs it in the background after each terminal
+  WAF version goes live, against the round's benign cases and the attacker's requests, and shows nothing of it:
+  no `rule.tested` event, no terminal line. A version whose replay refused a benign case earns no response.
+- An IDS reload has no warning and no replay: the wrapper prints suricatasc's reply and nothing else.
+
+Rules are still edited only in the terminal. The role images `waf` and `infra` change (`deploy/roles/waf/nginx`,
+`deploy/roles/infra/suricatasc`), so they are baked again before the range runs this.
+
+Replaces: `정상 요청으로 검사 중|정상 요청에 알림이 뜸|실수로 세지 않음|정상 고객 IP를 deny함`
+Replaces: `CANNOT_REFUSE|sites_cannot_refuse|waf\.started`
+Replaces: `answer_ids_reload|waf_reload_lines|with_mistake|denied_customers`
+
+Tests: `platform/tests/training/defence/test_terminal_reload_check.py`, `platform/tests/test_reload_wrappers.py`,
+`platform/tests/training/defence/test_required_test.py`.

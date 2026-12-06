@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from django.conf import settings
 from django.db import models
 
-from domain.round_rules import BENIGN_REFUSED, BOT, CUSTOMER_DENIED, END_REASONS, HUMAN, Matchup, Phase
+from domain.round_rules import BENIGN_REFUSED, BOT, CUSTOMER_DENIED, CUSTOMER_REFUSED, END_REASONS, HUMAN, Matchup, Phase
 from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 
 PROBLEM_SIDES = [("attack", "attack"), ("defence", "defence"), ("both", "both")]
@@ -348,7 +348,7 @@ class RuleSet(models.Model):
         constraints = [models.UniqueConstraint(fields=["round", "engine", "version"], name="one_rule_set_per_version")]
 
 
-MISTAKE_KINDS = [(kind, kind) for kind in (BENIGN_REFUSED, CUSTOMER_DENIED)]
+MISTAKE_KINDS = [(kind, kind) for kind in (BENIGN_REFUSED, CUSTOMER_DENIED, CUSTOMER_REFUSED)]
 
 
 class Mistake(models.Model):

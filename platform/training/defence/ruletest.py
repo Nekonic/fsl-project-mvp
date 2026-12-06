@@ -22,12 +22,10 @@ from domain import verdicts
 from domain.types import ENGINE_IDS, ENGINE_WAF, DetectionRecord
 from sandbox import crs, suricata
 from sandbox.runner import Runner
-from telemetry import events as log
 from training.models import RuleTest
 
 logger = logging.getLogger(__name__)
 
-DEFENCE = "defence"
 IDS_FILE = "local.rules"
 STAGED = "staged"
 STAGING_TIMEOUT = 300.0
@@ -247,12 +245,12 @@ def shown(table: verdicts.VerdictTable, requests: Mapping[str, dict] | None = No
 
 
 def failed(found: Sequence[dict]) -> dict:
-    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "denied_customers": [],
-            "actions": [], "errors": list(found), "cases": [], "untested": []}
+    return {"ok": False, "passed": False, "failed_benign": [], "untested_benign": [], "actions": [],
+            "errors": list(found), "cases": [], "untested": []}
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
-           round_id: int, attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> dict:
+           round_id: int, attacks: Sequence[dict] = ()) -> dict:
     tested = [recording for recording in recordings
               if verdicts.untested_reason(recording.probe(engine), engine) is None]
     benign = [recording for recording in tested if not recording.malicious]
@@ -265,10 +263,8 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         failed_benign = [recording.case for recording in benign if recording.marker in alerted]
         actions = []
         refused = frozenset()
-        denied = []
         requests = {}
     else:
-        denied = crs.denied_addresses(given, customers, wired.waf)
         unseen = unseen_markers(attacks, test_id)
         with timed(round_id, engine, "replaying the recordings"):
             replayed = waf_replayed(given, wired, tested, test_id,
@@ -284,9 +280,8 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine, refused)
-    return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign and not denied,
-            "failed_benign": failed_benign, "untested_benign": untested_benign, "denied_customers": denied,
-            "actions": actions, "errors": [],
+    return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign,
+            "failed_benign": failed_benign, "untested_benign": untested_benign, "actions": actions, "errors": [],
             **shown(table, requests)}
 
 
@@ -297,13 +292,13 @@ def syntax_errors(engine: str, given: Any, wired: Wired, test_id: int) -> list[d
 
 
 def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
-            round_id: int, attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> dict:
+            round_id: int, attacks: Sequence[dict] = ()) -> dict:
     with timed(round_id, engine, "checking the syntax"):
         found_errors = syntax_errors(engine, given, wired, test_id)
     if found_errors:
         return failed(found_errors)
     try:
-        return judged(engine, given, wired, recordings, test_id, round_id, attacks, customers)
+        return judged(engine, given, wired, recordings, test_id, round_id, attacks)
     except crs.WafRefused as refused:
         return failed(refused_files(refused))
 
@@ -311,12 +306,10 @@ def outcome(engine: str, given: Any, wired: Wired, recordings: Sequence[Recordin
 def forget_passed(wired: Wired) -> None:
     crs.forget_passed(wired.gateway, wired.waf)
     crs.forget_asked(wired.gateway, wired.waf)
-    for sensor in wired.sensors:
-        suricata.forget_asked(sensor.node, sensor.config)
 
 
 def run(found, player, engine: str, given: Any, recordings: Sequence[Recording], wired: Wired,
-        attacks: Sequence[dict] = (), customers: Sequence[str] = ()) -> RuleTest:
+        attacks: Sequence[dict] = ()) -> RuleTest:
     if engine == ENGINE_IDS and not wired.sensors:
         raise errors.Unavailable(code="sensor_unavailable")
     with busy(found.allocation_id, engine):
@@ -324,15 +317,12 @@ def run(found, player, engine: str, given: Any, recordings: Sequence[Recording],
         made = RuleTest.objects.create(round=found, player=player, engine=engine, sha=files_sha(files), files=files)
         try:
             result = outcome(engine, given if engine == ENGINE_IDS else files, wired, recordings, made.pk, found.pk,
-                             attacks, customers)
+                             attacks)
         except BaseException:
             made.delete()
             raise
         made.syntax_ok, made.result = result["ok"], result
         made.save(update_fields=["syntax_ok", "result"])
-        log.append(found.pk, "rule.tested", {"test": made.pk, "engine": engine, "ok": result["ok"],
-                                             "passed": result["passed"]},
-                   player_side=DEFENCE)
     return made
 
 

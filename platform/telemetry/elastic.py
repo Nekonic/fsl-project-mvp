@@ -129,6 +129,7 @@ def access_record(doc_id: str, doc: dict[str, Any]) -> dict[str, Any]:
         "host": doc.get("vhost") or None,
         "took": _as_seconds(doc.get("request_time")),
         "logged": _epoch_time(doc.get("msec")),
+        "upstream": str(doc.get("upstream_time") or "").strip(" -") != "",
     }
 
 

@@ -145,5 +145,4 @@ def at():
 
 def rule_test(found, engine, given, player=None, cases=None) -> dict:
     from training.defence import rules
-    made = rules.tested(found, player, engine, given, rules.recordings(found, cases))
-    return rules.with_mistake(found, player, made).result
+    return rules.tested(found, player, engine, given, rules.recordings(found, cases)).result

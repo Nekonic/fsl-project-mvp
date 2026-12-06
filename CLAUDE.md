@@ -156,8 +156,8 @@ actions drew an alert that survives `expect`. Response is O when, before the
 objective fell, an origin those actions came from was spent (deny or
 `limit_req` in the WAF error log), or a WAF version went live after the first
 alert of those actions (after the first action when none alerted) whose
-required rule test replayed those actions' own requests under fresh markers
-and the WAF refused the attack among them: every replayed action that
+replay test refused none of the round's benign cases, replayed those actions'
+own requests under fresh markers, and the WAF refused the attack among them: every replayed action that
 alerted, or every replayed case attack when none alerted, or any one when
 only free requests were replayed. An IDS version never counts: the IDS only
 alerts. The time from the objective's first attack action to the first
@@ -176,37 +176,36 @@ an action sent from that same origin names) is attributed to objectives by its o
 the result page counts it apart under `free_actions`.
 
 There is no per-case TP, FP, FN, TN score and no screen shows one (2026-11-29, the
-user's ruling). The benign cases still matter: a WAF reload goes live only
-after a rule test of the same files that replayed every benign case of the
-round and refused none of them, run again at every such reload even for
-files that passed before; a benign case with no recording fails the test.
-Only a reload that cannot refuse a request skips it: the CRS engine only
-detects (no `SecRuleEngine On`, no `ctl:ruleEngine=On`) and the nginx defence
-files either are the ones the round started with or hold no directive but
-`allow`, `limit_req_zone`, `limit_conn_zone` and `add_header` (2026-12-06). The reload wrapper on cr-waf asks the platform, which runs the
-test, and prints only the normal requests it refused and the mistake count;
-the rest is read in Kibana. A `limit_req` below the wargame's floor is refused
-before any test and counts nothing. An IDS reload goes live with no test; the
-platform then replays the benign cases against the reloaded rules and the
-wrapper warns of those that alerted. The test records pass or fail, which
-replayed attack cases it refused (WAF), which benign case failed it, and for
-each alert whether it survives `expect`; the console has no rule pane and the
-API no rule test call, so the terminal and Kibana are where the defender
-reads it (2026-12-06).
+user's ruling). The benign cases still matter: after each WAF version the
+defender reloads goes live, the platform replays every benign case of the
+round and the attacker's requests against it in the background, and a
+version whose replay refused a benign case (or a benign case with no
+recording) earns no response. The reload itself is plain nginx: it goes live
+and the terminal prints only nginx's own output, no list of requests and no
+mistake count; the defender learns what it refused from the logs, as in real
+operation (2026-12-06, the user's ruling: "실전에서 뭐뭐떄문에 안됐다는건 나중에
+전화오고 로그로 그때 아는거지"). The one refusal is a `limit_req` below the
+wargame's floor, refused before it goes live, naming the floor, counting
+nothing. An IDS reload goes live with no test, no replay and no warning. The
+console has no rule pane and the API no rule test call; the terminal and
+Kibana are where the defender works (2026-12-06).
 
 Every round's WAF starts in `DetectionOnly`, unless the problem's staff posture
 sets `SecRuleEngine` itself: CRS logs and alerts, so detection works, but
 refuses nothing until the defender sets `SecRuleEngine On` in
 `crs-setup.conf`; nginx `deny` and `limit_req` refuse in either mode. A human
-defender's mistakes are counted (2026-11-29, the user's ruling): a WAF change
-whose rule test refuses a benign case counts one, and a WAF change that denies
-an address a normal customer of the round uses is refused and counts one; one
-change counts once; an IDS change never counts (2026-12-06). The third mistake ends
+defender's mistakes are counted (2026-11-29, the user's ruling): a WAF
+version of theirs counts one when a real customer's request (the customers'
+program, `sandbox/customers.py`) is refused while it is live, read from the
+WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from
+`limit_req`); one per version; the round's starting version, attackers,
+crawlers and an IDS change never count; corp has no customers (2026-12-06,
+"실제 고객이 막혔을 때"). The third mistake ends
 the round as `defender_failed` (방어 실패), and `scoring/` records every
 objective not yet lost as lost without a response, marked `penalty`, each
 counted at its difficulty once. A penalty loss is the platform's rule, not
 the target's ground truth, and the score and
-debrief say so. An AI defender gets the same refusals and is never counted.
+debrief say so. An AI defender is never counted.
 
 ## What must not break
 
