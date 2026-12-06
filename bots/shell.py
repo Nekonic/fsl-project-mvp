@@ -13,7 +13,7 @@ DEFAULT_SECONDS = 120
 LONGEST_OUTPUT = 20000
 SSH_FAILED = 255
 SSH_OPTIONS = ("-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
-               "-o", "ConnectTimeout=20")
+               "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=20")
 
 
 @dataclass
