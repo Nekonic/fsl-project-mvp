@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-06 23:35 (UTC+9)
+갱신: 2026-12-07 00:55 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,8 +17,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 라운드 자리를 승인된 계정 목록에서 고르기, 봇 라운드의 사람 자리에 내 이름, 문제 관리 목록 번호와 편집기 검사 버튼 제거, 봇 동시 실행 한도를 `cloud.yaml`에서 읽기까지. 2026-12-06 20:31 refresh로 배포 |
-| `dev`와 VM | VM은 20:31의 `dev`(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈. CI `tests` 통과. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| 코드 | `dev` 최신. 라운드 시작마다 출발지·고객·봇 주소를 대역 안에서 무작위로 뽑기와 kali 기본 경로 `src`를 쓰는 출발지로 바꾸기까지. 2026-12-07 00:22 refresh로 배포 |
+| `dev`와 VM | VM은 00:22의 `dev`(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
 | 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake11`, `cr-infra-bake9`, `cr-target-bake5` (12-06 23:29 replace부터). slot 1은 replace 끝 무렵 열린 allocation 1138이 `cr-waf-bake10`, `cr-infra-bake8`로 쓰고 있고, 닫히면 새 이미지로 다시 만들어짐 |
@@ -72,6 +72,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-06 22:05-12-07 00:51 주소 무작위 추첨(user-orders #164) 확인. 라운드 1170(slot 1)과 1171(slot 2)에서 kali NIC에 그 라운드에 뽑힌 /32 30개가 붙고, WAF access 로그의 출발지는 모두 그 라운드 추첨값이자 선언된 대역 안임. 러시아 출발지 5.188.10.154 → 5.188.10.30, 한국 고객 175.192.0.170 → 175.192.0.99, Googlebot(/27) 66.249.64.6·.14 → .12·.3. Kakao(/31)와 UptimeRobot(/32)은 대역이 꽉 차 그대로. 미국 고객은 254개 중 34개를 뽑아 두 라운드에 2개가 우연히 겹침. 라운드 1170 복기는 끝난 뒤에도 5.188.10.154를 보여 줌. acceptance에서 kali의 `nmap -sS`가 80번을 `filtered`로 읽는 결함이 나와(기본 경로 `src`가 고정 주소로 남아 SNAT 전 응답을 못 알아봄) 출발지를 쓸 때 경로 `src`도 바꾸도록 고침. 라운드 1189에서 5.188.10.19와 다음 IP 181.8.0.7 모두 `open`. acceptance 32개 모듈 전부 통과(실패 5건은 이 수정과 다른 갈래의 ssh·nginx 알림 수정 뒤 재실행 통과). 스크린샷은 `~/.cache/fsl-work/fix-1206/random-live/`.
 - 2026-12-06 23:05-23:29 `cr-waf-bake11`, `cr-infra-bake9`로 replace(exit 0, 24분). reload 래퍼(`nginx`, `suricatasc`)가 정상 요청에 대한 플랫폼의 답을 기다리거나 보여 주지 않음. 굽기 전 builder에서 `/usr/local/bin/suricatasc`에 경고 부분이 없고, WAF의 `nginx -t`가 통과함. `bin/facts`: slot 2-4 free, refill idle, secret 파일 넷 모두 uid 10001 소유. slot 2-4의 waf, infra가 새 이미지로 뜬 것을 `openstack server show`로 확인함. 라운드에서는 아직 확인하지 않음.
 - 2026-12-06 20:31 refresh 뒤 `r49-newcomer`로 board range 1119를 열어 1:1 대전에서 공격 r49-newcomer, 방어 r49-joiner를 골라 라운드 1169를 만듦. 라운드 행에 두 이름이 보임. `r49-joiner`의 메인에 그 라운드가 보이고, 시작 뒤 블루팀 콘솔이 열림. 기권하면 결과 화면으로 가고 range를 반납함. 공격 봇 상대 방어와 방어 봇 상대 공격에서는 사람 자리에 `r49-newcomer`가 보임. admin으로 문제 관리 목록에 번호가 없고, 편집기에 검사 버튼이 없으며, 문제 17, 20, 43 본문은 터미널 reload 명령을 쓰고 참고 자료가 없음. 스크린샷은 `~/.cache/fsl-work/fix-1206/lobby-live/`.
 - 2026-12-06 18:03-18:29 `cr-waf-bake10`으로 replace(exit 0, 25.6분). `bin/facts`에서 slot 네 개 모두 free, refill idle이고 secret 파일 넷 모두 uid 10001 소유. slot 네 개의 waf VM이 모두 `cr-waf-bake10`으로 뜬 것을 `openstack server list`로 확인함.
