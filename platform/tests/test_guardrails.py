@@ -104,6 +104,17 @@ def test_a_check_reading_the_pvp_check_files_is_refused():
     assert outcome.result == "fail" and outcome.defect and "pvp-check" in outcome.detail
 
 
+
+def test_a_check_reading_a_file_that_a_reboot_removes_is_refused():
+    for check in ("test -s /tmp/claude-1000/s/x/scratchpad/out.txt", "grep -q ok /tmp/run.log",
+                  "test -f $TMPDIR/x", "cat /run/user/1000/x"):
+        outcome = orders.checked(orders.Order("1", "demo", "끝남", check, True, ""), 5)
+        assert outcome.result == "fail" and outcome.defect and "재부팅" in outcome.detail, check
+    kept = orders.checked(orders.Order("1", "demo", "끝남", "git grep -q tmpfs origin/dev -- README.md || true", True,
+                                       ""), 5)
+    assert "재부팅" not in (kept.detail or "")
+
+
 STATE = """# State
 
 ## Where things stand

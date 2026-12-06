@@ -28,6 +28,8 @@ ENTRY = re.compile(r"^## (?P<date>\d{4}-\d{2}-\d{2}) — (?P<subject>.+)$", re.M
 USER_QUOTE = re.compile(r"(?:[Tt]he user|user's|ruling|사용자)(?:[^\"“\n]|\n(?!\n)){0,160}?[\"“](?P<quote>[^\"”\n]*[가-힣][^\"”\n]*)[\"”]")
 REWRITTEN_DURING_RUNS = re.compile(r"fsl-work/pvp-check")
 REWRITTEN_REFUSAL = "검사 거부: pvp-check 아래 파일은 확인이 돌 때마다 다시 쓰여 끝남의 근거가 못 됨"
+GONE_AFTER_REBOOT = re.compile(r"(?:^|[\s'\"=:(<>])/tmp(?:/|\b)|/scratchpad\b|\$\{?TMPDIR\b|/run/user/")
+GONE_AFTER_REBOOT_REFUSAL = "검사 거부: /tmp·scratchpad 아래 파일은 재부팅이나 정리 때 사라져 끝남의 근거가 못 됨"
 
 
 @dataclass(frozen=True)
@@ -127,6 +129,8 @@ def checked(order: Order, seconds: float) -> Outcome:
         return Outcome(order, "검사 없음")
     if REWRITTEN_DURING_RUNS.search(order.check):
         return Outcome(order, "fail", REWRITTEN_REFUSAL)
+    if GONE_AFTER_REBOOT.search(order.check):
+        return Outcome(order, "fail", GONE_AFTER_REBOOT_REFUSAL)
     try:
         done = subprocess.run(["bash", "-c", order.check], cwd=ROOT, capture_output=True, text=True,
                               timeout=max(seconds, 0.5))
