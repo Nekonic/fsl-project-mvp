@@ -10,10 +10,11 @@ change touches the verify modes or the substrate seams.
 | `bin/verify --changed [BASE]` | the unit test files the change reaches | by default while working |
 | `bin/verify --changed [BASE] --live` | the same, plus the acceptance modules the change reaches, on the live range | a range-facing change, before it is pushed |
 | `CR_FINAL_CHECK=1 bin/verify --fast` | every unit test | the final check, after a review round found nothing; CI runs it on every push to `dev` |
-| `CR_FINAL_CHECK=1 bin/verify` | all of acceptance on the live range, with every unit test beside it at the lowest CPU priority | the final check before gate 2, after a review round found nothing |
+| `CR_FINAL_CHECK=1 bin/acceptance --only <group>` | one group of acceptance modules on the live range | the final check before gate 2, as the `release` skill's step 4 runs it: every group under an hour, together naming every module of `test/` |
 
-Without `CR_FINAL_CHECK=1` the last two refuse to start, and so does
-`bin/acceptance` without `--only`. `.githooks/pre-push` runs
+The final check before `main` is the `release` skill's step 4; follow it there.
+Without `CR_FINAL_CHECK=1`, `bin/verify --fast`, the full `bin/verify` and
+`bin/acceptance` without `--only` refuse to start. `.githooks/pre-push` runs
 `bin/verify --changed` on the merge of `origin/dev` and a commit pushed to
 `dev`, and refuses the push when it is red.
 

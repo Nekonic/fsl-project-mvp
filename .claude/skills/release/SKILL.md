@@ -27,7 +27,7 @@ tag: v1.0.0
 commit: <the 40-hex commit the tag will point at>
 
 - [x] orders: bin/orders-check 0 defects, 0 rulings missing; open rows 27, 41, 44 deferred (quotes on the gate-2 page)
-- [x] defects: STATE backlog 0 without a deferral; review round r10 0 countable; fix-all inventory 60 of 60
+- [x] defects: STATE backlog 0 without a deferral; review round r10 0 score and 0 broken findings, wording fixed; fix-all inventory 60 of 60
 - [x] final-check: up --replace of the candidate (52 min); bin/verify --fast exit 0 (2740 passed); acceptance groups A 62/62 (39 min), B 36/36 (41 min)
 - [x] docs-review: reviewer found 0 documents out of step (docs-review-3.json)
 - [x] gate2: <artifact URL>; approved: "<the user's words>"
@@ -54,14 +54,18 @@ record goes into the repo's documents with its hash.
 3. **Defects.** Every known defect is fixed or carries a quoted user deferral:
    `bin/release-check <tag> --rev origin/dev` lists the `docs/STATE.md` backlog
    items (Next steps, Open points, Not live-verified, Decisions left for a
-   person, Known gaps, Open risks) that have none; the last review round's
+   person, Known gaps, Open risks) that have none. At this step only its
+   `docs/STATE.md:` lines count: it also exits 1 for the record lines of
+   steps 4 and 5, which are not written yet. The last review round's
    findings (`~/.cache/fsl-work/gate2-r*-findings.json`) and any inventory the
    user ordered fixed are read item by item. A fixed item leaves the backlog; a
    deferred one keeps `사용자 MM-DD: "<quote>"` (or `the user, 2026-MM-DD:
    "<quote>"`) in its text. Then the live review round of the `orchestrate`
-   skill, answer-blind, every course in full: zero countable findings, or fix
-   and walk again. Asking the user to defer goes on one reply with at most
-   three questions, each recommendation with its basis (`reply-check.py`).
+   skill, answer-blind, every course in full: no score finding and no broken
+   finding, and every wording finding fixed or carrying a quoted user
+   deferral; otherwise fix and walk again. Asking the user to defer is a chat
+   choice (AskUserQuestion, CLAUDE.md): at most three questions, options with
+   the recommended one first and its basis.
 
 4. **Final check.** Only after step 3 found nothing: deploy the candidate with
    `uv run bin/cloud up --replace --ref <tag or dev>`, not `--refresh` (DECISIONS

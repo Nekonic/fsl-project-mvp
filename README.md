@@ -64,15 +64,11 @@
 
 ### reload 검사
 
-1. WAF reload는 요청을 막을 수 없는 파일이 아니면 모두 검사함. 같은 파일이 전에 통과했어도 reload마다 다시 검사함. 플랫폼이 정상 케이스의 저장된 요청(probes)과 이 라운드에서 공격자가 보낸 요청을 임시 인스턴스에 다시 보냄.
-   정상 요청을 하나라도 막거나 정상 고객 IP를 deny하면 reload를 거부하고 실수로 셈.
-2. `limit_req`가 워게임의 하한(rate와 burst)보다 낮으면 테스트 없이 거부하고 실수로 세지 않음.
-3. 막을 수 없는 WAF 파일은 검사 없이 불러옴. CRS가 탐지만 하고(`SecRuleEngine On`, `ctl:ruleEngine=On`이 없음) nginx 방어 파일이 라운드 시작 때와 같거나
-   `allow`, `limit_req_zone`, `limit_conn_zone`, `add_header` 말고는 지시어가 없는 경우임.
-4. IDS reload는 검사 없이 불러옴. 그 뒤 플랫폼이 정상 케이스의 pcap을 새 룰로 돌려, 알림이 난 정상 요청을 경고로 보여 줌.
-   IDS 변경은 실수로 세지 않음.
-5. reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
-6. 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 읽기 때 그 스냅샷을 새 버전으로 기록함.
+WAF reload의 룰 테스트와 검사를 건너뛰는 경우, `limit_req` 하한, IDS reload 뒤의 경고, 실수를 세는 규칙은
+[DECISIONS.md](docs/DECISIONS.md) "Current rules"의 Defence에 있음.
+
+- reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
+- 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 읽기 때 그 스냅샷을 새 버전으로 기록함.
 
 자세한 규칙은
 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "방어 API와 룰 테스트"에 있습니다.
@@ -438,8 +434,9 @@ git config core.hooksPath .githooks     # 클론마다 한 번
 |---|---|
 | `bin/verify --changed` | 작업 중, push 전. 바뀐 파일이 닿는 테스트만 |
 | `CR_FINAL_CHECK=1 bin/verify --fast` | 단위 테스트와 API 테스트 전체. 리뷰 라운드에서 결함이 0건일 때 한 번 |
-| `CR_FINAL_CHECK=1 CR_PLATFORM_URL=http://<address>:8000 bin/verify` | 위와 같고, acceptance(`test/`)까지. 플랫폼 VM에서 실행 |
+| `CR_FINAL_CHECK=1 CR_PLATFORM_URL=http://<address>:8000 bin/acceptance --only <group>` | acceptance(`test/`)를 1시간 안에 끝나는 묶음으로 나눠 돌림. 플랫폼 VM에서 실행 |
 
+- `main`에 올리기 전의 최종 검사는 `release` 스킬 4단계(`.claude/skills/release/SKILL.md`)를 따름.
 - `bin/verify --fast`, 전체 `bin/verify`, `--only` 없는 `bin/acceptance`는 `CR_FINAL_CHECK=1` 없이는 시작하지 않음.
 - `.githooks/pre-push`는 `dev`로 가는 push만 봄. `origin/dev`와 합친 결과가 `bin/verify --changed`에 실패하면 push를 거절함.
 - `.githooks/commit-msg`는 `Claude-Session:`, `Co-Authored-By`, claude.ai/code 링크가 든 커밋 메시지를 거절함.
@@ -542,9 +539,7 @@ sudo docker compose start platform refill
 - 방어 플레이어가 고치는 파일은 `crs-setup.conf`, REQUEST-900과 RESPONSE-999 예외 파일, nginx 방어 파일(`/etc/nginx/defence/`)뿐임.
 - `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정, `include`는 측정에 쓰므로, 터미널의
   `sudo nginx -s reload`, `-t`, `-T`가 이런 설정이 든 파일은 불러오지 않음.
-- 라운드는 `crs-setup.conf` 맨 아래 `SecRuleEngine DetectionOnly`로 시작함. 이 모드의 CRS는 알림만 내고 막지 않음. 막으려면 방어자가 `On`으로 바꿈.
-- 정상 고객 IP를 deny하는 파일은 reload 검사가 거부함.
-- 사람 방어자는 정상 케이스를 막는 WAF reload와 정상 고객 IP deny를 실수로 한 번씩 세고, 3번이면 방어 실패로 끝남.
+- 시작 모드(`DetectionOnly`), reload 검사, 실수 세기는 [DECISIONS.md](docs/DECISIONS.md) "Current rules"의 Defence를 따름.
 
 ### 계정과 로그인
 

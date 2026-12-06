@@ -33,16 +33,23 @@ the product does. The code may be replaced at any time, so commits, branches,
 tags and pushes to `dev` and to working branches need no gate: push a verified
 state to `dev` as a fast-forward, keep as many branches as the work needs, and
 tag a version (`vMAJOR.MINOR.PATCH`) when a verified state is worth keeping.
-`main` holds only the best version: a tagged state that passed the full
-`bin/verify`, a live review round with no score finding and no broken finding (wording
-findings go to the backlog; 2026-11-29; that decides only when the review loop may stop: every known defect, wording included, is still fixed before the tag unless the user defers it, 2026-11-30), and a docs
-review that found no document out of step with the code, moved there as a fast-forward after gate 2. Never force-push `dev` or `main`.
+`main` holds only the best version: a tagged state that passed the final
+check of the `release` skill (its step 4), a live review round with no score
+finding and no broken finding, and a docs review that found no document out of
+step with the code, moved there as a fast-forward after gate 2. Never
+force-push `dev` or `main`. A wording finding does not keep the review loop
+going (2026-11-29). Before the tag, every known defect, wording included, is
+fixed or carries the user's own deferral quoted in the `docs/STATE.md`
+backlog; `bin/release-check` refuses the tag otherwise (2026-11-30).
 
 Do not ask; decide and report: deploys, test scope, internal names, doc
 tidying, slot cleanup, creating a test player account, wording that follows a
-recorded rule. When a question is needed, it says what is decided, its effect,
-the recommendation and what happens with no answer (the `reply-check.py` Stop
-hook sends back one that does not). Why: the user directs and does not want to
+recorded rule. A decision that is the user's goes to the chat as a choice
+(AskUserQuestion): each question says what is decided and its effect, its
+options carry a recommendation, the recommended one first with its basis, and
+there are at most three questions (2026-12-06: "결정 필요한거 채팅으로 그냥
+해라 내가 선택해야하는데여기서 그냥 바로 하는게 낫지"). Work that does not
+depend on the answer keeps running. Why: the user directs and does not want to
 be pulled into engineering choices (2026-10-04: "계속 내가 계속이라고 말 나오게
 하지좀 마"); a real ambiguity in the user's own order is still asked
 (2026-12-01: "물어볼꺼 있거나 애매한거는 물어봐줘").
@@ -54,7 +61,8 @@ refuses a message naming `Claude-Session:`, `Co-Authored-By` or a claude.ai/code
 link (CI checks the pushed commits the same way); a delegation is denied unless
 its brief names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the
 last 30 minutes; a stop is blocked while a `끝남` row of
-`~/.cache/fsl-work/user-orders.md` fails its `검사` (`bin/orders-check`); a
+`~/.cache/fsl-work/user-orders.md` whose `검사` is marked `fast` fails it
+(`bin/orders-check --fast`; the release runs every row); a
 `Replaces:` line in `docs/DECISIONS.md` fails the unit tests while the old form
 is still written. Since 2026-11-30 a version goes to `main` only through the
 `release` skill: a `v*` tag push is refused without its record, while a
@@ -279,10 +287,12 @@ debrief say so. An AI defender gets the same refusals and is never counted.
 
 Run only what a change needs: `bin/verify --changed` (the tests the change
 reaches, `--live` for the acceptance modules it reaches) while working and
-before a push. `bin/verify --fast`, the full `bin/verify` and `bin/acceptance`
-without `--only` are the final check: they refuse to start unless
-`CR_FINAL_CHECK=1`, set only after a review round found nothing. The CI
-workflow `tests` runs `bin/verify --fast` on every push to `dev`. A run past an
+before a push. The final check is the `release` skill's step 4
+(`bin/verify --fast`, then acceptance in groups under an hour each).
+`bin/verify --fast`, the full `bin/verify` and `bin/acceptance` without
+`--only` refuse to start unless `CR_FINAL_CHECK=1`, set by hand only after a
+review round found nothing; the CI workflow `tests` sets it for its own
+`bin/verify --fast` on every push to `dev`. A run past an
 hour stops and prints "1시간 초과: 오류로 보고 원인을 찾을 것". Why: full
 runs after every small fix took whole days (the user, 2026-11-27: "제일 느린걸
 왜 계속 조그마한 일에도 하는거냐"); a change that reaches no test needs no run.
@@ -350,4 +360,6 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   `docs/specs/` the historical 2026-11-19 design. Each fact has one place:
   open work is a row of `~/.cache/fsl-work/user-orders.md` (documents name it
   "user-orders #n"), the current state `docs/state/now.md`, past deploys the
-  table in `docs/STATE.md`, the rules in force the top of `docs/DECISIONS.md`.
+  table in `docs/STATE.md`, the rules in force the top of `docs/DECISIONS.md`;
+`README.md` and `docs/ARCHITECTURE.md` point to a rule there rather than
+restate it.

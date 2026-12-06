@@ -138,6 +138,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
 - Seven more checks: the release record, every user ruling an order row, no check on rewritten files, no chown under `/opt/cr`, no process match by command line, questions the user can answer, secrets keep their owner. (2026-11-30)
 - A failed request or an item an agent returned unchecked holds the reply until a command looks at it (`.claude/hooks/open-checks.py`, `.claude/bin/probe`). (2026-12-05)
+- A decision that is the user's goes to the chat as a choice (AskUserQuestion): at most three questions, options with the recommended one first and its basis; work that does not wait on the answer keeps running. (2026-12-06)
 - The test count is reported, not gated. (2026-10-16)
 - Open work is in the order list, the current state in `docs/state/now.md`, the rules in force here. (2026-12-01)
 - Passwords hash with Argon2id at OWASP's minimum (19 MiB, 2 iterations, parallelism 1); an older PBKDF2 hash moves over at its next sign-in. (2026-12-04)
@@ -14833,3 +14834,27 @@ round's count. `README.md` no longer names the removed lessons package.
 
 Tests: `platform/tests/test_reload_wrappers.py`, `front/src/mistakesHeader.test.tsx`. The wrapper reaches a range
 only with the next waf bake.
+
+## 2026-12-06 — The instructions say what the hooks and the release skill do
+
+The user, 2026-12-06: "claude.md나 에이젼트환경중에서 고칠게 있는지 확인해봐". An audit of `CLAUDE.md`, the skills,
+the hooks and the documents found written rules that had drifted from the code that enforces them. In the documents:
+
+- Questions. The user, 2026-12-06: "결정 필요한거 채팅으로 그냥 해라 내가 선택해야하는데여기서 그냥 바로 하는게
+  낫지". `CLAUDE.md` asked for a prose question stating what happens with no answer; it now says a decision that is
+  the user's goes to the chat as a choice (AskUserQuestion), the recommended option first with its basis, at most
+  three questions, and the Process rules carry the line. The release skill's deferral question says the same.
+- The final check. `CLAUDE.md` and `README.md` named the full `bin/verify` as what `main` needs; that one run holds
+  all of acceptance (about 3.5 hours by `test/durations.json`) under the one-hour stop. They and the orchestrate
+  reference now point to the `release` skill's step 4 (`bin/verify --fast`, then acceptance groups under an hour).
+  `CR_FINAL_CHECK=1` is set by hand only after a clean review round; CI sets it for its own `--fast` run.
+- The wording-findings sentence is two: a wording finding does not keep the review loop going (2026-11-29), and
+  before the tag every known defect is fixed or carries a quoted user deferral, which `bin/release-check` holds
+  (2026-11-30). The release skill's undefined "countable findings" is replaced by the same words, and its step 3
+  says that `bin/release-check` also exits 1 for the record lines of steps 4 and 5, which only exist later.
+- The stop check reads only `끝남` rows whose `검사` is marked `fast`; `CLAUDE.md` now says so.
+- The isolation seam table in `docs/ARCHITECTURE.md` listed an attacker-box exception in `cr/config.py` that neither
+  the code nor the seam test has; the cell is 없음.
+- One place per rule: `README.md` restated the reload test, the skip rule, the `limit_req` floor, the IDS warning,
+  the DetectionOnly start and the mistake count; it now points to the Defence rules above. `CLAUDE.md` says the
+  README and the architecture document point to a rule rather than restate it.

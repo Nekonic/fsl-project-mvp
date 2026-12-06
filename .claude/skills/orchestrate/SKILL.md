@@ -89,9 +89,9 @@ the `workflow-authoring` reference.
 
 Do not fan out writing that shares context. One agent writes a given file;
 others review it, advise, or verify. Parallel writers on the same code
-contradict each other and overwrite each other's fixes. The full `bin/verify`
-drives the one live stack, so run it once at the end, not inside parallel
-agents.
+contradict each other and overwrite each other's fixes. Acceptance drives
+the one live stack, so the final check runs once at the end (the `release`
+skill's step 4), not inside parallel agents.
 
 For work that touches files in parallel, give each agent its own git worktree
 (`isolation: 'worktree'`); it is the established isolation unit here.
