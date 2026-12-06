@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-06 18:35 (UTC+9)
+갱신: 2026-12-06 20:40 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,8 +17,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 룰은 터미널에서만 고치는 변경, infra `analyst` 홈 수정, acceptance 테스트 세 개 수정까지. WAF 터미널 수정까지. 2026-12-06 18:29 replace로 배포 |
-| `dev`와 VM | VM은 18:03의 `dev`. 그 뒤 dev에 올라온 훅 커밋과 이 기록 커밋은 배포 안 됨(제품 코드 변경 없음). CI `tests` 통과 |
+| 코드 | `dev` 최신. 라운드 자리를 승인된 계정 목록에서 고르기, 봇 라운드의 사람 자리에 내 이름, 문제 관리 목록 번호와 편집기 검사 버튼 제거, 봇 동시 실행 한도를 `cloud.yaml`에서 읽기까지. 2026-12-06 20:31 refresh로 배포 |
+| `dev`와 VM | VM은 20:31의 `dev`(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈. CI `tests` 통과. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
 | 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake10`, `cr-infra-bake8`, `cr-target-bake5` (12-06 18:29부터) |
@@ -72,6 +72,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-06 20:31 refresh 뒤 `r49-newcomer`로 board range 1119를 열어 1:1 대전에서 공격 r49-newcomer, 방어 r49-joiner를 골라 라운드 1169를 만듦. 라운드 행에 두 이름이 보임. `r49-joiner`의 메인에 그 라운드가 보이고, 시작 뒤 블루팀 콘솔이 열림. 기권하면 결과 화면으로 가고 range를 반납함. 공격 봇 상대 방어와 방어 봇 상대 공격에서는 사람 자리에 `r49-newcomer`가 보임. admin으로 문제 관리 목록에 번호가 없고, 편집기에 검사 버튼이 없으며, 문제 17, 20, 43 본문은 터미널 reload 명령을 쓰고 참고 자료가 없음. 스크린샷은 `~/.cache/fsl-work/fix-1206/lobby-live/`.
 - 2026-12-06 18:03-18:29 `cr-waf-bake10`으로 replace(exit 0, 25.6분). `bin/facts`에서 slot 네 개 모두 free, refill idle이고 secret 파일 넷 모두 uid 10001 소유. slot 네 개의 waf VM이 모두 `cr-waf-bake10`으로 뜬 것을 `openstack server list`로 확인함.
 - 2026-12-06 05:27-05:40 라운드 1095(board 샌드박스, `r49-newcomer`)에서 터미널만으로 룰을 고침. 블루팀 콘솔 왼쪽은 Kibana, 구성도, 터미널이고 오른쪽은 적용 기록. WAF: 작은따옴표 검색을 막는 룰과 `SecRuleEngine On`은 "정상 요청을 막음", 막힌 요청 한 줄, "실수 1/3"으로 거절(4초), `SecRuleEngine On`만은 검사 뒤 적용(8.5초), `DetectionOnly`는 검사 없이 적용(2.3초), `rate=30r/m burst=2`는 "하한 rate=90r/m burst=4"로 거절하고 실수로 세지 않음. IDS: `/search/`에 걸리는 룰은 적용되고 "정상 요청에 알림이 뜸"과 요청 세 줄을 보여 줌. Kibana에 공격자 IP의 WAF 차단(403, CRS 942100 등)과 IDS 알림이 보임. 결과 화면은 "방어자 실수 1/3회". 스크린샷은 `~/.cache/fsl-work/fix-1206/term-live/`.
 - 같은 라운드에서 infra의 `/home/analyst`가 다른 uid(1001) 것이라 IDS 터미널이 홈에 못 들어가고 `sudo tcpdump -w ~/cap.pcap`이 쓰지 못했음. `analyst.sh`를 고치고 `cr-infra-bake8`을 구워 06:14 replace(exit 0, 24.5분). 라운드 1096에서 `sudo tcpdump -i br0 -w ~/attack.pcap`으로 레드팀 콘솔의 SQL 인젝션 요청을 잡고, 새 룰을 넣은 뒤 `sudo suricata -r ~/attack.pcap`의 `~/replay/attack/eve.json`에서 새 룰 알림을 확인, reload 뒤 Kibana에 그 룰의 알림이 뜸.
