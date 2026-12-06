@@ -250,7 +250,7 @@ def capture(node, config: SensorConfig, path: str, seconds: int) -> Capture:
     if not RUN_ID.fullmatch(PurePosixPath(path).stem) or not PurePosixPath(path).is_absolute():
         raise ValueError(f"a capture path is an absolute path to a plainly named file, got {path!r}")
     folder, said = str(PurePosixPath(path).parent), f"{path}.said"
-    ran = node(["sh", "-c", f"mkdir -p {folder} && nohup timeout {int(seconds)} tcpdump -i "
+    ran = node(["sh", "-c", f"mkdir -p {folder} && nohup timeout {int(seconds)} tcpdump --immediate-mode -i "
                             f"{shlex.quote(config.interface)} -Z root -U -s 0 -w {path} >/dev/null 2>{said} & "
                             f"pid=$!; tries=0; until grep -q '{LISTENING}' {said} 2>/dev/null; do "
                             f"kill -0 $pid 2>/dev/null && [ $tries -lt {LISTEN_TRIES} ] || {{ cat {said}; rm -f {said}; exit 1; }}; "
