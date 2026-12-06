@@ -74,6 +74,20 @@ def test_wearing_an_origin_runs_set_origin_with_its_address():
         box.wear_origin(box.find(SHAPE, "hk", CONFIG), FakeRunner().answer("set-origin", "no", 1))
 
 
+def test_holding_the_round_s_origins_keeps_only_the_fixed_address_beside_them():
+    kali = FakeRunner()
+
+    box.hold_origins(kali, ["103.152.220.201", "5.188.10.77"])
+
+    [sent] = kali.sent
+    script = sent.argv[3]
+    assert sent.argv[:3] == ["sudo", "sh", "-c"]
+    assert '[ "${one%/*}" = "$INTERNET_ADDRESS" ] || ip addr del' in script
+    assert script.index("ip addr del") < script.index("103.152.220.201/32") < script.index("5.188.10.77/32")
+    with pytest.raises(box.AttackerUnavailable):
+        box.hold_origins(FakeRunner().answer("ip addr", "no", 1), ["5.188.10.77"])
+
+
 def test_the_launch_runs_on_the_tool_image_the_config_names():
     launcher = FakeLauncher()
 

@@ -156,6 +156,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                strings.py   strings/server.json 읽기
   domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
+               addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
                bots.py(난이도, 공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
@@ -659,6 +660,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 고객 요청은 kali를 거치지 않고 infra VM에서 나감. infra는 고객 주소를 dummy 링크 `customers`에 /32로 들고,
   DMZ 포트로 WAF 앞단에 바로 보냄. edge를 거치지 않으므로 고객 주소는 `pool`에도 `spent`에도 들어가지
   않고, kali가 고객 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
+- 라운드를 시작할 때 `origins.draw_addresses`가 출발지마다 공격자 주소 하나와 고객·봇 주소를 그 대역의 호스트
+  가운데에서 무작위로 뽑음(`domain/addresses.py`, 대역 크기 그대로, 한 라운드에서 겹치지 않음, kali의 고정 주소 제외,
+  필요한 수보다 호스트가 많지 않은 대역은 전부). 공격자 주소는 kali 인터넷 NIC에 /32로(고정 주소 말고는 지움),
+  고객 주소는 infra의 `customers`에 /32로(먼저 비움) 붙이고 `Round.traffic["addresses"]`에 적음. `Origin` 행,
+  `origins.customer_origins`, `training.defence.rules.customer_addresses`가 이 값을 읽음. slot은 부팅 때 옛 고정
+  주소로 뜨고 라운드 시작이 바꿈.
 - 라운드를 시작할 때 `sandbox.edge.restart`가 `pool`과 `spent`를 비우고 새 라운드의 주소로 다시 채움. slot은
   할당을 반납할 때만 다시 만들어지므로, 그러지 않으면 같은 할당의 다음 라운드가 앞 라운드에서 소진된 출발지를
   물려받음. 라운드 중에는 다시 채우지 않음.

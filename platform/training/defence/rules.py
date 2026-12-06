@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from cr import config, errors
 from cr.config import configured
+from domain import addresses as drawing
 from domain.round_rules import Phase
 from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
 from sandbox import crs, customers, substrate, suricata
@@ -94,13 +95,15 @@ _customers_of: dict[int, tuple[str, ...]] = {}
 
 
 def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[str, ...]:
-    held = _customers_of.get(found.allocation_id)
+    held = _customers_of.get(found.pk)
     if held is None:
         cfg = cfg or configured()
         described = substrate.range_of(found, cfg).describe()
-        held = tuple(address for origin in customers.customer_origins(described, cfg.box)
-                     for address in origin["addresses"])
-        _customers_of[found.allocation_id] = held
+        drawn = (found.traffic or {}).get(drawing.HELD)
+        origins = drawing.customers_held(customers.customer_origins(described, cfg.box), drawn)
+        held = tuple(address for origin in origins for address in origin["addresses"])
+        if drawn:
+            _customers_of[found.pk] = held
     return held
 
 

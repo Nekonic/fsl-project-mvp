@@ -1,3 +1,4 @@
+import ipaddress
 from datetime import datetime, timedelta
 
 import pytest
@@ -408,7 +409,16 @@ def test_starting_freezes_the_snapshot_applies_the_posture_takes_the_baseline_an
     assert found.snapshot["problem"]["revision"] == problem.revision and found.baseline
     assert found.ends_at - found.started == timedelta(seconds=900)
     [loaded] = cloud.in_slot(1).edge.matching("nft -f -")
-    assert loaded.stdin.splitlines()[2] == f"add element ip edge pool {{ {', '.join(RU_US_BR)} }}"
+    held = found.traffic["addresses"]["attacker"]
+    pooled = sorted(held.values(), key=ipaddress.ip_address)
+    assert loaded.stdin.splitlines()[2] == f"add element ip edge pool {{ {', '.join(pooled)} }}"
+    assert all(ipaddress.ip_address(held[origin]) in ipaddress.ip_network(f"{fixed}/24", strict=False)
+               for origin, fixed in zip(("ru", "us", "br"), RU_US_BR))
+    assert fakerange.RU not in pooled, "the fixed next hop is never an origin (user-orders #164)"
+    assert all(cloud.in_slot(1).box.matching(f"{one}/32") for one in pooled)
+    served = [one for placed in found.traffic["addresses"]["customers"].values() for one in placed]
+    assert len(served) == 3 and not set(served) & set(pooled)
+    assert all(cloud.in_slot(1).customers.matching(f"{one}/32") for one in served)
     assert cloud.in_slot(1).defence.gateway.files[CRS_SETUP] == factories.WAF_FILES[CRS_SETUP] + "SecRuleEngine DetectionOnly\n"
     assert [(one.version, one.source) for one in rules.versions(found, "waf")] == [(1, "setup")]
     shown = kinds(found)

@@ -302,6 +302,7 @@ def start_round(found: Round) -> Round:
         defence.apply_posture(found)
         passwords = customers.fresh_passwords(found)
         baselines.take_baseline(found, reach(found), passwords)
+        origins.draw_addresses(found)
         origins.fill_pool(found)
     except Exception as failed:
         logger.warning("round %s on slot %s did not start: %s", found.pk, found.allocation.slot, failed)

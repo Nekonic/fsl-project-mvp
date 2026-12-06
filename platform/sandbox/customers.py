@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ipaddress
+import shlex
+from collections.abc import Iterable
 
 from cr.config import BoxConfig
 from sandbox.runner import RangeUnavailable
@@ -13,6 +15,7 @@ RECORDS = f"{HOME}/records.jsonl"
 SERVICE = "cr-customers.service"
 RECORDS_BEGIN = "cr.records="
 RECORDS_END = "=cr.records"
+INTERFACE = "customers"
 
 
 class CustomersUnavailable(RangeUnavailable):
@@ -27,7 +30,8 @@ def customer_origins(described, config: BoxConfig) -> list[dict]:
         addresses = sorted({node.address for node in segment.nodes if node.name == config.customers},
                            key=ipaddress.ip_address)
         if addresses:
-            found.append({"id": segment.id, "label": segment.origin, "target_url": config.target_url,
+            found.append({"id": segment.id, "label": segment.origin, "subnet": segment.subnet,
+                          "target_url": config.target_url,
                           "addresses": addresses, "operator": segment.operator})
     return sorted(found, key=lambda origin: origin["id"])
 
@@ -65,3 +69,12 @@ def records(box, offset: int, limit: int) -> str:
     if f"\n{RECORDS_END}" not in begun:
         raise CustomersUnavailable(f"the customers' records ended early: {said.strip()[-200:]}")
     return begun.rpartition(f"\n{RECORDS_END}")[0]
+
+
+def hold(box, addresses: Iterable[str]) -> None:
+    held = " ".join(shlex.quote(f"{address}/32") for address in addresses)
+    _ran(box, (
+        f"ip link show {INTERFACE} >/dev/null 2>&1 || ip link add {INTERFACE} type dummy; "
+        f"ip link set {INTERFACE} up; ip addr flush dev {INTERFACE}; "
+        f"for one in {held}; do ip addr replace \"$one\" dev {INTERFACE}; done"
+    ), "hold the round's customer addresses")

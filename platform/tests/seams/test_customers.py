@@ -20,8 +20,20 @@ SHAPE = Shape(segments=(RU, HK, MGMT), sensors=())
 
 def test_customers_send_only_from_the_customers_box_s_addresses_on_an_origin_never_kali_s():
     assert customers.customer_origins(SHAPE, CONFIG) == [
-        {"id": "hk", "label": "Hong Kong", "target_url": "http://board.com",
+        {"id": "hk", "label": "Hong Kong", "subnet": "103.152.220.0/24", "target_url": "http://board.com",
          "addresses": ["103.152.220.11", "103.152.220.12"], "operator": ""}]
+
+
+def test_holding_the_round_s_addresses_empties_the_customers_link_first():
+    box = FakeRunner()
+
+    customers.hold(box, ["103.152.220.77", "66.249.64.3"])
+
+    [sent] = box.sent
+    assert sent.argv[:3] == ["sudo", "sh", "-c"]
+    script = sent.argv[3]
+    assert script.index("ip addr flush dev customers") < script.index("103.152.220.77/32")
+    assert "66.249.64.3/32" in script
 
 
 def test_a_customer_command_runs_as_the_customers_account():

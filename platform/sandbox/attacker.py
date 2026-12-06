@@ -623,6 +623,23 @@ def wear_origin(chosen: dict, box) -> None:
             f"the box could not wear {chosen['source_ip']}: {ran.output.strip()[:200]}"
         )
 
+def hold_origins(box, addresses: Iterable[str]) -> None:
+    held = " ".join(shlex.quote(f"{address}/32") for address in addresses)
+    script = (
+        ". /etc/slot.env; "
+        "dev=$(ip -o -4 addr show | awk -v wanted=\"$INTERNET_ADDRESS\" "
+        "'{ split($4, held, \"/\") } held[1] == wanted { print $2; exit }'); "
+        "[ -n \"$dev\" ] || { echo \"no NIC holds $INTERNET_ADDRESS\" >&2; exit 1; }; "
+        "sysctl -qw \"net.ipv4.conf.$dev.promote_secondaries=1\"; "
+        "for one in $(ip -o -4 addr show dev \"$dev\" | awk '{ print $4 }'); do "
+        "[ \"${one%/*}\" = \"$INTERNET_ADDRESS\" ] || ip addr del \"$one\" dev \"$dev\"; done; "
+        f"for one in {held}; do ip addr replace \"$one\" dev \"$dev\"; done"
+    )
+    ran = box(["sudo", "sh", "-c", script])
+    if not ran.ok:
+        raise AttackerUnavailable(f"the box could not hold the round's origins: {ran.output.strip()[:200]}")
+
+
 def attach_peer(box, server_private_key: str, peer_public_key: str, peer_address: str, own_address: str) -> None:
     ran = box(["sudo", "/usr/local/sbin/set-peer", peer_public_key, f"{peer_address}/32", own_address],
               stdin=server_private_key)

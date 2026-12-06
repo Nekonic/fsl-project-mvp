@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,6 +10,7 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured
+from domain import addresses as drawing
 from domain.types import ENGINE_WAF, RESPONSE_ORIGIN, ResponseRecord
 from sandbox import attacker as box
 from sandbox import crs, customers, edge
@@ -113,7 +115,8 @@ def fill_pool(found: Round) -> Remaining:
         raise box.AttackerUnavailable("the attacker box stands on no origin")
     with transaction.atomic():
         for origin in offered:
-            Origin.objects.get_or_create(round=found, ip=origin["source_ip"],
+            Origin.objects.get_or_create(round=found, ip=drawing.attacker_held(origin["id"], origin["source_ip"],
+                                                                               held_addresses(found)),
                                          defaults={"origin_id": origin["id"], "label": origin["label"]})
         AccessCursor.objects.get_or_create(allocation=found.allocation)
     load_edge(found, reached)
@@ -123,8 +126,35 @@ def fill_pool(found: Round) -> Remaining:
     return remaining(found)
 
 
+def held_addresses(found: Round) -> dict | None:
+    return (found.traffic or {}).get(drawing.HELD)
+
+
 def customer_origins(found: Round) -> list[dict]:
-    return customers.customer_origins(range_of(found).describe(), configured().box)
+    return drawing.customers_held(customers.customer_origins(range_of(found).describe(), configured().box),
+                                  held_addresses(found))
+
+
+def draw_addresses(found: Round, rng: random.Random | None = None) -> dict:
+    settings, reached = configured(), range_of(found)
+    described = reached.describe()
+    attacking = box.origins(described, settings.box)
+    serving = customers.customer_origins(described, settings.box)
+    counts = {origin["id"]: 0 for origin in attacking}
+    counts.update({origin["id"]: len(origin["addresses"]) for origin in serving})
+    subnets = {origin["id"]: origin["subnet"] for origin in [*serving, *attacking]}
+    fixed = [origin["source_ip"] for origin in attacking if origin["default"]]
+    gateways = [segment.gateway for segment in described.segments if segment.origin]
+    held = drawing.split(counts, [origin["id"] for origin in attacking], subnets,
+                         [*fixed, *gateways], rng or random.SystemRandom())
+    box.hold_origins(reached.runner(PROXY), sorted(held[drawing.ATTACKER].values()))
+    customers.hold(reached.runner(customers.CUSTOMERS_ROLE),
+                   sorted(address for placed in held[drawing.CUSTOMERS].values() for address in placed))
+    with transaction.atomic():
+        stored = Round.objects.select_for_update().filter(pk=found.pk).values_list("traffic", flat=True).first()
+        found.traffic = {**(stored or {}), drawing.HELD: held}
+        Round.objects.filter(pk=found.pk).update(traffic=found.traffic)
+    return held
 
 
 def customer_addresses(found: Round) -> list[str]:

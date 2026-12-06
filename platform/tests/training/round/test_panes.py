@@ -3,7 +3,6 @@ import json
 import pytest
 
 from sandbox.runner import Ran
-from testing import fakerange
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.content import probes
@@ -18,7 +17,6 @@ def running(allocation, learner, other):
     return service.start_round(pvp(allocation, other, learner))
 
 
-CUSTOMER_ADDRESSES = (*fakerange.US_CUSTOMERS, *fakerange.BR_CUSTOMERS)
 
 
 def site(found, rest="") -> str:
@@ -73,7 +71,9 @@ def test_the_defence_player_browses_with_the_allocation_s_marker_from_a_customer
     assert answer.status_code == 200 and "X-Origins-Left" not in answer
     assert not cloud.in_slot(1).box.matching(running.allocation.browse_marker)
     assert not Action.objects.filter(round=running).exists()
-    assert sent and any(f"--interface {address}" in sent[-1].text for address in CUSTOMER_ADDRESSES)
+    running.refresh_from_db()
+    drawn = [one for placed in running.traffic["addresses"]["customers"].values() for one in placed]
+    assert sent and any(f"--interface {address}" in sent[-1].text for address in drawn)
     listed = browser.get(url(running, "site/requests/")).json()
     assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "http://board.com/", 200)]
     assert browser.get(url(running, f"site/requests/?after={listed[-1]['id']}")).json() == []

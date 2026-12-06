@@ -81,6 +81,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every slot VM restarts `systemd-timesyncd` once cloud-init has written its drop-in, so it syncs to the platform at boot. (2026-12-01)
 - Benign traffic runs on the infra VM from customer addresses. (2026-11-21)
 - Every board crawler reads from an address its operator publishes; Censys comes once a round at a random moment. (2026-11-30)
+- At every round start the attacker's origin addresses, the customers' addresses and the crawlers' addresses are drawn at random among the hosts of each declared block, whatever its size, never twice in a round and never kali's fixed next hop; a block with no more hosts than it needs keeps them all. (2026-12-06)
 - corp's database commits without waiting on the disk (`--sync-binlog=0`, `--innodb-flush-log-at-trx-commit=2`). (2026-12-01)
 - One port: the console, the API and the site pane are on 8000, the site pane under a no-script policy. (2026-11-28)
 - The site pane answers HTML without its script elements, which could never run there, and only a page load (a navigation or a non-GET) waits for the origin spend read; Kibana's inline CSP probe is made inert on its app pages. (2026-12-05)
@@ -14995,3 +14996,28 @@ Replaces: `answer_ids_reload|waf_reload_lines|with_mistake|denied_customers`
 
 Tests: `platform/tests/training/defence/test_terminal_reload_check.py`, `platform/tests/test_reload_wrappers.py`,
 `platform/tests/training/defence/test_required_test.py`.
+
+## 2026-12-06 — Origin, customer and crawler addresses are drawn at random at every round start
+
+The user: "시작할때마다 공격자 IP를 대역대에 맞게 랜덤하게 해줘", "/29 면 29에 맞게 랜덤을 해야지 왜 24꺼로 해?",
+"공격자 뿐만 아니라 목업으로 보내는 정상요청이나 봇도 다 그 랜덤하게 해야한다고", "주소랜덤은 뭐 진행해"
+(user-orders #164). Until now the stack plan skipped the first nine hosts of a block and took the rest in order, so
+the attacker was always `.10` of each country /24 and the customers `.11` onward.
+
+Now `domain/addresses.py` draws, per declared origin block, the addresses the round needs uniformly among the
+block's own hosts (a /27 among its 30, a /24 among .1-.254), leaving out kali's fixed internet address (the infra's
+next hop and the source of kali's log shipping, which keeps its boot address) and every address already drawn in
+the round, so the attacker and the customers never share one. A block with no more free hosts than it needs keeps
+them all (Kakao's /31, UptimeRobot's /32). `training.attack.origins.draw_addresses` runs it at round start before
+the origin pool is filled, puts the attacker's addresses on kali's internet NIC as /32s (dropping every other
+address there but the fixed one; `set-origin`'s SNAT follows the `Origin` rows) and the customers' and crawlers' on
+the infra's `customers` link (flushed first), and stores the draw in `Round.traffic["addresses"]`. Every reader goes
+through it: the `Origin` rows and so the edge `pool` and `spent` sets, the WAF access log attribution and the
+debrief; `origins.customer_origins` and so the customers' plan, `crawler_addresses`, the benign passes and the
+defence site pane; and the defender-mistake check of `training.defence.rules.customer_addresses`, whose cache is
+now kept per round, since each round draws its own. The stack plan,
+the role images and the Heat template are unchanged: a slot still boots on the old fixed addresses, which a round
+start replaces. The `121.134.88.40/29` link is not an origin block and is not touched.
+
+Tests: `platform/tests/domain/test_addresses.py`, `platform/tests/training/round/test_lifecycle.py`,
+`platform/tests/training/round/test_panes.py`.
