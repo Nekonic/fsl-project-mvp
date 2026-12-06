@@ -268,6 +268,16 @@ def test_a_capture_runs_tcpdump_on_the_sensor_interface_in_the_background_and_st
     assert "kill -INT 4242" in node.sent[1].text
 
 
+def test_a_capture_answers_only_once_tcpdump_says_it_is_listening():
+    node = FakeRunner().answer("tcpdump", "4242\n")
+
+    suricata.capture(node, SENSOR, "/var/lib/cr-probes/board/board-normal-search.pcap", 30)
+
+    sent = node.sent[0].text
+    assert "2>/var/lib/cr-probes/board/board-normal-search.pcap.said" in sent
+    assert sent.index("until grep -q 'listening on'") < sent.index("echo $pid")
+
+
 def test_a_capture_that_did_not_start_says_so():
     with pytest.raises(suricata.RulesUnreadable):
         suricata.capture(FakeRunner().answer("tcpdump", "tcpdump: br0: No such device", 1), SENSOR,

@@ -20,6 +20,9 @@ AT_LINE = re.compile(r"\bat line (\d+)\b")
 ERROR_LINE = re.compile(r"(?:^|\s)(?:E:|<Error>|\[ERRCODE:|Error:)|error parsing signature", re.IGNORECASE)
 RUN_ID = re.compile(r"[A-Za-z0-9_-]+")
 OFFLINE_TIMEOUT = 300.0
+LISTENING = "listening on"
+LISTEN_TRIES = 100
+LISTEN_POLL_SECONDS = 0.1
 PCAP_NAME = re.compile(r"[A-Za-z0-9_-]+\.pcap")
 EVE_NAMES_PCAP = "outputs.0.eve-log.pcap-file=true"
 ALERT_LINE = '"event_type":"alert"'
@@ -246,9 +249,12 @@ def alerts_in(eve: str) -> list[dict]:
 def capture(node, config: SensorConfig, path: str, seconds: int) -> Capture:
     if not RUN_ID.fullmatch(PurePosixPath(path).stem) or not PurePosixPath(path).is_absolute():
         raise ValueError(f"a capture path is an absolute path to a plainly named file, got {path!r}")
-    folder = str(PurePosixPath(path).parent)
+    folder, said = str(PurePosixPath(path).parent), f"{path}.said"
     ran = node(["sh", "-c", f"mkdir -p {folder} && nohup timeout {int(seconds)} tcpdump -i "
-                            f"{shlex.quote(config.interface)} -Z root -U -s 0 -w {path} >/dev/null 2>&1 & echo $!"])
+                            f"{shlex.quote(config.interface)} -Z root -U -s 0 -w {path} >/dev/null 2>{said} & "
+                            f"pid=$!; tries=0; until grep -q '{LISTENING}' {said} 2>/dev/null; do "
+                            f"kill -0 $pid 2>/dev/null && [ $tries -lt {LISTEN_TRIES} ] || {{ cat {said}; rm -f {said}; exit 1; }}; "
+                            f"tries=$((tries + 1)); sleep {LISTEN_POLL_SECONDS}; done; rm -f {said}; echo $pid"])
     pid = ran.output.strip().splitlines()[-1] if ran.ok and ran.output.strip() else ""
     if not pid.isdigit():
         raise RulesUnreadable(f"{config.name} could not start a capture on {config.interface}: {ran.output.strip()[:300]}")
