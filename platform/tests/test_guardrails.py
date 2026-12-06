@@ -105,6 +105,12 @@ def test_a_check_reading_the_pvp_check_files_is_refused():
 
 
 
+def test_the_stop_check_says_so_when_the_ledger_cannot_be_read(tmp_path):
+    said = hook(".claude/hooks/orders-stop.sh", "{}", CR_WORK_DIR=str(tmp_path), CLAUDE_PROJECT_DIR=str(ROOT))
+    told = json.loads(said.stdout)
+    assert "decision" not in told and "user-orders.md" in told["systemMessage"] and "읽지 못했" in told["systemMessage"]
+
+
 def test_a_check_reading_a_file_that_a_reboot_removes_is_refused():
     for check in ("test -s /tmp/claude-1000/s/x/scratchpad/out.txt", "grep -q ok /tmp/run.log",
                   "test -f $TMPDIR/x", "cat /run/user/1000/x"):
