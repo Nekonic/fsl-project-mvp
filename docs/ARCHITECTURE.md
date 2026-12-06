@@ -507,7 +507,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.
 - WAF reload는 막을 수 없는 파일이 아니면 reload마다 룰 테스트를 거침(2026-12-06 결정). 래퍼(`deploy/roles/waf/nginx`)는
-  스냅샷의 CRS가 탐지만 하고(`SecRuleEngine On`이나 설정 없음, `ctl:ruleEngine=On`이 없음) nginx 방어 파일이 라운드
+  스냅샷의 CRS가 탐지만 하고(`SecRuleEngine On`이나 설정 없음, `ctl:ruleEngine=On`이 없음. 줄 끝 주석과 `\`로 이은 줄은
+  ModSecurity처럼 읽음) nginx 방어 파일이 라운드
   시작 때와 같거나(플랫폼이 직접 불러올 때 `/var/lib/cr-reloaded/waf.started`에 적은 해시) 지시어가 `allow`,
   `limit_req_zone`, `limit_conn_zone`, `add_header`뿐일 때만 검사를 건너뜀. 그 밖에는 해시가 플랫폼이 직접 불러오는
   중인 목록(`/var/lib/cr-reloaded/waf.passed`)에 없으면 `waf.request`를 쓰고 기다림. 플랫폼의 라운드 읽기(`rules.answer_waf_reload`)가 요청을 가져가 `limit_req`가

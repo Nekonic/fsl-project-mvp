@@ -14819,3 +14819,17 @@ In the same cleanup: the matchup lists the lobby, the round texts and the staff 
 `front/src/matchups.ts`, typed from the schema's enums; the empty `platform/training/lessons/` package goes (a lesson
 rebuilt later gets a new package); `.gitignore` ignores the SQLite store's `-shm` and `-wal` files; the file map in
 `docs/ARCHITECTURE.md` names the front-end modules it left out.
+
+## 2026-12-06 — The WAF reload reads the rule engine as ModSecurity does
+
+A review of the day's reload change ran libmodsecurity 3.0.17 with the nginx connector 1.0.4: `SecRuleEngine On #
+note`, `SecRuleEngine On#note` and `SecRuleEngine \` with `On` on the next line all turn the engine on and refuse a
+request, and a comment ending in `\` continues nothing. The wrapper and `sandbox/crs.py` only read a bare
+`SecRuleEngine On`, so a defender who wrote one of those after the round's `DetectionOnly` reloaded a blocking CRS
+with no rule test. Both now join a line ending in `\` with the next (never a comment line) and accept a trailing
+comment, and `sandbox/crs.py` reads `ctl:ruleEngine` lines the same way. The round bar's remaining chances heard
+from a `defence.mistake` event are kept with their round, so a page that moves to the next round reads that
+round's count. `README.md` no longer names the removed lessons package.
+
+Tests: `platform/tests/test_reload_wrappers.py`, `front/src/mistakesHeader.test.tsx`. The wrapper reaches a range
+only with the next waf bake.

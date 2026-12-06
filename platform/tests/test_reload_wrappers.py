@@ -40,7 +40,7 @@ def blocking(root: Path, started: str | None = None) -> bool:
         mark.write_text(started + "\n")
     script = (assignments(NGINX, "CRS", "ENGINE_FILES", "SITE_FILES", "CANNOT_REFUSE")
               + f"STARTED={mark}\n"
-              + functions(NGINX, "engine_on", "site_directives", "sites_cannot_refuse", "sites_sha",
+              + functions(NGINX, "engine_text", "engine_on", "site_directives", "sites_cannot_refuse", "sites_sha",
                           "sites_as_started", "blocking") + 'blocking "$1"')
     return subprocess.run(["sh", "-c", script, "sh", str(root)], capture_output=True).returncode == 0
 
@@ -109,11 +109,29 @@ def test_the_platform_s_own_reload_marks_the_site_files_it_started_the_round_wit
     assert reload.index('"$NGINX" -s reload') < reload.index('printf \'%s\\n\' "$started" > "$STARTED"')
 
 
+ENGINE_AS_MODSECURITY_READS_IT = [
+    {SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On # blocking\n"},
+    {SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine On#blocking\n"},
+    {SETUP: "SecRuleEngine DetectionOnly\nSecRuleEngine \\\n On\n"},
+    {SETUP: "SecRuleEngine DetectionOnly\n# note \\\nSecRuleEngine On\n"},
+    {**DETECTION_ONLY, AFTER: '# note \\\nSecRule ARGS "@rx x" "id:3,ctl:ruleEngine=On"\n'},
+]
+
+
+@pytest.mark.parametrize("files", ENGINE_AS_MODSECURITY_READS_IT)
+def test_an_engine_line_modsecurity_reads_as_on_asks_the_platform(tmp_path, files):
+    assert blocking(laid_out(tmp_path, files)) is True, (
+        "libmodsecurity 3.0.17 blocks with a trailing comment, a continued line, and a comment ending in a backslash "
+        "that continues nothing")
+
+
 @pytest.mark.parametrize("files", [{SETUP: "SecRuleEngine On\n"}, DETECTION_ONLY, {},
-                                   {**DETECTION_ONLY, AFTER: 'SecRule ARGS "@rx x" "id:3,ctl:ruleEngine=On"\n'}])
+                                   {**DETECTION_ONLY, AFTER: 'SecRule ARGS "@rx x" "id:3,ctl:ruleEngine=On"\n'},
+                                   {SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly # quiet\n"},
+                                   *ENGINE_AS_MODSECURITY_READS_IT])
 def test_the_wrapper_reads_the_rule_engine_as_the_platform_does(tmp_path, files):
     root = laid_out(tmp_path, files)
-    script = (assignments(NGINX, "CRS", "ENGINE_FILES") + functions(NGINX, "engine_on") + 'engine_on "$1"')
+    script = (assignments(NGINX, "CRS", "ENGINE_FILES") + functions(NGINX, "engine_text", "engine_on") + 'engine_on "$1"')
 
     on = subprocess.run(["sh", "-c", script, "sh", str(root)], capture_output=True).returncode == 0
 

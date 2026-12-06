@@ -203,11 +203,12 @@ export function leftHeard(events: Array<{ body: Record<string, unknown> }>): num
 
 function useMistakesFact(round: number, side: Side): { facts: RoundFact[]; answered: boolean } {
   const state = useResource("/api/rounds/{round_id}/defence/state/", side === "defence" ? { params: { round_id: round } } : null, { refreshOn: { round, kinds: MISTAKE_EVENTS } });
-  const [heard, setHeard] = useState<number | undefined>(undefined);
+  const [heardFor, setHeard] = useState<{ round: number; left: number } | undefined>(undefined);
   useEvents(side === "defence" ? round : null, MISTAKE_HEARD, (events) => {
     const left = leftHeard(events);
-    if (left !== undefined) setHeard((was) => (was === undefined ? left : Math.min(was, left)));
+    if (left !== undefined) setHeard((was) => ({ round, left: was?.round === round ? Math.min(was.left, left) : left }));
   });
+  const heard = heardFor?.round === round ? heardFor.left : undefined;
   const answered = side !== "defence" || state.data !== undefined || state.error !== undefined;
   const mistakes = state.data?.mistakes;
   if (side !== "defence" || !mistakes?.counted) return { facts: [], answered };

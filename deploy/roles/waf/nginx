@@ -37,12 +37,16 @@ loaded_sha() {
   done | sha256sum | cut -d' ' -f1
 }
 
-engine_on() {
-  mode=$(for file in $ENGINE_FILES; do cat "$1$file" 2>/dev/null; echo; done |
-    grep -Ei '^[[:space:]]*SecRuleEngine[[:space:]]+(On|Off|DetectionOnly)[[:space:]]*$' | tail -n 1 | awk '{ print tolower($2) }')
-  [ -z "$mode" ] || [ "$mode" = on ] && return 0
+engine_text() {
   for file in $ENGINE_FILES; do cat "$1$file" 2>/dev/null; echo; done |
-    grep -v '^[[:space:]]*#' | grep -Eiq 'ctl:ruleEngine[[:space:]]*=[[:space:]]*On([^[:alnum:]_]|$)'
+    sed -e '/^[[:space:]]*#/b' -e ':a' -e '/\\$/{N;s/\\\n/ /;ba' -e '}'
+}
+
+engine_on() {
+  mode=$(engine_text "$1" |
+    grep -Ei '^[[:space:]]*SecRuleEngine[[:space:]]+(On|Off|DetectionOnly)[[:space:]]*(#.*)?$' | tail -n 1 | awk '{ sub(/#.*/, ""); print tolower($2) }')
+  [ -z "$mode" ] || [ "$mode" = on ] && return 0
+  engine_text "$1" | grep -v '^[[:space:]]*#' | grep -Eiq 'ctl:ruleEngine[[:space:]]*=[[:space:]]*On([^[:alnum:]_]|$)'
 }
 
 site_directives() {

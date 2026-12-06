@@ -142,7 +142,7 @@ def _decoded(lines: Sequence[str], config: WafConfig) -> dict[str, str]:
         raise WafUnreadable("the WAF files came back garbled") from garbled
 
 
-RULE_ENGINE = re.compile(r"^\s*SecRuleEngine\s+(On|Off|DetectionOnly)\s*$", re.IGNORECASE | re.MULTILINE)
+RULE_ENGINE = re.compile(r"^\s*SecRuleEngine\s+(On|Off|DetectionOnly)\s*(?:#.*)?$", re.IGNORECASE)
 ENGINE_MODES = {"on": "On", "off": "Off", "detectiononly": "DetectionOnly"}
 BUILT_IN_ENGINE = "On"
 ENGINE_ON_BY_RULE = re.compile(r"ctl:ruleEngine\s*=\s*On\b", re.IGNORECASE)
@@ -151,7 +151,8 @@ ENGINE_ON_BY_RULE = re.compile(r"ctl:ruleEngine\s*=\s*On\b", re.IGNORECASE)
 def rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> str:
     loaded = sorted((path for path in config.files if PurePosixPath(config.tree) in PurePosixPath(path).parents),
                     key=lambda path: (PurePosixPath(path).name != CRS_SETUP, PurePosixPath(path).name))
-    said = [mode for path in loaded for mode in RULE_ENGINE.findall(files.get(path, ""))]
+    said = [named.group(1) for path in loaded for line in _continued(files.get(path, ""))
+            if (named := RULE_ENGINE.match(line))]
     return ENGINE_MODES[said[-1].lower()] if said else BUILT_IN_ENGINE
 
 
@@ -165,8 +166,8 @@ def engine_refuses(files: Mapping[str, str], config: WafConfig = WafConfig()) ->
 
 
 def names_rule_engine(files: Mapping[str, str], config: WafConfig = WafConfig()) -> bool:
-    return any(RULE_ENGINE.search(text) for path, text in files.items()
-               if PurePosixPath(config.tree) in PurePosixPath(path).parents)
+    return any(RULE_ENGINE.match(line) for path, text in files.items()
+               if PurePosixPath(config.tree) in PurePosixPath(path).parents for line in _continued(text))
 
 
 def setup_file(config: WafConfig) -> str:
@@ -250,9 +251,23 @@ def denied_by_block(block: AccessBlock, address) -> bool:
     return False
 
 
+def _continued(text: str) -> list[str]:
+    lines: list[str] = []
+    held: str | None = None
+    for line in text.splitlines():
+        if held is not None:
+            line, held = f"{held} {line}", None
+        if line.endswith("\\") and not line.lstrip().startswith("#"):
+            held = line[:-1]
+            continue
+        lines.append(line)
+    if held is not None:
+        lines.append(held)
+    return lines
+
+
 def _rule_lines(text: str) -> list[str]:
-    joined = re.sub(r"\\\s*\n", " ", text)
-    return [line.strip() for line in joined.splitlines() if line.strip() and not line.strip().startswith("#")]
+    return [line.strip() for line in _continued(text) if line.strip() and not line.strip().startswith("#")]
 
 
 def denied_by_modsecurity(text: str, address) -> bool:
