@@ -303,7 +303,8 @@ def sed_literal(text: str) -> str:
 
 
 def hosts_named(names: tuple[str, ...], address: str) -> str:
-    dropped = " ".join(f"-e '/[[:space:]]{sed_literal(name)}$/d'" for name in names)
+    dropped = " ".join([f"-e '/^{sed_literal(address)}[[:space:]]/d'",
+                        *(f"-e '/[[:space:]]{sed_literal(name)}$/d'" for name in names)])
     lines = "".join(f"{address} {name}\\n" for name in names)
     return (f"for f in {' '.join(HOSTS_FILES)}; do [ -f \"$f\" ] || continue; "
             f"sed -i {dropped} \"$f\"; printf '{lines}' >> \"$f\"; done")

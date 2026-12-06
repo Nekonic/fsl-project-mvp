@@ -15040,8 +15040,9 @@ its name (`sandbox/vpn.py` `target_urls`). A Host header no longer tells the att
 the new names.
 
 No role image is baked for it. The stack plan renders two boot commands into the slot's cloud-init `bootcmd`,
-which runs on every boot before `slot-boot` and nginx: kali deletes and appends `121.134.88.42 <name>` for both
-names in `/etc/hosts` and in cloud-init's hosts template (`stack_plan.hosts_named`), and the WAF adds each name to
+which runs on every boot before `slot-boot` and nginx: kali deletes every line for 121.134.88.42 (the image's
+`board.com` and `corp.com` among them, so kali no longer resolves the old names) and appends `121.134.88.42 <name>`
+for both names in `/etc/hosts` and in cloud-init's hosts template (`stack_plan.hosts_named`), and the WAF adds each name to
 the `server_name` of its site's server in `/etc/nginx/conf.d/sites.conf` and in the rule test's
 `/usr/local/share/cr/probe.conf` (`crs.names_served`), skipping a server that already names it. The infra already
 wrote `/etc/hosts` from `SITES` in `/etc/slot.env`. The board's Django checks a POST's `Origin` against its own

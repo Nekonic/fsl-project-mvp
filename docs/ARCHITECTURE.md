@@ -792,8 +792,8 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
   돌려보내지 않음.
 - 사이트 이름: `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS(Cloudflare, DNS only)에서 edge의 인터넷 주소
   121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로 터널을
-  탐. kali는 slot cloud-init `bootcmd`가 `/etc/hosts`와 cloud-init hosts 템플릿에 두 이름을 같은 주소로 적고
-  (`stack_plan.hosts_named`), infra는 `slot-boot`가 `/etc/slot.env`의 `SITES`로 WAF 앞단 주소를 적음. 방어 파일 이름
+  탐. kali는 slot cloud-init `bootcmd`가 `/etc/hosts`와 cloud-init hosts 템플릿에서 그 주소의 줄(이미지의 `board.com`,
+  `corp.com` 포함)을 지우고 두 이름을 같은 주소로 적고(`stack_plan.hosts_named`), infra는 `slot-boot`가 `/etc/slot.env`의 `SITES`로 WAF 앞단 주소를 적음. 방어 파일 이름
   `board.com.conf`, `corp.com.conf`는 다음 WAF 굽기까지 그대로이고 `crs.site_file`이 이름의 첫 label로 찾음
   (DECISIONS 2026-12-07).
   룰 테스트의 임시 인스턴스(`probe.conf`)는 board를 `default_server`로 두므로, 룰 테스트가 origin 요청을 다시 보낼 때

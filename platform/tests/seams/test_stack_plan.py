@@ -206,6 +206,7 @@ def test_kali_names_both_sites_at_the_router_s_internet_address_on_every_boot(wa
 
     assert hosts.read_text().splitlines()[-2:] == [f"121.134.88.42 {name}" for name in SITE_NAMES]
     assert hosts.read_text().count("board.fsl.aps.or.kr") == 1, "a second boot replaces the lines, never adds"
+    assert "board.com" not in hosts.read_text(), "the image's old name at the same address is no longer resolved"
     assert template.read_text().splitlines() == ["127.0.0.1 {{fqdn}}", *(f"121.134.88.42 {name}" for name in SITE_NAMES)]
 
 
