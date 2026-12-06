@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import shlex
 import threading
@@ -520,8 +521,11 @@ def said_nothing_more(shell: dict) -> bool:
     return bool(shell.get("ok")) and not (shell.get("stderr") or "").strip()
 
 
+NGINX_LINE = re.compile(r"nginx: |\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2} \[\w+\] \d+#\d+: ")
+
+
 def nginx_said_only(shell: dict) -> bool:
-    return bool(shell.get("ok")) and all(line.startswith("nginx: ")
+    return bool(shell.get("ok")) and all(NGINX_LINE.match(line)
                                          for line in (shell.get("stderr") or "").splitlines() if line.strip())
 
 
