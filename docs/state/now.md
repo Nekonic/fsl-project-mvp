@@ -18,7 +18,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 | 항목 | 지금 값 |
 |---|---|
 | 코드 | `dev` 최신. 라운드 시작마다 출발지·고객·봇 주소를 대역 안에서 무작위로 뽑기와 kali 기본 경로 `src`를 쓰는 출발지로 바꾸기까지. 2026-12-07 00:22 refresh로 배포 |
-| `dev`와 VM | VM은 00:22의 `dev`(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈 |
+| `dev`와 VM | VM은 00:22의 `dev`(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
 | 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake11`, `cr-infra-bake9`, `cr-target-bake5` (12-06 23:29 replace부터). slot 1은 replace 끝 무렵 열린 allocation 1138이 `cr-waf-bake10`, `cr-infra-bake8`로 쓰고 있고, 닫히면 새 이미지로 다시 만들어짐 |
