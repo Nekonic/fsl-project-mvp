@@ -499,6 +499,27 @@ describe("RoundLobby creator's seat", () => {
     await vi.waitFor(() => expect(posted).toEqual([{ matchup: "pvp", players: { attack: { username: "learner-one" }, defence: { username: "red-one" } } }]));
     history.replaceState(null, "", "/");
   });
+
+  it("offers a learner no other account for the one human seat of a bot round, even when the link names one", async () => {
+    history.replaceState(null, "", "/allocations/68?problem=7&matchup=def_vs_bot&defence=red-one");
+    const problem = { id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
+      if (url.startsWith("/api/accounts/")) return json(ACCOUNTS);
+      if (url === "/api/problems/7/") return json({ ...problem, body: "" });
+      if (url.startsWith("/api/problems/")) return json([problem]);
+      if (url.startsWith("/api/bot-steps/")) return json([]);
+      return json({ allocation: 68, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+    }));
+    renderAsLearner(68);
+    await vi.waitFor(() => expect((screen.getByLabelText(tFor("matchup", "def_vs_bot")) as HTMLInputElement).checked).toBe(true));
+    await vi.waitFor(() => expect(screen.getByText("learner-one")).toBeTruthy());
+    expect(screen.queryByLabelText(t("col.defence_player"))).toBeNull();
+    expect(screen.queryByText("red-one")).toBeNull();
+    history.replaceState(null, "", "/");
+  });
 });
 
 describe("RoundLobby return", () => {

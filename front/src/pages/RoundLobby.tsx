@@ -426,17 +426,18 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
   const formSettled = pvp || !chosen || problemRead.data !== undefined || problemRead.error !== undefined;
   const offered = stepsOf(chosenProblem, steps);
   const openable = (side: Side) => staff || pvp || PLAYERS_FOR[matchup][side] === "bot";
+  const seatsCreatorOnly = (side: Side) => alone || !openable(side);
   const askedMine = SIDES.find((side) => me?.user && askedPlayers[side] === me.user);
   const creatorSide: Side | undefined = staff || !me?.user ? undefined
     : pvp ? (askedMine ?? (askedPlayers.attack && !askedPlayers.defence ? "defence" : "attack"))
       : SIDES.find((side) => PLAYERS_FOR[matchup][side] !== "bot");
   const seatOf = (side: Side): PlayerChoice => {
     const choice = players[side];
-    if (alone) return { ...choice, kind: "user", username: me?.user ?? "" };
+    if (seatsCreatorOnly(side)) return { ...choice, kind: "user", username: me?.user ?? "" };
     const step = offered.some((one) => one.id === choice.step) ? choice.step : (offered[0]?.id ?? "");
     if (PLAYERS_FOR[matchup][side] === "bot") return { ...choice, kind: choice.kind === "driven" && staff ? "driven" : "bot", step };
     const fallback = side === creatorSide ? (me?.user ?? "") : "";
-    const username = choice.edited ? (choice.username || (openable(side) ? "" : fallback)) : (choice.username || fallback);
+    const username = choice.edited ? choice.username : (choice.username || fallback);
     return { ...choice, kind: username ? "user" : "open", step, username };
   };
   const unended = allocation.rounds.some((line) => line.phase !== "ended");
@@ -525,7 +526,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
           {pvp && errors.problem && <Text tone="danger" small>{errors.problem}</Text>}
           <Columns shape="two">
             {SIDES.map((side) => (
-              <PlayerPick key={side} side={side} alone={alone} botSide={PLAYERS_FOR[matchup][side] === "bot"} openable={openable(side)} staff={staff} steps={offered}
+              <PlayerPick key={side} side={side} alone={seatsCreatorOnly(side)} botSide={PLAYERS_FOR[matchup][side] === "bot"} openable={openable(side)} staff={staff} steps={offered}
                 choice={seats[side]} errors={errors} names={names} me={me?.user ?? ""}
                 onChoice={(choice) => pickSeat(side, choice)} />
             ))}
