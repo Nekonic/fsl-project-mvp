@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-07 00:55 (UTC+9)
+갱신: 2026-12-07 03:30 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,8 +17,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 라운드 시작마다 출발지·고객·봇 주소를 대역 안에서 무작위로 뽑기와 kali 기본 경로 `src`를 쓰는 출발지로 바꾸기까지. 2026-12-07 00:22 refresh로 배포 |
-| `dev`와 VM | VM은 00:22의 `dev`(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| 코드 | `dev` 최신. 사이트 이름을 `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`로 바꿔 slot cloud-init으로 넣음(굽기 없음, user-orders #163), probe 캡처가 짧은 요청도 담도록 고침, probes 다시 녹음. 2026-12-07 refresh로 배포 |
+| `dev`와 VM | VM은 `dev` 최신(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
 | 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake11`, `cr-infra-bake9`, `cr-target-bake5` (12-06 23:29 replace부터). slot 1은 replace 끝 무렵 열린 allocation 1138이 `cr-waf-bake10`, `cr-infra-bake8`로 쓰고 있고, 닫히면 새 이미지로 다시 만들어짐 |
@@ -72,6 +72,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-07 01:35-03:36 사이트 이름 변경(user-orders #163) 확인. `--refresh`만으로는 slot이 다시 만들어지지 않아 `bin/cloud up`으로 pool을 맞춤(stack 템플릿이 바뀌어 slot 네 개를 새로 만듦, 01:49 끝). board 라운드 1220(`r49-newcomer` 공격, `r49-joiner` 방어): kali에서 `getent hosts board.com`은 빈 결과, `board.fsl.aps.or.kr`은 121.134.88.42, curl 200. WAF `server_name`에 새 이름이 붙고 `nginx -t` 통과. Kibana에서 고객 요청 368건의 `vhost`가 모두 `board.fsl.aps.or.kr`이고 다른 vhost나 403은 0건. 사이트 창에서 로그인 POST(틀린 계정이라 200)와 댓글(302, 화면에 보임)이 새 이름으로 감. corp 라운드 1222: 홈과 `/register/` HTML에 `corp.com`이 없고, 가입이 1초 안에 끝나 프로필 화면으로 감. 라운드 1221에서 WireGuard 프로필을 이 호스트의 network namespace에 올려 `curl http://board.fsl.aps.or.kr/`이 200, 제목 "커뮤니티 게시판"(이름은 호스트 DNS로 121.134.88.42, 접속 지점은 내부 주소 192.168.2.247:51821). probes 다시 녹음: 처음엔 요청 하나짜리 probe가 모두 24바이트(헤더만)로 나와, 캡처를 `--immediate-mode`로 고치고 다시 녹음해 모든 pcap이 새 Host를 담음. 문제 16, 17, 19, 20, 41, 43 본문의 사이트 이름을 staff API로 바꿈(백업 `~/.cache/fsl-work/backup-safe/problem-texts-1207/`). acceptance 32개 모듈(`bin/acceptance --only`, 두 번): 97개 통과, 실패 0(60개 50분, 37개 31분). 스크린샷은 `~/.cache/fsl-work/fix-1207/names-live/`.
 - 2026-12-06 22:05-12-07 00:51 주소 무작위 추첨(user-orders #164) 확인. 라운드 1170(slot 1)과 1171(slot 2)에서 kali NIC에 그 라운드에 뽑힌 /32 30개가 붙고, WAF access 로그의 출발지는 모두 그 라운드 추첨값이자 선언된 대역 안임. 러시아 출발지 5.188.10.154 → 5.188.10.30, 한국 고객 175.192.0.170 → 175.192.0.99, Googlebot(/27) 66.249.64.6·.14 → .12·.3. Kakao(/31)와 UptimeRobot(/32)은 대역이 꽉 차 그대로. 미국 고객은 254개 중 34개를 뽑아 두 라운드에 2개가 우연히 겹침. 라운드 1170 복기는 끝난 뒤에도 5.188.10.154를 보여 줌. acceptance에서 kali의 `nmap -sS`가 80번을 `filtered`로 읽는 결함이 나와(기본 경로 `src`가 고정 주소로 남아 SNAT 전 응답을 못 알아봄) 출발지를 쓸 때 경로 `src`도 바꾸도록 고침. 라운드 1189에서 5.188.10.19와 다음 IP 181.8.0.7 모두 `open`. acceptance 32개 모듈 전부 통과(실패 5건은 이 수정과 다른 갈래의 ssh·nginx 알림 수정 뒤 재실행 통과). 스크린샷은 `~/.cache/fsl-work/fix-1206/random-live/`.
 - 2026-12-06 23:05-23:29 `cr-waf-bake11`, `cr-infra-bake9`로 replace(exit 0, 24분). reload 래퍼(`nginx`, `suricatasc`)가 정상 요청에 대한 플랫폼의 답을 기다리거나 보여 주지 않음. 굽기 전 builder에서 `/usr/local/bin/suricatasc`에 경고 부분이 없고, WAF의 `nginx -t`가 통과함. `bin/facts`: slot 2-4 free, refill idle, secret 파일 넷 모두 uid 10001 소유. slot 2-4의 waf, infra가 새 이미지로 뜬 것을 `openstack server show`로 확인함. 라운드에서는 아직 확인하지 않음.
 - 2026-12-06 20:31 refresh 뒤 `r49-newcomer`로 board range 1119를 열어 1:1 대전에서 공격 r49-newcomer, 방어 r49-joiner를 골라 라운드 1169를 만듦. 라운드 행에 두 이름이 보임. `r49-joiner`의 메인에 그 라운드가 보이고, 시작 뒤 블루팀 콘솔이 열림. 기권하면 결과 화면으로 가고 range를 반납함. 공격 봇 상대 방어와 방어 봇 상대 공격에서는 사람 자리에 `r49-newcomer`가 보임. admin으로 문제 관리 목록에 번호가 없고, 편집기에 검사 버튼이 없으며, 문제 17, 20, 43 본문은 터미널 reload 명령을 쓰고 참고 자료가 없음. 스크린샷은 `~/.cache/fsl-work/fix-1206/lobby-live/`.
@@ -87,6 +88,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 - 57차 리뷰는 네 갈래(board-pvp, corp-defence, def-vs-ai, newcomer-staff)로 돌고 있고, 22:40에 결함 목록 파일은 없음.
 
 ## 역할 이미지에 남은 문제
+
+다음 굽기에서 바꿀 것(사이트 이름 변경, 12-07): WAF 방어 파일 이름이 아직 `/etc/nginx/defence/board.com.conf`, `corp.com.conf`이고 이미지의 `server_name`에 옛 이름이 함께 있음. target 이미지의 corp 원본 DB에 `siteurl`이 `http://corp.com`이고 corp-wp의 `extra_hosts`가 `corp.com`만 가리킴. 12-07 확인에서 WordPress가 멈추거나 옛 이름으로 보내는 일은 없었음.
 
 12-06에 구운 `cr-kali-bake10`, `cr-infra-bake8`, `cr-waf-bake10`에 그날 고친 것이 모두 들어 있습니다. `cr-waf-bake10`(18:29 replace)에 들어간 것: WAF 터미널의 `sed -i`(룰 폴더 쓰기 권한), reload 래퍼의 링크 거부, 막을 수 없는 nginx 지시어만 있을 때만 검사 건너뜀, `SecRuleEngine`을 ModSecurity처럼 읽음. 라운드에서는 아직 확인하지 않았습니다.
 
