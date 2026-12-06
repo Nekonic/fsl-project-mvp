@@ -56,7 +56,9 @@ be pulled into engineering choices (2026-10-04: "계속 내가 계속이라고 �
 
 Hooks hold the rest (2026-11-28, `docs/DECISIONS.md`): `.githooks/pre-push`
 (`git config core.hooksPath .githooks`) refuses a push to `dev` whose merge
-with `origin/dev` fails `bin/verify --changed`, and `.githooks/commit-msg`
+with `origin/dev` fails `bin/verify --changed`, a push to `dev` or `main` that
+is not a fast-forward, and a push to `main` whose commit carries no `v*` tag
+that `bin/release-check` passes, and `.githooks/commit-msg`
 refuses a message naming `Claude-Session:`, `Co-Authored-By` or a claude.ai/code
 link (CI checks the pushed commits the same way); a delegation is denied unless
 its brief names `~/.cache/fsl-work/facts.txt` written by `bin/facts` in the
@@ -68,11 +70,14 @@ is still written. Since 2026-11-30 a version goes to `main` only through the
 `release` skill: a `v*` tag push is refused without its record, while a
 `docs/STATE.md` backlog item lacks a quoted user deferral, and while a user
 ruling lacks its order row (`bin/release-check`); a stop is also blocked by a quoted ruling with no order
-row or a `검사` on `pvp-check` files; briefs reaching `/opt/cr` must forbid
-chown; `pgrep -f`/`pkill -f` are denied; questions are held to three, each
+row or a `검사` on `pvp-check` files or on files under `/tmp` or a scratchpad; briefs reaching `/opt/cr` must forbid
+chown, and so must a message to a running agent (SendMessage);
+`pgrep`/`pkill` run with `-f` or `--full` are denied; questions are held to three, each
 recommendation with its basis (the table in that entry). Since 2026-12-05
 `.claude/hooks/open-checks.py` holds a stop while a failed request has not been
-resent with `.claude/bin/probe` (or answered 2xx) or an item an agent returned
+resent with `.claude/bin/probe` (or answered 2xx; a failed ssh only by a
+later ssh that connects), a task ended with failed agents is not named in the
+reply, or an item an agent returned
 as unchecked has had no command run on it (two hours at most), and sends back an
 agent report whose unchecked items carry no command it ran and no reason (check
 14). Each hook was added

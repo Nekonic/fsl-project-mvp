@@ -14858,3 +14858,35 @@ the hooks and the documents found written rules that had drifted from the code t
 - One place per rule: `README.md` restated the reload test, the skip rule, the `limit_req` floor, the IDS warning,
   the DetectionOnly start and the mistake count; it now points to the Defence rules above. `CLAUDE.md` says the
   README and the architecture document point to a rule rather than restate it.
+
+## 2026-12-06 — The hooks refuse only what they mean and watch what they missed
+
+The user, 2026-12-06: "claude.md나 에이젼트환경중에서 고칠게 있는지 확인해봐". The same audit found hooks that
+refused the wrong thing or let a known mistake through:
+
+- `.claude/hooks/reply-check.py` no longer asks a question for what happens with no answer; it asks what is decided,
+  its effect and a recommendation with its basis, and names AskUserQuestion with the recommended option first. A task
+  notification or a system reminder no longer ends the turn whose opened files it reads, so a file read before a
+  notification is not reported as unopened.
+- `.claude/hooks/before-bash.sh` (check 11) refuses `pgrep` or `pkill` only where it runs as a command (at the start,
+  after a separator or a wrapper such as `sudo` or `timeout`, after `ssh`, or inside the quoted argument of `-c`),
+  with `-f` in any option cluster or `--full`. The words inside a search pattern or a commit message pass; before,
+  a grep for them was refused while `pkill --full` and `pgrep -u x -f` passed.
+- `.claude/hooks/open-checks.py` (check 14) opens an entry for a task notification with a failed or killed status, a
+  `<failures>` list or `<agents_error>` above 0, held until the reply names the task or a failed agent; DNS failures
+  (`EAI_AGAIN`, `getaddrinfo`, "Temporary failure in name resolution", "Can't reach the API server") count as network
+  failures. A failed ssh points at `ssh -o BatchMode=yes <host> true` and clears only by a later ssh that connects, not
+  by an HTTP answer. `.claude/bin/probe` prints the Server header of the origin that answered instead of naming every
+  answer nginx-modsecurity.
+- `.githooks/pre-push` refuses a push to `dev` or `main` that is not a fast-forward, and a push to `main` unless a
+  `v*` tag on the pushed commit passes `bin/release-check`; for the `merge -s ours` commit of the release skill's step
+  7 the tag on its first parent counts when the trees are the same. GitHub has no branch protection on `main`.
+- `.claude/hooks/before-delegate.sh` (check 10) also runs on SendMessage and applies only the chown line there; 6 of
+  155 messages to running agents had reached `/opt/cr` or the platform VM unchecked.
+- `bin/orders-check` (check 9) also refuses a `검사` that reads `/tmp`, a scratchpad, `$TMPDIR` or `/run/user/`, which a
+  reboot or cleanup removes.
+- `.claude/settings.json` drops the `colima`, `cloud` remote and `range-host-proto` allow entries and the push lines
+  `Bash(git *)` already covers.
+
+Tests: `platform/tests/test_guardrails.py`. Left for the user: whether open-checks holds a stop more than once in a
+row, whether `bin/release-check` refuses open rows with no quoted deferral, and the bot run limit.

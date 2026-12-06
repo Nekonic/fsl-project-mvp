@@ -8,7 +8,9 @@ description: The steps from a version candidate on dev to main in this repo. Use
 A version goes to `main` only through these steps, in this order. Each step
 ends with one line in the release record; a step with no line did not happen.
 The hooks hold the order (`docs/DECISIONS.md` 2026-11-30): `.githooks/pre-push`
-runs `bin/release-check` on every `v*` tag push and refuses it while the record
+runs `bin/release-check` on every `v*` tag push, and on a push to `main` for the
+`v*` tag on the pushed commit (or on its first parent when the commit is the
+`merge -s ours` of step 7, with the same tree), and refuses it while the record
 lacks a step, names another commit, `docs/STATE.md` holds a backlog item with
 no quoted user deferral, or a user ruling in `docs/DECISIONS.md` has no row in
 `~/.cache/fsl-work/user-orders.md`. Why: on 2026-11-30 a version was readied

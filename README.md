@@ -438,7 +438,7 @@ git config core.hooksPath .githooks     # 클론마다 한 번
 
 - `main`에 올리기 전의 최종 검사는 `release` 스킬 4단계(`.claude/skills/release/SKILL.md`)를 따름.
 - `bin/verify --fast`, 전체 `bin/verify`, `--only` 없는 `bin/acceptance`는 `CR_FINAL_CHECK=1` 없이는 시작하지 않음.
-- `.githooks/pre-push`는 `dev`로 가는 push만 봄. `origin/dev`와 합친 결과가 `bin/verify --changed`에 실패하면 push를 거절함.
+- `.githooks/pre-push`는 `dev`와 `main`으로 가는 push와 `v*` 태그 push를 봄. fast-forward가 아닌 push는 거절함. `dev`는 `origin/dev`와 합친 결과가 `bin/verify --changed`에 실패하면, `main`은 커밋에 `bin/release-check`를 통과하는 `v*` 태그가 없으면 거절함.
 - `.githooks/commit-msg`는 `Claude-Session:`, `Co-Authored-By`, claude.ai/code 링크가 든 커밋 메시지를 거절함.
 - GitHub Actions `tests`는 `dev` push마다 같은 커밋 메시지 검사와 `bin/verify --fast`를 돌림.
 - `bin/verify`는 먼저 `openapi/schema.yaml`을 다시 내보냄(`manage.py spectacular`). 스키마가 바뀌면 그 변경과 함께 커밋함.
