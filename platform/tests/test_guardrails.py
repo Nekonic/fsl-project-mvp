@@ -634,7 +634,7 @@ def test_a_failed_workflow_holds_the_reply_until_the_reply_names_it(tmp_path):
 
 
 def test_a_dns_failure_is_a_network_failure():
-    for said in ("getaddrinfo EAI_AGAIN api.anthropic.com", "Temporary failure in name resolution",
+    for said in ("getaddrinfo EAI_AGAIN fsl.aps.or.kr", "Temporary failure in name resolution",
                  "Can't reach the API server"):
         assert open_checks.NETWORK_FAILURE.search(said), said
 
