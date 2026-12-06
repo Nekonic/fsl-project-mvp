@@ -14890,3 +14890,16 @@ refused the wrong thing or let a known mistake through:
 
 Tests: `platform/tests/test_guardrails.py`. Left for the user: whether open-checks holds a stop more than once in a
 row, whether `bin/release-check` refuses open rows with no quoted deferral, and the bot run limit.
+
+## 2026-12-06 — Review of the hook and instruction fixes
+
+The user, 2026-12-06: "claude.md나 에이젼트환경중에서 고칠게 있는지 확인해봐". A review of the two entries above
+found three slips:
+
+- `.claude/hooks/before-bash.sh` let a process match through after a wrapper option that takes a value, such as
+  `sudo -u root` or `timeout -s KILL`, which the old pattern refused; the wrapper's value-taking options are now
+  skipped before the program is read.
+- `.claude/hooks/open-checks.py` opened a failed-run entry for an empty `<failures></failures>` list.
+- `CLAUDE.md` had dropped that a wording finding goes to the backlog (2026-11-29); the clause is back.
+
+Tests: `platform/tests/test_guardrails.py`.

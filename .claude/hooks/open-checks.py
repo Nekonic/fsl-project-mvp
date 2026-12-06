@@ -98,7 +98,7 @@ STOP_HELD = (
     "DECISIONS 2026-12-05 14번. 실패로 끝난 작업은 답장에서 그 작업(id나 [이름])과 무엇이 실패했는지 말하거나, 다시 돌려 "
     "실패 없는 알림을 받으면 지워집니다. 사용자가 멈추라고 한 턴이면 항목마다 돌릴 명령을 백틱으로 같은 줄에 쓰면 통과합니다."
 )
-RUN_FAILED = re.compile(r"<status>(?:failed|killed)</status>|<failures>\s*\S|<agents_error>\s*[1-9]")
+RUN_FAILED = re.compile(r"<status>(?:failed|killed)</status>|<failures>\s*[^<\s]|<agents_error>\s*[1-9]")
 FAILED_AGENT = re.compile(r"\[([^\]\n]+)\] failed")
 RUN_OPENED = (
     "Task {source} ended with a failure ({said}). It stays open, and the reply is held, until the reply names the run "

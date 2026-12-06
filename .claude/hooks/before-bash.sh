@@ -14,6 +14,15 @@ SEPARATOR = re.compile(r"\$\(|[;&|(`\n{}]")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "su"}
 SHELL_COMMAND_FLAG = re.compile(r"^-[A-Za-z]*c$")
 WRAPPERS = {"sudo", "timeout", "nice", "exec", "command", "env", "xargs", "nohup", "time", "stdbuf", "ionice"}
+OPTIONS_WITH_VALUE = {
+    "sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U", "-R", "-T"},
+    "timeout": {"-s", "-k"},
+    "nice": {"-n"},
+    "env": {"-u", "-C", "-S"},
+    "ionice": {"-c", "-n", "-p"},
+    "stdbuf": {"-i", "-o", "-e"},
+    "xargs": {"-I", "-n", "-P", "-L", "-d", "-a", "-E", "-s"},
+}
 WRAPPER_ARGUMENT = re.compile(r"^(-\S*|\d\S*)$")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=\S*$")
 WHOLE_LINE = re.compile(r"^(-[A-Za-z]*f[A-Za-z]*|--full)$")
@@ -26,8 +35,17 @@ def program(token):
 
 def command_start(tokens):
     index = 0
-    while index < len(tokens) and (tokens[index] in WRAPPERS or ASSIGNMENT.match(tokens[index])
-                                   or (index and WRAPPER_ARGUMENT.match(tokens[index]))):
+    wrapper = None
+    while index < len(tokens):
+        token = tokens[index]
+        if program(token) in WRAPPERS:
+            wrapper = program(token)
+        elif ASSIGNMENT.match(token):
+            pass
+        elif wrapper and token in OPTIONS_WITH_VALUE.get(wrapper, ()):
+            index += 1
+        elif not (index and WRAPPER_ARGUMENT.match(token)):
+            break
         index += 1
     return index
 

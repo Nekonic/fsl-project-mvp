@@ -37,8 +37,8 @@ tag a version (`vMAJOR.MINOR.PATCH`) when a verified state is worth keeping.
 check of the `release` skill (its step 4), a live review round with no score
 finding and no broken finding, and a docs review that found no document out of
 step with the code, moved there as a fast-forward after gate 2. Never
-force-push `dev` or `main`. A wording finding does not keep the review loop
-going (2026-11-29). Before the tag, every known defect, wording included, is
+force-push `dev` or `main`. A wording finding goes to the backlog and does not
+keep the review loop going (2026-11-29). Before the tag, every known defect, wording included, is
 fixed or carries the user's own deferral quoted in the `docs/STATE.md`
 backlog; `bin/release-check` refuses the tag otherwise (2026-11-30).
 
@@ -366,5 +366,5 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   open work is a row of `~/.cache/fsl-work/user-orders.md` (documents name it
   "user-orders #n"), the current state `docs/state/now.md`, past deploys the
   table in `docs/STATE.md`, the rules in force the top of `docs/DECISIONS.md`;
-`README.md` and `docs/ARCHITECTURE.md` point to a rule there rather than
-restate it.
+  `README.md` and `docs/ARCHITECTURE.md` point to a rule there rather than
+  restate it.

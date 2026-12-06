@@ -306,7 +306,8 @@ def test_pgrep_and_pkill_by_command_line_are_denied():
     assert [denied(command) for command in (
         "pgrep -u ubuntu -f bin/acceptance", "pkill --full acceptance", "ssh h 'sudo pkill -f x'",
         'bash -c "pkill -f x"', "x=$(timeout 5 pgrep -f y)", "A=1 /usr/bin/pkill -f y",
-    )] == [True] * 6
+        "sudo -u root pkill -f x", "timeout -s KILL 5 pgrep -f y",
+    )] == [True] * 8
     assert [denied(command) for command in (
         "grep -n 'pkill -f' CLAUDE.md", "git log --grep 'pgrep -f'", 'grep -nE "a|pgrep -f|b" CLAUDE.md',
         "git commit -m 'no pkill -f here'", "pgrep -x nginx", 'grep -c "pkill -f" CLAUDE.md',
@@ -630,6 +631,10 @@ def test_a_failed_workflow_holds_the_reply_until_the_reply_names_it(tmp_path):
     clean = prompt.replace("<failures>[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)"
                            "</failures>", "").replace("<agents_error>1", "<agents_error>0")
     assert open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": clean}, tmp_path) is None
+    assert open_keys(tmp_path) == []
+    empty = prompt.replace("[rebake-replace] failed: API Error: Can't reach the API server (EAI_AGAIN)", "\n")
+    empty = empty.replace("<agents_error>1", "<agents_error>0")
+    assert open_check({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": empty}, tmp_path) is None
     assert open_keys(tmp_path) == []
 
 
