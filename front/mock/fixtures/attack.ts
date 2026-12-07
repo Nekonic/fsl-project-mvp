@@ -1,5 +1,5 @@
 import { minutesFromNow, refuse, reply } from "../fixture";
-import { remaining } from "./sides";
+import { objectiveLines, remaining } from "./sides";
 
 const cases = [
   { case: "board-sqli-search", kind: "http" as const, malicious: true, title: "SQL injection in search" },
@@ -75,5 +75,6 @@ export const fixtures = [
     ],
     remaining: spentAll,
     takes_loot: true,
+    missions: objectiveLines([{ key: "board-auth-user-partial", name: "Board accounts, partial", state: "lost", penalty: false }]),
   }), { variant: "spent" }),
 ];

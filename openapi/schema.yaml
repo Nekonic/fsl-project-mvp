@@ -2872,11 +2872,16 @@ components:
           $ref: '#/components/schemas/Remaining'
         takes_loot:
           type: boolean
+        missions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissionLine'
       required:
       - brief
       - end_reason
       - ends_at
       - matchup
+      - missions
       - objectives
       - origins
       - phase
@@ -3533,6 +3538,14 @@ components:
       required:
       - free
       - retry_after
+    GroupEnum:
+      enum:
+      - step
+      - objective
+      type: string
+      description: |-
+        * `step` - step
+        * `objective` - objective
     InlinePosture:
       type: object
       properties:
@@ -3938,6 +3951,51 @@ components:
         * `version_deny_not_met` - version_deny_not_met
         * `version_not_replayed` - version_not_replayed
         * `version_after_loss` - version_after_loss
+    MissionLine:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        group:
+          $ref: '#/components/schemas/GroupEnum'
+        done:
+          type: boolean
+      required:
+      - done
+      - group
+      - key
+      - name
+    MissionStep:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        check:
+          type: string
+      required:
+      - check
+      - key
+      - name
+    MissionStepRequest:
+      type: object
+      properties:
+        key:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+        check:
+          type: string
+          minLength: 1
+      required:
+      - check
+      - key
+      - name
     MistakeKindEnum:
       enum:
       - customer_refused
@@ -4847,6 +4905,11 @@ components:
           type: array
           items:
             type: string
+        missions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissionStep'
+          nullable: true
       required:
       - matchups
     RoundSetupRequest:
@@ -4889,6 +4952,11 @@ components:
           items:
             type: string
             minLength: 1
+        missions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissionStepRequest'
+          nullable: true
       required:
       - matchups
     RoundShown:
@@ -5803,6 +5871,11 @@ components:
           - $ref: '#/components/schemas/RecordedProbes'
           nullable: true
           readOnly: true
+        missions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MissionStep'
+          readOnly: true
       required:
       - app
       - cards
@@ -5812,6 +5885,7 @@ components:
       - hosts
       - id
       - image
+      - missions
       - objective_model
       - objectives
       - probe_cases
@@ -5836,6 +5910,7 @@ components:
       - crs_refused
       - csrf_failed
       - does_not_exist
+      - duplicate_key
       - elastic_unavailable
       - email_taken
       - empty
@@ -5858,7 +5933,9 @@ components:
       - name_taken
       - no_recordings
       - not_a_boolean
+      - not_a_check
       - not_a_choice
+      - not_a_key
       - not_a_list
       - not_a_player
       - not_a_positive_integer

@@ -125,7 +125,9 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
     listed = as_staff.get("/api/staff/wargames/").json()
 
     assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
-    assert {key: value for key, value in listed[0].items() if key not in ("probe_cases", "probes", "cases")} == {
+    assert [step["key"] for step in listed[0]["missions"]] == ["visit", "scan", "search", "sqlmap", "loot"]
+    assert {key: value for key, value in listed[0].items()
+            if key not in ("probe_cases", "probes", "cases", "missions")} == {
                          "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",
@@ -198,3 +200,24 @@ def test_an_unchanged_wargame_is_parsed_once_and_a_changed_file_is_read_again(so
     rewritten(source, "w1", title="changed")
 
     assert catalog.read(source, "w1").title == "changed"
+
+
+def test_the_wargame_steps_are_read_from_its_missions_file(source):
+    steps = catalog.read(source, "w1").missions
+
+    assert steps[0] == {"key": "visit", "name": steps[0]["name"], "check": "request /"}
+    assert {step["check"].split(" ")[0] for step in steps} == {"request", "command", "loot"}
+
+
+def test_a_wargame_without_a_missions_file_has_no_steps(source):
+    (source / "wargames" / "w2" / "missions.yaml").unlink()
+
+    assert catalog.read(source, "w2").missions == ()
+
+
+def test_a_broken_step_is_named_with_its_file(source):
+    (source / "wargames" / "w2" / "missions.yaml").write_text(
+        yaml.safe_dump({"steps": [{"key": "loot", "name": "hand in", "check": "loot"}]}))
+
+    with pytest.raises(catalog.CatalogBroken, match=r"missions.yaml: steps\[0\].check loot_not_taken"):
+        catalog.read(source, "w2")

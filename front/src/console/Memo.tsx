@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { useRoundBrief } from "../panes/Brief";
+import { Missions, missionCount, useMissions } from "../panes/Missions";
 import type { Side } from "../panes/types";
 import { t } from "../strings";
 import { ErrorNotice, Icon, Loading, Text, Written, type IconName } from "../ui";
@@ -41,6 +42,8 @@ function MemoTool({ icon, label, onPress }: { icon: IconName; label: string; onP
 export function Memo({ round, side }: { round: number; side: Side }) {
   const [view, setView] = useState<MemoView>(() => readMemoView(side));
   const { problem, address, error } = useRoundBrief(round, side);
+  const missions = useMissions(round, side === "attack");
+  const count = missionCount(missions);
   const show = (next: MemoView) => {
     setView(next);
     writeMemoView(side, next);
@@ -64,6 +67,7 @@ export function Memo({ round, side }: { round: number; side: Side }) {
             </span>
           </div>
           {problem ? <>{problem.summary && <p class="memo-summary">{problem.summary}</p>}{where}</> : waiting}
+          <Missions lines={missions} />
         </div>
       )}
       {view === "body" && (
@@ -77,13 +81,17 @@ export function Memo({ round, side }: { round: number; side: Side }) {
           </div>
           <div class="memo-scroll">
             {problem ? <>{where}<Written text={problem.body.trim() || problem.summary} /></> : waiting}
+            <Missions lines={missions} />
           </div>
         </div>
       )}
-      <button type="button" class={view === "closed" ? "memo-fab" : "memo-fab is-on"} aria-label={t("memo.open")} title={t("memo.open")}
-        aria-expanded={view !== "closed"} onClick={() => show(view === "closed" ? "summary" : "closed")}>
-        <Icon name="memo" size={24} />
-      </button>
+      <div class="memo-foot">
+        <button type="button" class={view === "closed" ? "memo-fab" : "memo-fab is-on"} aria-label={t("memo.open")} title={t("memo.open")}
+          aria-expanded={view !== "closed"} onClick={() => show(view === "closed" ? "summary" : "closed")}>
+          <Icon name="memo" size={24} />
+        </button>
+        {view === "closed" && count.total > 0 && <span class="memo-count">{t("missions.count", count)}</span>}
+      </div>
     </div>
   );
 }

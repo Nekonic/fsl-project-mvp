@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import re
+import shlex
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+
+from domain.round_rules import Matchup
+from domain.types import FieldError
+
+STEP, OBJECTIVE = "step", "objective"
+REQUEST, COMMAND, LOOT = "request", "command", "loot"
+CHECK_KINDS = (REQUEST, COMMAND, LOOT)
+STEP_FIELDS = ("key", "name", "check")
+KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
+SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")"})
+PREFIXES = frozenset({"sudo", "time", "nohup", "env", "exec", "command", "timeout"})
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+STEPS_SHOWN_IN = frozenset({Matchup.SANDBOX})
+
+
+@dataclass(frozen=True)
+class Check:
+    kind: str
+    value: str = ""
+
+
+@dataclass(frozen=True)
+class Step:
+    key: str
+    name: str
+    check: Check
+
+
+@dataclass(frozen=True)
+class Trail:
+    paths: tuple[str, ...] = ()
+    commands: tuple[str, ...] = ()
+    tools: tuple[str, ...] = ()
+    loot_sent: bool = False
+
+
+@dataclass(frozen=True)
+class ObjectiveMark:
+    key: str
+    name: str
+    fell: bool
+
+
+@dataclass(frozen=True)
+class MissionLine:
+    key: str
+    name: str
+    group: str
+    done: bool
+
+
+@dataclass(frozen=True)
+class Missions:
+    steps: tuple[Step, ...] = ()
+    objectives: tuple[ObjectiveMark, ...] = field(default_factory=tuple)
+
+
+def shows_steps(matchup: str) -> bool:
+    return matchup in tuple(Matchup) and Matchup(matchup) in STEPS_SHOWN_IN
+
+
+def check_of(text: object) -> Check | None:
+    if not isinstance(text, str):
+        return None
+    kind, _, value = text.strip().partition(" ")
+    value = value.strip()
+    if kind == LOOT:
+        return Check(LOOT) if not value else None
+    if kind == REQUEST:
+        return Check(REQUEST, value) if value.startswith("/") and not any(part.isspace() for part in value) else None
+    if kind == COMMAND:
+        return Check(COMMAND, value) if PROGRAM.fullmatch(value) else None
+    return None
+
+
+def step_errors(given: object, at: str, takes_loot: bool) -> list[FieldError]:
+    if not isinstance(given, list):
+        return [FieldError(at, "not_a_list")]
+    errors: list[FieldError] = []
+    seen: set[str] = set()
+    for index, step in enumerate(given):
+        here = f"{at}[{index}]"
+        if not isinstance(step, Mapping):
+            errors.append(FieldError(here, "not_an_object"))
+            continue
+        errors += [FieldError(f"{here}.{name}", "unknown_field", (("choices", STEP_FIELDS),))
+                   for name in step if name not in STEP_FIELDS]
+        key = step.get("key")
+        if not isinstance(key, str) or not KEY.fullmatch(key):
+            errors.append(FieldError(f"{here}.key", "not_a_key"))
+        elif key in seen:
+            errors.append(FieldError(f"{here}.key", "duplicate_key"))
+        else:
+            seen.add(key)
+        name = step.get("name")
+        if not isinstance(name, str) or not name.strip():
+            errors.append(FieldError(f"{here}.name", "required"))
+        check = check_of(step.get("check"))
+        if check is None:
+            errors.append(FieldError(f"{here}.check", "not_a_check", (("choices", CHECK_KINDS),)))
+        elif check.kind == LOOT and not takes_loot:
+            errors.append(FieldError(f"{here}.check", "loot_not_taken"))
+    return errors
+
+
+def steps_of(given: object) -> tuple[Step, ...]:
+    if not isinstance(given, list):
+        return ()
+    made = []
+    for step in given:
+        check = check_of(step.get("check")) if isinstance(step, Mapping) else None
+        if check is not None and isinstance(step.get("key"), str) and isinstance(step.get("name"), str):
+            made.append(Step(key=step["key"], name=step["name"], check=check))
+    return tuple(made)
+
+
+def words_of(line: str) -> list[str]:
+    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        return list(lexer)
+    except ValueError:
+        return line.split()
+
+
+def programs_in(line: str) -> frozenset[str]:
+    found: set[str] = set()
+    leading = True
+    for word in words_of(line):
+        if word in SEPARATORS:
+            leading = True
+            continue
+        if not leading:
+            continue
+        if ASSIGNMENT.fullmatch(word) or word in PREFIXES or word.startswith("-"):
+            continue
+        found.add(PurePosixPath(word).name)
+        leading = False
+    return frozenset(found)
+
+
+def requested(path: str, prefix: str) -> bool:
+    return path.split("?", 1)[0].startswith(prefix)
+
+
+def step_done(step: Step, trail: Trail) -> bool:
+    check = step.check
+    if check.kind == LOOT:
+        return trail.loot_sent
+    if check.kind == REQUEST:
+        return any(requested(path, check.value) for path in trail.paths)
+    if check.kind == COMMAND:
+        return check.value in trail.tools or any(check.value in programs_in(line) for line in trail.commands)
+    return False
+
+
+def steps_done(steps: Iterable[Step], trail: Trail) -> frozenset[str]:
+    return frozenset(step.key for step in steps if step_done(step, trail))
+
+
+def lines(matchup: str, missions: Missions, done: Iterable[str]) -> tuple[MissionLine, ...]:
+    finished = frozenset(done)
+    shown = missions.steps if shows_steps(matchup) else ()
+    return tuple(MissionLine(key=step.key, name=step.name, group=STEP, done=step.key in finished) for step in shown) \
+        + tuple(MissionLine(key=mark.key, name=mark.name, group=OBJECTIVE, done=mark.fell) for mark in missions.objectives)

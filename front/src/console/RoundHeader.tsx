@@ -184,6 +184,7 @@ export function StartingFor({ round, since }: { round: number; since?: string | 
 export interface RoundHeaderProps {
   round: number;
   side: Side;
+  sandbox?: boolean;
 }
 
 export function knownEndReason(shown: Pick<Schemas["RoundShown"], "phase" | "ends_at" | "end_reason"> | undefined, round: number, now: number): string {
@@ -220,7 +221,7 @@ export function roundGone(error: ApiError | undefined): boolean {
   return error?.has("unknown_round") === true;
 }
 
-export function RoundHeader({ round, side }: RoundHeaderProps) {
+export function RoundHeader({ round, side, sandbox = false }: RoundHeaderProps) {
   const { round: read, error, now, reload } = useRound(round);
   const username = useSession().me?.user;
   const shown = read ?? roundGlimpse(round);
@@ -240,10 +241,10 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   };
   const ended = shown?.phase === "ended";
   const phase = read ? shownPhase(read, now) : shown?.ending && shown.phase === "running" ? "ending" : shown?.phase;
-  const mistakes = useMistakesFact(round, side);
-  const origins = useOriginsSpent(round, side);
+  const mistakes = useMistakesFact(round, sandbox ? "defence" : side);
+  const origins = useOriginsSpent(round, sandbox ? "attack" : side);
   const painted = Boolean(read || error) && mistakes.answered && origins.answered;
-  const lastMinute = side === "attack" && phase === "running" && inLastMinute(read?.ends_at, now);
+  const lastMinute = (sandbox || side === "attack") && phase === "running" && inLastMinute(read?.ends_at, now);
 
   const over = ended || phase === "ending" || givingUp;
   const operated = shown?.operated === true;
@@ -267,7 +268,7 @@ export function RoundHeader({ round, side }: RoundHeaderProps) {
   const gone = roundGone(error);
   const both = holdsOtherSeat(shown?.players, side, username);
   const otherSide = otherSideOf(side);
-  const switchConsole = both && !gone
+  const switchConsole = both && !gone && !sandbox
     ? <Button tone="ghost" small href={to.player(round, otherSide)}>{t(otherSide === "attack" ? "page.attack" : "page.defence")}</Button>
     : null;
   const reason = over && !givingUp ? knownEndReason(read, round, now) : "";

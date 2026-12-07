@@ -129,7 +129,7 @@ def setup_document(setup: RoundSetup | None) -> dict | None:
     return {"matchups": setup.matchups, "posture": setup.posture.name if setup.posture else None,
             "probe_cases": setup.probe_cases, "objectives": setup.objectives,
             "traffic": setup.traffic, "benign_every_s": setup.benign_every_s, "time_limit_s": setup.time_limit_s,
-            "bot_steps": setup.bot_steps, "cards": setup.cards}
+            "bot_steps": setup.bot_steps, "cards": setup.cards, "missions": setup.missions}
 
 
 def setup_of(found: Problem) -> RoundSetup | None:
@@ -289,6 +289,7 @@ def written(found: Problem, doc: Mapping) -> None:
         "benign_every_s": setup.get("benign_every_s", DEFAULT_BENIGN_EVERY_S),
         "time_limit_s": setup.get("time_limit_s"),
         "bot_steps": setup.get("bot_steps", []), "cards": setup.get("cards", []),
+        "missions": setup.get("missions"),
     })
 
 
@@ -322,6 +323,16 @@ def objectives_part(declared: catalog.Wargame, chosen: set[str] | None) -> list[
             for tier in declared.objectives if chosen is None or tier.key in chosen]
 
 
+def missions_part(declared: catalog.Wargame, setup: RoundSetup | None) -> list[dict[str, Any]]:
+    if setup is not None and setup.missions is not None:
+        return list(setup.missions)
+    return [dict(step) for step in declared.missions]
+
+
+def default_missions(wargame_id: str) -> list[dict[str, Any]]:
+    return [dict(step) for step in catalog.read(source(), wargame_id).missions]
+
+
 def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
     return {"benign_cases": list(declared.benign_cases), "limit_floor_rpm": declared.limit_floor_rpm,
             "limit_floor_burst": declared.limit_floor_burst}
@@ -337,6 +348,7 @@ def snapshot(found: Problem) -> dict[str, Any]:
         "wargame": wargame_part(declared),
         "start_posture": posture_document(found.start_posture),
         "objectives": objectives_part(declared, chosen),
+        "missions": missions_part(declared, setup),
         "round": None,
     }
     if setup is not None:
@@ -356,6 +368,7 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "wargame": wargame_part(declared),
         "start_posture": None,
         "objectives": objectives_part(declared, None),
+        "missions": missions_part(declared, None),
         "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None, "probe_cases": [], "objectives": [],
                   "traffic": declared.default_traffic, "benign_every_s": DEFAULT_BENIGN_EVERY_S,
                   "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [], "cards": [],

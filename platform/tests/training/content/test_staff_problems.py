@@ -281,3 +281,45 @@ def test_a_problem_still_names_its_author_after_the_author_s_account_is_deleted(
     assert as_staff.delete("/api/staff/users/writer/").status_code == 204
 
     assert as_staff.get(f"/api/staff/problems/{written['problem']['id']}/").json()["problem"]["author"] == "writer"
+
+
+STEPS = [{"key": "probe", "name": "probe the admin page", "check": "request /admin/"}]
+
+
+def test_a_problem_s_own_steps_are_stored_exported_and_frozen(source, as_staff):
+    answer = as_staff.post("/api/staff/problems/", factories.round_problem(missions=STEPS), format="json")
+    problem_id = answer.json()["problem"]["id"]
+
+    assert answer.status_code == 201 and answer.json()["round"]["missions"] == STEPS
+    assert as_staff.get(f"/api/staff/problems/{problem_id}/export/").json()["round"]["missions"] == STEPS
+    assert problems.snapshot(problems.problem(problem_id))["missions"] == STEPS
+
+
+def test_an_empty_step_list_is_kept_apart_from_none_given(source, as_staff):
+    empty = as_staff.post("/api/staff/problems/", factories.round_problem(missions=[]), format="json").json()
+    default = as_staff.post("/api/staff/problems/", factories.round_problem(), format="json").json()
+
+    assert empty["round"]["missions"] == [] and default["round"]["missions"] is None
+    assert problems.snapshot(problems.problem(empty["problem"]["id"]))["missions"] == []
+    assert [step["key"] for step in problems.snapshot(problems.problem(default["problem"]["id"]))["missions"]] == \
+        ["visit", "scan", "search", "sqlmap", "loot"]
+
+
+@pytest.mark.parametrize("steps, path, code", [
+    ([{"key": "a", "name": "a", "check": "shell ls"}], "round.missions[0].check", "not_a_check"),
+    ([{"key": "a", "name": "a", "check": "request /"}, {"key": "a", "name": "b", "check": "loot"}],
+     "round.missions[1].key", "duplicate_key"),
+    ({"key": "a"}, "round.missions", "not_a_list"),
+])
+def test_broken_steps_are_refused_by_path(source, as_staff, steps, path, code):
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem(missions=steps), format="json"), 400, code,
+            path)
+
+
+def test_a_loot_step_is_refused_where_the_wargame_takes_no_loot(source, as_staff):
+    document = factories.round_problem(missions=[{"key": "a", "name": "a", "check": "loot"}])
+    document["problem"]["wargame"] = "w2"
+    document["round"]["objectives"] = []
+
+    refused(as_staff.post("/api/staff/problems/", document, format="json"), 400, "loot_not_taken",
+            "round.missions[0].check")

@@ -14,7 +14,7 @@ export { Text, Parts, Prose, Linked, Written, writtenBlocks, Label, Subhead, Cod
 export { TopNav, PageShell, PageBody, type Crumb, type NavLink } from "./Shell";
 export {
   RoundBar, Rail, ConsoleLayout, KeptPane, Pane, PaneHeader, PaneSection, AsideCard, RowLine, FrameEmpty,
-  type RailItem, type RoundFact, type SideMark,
+  type RailItem, type RailGroup, type RoundFact, type SideMark,
 } from "./Console";
 export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from "./Site";
 export { CodeEditor, type CodeEditorProps } from "./Editor";

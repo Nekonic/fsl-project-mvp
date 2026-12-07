@@ -176,7 +176,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L4 | `telemetry/*` |
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py` |
-| L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/defence/*` |
+| L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
 | L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/probes.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
@@ -230,6 +230,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                strings.py   strings/server.json 읽기
   domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
+               missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 샌드박스에서만 단계를 보임)
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
                bots.py(난이도, 공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
@@ -281,6 +282,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
     traffic/   customers.py   정상 케이스와 고객 트래픽, 라운드마다 새로 만드는 고객 비밀번호
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
                origins.py     출발지 pool, 오류 로그로 소진, limit_req 하한
+               missions.py    미션 줄(단계와 목표), 로그를 읽을 때마다 새로 끝난 단계를 mission.done 이벤트로 남김
                cases.py       케이스 요청 만들기와 발사(X-Request-ID 마커)   tools.py  도구 인자
     defence/   rules.py       IDS 룰과 WAF 파일: 읽기, 검사, 테스트, posture 적용, WAF 쓰기, reload, 버전,
                               두 터미널의 reload 기록
@@ -305,7 +307,7 @@ test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라�
 cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
-               traffic.yaml(w1만)
+               traffic.yaml(w1만)  missions.yaml(샌드박스 라운드의 레드팀 메모에 보일 단계: key, name, check)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
@@ -317,24 +319,26 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)
                LimitWarning(limit_req 경고 띠)  Origins(출발지 IP, 다음 IP로)  Loot  AttackCases(스태프만)  Score(결과 페이지가 씀)
+               Missions(레드팀 메모의 단계와 목표, AttackState.missions)
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
-                       RoundSetupEditor(봇 난이도, 공격 봇 카드 체크)  WargameCatalog(워게임의 목표와 케이스 목록)
+                       RoundSetupEditor(봇 난이도, 공격 봇 카드 체크)  MissionsEditor(문제의 미션 단계, 비우면 워게임 기본)
+                       WargameCatalog(워게임의 목표와 케이스 목록)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
-               RoundAttack  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
+               RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Problems  Postures  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문. 상태는 편마다 localStorage)  RoundHeader.tsx
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목마다 편이 있으면 블루팀·레드팀 묶음으로 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸의 편을 따름. 상태는 편마다 localStorage)  RoundHeader.tsx
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
-  src/         layouts.ts(공격 콘솔과 방어 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
+  src/         layouts.ts(공격 콘솔, 방어 콘솔, 샌드박스 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
@@ -783,11 +787,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | 종류 | 보는 쪽 |
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined` | 양쪽 |
-| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent` | 공격, 스태프 |
+| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(샌드박스 라운드의 미션 단계 하나가 끝남, 레드팀 메모가 읽음) | 공격, 스태프 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake`, `origin.refused`(deny나 limit_req로 공격자 IP 하나를 막음) | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
-점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 씁니다.
+점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 쓰고, `mission.done`만 레드팀 메모의 단계 완료를 담습니다.
 
 ## 레슨
 
@@ -1067,7 +1071,7 @@ sudo docker compose start platform refill
 2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 목표 판정 방식, 케이스 파일, 기본 고객 트래픽),
    `compose.yaml`(`build:`의 context는 `../../apps/<앱>`, args에 앱 설정), `objectives.yaml`,
    `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할, `cr-waf`의 `upstream:`에 대상 주소)을 둠. 필요하면
-   `traffic.yaml`도 둠. 사이트 이름은 id로 계산하므로 적지 않음.
+   `traffic.yaml`과 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`, `loot`)도 둠. 사이트 이름은 id로 계산하므로 적지 않음.
 3. `cases/<케이스 파일>`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함. 헤더가 사이트를
    가리키면 `{site}`로 씀.
 4. 센서의 시작 룰을 `deploy/suricata/rules/<이름>.rules`에 씀. 공격 케이스마다 signature 하나이고 `msg`에 케이스의 `expect`를 넣음.

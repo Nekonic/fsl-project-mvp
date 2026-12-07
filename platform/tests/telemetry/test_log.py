@@ -16,6 +16,7 @@ SPEC_VISIBILITY = {
     "action.sent": "attack", "tool.started": "attack", "tool.ended": "attack", "command.run": "attack", "commands.stopped": "attack",
     "commands.unmarked": "attack",
     "origin.spent": "attack", "origin.switched": "attack", "origins.spent": "attack", "loot.refused": "attack",
+    "mission.done": "attack",
     "alert.seen": "defence", "rule.applied": "defence",
     "rule.refused": "defence", "defence.mistake": "defence",
     "limit.below_floor": "defence", "limit.shared_key": "defence", "origin.refused": "defence",

@@ -50,6 +50,7 @@ in the same commit. Below it the entries are append-only, newest last.
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
 - 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
+- A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
 - A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
 - A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
 - Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. (2026-11-25)
@@ -122,7 +123,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The console font is Pretendard (OFL 1.1), bundled from the npm package `pretendard` as the variable font's dynamic subset, first in `--font-sans`; no page depends on a font installed on the viewer's PC. (2026-12-03)
 - The console's monospace font is JetBrains Mono (OFL 1.1), bundled from the npm package `@fontsource-variable/jetbrains-mono` (upright faces, `wght.css`), first in `--font-mono` with Pretendard behind it for Hangul; `front/src/fonts.test.ts` fails when the first family of a font token is not bundled. (2026-12-04, review r47 C5)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
-- Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. Neither console lists the objectives, and the blue console has no 적용 기록. (2026-12-07)
+- Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. The blue console never lists the objectives and has no 적용 기록. (2026-12-07)
+- The red memo lists missions under the summary, with the done count beside the closed button: in a sandbox round the steps (단계) and then the objectives (목표), in every other round the objectives only. Steps come from `wargames/w<n>/missions.yaml` unless the problem's `round.missions` replaces them (`[]`: none). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07)
 - The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로), 탈취 데이터, and for staff 공격 케이스. (2026-12-07)
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
@@ -15172,3 +15174,49 @@ more than 64 KiB and moving it to TCP changes the collector, its published
 port and the security group for a body nobody reads; lowering
 `SecRequestBodyNoFilesLimit` to 32 KiB, which would refuse larger customer
 forms with 413 instead of only leaving their body out of the log.
+
+## 2026-12-07 — The red memo lists missions; a sandbox round has one console for both seats
+
+The user's orders (user-orders #170, #171): "레드팀 콘솔에는 hackhub처럼 뭐 미션같은거하거나 확장성있도록
+만들어놔" and "위에 기권옆에 레드팀콘솔이 보이는데 이거 샌드박스 모드면, 콘솔통합으로 사이드바에서
+왔다갔다 할수있도록 만들어놔". Choices after the mockups: where — "배울때는 저렇게 뭐 단계별로 알려주는게
+나은데 실습은 그냥 목표만 보여주는게 나을듯"; step source — "워게임 기본 + 문제가 바꿈"; completion —
+"해당 행동을 하면 완료"; blue on top of the rail, since the product's centre is defence.
+
+Missions. `AttackState.missions` is a list of `{key, name, group: "step"|"objective", done}`: the steps first,
+only in a sandbox round (`domain.missions.shows_steps`), then one line per objective of the round. The steps are
+frozen into the round snapshot (`snapshot["missions"]`) from the problem's `RoundSetup.missions` when it is set
+(the staff document's `round.missions`; `null` means the wargame's own, `[]` means none) or else from the
+wargame's `missions.yaml`, which the catalog reads and checks (key, name, and a check that is `request /<path
+prefix>`, `command <program>` or `loot`; `loot` only where the wargame takes loot). A new wargame or problem adds
+steps with data only; a new kind of check is the one change that needs code.
+
+A step is done from the platform's own records, whatever the target answered: a request whose path starts with
+the prefix, from an `Action` the API sent or from the WAF access log of the round's attacker origins (marked or
+not); a Kali terminal command (`command.run`, the program at the head of any part of the line after `sudo`,
+`env` and assignments) or a `ToolRun` of that program; any loot submission (`loot.refused`, or an objective lost
+to loot). The pure rule is `platform/domain/missions.py`; `platform/training/attack/missions.py` gathers the
+records once per log read of a running sandbox round (`lifecycle.READS`, "noting mission steps") and appends a
+`mission.done` event per new step, which the attack side alone sees and the state reads back, so a state read
+never reaches Elasticsearch. An objective line is done only when `scoring/losses.objectives()` says it was lost
+and not as a penalty: the platform never decides an attack succeeded. Nothing of it reaches the defence state,
+the result or the debrief.
+
+On screen (`front/src/panes/Missions.tsx` inside `console/Memo.tsx`): 단계 numbered, a green check when done;
+목표 with the red 탈취됨 when fallen; a row that just turned done is tinted for a few seconds; the closed memo
+shows `done / total` beside its button. The staff problem editor has 미션 단계: 워게임 기본 단계 (checked: the
+wargame's list, shown read-only) or the problem's own rows (name, 요청 경로 / 명령 / 탈취 데이터 제출, value).
+
+A problem is played only in a Player vs AI round, and steps show only in a sandbox round, so a problem's own
+steps are stored, exported and frozen but shown nowhere until a problem can be played as a sandbox round.
+
+Sandbox console. `/rounds/<n>/attack` and `/rounds/<n>/defence` draw the same console in a sandbox round
+(`layouts.sandbox`, `SandboxConsole`): each rail entry carries its side, the rail draws the 블루팀 and 레드팀
+labels and a rule between them, each pane gets its own side, and the memo shows the side of the open pane (the
+wargame's description on blue, missions on red). The header drops the 레드팀 콘솔 / 블루팀 콘솔 switch and
+carries both sides' facts (남은 기회 and the spent-IP line). 출발지 IP stays a red rail pane, as the morning's
+entry placed it. The round API is unchanged.
+
+Tests: `platform/tests/domain/test_missions.py`, `platform/tests/training/attack/test_missions.py`,
+`platform/tests/training/content/test_catalog.py`, `platform/tests/training/content/test_staff_problems.py`,
+`front/src/console/missions.test.tsx`.

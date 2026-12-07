@@ -12,6 +12,7 @@ import yaml
 
 from cr.config import WARGAME_ID, in_number_order, site_name
 from cr.errors import ServerError
+from domain.missions import step_errors
 from domain.problems import CatalogCase, WargameCatalog
 from domain.traffic import limit_burst_floor, limit_floor
 from training.attack.cases import load_cases
@@ -20,9 +21,11 @@ WARGAMES = "wargames"
 CASES = "cases"
 DECLARED = "wargame.yaml"
 FIELDS = ("id", "app", "title", "image", "objective_model", "case_file", "default_traffic")
-OBJECTIVE_MODELS = ("loot_verified", "effect_observed")
+LOOT_VERIFIED = "loot_verified"
+OBJECTIVE_MODELS = (LOOT_VERIFIED, "effect_observed")
 TIER_FIELDS = ("key", "name", "category", "difficulty")
-SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", "probes/manifest.json")
+MISSIONS = "missions.yaml"
+SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
 
 
 class CatalogBroken(ServerError):
@@ -75,6 +78,7 @@ class Wargame:
     probes: Probes | None
     limit_floor_rpm: int | None = None
     limit_floor_burst: int | None = None
+    missions: tuple[dict[str, Any], ...] = ()
 
     @property
     def public_url(self) -> str:
@@ -104,6 +108,7 @@ class Wargame:
             cases={case.name: CatalogCase(malicious=case.malicious, recorded=case.name in self.recorded,
                                           tool_case=case.tool_case) for case in self.cases},
             objectives=frozenset(objective.key for objective in self.objectives),
+            takes_loot=self.objective_model == LOOT_VERIFIED,
         )
 
 
@@ -174,6 +179,7 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         case_file=declared["case_file"], default_traffic=declared["default_traffic"], cases=cases,
         objectives=read_objectives(folder), secret=read_secret(folder), traffic_profiles=profiles, probes=read_probes(folder),
         limit_floor_rpm=read_limit_floor(folder), limit_floor_burst=read_limit_burst_floor(folder),
+        missions=read_missions(folder, declared["objective_model"] == LOOT_VERIFIED),
     )
 
 
@@ -210,6 +216,16 @@ def read_objectives(folder: Path) -> tuple[Objective, ...]:
                      for tier in tiers)
     except (KeyError, TypeError, ValueError) as broken:
         raise CatalogBroken(f"{folder / 'objectives.yaml'} has a malformed tier: {broken!r}") from broken
+
+
+def read_missions(folder: Path, takes_loot: bool) -> tuple[dict[str, Any], ...]:
+    if not (folder / MISSIONS).is_file():
+        return ()
+    steps = (loaded(folder / MISSIONS) or {}).get("steps") or []
+    broken = step_errors(steps, "steps", takes_loot)
+    if broken:
+        raise CatalogBroken(f"{folder / MISSIONS}: " + ", ".join(f"{error.path} {error.code}" for error in broken))
+    return tuple({"key": step["key"], "name": step["name"], "check": step["check"]} for step in steps)
 
 
 def read_secret(folder: Path) -> dict[str, Any]:

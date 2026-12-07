@@ -1,9 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import type { ConsoleSpec, RailEntry } from "../layouts";
+import { sideOf, type ConsoleSpec, type RailEntry } from "../layouts";
 import { setHash, usePlace } from "../router";
 import { t } from "../strings";
-import { ConsoleLayout, KeptPane, Rail, type Crumb } from "../ui";
+import { ConsoleLayout, KeptPane, Rail, type Crumb, type RailItem } from "../ui";
 import { Memo } from "./Memo";
 import { roundGone } from "./RoundHeader";
 import { AppPage } from "../shell/AppPage";
@@ -24,6 +24,15 @@ export interface ConsoleProps {
   open?: PaneId;
 }
 
+const TEAM = { attack: "side.attack.team", defence: "side.defence.team" } as const;
+
+export function railItems(rail: RailEntry[]): RailItem[] {
+  return rail.map((entry) => ({
+    id: entry.pane, label: t(entry.label), icon: entry.icon, reserved: entry.reserved,
+    group: entry.side ? { label: t(TEAM[entry.side]), side: entry.side } : undefined,
+  }));
+}
+
 function PaneSlot({ id, round, side }: { id: PaneId; round: number; side: Side }) {
   const Shown = panes[id];
   return <Shown round={round} side={side} />;
@@ -40,6 +49,8 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
   const active = fromHash ?? (open && onRail(open) ? open : first);
   const [visited, setVisited] = useState<PaneId[]>([]);
   const mounted = active && !visited.includes(active) ? [...visited, active] : visited;
+  const sideFor = (id: PaneId) => sideOf(rail.find((entry) => entry.pane === id), side);
+  const memoSide = active ? sideFor(active) : side;
   if (mounted !== visited) setVisited(mounted);
 
   if (roundGone(read.error)) {
@@ -55,15 +66,15 @@ export function Console({ spec, round, side = spec.side, title, crumbs, header, 
       {header}
       <ConsoleLayout
         rail={rail.length > 0 && active
-          ? <Rail items={rail.map((entry) => ({ id: entry.pane, label: t(entry.label), icon: entry.icon, reserved: entry.reserved }))} value={active} onSelect={setHash} />
+          ? <Rail items={railItems(rail)} value={active} onSelect={setHash} />
           : undefined}
       >
         {mounted.filter((id) => onRail(id)).map((id) => (
           <KeptPane key={id} shown={id === active}>
-            <PaneSlot id={id} round={round} side={side} />
+            <PaneSlot id={id} round={round} side={sideFor(id)} />
           </KeptPane>
         ))}
-        <Memo round={round} side={side} />
+        <Memo key={memoSide} round={round} side={memoSide} />
       </ConsoleLayout>
     </AppPage>
   );

@@ -3,13 +3,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from domain.missions import step_errors
 from domain.round_rules import ALLOWED_MATCHUPS, Matchup, Side, bot_sides
 from domain.types import FieldError
 
 PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
 ROUND_FIELDS = ("matchups", "posture", "probe_cases", "objectives", "traffic", "benign_every_s",
-                "time_limit_s", "bot_steps", "cards")
+                "time_limit_s", "bot_steps", "cards", "missions")
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,7 @@ class WargameCatalog:
     objectives: frozenset[str] = frozenset()
     steps: frozenset[str] = frozenset()
     cards: frozenset[str] = frozenset()
+    takes_loot: bool = False
 
 
 def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog]) -> list[FieldError]:
@@ -99,6 +101,8 @@ def _round(setup: Mapping, wargame: WargameCatalog | None, side: object, publish
     errors.extend(_listed(setup, "objectives", wargame, _objective, lambda found: found.objectives))
     errors.extend(_listed(setup, "bot_steps", wargame, _step, lambda found: found.steps))
     errors.extend(_listed(setup, "cards", wargame, _card, lambda found: found.cards))
+    if setup.get("missions") is not None:
+        errors.extend(step_errors(setup["missions"], "round.missions", wargame.takes_loot if wargame else True))
     if published:
         errors.extend(_bot_seats(setup))
 

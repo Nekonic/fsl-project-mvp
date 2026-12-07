@@ -121,7 +121,7 @@ def test_every_closed_set_error_names_the_values_it_allows():
     assert choices(doc) == {
         "problem.colour": ("wargame", "side", "title", "summary", "body", "published"),
         "round.speed": ("matchups", "posture", "probe_cases", "objectives", "traffic", "benign_every_s",
-                        "time_limit_s", "bot_steps", "cards"),
+                        "time_limit_s", "bot_steps", "cards", "missions"),
         "round.matchups[0]": ("def_vs_bot",),
         "round.probe_cases[0]": ("board-sqli",),
         "round.probe_cases[1]": ("board-sqli",),

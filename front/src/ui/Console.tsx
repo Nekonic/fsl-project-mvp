@@ -1,4 +1,4 @@
-import type { ComponentChildren } from "preact";
+import { Fragment, type ComponentChildren } from "preact";
 import { cx } from "./classes";
 import { Icon, type IconName } from "./Icon";
 
@@ -30,11 +30,17 @@ export function RoundBar({ side, facts = [], actions }: RoundBarProps) {
   );
 }
 
+export interface RailGroup {
+  label: string;
+  side: "attack" | "defence";
+}
+
 export interface RailItem {
   id: string;
   label: ComponentChildren;
   icon: IconName;
   reserved?: boolean;
+  group?: RailGroup;
 }
 
 export interface RailProps {
@@ -43,16 +49,28 @@ export interface RailProps {
   onSelect: (id: string) => void;
 }
 
+function startsGroup(items: RailItem[], index: number): RailGroup | undefined {
+  const group = items[index]?.group;
+  return group && group.label !== items[index - 1]?.group?.label ? group : undefined;
+}
+
 export function Rail({ items, value, onSelect }: RailProps) {
   return (
     <nav class="rail" role="tablist">
-      {items.map((item) => (
-        <button key={item.id} type="button" role="tab" class={item.reserved ? "rail-btn is-reserved" : "rail-btn"} aria-selected={item.id === value}
-          aria-hidden={item.reserved ? "true" : undefined} tabIndex={item.reserved ? -1 : undefined} disabled={item.reserved} onClick={() => onSelect(item.id)}>
-          <Icon name={item.icon} />
-          <span>{item.label}</span>
-        </button>
-      ))}
+      {items.map((item, index) => {
+        const head = startsGroup(items, index);
+        return (
+          <Fragment key={item.id}>
+            {head && index > 0 && <hr class="rail-rule" aria-hidden="true" />}
+            {head && <span class={`rail-group is-${head.side}`}>{head.label}</span>}
+            <button type="button" role="tab" class={item.reserved ? "rail-btn is-reserved" : "rail-btn"} aria-selected={item.id === value}
+              aria-hidden={item.reserved ? "true" : undefined} tabIndex={item.reserved ? -1 : undefined} disabled={item.reserved} onClick={() => onSelect(item.id)}>
+              <Icon name={item.icon} />
+              <span>{item.label}</span>
+            </button>
+          </Fragment>
+        );
+      })}
     </nav>
   );
 }

@@ -506,3 +506,24 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .memo-scroll .written-heading { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; color: var(--primary); }
 .memo-scroll .written-heading::before { content: ""; flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--lime); }
 .memo-scroll .prose, .memo-scroll .written-list { line-height: 1.72; }
+.memo-foot { display: flex; align-items: center; gap: 8px; }
+.memo-count { height: 26px; padding: 0 11px; border-radius: 13px; display: flex; align-items: center; background: var(--panel); color: var(--primary); border: 1px solid var(--border-strong); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.missions { display: flex; flex-direction: column; gap: 4px; margin: 2px -8px 0; }
+.memo-scroll .missions { margin: 4px -8px 0; }
+.missions-head { margin: 8px 8px 2px; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 800; color: var(--primary); }
+.missions-head::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--danger); }
+.missions-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.mission { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; font-size: 13.5px; line-height: 1.4; color: var(--text); transition: background-color 0.4s; }
+.mission-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--primary); }
+.mission.is-done .mission-mark { background: var(--success); border-color: var(--success); color: var(--text-inverse); }
+.mission-name { flex: 1; min-width: 0; }
+.mission-lost { flex: none; color: var(--danger-text); font-size: 12.5px; font-weight: 700; }
+.mission.is-fresh { background: var(--success-soft); }
+.rail-group { display: none; }
+.rail-rule { display: none; }
+@media (min-width: 768px) {
+  .rail-group { display: block; width: calc(var(--rail-width) - 8px); padding: 3px 0; border-radius: 4px; text-align: center; font-size: 12px; font-weight: 800; }
+  .rail-group.is-defence { color: var(--primary-text); background: var(--primary-soft); }
+  .rail-group.is-attack { color: var(--danger-text); background: var(--danger-soft); }
+  .rail-rule { display: block; width: calc(var(--rail-width) - 16px); height: 1px; margin: 4px 0; border: 0; background: var(--border-strong); }
+}

@@ -3,6 +3,7 @@ import { errorLine, t, tFor, type ShownError } from "../../strings";
 import { Checkbox, Field, FormGrid, Input, Row, Stack, Subhead, EditorGroup, FieldNote, LineList, WithUnit } from "../../ui";
 import { BOT_MATCHUPS } from "../../matchups";
 import { textUnder, type SetupBody } from "./document";
+import { MissionsEditor, type MissionStep } from "./MissionsEditor";
 
 export interface RoundSetupEditorProps {
   setup: SetupBody;
@@ -13,6 +14,7 @@ export interface RoundSetupEditorProps {
   cards: Schemas["CardLine"][];
   objectiveNames?: Record<string, string>;
   probeCases?: Schemas["ProbeCaseChoice"][];
+  defaultMissions?: MissionStep[];
 }
 
 export function objectiveLabel(names: Record<string, string>, key: string): string {
@@ -34,7 +36,7 @@ function lineNote(errors: ShownError[], path: string): string | undefined {
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, cards, objectiveNames = {}, probeCases = [] }: RoundSetupEditorProps) {
+export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, cards, objectiveNames = {}, probeCases = [], defaultMissions = [] }: RoundSetupEditorProps) {
   const change = (patch: Partial<SetupBody>) => onSetup({ ...setup, ...patch });
   const added = async (patch: Partial<SetupBody>, path: string) => {
     const next = { ...setup, ...patch };
@@ -102,6 +104,8 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
             onAdd={(key) => added({ objectives: [...objectives, key] }, `round.objectives[${objectives.length}]`)} />
         </EditorGroup>
       </FormGrid>
+
+      <MissionsEditor missions={setup.missions} defaults={defaultMissions} errors={errors} onMissions={(missions) => change({ missions })} />
 
       <FormGrid>
         <Field label={t("staff.round.benign_every")} error={textUnder(errors, "round.benign_every_s")}>

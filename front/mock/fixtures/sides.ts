@@ -9,6 +9,10 @@ const objectives = [
 const brief = { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" };
 const target = { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] };
 
+export function objectiveLines(listed: Array<{ key: string; name: string; state: string; penalty: boolean }>) {
+  return listed.map((objective) => ({ key: objective.key, name: objective.name, group: "objective" as const, done: objective.state === "lost" && !objective.penalty }));
+}
+
 export const remaining = {
   origin: { id: "ar-1", label: "AR", ip: "181.8.0.10" },
   left: 29,
@@ -41,6 +45,7 @@ export const fixtures = [
     ],
     remaining,
     takes_loot: true,
+    missions: objectiveLines(objectives),
   })),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)),

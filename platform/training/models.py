@@ -78,6 +78,7 @@ class RoundSetup(models.Model):
     time_limit_s = models.PositiveIntegerField(null=True, blank=True)
     bot_steps = models.JSONField(default=list)
     cards = models.JSONField(default=list)
+    missions = models.JSONField(null=True, blank=True, default=None)
 
 
 PURPOSES = [(purpose, purpose) for purpose in ("round", "probe")]

@@ -593,6 +593,7 @@ READS = (
     (ALERTS_READ, lambda found: alert_feed.ingest_alerts(found)),
     (OBSERVING, observe),
     ("reading commands", lambda found: attack.read_commands(found)),
+    ("noting mission steps", lambda found: attack.note_missions(found)),
     ("ending the tool runs that finished", lambda found: attack.finished_runs(found)),
     (TERMINAL_RELOAD, lambda found: defence.record_terminal_reload(found)),
     ("counting the defender's mistakes", lambda found: defence.count_mistakes(found)),

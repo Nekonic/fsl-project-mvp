@@ -59,6 +59,7 @@ KINDS: dict[str, Kind] = {
     "origin.switched": Kind({"ip": TEXT}, ATTACK_SIDE, optional={"by": TEXT}),
     "origin.refused": Kind({"ip": TEXT, "by": TEXT}, DEFENCE_SIDE),
     "origins.spent": Kind({}, ATTACK_SIDE),
+    "mission.done": Kind({"key": TEXT}, ATTACK_SIDE),
     "loot.refused": Kind({"reason": TEXT, "matched": NUMBER}, ATTACK_SIDE, optional={"wrong": TEXTS}),
     "alert.seen": Kind({"alert": NUMBER, "engine": TEXT, "signature": TEXT}, DEFENCE_SIDE),
     "rule.applied": Kind({"engine": TEXT, "version": NUMBER, "source": TEXT}, DEFENCE_SIDE,

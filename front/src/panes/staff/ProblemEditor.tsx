@@ -195,7 +195,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
 
         <EditorSection>
           <RoundSetupEditor setup={draft.round} onSetup={(round) => change({ round })} errors={errors} checkAdd={checkAdd}
-            steps={steps.data ?? []} cards={chosenWargame?.cards ?? []} objectiveNames={objectiveNamesOf(chosenWargame)} probeCases={chosenWargame?.probe_cases ?? []} />
+            steps={steps.data ?? []} cards={chosenWargame?.cards ?? []} objectiveNames={objectiveNamesOf(chosenWargame)} probeCases={chosenWargame?.probe_cases ?? []} defaultMissions={chosenWargame?.missions ?? []} />
           <WargameCatalog wargame={chosenWargame} />
           {publish}
         </EditorSection>

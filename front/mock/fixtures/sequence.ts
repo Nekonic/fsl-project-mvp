@@ -91,6 +91,7 @@ function attackStateOf(round: number, step: SequenceStep) {
     remaining: filled ? { origin: ORIGINS[spent]!, left: ORIGINS.length - spent, total: ORIGINS.length, spent: ORIGINS.slice(0, spent).map((one) => one.ip) }
       : { origin: null, left: 0, total: 0, spent: [] },
     takes_loot: true,
+    missions: [],
   };
 }
 

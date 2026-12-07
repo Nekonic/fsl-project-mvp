@@ -1,0 +1,144 @@
+import pytest
+
+from domain.missions import (
+    COMMAND,
+    LOOT,
+    OBJECTIVE,
+    REQUEST,
+    STEP,
+    Check,
+    MissionLine,
+    Missions,
+    ObjectiveMark,
+    Step,
+    Trail,
+    check_of,
+    lines,
+    programs_in,
+    shows_steps,
+    step_errors,
+    steps_done,
+    steps_of,
+)
+
+VISIT = Step("visit", "visit the site", Check(REQUEST, "/"))
+SEARCH = Step("search", "ask the search page", Check(REQUEST, "/search/"))
+SCAN = Step("scan", "scan with nmap", Check(COMMAND, "nmap"))
+SQLMAP = Step("sqlmap", "run sqlmap", Check(COMMAND, "sqlmap"))
+HAND_IN = Step("loot", "hand in loot", Check(LOOT))
+ALL = (VISIT, SEARCH, SCAN, SQLMAP, HAND_IN)
+
+
+@pytest.mark.parametrize("text, check", [
+    ("request /search/", Check(REQUEST, "/search/")),
+    ("command nmap", Check(COMMAND, "nmap")),
+    ("loot", Check(LOOT)),
+    ("request search", None),
+    ("request /a b", None),
+    ("command nmap -sV", None),
+    ("command ", None),
+    ("loot now", None),
+    ("shell ls", None),
+    (None, None),
+])
+def test_a_check_is_a_kind_and_its_value(text, check):
+    assert check_of(text) == check
+
+
+def test_nothing_done_before_any_action():
+    assert steps_done(ALL, Trail()) == frozenset()
+
+
+def test_a_request_under_the_prefix_does_the_step_whatever_it_answered():
+    done = steps_done(ALL, Trail(paths=("/search/?q=x",)))
+
+    assert done == {"visit", "search"}
+
+
+def test_a_query_string_alone_does_not_reach_a_path():
+    assert steps_done((SEARCH,), Trail(paths=("/?next=/search/",))) == frozenset()
+
+
+def test_a_command_line_names_its_programs_after_prefixes_and_pipes():
+    assert programs_in("sudo nmap -sV board") == {"nmap"}
+    assert programs_in("FOO=1 /usr/bin/sqlmap -u x | tee out") == {"sqlmap", "tee"}
+    assert programs_in("echo nmap; curl -s x && sqlmap -h") == {"echo", "curl", "sqlmap"}
+    assert programs_in("echo 'unterminated") == {"echo"}
+
+
+def test_a_program_named_only_as_an_argument_does_not_count():
+    assert steps_done((SCAN,), Trail(commands=("echo nmap",))) == frozenset()
+
+
+def test_a_command_or_a_tool_run_does_the_command_step():
+    assert steps_done(ALL, Trail(commands=("nmap -sV board",))) == {"scan"}
+    assert steps_done(ALL, Trail(tools=("sqlmap",))) == {"sqlmap"}
+
+
+def test_a_loot_submission_does_the_loot_step_even_when_refused():
+    assert steps_done(ALL, Trail(loot_sent=True)) == {"loot"}
+
+
+def test_steps_show_in_a_sandbox_round_only():
+    assert shows_steps("sandbox")
+    assert not shows_steps("atk_vs_bot") and not shows_steps("pvp") and not shows_steps("def_vs_bot")
+    assert not shows_steps("")
+
+
+def test_lines_put_steps_before_objectives_and_objectives_follow_the_target():
+    missions = Missions(steps=(VISIT, SCAN), objectives=(ObjectiveMark("partial", "some accounts", True),
+                                                         ObjectiveMark("admin", "the admin account", False)))
+
+    assert lines("sandbox", missions, {"scan"}) == (
+        MissionLine("visit", "visit the site", STEP, False),
+        MissionLine("scan", "scan with nmap", STEP, True),
+        MissionLine("partial", "some accounts", OBJECTIVE, True),
+        MissionLine("admin", "the admin account", OBJECTIVE, False),
+    )
+
+
+def test_outside_a_sandbox_round_only_objectives_are_lines():
+    missions = Missions(steps=(VISIT,), objectives=(ObjectiveMark("partial", "some accounts", False),))
+
+    assert [line.group for line in lines("atk_vs_bot", missions, {"visit"})] == [OBJECTIVE]
+
+
+def test_a_step_done_does_not_mark_an_objective():
+    missions = Missions(steps=(HAND_IN,), objectives=(ObjectiveMark("partial", "some accounts", False),))
+
+    assert [line.done for line in lines("sandbox", missions, {"loot"})] == [True, False]
+
+
+def test_step_list_errors_name_each_broken_field():
+    given = [
+        {"key": "visit", "name": "visit", "check": "request /"},
+        {"key": "visit", "name": "again", "check": "request /a"},
+        {"key": "Bad Key", "name": "", "check": "shell ls", "extra": 1},
+        {"key": "loot", "name": "loot", "check": "loot"},
+        "not a step",
+    ]
+
+    found = {(error.path, error.code) for error in step_errors(given, "missions", takes_loot=False)}
+
+    assert found == {
+        ("missions[1].key", "duplicate_key"),
+        ("missions[2].key", "not_a_key"),
+        ("missions[2].name", "required"),
+        ("missions[2].check", "not_a_check"),
+        ("missions[2].extra", "unknown_field"),
+        ("missions[3].check", "loot_not_taken"),
+        ("missions[4]", "not_an_object"),
+    }
+
+
+def test_a_good_list_has_no_errors_and_reads_back_as_steps():
+    given = [{"key": "visit", "name": "visit the site", "check": "request /"},
+             {"key": "loot", "name": "hand in loot", "check": "loot"}]
+
+    assert step_errors(given, "missions", takes_loot=True) == []
+    assert steps_of(given) == (VISIT, HAND_IN)
+
+
+def test_an_empty_list_is_allowed_and_a_non_list_is_not():
+    assert step_errors([], "round.missions", takes_loot=True) == []
+    assert [error.code for error in step_errors({}, "round.missions", takes_loot=True)] == ["not_a_list"]

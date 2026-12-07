@@ -1,0 +1,18 @@
+# Steps a sandbox round shows on the attack memo; see w1/missions.yaml.
+# The objectives are seen in the site's own database, so no step hands in loot.
+steps:
+  - key: visit
+    name: 기업 사이트 접속
+    check: request /
+  - key: scan
+    name: nmap으로 포트 스캔
+    check: command nmap
+  - key: whatweb
+    name: whatweb 실행
+    check: command whatweb
+  - key: register
+    name: 회원가입 페이지에 요청 보내기
+    check: request /register/
+  - key: ajax
+    name: admin-ajax.php에 요청 보내기
+    check: request /wp-admin/admin-ajax.php

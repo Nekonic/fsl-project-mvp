@@ -7,6 +7,12 @@ from training.models import PROBLEM_SIDES
 MATCHUPS = ["def_vs_bot", "atk_vs_bot"]
 
 
+class MissionStep(serializers.Serializer):
+    key = serializers.CharField()
+    name = serializers.CharField()
+    check = serializers.CharField()
+
+
 class RoundSetup(serializers.Serializer):
     matchups = serializers.ListField(child=serializers.ChoiceField(choices=MATCHUPS))
     posture = serializers.CharField(allow_null=True, required=False)
@@ -17,6 +23,7 @@ class RoundSetup(serializers.Serializer):
     time_limit_s = serializers.IntegerField(allow_null=True, required=False)
     bot_steps = serializers.ListField(child=serializers.CharField(), required=False)
     cards = serializers.ListField(child=serializers.CharField(), required=False)
+    missions = MissionStep(many=True, allow_null=True, required=False)
 
 
 class InlinePosture(serializers.Serializer):
@@ -127,6 +134,11 @@ class Wargame(serializers.Serializer):
     probe_cases = serializers.SerializerMethodField()
     cases = serializers.SerializerMethodField()
     probes = serializers.SerializerMethodField()
+    missions = serializers.SerializerMethodField()
+
+    @extend_schema_field(MissionStep(many=True))
+    def get_missions(self, wargame) -> list[dict]:
+        return [dict(step) for step in wargame.missions]
 
     @extend_schema_field(CaseLine(many=True))
     def get_cases(self, wargame) -> list[dict]:

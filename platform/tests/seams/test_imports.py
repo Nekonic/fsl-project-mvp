@@ -30,7 +30,8 @@ LAYERS = (
     (8, COORDINATORS),
     (6, ("training/round/auth.py", "training/content/catalog.py", "training/content/problems.py",
          "training/content/bot_catalog.py")),
-    (7, ("training/attack/actions.py", "training/attack/origins.py", "training/defence/*")),
+    (7, ("training/attack/actions.py", "training/attack/origins.py", "training/attack/missions.py",
+         "training/defence/*")),
 )
 FRAMEWORKS = ("django", "rest_framework", "drf_spectacular")
 L1_THIRD_PARTY = ("requests", "yaml")

@@ -56,6 +56,7 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["round.cards", "staff.round.cards"],
   ["round.probe_cases", "staff.round.probe_cases"],
   ["round.objectives", "staff.round.objectives"],
+  ["round.missions", "staff.round.missions"],
   ["round.traffic", "staff.round.traffic"],
   ["round.benign_every_s", "staff.round.benign_every"],
   ["round.time_limit_s", "staff.round.time_limit"],

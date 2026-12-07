@@ -44,6 +44,13 @@ class ObjectiveLine(serializers.Serializer):
     penalty = serializers.BooleanField()
 
 
+class MissionLine(serializers.Serializer):
+    key = serializers.CharField()
+    name = serializers.CharField()
+    group = serializers.ChoiceField(choices=["step", "objective"])
+    done = serializers.BooleanField()
+
+
 class AttackState(serializers.Serializer):
     round = serializers.IntegerField()
     matchup = serializers.CharField()
@@ -57,6 +64,7 @@ class AttackState(serializers.Serializer):
     origins = OriginLine(many=True)
     remaining = Remaining()
     takes_loot = serializers.BooleanField()
+    missions = MissionLine(many=True)
 
 
 class LastFired(serializers.Serializer):
