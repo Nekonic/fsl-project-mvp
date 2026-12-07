@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-07 15:50 (UTC+9)
+갱신: 2026-12-07 17:40 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -72,6 +72,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-07 15:51-17:38 워게임 번호(user-orders #166) 라이브 확인, `r49-newcomer`. 메인의 문제 목록에 w1 커뮤니티 게시판, w2 기업 사이트와 한국어 설명. w1 range 1202, 샌드박스 라운드 1248: 내 PC 접속 화면에 `w1 커뮤니티 게시판 http://w1.range.fsl.aps.or.kr/`, kali에서 `getent hosts w1.range.fsl.aps.or.kr`은 121.134.88.42이고 board.com, board.fsl은 빈 결과, curl 200, WAF 터미널 `/etc/nginx/defence`에는 `http.conf`와 `server.conf`만 있음, Kibana에서 `vhost:"w1.range.fsl.aps.or.kr"` 394건이고 `status:403`은 0건, 레드팀 콘솔의 UNION SQL 인젝션은 CRS 942100과 IDS 9000001 알림으로 남음, 끝낸 뒤 결과와 복기가 열림. 라운드 1249에서 WireGuard 프로필을 이 호스트의 network namespace에 올려 `curl http://w1.range.fsl.aps.or.kr/`이 200(이름은 호스트 DNS로 121.134.88.42), 이 요청은 복기에 kali 출발지 5.188.10.252의 행동으로 잡힘. 끝난 뒤 namespace와 프로필을 지움. w2 range 1203, 샌드박스 라운드 1250: kali에서 w2 이름은 121.134.88.42, corp.com·corp.fsl·board.com은 빈 결과, curl 200, WAF 파일은 같은 두 개, Kibana `vhost:"w2.range.fsl.aps.or.kr"` 42건, 403 0건, 결과와 복기가 열림. 옮기기 전 라운드 1222(기록 1201)는 스태프 기록 목록에서 `w2 기업 사이트`로 열림. acceptance 32개 모듈(`bin/acceptance --only`, 두 번에 나눔): 56개 통과(43분), 41개 통과(35분), 실패 0. 새로 찾은 결함: w2 검색 `?s=x' UNION SELECT ...`에 CRS가 942100 등 네 룰로 반응했지만(WAF `audit.log`에 있음) 알림이 Elasticsearch와 라운드에 오지 않음. 감사 기록에 응답 본문(part E)이 들어가 한 줄이 77,457바이트가 되고, rsyslog `maxMessageSize`가 64k라 잘림. 응답이 큰 페이지(WordPress 검색 71 KB)에서 난 CRS 알림은 탐지로 세지 않음. 이번 변경 전부터 있던 결함임. 스크린샷은 `~/.cache/fsl-work/fix-1207/wnum-live/`.
 - 2026-12-07 14:10-15:44 `cr-kali-bake11`, `cr-waf-bake12`, `cr-target-bake6`을 굽고 replace(15:13-15:44, exit 0). 열린 allocation이 없어 굽기 전에 slot 네 개를 지움(`staff_pool_empty`). `bin/facts`: VM이 `origin/dev`와 같은 커밋, slot 1-3 w1과 slot 4 w2 모두 free, refill idle, secret 파일 넷 모두 uid 10001 소유. slot 1: waf `server_name w1.range.fsl.aps.or.kr`, upstream은 target의 8000, `/etc/nginx/defence`에 `http.conf`와 `server.conf`만 있고 `nginx -t` 통과, kali `/etc/hosts`에 `121.134.88.42 w1.range.fsl.aps.or.kr` 한 줄(board, corp 줄 없음), target에 board와 board-db가 healthy. slot 4: waf `server_name w2.range.fsl.aps.or.kr`, `Host: w2.range.fsl.aps.or.kr`로 200, corp-wp와 corp-db가 healthy. 라운드와 acceptance는 돌리지 않음.
 - 2026-12-07 01:35-03:36 사이트 이름 변경(user-orders #163) 확인. `--refresh`만으로는 slot이 다시 만들어지지 않아 `bin/cloud up`으로 pool을 맞춤(stack 템플릿이 바뀌어 slot 네 개를 새로 만듦, 01:49 끝). board 라운드 1220(`r49-newcomer` 공격, `r49-joiner` 방어): kali에서 `getent hosts board.com`은 빈 결과, `board.fsl.aps.or.kr`은 121.134.88.42, curl 200. WAF `server_name`에 새 이름이 붙고 `nginx -t` 통과. Kibana에서 고객 요청 368건의 `vhost`가 모두 `board.fsl.aps.or.kr`이고 다른 vhost나 403은 0건. 사이트 창에서 로그인 POST(틀린 계정이라 200)와 댓글(302, 화면에 보임)이 새 이름으로 감. corp 라운드 1222: 홈과 `/register/` HTML에 `corp.com`이 없고, 가입이 1초 안에 끝나 프로필 화면으로 감. 라운드 1221에서 WireGuard 프로필을 이 호스트의 network namespace에 올려 `curl http://board.fsl.aps.or.kr/`이 200, 제목 "커뮤니티 게시판"(이름은 호스트 DNS로 121.134.88.42, 접속 지점은 내부 주소 192.168.2.247:51821). probes 다시 녹음: 처음엔 요청 하나짜리 probe가 모두 24바이트(헤더만)로 나와, 캡처를 `--immediate-mode`로 고치고 다시 녹음해 모든 pcap이 새 Host를 담음. 문제 16, 17, 19, 20, 41, 43 본문의 사이트 이름을 staff API로 바꿈(백업 `~/.cache/fsl-work/backup-safe/problem-texts-1207/`). acceptance 32개 모듈(`bin/acceptance --only`, 두 번): 97개 통과, 실패 0(60개 50분, 37개 31분). 스크린샷은 `~/.cache/fsl-work/fix-1207/names-live/`.
 - 2026-12-06 22:05-12-07 00:51 주소 무작위 추첨(user-orders #164) 확인. 라운드 1170(slot 1)과 1171(slot 2)에서 kali NIC에 그 라운드에 뽑힌 /32 30개가 붙고, WAF access 로그의 출발지는 모두 그 라운드 추첨값이자 선언된 대역 안임. 러시아 출발지 5.188.10.154 → 5.188.10.30, 한국 고객 175.192.0.170 → 175.192.0.99, Googlebot(/27) 66.249.64.6·.14 → .12·.3. Kakao(/31)와 UptimeRobot(/32)은 대역이 꽉 차 그대로. 미국 고객은 254개 중 34개를 뽑아 두 라운드에 2개가 우연히 겹침. 라운드 1170 복기는 끝난 뒤에도 5.188.10.154를 보여 줌. acceptance에서 kali의 `nmap -sS`가 80번을 `filtered`로 읽는 결함이 나와(기본 경로 `src`가 고정 주소로 남아 SNAT 전 응답을 못 알아봄) 출발지를 쓸 때 경로 `src`도 바꾸도록 고침. 라운드 1189에서 5.188.10.19와 다음 IP 181.8.0.7 모두 `open`. acceptance 32개 모듈 전부 통과(실패 5건은 이 수정과 다른 갈래의 ssh·nginx 알림 수정 뒤 재실행 통과). 스크린샷은 `~/.cache/fsl-work/fix-1206/random-live/`.
@@ -93,7 +94,6 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 워게임 번호와 사이트 이름 하나(user-orders #166)는 이미지까지 들어감. 남은 일:
 - `bin/record-probes w1`, `w2`로 probes(pcap 포함)를 다시 녹음. 지금 pcap에는 옛 이름 `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`이 남아 있음.
 - 옛 사이트 이름을 쓰는 문제 16, 17, 19, 20, 41, 43을 스태프 API로 고침.
-- 공개 DNS에 와일드카드 A 레코드 `*.range.fsl` → 121.134.88.42(DNS only)가 있어야 함.
 
 ## main에 올리는 절차
 
