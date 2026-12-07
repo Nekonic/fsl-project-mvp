@@ -20,7 +20,7 @@ def running(allocation, learner, other):
 
 
 def site(found, rest="") -> str:
-    return f"/site-proxy/{found.pk}/board.range.fsl.aps.or.kr/{rest}"
+    return f"/site-proxy/{found.pk}/w1.range.fsl.aps.or.kr/{rest}"
 
 
 def test_the_attack_player_s_site_pane_request_is_an_action_like_any_send(browser, cloud, running, other):
@@ -75,7 +75,7 @@ def test_the_defence_player_browses_with_the_allocation_s_marker_from_a_customer
     drawn = [one for placed in running.traffic["addresses"]["customers"].values() for one in placed]
     assert sent and any(f"--interface {address}" in sent[-1].text for address in drawn)
     listed = browser.get(url(running, "site/requests/")).json()
-    assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "http://board.range.fsl.aps.or.kr/", 200)]
+    assert [(one["method"], one["url"], one["status"]) for one in listed] == [("GET", "http://w1.range.fsl.aps.or.kr/", 200)]
     assert browser.get(url(running, f"site/requests/?after={listed[-1]['id']}")).json() == []
 
 
@@ -89,7 +89,7 @@ def test_one_player_never_sees_the_other_player_s_site_requests_or_cookies(brows
     defence_listed = browser.get(url(running, "site/requests/")).json()
     browser.get(site(running))
 
-    assert [one["url"] for one in attack_listed] == ["http://board.range.fsl.aps.or.kr/posts/1/?q=모의 해킹"], (
+    assert [one["url"] for one in attack_listed] == ["http://w1.range.fsl.aps.or.kr/posts/1/?q=모의 해킹"], (
         "review r35 A3: the site pane's request list showed the path percent-encoded")
     assert defence_listed == []
     assert "sessionid=attacker" not in customers.matching(running.allocation.browse_marker)[-1].text
@@ -137,7 +137,7 @@ def test_staff_read_the_range_s_slots(as_staff, cloud, allocation):
     slots = as_staff.get("/api/staff/range/").json()["slots"]
 
     assert [(one["slot"], one["wargame"], one["allocation"], one["refill"]["state"]) for one in slots] == [
-        (1, "board", allocation.pk, "idle"), (2, "corp", None, "idle")]
+        (1, "w1", allocation.pk, "idle"), (2, "w2", None, "idle")]
 
 
 def test_recording_probes_writes_redacted_recordings_and_a_manifest_then_releases_the_allocation(
@@ -150,10 +150,10 @@ def test_recording_probes_writes_redacted_recordings_and_a_manifest_then_release
     monkeypatch.setattr(probes, "threaded", lambda work: work())
     slot.target.answer("/internal/auth-users", json.dumps({"admin": "pbkdf2_sha256$placeholder"}))
 
-    started = as_staff.post("/api/staff/wargames/board/probes/record/")
+    started = as_staff.post("/api/staff/wargames/w1/probes/record/")
     allocation_id = started.json()["allocation"]
     progress = as_staff.get(f"/api/staff/probes/{allocation_id}/").json()
-    folder = tmp_path / "wargames" / "board" / "probes"
+    folder = tmp_path / "wargames" / "w1" / "probes"
     manifest = json.loads((folder / "manifest.json").read_text())
 
     assert started.status_code == 202 and progress["state"] == "done", progress
@@ -173,13 +173,13 @@ def test_staff_download_the_wargame_s_recordings_to_commit(as_staff, settings, t
     import base64
 
     settings.CR_PROBES_OUT = tmp_path / "wargames"
-    refused(as_staff.get("/api/staff/wargames/board/probes/"), 404, "no_recordings")
-    folder = tmp_path / "wargames" / "board" / "probes"
+    refused(as_staff.get("/api/staff/wargames/w1/probes/"), 404, "no_recordings")
+    folder = tmp_path / "wargames" / "w1" / "probes"
     folder.mkdir(parents=True)
     (folder / "manifest.json").write_text('{"cases": {}}')
     (folder / "board-sqli-search.pcap").write_bytes(b"pcap")
 
-    answer = as_staff.get("/api/staff/wargames/board/probes/")
+    answer = as_staff.get("/api/staff/wargames/w1/probes/")
 
     files = {one["name"]: base64.b64decode(one["content"]) for one in answer.json()["files"]}
     assert files == {"board-sqli-search.pcap": b"pcap", "manifest.json": b'{"cases": {}}'}
@@ -211,7 +211,7 @@ def test_a_case_running_past_the_idle_time_keeps_its_allocation(as_staff, cloud,
 
     def idle_past(allocation, declared, case, truth, folder):
         Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
-        another.post("/api/allocations/", {"wargame": "board"}, format="json")
+        another.post("/api/allocations/", {"wargame": "w1"}, format="json")
         still_open.append(Allocation.objects.get(pk=allocation.pk).closed is None)
         return {"marker": "m", "malicious": bool(case.get("malicious")), "tool_case": "tool" in case}
 
@@ -219,7 +219,7 @@ def test_a_case_running_past_the_idle_time_keeps_its_allocation(as_staff, cloud,
     monkeypatch.setattr(probes, "threaded", lambda work: work())
     monkeypatch.setattr(probes, "truth_of", lambda allocation, declared: {})
 
-    allocation_id = as_staff.post("/api/staff/wargames/board/probes/record/").json()["allocation"]
+    allocation_id = as_staff.post("/api/staff/wargames/w1/probes/record/").json()["allocation"]
 
     assert still_open and all(still_open)
     assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "done"
@@ -228,8 +228,8 @@ def test_a_case_running_past_the_idle_time_keeps_its_allocation(as_staff, cloud,
 def test_a_second_recording_of_one_wargame_is_refused_while_the_first_holds_an_allocation(as_staff, cloud, monkeypatch):
     monkeypatch.setattr(probes, "threaded", lambda work: None)
 
-    assert as_staff.post("/api/staff/wargames/board/probes/record/").status_code == 202
-    refused(as_staff.post("/api/staff/wargames/board/probes/record/"), 409, "probe_running")
+    assert as_staff.post("/api/staff/wargames/w1/probes/record/").status_code == 202
+    refused(as_staff.post("/api/staff/wargames/w1/probes/record/"), 409, "probe_running")
 
 
 def test_each_player_reads_the_learner_map_for_its_own_side(browser, running, other, learner, monkeypatch):
@@ -266,7 +266,7 @@ def test_kali_s_address_on_the_map_is_its_current_origin_for_the_attacker_and_no
 
 
 def test_recording_is_for_staff(as_learner, cloud):
-    refused(as_learner.post("/api/staff/wargames/board/probes/record/"), 403, "not_staff")
+    refused(as_learner.post("/api/staff/wargames/w1/probes/record/"), 403, "not_staff")
 
 
 def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_debrief_counts_it(
@@ -278,7 +278,7 @@ def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_
 
     listed = browser.get(url(running, "site/requests/")).json()
 
-    assert [one["url"] for one in listed] == ["http://board.range.fsl.aps.or.kr/", "http://board.range.fsl.aps.or.kr/search/?q=hello"], (
+    assert [one["url"] for one in listed] == ["http://w1.range.fsl.aps.or.kr/", "http://w1.range.fsl.aps.or.kr/search/?q=hello"], (
         "review r41 B2: the site pane listed 3 requests with bootstrap.css while the debrief said 2")
     assert len(Action.objects.filter(round=running, kind="site")) == 3
 
@@ -312,5 +312,5 @@ def test_a_page_s_asset_does_not_wait_for_the_spend_read_and_each_answer_logs_it
 
     assert waited == [True, False, True], "review r55 S6: every asset waited up to 2 s for the origin spend read"
     lines = [record.getMessage() for record in caplog.records]
-    assert len(lines) == 3 and "GET board.range.fsl.aps.or.kr /static/vendor/bootstrap.min.css" in lines[1]
+    assert len(lines) == 3 and "GET w1.range.fsl.aps.or.kr /static/vendor/bootstrap.min.css" in lines[1]
     assert "before the send (round reads not awaited)" in lines[1] and "to the target and back" in lines[1]

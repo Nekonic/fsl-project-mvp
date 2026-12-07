@@ -3,7 +3,7 @@ from shared_rounds import SQLMAP, benign_names
 
 
 def test_ground_truth_contains_both_labels(full_run):
-    recorded = plays.recorded_cases("board")
+    recorded = plays.recorded_cases("w1")
 
     assert full_run["markers"], "no attack case was fired"
     assert benign_names() and benign_names() <= recorded, (

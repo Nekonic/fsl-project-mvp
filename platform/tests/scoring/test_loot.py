@@ -136,7 +136,7 @@ def test_every_objective_the_round_put_at_stake_starts_kept_and_shows_lost_once_
 
 
 def test_a_wargame_judged_by_its_effects_takes_no_loot():
-    found = rounds.opened(rounds.problem("corp"))
+    found = rounds.opened(rounds.problem("w2"))
 
     with pytest.raises(errors.Conflict) as refused:
         losses.submit_loot(found, {"admin": "anything"})

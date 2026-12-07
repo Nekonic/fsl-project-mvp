@@ -43,9 +43,9 @@ const timeline = [
   { lane: "attack", kind: "free_actions", via: "site", at: minutesFromNow(-15), origin: "181.8.0.10", count: 2, until: minutesFromNow(-12), alerted_requests: 0,
     actions: [{ method: "GET", path: "/search/?q=test'" }, { method: "GET", path: "/?sort=posts_post.id" }],
     intents: [{ side: "attack", text: "새 IP에서 정렬 파라미터가 입력을 그대로 받는지 확인하려 함" }] },
-  { lane: "attack", kind: "command.run", at: minutesFromNow(-11.9), command: "clear; sqlmap -u 'http://board.range.fsl.aps.or.kr/search/?q=1' --batch --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerted_requests: 3, blocked: 0,
+  { lane: "attack", kind: "command.run", at: minutesFromNow(-11.9), command: "clear; sqlmap -u 'http://w1.range.fsl.aps.or.kr/search/?q=1' --batch --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerted_requests: 3, blocked: 0,
     actions: [{ at: minutesFromNow(-11.9), method: "GET", path: "/search/?q=1", status: 200 }, { at: minutesFromNow(-11.9), method: "GET", path: "/search/?q=1%27", status: 500 }], rest: 1298 },
-  { id: "curl0901", lane: "attack", kind: "command.run", at: minutesFromNow(-11.5), command: "curl -s 'http://board.range.fsl.aps.or.kr/search/?q=1%27'", tool: "curl", origin: "181.8.0.10", count: 1, alerted_requests: 1, blocked: 0,
+  { id: "curl0901", lane: "attack", kind: "command.run", at: minutesFromNow(-11.5), command: "curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1%27'", tool: "curl", origin: "181.8.0.10", count: 1, alerted_requests: 1, blocked: 0,
     actions: [{ at: minutesFromNow(-11.5), method: "GET", path: "/search/?q=1%27", status: 500 }], rest: 0 },
   { lane: "defence", kind: "alerts", at: minutesFromNow(-11.3), engine: "waf", rule: "942100", signature: "SQL Injection Attack Detected via libinjection", count: 1, requests: 1, blocked: 0, origin: "181.8.0.10",
     matched: [{ rule: "942100", signature: "SQL Injection Attack Detected via libinjection", count: 1 }], other_rules: 0, for_row: "curl0901" },
@@ -68,7 +68,7 @@ const debrief = {
 };
 
 const recordLine = (record: number, round: number) => ({
-  record, round_number: round, wargame: "board", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
+  record, round_number: round, wargame: "w1", problem: 7, problem_title: "Board wargame", matchup: "def_vs_bot", steps: { attack: "2" }, started: minutesFromNow(-90 - record),
   ended: minutesFromNow(-60 - record), end_reason: record % 2 === 0 ? "forfeit_attack" : "time_limit", ended_by: "", ended_by_role: "" as const, incomplete: false,
   attack_player: null, defence_player: "learner-two",
 });

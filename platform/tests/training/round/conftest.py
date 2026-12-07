@@ -30,7 +30,7 @@ def problem(db):
 
 @pytest.fixture
 def allocation(cloud, learner):
-    return allocations.open_allocation(learner, "board")
+    return allocations.open_allocation(learner, "w1")
 
 
 @pytest.fixture

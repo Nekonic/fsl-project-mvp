@@ -63,7 +63,7 @@ def test_wrong_loot_loses_nothing(as_attacker, looted_round):
 
 def test_the_state_says_whether_the_wargame_takes_loot(as_attacker, looted_round):
     assert as_attacker.get(url(looted_round, "state/")).json()["takes_loot"] is True
-    assert actions.state(rounds.opened(rounds.problem("corp"))).takes_loot is False
+    assert actions.state(rounds.opened(rounds.problem("w2"))).takes_loot is False
 
 
 def test_the_state_names_the_brief_the_target_the_objectives_and_every_origin(as_attacker, looted_round):
@@ -74,7 +74,7 @@ def test_the_state_names_the_brief_the_target_the_objectives_and_every_origin(as
 
     assert (state["round"], state["phase"], state["matchup"]) == (looted_round.pk, "running", "def_vs_bot")
     assert state["brief"]["title"] == "Placeholder round"
-    assert state["target"] == {"public_url": "http://board.range.fsl.aps.or.kr", "hosts": ["board.range.fsl.aps.or.kr"]}
+    assert state["target"] == {"public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"]}
     shown = {objective["key"]: objective["state"] for objective in state["objectives"]}
     assert (shown["board-auth-user-admin"], shown["board-auth-user-full"]) == ("lost", "kept")
     assert all(set(objective) == {"key", "name", "state", "penalty"} for objective in state["objectives"])

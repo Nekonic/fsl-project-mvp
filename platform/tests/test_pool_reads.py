@@ -15,12 +15,12 @@ class SlowRange:
         return None
 
     def in_slot(self, number):
-        return type("Slot", (), {"wargame": "board"})()
+        return type("Slot", (), {"wargame": "w1"})()
 
     def plan_slots(self, numbers=None):
         self.reads += 1
         self.release.wait(5)
-        return [pool.Plan(slot=number, wargame="board") for number in (1, 2)]
+        return [pool.Plan(slot=number, wargame="w1") for number in (1, 2)]
 
 
 def test_reads_of_the_pool_made_while_one_is_running_share_its_answer(monkeypatch):

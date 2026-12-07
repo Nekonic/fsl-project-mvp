@@ -19,7 +19,7 @@ pytest_plugins = ["shared_rounds"]
 
 REPO_ROOT = plays.REPO_ROOT
 PLATFORM_URL = plays.PLATFORM_URL
-TARGET_PUBLIC = f"http://{plays.site_name('board')}"
+TARGET_PUBLIC = f"http://{plays.site_name('w1')}"
 REFILL_WAIT = 1800
 RESET_POLL = 2
 
@@ -76,7 +76,7 @@ class Standing:
             f"a range call named no allocation while allocation {held} is open; beside another worker the newest "
             f"slot is not this test's, so pass allocation= explicitly")
         if self.played is None or self.played.closed:
-            self.played = plays.play("board")
+            self.played = plays.play("w1")
         return self.played.allocation
 
     def release(self) -> None:

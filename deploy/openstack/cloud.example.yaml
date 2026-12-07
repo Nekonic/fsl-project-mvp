@@ -17,8 +17,8 @@ compute:
   base_image: ubuntu-24.04              # the stock noble-server-cloudimg-amd64.img, uploaded as is
   availability_zone: ""                 # empty: Nova chooses
   pool:                                 # ready slots per wargame; each slot is one Heat stack of four VMs (kali, waf, infra, target)
-    board: 3
-    corp: 1
+    w1: 3
+    w2: 1
   flavors:
     platform: m1.large                  # 8 GB or more
     kali: dba.small                     # each slot role's flavor; dba.small when left out
@@ -30,7 +30,7 @@ compute:
     waf: cr-waf-bake1
     infra: cr-infra-bake1
     target: cr-target-bake1
-  target_tag: cf8d735e66c5115ce3d8e06dbdef7967635532ef   # CR_IMAGE_TAG the target image pulled board and corp at; a slot has no egress, so it runs only these
+  target_tag: cf8d735e66c5115ce3d8e06dbdef7967635532ef   # CR_IMAGE_TAG the target image pulled the wargame images at; a slot has no egress, so it runs only these
 
 keys:
   key_name: fsl-claude                  # the Nova keypair the platform VM boots with (Nova's key_name)

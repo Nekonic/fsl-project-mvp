@@ -1,9 +1,0 @@
-{
-  "body": "form_id=5&_wpnonce=a261066bf2&um_request=&_wp_http_referer=%2Fregister%2F&user_login-5=hyunwoo&first_name-5=%ED%98%84%EC%9A%B0&last_name-5=%EC%A0%95&user_email-5=hyunwoo.jung%40gmail.com&user_password-5=Jhw-0419-blue&confirm_user_password-5=Jhw-0419-blue",
-  "headers": {
-    "Content-Type": "application/x-www-form-urlencoded"
-  },
-  "host": "corp.fsl.aps.or.kr",
-  "method": "POST",
-  "path": "/register/"
-}

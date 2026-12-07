@@ -8,7 +8,7 @@ CONTROL = "board-sqli-search"
 @pytest.fixture(scope="module")
 def pvp_round(stack_is_up):
     with plays.human_account() as (username, defender):
-        with plays.Round("board", matchup="pvp", humans={"defence": (username, defender)}) as played:
+        with plays.Round("w1", matchup="pvp", humans={"defence": (username, defender)}) as played:
             seen = {
                 "attack_reads_defence": plays.ask("defence_state", played.attack, round_id=played.round),
                 "defence_reads_attack": plays.ask("attack_state", played.defence, round_id=played.round),

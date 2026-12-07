@@ -221,7 +221,7 @@ def test_the_state_shows_the_brief_target_objectives_versions_and_alert_count(as
 
     assert shown["round"] == board_round.pk and shown["phase"] == "running"
     assert shown["brief"]["title"] == "Placeholder round"
-    assert shown["target"] == {"public_url": "http://board.range.fsl.aps.or.kr", "hosts": ["board.range.fsl.aps.or.kr"]}
+    assert shown["target"] == {"public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"]}
     assert shown["objectives"] == [{"key": "board-auth-user-admin", "name": shown["objectives"][0]["name"],
                                     "state": "kept", "seen": False, "penalty": False}]
     assert (shown["ids"], shown["waf"], shown["alerts_total"]) == ({"version": 1}, {"version": 0}, 1)

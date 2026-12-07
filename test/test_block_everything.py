@@ -3,8 +3,8 @@ import pytest
 import plays
 from shared_rounds import CATCH_ALL
 
-SETUP = plays.Setup(wargame="board", title="Acceptance block everything board",
-                    suricata_rules=plays.declared_rules("board") + CATCH_ALL,
+SETUP = plays.Setup(wargame="w1", title="Acceptance block everything board",
+                    suricata_rules=plays.declared_rules("w1") + CATCH_ALL,
                     waf_files={plays.CRS_EXCLUSIONS: plays.paranoia(4, inbound=1) + plays.RULE_ENGINE_ON})
 FIRING_ROUNDS = 3
 
@@ -20,7 +20,7 @@ def fire_every_case(played: plays.Played) -> list[plays.Answer]:
 
 @pytest.fixture(scope="module")
 def blocked_round():
-    with plays.Round("board", SETUP) as played:
+    with plays.Round("w1", SETUP) as played:
         answers = fire_every_case(played)
         tested = plays.in_shell(played, "defence", plays.waf_written_and_reloaded({}), plays.RELOAD_SECONDS)
         mistakes = plays.defence_seen(played)["mistakes"]

@@ -48,7 +48,7 @@ def back_in_time(found, *versions):
 def logged(es, doc_id, ip, minutes_ago, status=403, refused=True, upstream=""):
     at = (timezone.now() - timedelta(minutes=minutes_ago)).isoformat()
     es.add(doc_id, {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip,
-                    "status": status, "refused": refused, "vhost": "board.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1",
+                    "status": status, "refused": refused, "vhost": "w1.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1",
                     "upstream_time": upstream})
 
 
@@ -231,7 +231,7 @@ def test_a_refusal_is_placed_under_a_version_by_its_logged_millisecond(board_rou
     second = live_from.replace(microsecond=0).isoformat()
     es.add("c1", {"@timestamp": second, "time": second, "msec": f"{(live_from + timedelta(milliseconds=300)).timestamp():.3f}",
                   "event": {"module": "nginx_access"}, "client_ip": CUSTOMER, "status": 403, "refused": True,
-                  "vhost": "board.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1", "upstream_time": ""})
+                  "vhost": "w1.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1", "upstream_time": ""})
 
     assert [one["version"] for one in service.count_mistakes(found)] == [head.version]
 

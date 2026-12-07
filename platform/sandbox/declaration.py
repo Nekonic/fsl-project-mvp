@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from cr.config import in_number_order
 from sandbox import stack_plan
 from sandbox.runner import RangeUnavailable, Segment
 
@@ -76,7 +77,7 @@ class Declaration:
 
     @property
     def wargames(self) -> tuple[str, ...]:
-        return tuple(sorted(self.definitions))
+        return tuple(in_number_order(self.definitions))
 
     def host(self, role: str) -> str:
         host = self.roles.get(role)

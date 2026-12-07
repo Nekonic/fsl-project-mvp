@@ -46,7 +46,7 @@ def test_a_wrong_posture_is_refused_by_path(source, as_staff, fields, path, code
 def test_two_postures_of_one_wargame_cannot_share_a_name(made, as_staff):
     refused(as_staff.post("/api/staff/postures/", factories.posture(), format="json"), 400, "name_taken", "name")
 
-    assert as_staff.post("/api/staff/postures/", factories.posture(wargame="corp"), format="json").status_code == 201
+    assert as_staff.post("/api/staff/postures/", factories.posture(wargame="w2"), format="json").status_code == 201
 
 
 def test_an_unknown_posture_is_not_found(source, as_staff):

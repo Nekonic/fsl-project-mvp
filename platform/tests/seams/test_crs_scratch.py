@@ -14,8 +14,8 @@ FILES = {EXCLUSIONS: 'SecRule REQUEST_FILENAME "@beginsWith /search/" '
                      '"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:q"\n',
          BOARD: "location /accounts/login/ {\n    limit_req zone=login;\n    proxy_pass http://board:8000;\n}\n"}
 PROBES = [
-    {"marker": "board-sqli-union", "method": "GET", "path": "/search/?q=1%27+UNION+SELECT", "host": "board.range.fsl.aps.or.kr"},
-    {"marker": "board-normal-comment", "method": "POST", "path": "/posts/1/comment/", "host": "board.range.fsl.aps.or.kr",
+    {"marker": "board-sqli-union", "method": "GET", "path": "/search/?q=1%27+UNION+SELECT", "host": "w1.range.fsl.aps.or.kr"},
+    {"marker": "board-normal-comment", "method": "POST", "path": "/posts/1/comment/", "host": "w1.range.fsl.aps.or.kr",
      "headers": {"Content-Type": "application/x-www-form-urlencoded", "Host": "evil"}, "body": "body=hi"},
 ]
 AUDIT = "\n".join(json.dumps(record) for record in [
@@ -127,7 +127,7 @@ def test_the_scratch_test_replays_each_probe_to_loopback_and_reads_its_own_audit
     assert replayed_requests(replay.stdin) == [
         ("board-sqli-union", "http://127.0.0.1:18007/search/?q=1%27+UNION+SELECT"),
         ("board-normal-comment", "http://127.0.0.1:18007/posts/1/comment/")]
-    assert 'header = "Host: board.range.fsl.aps.or.kr"' in configs(replay.stdin)[0]
+    assert 'header = "Host: w1.range.fsl.aps.or.kr"' in configs(replay.stdin)[0]
     assert 'header = "Host: evil"' not in configs(replay.stdin)[1]
     assert "printf %s Ym9keT1oaQ== | base64 -d > /var/lib/cr-crstest/test-7/bodies/1" in replay.stdin
     assert not any(one.argv[0] == "curl" for one in waf.sent)

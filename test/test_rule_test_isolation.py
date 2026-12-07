@@ -9,8 +9,8 @@ CANDIDATE = (
     'alert http any any -> any any (msg:"candidate catch-all"; '
     'flow:established,to_server; http.uri; content:"/"; sid:9009981; rev:1;)\n'
 )
-MANIFEST = plays.WARGAMES / "board" / "probes" / "manifest.json"
-SETUP = plays.Setup(wargame="board", title="Acceptance rule test isolation board", probe_cases=(PROBED,))
+MANIFEST = plays.WARGAMES / "w1" / "probes" / "manifest.json"
+SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation board", probe_cases=(PROBED,))
 
 
 def probe_markers() -> set[str]:
@@ -27,7 +27,7 @@ def ground_truth(played: plays.Played) -> list[tuple[str, str]]:
 
 @pytest.fixture(scope="module")
 def tested_round():
-    with plays.Round("board", SETUP) as played:
+    with plays.Round("w1", SETUP) as played:
         sent = plays.fired(played, PROBED)
         before_alerts = plays.alerts_until(played, lambda listed: bool(plays.marked(listed, sent["marker"])))
         before_truth = ground_truth(played)
@@ -50,7 +50,7 @@ def test_the_waf_starts_in_detection_only_and_crs_still_alerts_on_the_attack(tes
 
 
 def test_both_reloads_go_live_and_print_nothing_of_the_normal_requests(tested_round):
-    assert PROBED in plays.recorded_cases("board"), (
+    assert PROBED in plays.recorded_cases("w1"), (
         f"{PROBED} has no recorded probe; run bin/record-probes board and commit the manifest")
     assert plays.said_nothing_more(tested_round["ids"]), tested_round["ids"]
     assert tested_round["waf"].ok, tested_round["waf"].text

@@ -160,10 +160,10 @@ describe("Problems", () => {
     const seen: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/staff/problems/") return json([{ id: 4, wargame: "board", title: "Search", side: "defence", published: true }]);
+      if (url === "/api/staff/problems/") return json([{ id: 4, wargame: "w1", title: "Search", side: "defence", published: true }]);
       if (url === "/api/staff/wargames/") {
         await new Promise<void>((done) => { answerWargames = done; });
-        return json([{ id: "board", title: "board", cards: [], objectives: [] }]);
+        return json([{ id: "w1", title: "Community board", cards: [], objectives: [] }]);
       }
       return new Promise<Response>(() => undefined);
     }));
@@ -176,8 +176,8 @@ describe("Problems", () => {
     answerWargames?.();
     await vi.waitFor(() => expect(page.container.textContent).toContain("Search"));
     watch.disconnect();
-    expect(page.container.textContent).toContain(t("wargame.board"));
-    expect(seen.some((text) => /(^|[^.])board(?!\.com)/.test(text.replaceAll(t("wargame.board"), "")))).toBe(false);
+    expect(page.container.textContent).toContain(`w1 ${t("wargame.w1")}`);
+    expect(seen.some((text) => /\bw1\b|board/.test(text.replaceAll(`w1 ${t("wargame.w1")}`, "")))).toBe(false);
   });
 });
 
@@ -185,15 +185,15 @@ describe("Postures", () => {
   const FILES = ["/etc/crs/crs-setup.conf", "/etc/crs/rules/before-crs.conf", "/etc/defence/http.conf"];
   const RULE = "alert http any any -> any any (msg:\"probe\"; sid:1;)";
   const stored = [
-    { id: 1, wargame: "board", name: "baseline", suricata_rules: `${RULE}\n${RULE}`, waf_files: { "/etc/crs/crs-setup.conf": "one\ntwo\n" } },
-    { id: 2, wargame: "board", name: "stock", suricata_rules: "", waf_files: {} },
-    { id: 3, wargame: "board", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} },
+    { id: 1, wargame: "w1", name: "baseline", suricata_rules: `${RULE}\n${RULE}`, waf_files: { "/etc/crs/crs-setup.conf": "one\ntwo\n" } },
+    { id: 2, wargame: "w1", name: "stock", suricata_rules: "", waf_files: {} },
+    { id: 3, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} },
   ];
 
   function serve(): void {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/staff/wargames/") return json([{ id: "board", title: "board", waf_files: FILES, cards: [], objectives: [] }]);
+      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Community board", waf_files: FILES, cards: [], objectives: [] }]);
       if (url === "/api/staff/postures/") return json(stored);
       const one = new RegExp("^/api/staff/postures/(\\d+)/$").exec(url);
       if (one) return json(stored.find((posture) => posture.id === Number(one[1])));
@@ -214,8 +214,8 @@ describe("Postures", () => {
     await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
     const rows = [...page.container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
     expect(rows).toEqual([
-      ["baseline", t("wargame.board"), "2", "crs-setup.conf"],
-      ["stock", t("wargame.board"), "", ""],
+      ["baseline", `w1 ${t("wargame.w1")}`, "2", "crs-setup.conf"],
+      ["stock", `w1 ${t("wargame.w1")}`, "", ""],
     ]);
     expect(page.container.querySelector("section")!.textContent).toBe(t("staff.postures.new"));
     expect(page.container.querySelector("h1, h2.section-title-lg")).toBeNull();
@@ -257,7 +257,7 @@ describe("Range", () => {
       const url = String(input);
       if (url === "/api/staff/range/pool/") return new Promise<Response>(() => undefined);
       if (url === "/api/staff/range/") {
-        return json({ slots: [{ slot: 1, wargame: "board", allocation: 7, refill: { state: "idle", reason: "" } }] });
+        return json({ slots: [{ slot: 1, wargame: "w1", allocation: 7, refill: { state: "idle", reason: "" } }] });
       }
       if (url === "/api/staff/wargames/") return json([]);
       return new Promise<Response>(() => undefined);
@@ -271,7 +271,7 @@ describe("Range", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/staff/range/") {
-        return json({ slots: [{ slot: 1, wargame: "board", allocation: 895, refill: { state: "idle", reason: "" } }] });
+        return json({ slots: [{ slot: 1, wargame: "w1", allocation: 895, refill: { state: "idle", reason: "" } }] });
       }
       if (url === "/api/staff/wargames/") return json([]);
       return new Promise<Response>(() => undefined);
@@ -288,7 +288,7 @@ describe("Range", () => {
       const url = String(input);
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
-        return json([{ id: "board", title: "board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
+        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
           waf_files: [], cards: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
       }
       return new Promise<Response>(() => undefined);
@@ -307,7 +307,7 @@ describe("Range", () => {
       if (init?.method === "POST") posted.push(url);
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
-        return json([{ id: "board", title: "board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
+        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
           waf_files: [], cards: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
       }
       return new Promise<Response>(() => undefined);

@@ -11,7 +11,7 @@ from training.models import Allocation, Round, Player
 ATTACKER_IP = "198.51.100.9"
 
 
-def problem(wargame: str = "board", objectives: Sequence[str] = ()):
+def problem(wargame: str = "w1", objectives: Sequence[str] = ()):
     document = factories.round_problem(objectives=list(objectives))
     document["problem"]["wargame"] = wargame
     return content.save_document(document)

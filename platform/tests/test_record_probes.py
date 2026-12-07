@@ -22,7 +22,7 @@ def command():
 
 
 def progress(state, done=(), failed=(), total=3, allocation=7):
-    return 200, {"allocation": allocation, "wargame": "board", "state": state, "total": total, "done": list(done),
+    return 200, {"allocation": allocation, "wargame": "w1", "state": state, "total": total, "done": list(done),
                  "failed": list(failed)}
 
 
@@ -65,7 +65,7 @@ class Clock:
 
 def run(platform, *argv, into=None):
     said, clock = [], Clock()
-    code = command().main(["board", *argv], platform=platform, say=said.append, sleep=clock.sleep, clock=clock,
+    code = command().main(["w1", *argv], platform=platform, say=said.append, sleep=clock.sleep, clock=clock,
                           into=into or Path(tempfile.mkdtemp()))
     return code, said, clock
 
@@ -77,12 +77,12 @@ def test_it_starts_one_recording_and_follows_the_allocation_until_the_platform_s
     code, said, clock = run(platform, "--poll", "5")
 
     assert code == 0
-    assert platform.calls == [("record", "board"), *[("progress", 7)] * 4, ("recordings", "board")]
+    assert platform.calls == [("record", "w1"), *[("progress", 7)] * 4, ("recordings", "w1")]
     assert clock.slept == [5.0, 5.0, 5.0]
-    assert said[0] == "recording board on probe allocation 7"
-    assert said[1:4] == ["board allocation 7: recording, 0/3 recorded", "board allocation 7: recording, 1/3 recorded",
-                         "board allocation 7: done, 3/3 recorded"], "an unchanged progress is not printed twice"
-    assert "wargames/board/probes/" in said[-1]
+    assert said[0] == "recording w1 on probe allocation 7"
+    assert said[1:4] == ["w1 allocation 7: recording, 0/3 recorded", "w1 allocation 7: recording, 1/3 recorded",
+                         "w1 allocation 7: done, 3/3 recorded"], "an unchanged progress is not printed twice"
+    assert "wargames/w1/probes/" in said[-1]
 
 
 def test_a_finished_recording_is_downloaded_into_the_wargame_s_probes_in_place_of_the_old_ones(tmp_path):
@@ -117,7 +117,7 @@ def test_a_refused_start_records_nothing_and_says_why():
 
     code, said, _ = run(platform)
 
-    assert code == 2 and platform.calls == [("record", "board")]
+    assert code == 2 and platform.calls == [("record", "w1")]
     assert "409" in said[-1] and "probe_running" in said[-1]
 
 
@@ -183,9 +183,9 @@ def test_the_real_client_signs_in_once_and_calls_the_two_staff_routes_from_the_s
 
     platform = command().Platform("http://10.0.0.9:8000/", connect=connect)
 
-    assert platform.record("board") == (202, {"allocation": 7})
+    assert platform.record("w1") == (202, {"allocation": 7})
     assert platform.progress(7)[1]["state"] == "done"
-    assert seen == [("connect", "http://10.0.0.9:8000"), ("POST", "/api/staff/wargames/board/probes/record/"),
+    assert seen == [("connect", "http://10.0.0.9:8000"), ("POST", "/api/staff/wargames/w1/probes/record/"),
                     ("GET", "/api/staff/probes/7/")]
 
 

@@ -165,13 +165,13 @@ REAL_SHAPES = {
                  "id": "sub-mgmt", "network_id": "net-mgmt", "ip_version": 4}],
     "servers": [
         {"name": "cr-slot-1-waf", "id": "srv-waf", "status": "ACTIVE",
-         "metadata": {"cr_slot": "1", "cr_node": "cr-waf", "cr_wargame": "board"},
+         "metadata": {"cr_slot": "1", "cr_node": "cr-waf", "cr_wargame": "w1"},
          "addresses": {"cr-mgmt": [
              {"addr": "10.31.0.40", "OS-EXT-IPS-MAC:mac_addr": "fa:16:3e:0d:11:74",
               "OS-EXT-IPS:type": "fixed", "version": 4}],
              "cr-slot-1-dmz": [{"addr": "10.30.0.247", "OS-EXT-IPS:type": "fixed", "version": 4}]}},
         {"name": "cr-slot-2-waf", "id": "srv-waf-2", "status": "ACTIVE",
-         "metadata": {"cr_slot": "2", "cr_node": "cr-waf", "cr_wargame": "corp"},
+         "metadata": {"cr_slot": "2", "cr_node": "cr-waf", "cr_wargame": "w2"},
          "addresses": {"cr-mgmt": [{"addr": "10.31.0.41", "OS-EXT-IPS:type": "fixed", "version": 4}]}},
         {"name": "cr-platform", "id": "srv-platform", "status": "ACTIVE", "metadata": {},
          "addresses": {"cr-mgmt": [

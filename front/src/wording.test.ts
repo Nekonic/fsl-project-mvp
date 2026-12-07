@@ -114,7 +114,7 @@ const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
 const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
 const SHORT_ITEM_KEYS = ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
-const PROSE_LABELS = ["error.at_line", "wargame.board.lead", "wargame.corp.lead"];
+const PROSE_LABELS = ["error.at_line", "wargame.w1.lead", "wargame.w2.lead"];
 const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
 const allEntries = () => Object.entries(table as Record<string, string>);
 function sentencesOf(text: string): string[] {

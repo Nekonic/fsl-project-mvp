@@ -40,7 +40,7 @@ function sourcesUnder(dir: string): string[] {
   });
 }
 
-const endedRound = (round: number, matchup: string) => ({ round, allocation: 967, wargame: "corp", problem: null, matchup, phase: "ended", ending: false, players: [],
+const endedRound = (round: number, matchup: string) => ({ round, allocation: 967, wargame: "w2", problem: null, matchup, phase: "ended", ending: false, players: [],
   started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", ended_by: "red", ended_by_role: "opener", operated: true, judge_at: null });
 
 const pendingEmptyScore = { pending: true, objectives: { lost: [], kept: [], weighted: 0 }, free_actions: { by_origin: [] }, mistakes: null };
@@ -90,7 +90,7 @@ describe("no hero icon and one breadcrumb pattern", () => {
       if (url === "/api/rounds/71/") return json(endedRound(71, matchup));
       if (url === "/api/rounds/71/score/") return json(pendingEmptyScore);
       if (url === "/api/rounds/71/debrief/") return json({ round: 71, matchup, pending: true, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
-      if (url === "/api/allocations/967/") return json({ allocation: 967, wargame: "corp", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [{ ...endedRound(71, matchup), problem_title: null }] });
+      if (url === "/api/allocations/967/") return json({ allocation: 967, wargame: "w2", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [{ ...endedRound(71, matchup), problem_title: null }] });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       return notFound();
     }));

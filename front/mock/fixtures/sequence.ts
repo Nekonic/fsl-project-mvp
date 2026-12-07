@@ -45,7 +45,7 @@ function judgeAtOf(step: SequenceStep): string | null {
 function roundOf(round: number, seat: SequenceSeat, step: SequenceStep) {
   const ended = reached(step, "pending");
   return {
-    round, allocation: 12, wargame: "board", problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending",
+    round, allocation: 12, wargame: "w1", problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending",
     players: [
       { side: "attack" as const, client: "human", username: "learner-two", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
       { side: "defence" as const, client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
@@ -67,7 +67,7 @@ function sideStateOf(round: number, step: SequenceStep) {
     round, matchup: "pvp", phase: phaseOf(step), started: reached(step, "starting") ? STARTED_AT : null, ends_at: endsAtOf(step),
     end_reason: reached(step, "pending") ? "time_limit" : "",
     brief: { title: "Board wargame", summary: "Placeholder summary", body: "Placeholder body" },
-    target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+    target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: objectivesOf(step, step === "judged"),
   };
 }

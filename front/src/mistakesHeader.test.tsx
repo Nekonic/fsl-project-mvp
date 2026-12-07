@@ -25,7 +25,7 @@ const PLAYERS = [
 
 function shownRound(round: number) {
   return {
-    round, allocation: 961, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: PLAYERS,
+    round, allocation: 961, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: PLAYERS,
     started: "2026-01-01T00:00:00Z", ends_at: LATER, ended: null, end_reason: "", ended_by: "", ended_by_role: "",
     operated: true, judge_at: null,
   };
@@ -34,7 +34,7 @@ function shownRound(round: number) {
 function defenceState(round: number) {
   return {
     round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
     mistakes: { counted: true, allowed: 3, left: 3, made: [] },

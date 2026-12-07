@@ -81,9 +81,9 @@ def test_the_declaration_is_parsed_once_and_again_after_a_topology_changes(tmp_p
     from sandbox import declaration
 
     source = tmp_path / "source"
-    (source / "wargames" / "board").mkdir(parents=True)
-    topology = source / "wargames" / "board" / "topology.yaml"
-    topology.write_text((ROOT / "wargames" / "board" / "topology.yaml").read_text())
+    (source / "wargames" / "w1").mkdir(parents=True)
+    topology = source / "wargames" / "w1" / "topology.yaml"
+    topology.write_text((ROOT / "wargames" / "w1" / "topology.yaml").read_text())
     parsed = []
     real = declaration.parsed
     monkeypatch.setattr(declaration, "parsed", lambda *given: parsed.append(1) or real(*given))

@@ -30,17 +30,17 @@ def kinds(found):
 
 
 def test_opening_an_allocation_takes_a_free_slot_that_serves_the_wargame(as_learner, cloud, learner):
-    answer = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    answer = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
     assert answer.status_code == 201, answer.content
     shown = answer.json()
-    assert shown["slot"] == 1 and shown["ready"] is True and shown["wargame"] == "board"
+    assert shown["slot"] == 1 and shown["ready"] is True and shown["wargame"] == "w1"
     assert Allocation.objects.get(pk=shown["allocation"]).opened_by == learner
 
 
 def test_opening_the_same_wargame_again_gives_back_the_range_the_learner_already_holds(as_learner, cloud, learner):
-    first = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
-    again = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    first = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
+    again = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
     assert first.status_code == 201 and again.status_code == 200, again.content
     assert again.json()["allocation"] == first.json()["allocation"]
@@ -56,11 +56,11 @@ def test_an_open_that_lands_while_another_is_choosing_a_slot_gives_back_that_one
     def meanwhile(*given):
         if not landed:
             monkeypatch.setattr(substrate, "whole_range", whole_range)
-            landed.append(allocations.open_allocation(learner, "board"))
+            landed.append(allocations.open_allocation(learner, "w1"))
         return whole_range(*given)
 
     monkeypatch.setattr(substrate, "whole_range", meanwhile)
-    answer = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    answer = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
     assert answer.status_code == 200, answer.content
     assert answer.json()["allocation"] == landed[0].pk
@@ -68,38 +68,38 @@ def test_an_open_that_lands_while_another_is_choosing_a_slot_gives_back_that_one
 
 
 def test_a_learner_holding_a_range_with_no_round_is_refused_another_wargame(as_learner, cloud, learner):
-    held = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json").json()
+    held = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()
 
-    answer = as_learner.post("/api/allocations/", {"wargame": "corp"}, format="json")
+    answer = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
 
-    assert refused(answer, 409, "range_held")["params"] == {"allocation": held["allocation"], "wargame": "board"}
+    assert refused(answer, 409, "range_held")["params"] == {"allocation": held["allocation"], "wargame": "w1"}
     assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
 
 
 def test_a_learner_whose_range_has_a_round_under_way_opens_no_second_range(as_learner, cloud, learner, make_user):
-    playing = allocations.open_allocation(learner, "board")
+    playing = allocations.open_allocation(learner, "w1")
     service.create_round(playing, None, "pvp", {"attack": {"username": learner.username},
                                                 "defence": {"username": make_user("other").username}})
 
-    other_wargame = as_learner.post("/api/allocations/", {"wargame": "corp"}, format="json")
-    same_wargame = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    other_wargame = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
+    same_wargame = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
-    assert refused(other_wargame, 409, "range_held")["params"] == {"allocation": playing.pk, "wargame": "board"}
+    assert refused(other_wargame, 409, "range_held")["params"] == {"allocation": playing.pk, "wargame": "w1"}
     assert same_wargame.status_code == 200 and same_wargame.json()["allocation"] == playing.pk
     assert Allocation.objects.filter(opened_by=learner, closed=None).count() == 1
 
 
 def test_staff_may_hold_several_ranges_with_no_round(as_staff, cloud):
-    first = as_staff.post("/api/allocations/", {"wargame": "corp"}, format="json")
-    again = as_staff.post("/api/allocations/", {"wargame": "board"}, format="json")
+    first = as_staff.post("/api/allocations/", {"wargame": "w2"}, format="json")
+    again = as_staff.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
     assert first.status_code == 201 and again.status_code == 201, again.content
 
 
 def test_my_held_allocations_list_every_open_range_i_hold_with_its_rounds_so_a_refusal_points_somewhere(
         as_learner, cloud, learner, make_user):
-    held = allocations.open_allocation(learner, "board")
-    playing = allocations.open_allocation(learner, "corp")
+    held = allocations.open_allocation(learner, "w1")
+    playing = allocations.open_allocation(learner, "w2")
     other = make_user("other")
     made = service.create_round(playing, None, "pvp", {"attack": {"username": other.username},
                                                        "defence": {"open": True}})
@@ -109,14 +109,14 @@ def test_my_held_allocations_list_every_open_range_i_hold_with_its_rounds_so_a_r
 
     assert listed.status_code == 200, listed.content
     assert [(line["allocation"], line["wargame"], [one["round"] for one in line["rounds"]])
-            for line in listed.json()] == [(held.pk, "board", []), (playing.pk, "corp", [made.round.pk])], (
+            for line in listed.json()] == [(held.pk, "w1", []), (playing.pk, "w2", [made.round.pk])], (
         "review r31 A1: home said 열어 둔 range 957부터 반납하세요 while the list left out the range with a running round")
     assert as_learner.get("/api/allocations/").json() == []
 
 
 def test_my_held_allocations_say_how_many_of_their_rounds_have_ended(as_learner, cloud, learner, make_user):
-    empty = allocations.open_allocation(learner, "board")
-    played = allocations.open_allocation(learner, "corp")
+    empty = allocations.open_allocation(learner, "w1")
+    played = allocations.open_allocation(learner, "w2")
     made = service.create_round(played, None, "pvp", {"attack": {"username": learner.username},
                                                      "defence": {"username": make_user("other").username}})
     Round.objects.filter(pk=made.round.pk).update(phase="ended", ended=timezone.now())
@@ -129,20 +129,20 @@ def test_my_held_allocations_say_how_many_of_their_rounds_have_ended(as_learner,
 
 
 def test_a_full_range_answers_range_unavailable_with_a_retry_hint(as_learner, cloud, make_user):
-    allocations.open_allocation(make_user("first"), "board")
+    allocations.open_allocation(make_user("first"), "w1")
 
-    second = as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
-    corp = as_learner.post("/api/allocations/", {"wargame": "corp"}, format="json")
+    second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
+    corp = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
 
     assert refused(second, 503, "range_unavailable")["params"]["retry_after"] > 0
     assert corp.status_code == 201 and corp.json()["slot"] == 2
 
 
 def test_waiting_for_a_free_range_reads_200_with_a_waiting_state_and_no_error(as_learner, cloud, make_user):
-    allocations.open_allocation(make_user("first"), "board")
+    allocations.open_allocation(make_user("first"), "w1")
 
-    waiting = as_learner.get("/api/allocations/free/", {"wargame": "board"})
-    free = as_learner.get("/api/allocations/free/", {"wargame": "corp"})
+    waiting = as_learner.get("/api/allocations/free/", {"wargame": "w1"})
+    free = as_learner.get("/api/allocations/free/", {"wargame": "w2"})
 
     assert waiting.status_code == 200, (
         "review r37 A6: waiting for a free range logged 503 in the console three times")
@@ -157,15 +157,15 @@ def test_an_unknown_wargame_is_refused_by_path(as_learner, cloud):
 
 
 def test_a_slot_still_refilling_is_not_offered(as_learner, cloud, settings):
-    allocation = allocations.open_allocation(None, "board")
+    allocation = allocations.open_allocation(None, "w1")
     allocations.close_allocation(allocation)
 
-    refused(as_learner.post("/api/allocations/", {"wargame": "board"}, format="json"), 503, "range_unavailable")
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_unavailable")
     assert cloud.in_slot(1).resets == 1
 
 
 def test_a_slot_is_not_offered_while_its_stack_is_being_torn_down(db, cloud, monkeypatch):
-    allocation = allocations.open_allocation(None, "board")
+    allocation = allocations.open_allocation(None, "w1")
     slot = cloud.in_slot(1)
     tearing_down = slot.reset_slot
     ready_meanwhile = []
@@ -258,7 +258,7 @@ def test_asking_for_a_slot_closes_an_allocation_past_its_limit_and_starts_refill
     service.start_round(found)
     Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
 
-    as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
     found.refresh_from_db()
     assert Allocation.objects.get(pk=allocation.pk).closed is not None and found.end_reason == "allocation_expired"
@@ -580,7 +580,7 @@ def test_a_corp_allocation_where_an_objective_fell_says_so_and_starts_no_new_sco
         as_learner, cloud, learner, other):
     from scoring.models import ObjectiveLoss
 
-    held = allocations.open_allocation(learner, "corp")
+    held = allocations.open_allocation(learner, "w2")
     assert as_learner.get(f"/api/allocations/{held.pk}/").json()["objective_fallen"] is False
     found = pvp(held, other, learner)
     service.start_round(found)
@@ -780,13 +780,13 @@ def test_a_bot_token_of_an_ended_round_does_not_keep_the_allocation_alive(browse
 
 def test_the_next_allocation_request_closes_an_expired_one_and_leaves_pruning_to_the_reading_loop(
         as_learner, cloud, make_user, settings):
-    expired = allocations.open_allocation(make_user("away"), "board")
+    expired = allocations.open_allocation(make_user("away"), "w1")
     Allocation.objects.filter(pk=expired.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
-    old = allocations.open_allocation(make_user("gone"), "corp")
+    old = allocations.open_allocation(make_user("gone"), "w2")
     Allocation.objects.filter(pk=old.pk).update(
         closed=timezone.now() - timedelta(minutes=settings.RETAIN_CLOSED_MINUTES + 1))
 
-    as_learner.post("/api/allocations/", {"wargame": "board"}, format="json")
+    as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
 
     assert Allocation.objects.get(pk=expired.pk).closed is not None
     assert Allocation.objects.filter(pk=old.pk).exists()
@@ -807,7 +807,7 @@ def test_a_request_on_an_expired_allocation_closes_it_and_ends_its_round(as_oper
 def test_a_pvp_round_opens_from_the_wargame_with_its_objectives_and_cases(cloud, allocation, learner, other, settings):
     settings.PVP_TIME_LIMIT_SECONDS = 1800
     found = service.start_round(pvp(allocation, other, learner))
-    declared = catalog.read(content.source(), "board")
+    declared = catalog.read(content.source(), "w1")
 
     assert found.problem is None and found.snapshot["problem"] is None
     assert [one["key"] for one in found.snapshot["objectives"]] == [tier.key for tier in declared.objectives]

@@ -19,7 +19,7 @@ def test_a_player_reads_no_score_while_the_round_runs_and_reads_it_once_ended(bo
 
 
 @pytest.mark.parametrize("shared, wargame, detected_in_round, responded_in_round", [
-    ("board_round", "board", True, True), ("rogue_admin_round", "corp", True, False)])
+    ("board_round", "w1", True, True), ("rogue_admin_round", "w2", True, False)])
 def test_the_score_is_the_difficulty_of_each_lost_objective_once_whether_or_not_it_was_answered(
         shared, wargame, detected_in_round, responded_in_round, request):
     seen = request.getfixturevalue(shared)

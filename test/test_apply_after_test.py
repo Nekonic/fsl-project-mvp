@@ -8,12 +8,12 @@ CANDIDATE = (
     'flow:established,to_server; http.uri; content:"1=1"; sid:9009982; rev:1;)\n'
 )
 NOT_NGINX = "not_a_directive on;\n"
-SETUP = plays.Setup(wargame="board", title="Acceptance terminal reload board", probe_cases=(CONTROL,))
+SETUP = plays.Setup(wargame="w1", title="Acceptance terminal reload board", probe_cases=(CONTROL,))
 
 
 @pytest.fixture(scope="module")
 def played():
-    with plays.Round("board", SETUP) as held:
+    with plays.Round("w1", SETUP) as held:
         yield held
 
 

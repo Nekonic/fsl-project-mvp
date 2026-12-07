@@ -2,7 +2,7 @@ import re
 
 import plays
 
-BOARD_HOST = plays.site_name("board")
+BOARD_HOST = plays.site_name("w1")
 BOARD = f"http://{BOARD_HOST}"
 TITLE = re.compile(r'<h2 class="h6 mb-1">(.*?)</h2>', re.S)
 

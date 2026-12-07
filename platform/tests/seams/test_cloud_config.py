@@ -111,7 +111,7 @@ def test_the_quota_holds_the_platform_and_every_slot_s_four_vms_or_init_says_wha
 
 
 def test_init_sets_only_its_own_keys_in_cloud_yaml_and_keeps_the_comments():
-    text = cloud.EXAMPLE.read_text().replace("cloud: fsl-range", "").replace("    board: 3", "    board: 2")
+    text = cloud.EXAMPLE.read_text().replace("cloud: fsl-range", "").replace("    w1: 3", "    w1: 2")
 
     written = cloud.with_settings(text, {("cloud",): "fsl-range", ("network", "external"): "public",
                                          ("compute", "flavors", "platform"): "m1.xlarge"})
@@ -119,7 +119,7 @@ def test_init_sets_only_its_own_keys_in_cloud_yaml_and_keeps_the_comments():
     document = yaml.safe_load(written)
     assert document["cloud"] == "fsl-range" and document["network"]["external"] == "public"
     assert document["compute"]["flavors"] == {"platform": "m1.xlarge", **{role: "dba.small" for role in cloud.ROLES}}
-    assert document["compute"]["pool"] == {"board": 2, "corp": 1}
+    assert document["compute"]["pool"] == {"w1": 2, "w2": 1}
     assert "public                      # the external network floating IPs come from" in written
     assert cloud.with_settings(written, {("network", "external"): "public"}) == written
 
@@ -140,7 +140,7 @@ def test_a_flavor_or_image_for_a_role_no_slot_has_is_refused():
         changed(compute__flavors={"platform": "m1.large", "edge": "m1.medium"}))
     assert "compute.images: names platform, which is none of kali, waf, infra, target" in refusal(
         changed(compute__images={"platform": "ubuntu-24.04"}))
-    assert "compute.pool: holds no slot" in refusal(changed(compute__pool={"board": 0, "corp": 0}))
+    assert "compute.pool: holds no slot" in refusal(changed(compute__pool={"w1": 0, "w2": 0}))
 
 
 def test_a_cloud_yaml_of_the_range_host_still_parses_and_gets_the_default_pool_images_and_flavors():
@@ -150,19 +150,19 @@ def test_a_cloud_yaml_of_the_range_host_still_parses_and_gets_the_default_pool_i
 
     found = cloud.parse(older)
 
-    assert found.pool == {"board": 3, "corp": 1} and found.slots == 4
+    assert found.pool == {"w1": 3, "w2": 1} and found.slots == 4
     assert found.flavors == {"platform": "m1.large", **{role: "dba.small" for role in cloud.ROLES}}
     assert found.images == {role: f"cr-{role}-bake1" for role in cloud.ROLES}
 
 
 def test_the_settings_survive_the_trip_through_heat_and_the_environment(tmp_path):
-    found = dataclasses.replace(cloud.parse(changed(compute__pool={"board": 2, "corp": 1})),
+    found = dataclasses.replace(cloud.parse(changed(compute__pool={"w1": 2, "w2": 1})),
                                 signed_in=cloud.signed_in("fsl-range", written_clouds(tmp_path, **{"fsl-range": ENTRY})))
 
     carried = found.heat_parameters()
 
     assert openstack.pairs(carried["subnets"]) == found.inside == {"mgmt": "10.31.0.0/24"}
-    assert openstack.pairs(carried["pool"]) == {"board": "2", "corp": "1"}
+    assert openstack.pairs(carried["pool"]) == {"w1": "2", "w2": "1"}
     assert openstack.pairs(carried["images"]) == {role: f"cr-{role}-bake1" for role in cloud.ROLES}
     assert openstack.pairs(carried["flavors"]) == {role: "dba.small" for role in cloud.ROLES}, (
         "the platform's own flavor is the stack's, not a slot role's")

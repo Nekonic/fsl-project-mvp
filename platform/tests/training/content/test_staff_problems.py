@@ -88,7 +88,7 @@ def test_validate_reports_errors_by_path_without_saving(source, as_staff):
     clean = as_staff.post("/api/staff/problems/validate/", factories.round_problem(), format="json").json()
 
     assert found == {"ok": False, "errors": [{"path": "problem.wargame", "code": "unknown_wargame",
-                                              "params": {"choices": ["board", "corp"]}}]}
+                                              "params": {"choices": ["w1", "w2"]}}]}
     assert clean == {"ok": True, "errors": []}
     assert Problem.objects.count() == 0
 
@@ -192,7 +192,7 @@ def test_an_import_error_on_a_closed_set_names_the_values_it_allows(source, as_s
     allowed = {error["path"]: error.get("params", {}).get("choices") for error in answer.json()["errors"]}
     assert allowed["colour"] == ["problem", "round", "start_posture"]
     assert allowed["start_posture.owner"] == ["name", "suricata_rules", "waf_files"]
-    assert allowed["round.traffic"] == sorted(catalog.read(problems.source(), "board").traffic_profiles)
+    assert allowed["round.traffic"] == sorted(catalog.read(problems.source(), "w1").traffic_profiles)
     assert "placeholder start" in allowed["round.posture"]
 
 
@@ -205,7 +205,7 @@ def test_an_import_with_no_round_and_an_unknown_wargame_names_both(source, as_st
 
     shown = {error["path"]: (error["code"], error.get("params", {}).get("choices")) for error in answer.json()["errors"]}
     assert shown["round"] == ("required", None)
-    assert shown["problem.wargame"][0] == "unknown_wargame" and "board" in shown["problem.wargame"][1]
+    assert shown["problem.wargame"][0] == "unknown_wargame" and "w1" in shown["problem.wargame"][1]
 
 
 def test_a_problem_is_deleted_and_then_unknown(saved, as_staff):
@@ -236,17 +236,17 @@ def test_a_learner_is_refused_every_staff_problem_route(saved, as_learner):
 def test_the_staff_wargame_list_offers_the_recorded_attack_cases_a_round_may_test_with(source, as_staff):
     listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
 
-    assert sorted(case["name"] for case in listed["board"]["probe_cases"]) == sorted(
+    assert sorted(case["name"] for case in listed["w1"]["probe_cases"]) == sorted(
         ("board-sqli-search", "board-sqli-login-bypass"))
-    assert all(case["title"] for case in listed["board"]["probe_cases"])
-    assert listed["corp"]["probe_cases"] == []
+    assert all(case["title"] for case in listed["w1"]["probe_cases"])
+    assert listed["w2"]["probe_cases"] == []
 
 
 def test_the_staff_wargame_list_carries_every_case_of_the_wargame_for_the_editor_s_catalog(source, as_staff):
     listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
 
-    cases = {case["name"]: case for case in listed["board"]["cases"]}
-    assert set(cases) == {case.name for case in catalog.read(source, "board").cases}
+    cases = {case["name"]: case for case in listed["w1"]["cases"]}
+    assert set(cases) == {case.name for case in catalog.read(source, "w1").cases}
     assert cases["board-normal-search"]["malicious"] is False
     assert cases["board-sqli-orderby-sqlmap"]["tool_case"] is True
     assert cases["board-sqli-search"]["recorded"] is True and cases["board-sqli-search"]["title"]
@@ -255,7 +255,7 @@ def test_the_staff_wargame_list_carries_every_case_of_the_wargame_for_the_editor
 def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_how_many_cases_they_hold(source, as_staff):
     listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
 
-    board = listed["board"]["probes"]
+    board = listed["w1"]["probes"]
     assert board["recorded_at"] and 0 < board["recorded"] <= board["total"]
 
 

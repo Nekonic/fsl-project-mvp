@@ -43,7 +43,7 @@ def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds_and_no
     shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
 
     assert [(one["slot"], one["refill"]["state"]) for one in shown] == [(1, "idle"), (2, "running")]
-    assert refill.standing(service.store(), 2).wargame == "corp"
+    assert refill.standing(service.store(), 2).wargame == "w2"
 
 
 def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(as_staff, cloud):
@@ -53,7 +53,7 @@ def test_filling_the_pool_leaves_a_free_slot_whose_stack_stands_ready_as_it_is(a
 
 
 def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_cloud(as_staff, cloud, allocation):
-    refill.claim(service.store(), service.clock, 2, "corp")
+    refill.claim(service.store(), service.clock, 2, "w2")
 
     as_staff.post("/api/staff/range/pool/")
 
@@ -68,19 +68,19 @@ def test_the_rebuild_job_builds_and_configures_a_slot_the_pool_owes(as_staff, cl
     service.advance_refills()
 
     assert [refill_state(number) for number in (1, 2)] == [refill.IDLE, refill.IDLE]
-    assert cloud.in_slot(1).configured == 1 and cloud.in_slot(2).ensured == ["corp"]
+    assert cloud.in_slot(1).configured == 1 and cloud.in_slot(2).ensured == ["w2"]
 
 
 def test_staff_read_the_servers_each_slot_s_stack_holds(as_staff, cloud):
     shown = as_staff.get("/api/staff/range/pool/").json()["slots"]
 
     assert [(one["slot"], one["wargame"], [server["status"] for server in one["servers"]]) for one in shown] == [
-        (1, "board", ["ACTIVE"]), (2, "corp", ["ACTIVE"])]
+        (1, "w1", ["ACTIVE"]), (2, "w2", ["ACTIVE"])]
 
 
 def test_staff_read_each_server_s_state_as_one_of_a_closed_set_of_words(as_staff, cloud, monkeypatch):
     statuses = ("ACTIVE", "SETTING_UP", "BUILDING", "BUILD", "SHUTOFF", "ERROR", "SETUP_FAILED", "DELETING", "PAUSED_X")
-    monkeypatch.setattr(cloud, "plan_slots", lambda numbers=None: [fakerange.Plan(slot=1, wargame="board", standing=tuple(
+    monkeypatch.setattr(cloud, "plan_slots", lambda numbers=None: [fakerange.Plan(slot=1, wargame="w1", standing=tuple(
         (f"cr-slot-1-{at}", f"server-{at}", status) for at, status in enumerate(statuses)))])
 
     shown = as_staff.get("/api/staff/range/pool/").json()["slots"][0]["servers"]

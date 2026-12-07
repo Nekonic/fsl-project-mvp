@@ -1,0 +1,7 @@
+id: w2
+app: corp
+title: Corporate site
+image: ghcr.io/nekonic/cr-corp
+objective_model: effect_observed
+case_file: corp.yaml
+default_traffic: null

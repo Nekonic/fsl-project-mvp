@@ -62,13 +62,13 @@ def codes(answer) -> list[str]:
 
 
 def denied_line(ip=RU) -> str:
-    return (f"2026/11/21 10:00:00 [error] 812#812: *41 access forbidden by rule, client: {ip}, server: board.range.fsl.aps.or.kr, "
-            'request: "GET /admin/ HTTP/1.1", host: "board.range.fsl.aps.or.kr"')
+    return (f"2026/11/21 10:00:00 [error] 812#812: *41 access forbidden by rule, client: {ip}, server: w1.range.fsl.aps.or.kr, "
+            'request: "GET /admin/ HTTP/1.1", host: "w1.range.fsl.aps.or.kr"')
 
 
 def limited_line(ip=RU, zone="perip") -> str:
     return (f'2026/11/21 10:00:00 [error] 812#812: *42 limiting requests, excess: 5.120 by zone "{zone}", '
-            f'client: {ip}, server: board.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "board.range.fsl.aps.or.kr"')
+            f'client: {ip}, server: w1.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "w1.range.fsl.aps.or.kr"')
 
 
 def error_document(at, line: str) -> dict:

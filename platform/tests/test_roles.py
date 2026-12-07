@@ -34,15 +34,15 @@ def assigned(role_file: str) -> dict[str, str]:
             re.findall(r'^([A-Z_0-9]+)=("[^"]*"|\S+)$', text(role_file), re.M)}
 
 
-def definition(wargame: str = "board") -> stack_plan.Definition:
+def definition(wargame: str = "w1") -> stack_plan.Definition:
     return stack_plan.read(ROOT, wargame)
 
 
-def planned(wargame: str = "board") -> stack_plan.Plan:
+def planned(wargame: str = "w1") -> stack_plan.Plan:
     return stack_plan.plan(definition(wargame), 1, DECLARED.origins, DECLARED.default_origin, "10.31.0.2")
 
 
-def device(name: str, wargame: str = "board") -> stack_plan.Device:
+def device(name: str, wargame: str = "w1") -> stack_plan.Device:
     return definition(wargame).devices[name]
 
 
@@ -143,8 +143,8 @@ def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_ins
 @pytest.mark.parametrize("carried, source", [
     ("infra/suricata.yaml", "deploy/suricata/suricata.yaml"),
     ("infra/local.rules", "deploy/suricata/rules/board.rules"),
-    ("target/board.yaml", "wargames/board/compose.yaml"),
-    ("target/corp.yaml", "wargames/corp/compose.yaml"),
+    ("target/w1.yaml", "wargames/w1/compose.yaml"),
+    ("target/w2.yaml", "wargames/w2/compose.yaml"),
 ])
 def test_a_role_carries_the_file_the_platform_and_its_tests_read_not_a_copy_that_could_drift(carried, source):
     assert (ROLES / carried).resolve() == (ROOT / source).resolve()

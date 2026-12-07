@@ -39,21 +39,21 @@ describe("debrief rows", () => {
 
   it("counts the requests not listed under each command, not under the origin", () => {
     const row = { lane: "attack", kind: "free_actions", at: null, count: 1305, actions: [
-      { command: "sqlmap -u http://board.range.fsl.aps.or.kr/search/?q=1 --dump", requests: [{ method: "GET", path: "/search/", query: "q=1", status: 200 }], rest: 1299 },
-      { command: "curl -s http://board.range.fsl.aps.or.kr/", requests: [{ method: "GET", path: "/", status: 200 }], request_count: 5 },
+      { command: "sqlmap -u http://w1.range.fsl.aps.or.kr/search/?q=1 --dump", requests: [{ method: "GET", path: "/search/", query: "q=1", status: 200 }], rest: 1299 },
+      { command: "curl -s http://w1.range.fsl.aps.or.kr/", requests: [{ method: "GET", path: "/", status: 200 }], request_count: 5 },
     ] };
     expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([
-      ["sqlmap -u http://board.range.fsl.aps.or.kr/search/?q=1 --dump", false], ["GET /search/?q=1 200", true], [t("debrief.more_actions", { count: "1,299" }), true],
-      ["curl -s http://board.range.fsl.aps.or.kr/", false], ["GET / 200", true], [t("debrief.more_actions", { count: "4" }), true],
+      ["sqlmap -u http://w1.range.fsl.aps.or.kr/search/?q=1 --dump", false], ["GET /search/?q=1 200", true], [t("debrief.more_actions", { count: "1,299" }), true],
+      ["curl -s http://w1.range.fsl.aps.or.kr/", false], ["GET / 200", true], [t("debrief.more_actions", { count: "4" }), true],
     ]);
   });
 
   it("titles a typed command's row with the command, its own requests under it and the rest counted", async () => {
     const { rowParts } = await import("./Debrief");
-    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.range.fsl.aps.or.kr/ --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerted_requests: 3, blocked: 0,
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://w1.range.fsl.aps.or.kr/ --dump | tail -30", tool: "sqlmap", origin: "181.8.0.10", count: 1300, alerted_requests: 3, blocked: 0,
       actions: [{ at: null, method: "GET", path: "/search/?q=1", status: 200 }, { at: null, method: "GET", path: "/search/?q=1%27", status: 500 }], rest: 1298 };
     const said = rowParts(row);
-    expect(said.main).toBe("clear; sqlmap -u http://board.range.fsl.aps.or.kr/ --dump | tail -30");
+    expect(said.main).toBe("clear; sqlmap -u http://w1.range.fsl.aps.or.kr/ --dump | tail -30");
     expect(said.facts.map(([label]) => label)).toContain(t("requests.label"));
     expect(freeActionLines(row).map((line) => line.text)).toEqual(["GET /search/?q=1 200", "GET /search/?q=1%27 500", t("debrief.more_actions", { count: "1,298" })]);
     expect(rowParts({ lane: "attack", kind: "command.run", at: null, command: "ls -la" }).main).toBe("ls -la");
@@ -93,17 +93,17 @@ describe("debrief rows", () => {
 
   it("names a shared command once and each request under it", () => {
     const row = { lane: "attack", kind: "free_actions", at: null, count: 2, actions: [
-      { command: "curl -s 'http://board.range.fsl.aps.or.kr/search/?q=1'", method: "GET", path: "/search/?q=1", status: 200 },
-      { command: "curl -s 'http://board.range.fsl.aps.or.kr/search/?q=1'", method: "GET", path: "/search/?q=1%27", status: 500 },
+      { command: "curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1'", method: "GET", path: "/search/?q=1", status: 200 },
+      { command: "curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1'", method: "GET", path: "/search/?q=1%27", status: 500 },
     ] };
     expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([
-      ["curl -s 'http://board.range.fsl.aps.or.kr/search/?q=1'", false], ["GET /search/?q=1 200", true], ["GET /search/?q=1%27 500", true],
+      ["curl -s 'http://w1.range.fsl.aps.or.kr/search/?q=1'", false], ["GET /search/?q=1 200", true], ["GET /search/?q=1%27 500", true],
     ]);
   });
 
   it("folds a command's own requests under it", () => {
-    const row = { lane: "attack", kind: "free_actions", at: null, count: 1, actions: [{ command: "curl -s http://board.range.fsl.aps.or.kr/search/?q=1", requests: [{ method: "GET", path: "/search/?q=1", status: 200 }] }] };
-    expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([["curl -s http://board.range.fsl.aps.or.kr/search/?q=1", false], ["GET /search/?q=1 200", true]]);
+    const row = { lane: "attack", kind: "free_actions", at: null, count: 1, actions: [{ command: "curl -s http://w1.range.fsl.aps.or.kr/search/?q=1", requests: [{ method: "GET", path: "/search/?q=1", status: 200 }] }] };
+    expect(freeActionLines(row).map((line) => [line.text, Boolean(line.nested)])).toEqual([["curl -s http://w1.range.fsl.aps.or.kr/search/?q=1", false], ["GET /search/?q=1 200", true]]);
   });
 });
 
@@ -149,7 +149,7 @@ describe("site pane rows in the debrief", () => {
   it("puts a site pane alert row under the site pane row it names", () => {
     const rows = [
       { id: "s1", lane: "attack", kind: "free_actions", via: "site_pane", at: "2026-01-01T00:00:01Z", count: 1, actions: [] },
-      { lane: "attack", kind: "command.run", id: "c1", at: "2026-01-01T00:00:02Z", command: "curl http://board.range.fsl.aps.or.kr/" },
+      { lane: "attack", kind: "command.run", id: "c1", at: "2026-01-01T00:00:02Z", command: "curl http://w1.range.fsl.aps.or.kr/" },
       { lane: "defence", kind: "alerts", at: "2026-01-01T00:00:05Z", engine: "waf", count: 1, for_row: "s1" },
     ];
     expect(underTheirRows(rows as never).map((row) => (row as { id?: string; for_row?: string }).id ?? (row as { for_row?: string }).for_row)).toEqual(["s1", "s1", "c1"]);
@@ -158,7 +158,7 @@ describe("site pane rows in the debrief", () => {
 
 describe("rules under a command", () => {
   it("lists the rules a command's own requests drew under that command", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "curl -s http://board.range.fsl.aps.or.kr/?file=../../etc/passwd", origin: "5.188.10.10", count: 1, alerted_requests: 2,
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl -s http://w1.range.fsl.aps.or.kr/?file=../../etc/passwd", origin: "5.188.10.10", count: 1, alerted_requests: 2,
       matched: [{ rule: "930110", signature: "Path Traversal Attack" }, { rule: "932160", signature: "Remote Command Execution" }] };
     expect(rowParts(row).rules).toEqual([t("debrief.alerts_rule", { rule: "930110", signature: "Path Traversal Attack" }), t("debrief.alerts_rule", { rule: "932160", signature: "Remote Command Execution" })]);
   });
@@ -201,7 +201,7 @@ describe("debrief request lines", () => {
   });
 
   it("keeps a long request on one cut line and a long typed command to a few lines, so one row never grows the page", () => {
-    const command = `clear; python3 -c "print('&'.join(['a']*500))"; curl -s 'http://board.range.fsl.aps.or.kr${longPath}'`;
+    const command = `clear; python3 -c "print('&'.join(['a']*500))"; curl -s 'http://w1.range.fsl.aps.or.kr${longPath}'`;
     const debrief = { round: 75, matchup: "att_vs_bot", pending: false, steps: {}, card: null, bots: [], objectives: [],
       timeline: [{ lane: "attack", kind: "command.run", at: "2026-01-01T00:01:00Z", command, tool: "curl", origin: "181.8.0.10", count: 1, actions: [{ at: null, method: "GET", path: longPath, status: 400 }] }],
       score: null };

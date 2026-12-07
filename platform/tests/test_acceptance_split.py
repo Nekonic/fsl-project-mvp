@@ -157,7 +157,7 @@ def test_a_refusal_for_want_of_room_is_told_apart_from_any_other():
     assert not opening.refused_for_room(409, ["allocation_closed"])
 
 
-def slot(allocation=None, state="idle", wargame="board"):
+def slot(allocation=None, state="idle", wargame="w1"):
     return {"slot": 1, "wargame": wargame, "allocation": allocation, "refill": {"state": state, "reason": ""}}
 
 

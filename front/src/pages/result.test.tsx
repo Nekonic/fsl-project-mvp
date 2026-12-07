@@ -32,13 +32,13 @@ const notFound = () => json({ errors: [{ path: "", code: "not_found" }] }, 404);
 const never = () => new Promise<Response>(() => undefined);
 
 const roundDetail = (round: number, more: Record<string, unknown> = {}) => ({
-  round, allocation: 900 + round, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
+  round, allocation: 900 + round, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
   started: "2026-01-01T00:00:00Z", ends_at: null, ended: null, end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...more,
 });
 
 const sideState = (round: number, more: Record<string, unknown> = {}) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }, { key: "b", name: "Objective B", state: "kept", seen: null }],
   origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
 });
@@ -57,7 +57,7 @@ const LATER = new Date(Date.now() + 3_600_000).toISOString();
 function roundOf(round: number, state: ConsoleState, seat: Seat) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
-    round, allocation: 960, wargame: "board", problem: null, matchup: "pvp", phase, ending: state === "ending", players: HUMAN_PLAYERS,
+    round, allocation: 960, wargame: "w1", problem: null, matchup: "pvp", phase, ending: state === "ending", players: HUMAN_PLAYERS,
     started: state === "waiting" ? null : "2026-01-01T00:00:00Z", ends_at: state === "waiting" ? null : LATER,
     ended: state === "ended" ? "2026-01-01T00:10:00Z" : null, end_reason: state === "ended" ? "time_limit" : "",
     ended_by: "", ended_by_role: "", operated: seat === "opener", judge_at: state === "ended" ? LATER : null,
@@ -68,7 +68,7 @@ function sideStateOf(round: number, state: ConsoleState) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
     round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
@@ -96,11 +96,11 @@ const BOT_PLAYERS = [
   { side: "defence", client: "human", username: "blue", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
 ];
 
-const SHOWN = { round: ROUND, allocation: 960, wargame: "board", problem: null, matchup: "def_vs_bot", phase: "ended", ending: false, players: BOT_PLAYERS,
+const SHOWN = { round: ROUND, allocation: 960, wargame: "w1", problem: null, matchup: "def_vs_bot", phase: "ended", ending: false, players: BOT_PLAYERS,
   started: "2026-01-01T00:00:00Z", ends_at: "2026-01-01T00:10:00Z", ended: "2026-01-01T00:10:00Z", end_reason: "time_limit", ended_by: "", ended_by_role: "", operated: true, judge_at: LATER };
 
 const stateOf = (left: number) => ({ round: ROUND, matchup: "def_vs_bot", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
   ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0, mistakes: { counted: true, allowed: 3, left, made: [] } });
 
@@ -116,7 +116,7 @@ const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51
 describe("result right after a forfeit", () => {
   it("shows the end reason, the wait, the tables and both buttons at the first paint, before any read answers", () => {
     rememberRound(roundDetail(107) as never);
-    rememberAllocation({ allocation: 1007, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
+    rememberAllocation({ allocation: 1007, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
     rememberEndReason(107, "forfeit_attack");
     rememberScore(107, {
       pending: true,

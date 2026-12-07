@@ -5,7 +5,7 @@ import copy
 WAF_FILES = {"/etc/nginx/modsecurity/crs/crs-setup.conf": "SecDefaultAction \"phase:1,log,auditlog,pass\"\n"}
 
 ROUND = {
-    "problem": {"wargame": "board", "side": "defence", "title": "Placeholder round",
+    "problem": {"wargame": "w1", "side": "defence", "title": "Placeholder round",
                 "summary": "Placeholder summary", "body": "Placeholder body", "published": False},
     "round": {"matchups": ["def_vs_bot"], "posture": "placeholder start", "probe_cases": [],
               "objectives": ["board-auth-user-admin"], "traffic": None, "benign_every_s": 30,
@@ -22,5 +22,5 @@ def round_problem(problem: dict | None = None, **setup) -> dict:
 
 
 def posture(**fields) -> dict:
-    return {"wargame": "board", "name": "placeholder posture", "suricata_rules": "",
+    return {"wargame": "w1", "name": "placeholder posture", "suricata_rules": "",
             "waf_files": copy.deepcopy(WAF_FILES), **fields}

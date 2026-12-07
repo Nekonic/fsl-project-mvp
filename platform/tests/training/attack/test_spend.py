@@ -50,7 +50,7 @@ def test_the_pool_holds_every_attack_origin_and_the_box_wears_the_default_first(
 
 
 def test_a_spent_origin_is_dropped_at_the_edge_its_runs_stop_and_the_box_moves_on(frail, browser, cloud):
-    running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "board.range.fsl.aps.or.kr"]},
+    running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "w1.range.fsl.aps.or.kr"]},
                            format="json").json()
 
     assert denied(frail) == 1
@@ -91,7 +91,7 @@ def test_an_origin_given_up_is_not_told_to_the_defence(frail, browser):
 
 
 def test_an_edge_that_refuses_the_spend_still_leaves_the_box_on_the_next_origin(frail, browser, cloud):
-    running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "board.range.fsl.aps.or.kr"]},
+    running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "w1.range.fsl.aps.or.kr"]},
                            format="json").json()
     cloud.edge.answer("edge spent", "nft: no such table", exit_code=1)
 

@@ -149,7 +149,7 @@ def test_a_data_file_a_requested_view_reads_selects_the_test_requesting_it(repo)
             "from pathlib import Path\n\n\ndef wargame(request, name):\n"
             "    return (Path('wargames') / name / 'wargame.yaml').read_text()\n"
         ),
-        "wargames/board/wargame.yaml": "name: board\n",
+        "wargames/w1/wargame.yaml": "name: board\n",
         "platform/tests/test_wargame_api.py": (
             "def test_wargame(client):\n    assert client.get(f\"/api/wargames/{'board'}/\")\n"
         ),
@@ -158,7 +158,7 @@ def test_a_data_file_a_requested_view_reads_selects_the_test_requesting_it(repo)
         ),
     })
 
-    chosen = selector.select(root, {"wargames/board/wargame.yaml": "M"})
+    chosen = selector.select(root, {"wargames/w1/wargame.yaml": "M"})
 
     assert "test_wargame_api.py" in selected(chosen)
     assert "test_show_api.py" not in selected(chosen), (

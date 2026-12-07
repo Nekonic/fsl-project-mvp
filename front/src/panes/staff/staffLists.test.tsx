@@ -32,9 +32,9 @@ async function settle(): Promise<void> {
 describe("the staff problem list", () => {
   it("lists one problem per title: the published ones and the latest draft, never older drafts", () => {
     const problems = [
-      { id: 38, wargame: "board", title: "Defend", published: false }, { id: 43, wargame: "board", title: "Defend", published: false },
-      { id: 20, wargame: "corp", title: "Plugin", published: true }, { id: 34, wargame: "corp", title: "Plugin", published: false }, { id: 36, wargame: "corp", title: "Plugin", published: false },
-      { id: 16, wargame: "board", title: "Other", published: true },
+      { id: 38, wargame: "w1", title: "Defend", published: false }, { id: 43, wargame: "w1", title: "Defend", published: false },
+      { id: 20, wargame: "w2", title: "Plugin", published: true }, { id: 34, wargame: "w2", title: "Plugin", published: false }, { id: 36, wargame: "w2", title: "Plugin", published: false },
+      { id: 16, wargame: "w1", title: "Other", published: true },
     ];
     expect(latestPerTitle(problems, null).map((one) => one.id)).toEqual([43, 20, 36, 16]);
     expect(latestPerTitle(problems, 34).map((one) => one.id)).toEqual([43, 20, 34, 36, 16]);
@@ -54,7 +54,7 @@ describe("the staff posture list", () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/staff/wargames/")) return new Promise<Response>(() => undefined);
-      return Promise.resolve(json([{ id: 2, wargame: "board", name: "posture for Acceptance board", waf_files: {} }]));
+      return Promise.resolve(json([{ id: 2, wargame: "w1", name: "posture for Acceptance board", waf_files: {} }]));
     }));
     const list = render(<PostureList hrefOf={(id) => `/staff/postures/?id=${id}`} />);
     await waitFor(() => expect(list.container.querySelector("thead")).not.toBeNull());

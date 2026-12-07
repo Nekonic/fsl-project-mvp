@@ -51,7 +51,7 @@ def open_allocation(user, wargame_id: str, purpose: str = ROUND) -> Allocation:
 
 
 def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool = True) -> tuple[Allocation, bool]:
-    if wargame_id not in {wargame.pk for wargame in content.wargames()}:
+    if wargame_id not in {wargame.id for wargame in content.wargames()}:
         raise errors.Invalid(code="unknown_wargame", path="wargame")
     expire()
     with choosing:
@@ -70,7 +70,7 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
 
 
 def range_free(user, wargame_id: str) -> bool:
-    if wargame_id not in {wargame.pk for wargame in content.wargames()}:
+    if wargame_id not in {wargame.id for wargame in content.wargames()}:
         raise errors.Invalid(code="unknown_wargame", path="wargame")
     expire()
     if any(one.wargame_id == wargame_id for one in held_open(user)) and not getattr(user, "is_staff", False):

@@ -45,14 +45,14 @@ describe("range page reloaded with no query (round 1007)", () => {
       if (url === "/api/problems/") return problems;
       if (url.startsWith("/api/accounts/")) return json([]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "2", attack: { pace: 1 }, defence: { pace: 1 } }]);
-      if (url === "/api/allocations/968/") return json({ allocation: 968, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
+      if (url === "/api/allocations/968/") return json({ allocation: 968, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
       return notFound();
     }));
     render(<RoundLobby params={{ allocation: "968" }} />);
     await waitFor(() => expect(new URLSearchParams(location.search).get("matchup")).toBe("def_vs_bot"));
     expect(new URLSearchParams(location.search).get("problem")).toBe("16");
     expect(screen.queryByText(t("lobby.create_submit"))).toBeNull();
-    problemsAnswer(json([{ id: 16, wargame: "board", title: "Problem", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["2"], published: true }]));
+    problemsAnswer(json([{ id: 16, wargame: "w1", title: "Problem", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["2"], published: true }]));
     await screen.findByText(t("lobby.create_submit"));
     expect(document.querySelector<HTMLInputElement>("input[name=matchup][value=def_vs_bot]")?.checked).toBe(true);
   });
@@ -60,14 +60,14 @@ describe("range page reloaded with no query (round 1007)", () => {
 
 describe("a range with an empty seat", () => {
   it("shows no start button while a seat is empty", async () => {
-    const lineWith = (players: unknown[]) => ({ round: 3706, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
+    const lineWith = (players: unknown[]) => ({ round: 3706, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
     let players: unknown[] = [HUMAN_PLAYERS[0], { ...HUMAN_PLAYERS[1], username: null }];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
       if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      if (url === "/api/allocations/961/") return json({ allocation: 961, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
+      if (url === "/api/allocations/961/") return json({ allocation: 961, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
       return notFound();
     }));
     history.replaceState(null, "", "/allocations/961");
@@ -85,7 +85,7 @@ describe("a range with an empty seat", () => {
 
   const seat = (side: string, username: string | null) => ({ side, client: "human", username, bot_name: "", step: "", bot_run: null, left_of_round_s: null });
 
-  const lineWith = (players: unknown[]) => ({ round: 3801, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
+  const lineWith = (players: unknown[]) => ({ round: 3801, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false, players });
 
   const session = { me: { user: "red-player", approved: true, is_staff: false, must_change_password: false }, loading: false, reload: () => undefined, signedIn: () => undefined };
 
@@ -95,7 +95,7 @@ describe("a range with an empty seat", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: LATER });
       if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      if (url === "/api/allocations/971/") return json({ allocation: 971, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
+      if (url === "/api/allocations/971/") return json({ allocation: 971, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: LATER, closed: null, ended_rounds: 0, objectives: [], rounds: [lineWith(players)] });
       return json({ errors: [{ path: "", code: "not_found" }] }, 404);
     }));
     history.replaceState(null, "", "/allocations/971");

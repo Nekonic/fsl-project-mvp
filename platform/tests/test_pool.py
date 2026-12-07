@@ -8,7 +8,7 @@ from sandbox import fabric
 from sandbox import openstack, pool, stack_plan
 from testing import fakecloud
 
-BASELINE = (fakecloud.ROOT / stack_plan.read(fakecloud.ROOT, "board").filling("sensor").baseline).read_text()
+BASELINE = (fakecloud.ROOT / stack_plan.read(fakecloud.ROOT, "w1").filling("sensor").baseline).read_text()
 
 
 @pytest.fixture
@@ -39,8 +39,8 @@ def test_each_slot_is_one_stack_and_the_pool_spreads_the_wargames_over_the_slots
         assert one.ensure_slot().active
 
     assert {name: stack["tags"][2] for name, stack in stacks(cloud).items()} == {
-        "cr-slot-1": "cr.wargame=board", "cr-slot-2": "cr.wargame=corp", "cr-slot-3": "cr.wargame=board"}
-    assert [plan.wargame for plan in adapter.plan_slots()] == ["board", "corp", "board"]
+        "cr-slot-1": "cr.wargame=w1", "cr-slot-2": "cr.wargame=w2", "cr-slot-3": "cr.wargame=w1"}
+    assert [plan.wargame for plan in adapter.plan_slots()] == ["w1", "w2", "w1"]
     created = stacks(cloud)["cr-slot-2"]
     assert created["parameters"]["control_network"] == "net-mgmt"
     assert created["parameters"]["senders_group"] == "g-" + fabric.SENDERS_GROUP
@@ -66,7 +66,7 @@ def test_the_slots_are_read_side_by_side_so_one_slow_setup_check_does_not_hold_t
     met: set[int] = set()
     monkeypatch.setattr(openstack.OpenStack, "_provisioned", meeting_the_other_slots)
 
-    assert [plan.wargame for plan in fakecloud.adapter(cloud, slots=3).plan_slots()] == ["board", "corp", "board"]
+    assert [plan.wargame for plan in fakecloud.adapter(cloud, slots=3).plan_slots()] == ["w1", "w2", "w1"]
 
 
 def test_the_servers_of_one_slot_are_checked_side_by_side_so_a_cold_read_waits_for_one_check_not_four(
@@ -121,23 +121,23 @@ def test_a_stack_built_for_a_wargame_no_topology_declares_any_more_is_stale_and_
     adapter = fakecloud.adapter(cloud, slots=1)
     adapter.ensure_slot()
     stack = stacks(cloud)["cr-slot-1"]
-    stack["tags"] = [tag.replace("cr.wargame=board", "cr.wargame=renamed") for tag in stack["tags"]]
+    stack["tags"] = [tag.replace("cr.wargame=w1", "cr.wargame=renamed") for tag in stack["tags"]]
 
     assert adapter.plan_slot().stale == ("cr-slot-1",), "a slot no topology names would be refused by every round"
     adapter.ensure_slot()
-    assert adapter.ensure_slot().active and "cr.wargame=board" in stacks(cloud)["cr-slot-1"]["tags"]
+    assert adapter.ensure_slot().active and "cr.wargame=w1" in stacks(cloud)["cr-slot-1"]["tags"]
 
 
 def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker_exec(cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(2)
     slot.ensure_slot()
 
-    slot.runner("attacker")(["curl", "http://corp.range.fsl.aps.or.kr/"])
+    slot.runner("attacker")(["curl", "http://w2.range.fsl.aps.or.kr/"])
     slot.runner("corp-db")(["mysql", "-e", "select 1"])
     slot.runner("waf")(["nginx", "-t"])
     kali, target, waf = (cloud.control_address(2, node) for node in ("cr-kali", "cr-target", "cr-waf"))
 
-    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://corp.range.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
+    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://w2.range.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
     assert cloud.runner.sent_to(target)[-1].startswith("sudo docker exec corp-db sh -c "), (
         "api/effect.py reads corp's database with the commands it ran in the container")
     assert cloud.runner.sent_to(waf)[-1].endswith("sh nginx -t")
@@ -149,9 +149,9 @@ def test_a_session_slot_opens_only_on_a_stack_built_for_its_wargame(cloud):
     slot = fakecloud.adapter(cloud, slots=1)
     slot.ensure_slot()
 
-    slot.play("board")
-    with pytest.raises(openstack.RangeUnavailable, match="slot 1 runs board, not corp"):
-        slot.play("corp")
+    slot.play("w1")
+    with pytest.raises(openstack.RangeUnavailable, match="slot 1 runs w1, not w2"):
+        slot.play("w2")
 
 
 def test_what_earlier_ranges_left_and_slots_beyond_the_pool_are_listed_and_removed(cloud):
@@ -245,13 +245,13 @@ def test_the_pool_holds_as_many_slots_of_each_wargame_as_the_cloud_settings_ask_
     declared = fakecloud.adapter(cloud).declared
     signed = OpenStackConfig(keystone="http://127.0.0.1:1", user="u", password="p", project="cr",
                              ssh_key="/nonexistent", region="RegionOne", interface="public", domain="Default")
-    adapter = openstack.connect(dataclasses.replace(signed, pool="board=3 corp=1"), declared)
+    adapter = openstack.connect(dataclasses.replace(signed, pool="w1=3 w2=1"), declared)
 
     assert adapter.slots == 4 and adapter.reach.ssh_user == "ubuntu"
-    assert [one.wargame for one in fakecloud.every_slot(adapter)] == ["board", "board", "board", "corp"]
-    assert pool.assigned(5, ("board", "corp"), (("board", 3), ("corp", 1))) == ""
+    assert [one.wargame for one in fakecloud.every_slot(adapter)] == ["w1", "w1", "w1", "w2"]
+    assert pool.assigned(5, ("w1", "w2"), (("w1", 3), ("w2", 1))) == ""
     with pytest.raises(openstack.RangeUnavailable, match="CR_OPENSTACK_POOL"):
-        openstack.connect(dataclasses.replace(signed, pool="board=0"), declared)
+        openstack.connect(dataclasses.replace(signed, pool="w1=0"), declared)
 
 
 def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
@@ -260,5 +260,5 @@ def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
 
     started = {one.wargame: one.baseline_rules("sensor") for one in fakecloud.every_slot(adapter)}
 
-    assert started == {"board": (rules / "board.rules").read_text(), "corp": (rules / "corp.rules").read_text()}
-    assert started["board"] != started["corp"], "a corp round would start on the board's signatures"
+    assert started == {"w1": (rules / "board.rules").read_text(), "w2": (rules / "corp.rules").read_text()}
+    assert started["w1"] != started["w2"], "a corp round would start on the board's signatures"

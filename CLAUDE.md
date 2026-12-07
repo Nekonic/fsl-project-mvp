@@ -323,7 +323,7 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   Exceptions: `deploy/suricata/rules/`, where a commented-out rule is how a
   rule is disabled, the header Django writes into generated migrations, and
   a script's shebang. YAML data and config files may carry comments
-  (`cases/*.yaml`, `wargames/board/traffic.yaml`,
+  (`cases/*.yaml`, `wargames/w1/traffic.yaml`,
   `deploy/openstack/cloud.example.yaml`).
   `platform/tests/seams/test_no_comments.py` scans Python (comment tokens
   and docstrings), shell (trailing comments and Python fed to a heredoc

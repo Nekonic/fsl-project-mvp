@@ -46,7 +46,7 @@ def test_the_board_passwords_are_never_set_without_a_way_into_the_board():
 
 
 def test_the_corp_baseline_snapshots_admins_options_and_posts_from_corp_db(corp_target):
-    found = rounds.opened(rounds.problem("corp"))
+    found = rounds.opened(rounds.problem("w2"))
 
     service.take_baseline(found, corp_target)
 
@@ -71,7 +71,7 @@ def test_a_board_that_cannot_be_read_refuses_the_baseline_and_keeps_none():
 
 def test_a_corp_baseline_needs_a_way_into_the_target():
     with pytest.raises(errors.Unavailable) as refused:
-        service.take_baseline(rounds.opened(rounds.problem("corp")))
+        service.take_baseline(rounds.opened(rounds.problem("w2")))
 
     assert refused.value.code == "ground_truth_unavailable"
 
@@ -94,7 +94,7 @@ def test_a_probe_allocation_reads_the_truth_to_redact_from_the_wargame_alone(boa
 
 
 def test_the_corp_truth_is_its_snapshot_and_has_no_secret_to_redact(corp_target):
-    wargame = rounds.opened(rounds.problem("corp")).snapshot["wargame"]
+    wargame = rounds.opened(rounds.problem("w2")).snapshot["wargame"]
 
     truth = service.ground_truth(wargame, corp_target)
 

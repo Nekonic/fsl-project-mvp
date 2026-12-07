@@ -1,0 +1,9 @@
+{
+  "body": "form_id=5&_wpnonce=a261066bf2&um_request=&_wp_http_referer=%2Fregister%2F&user_login-5=sujin.han&first_name-5=Sujin&last_name-5=Han&user_email-5=sujin.han%40naver.com&user_password-5=Maple-Leaf-0612&confirm_user_password-5=Maple-Leaf-0612",
+  "headers": {
+    "Content-Type": "application/x-www-form-urlencoded"
+  },
+  "host": "w2.range.fsl.aps.or.kr",
+  "method": "POST",
+  "path": "/register/"
+}

@@ -113,6 +113,7 @@ class RecordedProbes(serializers.Serializer):
 
 class Wargame(serializers.Serializer):
     id = serializers.CharField()
+    app = serializers.CharField()
     title = serializers.CharField()
     image = serializers.CharField()
     public_url = serializers.CharField()
@@ -156,6 +157,7 @@ class Wargame(serializers.Serializer):
 class LearnerWargame(serializers.Serializer):
     id = serializers.CharField()
     title = serializers.CharField()
+    host = serializers.CharField()
 
 
 class LearnerProblemSummary(serializers.Serializer):

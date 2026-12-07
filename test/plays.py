@@ -129,8 +129,12 @@ def objective_difficulties(wargame: str) -> dict[str, int]:
     return {tier["key"]: int(tier["difficulty"]) for tier in declared.get("tiers") or []}
 
 
+def case_file(wargame: str) -> str:
+    return yaml.safe_load((WARGAMES / wargame / "wargame.yaml").read_text(encoding="utf-8"))["case_file"]
+
+
 def declared_cases(wargame: str) -> list[dict]:
-    return yaml.safe_load((CASES / f"{wargame}.yaml").read_text(encoding="utf-8")) or []
+    return yaml.safe_load((CASES / case_file(wargame)).read_text(encoding="utf-8")) or []
 
 
 def starting_rules_path(wargame: str) -> str:
@@ -305,7 +309,7 @@ def next_round(played: Played) -> None:
                       else humans.get("defence", operator()))
 
 
-def play(wargame: str = "board", setup: Setup | None = None, matchup: str = "def_vs_bot",
+def play(wargame: str = "w1", setup: Setup | None = None, matchup: str = "def_vs_bot",
          humans: dict | None = None) -> Played:
     allocation = opened_allocation(wargame)
     played = Played(allocation=allocation["allocation"], round=0, wargame=wargame, attack=None, slot=allocation.get("slot"),
@@ -340,7 +344,7 @@ def close(played: Played) -> Answer:
 
 
 class Round:
-    def __init__(self, wargame: str = "board", setup: Setup | None = None, matchup: str = "def_vs_bot",
+    def __init__(self, wargame: str = "w1", setup: Setup | None = None, matchup: str = "def_vs_bot",
                  humans: dict | None = None):
         self.wargame = wargame
         self.setup = setup

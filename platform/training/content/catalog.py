@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from cr.config import site_name
+from cr.config import WARGAME_ID, in_number_order, site_name
 from cr.errors import ServerError
 from domain.problems import CatalogCase, WargameCatalog
 from domain.traffic import limit_burst_floor, limit_floor
@@ -118,7 +118,7 @@ def wargame_ids(root: Path) -> list[str]:
         held = _listed.get(str(root))
     if held is not None and time.monotonic() - held[0] < RECHECK_SECONDS:
         return list(held[1])
-    found = sorted(path.parent.name for path in (root / WARGAMES).glob(f"*/{DECLARED}"))
+    found = in_number_order(path.parent.name for path in (root / WARGAMES).glob(f"*/{DECLARED}"))
     with _parsed_lock:
         _listed[str(root)] = (time.monotonic(), tuple(found))
     return found
@@ -160,6 +160,8 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         raise CatalogBroken(f"{folder / DECLARED} lacks {', '.join(missing)}")
     if declared["id"] != wargame_id:
         raise CatalogBroken(f"{folder / DECLARED} names id {declared['id']!r} in folder {wargame_id!r}")
+    if not WARGAME_ID.fullmatch(wargame_id):
+        raise CatalogBroken(f"{folder / DECLARED} names id {wargame_id!r}; a wargame is numbered w1 to w50")
     if declared["objective_model"] not in OBJECTIVE_MODELS:
         raise CatalogBroken(f"{folder / DECLARED} objective_model must be one of {OBJECTIVE_MODELS}")
     profiles = traffic_profiles(folder)

@@ -8,7 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def _corp():
-    return yaml.safe_load((ROOT / "wargames/corp/compose.yaml").read_text())["services"]
+    return yaml.safe_load((ROOT / "wargames/w2/compose.yaml").read_text())["services"]
 
 
 def test_corp_wp_and_db_stand_inside_the_estate_only_and_publish_nothing():
@@ -71,7 +71,7 @@ def test_a_corp_restored_from_its_pristine_copy_gets_fresh_secret_keys_and_admin
 
 
 def test_every_wargame_database_keeps_one_rollback_segment_from_its_first_start():
-    for wargame, service in (("board", "board-db"), ("corp", "corp-db")):
+    for wargame, service in (("w1", "board-db"), ("w2", "corp-db")):
         compose = yaml.safe_load((ROOT / f"wargames/{wargame}/compose.yaml").read_text())
         assert "--innodb-rollback-segments=1" in compose["services"][service].get("command", []), service
 

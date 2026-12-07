@@ -21,7 +21,7 @@ def allocation(stack_is_up):
     standing = STANDING.allocation()
     if standing is not None:
         return standing, STANDING.played
-    played = plays.play("board")
+    played = plays.play("w1")
     return played.allocation, played
 
 

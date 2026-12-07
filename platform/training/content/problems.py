@@ -42,9 +42,8 @@ def sync_wargames() -> dict[str, catalog.Wargame]:
     return declared
 
 
-def wargames():
-    sync_wargames()
-    return Wargame.objects.all()
+def wargames() -> list[catalog.Wargame]:
+    return list(sync_wargames().values())
 
 
 def case_titles(wargame_id: str) -> dict[str, str]:
@@ -311,7 +310,7 @@ def delete_problem(problem_id: int) -> None:
 
 
 def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
-    return {"id": declared.id, "title": declared.title, "image": declared.image,
+    return {"id": declared.id, "app": declared.app, "title": declared.title, "image": declared.image,
             "public_url": declared.public_url, "hosts": list(declared.hosts),
             "objective_model": declared.objective_model, "case_file": declared.case_file,
             "secret": declared.secret}

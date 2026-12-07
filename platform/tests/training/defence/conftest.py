@@ -14,24 +14,24 @@ from training.content import problems as content
 
 REPO = Path(__file__).resolve().parents[4]
 RECORDED = {
-    "board-sqli-search": {"method": "GET", "host": "board.range.fsl.aps.or.kr", "path": "/search/?q=%27+or+1%3D1--"},
-    "board-sqli-login-bypass": {"method": "POST", "host": "board.range.fsl.aps.or.kr", "path": "/accounts/login/",
+    "board-sqli-search": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/search/?q=%27+or+1%3D1--"},
+    "board-sqli-login-bypass": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/accounts/login/",
                                 "headers": {"Content-Type": "application/x-www-form-urlencoded"},
                                 "body": "username=admin%27--&password=x"},
-    "board-normal-search": {"method": "GET", "host": "board.range.fsl.aps.or.kr", "path": "/search/?q=hello"},
-    "board-normal-search-with-apostrophe": {"method": "GET", "host": "board.range.fsl.aps.or.kr", "path": "/search/?q=it%27s"},
-    "board-normal-post-list": {"method": "GET", "host": "board.range.fsl.aps.or.kr", "path": "/"},
-    "board-normal-sort": {"method": "GET", "host": "board.range.fsl.aps.or.kr", "path": "/?sort=title"},
-    "board-normal-search-korean": {"method": "GET", "host": "board.range.fsl.aps.or.kr", "path": "/search/?q=%ED%95%9C"},
-    "board-normal-comment": {"method": "POST", "host": "board.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
+    "board-normal-search": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/search/?q=hello"},
+    "board-normal-search-with-apostrophe": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/search/?q=it%27s"},
+    "board-normal-post-list": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/"},
+    "board-normal-sort": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/?sort=title"},
+    "board-normal-search-korean": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/search/?q=%ED%95%9C"},
+    "board-normal-comment": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
                              "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "body=thanks"},
-    "board-normal-comment-orm-order": {"method": "POST", "host": "board.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
+    "board-normal-comment-orm-order": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
                                        "headers": {"Content-Type": "application/x-www-form-urlencoded"},
                                        "body": "body=order_by%28%27-created_at%27%29"},
-    "board-normal-comment-sql-join": {"method": "POST", "host": "board.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
+    "board-normal-comment-sql-join": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
                                       "headers": {"Content-Type": "application/x-www-form-urlencoded"},
                                       "body": "body=LEFT+JOIN+COUNT"},
-    "board-normal-comment-template": {"method": "POST", "host": "board.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
+    "board-normal-comment-template": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
                                       "headers": {"Content-Type": "application/x-www-form-urlencoded"},
                                       "body": "body=%7B%7B+post.body%7Clinebreaksbr+%7D%7D"},
 }
@@ -59,7 +59,7 @@ def copied_source(into: Path) -> Path:
 
 
 def recorded(source: Path) -> None:
-    probes = source / "wargames" / "board" / "probes"
+    probes = source / "wargames" / "w1" / "probes"
     probes.mkdir()
     cases = {**RECORDED, **{case: None for case in TOOL_RECORDED}}
     (probes / "manifest.json").write_text(json.dumps({

@@ -21,7 +21,7 @@ import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
 import { botRoundProblems, closeWarningOf, playsTheWargame, problemOrNone } from "./roundText";
 import { MATCHUPS, type Matchup } from "../matchups";
-import { wargameAbout, wargameHost, wargameName } from "../wargame";
+import { useWargameHost, wargameAbout, wargameName } from "../wargame";
 
 type AllocationObjective = Schemas["RangeObjective"];
 type Allocation = Schemas["AllocationDetail"];
@@ -633,7 +633,7 @@ export function RoundLobby({ params }: PageProps) {
   const closingFor = useSecondsWhile(closing);
   const state = shown && shown.closed === null && !shown.ready ? <Badge tone="warn">{t("lobby.preparing")}</Badge> : null;
   const closedWord = shown && shown.closed !== null ? t("lobby.closed") : "";
-  const host = shown ? wargameHost(shown.wargame) : "";
+  const host = useWargameHost(shown?.wargame);
   const facts = shown
     ? [
       ...(staff && shown.slot !== null ? [{ value: t("slot.name", { slot: shown.slot }), label: t("lobby.slot") }] : []),

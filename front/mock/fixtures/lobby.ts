@@ -5,11 +5,11 @@ const bot = (side: "attack" | "defence", name: string, step = "") => ({
   side, client: "bot", username: null, bot_name: name, step, bot_run: step ? ("queued" as const) : null, left_of_round_s: null,
 });
 
-const waiting = { round: 43, wargame: "board", problem: 7 as number | null, problem_title: "Board wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
-const running = { round: 45, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
-const sandboxCreated = { round: 46, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "sandbox", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-two")] };
+const waiting = { round: 43, wargame: "w1", problem: 7 as number | null, problem_title: "Board wargame" as string | null, matchup: "def_vs_bot", phase: "created" as const, ending: false, starting_since: null, players: [bot("attack", "bot_step.2", "2"), human("defence", "learner-one")] };
+const running = { round: 45, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-one")] };
+const sandboxCreated = { round: 46, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "sandbox", phase: "created" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", "learner-two")] };
 const sandboxRunning = { ...sandboxCreated, phase: "running" as const };
-const finished = { round: 40, wargame: "board", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "ended" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", null)] };
+const finished = { round: 40, wargame: "w1", problem: null as number | null, problem_title: null as string | null, matchup: "pvp", phase: "ended" as const, ending: false, starting_since: null, players: [human("attack", "learner-two"), human("defence", null)] };
 
 interface AllocationShape {
   ready?: boolean;
@@ -18,7 +18,7 @@ interface AllocationShape {
 }
 
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
-  allocation: Number(id ?? 7), wargame: "board", slot: 2, ready: shape.ready ?? true, objective_fallen: false, expires_at: minutesFromNow(110),
+  allocation: Number(id ?? 7), wargame: "w1", slot: 2, ready: shape.ready ?? true, objective_fallen: false, expires_at: minutesFromNow(110),
   closed: shape.closed ?? null, rounds: shape.rounds ?? [waiting, finished],
   ended_rounds: (shape.rounds ?? [waiting, finished]).filter((line) => line.phase === "ended").length,
   objectives: [

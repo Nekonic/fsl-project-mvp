@@ -1,0 +1,12 @@
+{
+  "body": "csrfmiddlewaretoken=VcdlWfYHLS7PfQ1XEKjzR0egXOEee4pWJ28DS1UTxpgIgxNQ702aZlqCIIg8kmUU&body=%EC%A0%95%EB%A0%AC%EC%9D%80+Post.objects.order_by%28%27-created_at%27%29+%EC%B2%98%EB%9F%BC+%EC%93%B0%EC%8B%9C%EB%A9%B4+%EB%90%A9%EB%8B%88%EB%8B%A4.",
+  "headers": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "csrftoken=UjSrnRl6B8nRQTbqSubL38qRKLKknwtWI9NJjDhinFwKRAXjlKUmbtCdvFmetOYU",
+    "Origin": "http://w1.range.fsl.aps.or.kr",
+    "Referer": "http://w1.range.fsl.aps.or.kr/posts/16/"
+  },
+  "host": "w1.range.fsl.aps.or.kr",
+  "method": "POST",
+  "path": "/posts/16/comments/"
+}

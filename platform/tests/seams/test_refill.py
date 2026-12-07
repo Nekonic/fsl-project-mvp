@@ -49,13 +49,13 @@ def store(request, tmp_path):
 def test_a_claimed_slot_refills_one_advance_at_a_time_until_its_new_stack_is_set_up(store):
     clock, slot = Clock(), Slot(plans=[OLD, BUILDING, ACTIVE])
 
-    assert refill.claim(store, clock, 1, "board", replaced=("old",))
+    assert refill.claim(store, clock, 1, "w1", replaced=("old",))
     assert refill.advance(store, clock, slot).state == refill.BUILDING
     assert refill.advance(store, clock, slot).state == refill.BUILDING
     done = refill.advance(store, clock, slot)
 
     assert done.state == refill.IDLE and slot.configured == 1
-    assert slot.ensured == ["board", "board", "board"]
+    assert slot.ensured == ["w1", "w1", "w1"]
     assert refill.owed(store) == []
 
 
@@ -111,12 +111,12 @@ def test_an_idle_slot_advances_to_nothing(store):
 
 def test_the_file_store_survives_a_restart(tmp_path):
     clock = Clock()
-    refill.claim(refill.FileStore(tmp_path), clock, 3, "corp", replaced=("a", "b"))
+    refill.claim(refill.FileStore(tmp_path), clock, 3, "w2", replaced=("a", "b"))
 
     again = refill.FileStore(tmp_path)
 
     assert again.slots() == [3]
-    assert refill.standing(again, 3) == refill.Refill(slot=3, state=refill.BUILDING, wargame="corp",
+    assert refill.standing(again, 3) == refill.Refill(slot=3, state=refill.BUILDING, wargame="w2",
                                                       replaced=("a", "b"), deadline=clock.now + refill.WAIT)
 
 
@@ -128,7 +128,7 @@ def test_a_slot_emptied_while_its_refill_step_runs_stays_empty(store):
             refill.release(store, 1)
             return super().ensure_slot(wargame)
 
-    refill.claim(store, clock, 1, "board", replaced=("old",))
+    refill.claim(store, clock, 1, "w1", replaced=("old",))
 
     assert refill.advance(store, clock, EmptiedMeanwhile(plans=[BUILDING])).state == refill.IDLE
     assert refill.owed(store) == []
@@ -150,4 +150,4 @@ def test_a_slot_held_for_its_reset_is_not_ready_not_rebuilt_and_shown_running(st
 
     assert refill.standing(store, 1).state == refill.REFILLING and refill.owed(store) == []
     assert refill.standing(store, 1).shown()["state"] == "running"
-    assert refill.claim(store, Clock(), 1, "board", replaced=("old",))
+    assert refill.claim(store, Clock(), 1, "w1", replaced=("old",))

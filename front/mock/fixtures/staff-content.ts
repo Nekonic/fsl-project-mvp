@@ -15,9 +15,9 @@ const RULES = [
 ].join("\n");
 
 const postures: Posture[] = [
-  { id: 1, wargame: "board", name: "default", suricata_rules: RULES, waf_files: FILES },
-  { id: 2, wargame: "board", name: "wide-sort-exclusion", suricata_rules: RULES, waf_files: WIDE_FILES },
-  { id: 3, wargame: "corp", name: "default", suricata_rules: RULES, waf_files: FILES },
+  { id: 1, wargame: "w1", name: "default", suricata_rules: RULES, waf_files: FILES },
+  { id: 2, wargame: "w1", name: "wide-sort-exclusion", suricata_rules: RULES, waf_files: WIDE_FILES },
+  { id: 3, wargame: "w2", name: "default", suricata_rules: RULES, waf_files: FILES },
 ];
 
 function wargameRound(id: number, wargame: string, title: string): Stored {
@@ -35,8 +35,8 @@ function wargameRound(id: number, wargame: string, title: string): Stored {
 }
 
 const documents = new Map<number, Stored>([
-  [7, wargameRound(7, "board", "Board wargame")],
-  [8, wargameRound(8, "corp", "Corp wargame")],
+  [7, wargameRound(7, "w1", "Board wargame")],
+  [8, wargameRound(8, "w2", "Corp wargame")],
 ]);
 let nextProblem = 9;
 let nextPosture = 4;
@@ -94,10 +94,10 @@ export const fixtures = [
     return { ok: errors.length === 0, errors };
   }),
   reply("get", "/api/staff/postures/", () => postures),
-  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "board", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} }], { variant: "postures-left-by-tests" }),
+  reply("get", "/api/staff/postures/", [{ id: 9, wargame: "w1", name: "posture for Acceptance board", suricata_rules: "", waf_files: {} }], { variant: "postures-left-by-tests" }),
   reply("get", "/api/staff/postures/{posture_id}/", (asked) => postures.find((posture) => posture.id === Number(asked.params.posture_id)) ?? (postures[0] as Posture)),
   reply("post", "/api/staff/postures/", (asked) => {
-    const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "board", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {} };
+    const made: Posture = { id: nextPosture++, wargame: asked.body?.wargame ?? "w1", name: asked.body?.name ?? "", suricata_rules: asked.body?.suricata_rules ?? "", waf_files: asked.body?.waf_files ?? {} };
     postures.push(made);
     return made;
   }, { status: 201 }),

@@ -258,7 +258,7 @@ def listed(played):
 
 plays.LISTENERS.append(listed)
 try:
-    played = plays.play("board")
+    played = plays.play("w1")
 except Exception as error:
     print(error, file=sys.stderr)
     sys.exit(1)

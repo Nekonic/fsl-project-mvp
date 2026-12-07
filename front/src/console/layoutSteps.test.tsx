@@ -51,7 +51,7 @@ function endsAtOf(step: Step): string | null {
 function roundOf(round: number, step: Step, seat: Seat) {
   const over = step === "ended_pending" || step === "judged";
   return {
-    round, allocation: 970, wargame: "board", problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending", players: PLAYERS,
+    round, allocation: 970, wargame: "w1", problem: null, matchup: "pvp", phase: phaseOf(step), ending: step === "ending", players: PLAYERS,
     started: step === "waiting" ? null : "2026-01-01T00:00:00Z", ends_at: endsAtOf(step), ended: over ? "2026-01-01T00:10:00Z" : null,
     end_reason: over ? "time_limit" : "", ended_by: "", ended_by_role: "", operated: seat === "opener", judge_at: over ? new Date(Date.now() + 600_000).toISOString() : null,
   };
@@ -69,7 +69,7 @@ function stateOf(round: number, step: Step) {
   const started = step !== "waiting";
   return {
     round, matchup: "pvp", phase: phaseOf(step), started: null, ends_at: endsAtOf(step), end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: objectivesOf(step),
     origins: [], remaining: started ? { origin: { id: "ar-1", label: "AR", ip: "181.8.0.10" }, left: 4, total: 5, spent: [] } : { origin: null, left: 0, total: 0, spent: [] },
     takes_loot: true, ids: { version: started ? 1 : 0 }, waf: { version: started ? 1 : 0 }, alerts_total: 0,
@@ -118,15 +118,15 @@ function serve(round: number, seat: Seat, range: Range, gate: Promise<void>) {
 }
 
 function primeAsTheAppDoes(round: number, seat: Seat): void {
-  rememberLootTaken("board", true);
+  rememberLootTaken("w1", true);
   if (seat === "opener") {
-    rememberAllocation({ allocation: 970, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T01:00:00Z", closed: null, ended_rounds: 0, rounds: [], objectives: OBJECTIVES } as never);
-    rememberRoundLine({ round, phase: "created", matchup: "pvp", wargame: "board", ending: false, players: PLAYERS as never, allocation: 970, operated: true });
+    rememberAllocation({ allocation: 970, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T01:00:00Z", closed: null, ended_rounds: 0, rounds: [], objectives: OBJECTIVES } as never);
+    rememberRoundLine({ round, phase: "created", matchup: "pvp", wargame: "w1", ending: false, players: PLAYERS as never, allocation: 970, operated: true });
     return;
   }
-  rememberRoundLine({ round, phase: "created", matchup: "pvp", wargame: "board", ending: false, players: PLAYERS as never });
+  rememberRoundLine({ round, phase: "created", matchup: "pvp", wargame: "w1", ending: false, players: PLAYERS as never });
   rememberRound(roundOf(round, "waiting", seat) as never);
-  rememberObjectives("board", OBJECTIVES);
+  rememberObjectives("w1", OBJECTIVES);
 }
 
 const MODIFIERS = /^(badge-|notice-|tone-|btn-|is-lost$|is-reserved$|data-)/;

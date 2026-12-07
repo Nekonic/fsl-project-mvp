@@ -8,12 +8,12 @@ from testing.fakes import FakeRunner
 from training.attack import cases as firing
 
 ROOT = fakecloud.ROOT
-SITE = "corp.range.fsl.aps.or.kr"
+SITE = "w2.range.fsl.aps.or.kr"
 FORM = 'name="_wpnonce" value="ab12"'
 
 
 def corp_warm_up():
-    return stack_plan.read(ROOT, "corp").warm_up
+    return stack_plan.read(ROOT, "w2").warm_up
 
 
 def site(seconds: float, status: int = 302, exit_code: int = 0) -> FakeRunner:
@@ -30,7 +30,7 @@ def test_corp_warms_up_on_its_benign_registration_and_board_needs_none():
     assert (spec.role, spec.case) == ("corp", "corp-normal-registration")
     assert set(spec.fields) <= set(registration["request"]["data"]), "the warm-up fills the form's own fields"
     assert spec.within < firing.request_timeout(registration) <= spec.timeout
-    assert stack_plan.read(ROOT, "board").warm_up is None
+    assert stack_plan.read(ROOT, "w1").warm_up is None
 
 
 def test_a_site_that_answers_the_registration_quickly_is_warm():
@@ -40,8 +40,8 @@ def test_a_site_that_answers_the_registration_quickly_is_warm():
 
     fetched, posted = runner.sent
     assert took == 2.4
-    assert fetched.argv[-1] == "http://127.0.0.1/register/" and "Host: corp.range.fsl.aps.or.kr" in fetched.argv
-    assert posted.argv[-1] == "http://127.0.0.1/register/" and "Host: corp.range.fsl.aps.or.kr" in posted.argv
+    assert fetched.argv[-1] == "http://127.0.0.1/register/" and "Host: w2.range.fsl.aps.or.kr" in fetched.argv
+    assert posted.argv[-1] == "http://127.0.0.1/register/" and "Host: w2.range.fsl.aps.or.kr" in posted.argv
     body = posted.argv[posted.argv.index("--data-binary") + 1]
     assert "_wpnonce=ab12" in body and "sitecheck-a1" in body and "sujin.han" not in body
     assert posted.argv[posted.argv.index("--max-time") + 1] == str(int(corp_warm_up().timeout))

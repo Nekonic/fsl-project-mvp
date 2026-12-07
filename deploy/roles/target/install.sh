@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 
 TAG=${CR_IMAGE_TAG:?set CR_IMAGE_TAG to the tag of the wargame images in GHCR}
-WARGAMES="board corp"
+WARGAMES="w1 w2"
 BASE=/opt/wargames
 KEPT=$BASE/pristine
 BAKED=$BASE/baked.env

@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 
 
 def started(corp_target):
-    found = rounds.opened(rounds.problem("corp"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
+    found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
     baselines.take_baseline(found, corp_target)
     return found
 

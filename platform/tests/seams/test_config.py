@@ -43,9 +43,9 @@ def test_the_config_is_built_from_the_topologies_and_the_environment():
 def test_the_config_is_read_once_and_again_only_when_a_topology_or_the_environment_changes(tmp_path, settings,
                                                                                           monkeypatch):
     source = tmp_path / "source"
-    (source / "wargames" / "board").mkdir(parents=True)
-    topology = source / "wargames" / "board" / "topology.yaml"
-    topology.write_text((ROOT / "wargames" / "board" / "topology.yaml").read_text())
+    (source / "wargames" / "w1").mkdir(parents=True)
+    topology = source / "wargames" / "w1" / "topology.yaml"
+    topology.write_text((ROOT / "wargames" / "w1" / "topology.yaml").read_text())
     settings.CR_SOURCE = str(source)
     built = []
     real = config.build

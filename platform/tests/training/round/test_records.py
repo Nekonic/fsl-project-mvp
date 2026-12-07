@@ -95,7 +95,7 @@ def test_a_pvp_record_names_its_wargame_and_no_problem(as_learner, allocation, l
     kept = records.keep(Round.objects.get(pk=found.pk))
 
     [line] = as_learner.get("/api/records/").json()
-    assert kept.problem is None and (line["wargame"], line["problem"], line["problem_title"]) == ("board", None, None)
+    assert kept.problem is None and (line["wargame"], line["problem"], line["problem_title"]) == ("w1", None, None)
 
 
 def test_the_score_of_a_kept_round_is_read_from_its_record_without_scoring_the_alerts_again(

@@ -17,7 +17,7 @@ def test_a_learner_lists_only_published_problems(stored, as_learner):
     shown, _ = stored
 
     assert as_learner.get("/api/problems/").json() == [
-        {"id": shown, "wargame": "board", "side": "defence", "title": "Placeholder round",
+        {"id": shown, "wargame": "w1", "side": "defence", "title": "Placeholder round",
          "summary": "Placeholder summary", "matchups": ["def_vs_bot"], "bot_steps": ["1"]}]
 
 
@@ -37,3 +37,9 @@ def test_an_unpublished_problem_is_unknown_to_a_learner(stored, as_learner):
 
 def test_a_stranger_cannot_read_the_catalog(stored):
     refused(APIClient().get("/api/problems/"), 401, "not_signed_in")
+
+
+def test_a_learner_lists_the_wargames_in_number_order_each_with_the_site_name_of_its_range(source, as_learner):
+    assert as_learner.get("/api/wargames/").json() == [
+        {"id": "w1", "title": "Community board", "host": "w1.range.fsl.aps.or.kr"},
+        {"id": "w2", "title": "Corporate site", "host": "w2.range.fsl.aps.or.kr"}]

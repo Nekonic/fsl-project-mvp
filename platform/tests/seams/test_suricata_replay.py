@@ -10,7 +10,7 @@ from sandbox import suricata
 from sandbox.runner import Ran
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-PROBES = ROOT / "wargames/board/probes"
+PROBES = ROOT / "wargames/w1/probes"
 SQLI_URI_RULE = next(line for line in (ROOT / "deploy/suricata/rules/board.rules").read_text().splitlines()
                      if "sid:9000001;" in line and not line.startswith("#"))
 CASES = ("board-sqli-search", "board-normal-search")

@@ -2,7 +2,7 @@ import plays
 
 
 def kept_everywhere(objectives: list[dict]) -> bool:
-    return {line["key"] for line in objectives} == set(plays.objective_keys("board")) and (
+    return {line["key"] for line in objectives} == set(plays.objective_keys("w1")) and (
         {line["state"] for line in objectives} == {"kept"})
 
 

@@ -18,7 +18,7 @@ US_CUSTOMERS = ("73.0.0.11", "73.0.0.12")
 BR_CUSTOMERS = ("177.54.144.11",)
 OK_PAGE = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nServer: nginx\r\n\r\n<p>hello</p>\ncr.status=200\n"
 REFUSED_PAGE = "HTTP/1.1 403 Forbidden\r\nContent-Type: text/html\r\n\r\nrefused\ncr.status=403\n"
-ASSIGNED = {1: "board", 2: "corp", 3: "board"}
+ASSIGNED = {1: "w1", 2: "w2", 3: "w1"}
 RECORDS = "cr.records=\n\n=cr.records\n"
 POST_PAGE = ("HTTP/1.1 200 OK\r\nSet-Cookie: csrftoken=abc123\r\n\r\n"
              '<input name="csrfmiddlewaretoken" value="tok456">\nhttp_code=200\n')
@@ -122,8 +122,8 @@ class FakeSlot(AttackRange):
         self.customers.answer("cr.records=", RECORDS)
         for runner in (self.box, self.customers):
             for post in (1, 7, 16):
-                runner.answer(f"board.range.fsl.aps.or.kr/posts/{post}/", POST_PAGE)
-            runner.answer("board.range.fsl.aps.or.kr/accounts/login/", POST_PAGE)
+                runner.answer(f"w1.range.fsl.aps.or.kr/posts/{post}/", POST_PAGE)
+            runner.answer("w1.range.fsl.aps.or.kr/accounts/login/", POST_PAGE)
         self.defence.runner("sensor").rules = SENSOR_BASELINE
 
     @property

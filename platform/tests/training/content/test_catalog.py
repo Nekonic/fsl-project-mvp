@@ -11,7 +11,7 @@ from training.content import bot_catalog
 def test_every_wargame_folder_declares_its_wargame_yaml():
     folders = sorted(path.name for path in (REPO / "wargames").iterdir() if (path / "topology.yaml").is_file())
 
-    assert catalog.wargame_ids(REPO) == folders == ["board", "corp"]
+    assert catalog.wargame_ids(REPO) == folders == ["w1", "w2"]
 
 
 def test_each_wargame_names_an_app_of_apps_and_writes_no_site_name():
@@ -25,11 +25,11 @@ def test_the_catalog_reads_board_and_corp_from_the_repo():
     board, corp = catalog.wargames(REPO)
 
     assert (board.id, board.objective_model, board.case_file, board.default_traffic) == (
-        "board", "loot_verified", "board.yaml", "community")
+        "w1", "loot_verified", "board.yaml", "community")
     assert (corp.id, corp.objective_model, corp.case_file, corp.default_traffic) == (
-        "corp", "effect_observed", "corp.yaml", None)
-    assert board.hosts == ("board.range.fsl.aps.or.kr",) and corp.hosts == ("corp.range.fsl.aps.or.kr",)
-    assert (board.public_url, corp.public_url) == ("http://board.range.fsl.aps.or.kr", "http://corp.range.fsl.aps.or.kr")
+        "w2", "effect_observed", "corp.yaml", None)
+    assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
+    assert (board.public_url, corp.public_url) == ("http://w1.range.fsl.aps.or.kr", "http://w2.range.fsl.aps.or.kr")
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
         objective.key for objective in board.objectives}
     assert board.case("board-sqli-orderby-sqlmap").kind == "tool"
@@ -59,9 +59,9 @@ def test_the_burst_floor_counts_the_flows_the_customers_program_keeps_going():
 
 
 KEPT_BENIGN = {
-    "board": {"board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
+    "w1": {"board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
               "board-normal-sort", "board-normal-search-korean", "board-normal-comment"},
-    "corp": {"corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration"},
+    "w2": {"corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration"},
 }
 
 
@@ -74,13 +74,13 @@ def test_every_wargame_keeps_its_named_benign_cases(wargame_id):
 
 
 def test_the_probe_manifest_marks_its_cases_recorded(source):
-    board = catalog.read(source, "board")
+    board = catalog.read(source, "w1")
     checked = board.for_validation()
 
     assert board.recorded == frozenset(RECORDED)
     assert checked.cases["board-sqli-search"].recorded is True
     assert checked.cases["board-sqli-union-search"].recorded is False
-    assert catalog.read(source, "corp").recorded == frozenset()
+    assert catalog.read(source, "w2").recorded == frozenset()
 
 
 def rewritten(source, wargame_id, **fields):
@@ -97,10 +97,10 @@ def rewritten(source, wargame_id, **fields):
     ({"case_file": "missing.yaml"}, "missing"),
 ])
 def test_a_broken_wargame_yaml_is_refused_by_name(source, fields, said):
-    rewritten(source, "board", **fields)
+    rewritten(source, "w1", **fields)
 
     with pytest.raises(catalog.CatalogBroken, match=said):
-        catalog.read(source, "board")
+        catalog.read(source, "w1")
 
 
 def test_a_case_file_without_a_benign_case_is_refused(source):
@@ -108,33 +108,33 @@ def test_a_case_file_without_a_benign_case_is_refused(source):
     path.write_text(yaml.safe_dump([case for case in yaml.safe_load(path.read_text()) if case["malicious"]]))
 
     with pytest.raises(catalog.CatalogBroken, match="no benign case"):
-        catalog.read(source, "corp")
+        catalog.read(source, "w2")
 
 
 def test_a_missing_field_is_named(source):
-    path = source / "wargames" / "corp" / "wargame.yaml"
+    path = source / "wargames" / "w2" / "wargame.yaml"
     declared = yaml.safe_load(path.read_text())
     del declared["image"]
     path.write_text(yaml.safe_dump(declared))
 
     with pytest.raises(catalog.CatalogBroken, match="lacks image"):
-        catalog.read(source, "corp")
+        catalog.read(source, "w2")
 
 
 def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
     listed = as_staff.get("/api/staff/wargames/").json()
 
-    assert [wargame["id"] for wargame in listed] == ["board", "corp"]
+    assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
     assert {key: value for key, value in listed[0].items() if key not in ("probe_cases", "probes", "cases")} == {
-                         "id": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
-                         "public_url": "http://board.range.fsl.aps.or.kr", "hosts": ["board.range.fsl.aps.or.kr"],
+                         "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
+                         "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
                          "cards": [{"id": card.id, "technique": card.technique, "name": card.name}
-                                   for card in bot_catalog.cards() if "board" in card.wargames],
+                                   for card in bot_catalog.cards() if "w1" in card.wargames],
                          "objectives": [{"key": tier.key, "name": tier.name, "category": tier.category,
                                          "difficulty": tier.difficulty}
-                                        for tier in catalog.read(source, "board").objectives]}
+                                        for tier in catalog.read(source, "w1").objectives]}
     assert listed[0]["objectives"]
 
 
@@ -143,23 +143,23 @@ def test_a_learner_is_refused_the_wargame_list(source, as_learner):
 
 
 def test_a_broken_catalog_is_a_server_fault_not_the_staff_member_s(source, as_staff):
-    (source / "wargames" / "board" / "probes" / "manifest.json").write_text("{}")
+    (source / "wargames" / "w1" / "probes" / "manifest.json").write_text("{}")
 
     refused(as_staff.get("/api/staff/wargames/"), 500, "server_error")
 
 
 def test_an_objective_tier_without_a_key_is_refused_by_name(source):
-    path = source / "wargames" / "board" / "objectives.yaml"
+    path = source / "wargames" / "w1" / "objectives.yaml"
     declared = yaml.safe_load(path.read_text())
     del declared["tiers"][0]["key"]
     path.write_text(yaml.safe_dump(declared, allow_unicode=True))
 
     with pytest.raises(catalog.CatalogBroken, match="malformed tier"):
-        catalog.read(source, "board")
+        catalog.read(source, "w1")
 
 
 def test_each_tier_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_its_role(source):
-    board, corp = catalog.read(source, "board"), catalog.read(source, "corp")
+    board, corp = catalog.read(source, "w1"), catalog.read(source, "w2")
 
     assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {"account": "admin"}
     assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {"effect": "rogue_admin", "cases": ["corp-rogue-admin"]}
@@ -168,33 +168,33 @@ def test_each_tier_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_i
 
 
 def test_a_secret_without_the_role_that_holds_it_is_refused(source):
-    path = source / "wargames" / "board" / "objectives.yaml"
+    path = source / "wargames" / "w1" / "objectives.yaml"
     declared = yaml.safe_load(path.read_text())
     del declared["secret"]["role"]
     path.write_text(yaml.safe_dump(declared, allow_unicode=True))
 
     with pytest.raises(catalog.CatalogBroken, match="role"):
-        catalog.read(source, "board")
+        catalog.read(source, "w1")
 
 
 def test_an_unchanged_wargame_is_parsed_once_and_a_changed_file_is_read_again(source, monkeypatch):
     parsed = []
     parse = yaml.safe_load
     monkeypatch.setattr(catalog.yaml, "safe_load", lambda text: parsed.append(1) or parse(text))
-    first = catalog.read(source, "board")
+    first = catalog.read(source, "w1")
     once = len(parsed)
 
     digested = []
     digest = catalog.sources_digest
     monkeypatch.setattr(catalog, "sources_digest", lambda *given: digested.append(1) or digest(*given))
 
-    assert catalog.read(source, "board") is first and len(parsed) == once and not digested, (
+    assert catalog.read(source, "w1") is first and len(parsed) == once and not digested, (
         "defence_state reads the catalog on every call; parsing its YAML each time took 0.19 s of a 0.19 s read, "
         "and every file read waits for the interpreter lock behind the rounds' background readers")
 
     monkeypatch.setattr(catalog, "RECHECK_SECONDS", 0)
-    assert catalog.read(source, "board") is first and len(parsed) == once and digested
+    assert catalog.read(source, "w1") is first and len(parsed) == once and digested
 
-    rewritten(source, "board", title="changed")
+    rewritten(source, "w1", title="changed")
 
-    assert catalog.read(source, "board").title == "changed"
+    assert catalog.read(source, "w1").title == "changed"

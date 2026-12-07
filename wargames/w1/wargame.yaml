@@ -1,0 +1,7 @@
+id: w1
+app: board
+title: Community board
+image: ghcr.io/nekonic/cr-board
+objective_model: loot_verified
+case_file: board.yaml
+default_traffic: community

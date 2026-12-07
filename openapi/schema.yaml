@@ -3706,7 +3706,10 @@ components:
           type: string
         title:
           type: string
+        host:
+          type: string
       required:
+      - host
       - id
       - title
     LootRequest:
@@ -5751,6 +5754,8 @@ components:
       properties:
         id:
           type: string
+        app:
+          type: string
         title:
           type: string
         image:
@@ -5799,6 +5804,7 @@ components:
           nullable: true
           readOnly: true
       required:
+      - app
       - cards
       - case_file
       - cases

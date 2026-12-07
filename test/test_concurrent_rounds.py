@@ -20,9 +20,9 @@ def with_waf_probe(played: plays.Played) -> dict[str, str]:
 
 @pytest.fixture(scope="module")
 def two_allocations(stack_is_up):
-    opened = [plays.play("board")]
+    opened = [plays.play("w1")]
     try:
-        opened.append(plays.play("board"))
+        opened.append(plays.play("w1"))
         first, second = opened
         marker = plays.fired(first, CASE)["marker"]
         plays.alerts_until(first, lambda listed: bool(plays.marked(listed, marker)))

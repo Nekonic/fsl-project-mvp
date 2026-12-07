@@ -1,4 +1,4 @@
-def inspected(wargame="board", database="board-db", front="board"):
+def inspected(wargame="w1", database="board-db", front="board"):
     return [
         {"Name": f"{wargame}_backend", "Internal": True, "IPAM": {"Config": [{"Subnet": "172.18.0.0/16"}]},
          "Containers": {

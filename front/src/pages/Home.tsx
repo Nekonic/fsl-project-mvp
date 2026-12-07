@@ -16,7 +16,7 @@ import { readRoundAhead } from "../console/RoundHeader";
 import { localNow, useSecondsSince } from "../elapsed";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
-import { wargameHost, wargameLead, wargameName } from "../wargame";
+import { rememberWargames, wargameHost, wargameLead, wargameName } from "../wargame";
 
 type Problem = Schemas["LearnerProblemSummary"];
 type Wargame = Schemas["LearnerWargame"];
@@ -272,6 +272,7 @@ function Past({ records }: { records: RecordLine[] }) {
 export function Home(_props: PageProps) {
   const problems = useResource("/api/problems/", {});
   const wargames = useResource("/api/wargames/", {});
+  rememberWargames(wargames.data);
   const mineRounds = useResource("/api/rounds/", { query: { mine: true } });
   const heldRanges = useResource("/api/allocations/", {});
   const joinable = useResource("/api/rounds/", { query: { state: "joinable" } });

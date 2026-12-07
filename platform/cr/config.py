@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -31,6 +32,8 @@ SUBSTRATE = "sandbox.openstack.connect"
 SIGN_UP_FROM = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
 SIGN_UP_FROM_ANYWHERE = ("0.0.0.0/0", "::/0")
 SITE_DOMAIN = "range.fsl.aps.or.kr"
+WARGAME_ID = re.compile(r"w([1-9]|[1-4][0-9]|50)")
+UNNUMBERED = 1 << 16
 
 
 def site_domain(environ: Mapping[str, str] = os.environ) -> str:
@@ -39,6 +42,14 @@ def site_domain(environ: Mapping[str, str] = os.environ) -> str:
 
 def site_name(wargame: str, domain: str = "") -> str:
     return f"{wargame}.{domain or site_domain()}"
+
+
+def numbered(wargame: str) -> tuple[int, str]:
+    return (int(wargame[1:]) if WARGAME_ID.fullmatch(wargame) else UNNUMBERED, wargame)
+
+
+def in_number_order(wargames) -> list[str]:
+    return sorted(wargames, key=numbered)
 
 
 @dataclass(frozen=True)

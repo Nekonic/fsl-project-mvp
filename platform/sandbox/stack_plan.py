@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from cr.config import site_name
+from cr.config import in_number_order, site_name
 from sandbox.runner import RangeUnavailable
 
 DEFINITION = "wargames/{wargame}/topology.yaml"
@@ -198,7 +198,7 @@ def _warm_up(entry: dict | None) -> WarmUp | None:
 
 
 def wargames(source: Path) -> tuple[str, ...]:
-    return tuple(sorted(path.parent.name for path in Path(source).glob(DEFINITION.format(wargame="*"))))
+    return tuple(in_number_order(path.parent.name for path in Path(source).glob(DEFINITION.format(wargame="*"))))
 
 
 def read(source: Path, wargame: str) -> Definition:

@@ -16,7 +16,7 @@ PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control
               **{f"group_{lan}": f"g-lan-{lan}" for lan in ("internet", "dmz", "web-outer", "web-inner", "mgmt")}}
 
 
-def neutron(wargame="board", slot=1):
+def neutron(wargame="w1", slot=1):
     cloud = fakecloud.Cloud()
     plan = stack_plan.plan(stack_plan.read(ROOT, wargame), slot, DECLARED.origins, DECLARED.default_origin, "10.31.0.2")
     cloud.create_stack(openstack.stack_body(plan, openstack.template(plan), PARAMETERS, "digest", 30))
@@ -25,7 +25,7 @@ def neutron(wargame="board", slot=1):
             [one for one in cloud.ports if tag in one["tags"]])
 
 
-def wired(wargame="board", slot=1, without=()):
+def wired(wargame="w1", slot=1, without=()):
     networks, subnets, ports = neutron(wargame, slot)
     kept = [port for port in ports if not {f"cr.device={device}" for device in without} & set(port["tags"])]
     placed = stack_plan.addressed(stack_plan.read(ROOT, wargame).ports, DECLARED.origins, DECLARED.default_origin)
@@ -36,14 +36,14 @@ def read_slot():
     return wired().interfaces()
 
 
-APPS = {"board": "board", "corp": "corp"}
+APPS = {"w1": "board", "w2": "corp"}
 
 
-def learner(wargame="board"):
+def learner(wargame="w1"):
     return topology.learner(DECLARED, wargame, APPS[wargame], f"{wargame}.range.fsl.aps.or.kr")
 
 
-def drawn_map(wargame="board", slot=1, without=()):
+def drawn_map(wargame="w1", slot=1, without=()):
     return topology.graph(learner(wargame), wired(wargame, slot, without))
 
 
@@ -95,8 +95,8 @@ def test_the_ids_is_read_with_its_two_legs_and_none_of_their_dummy_addresses():
 def test_the_route_question_passes_the_ids_the_map_draws_between_the_waf_and_the_web_segment():
     drawn = learner()
 
-    assert topology.route(drawn, "board.range.fsl.aps.or.kr", wiring=wired()) == ["kali", "router", "waf", "ids", "board.range.fsl.aps.or.kr"], (
-        "walk: the map drew the IDS on the line from the WAF to board.range.fsl.aps.or.kr and the path question left it out")
+    assert topology.route(drawn, "w1.range.fsl.aps.or.kr", wiring=wired()) == ["kali", "router", "waf", "ids", "w1.range.fsl.aps.or.kr"], (
+        "walk: the map drew the IDS on the line from the WAF to w1.range.fsl.aps.or.kr and the path question left it out")
 
 
 def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
@@ -121,11 +121,11 @@ def test_the_database_zone_is_the_target_s_internal_docker_network_and_its_front
     drawn = topology.graph(learner(), wires)
 
     assert [(zone["id"], zone["caption"], zone["subnet"], zone.get("owner")) for zone in drawn["zones"]
-            if zone["caption"] == "database"] == [("board-backend", "database", "172.18.0.0/16", "board")]
+            if zone["caption"] == "database"] == [("w1-backend", "database", "172.18.0.0/16", "w1")]
     shown = links(drawn)
-    assert shown[("board-db", "switch:board-backend")] == "172.18.0.2"
-    assert shown[("board.range.fsl.aps.or.kr", "switch:board-backend")] == "172.18.0.3"
-    assert shown[("board.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.59"
+    assert shown[("w1-db", "switch:w1-backend")] == "172.18.0.2"
+    assert shown[("w1.range.fsl.aps.or.kr", "switch:w1-backend")] == "172.18.0.3"
+    assert shown[("w1.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.59"
     assert "172.19.0.2" not in repr(drawn) and "172.17.0.0" not in repr(drawn), (
         "the publish bridge and docker0 carry no traffic the WAF sends; the WAF reaches the Neutron port")
 
@@ -142,7 +142,7 @@ def test_the_target_s_docker_networks_are_read_once_per_stack_over_ssh(monkeypat
 
     for _ in range(3):
         drawn = topology.graph(learner(), fakecloud.adapter(cloud, slots=1).wiring())
-    assert links(drawn)[("board-db", "switch:board-backend")] == "172.18.0.2"
+    assert links(drawn)[("w1-db", "switch:w1-backend")] == "172.18.0.2"
     read = [sent for _, sent in runner.ran if "docker network inspect" in sent]
     assert len(read) == 1 and runner.sent_to(cloud.control_address(1, "cr-target"))[-1] == read[0]
 
@@ -156,7 +156,7 @@ def test_the_ids_stands_inline_between_the_waf_and_the_web_servers_switch():
         "the WAF's back leg meets only the IDS, so it is a cable, not a switch")
     assert shown[("waf", "sensor:cr-ids")] == "10.30.128.247"
     assert shown[("sensor:cr-ids", "switch:web-inner")] == ""
-    assert ("waf", "switch:web-inner") not in shown and ("board.range.fsl.aps.or.kr", "switch:web-inner") in shown
+    assert ("waf", "switch:web-inner") not in shown and ("w1.range.fsl.aps.or.kr", "switch:web-inner") in shown
     assert {edge["kind"] for edge in drawn["edges"]} == {"link"}, "no mirror, no dashed line"
     placed = nodes_of(drawn)
     assert placed["sensor:cr-ids"]["x"] == placed["switch:web-inner"]["x"]
@@ -167,14 +167,14 @@ def test_each_network_is_one_switch_and_each_interface_on_it_is_one_link_to_it()
     assert sorted(links(drawn_map())) == sorted([
         ("kali", "switch:internet"), ("router", "switch:internet"), ("router", "switch:dmz"),
         ("waf", "switch:dmz"), ("waf", "sensor:cr-ids"), ("waf", "switch:mgmt"), ("sensor:cr-ids", "switch:web-inner"),
-        ("board.range.fsl.aps.or.kr", "switch:web-inner"), ("log-server", "switch:mgmt")])
+        ("w1.range.fsl.aps.or.kr", "switch:web-inner"), ("log-server", "switch:mgmt")])
 
 
 def test_a_corp_slot_draws_corp_and_no_board():
-    drawn = drawn_map("corp", slot=2)
+    drawn = drawn_map("w2", slot=2)
 
-    assert links(drawn)[("corp.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.60"
-    assert not {"board.range.fsl.aps.or.kr", "board-db"} & {node["id"] for node in drawn["nodes"]}
+    assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.60"
+    assert not {"w1.range.fsl.aps.or.kr", "w1-db"} & {node["id"] for node in drawn["nodes"]}
 
 
 def test_each_interface_s_full_address_stands_beside_its_device_inside_the_device_s_box():
@@ -260,12 +260,12 @@ def test_the_waf_stands_in_the_dmz_the_ids_and_servers_in_the_web_box_and_the_ro
     placed = nodes_of(drawn)
     boxes = {zone["id"]: zone["box"] for zone in drawn["zones"]}
 
-    assert inside(placed["waf"], boxes["dmz"]) and inside(placed["board.range.fsl.aps.or.kr"], boxes["web-inner"])
+    assert inside(placed["waf"], boxes["dmz"]) and inside(placed["w1.range.fsl.aps.or.kr"], boxes["web-inner"])
     assert inside(placed["sensor:cr-ids"], boxes["web-inner"]) and inside(placed["log-server"], boxes["mgmt"])
     assert not any(inside(placed["router"], box) for box in boxes.values())
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_no_two_zone_boxes_overlap_and_no_two_captions_read_the_same(wargame):
     drawn = drawn_map(wargame)
     boxes = [zone["box"] for zone in drawn["zones"]]
@@ -277,7 +277,7 @@ def test_no_two_zone_boxes_overlap_and_no_two_captions_read_the_same(wargame):
     assert len(set(named)) == len(named)
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_every_line_turns_at_right_angles_and_runs_through_no_icon_and_no_box_it_does_not_belong_to(wargame):
     drawn = drawn_map(wargame)
     placed = nodes_of(drawn)
@@ -300,7 +300,7 @@ def test_every_line_turns_at_right_angles_and_runs_through_no_icon_and_no_box_it
                     assert not crosses(segment, box), (edge["id"], zone)
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_no_two_lines_cross(wargame):
     drawn = drawn_map(wargame)
     placed = nodes_of(drawn)
@@ -313,7 +313,7 @@ def test_no_two_lines_cross(wargame):
                 assert not (min(c1, c2) < a1 < max(c1, c2) and min(b1, b2) < d1 < max(b1, b2)), (one, other)
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_address_labels_do_not_overlap_each_other_or_an_icon(wargame):
     drawn = drawn_map(wargame)
     labels = [node for node in drawn["nodes"] if node["kind"] == "address"]
@@ -355,7 +355,7 @@ def test_the_attack_side_sees_no_sensor_no_log_server_and_no_line_or_label_to_th
     assert not {"sensor:cr-ids", "log-server"} & ids
     assert not [edge for edge in shown["edges"] if {"sensor:cr-ids", "log-server"} & {edge["source"], edge["target"]}]
     assert not [node for node in shown["nodes"] if "sensor:cr-ids" in node["id"] or ":log-server:" in node["id"] + ":"]
-    assert {"kali", "router", "waf", "board.range.fsl.aps.or.kr"} <= ids
+    assert {"kali", "router", "waf", "w1.range.fsl.aps.or.kr"} <= ids
 
 
 def test_a_side_that_is_not_a_side_is_refused():

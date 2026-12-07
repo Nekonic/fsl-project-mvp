@@ -31,6 +31,6 @@ def recorded(source: Path, wargame: str, cases: tuple[str, ...], image: str = IM
 @pytest.fixture
 def source(tmp_path, settings):
     made = copied_source(tmp_path / "source")
-    recorded(made, "board", RECORDED)
+    recorded(made, "w1", RECORDED)
     settings.CR_SOURCE = made
     return made

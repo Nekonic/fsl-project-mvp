@@ -19,7 +19,7 @@ OPTIONAL_SECTIONS = ("backups",)
 ROLES = ("kali", "waf", "infra", "target")
 SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
-POOL = {"board": 3, "corp": 1}
+POOL = {"w1": 3, "w2": 1}
 TARGET_TAG = "cf8d735e66c5115ce3d8e06dbdef7967635532ef"
 BOT_RUNS = 2
 RETIRED = {"network": ("estate", "mtu"), "compute": ("slots",), "flavors": ("range",)}
@@ -365,7 +365,7 @@ def _tag(value) -> str | None:
 
 def _pool(value) -> str | None:
     if not isinstance(value, dict) or not value:
-        return "must map each wargame to its number of ready slots, such as {board: 3, corp: 1}"
+        return "must map each wargame to its number of ready slots, such as {w1: 3, w2: 1}"
     wrong = [str(key) for key, count in value.items()
              if _name(str(key)) or isinstance(count, bool) or not isinstance(count, int) or count < 0]
     if wrong:

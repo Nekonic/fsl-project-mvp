@@ -25,7 +25,7 @@ ATTACK_VIEW = Viewer(sides=frozenset({"attack"}))
 DEFENCE_VIEW = Viewer(sides=frozenset({"defence"}))
 CRS_REFUSAL = ('2026/11/21 10:00:00 [error] 812#812: *43 [client 5.188.10.10] ModSecurity: Access denied with code 403 '
                '(phase 2). Matched "Operator `Ge\' with parameter `5\' against variable `TX:BLOCKING_INBOUND_ANOMALY_SCORE\' '
-               '[id "949110"], client: 5.188.10.10, server: board.range.fsl.aps.or.kr, request: "GET /?q=1%27 HTTP/1.1", host: "board.range.fsl.aps.or.kr"')
+               '[id "949110"], client: 5.188.10.10, server: w1.range.fsl.aps.or.kr, request: "GET /?q=1%27 HTTP/1.1", host: "w1.range.fsl.aps.or.kr"')
 LIMITS = ("limit_req_zone $binary_remote_addr zone=perip:10m rate={rate};\n"
           "server {{ location / {{ limit_req zone=perip burst=5; }} }}\n")
 

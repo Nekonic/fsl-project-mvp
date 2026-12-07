@@ -16,7 +16,7 @@ def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cas
     frozen = service.snapshot(service.problem(problem_id))
 
     assert frozen["problem"]["revision"] == 1
-    assert frozen["wargame"]["public_url"] == "http://board.range.fsl.aps.or.kr"
+    assert frozen["wargame"]["public_url"] == "http://w1.range.fsl.aps.or.kr"
     assert frozen["round"]["posture"] == {"name": "placeholder start", "suricata_rules": "",
                                           "waf_files": factories.WAF_FILES}
     assert frozen["round"]["traffic"] == "community"

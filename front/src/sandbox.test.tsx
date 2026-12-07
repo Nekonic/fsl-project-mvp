@@ -34,8 +34,8 @@ function rangeAnswering(rounds: unknown[], posted: unknown[] = []) {
       return json({ round: 90, players: SEATS, bot_tokens: {} }, 201);
     }
     if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-    if (url.startsWith("/api/rounds/")) return json({ round: 90, wargame: "board", allocation: 70, operated: true, matchup: "sandbox", phase: "created", players: SEATS, ends_at: null, started: null, ending: false, end_reason: "" });
-    return json({ allocation: 70, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
+    if (url.startsWith("/api/rounds/")) return json({ round: 90, wargame: "w1", allocation: 70, operated: true, matchup: "sandbox", phase: "created", players: SEATS, ends_at: null, started: null, ending: false, end_reason: "" });
+    return json({ allocation: 70, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
   }));
 }
 
@@ -87,7 +87,7 @@ describe("sandbox matchup", () => {
 
   it("lets the learner start a sandbox round at once and open either console from the range page", async () => {
     history.replaceState(null, "", "/allocations/70");
-    const line = { round: 90, wargame: "board", problem: null, problem_title: null, matchup: "sandbox", phase: "created", ending: false, players: SEATS };
+    const line = { round: 90, wargame: "w1", problem: null, problem_title: null, matchup: "sandbox", phase: "created", ending: false, players: SEATS };
     rangeAnswering([line]);
     render(signedIn(<RoundLobby params={{ allocation: "70" }} />));
 
@@ -108,7 +108,7 @@ describe("sandbox console header", () => {
       if (url.endsWith("/defence/state/")) return json({ phase: "running", objectives: [], mistakes: { counted: true, allowed: 3, left: 3, made: [] } });
       if (url.endsWith("/state/")) return json({ phase: "running", objectives: [], origins: [], remaining: { left: 3, total: 3 } });
       if (url.includes("/origins/")) return json({ origins: [] });
-      return json({ round: 91, wargame: "board", allocation: 70, operated: true, matchup: "sandbox", phase: "running", players: SEATS, ends_at: null, started: null, ending: false, end_reason: "" });
+      return json({ round: 91, wargame: "w1", allocation: 70, operated: true, matchup: "sandbox", phase: "running", players: SEATS, ends_at: null, started: null, ending: false, end_reason: "" });
     }));
   }
 

@@ -4,7 +4,7 @@ import pytest
 
 import plays
 
-SETUP = plays.Setup(wargame="board", title="Acceptance defence shell board")
+SETUP = plays.Setup(wargame="w1", title="Acceptance defence shell board")
 SITES = "/etc/nginx/conf.d/sites.conf"
 LOGGING_OFF = "access_log off;"
 
@@ -15,7 +15,7 @@ def written(played: plays.Played, line: str, path: str) -> dict:
 
 @pytest.fixture(scope="module")
 def shell_round():
-    with plays.Round("board", SETUP) as played:
+    with plays.Round("w1", SETUP) as played:
         seen = {
             "log_format": written(played, "log_format plain $remote_addr;", SITES),
             "access_log": written(played, LOGGING_OFF, SITES),

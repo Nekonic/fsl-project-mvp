@@ -11,12 +11,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 DECLARED = declaration.read()
 
 
-def planned(wargame="board", slot=3):
+def planned(wargame="w1", slot=3):
     return stack_plan.plan(stack_plan.read(ROOT, wargame), slot, DECLARED.origins, DECLARED.default_origin,
                         "10.31.0.2")
 
 
-def rendered(wargame="board", slot=3, zone=""):
+def rendered(wargame="w1", slot=3, zone=""):
     return openstack.template(planned(wargame, slot), zone)
 
 
@@ -34,7 +34,7 @@ def lan_of(port):
     return next(tag.split("=", 1)[1] for tag in port["tags"] if tag.startswith("cr.lan="))
 
 
-@pytest.fixture(params=["board", "corp"])
+@pytest.fixture(params=["w1", "w2"])
 def stack(request):
     return rendered(request.param)
 
@@ -92,7 +92,7 @@ def test_the_web_leg_reaches_the_targets_only_across_the_ids_bridge(stack):
         "the WAF and the targets share no network, so every packet between them crosses the IDS")
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_the_slot_s_mgmt_lan_admits_only_the_waf_s_logs_to_the_log_server(wargame):
     groups = openstack.lan_groups(planned(wargame))
 
@@ -103,12 +103,12 @@ def test_the_slot_s_mgmt_lan_admits_only_the_waf_s_logs_to_the_log_server(wargam
 
 def test_every_slot_shares_one_security_group_per_rule_set_so_the_pool_fits_the_group_quota():
     named = {(wargame, slot): openstack.lan_groups(planned(wargame, slot))
-             for wargame in ("board", "corp") for slot in (1, 4)}
+             for wargame in ("w1", "w2") for slot in (1, 4)}
 
     names = {name for groups in named.values() for name, _ in groups.values()}
     assert len(names) == 3, "everywhere (internet, dmz), the web subnet (both legs), the logs on mgmt"
     assert all(name.startswith("cr-lan-") for name in names)
-    assert named[("board", 1)] == named[("board", 4)] == named[("corp", 1)]
+    assert named[("w1", 1)] == named[("w1", 4)] == named[("w2", 1)]
 
 
 def test_every_control_port_is_on_the_platform_s_network_and_only_the_infra_may_send_it_logs(stack):
@@ -154,7 +154,7 @@ def test_a_rendered_stack_is_the_same_for_the_same_inputs_and_another_for_anothe
     assert openstack.stack_digest(one, parameters) != openstack.stack_digest(other, parameters)
     body = openstack.stack_body(planned(slot=2), one, parameters, openstack.stack_digest(one, parameters), 30)
     assert body["stack_name"] == "cr-slot-2" and body["disable_rollback"] is True
-    assert body["tags"].split(",")[:3] == ["cr-range", "cr.slot=2", "cr.wargame=board"]
+    assert body["tags"].split(",")[:3] == ["cr-range", "cr.slot=2", "cr.wargame=w1"]
 
 
 def test_an_availability_zone_is_rendered_only_when_one_is_set():

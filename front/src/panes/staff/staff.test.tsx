@@ -14,7 +14,7 @@ function json(body: unknown): Response {
 }
 
 const STORED = {
-  problem: { id: 12, revision: 3, wargame: "board", side: "defence", title: "Placeholder round", summary: "", body: "", published: false },
+  problem: { id: 12, revision: 3, wargame: "w1", side: "defence", title: "Placeholder round", summary: "", body: "", published: false },
   round: { matchups: ["def_vs_bot"], posture: null, probe_cases: [], objectives: [], benign_every_s: 60, time_limit_s: 900, bot_steps: [], cards: [] },
   start_posture: null,
 };
@@ -24,7 +24,7 @@ function editorServer(validated: Array<Record<string, unknown>> = []) {
     const url = String(input);
     if (url.startsWith("/api/staff/problems/validate/")) return json({ ok: validated.length === 0, errors: validated });
     if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "board", title: "board", cards: [], objectives: [] }]);
+    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", cards: [], objectives: [] }]);
     return json([]);
   }));
 }
@@ -110,11 +110,11 @@ describe("every path a problem import can refuse", () => {
 
   it("shows a file with no round and an unknown wargame by Korean names with the wargames it may name", () => {
     const page = render(<ImportErrors errors={[
-      { path: "problem.wargame", code: "unknown_wargame", params: { choices: ["board", "corp"] } },
+      { path: "problem.wargame", code: "unknown_wargame", params: { choices: ["w1", "w2"] } },
       { path: "round", code: "required" },
     ]} />);
     const text = page.container.textContent ?? "";
-    expect(text).toContain(`${t("col.wargame")} ${t("error.unknown_wargame")} ${t("error.choices", { choices: "board, corp" })}`);
+    expect(text).toContain(`${t("col.wargame")} ${t("error.unknown_wargame")} ${t("error.choices", { choices: "w1, w2" })}`);
     expect(text).toContain(`${t("staff.round.title")} ${t("error.required")}`);
     expect(text).not.toMatch(/\bround\b|problem\./);
   });
@@ -166,7 +166,7 @@ describe("LineList", () => {
 describe("WargameCatalog", () => {
   it("lists the wargame's objectives and cases with their kind, probes and match string", () => {
     const wargame = {
-      id: "board", objectives: [{ key: "board-auth-user-admin", name: "Admin taken", category: "Credential Access", difficulty: 4 }],
+      id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Admin taken", category: "Credential Access", difficulty: 4 }],
       cases: [
         { name: "board-sqli-search", title: "Search SQLi", malicious: true, tool_case: false, recorded: true, expect: "SQL" },
         { name: "board-normal-search", title: "Search", malicious: false, tool_case: false, recorded: false, expect: null },
@@ -191,7 +191,7 @@ describe("ProblemEditor", () => {
         return new Response(JSON.stringify({ errors: [{ path: "problem.title", code: "required" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "board", title: "board", cards: [], objectives: [] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", cards: [], objectives: [] }]);
       return json([]);
     }));
     const page = await editor();
@@ -217,7 +217,7 @@ describe("ProblemEditor", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, round: { ...STORED.round, probe_cases: ["board-sqli-search"] } });
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "board", title: "board", cards: [], objectives: [], probe_cases: [{ name: "board-sqli-search", title: "Search SQLi" }] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", cards: [], objectives: [], probe_cases: [{ name: "board-sqli-search", title: "Search SQLi" }] }]);
       return json([]);
     }));
     const chosen = await editor();

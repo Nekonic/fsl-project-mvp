@@ -5,7 +5,7 @@ from shared_rounds import CONTROL
 def test_a_board_round_starts_with_no_objective_lost(board_round):
     held = board_round["objectives_at_start"]
 
-    assert {line["key"] for line in held} == set(plays.objective_keys("board")), held
+    assert {line["key"] for line in held} == set(plays.objective_keys("w1")), held
     assert {line["state"] for line in held} == {"kept"}, held
 
 
@@ -15,7 +15,7 @@ def test_a_breach_is_scored_and_attributed_to_the_attack_that_took_it(board_roun
     assert submitted.body["lost"], "the exfiltrated hashes lost no objective"
 
     lost = board_round["scored"]["objectives"]["lost"]
-    assert {breach["key"] for breach in lost} == set(plays.objective_keys("board")), lost
+    assert {breach["key"] for breach in lost} == set(plays.objective_keys("w1")), lost
     assert board_round["control_alerts"], (
         "the attack that took the loot drew no alert, so a breach tied to it reads exactly like one tied to nothing"
     )
@@ -34,5 +34,5 @@ def test_attacks_the_defence_detected_take_no_objective_without_the_target_s_own
     assert objectives["lost"] == [], (
         f"no loot was submitted and the board's data did not change, yet the score marked objectives lost: "
         f"{objectives['lost']}. Only the target decides an objective")
-    assert {line["key"] for line in objectives["kept"]} == set(plays.objective_keys("board")), objectives["kept"]
+    assert {line["key"] for line in objectives["kept"]} == set(plays.objective_keys("w1")), objectives["kept"]
     assert objectives["weighted"] == 0

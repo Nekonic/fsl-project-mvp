@@ -148,6 +148,6 @@ describe("the site pane's wait", () => {
     render(<Site round={5506} side="attack" placement="main" />);
     expect(screen.getByText(/^사이트 여는 중 \d+초$/)).toBeTruthy();
     expect(document.querySelector("iframe")).toBeNull();
-    answerState(json({ target: { hosts: ["board.range.fsl.aps.or.kr"] } }));
+    answerState(json({ target: { hosts: ["w1.range.fsl.aps.or.kr"] } }));
   });
 });

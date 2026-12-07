@@ -21,7 +21,7 @@ SQLI = "board-sqli-search"
 
 
 def tunnelled(doc_id, at):
-    return origin_record(OriginRequest(id=doc_id, at=at, ip=ORIGIN, method="GET", host="board.range.fsl.aps.or.kr",
+    return origin_record(OriginRequest(id=doc_id, at=at, ip=ORIGIN, method="GET", host="w1.range.fsl.aps.or.kr",
                                        path="/search/?q=%27+or+1%3D1--"))
 
 
@@ -61,7 +61,7 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
     new_origin = "181.8.0.10"
     dump = [tunnelled(f"a{n}", AT - timedelta(minutes=6, seconds=-n)) for n in range(3)]
     browse = [origin_record(OriginRequest(id="b1", at=AT - timedelta(seconds=20), ip=new_origin, method="GET",
-                                          host="board.range.fsl.aps.or.kr", path="/"))]
+                                          host="w1.range.fsl.aps.or.kr", path="/"))]
     alerts = [rounds.detection("d1", AT - timedelta(minutes=6), marker=None, src_ip=ORIGIN,
                                signature="SQL Injection Attack Detected")]
     denied = [ResponseRecord(at=AT - timedelta(minutes=4), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
@@ -76,7 +76,7 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
 
 
 def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origins(corp_target):
-    found = rounds.opened(rounds.problem("corp"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
+    found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
     baselines.take_baseline(found, corp_target)
     earlier = rounds.case("corp-rogue-admin", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
     other = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=2), malicious=True,
@@ -93,7 +93,7 @@ def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origi
 
 
 def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(corp_target):
-    found = rounds.opened(rounds.problem("corp"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
+    found = rounds.opened(rounds.problem("w2"), started=ROGUE_ADMIN_AT - timedelta(minutes=5))
     baselines.take_baseline(found, corp_target)
     second = ROGUE_ADMIN_AT.replace(microsecond=0)
     earlier = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(seconds=60), malicious=True,
@@ -115,7 +115,7 @@ def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(cor
 
 def test_a_slow_request_s_alert_logged_at_its_start_belongs_to_it_though_the_access_log_writes_its_end():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
-    slept = origin_record(OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host="board.range.fsl.aps.or.kr",
+    slept = origin_record(OriginRequest(id="a1", at=AT, ip=ORIGIN, method="GET", host="w1.range.fsl.aps.or.kr",
                                         path="/?sort=SLEEP(5)", took=5.004))
     alerts = [rounds.detection("d1", AT - timedelta(seconds=5), marker=None, src_ip=ORIGIN)]
 

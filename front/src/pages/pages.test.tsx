@@ -39,7 +39,7 @@ function allocationAnswering(allocation: number, closed: string | null) {
       return json({ expires_at: "2026-01-01T00:30:00Z" });
     }
     if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-    return json({ allocation, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed, rounds: [] });
+    return json({ allocation, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed, rounds: [] });
   }));
   return beats;
 }
@@ -101,7 +101,7 @@ describe("RoundHeader holding the range", () => {
       }
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/state/")) return json({ phase, objectives: [], origins: [] });
-      return json({ round: 84, wargame: "board", allocation: 65, operated: true, matchup: "pvp", phase, players: [], ends_at: null, started: null, ending: false, end_reason: phase === "ended" ? "time_limit" : "" });
+      return json({ round: 84, wargame: "w1", allocation: 65, operated: true, matchup: "pvp", phase, players: [], ends_at: null, started: null, ending: false, end_reason: phase === "ended" ? "time_limit" : "" });
     }));
     return beats;
   }
@@ -135,7 +135,7 @@ describe("RoundLobby rounds", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 63, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
+      return json({ allocation: 63, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
     }));
     return render(
       <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
@@ -145,21 +145,21 @@ describe("RoundLobby rounds", () => {
   }
 
   it("names an unpublished problem by the title on the round line and offers no second seat to a seated player", async () => {
-    lobbyWith([{ round: 70, wargame: "board", problem: 9, problem_title: "Draft problem", matchup: "atk_vs_bot", phase: "created", players: [human("attack", null), human("defence", "learner-one")] }]);
+    lobbyWith([{ round: 70, wargame: "w1", problem: 9, problem_title: "Draft problem", matchup: "atk_vs_bot", phase: "created", players: [human("attack", null), human("defence", "learner-one")] }]);
     expect(await screen.findByText("Draft problem")).toBeTruthy();
     const join = t("home.join_side", { side: "", ro: "" }).trim();
     expect(screen.queryAllByRole("button").filter((button) => button.textContent?.endsWith(join))).toEqual([]);
   });
 
   it("shows no problem for a pvp round, which opens from the wargame", async () => {
-    lobbyWith([{ round: 73, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
+    lobbyWith([{ round: 73, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
     const row = (await screen.findByText("73")).closest("tr");
     expect(row?.textContent).not.toContain("—");
-    expect(row?.textContent).not.toContain(wargameName("board"));
+    expect(row?.textContent).not.toContain(wargameName("w1"));
   });
 
   it("links a running round to the console of the player's own seat", async () => {
-    lobbyWith([{ round: 71, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
+    lobbyWith([{ round: 71, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
     const link = (await screen.findByText(t("page.defence"))).closest("a");
     expect(link?.getAttribute("href")).toBe("/rounds/71/defence");
     expect(screen.queryByText(t("page.attack"))).toBeNull();
@@ -178,8 +178,8 @@ describe("RoundLobby rounds", () => {
         return json({ round: 75, phase: "running" });
       }
       if (url.startsWith("/api/allocations/")) reads += 1;
-      return json({ allocation: 63, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
-        rounds: [{ round: 75, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-three")] }] });
+      return json({ allocation: 63, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
+        rounds: [{ round: 75, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-three")] }] });
     }));
     render(
       <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
@@ -203,8 +203,8 @@ describe("RoundLobby rounds", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       if (url.endsWith("/start/") && init?.method === "POST") return json({ round: 76, phase: "running" });
-      return json({ allocation: 64, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null,
-        rounds: [{ round: 76, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
+      return json({ allocation: 64, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null,
+        rounds: [{ round: 76, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
     }));
     render(
       <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>
@@ -216,7 +216,7 @@ describe("RoundLobby rounds", () => {
   });
 
   it("shows a round whose end was asked as ending, with no second end button, after a reload", async () => {
-    lobbyWith([{ round: 74, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: true, players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
+    lobbyWith([{ round: 74, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: true, players: [human("attack", "learner-two"), human("defence", "learner-one")] }]);
     expect(await screen.findByText(tFor("phase", "ending"))).toBeTruthy();
     expect(screen.queryByText(t("lobby.end"))).toBeNull();
   });
@@ -230,9 +230,9 @@ describe("RoundLobby problem body", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "both", title: "Board problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [], body });
-      if (url.startsWith("/api/problems/")) return json([{ id: 7, wargame: "board", side: "both", title: "Board problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [] }]);
-      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "w1", side: "both", title: "Board problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [], body });
+      if (url.startsWith("/api/problems/")) return json([{ id: 7, wargame: "w1", side: "both", title: "Board problem", summary: "Short summary", matchups: ["def_vs_bot"], bot_steps: [] }]);
+      return json({ allocation: 65, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "65" }} />);
     (await screen.findByLabelText(tFor("matchup", "def_vs_bot"))).click();
@@ -252,12 +252,12 @@ describe("RoundLobby asked problem", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: [], body: "Asked body" });
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "w1", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: [], body: "Asked body" });
       if (url.startsWith("/api/problems/")) return json([
-        { id: 6, wargame: "board", side: "attack", title: "Other problem", summary: "", matchups: ["atk_vs_bot"], bot_steps: [] },
-        { id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: [] },
+        { id: 6, wargame: "w1", side: "attack", title: "Other problem", summary: "", matchups: ["atk_vs_bot"], bot_steps: [] },
+        { id: 7, wargame: "w1", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: [] },
       ]);
-      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation: 65, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "65" }} />);
     expect(await screen.findByText("Asked body")).toBeTruthy();
@@ -276,11 +276,11 @@ describe("RoundLobby next round", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/accounts/")) return json([]);
       if (url.startsWith("/api/bot-steps/")) return json(["2", "3"].map((id) => ({ id, attack: { pace }, defence: { pace } })));
-      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "attack", title: "Asked problem", summary: "", matchups: ["atk_vs_bot", "def_vs_bot"], bot_steps: ["2", "3"], body: "Asked body" });
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "w1", side: "attack", title: "Asked problem", summary: "", matchups: ["atk_vs_bot", "def_vs_bot"], bot_steps: ["2", "3"], body: "Asked body" });
       if (url.startsWith("/api/problems/")) return json([
-        { id: 7, wargame: "board", side: "attack", title: "Asked problem", summary: "", matchups: ["atk_vs_bot", "def_vs_bot"], bot_steps: ["2", "3"] },
+        { id: 7, wargame: "w1", side: "attack", title: "Asked problem", summary: "", matchups: ["atk_vs_bot", "def_vs_bot"], bot_steps: ["2", "3"] },
       ]);
-      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation: 65, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "65" }} />);
     expect(await screen.findByText("Asked body")).toBeTruthy();
@@ -298,13 +298,13 @@ describe("result next round", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/rounds/82/") {
-        return json({ round: 82, allocation: 9, wargame: "board", problem: 7, matchup: "def_vs_bot", phase: "ended", players: [
+        return json({ round: 82, allocation: 9, wargame: "w1", problem: 7, matchup: "def_vs_bot", phase: "ended", players: [
           { side: "attack", client: "bot", username: null, bot_name: "b", step: "3", bot_run: null, left_of_round_s: null },
           { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
         ], started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
       }
-      if (url === "/api/problems/7/") return json({ id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: ["3"], body: "" });
-      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url === "/api/problems/7/") return json({ id: 7, wargame: "w1", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: ["3"], body: "" });
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
       if (url.startsWith("/api/rounds/82/events/")) return json({ events: [], next: 0 });
       return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
     }));
@@ -317,12 +317,12 @@ describe("result next round", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/rounds/83/") {
-        return json({ round: 83, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", players: [
+        return json({ round: 83, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", players: [
           { side: "attack", client: "human", username: "red-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
           { side: "defence", client: "human", username: "blue-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
         ], started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
       }
-      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
       if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
       return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
     }));
@@ -337,13 +337,13 @@ describe("result next round", () => {
       const url = String(input);
       if (init?.method === "POST") {
         posts.push(url);
-        return json({ allocation: 9, wargame: "corp", slot: 1, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] });
+        return json({ allocation: 9, wargame: "w2", slot: 1, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] });
       }
       if (url === "/api/rounds/84/") {
-        return json({ round: 84, allocation: 9, wargame: "corp", problem: null, matchup: "pvp", phase: "ended", players: [],
+        return json({ round: 84, allocation: 9, wargame: "w2", problem: null, matchup: "pvp", phase: "ended", players: [],
           started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
       }
-      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "corp", slot: 1, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "w2", slot: 1, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
       if (url.startsWith("/api/rounds/84/events/")) return json({ events: [], next: 0 });
       return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
     }));
@@ -364,7 +364,7 @@ describe("result page reads", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/rounds/86/") {
-        return json({ round: 86, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", players: [],
+        return json({ round: 86, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", players: [],
           started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
       }
       if (url === "/api/allocations/9/") return new Promise<Response>(() => undefined);
@@ -392,7 +392,7 @@ describe("RoundLobby seats asked", () => {
         return new Response(JSON.stringify({ round: 80, players: [], bot_tokens: {} }), { status: 201, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation: 65, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
@@ -421,7 +421,7 @@ describe("RoundLobby round create", () => {
         return new Response(JSON.stringify({ round: 81, players: [], bot_tokens: {} }), { status: 201, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
+      return json({ allocation: 67, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null,
         rounds: created ? [{ round: 81, phase: "created", matchup: "pvp", problem: null, players: [] }] : [] });
     }));
     render(<RoundLobby params={{ allocation: "67" }} />);
@@ -449,7 +449,7 @@ describe("RoundLobby creator's seat", () => {
       }
       if (url.startsWith("/api/accounts/")) return json(ACCOUNTS);
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/")) return json([]);
-      return json({ allocation, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
   }
 
@@ -502,7 +502,7 @@ describe("RoundLobby creator's seat", () => {
 
   it("offers a learner no other account for the one human seat of a bot round, even when the link names one", async () => {
     history.replaceState(null, "", "/allocations/68?problem=7&matchup=def_vs_bot&defence=red-one");
-    const problem = { id: 7, wargame: "board", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] };
+    const problem = { id: 7, wargame: "w1", side: "defence", title: "Asked problem", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
@@ -511,7 +511,7 @@ describe("RoundLobby creator's seat", () => {
       if (url === "/api/problems/7/") return json({ ...problem, body: "" });
       if (url.startsWith("/api/problems/")) return json([problem]);
       if (url.startsWith("/api/bot-steps/")) return json([]);
-      return json({ allocation: 68, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation: 68, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     renderAsLearner(68);
     await vi.waitFor(() => expect((screen.getByLabelText(tFor("matchup", "def_vs_bot")) as HTMLInputElement).checked).toBe(true));
@@ -526,7 +526,7 @@ describe("RoundLobby return", () => {
   it("shows the range and its running round as being returned until the close answers", async () => {
     history.replaceState(null, "", "/allocations/67");
     let answer: (value: Response) => void = () => undefined;
-    const round = { round: 85, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false,
+    const round = { round: 85, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false,
       players: [{ side: "attack", client: "human", username: "a", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
         { side: "defence", client: "human", username: "b", bot_name: "", step: "", bot_run: null, left_of_round_s: null }] };
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -535,7 +535,7 @@ describe("RoundLobby return", () => {
       if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
       if (url.endsWith("/heartbeat/")) return Promise.resolve(json({ expires_at: "2026-01-01T00:30:00Z" }));
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return Promise.resolve(json([]));
-      return Promise.resolve(json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [round] }));
+      return Promise.resolve(json({ allocation: 67, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [round] }));
     }));
     render(<RoundLobby params={{ allocation: "67" }} />);
     expect(await screen.findByText(tFor("phase", "running"))).toBeTruthy();
@@ -546,14 +546,14 @@ describe("RoundLobby return", () => {
     expect(screen.getAllByText(t("lobby.closing_elapsed", { seconds: 0 })).length).toBe(1);
     expect(screen.getByText(tFor("phase", "ending"))).toBeTruthy();
     expect(screen.queryByText(tFor("phase", "running"))).toBeNull();
-    answer(json({ allocation: 67, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] }));
+    answer(json({ allocation: 67, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: "2026-01-01T00:10:00Z", rounds: [] }));
     await vi.waitFor(() => expect(location.pathname).toBe("/"));
   });
 });
 
 describe("home seats", () => {
   it("links only the signed-in player's own seats, not the opponent's", () => {
-    const line = { round: 9, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [
+    const line = { round: 9, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [
       { side: "attack", client: "human", username: "operator", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
       { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
     ] } as Parameters<typeof mySides>[0];
@@ -579,12 +579,12 @@ describe("Home range wait", () => {
       asked.push(`${init?.method ?? "GET"} ${String(input)}`);
       return new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w2", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
     expect(screen.getByText(t("home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
     expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
-    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=corp"))).toBe(true);
+    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=w2"))).toBe(true);
     fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
     await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
   });
@@ -595,7 +595,7 @@ describe("Home range wait counter", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } })));
     for (let wait = 0; wait < 2; wait += 1) {
-      const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+      const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w2", rounds: [] }] }} />);
       fireEvent.click(screen.getByText(t("home.open_range")));
       await settle();
       expect(screen.getByText(t("home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
@@ -613,10 +613,10 @@ describe("Home range open", () => {
     vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await new Promise((resolve) => setTimeout(resolve, 20));
-      return new Response(JSON.stringify({ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+      return new Response(JSON.stringify({ allocation: 626, wargame: "w2", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
         { status: 201, headers: { "Content-Type": "application/json" } });
     }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "corp", rounds: [] }] }} />);
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w2", rounds: [] }] }} />);
     const button = screen.getByText(t("home.open_range"));
     fireEvent.click(button);
     fireEvent.click(button);
@@ -632,10 +632,10 @@ describe("Home range open", () => {
     vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await answered;
-      return new Response(JSON.stringify({ allocation: 627, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+      return new Response(JSON.stringify({ allocation: 627, wargame: "w2", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
         { status: 201, headers: { "Content-Type": "application/json" } });
     }));
-    const catalogue = { wargames: [{ wargame: "corp", rounds: [] }] };
+    const catalogue = { wargames: [{ wargame: "w2", rounds: [] }] };
     const first = render(<ProblemTiles catalogue={catalogue} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
@@ -658,10 +658,10 @@ describe("Home range open across a page shown again", () => {
     const answered = new Promise<void>((resolve) => { answer = resolve; });
     vi.stubGlobal("fetch", freeRangeFirst(async () => {
       await answered;
-      return new Response(JSON.stringify({ allocation: 888, wargame: "board", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
+      return new Response(JSON.stringify({ allocation: 888, wargame: "w1", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
         { status: 201, headers: { "Content-Type": "application/json" } });
     }));
-    const catalogue = { wargames: [{ wargame: "board", rounds: [] }] };
+    const catalogue = { wargames: [{ wargame: "w1", rounds: [] }] };
     const first = render(<ProblemTiles catalogue={catalogue} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
     await settle();
@@ -680,10 +680,10 @@ describe("Home range open with a lost answer", () => {
     history.replaceState(null, "", "/");
     vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
-      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "board", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "w1", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
       return json([]);
     }));
-    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [] }] }} />);
+    render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w1", rounds: [] }] }} />);
 
     fireEvent.click(screen.getByText(t("home.open_range")));
 
@@ -695,7 +695,7 @@ describe("Home held range", () => {
   it("lists in 내 자리 a range the learner holds with no round, with a way back to it", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0 }]);
+      if (url === "/api/allocations/") return json([{ allocation: 625, wargame: "w2", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0 }]);
       return json([]);
     }));
     render(<Home params={{}} />);
@@ -707,7 +707,7 @@ describe("Home held range", () => {
   it("names how many rounds ended in a held range instead of calling it a range with no round", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/allocations/") return json([{ allocation: 626, wargame: "corp", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 2 }]);
+      if (url === "/api/allocations/") return json([{ allocation: 626, wargame: "w2", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 2 }]);
       return json([]);
     }));
     render(<Home params={{}} />);
@@ -720,8 +720,8 @@ describe("Home for any approved learner", () => {
   it("lists every bot problem under the hero with its illustration, in tiles with a colour band and an icon", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/problems/") return json([{ id: 3, wargame: "board", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
-      if (url === "/api/wargames/") return json([{ id: "board" }]);
+      if (url === "/api/problems/") return json([{ id: 3, wargame: "w1", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
+      if (url === "/api/wargames/") return json([{ id: "w1", title: "Community board", host: "w1.range.fsl.aps.or.kr" }]);
       return json([]);
     }));
     const page = render(
@@ -748,7 +748,7 @@ describe("RoundLobby create", () => {
         return new Response(JSON.stringify({ round: 80, players: [], bot_tokens: {} }), { status: 201, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 65, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      return json({ allocation: 65, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
     }));
     render(<RoundLobby params={{ allocation: "65" }} />);
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
@@ -764,8 +764,8 @@ describe("RoundLobby fallen objective", () => {
       const url = String(input);
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 66, wargame: "corp", slot: 4, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, objectives: [],
-        rounds: [{ round: 70, wargame: "corp", problem: null, problem_title: null, matchup: "pvp", phase: "ended", ending: false, starting_since: null, players: [] }] });
+      return json({ allocation: 66, wargame: "w2", slot: 4, ready: true, objective_fallen: true, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, objectives: [],
+        rounds: [{ round: 70, wargame: "w2", problem: null, problem_title: null, matchup: "pvp", phase: "ended", ending: false, starting_since: null, players: [] }] });
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     const create = await screen.findByRole("button", { name: t("lobby.create_submit") });
@@ -777,7 +777,7 @@ describe("RoundLobby fallen objective", () => {
 describe("RoundLobby start", () => {
   it("says the round is starting while the start call runs", async () => {
     let started: (value: Response) => void = () => undefined;
-    const round = { round: 81, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created",
+    const round = { round: 81, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created",
       players: [{ side: "attack", client: "human", username: "a", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
         { side: "defence", client: "human", username: "b", bot_name: "", step: "", bot_run: null, left_of_round_s: null }] };
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -786,7 +786,7 @@ describe("RoundLobby start", () => {
       if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
       if (url.endsWith("/heartbeat/")) return Promise.resolve(json({ expires_at: "2026-01-01T00:30:00Z" }));
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return Promise.resolve(json([]));
-      return Promise.resolve(json({ allocation: 66, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [round] }));
+      return Promise.resolve(json({ allocation: 66, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [round] }));
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     (await screen.findByText(t("lobby.start"))).closest("button")?.click();
@@ -811,7 +811,7 @@ describe("console start", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/state/")) return json({ phase, objectives: [], origins: [] });
       if (url.includes("/origins/")) return json({ origins: [] });
-      return json({ round: 83, wargame: "board", allocation: null, operated: true, matchup: "pvp", phase, players, ends_at: null, started: null, ending: false, end_reason: "" });
+      return json({ round: 83, wargame: "w1", allocation: null, operated: true, matchup: "pvp", phase, players, ends_at: null, started: null, ending: false, end_reason: "" });
     }));
     render(<RoundHeader round={83} side="attack" />);
     fireEvent.click(await screen.findByRole("button", { name: t("lobby.start") }));
@@ -830,7 +830,7 @@ describe("bot stopped early", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       const players = [{ ...bot, left_of_round_s: 600 }, { side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null }];
-      return json({ allocation: 64, wargame: "board", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [{ round: 72, problem: 9, problem_title: "Problem", matchup: "pve", phase: "running", players }] });
+      return json({ allocation: 64, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [{ round: 72, problem: 9, problem_title: "Problem", matchup: "pve", phase: "running", players }] });
     }));
     render(<RoundLobby params={{ allocation: "64" }} />);
     expect(await screen.findByText(`${tFor("bot_run", "finished")}, ${t("bot.stopped_early")}`)).toBeTruthy();
@@ -887,8 +887,8 @@ describe("debrief row facts", () => {
   });
 
   it("lists what a bot's free actions were", () => {
-    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, actions: [{ method: "GET", path: "/search/?q=1" }, "curl -s http://board.range.fsl.aps.or.kr/"] };
-    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1", "curl -s http://board.range.fsl.aps.or.kr/"]);
+    const free = { lane: "attack", kind: "free_actions", at: null, origin: "5.188.10.10", count: 2, actions: [{ method: "GET", path: "/search/?q=1" }, "curl -s http://w1.range.fsl.aps.or.kr/"] };
+    expect(freeActionLines(free).map((line) => line.text)).toEqual(["GET /search/?q=1", "curl -s http://w1.range.fsl.aps.or.kr/"]);
   });
 
   it("says a refused loot of blank hashes was blank", () => {
@@ -984,7 +984,7 @@ describe("debrief alert lines", () => {
   });
 
   it("names a request line's refusals by the rules apart from deny, in the rule test's words", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://board.range.fsl.aps.or.kr/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
+    const row = { lane: "attack", kind: "command.run", at: null, command: "curl http://w1.range.fsl.aps.or.kr/", tool: "curl", origin: "5.188.10.10", count: 3, actions: [], alerted_requests: 2, blocked: 1, denied: 2, limited: 0 };
     expect(actionFacts(row as never)).toEqual([[t("debrief.fact.tool"), "curl"], [t("col.origin_ip"), "5.188.10.10"], [t("requests.label"), "3건"], [t("col.alerted_requests"), "2건"], [t("requests.rule_refused"), "1건"], [t("requests.denied"), "2건"]]);
   });
 
@@ -995,7 +995,7 @@ describe("debrief alert lines", () => {
   });
 
   it("caps a long unrolled command line and says how many commands it left out", () => {
-    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://board.range.fsl.aps.or.kr/; seq 150", command_rest: 307, count: 525, actions: [] };
+    const row = { lane: "attack", kind: "command.run", at: null, command: "clear; sqlmap -u http://w1.range.fsl.aps.or.kr/; seq 150", command_rest: 307, count: 525, actions: [] };
     expect(rowParts(row as never).sub).toEqual(["외 명령 307개"]);
     expect(rowParts({ ...row, command_rest: undefined } as never).sub).toEqual([]);
   });
@@ -1046,7 +1046,7 @@ describe("debrief origin change", () => {
 describe("safeNext", () => {
   it("keeps a console path and a site pane path", () => {
     expect(safeNext("/rounds/12/attack")).toBe("/rounds/12/attack");
-    expect(safeNext("/site/12/board.range.fsl.aps.or.kr/posts/1/?q=a")).toBe("/site/12/board.range.fsl.aps.or.kr/posts/1/?q=a");
+    expect(safeNext("/site/12/w1.range.fsl.aps.or.kr/posts/1/?q=a")).toBe("/site/12/w1.range.fsl.aps.or.kr/posts/1/?q=a");
   });
 
   it.each([
@@ -1054,7 +1054,7 @@ describe("safeNext", () => {
     ["//evil.example/"],
     ["/\\evil.example/"],
     ["/login/?next=/"],
-    ["http://evil.example/site/12/board.range.fsl.aps.or.kr/"],
+    ["http://evil.example/site/12/w1.range.fsl.aps.or.kr/"],
     ["javascript:alert(1)"],
   ])("sends %s home", (next) => {
     expect(safeNext(next)).toBe("/");
@@ -1067,7 +1067,7 @@ describe("attack console of a wargame that takes no loot", () => {
       const url = String(input);
       if (url === "/api/rounds/82/attack/state/") {
         return json({ round: 82, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.range.fsl.aps.or.kr/", hosts: ["corp.range.fsl.aps.or.kr"] },
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/82/events/")) return json({ events: [], next: 0 });
@@ -1086,7 +1086,7 @@ describe("attack console's case list", () => {
       const url = String(input);
       if (url === "/api/rounds/84/attack/state/") {
         return json({ round: 84, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+          brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: true });
       }
       if (url === "/api/rounds/84/attack/cases/") return json([]);
@@ -1109,7 +1109,7 @@ describe("attack console before the round starts", () => {
       const url = String(input);
       if (url === "/api/rounds/83/attack/state/") {
         return json({ round: 83, matchup: "pvp", phase: "waiting", started: null, ends_at: null, end_reason: "",
-          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://corp.range.fsl.aps.or.kr/", hosts: ["corp.range.fsl.aps.or.kr"] },
+          brief: { title: "Corp", summary: "", body: "" }, target: { public_url: "http://w2.range.fsl.aps.or.kr/", hosts: ["w2.range.fsl.aps.or.kr"] },
           objectives: [], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false });
       }
       if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
@@ -1134,7 +1134,7 @@ describe("forfeit", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.includes("/score/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
       if (url === "/api/rounds/93/") {
-        return json({ round: 93, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
+        return json({ round: 93, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
           ends_at: null, ended: null, end_reason: "", players: [] });
       }
       return json([]);
@@ -1156,7 +1156,7 @@ describe("forfeit", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.includes("/score/")) return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
       if (url === "/api/rounds/97/") {
-        return json({ round: 97, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
+        return json({ round: 97, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, allocation: null,
           ends_at: null, ended: null, end_reason: "", players: [] });
       }
       return json([]);
@@ -1182,7 +1182,7 @@ describe("result of a round still ending", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url === "/api/rounds/94/") {
         const now = phases.length > 1 ? phases.shift() : phases[0];
-        return json({ round: 94, allocation: 9, wargame: "board", problem: null, matchup: "pvp", ...now, players: [],
+        return json({ round: 94, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", ...now, players: [],
           started: null, ends_at: null, ended: null, end_reason: "forfeit_attack", operated: false });
       }
       if (url.startsWith("/api/rounds/94/score/")) return json(scores.length > 1 ? scores.shift() : scores[0]);
@@ -1213,7 +1213,7 @@ describe("result of a round ended but still reading its end", () => {
       asked.push(url);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url === "/api/rounds/95/") {
-        return json({ round: 95, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: true, players: [],
+        return json({ round: 95, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: true, players: [],
           started: null, ends_at: null, ended: null, end_reason: "time_limit", operated: false });
       }
       return json({ ...score, pending: true });
@@ -1240,7 +1240,7 @@ describe("result of a round the viewer only played", () => {
       const url = String(input);
       asked.push(url);
       if (url === "/api/rounds/81/") {
-        return json({ round: 81, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", players: [],
+        return json({ round: 81, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", players: [],
           started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: false });
       }
       if (url.startsWith("/api/rounds/81/events/")) return json({ events: [], next: 0 });
@@ -1336,7 +1336,7 @@ describe("access page after the round ended", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/rounds/?mine=true") {
-        return json([{ round: 70, allocation: 9, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false,
+        return json([{ round: 70, allocation: 9, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false,
           players: [{ side: "attack", client: "human", username: "kim", bot_name: null, step: null, bot_run: null, left_of_round_s: null }] }]);
       }
       if (url === "/api/rounds/70/attack/terminal/") return json({ ws_url: null, ssh: null, remaining: { total: 0 } });
@@ -1360,7 +1360,7 @@ describe("Home past rounds", () => {
       const url = String(input);
       asked.push(url);
       if (url.startsWith("/api/records/")) {
-        return json([{ record: 41, round_number: 812, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+        return json([{ record: 41, round_number: 812, wargame: "w1", problem: null, problem_title: "p", matchup: "pvp", steps: {},
           started: null, ended: "2026-01-01T00:00:00Z", end_reason: "time_up", incomplete: false }]);
       }
       return json([]);
@@ -1377,7 +1377,7 @@ describe("Home past rounds", () => {
 describe("Records pages", () => {
   it("shows the records fifty at a time and moves between pages by the address", async () => {
     const asked: string[] = [];
-    const line = (record: number) => ({ record, round_number: record, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+    const line = (record: number) => ({ record, round_number: record, wargame: "w1", problem: null, problem_title: "p", matchup: "pvp", steps: {},
       started: null, ended: new Date(Date.UTC(2026, 0, 1) + record * 60_000).toISOString(), end_reason: "time_up", incomplete: false });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "http://localhost");
@@ -1406,7 +1406,7 @@ describe("Records pages", () => {
 
 describe("Record page", () => {
   it("says beside the end time that a record was kept before its judge, as a word and not a badge", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ record: 41, round_number: 812, wargame: "board", problem: null, problem_title: "p", matchup: "pvp", steps: {},
+    vi.stubGlobal("fetch", vi.fn(async () => json({ record: 41, round_number: 812, wargame: "w1", problem: null, problem_title: "p", matchup: "pvp", steps: {},
       started: null, ended: "2026-01-01T00:00:00Z", end_reason: "time_up", incomplete: true, debrief: null, score: null })));
     const page = render(<RecordPage params={{ record: "41" }} />);
     await screen.findByText(t("records.incomplete"));
@@ -1447,7 +1447,7 @@ function roundAnswering(round: number, phases: string[]) {
     if (url.includes("/events/")) return json({ events: [], next: 0 });
     if (url.endsWith(`/api/rounds/${round}/`)) {
       const phase = phases.length > 1 ? phases.shift() : phases[0];
-      return json({ round, wargame: "board", problem: null, matchup: "pvp", phase, allocation: null, ends_at: null, ended: null, end_reason: "", players: [] });
+      return json({ round, wargame: "w1", problem: null, matchup: "pvp", phase, allocation: null, ends_at: null, ended: null, end_reason: "", players: [] });
     }
     if (url.includes("/defence/alerts/")) return json({ alerts: [], next: 0, more: false, total: 0 });
     if (url.includes("/defence/traffic/")) return json({ by_origin: [], next: "" });
@@ -1481,7 +1481,7 @@ describe("RoundHeader before the round runs", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url.endsWith("/api/rounds/97/")) {
         return json({
-          round: 97, wargame: "board", problem: null, matchup: "pvp", phase: "running", allocation: null, started: new Date(Date.now() - 600_000).toISOString(),
+          round: 97, wargame: "w1", problem: null, matchup: "pvp", phase: "running", allocation: null, started: new Date(Date.now() - 600_000).toISOString(),
           ends_at: new Date(Date.now() + 30_000).toISOString(), ended: null, end_reason: "",
           players: [{ side: "defence", client: "human", username: "learner-one", bot_name: "", step: "", bot_run: null }],
         });
@@ -1500,7 +1500,7 @@ describe("RoundHeader before the round runs", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0 });
-      if (url.endsWith("/api/rounds/93/")) return json({ round: 93, wargame: "board", problem: null, matchup: "pvp", phase: "created", operated: true, allocation: 5, ends_at: null, ended: null, end_reason: "", players: [] });
+      if (url.endsWith("/api/rounds/93/")) return json({ round: 93, wargame: "w1", problem: null, matchup: "pvp", phase: "created", operated: true, allocation: 5, ends_at: null, ended: null, end_reason: "", players: [] });
       return json([]);
     }));
     render(<RoundHeader round={93} side="defence" />);
@@ -1527,7 +1527,7 @@ describe("RoundHeader remaining time", () => {
           startedAt = new Date(serverAt).toISOString();
           endsAt = new Date(serverAt + LIMIT_MS).toISOString();
         }
-        return answer({ round, wargame: "board", problem: null, matchup: "pvp", phase, allocation: null, started: startedAt, ends_at: phase === "running" ? endsAt : null, ended: null, end_reason: "", players: [] });
+        return answer({ round, wargame: "w1", problem: null, matchup: "pvp", phase, allocation: null, started: startedAt, ends_at: phase === "running" ? endsAt : null, ended: null, end_reason: "", players: [] });
       }
       return answer([]);
     }));
@@ -1752,7 +1752,7 @@ describe("no phone-only layout", () => {
 });
 
 describe("text picked by who reads it", () => {
-  const problem = (id: number, matchups: string[]) => ({ id, wargame: "board", side: "defence", title: `p${id}`, summary: "", matchups, bot_steps: ["1"] });
+  const problem = (id: number, matchups: string[]) => ({ id, wargame: "w1", side: "defence", title: `p${id}`, summary: "", matchups, bot_steps: ["1"] });
 
   it("offers every bot problem to every approved learner", () => {
     const listed = [problem(1, ["def_vs_bot"]), problem(2, ["atk_vs_bot"]), problem(3, ["pvp"])];
@@ -1823,7 +1823,7 @@ describe("r24 debrief", () => {
 });
 
 describe("r25 range page, debrief rows and polling", () => {
-  const created = { round: 70, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false,
+  const created = { round: 70, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", ending: false,
     players: [{ side: "attack", client: "human", username: "red-one", bot_name: null, step: null, bot_run: null }, { side: "defence", client: "human", username: null, bot_name: null, step: null, bot_run: null }] };
 
   it("hides the create form while a round is not finished, offers the open seat and discards a round that never started", async () => {
@@ -1836,7 +1836,7 @@ describe("r25 range page, debrief rows and polling", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.endsWith("/discard/")) return new Response(null, { status: 204 });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 66, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
+      return json({ allocation: 66, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     expect(await screen.findByText(t("home.join_side", { side: tFor("side", "defence"), ro: "로" }))).toBeTruthy();
@@ -1868,7 +1868,7 @@ describe("r25 range page, debrief rows and polling", () => {
       const url = String(input);
       if (url.includes("/events/")) return json({ events: [], next: 0, judged: false });
       if (url.includes("/score/")) return json({ ...score, pending: true });
-      return json({ round: 95, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
+      return json({ round: 95, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
         started: null, ends_at: null, ended: null, end_reason: "", operated: false });
     }));
     const page = render(<Result params={{ round: "95" }} />);
@@ -1886,7 +1886,7 @@ describe("r25 range page, debrief rows and polling", () => {
         return json({ events: [], next: 0 });
       }
       if (url.includes("/score/")) return json({ ...score, pending: false });
-      return json({ round: 93, allocation: 9, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+      return json({ round: 93, allocation: 9, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
         started: null, ends_at: null, ended: null, end_reason: "time_up", operated: false });
     }));
     vi.useFakeTimers();
@@ -1910,19 +1910,19 @@ describe("r26 range page", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       reads.push(url);
-      return json({ allocation: 70, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [], ...allocation });
+      return json({ allocation: 70, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [], ...allocation });
     }));
     return reads;
   }
   const inSession = (node: preact.ComponentChild) => <SessionContext.Provider value={{ me: learner, loading: false, reload: () => undefined, signedIn: () => undefined }}>{node}</SessionContext.Provider>;
 
   it("says the attacker already reached an objective only once the round has ended", async () => {
-    answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
+    answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const page = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     await screen.findByText("80");
     expect(page.container.textContent).not.toContain(t("error.objective_fallen"));
     cleanup();
-    answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "ended", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
+    answering({ objective_fallen: true, rounds: [{ round: 80, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "ended", players: [seat("attack", "red"), seat("defence", "learner-one")] }] });
     const ended = render(inSession(<RoundLobby params={{ allocation: "70" }} />));
     await screen.findByText(t("round.see_result"));
     expect(await screen.findByText(t("error.objective_fallen"))).toBeTruthy();
@@ -1939,7 +1939,7 @@ describe("r26 range page", () => {
   it("reads the range again while a running round's bot has not been picked up yet", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const reads = answering({ rounds: [{ round: 81, wargame: "board", problem: 1, problem_title: "P", matchup: "atk_vs_bot", phase: "running",
+      const reads = answering({ rounds: [{ round: 81, wargame: "w1", problem: 1, problem_title: "P", matchup: "atk_vs_bot", phase: "running",
         players: [seat("attack", "learner-one"), { side: "defence", client: "bot", username: null, bot_name: "b", step: "1", bot_run: "queued" }] }] });
       render(inSession(<RoundLobby params={{ allocation: "70" }} />));
       await screen.findByText("81");
@@ -1954,8 +1954,8 @@ describe("r26 range page", () => {
 
 describe("r26 home tiles", () => {
   it("shows a problem tile its title and matchup only, with no summary or side badge repeating them", () => {
-    const problem = { id: 5, wargame: "board", side: "attack", title: "Take board accounts", summary: "Take board accounts before the bot blocks you", matchups: ["atk_vs_bot"], bot_steps: ["1"] };
-    const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "board", rounds: [problem] }] } as never} />);
+    const problem = { id: 5, wargame: "w1", side: "attack", title: "Take board accounts", summary: "Take board accounts before the bot blocks you", matchups: ["atk_vs_bot"], bot_steps: ["1"] };
+    const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w1", rounds: [problem] }] } as never} />);
     expect(page.container.textContent).toContain("Take board accounts");
     expect(page.container.textContent).not.toContain(problem.summary);
     expect(page.container.querySelectorAll(".tile-foot .badge").length).toBe(0);
@@ -1992,7 +1992,7 @@ describe("r32 debrief and home", () => {
   it("points a range refusal at the range the learner holds", () => {
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_held", params: { allocation: 957 } }]))).toBe(957);
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_unavailable" }]))).toBeNull();
-    expect(heldRangeLine({ allocation: 957, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "board", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, starting_since: null, players: [] }] }))
+    expect(heldRangeLine({ allocation: 957, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, starting_since: null, players: [] }] }))
       .toBe("");
   });
 });
@@ -2010,7 +2010,7 @@ describe("result page while its reads are out", () => {
     history.replaceState(null, "", "/rounds/98/result?side=attack");
     const page = render(<Result params={{ round: "98" }} />);
     expect(await screen.findByText(t("common.loading"))).toBeTruthy();
-    answerRound(json({ round: 98, allocation: null, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+    answerRound(json({ round: 98, allocation: null, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
       started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", operated: false }));
     await vi.waitFor(() => expect(screen.queryByText(t("common.loading"))).toBeNull());
     expect(page.container.querySelector(".is-reserved")).toBeNull();
@@ -2022,7 +2022,7 @@ describe("result page while its reads are out", () => {
       if (url.includes("/events/")) return Promise.resolve(json({ events: [], next: 0 }));
       if (url.startsWith("/api/rounds/99/score/")) return new Promise<Response>(() => undefined);
       if (url === "/api/rounds/99/attack/state/") return Promise.resolve(json({ round: 99, phase: "ended", objectives: [{ key: "admin", name: "Admin account", state: "lost" }, { key: "posts", name: "Posts", state: "kept" }], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] } }));
-      if (url === "/api/rounds/99/") return Promise.resolve(json({ round: 99, allocation: null, wargame: "board", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
+      if (url === "/api/rounds/99/") return Promise.resolve(json({ round: 99, allocation: null, wargame: "w1", problem: null, matchup: "pvp", phase: "ended", ending: false, players: [],
         started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", operated: false }));
       return Promise.resolve(json([]));
     }));

@@ -37,8 +37,8 @@ def test_holding_the_round_s_addresses_empties_the_customers_link_first():
 
 
 def test_a_customer_command_runs_as_the_customers_account():
-    assert customers.as_customer(["curl", "-s", "http://board.range.fsl.aps.or.kr/"]) == [
-        "sudo", "setpriv", "--reuid=cr-users", "--regid=cr-users", "--init-groups", "curl", "-s", "http://board.range.fsl.aps.or.kr/"]
+    assert customers.as_customer(["curl", "-s", "http://w1.range.fsl.aps.or.kr/"]) == [
+        "sudo", "setpriv", "--reuid=cr-users", "--regid=cr-users", "--init-groups", "curl", "-s", "http://w1.range.fsl.aps.or.kr/"]
 
 
 def test_starting_writes_the_plan_empties_the_records_and_starts_the_unit():

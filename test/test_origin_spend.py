@@ -10,7 +10,7 @@ from range import ATTACKER, run
 
 WAF = "waf"
 DENY_FILE = "/etc/nginx/conf.d/acceptance-deny.conf"
-SETUP = plays.Setup(wargame="board", title="Acceptance origin spend board")
+SETUP = plays.Setup(wargame="w1", title="Acceptance origin spend board")
 MOST_SENDS = 60
 HELD_FOR_S = 240
 EVERY_S = 2
@@ -50,7 +50,7 @@ log.write("end\\n")
 
 def held_connection(allocation: int, log: str) -> None:
     started = run(ATTACKER, ["sh", "-c", f"nohup python3 -c {shlex.quote(KEEP_ALIVE)} {shlex.quote(log)} "
-                                         f"{HELD_FOR_S} {EVERY_S} {plays.site_name('board')} >/dev/null 2>&1 &"], allocation=allocation)
+                                         f"{HELD_FOR_S} {EVERY_S} {plays.site_name('w1')} >/dev/null 2>&1 &"], allocation=allocation)
     assert started.ok, f"could not open the held connection on the attacker box: {started.stderr}"
 
 
@@ -109,7 +109,7 @@ def customers_after(played: plays.Played, attack_ips: set[str], since: float) ->
 
 @pytest.fixture(scope="module")
 def spent_round():
-    with plays.Round("board", SETUP) as played:
+    with plays.Round("w1", SETUP) as played:
         log = f"/tmp/cr-held-{uuid.uuid4().hex[:8]}.log"
         held_connection(played.allocation, log)
         time.sleep(3 * EVERY_S)
@@ -161,7 +161,7 @@ def test_customers_keep_reaching_the_target_after_the_spend(spent_round):
 
 def burst(played: plays.Played) -> None:
     sent = run(ATTACKER, ["sh", "-c", f"for i in $(seq {BURST}); do curl -s -o /dev/null --max-time 10 "
-                                      f"http://{plays.site_name('board')}/ & done; wait"], timeout=120, allocation=played.allocation)
+                                      f"http://{plays.site_name('w1')}/ & done; wait"], timeout=120, allocation=played.allocation)
     assert sent.ok, f"the attacker box could not send its burst: {sent.stderr}"
 
 
@@ -181,7 +181,7 @@ def events_until(played: plays.Played, kind: str, kinds: set[str]) -> list[dict]
 
 @pytest.fixture(scope="module")
 def limited_round():
-    with plays.Round("board", SETUP) as played:
+    with plays.Round("w1", SETUP) as played:
         first = plays.attack_seen(played)["remaining"]["origin"]["ip"]
         base = plays.waf_files(played)
         geo_applied = with_lines(played, base, GEO_HTTP.format(ip=first), GEO_SITE)

@@ -35,11 +35,11 @@ function standing(slot: number, wargame: string, status: keyof typeof STATE_OF_S
 }
 
 const slots = [
-  { slot: 1, wargame: "board", allocation: 6, refill: { state: "idle", reason: "" } },
-  { slot: 2, wargame: "board", allocation: 7, refill: { state: "idle", reason: "" } },
-  { slot: 3, wargame: "board", allocation: null, refill: { state: "running", reason: "" } },
-  { slot: 4, wargame: "corp", allocation: 9, refill: { state: "idle", reason: "" } },
-  { slot: 5, wargame: "corp", allocation: null, refill: { state: "idle", reason: "" } },
+  { slot: 1, wargame: "w1", allocation: 6, refill: { state: "idle", reason: "" } },
+  { slot: 2, wargame: "w1", allocation: 7, refill: { state: "idle", reason: "" } },
+  { slot: 3, wargame: "w1", allocation: null, refill: { state: "running", reason: "" } },
+  { slot: 4, wargame: "w2", allocation: 9, refill: { state: "idle", reason: "" } },
+  { slot: 5, wargame: "w2", allocation: null, refill: { state: "idle", reason: "" } },
 ];
 
 let probeReads = 0;
@@ -71,11 +71,11 @@ export const fixtures = [
   reply("get", "/api/staff/range/", { slots }),
   reply("get", "/api/staff/range/pool/", {
     slots: [
-      standing(1, "board", "ACTIVE"),
-      standing(2, "board", "ACTIVE"),
-      standing(3, "board", "BUILD"),
-      standing(4, "corp", "ACTIVE"),
-      standing(5, "corp", "ACTIVE"),
+      standing(1, "w1", "ACTIVE"),
+      standing(2, "w1", "ACTIVE"),
+      standing(3, "w1", "BUILD"),
+      standing(4, "w2", "ACTIVE"),
+      standing(5, "w2", "ACTIVE"),
     ],
   }),
   refuse("get", "/api/staff/range/pool/", 409, [{ path: "", code: "range_not_cloud" }], { variant: "not-cloud" }),
@@ -88,8 +88,8 @@ export const fixtures = [
   reply("delete", "/api/staff/range/fabric/", undefined),
 
   reply("get", "/api/staff/wargames/", [
-    { id: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, objective_model: "loot", case_file: "board.yaml", default_traffic: null, waf_files: WAF_FILES, cards: BOARD_CARDS, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취", category: "Credential Access", difficulty: 2 }], probe_cases: [{ name: "board-sqli-search", title: "검색 SQL injection" }], cases: [{ name: "board-sqli-search", title: "검색 SQL injection", malicious: true, tool_case: false, recorded: true, expect: "SQL" }, { name: "board-normal-search", title: "정상 검색", malicious: false, tool_case: false, recorded: true, expect: null }], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } },
-    { id: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, objective_model: "effect", case_file: "corp.yaml", default_traffic: null, waf_files: WAF_FILES, cards: CORP_CARDS, objectives: [], probe_cases: [], cases: [], probes: null },
+    { id: "w1", app: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, objective_model: "loot", case_file: "board.yaml", default_traffic: null, waf_files: WAF_FILES, cards: BOARD_CARDS, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취", category: "Credential Access", difficulty: 2 }], probe_cases: [{ name: "board-sqli-search", title: "검색 SQL injection" }], cases: [{ name: "board-sqli-search", title: "검색 SQL injection", malicious: true, tool_case: false, recorded: true, expect: "SQL" }, { name: "board-normal-search", title: "정상 검색", malicious: false, tool_case: false, recorded: true, expect: null }], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } },
+    { id: "w2", app: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, objective_model: "effect", case_file: "corp.yaml", default_traffic: null, waf_files: WAF_FILES, cards: CORP_CARDS, objectives: [], probe_cases: [], cases: [], probes: null },
   ]),
   reply("post", "/api/staff/wargames/{wargame_id}/probes/record/", () => {
     probeReads = 0;
@@ -101,7 +101,7 @@ export const fixtures = [
     const done = ["benign-home", "benign-search", "sqli-login", "xss-comment", "path-traversal", "cmd-injection"].slice(0, Math.min(6, probeReads));
     return {
       allocation: Number(asked.params.allocation_id),
-      wargame: "corp",
+      wargame: "w2",
       state: probeReads >= 7 ? "done" : "recording",
       total: 7,
       done,

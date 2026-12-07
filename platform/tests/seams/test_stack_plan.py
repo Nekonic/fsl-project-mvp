@@ -15,7 +15,7 @@ DECLARED = declaration.read()
 COLLECTOR = "10.31.0.2"
 
 
-def planned(wargame="board", slot=2):
+def planned(wargame="w1", slot=2):
     return stack_plan.plan(stack_plan.read(ROOT, wargame), slot, DECLARED.origins, DECLARED.default_origin, COLLECTOR)
 
 
@@ -29,7 +29,7 @@ def slot_env(node):
 
 
 def test_every_wargame_has_a_topology_and_each_plans_four_nodes_on_its_own_lans():
-    assert stack_plan.wargames(ROOT) == ("board", "corp")
+    assert stack_plan.wargames(ROOT) == ("w1", "w2")
     for wargame in stack_plan.wargames(ROOT):
         plan = planned(wargame)
         assert {node.role for node in plan.nodes} == set(stack_plan.ROLES)
@@ -90,23 +90,23 @@ def test_the_infra_is_told_its_slot_the_waf_s_front_its_upstream_and_where_logs_
     customers = env.pop("CUSTOMERS")
     assert env == {"SLOT": "2", "WAF_FRONT": "10.30.0.247", "UPSTREAM": "5.188.10.10",
                    "IDS_LEGS": "10.30.128.251 10.30.128.252", "LOG_SERVER": "172.29.0.10", "COLLECTOR": COLLECTOR,
-                   "SITES": "board.range.fsl.aps.or.kr"}
+                   "SITES": "w1.range.fsl.aps.or.kr"}
     assert customers
     assert planned().node("cr-infra").ports[0].address == "121.134.88.42", "the role finds the wan by this address"
     assert next(one for one in planned().ports if one.device == "cr-edge" and one.lan == "dmz").pairs == (
         "0.0.0.0/0",), "the router sends the origins' packets out of its DMZ port, which port security would drop"
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_the_waf_routes_through_the_router_and_serves_its_one_site_from_its_one_upstream(wargame):
-    upstream = {"board": "10.30.128.59:8000", "corp": "10.30.128.60:80"}[wargame]
+    upstream = {"w1": "10.30.128.59:8000", "w2": "10.30.128.60:80"}[wargame]
 
     assert slot_env(planned(wargame).node("cr-waf")) == {
         "GATEWAY": "10.30.0.1", "LOG_SERVER": "172.29.0.10", "WARGAME": wargame,
         "SITE": f"{wargame}.range.fsl.aps.or.kr", "SITE_UPSTREAM": upstream}
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_the_target_runs_its_own_wargame_on_its_web_address(wargame):
     plan = planned(wargame)
     env = slot_env(plan.node("cr-target"))
@@ -138,7 +138,7 @@ def test_every_node_names_itself_by_its_role_so_each_learner_prompt_reads_kali_o
         "walk: the WAF prompt read root@cr-slot-1-waf while Kali's read kali")
 
 def test_every_node_takes_the_platform_s_ssh_as_one_sudo_user_and_keeps_its_image_s_default_user():
-    plan = stack_plan.plan(stack_plan.read(ROOT, "board"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
+    plan = stack_plan.plan(stack_plan.read(ROOT, "w1"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
                         ("ubuntu", "ssh-ed25519 AAAA cr-platform"))
 
     for node in plan.nodes:
@@ -181,7 +181,7 @@ def run_against(command, tmp_path, *moved):
     subprocess.run(["sh", "-c", command], check=True)
 
 
-@pytest.mark.parametrize("wargame", ["board", "corp"])
+@pytest.mark.parametrize("wargame", ["w1", "w2"])
 def test_kali_names_its_one_site_at_the_router_s_internet_address_on_every_boot(wargame, tmp_path):
     site = f"{wargame}.range.fsl.aps.or.kr"
     [command] = boot_commands(planned(wargame).node("cr-kali"))
@@ -213,11 +213,11 @@ def test_only_kali_takes_the_site_name_from_a_boot_command(role):
 
 
 def test_the_infra_names_the_one_site_at_the_waf():
-    assert slot_env(planned("corp").node("cr-infra"))["SITES"] == "corp.range.fsl.aps.or.kr"
+    assert slot_env(planned("w2").node("cr-infra"))["SITES"] == "w2.range.fsl.aps.or.kr"
 
 
 def test_a_slot_is_planned_for_the_site_name_it_is_handed():
-    plan = stack_plan.plan(stack_plan.read(ROOT, "board"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
+    plan = stack_plan.plan(stack_plan.read(ROOT, "w1"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
                            site="board.range.example.org")
 
     assert slot_env(plan.node("cr-waf"))["SITE"] == "board.range.example.org"
@@ -226,7 +226,7 @@ def test_a_slot_is_planned_for_the_site_name_it_is_handed():
 
 @pytest.mark.parametrize("upstream", ["board:8000", "10.30.128.59", "10.99.0.5:80", "10.30.128.59:80; reboot"])
 def test_a_waf_upstream_that_is_no_address_and_port_inside_the_topology_is_refused(upstream, tmp_path):
-    topology = yaml.safe_load((ROOT / stack_plan.DEFINITION.format(wargame="board")).read_text())
+    topology = yaml.safe_load((ROOT / stack_plan.DEFINITION.format(wargame="w1")).read_text())
     topology["devices"]["cr-waf"]["upstream"] = upstream
     (tmp_path / "wargames/odd").mkdir(parents=True)
     (tmp_path / "wargames/odd/topology.yaml").write_text(yaml.safe_dump(topology))
@@ -245,7 +245,7 @@ def test_the_infra_is_ready_only_once_suricata_answers_on_its_command_socket():
 
 def test_the_target_is_ready_only_when_its_image_holds_the_wargame_images_at_the_tag_the_slot_asks_for():
     tag = "c" * 40
-    plan = stack_plan.plan(stack_plan.read(ROOT, "board"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
+    plan = stack_plan.plan(stack_plan.read(ROOT, "w1"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
                         tag=tag)
     [_, [_, _, script]] = yaml.safe_load(plan.node("cr-target").user_data)["runcmd"]
     [_, [_, _, kali]] = yaml.safe_load(plan.node("cr-kali").user_data)["runcmd"]
@@ -272,7 +272,7 @@ def test_the_tag_check_passes_the_baked_compose_files_and_their_digest_pinned_da
 
 
 def test_a_definition_that_puts_a_port_outside_its_lan_or_without_an_address_is_refused(tmp_path):
-    topology = yaml.safe_load((ROOT / stack_plan.DEFINITION.format(wargame="board")).read_text())
+    topology = yaml.safe_load((ROOT / stack_plan.DEFINITION.format(wargame="w1")).read_text())
     (tmp_path / "wargames/odd").mkdir(parents=True)
     topology["nodes"]["cr-waf"]["ports"][0]["address"] = "10.99.0.1"
     (tmp_path / "wargames/odd/topology.yaml").write_text(yaml.safe_dump(topology))

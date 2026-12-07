@@ -42,7 +42,7 @@ function shownCardTitles(): string[] {
 
 const pvpState = (round: number) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }], origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false,
 });
 
@@ -53,13 +53,13 @@ const running = () => json({ errors: [{ path: "", code: "round_running" }] }, 40
 const never = () => new Promise<Response>(() => undefined);
 
 const roundDetail = (round: number, more: Record<string, unknown> = {}) => ({
-  round, allocation: 900 + round, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
+  round, allocation: 900 + round, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [],
   started: "2026-01-01T00:00:00Z", ends_at: null, ended: null, end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null, ...more,
 });
 
 const sideState = (round: number, more: Record<string, unknown> = {}) => ({
   round, matchup: "pvp", phase: "running", started: null, ends_at: null, end_reason: "",
-  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+  brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: [{ key: "a", name: "Objective A", state: "lost", seen: true }, { key: "b", name: "Objective B", state: "kept", seen: null }],
   origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
 });
@@ -113,7 +113,7 @@ const LATER = new Date(Date.now() + 3_600_000).toISOString();
 function roundOf(round: number, state: ConsoleState, seat: Seat) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
-    round, allocation: 960, wargame: "board", problem: null, matchup: "pvp", phase, ending: state === "ending", players: HUMAN_PLAYERS,
+    round, allocation: 960, wargame: "w1", problem: null, matchup: "pvp", phase, ending: state === "ending", players: HUMAN_PLAYERS,
     started: state === "waiting" ? null : "2026-01-01T00:00:00Z", ends_at: state === "waiting" ? null : LATER,
     ended: state === "ended" ? "2026-01-01T00:10:00Z" : null, end_reason: state === "ended" ? "time_limit" : "",
     ended_by: "", ended_by_role: "", operated: seat === "opener", judge_at: state === "ended" ? LATER : null,
@@ -124,7 +124,7 @@ function sideStateOf(round: number, state: ConsoleState) {
   const phase = state === "waiting" ? "starting" : state === "ended" ? "ended" : "running";
   return {
     round, matchup: "pvp", phase, started: null, ends_at: null, end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
     objectives: [{ key: "a", name: "Objective A", state: "kept", seen: null }],
     origins: [], remaining: { origin: "5.188.10.10", left: 3, total: 5, spent: [] }, takes_loot: true,
     ids: { version: 1 }, waf: { version: 1 }, alerts_total: 0,
@@ -154,9 +154,9 @@ function serveAfter(gate: Promise<void>, answer: (url: string) => Response) {
 
 function primeAsTheAppDoes(round: number, state: ConsoleState, seat: Seat) {
   const shown = roundOf(round, state, seat);
-  const line = { round, phase: shown.phase as "starting" | "running" | "ended", matchup: "pvp", wargame: "board", ending: shown.ending, players: shown.players as never };
+  const line = { round, phase: shown.phase as "starting" | "running" | "ended", matchup: "pvp", wargame: "w1", ending: shown.ending, players: shown.players as never };
   rememberRoundLine(seat === "opener" ? { ...line, allocation: 960, operated: true } : line);
-  rememberLootTaken("board", true);
+  rememberLootTaken("w1", true);
 }
 
 interface Layout {
@@ -197,7 +197,7 @@ describe("the description card's title from the first paint", () => {
       const url = String(input);
       if (url === `/api/rounds/61/${side}/state/`) return state;
       if (url.includes("/events/")) return json({ events: [], next: 0 });
-      if (url === "/api/rounds/61/") return json({ round: 61, allocation: 1, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [], started: null, ends_at: null, ended: null, end_reason: "", operated: true });
+      if (url === "/api/rounds/61/") return json({ round: 61, allocation: 1, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [], started: null, ends_at: null, ended: null, end_reason: "", operated: true });
       return notFound();
     }));
     render(<Page params={{ round: "61" }} />);
@@ -217,7 +217,7 @@ describe("the description card without the objectives list", () => {
       const url = String(input);
       if (url === "/api/rounds/62/attack/state/") return json(pvpState(62));
       if (url.includes("/events/")) return json({ events: [], next: 0 });
-      if (url === "/api/rounds/62/") return json({ round: 62, allocation: 1, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [], started: null, ends_at: null, ended: null, end_reason: "", operated: true });
+      if (url === "/api/rounds/62/") return json({ round: 62, allocation: 1, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [], started: null, ends_at: null, ended: null, end_reason: "", operated: true });
       return notFound();
     }));
     render(<RoundAttack params={{ round: "62" }} />);
@@ -333,7 +333,7 @@ describe("description card from the first paint", () => {
     serve((url) => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url === "/api/problems/" || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      if (url === "/api/allocations/905/") return json({ allocation: 905, wargame: "board", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0,
+      if (url === "/api/allocations/905/") return json({ allocation: 905, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0,
         rounds: [{ ...roundDetail(105), problem_title: null }] });
       return undefined;
     });
@@ -499,7 +499,7 @@ describe("one round read for every reader", () => {
 describe("a console whose range was returned", () => {
   it("says the range was returned once and drops the forfeit button and the panes", async () => {
     rememberRound({
-      round: 5509, allocation: 1021, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, starting_since: null,
+      round: 5509, allocation: 1021, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, starting_since: null,
       players: [{ side: "attack", client: "human", username: "red", bot_name: "", step: "", bot_run: null, left_of_round_s: null }],
       started: "2026-01-01T00:00:00Z", ends_at: null, ended: null, end_reason: "", ended_by: "", ended_by_role: "", operated: true, judge_at: null,
     });
@@ -539,7 +539,7 @@ describe("ended console objective cards", () => {
 describe("round header after the time runs out", () => {
   it("offers the result as soon as the time is up, before the round reads as ended", async () => {
     const past = new Date(Date.now() - 2_000).toISOString();
-    vi.stubGlobal("fetch", answer(() => ({ round: 53, allocation: 1, wargame: "board", problem: null, matchup: "pvp", phase: "running", ending: false, players: [], started: null, ends_at: past, ended: null, end_reason: null, operated: false })));
+    vi.stubGlobal("fetch", answer(() => ({ round: 53, allocation: 1, wargame: "w1", problem: null, matchup: "pvp", phase: "running", ending: false, players: [], started: null, ends_at: past, ended: null, end_reason: null, operated: false })));
     render(<RoundHeader round={53} side="defence" />);
     await waitFor(() => expect(screen.getByText(t("round.see_result"))).toBeTruthy());
     expect(screen.queryByText(t("round.forfeit"))).toBeNull();

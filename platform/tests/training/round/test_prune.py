@@ -13,7 +13,7 @@ def allocations(problem):
     now = timezone.now()
 
     def made(closed):
-        return Allocation.objects.create(wargame_id="board", purpose="round", slot=1, expires_at=now + timedelta(hours=1),
+        return Allocation.objects.create(wargame_id="w1", purpose="round", slot=1, expires_at=now + timedelta(hours=1),
                                     closed=closed).pk
 
     return {"listed_closed": made(now), "listed_open": made(None), "unlisted_closed": made(now)}

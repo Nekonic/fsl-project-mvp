@@ -14,7 +14,7 @@ from range import ATTACKER, BOARD, LOG_SERVER, log_collector, platform_addresses
 WAF = "waf"
 PROBERS = (ATTACKER, WAF, BOARD)
 ROUTER = "121.134.88.42"
-PUBLIC_NAME = plays.site_name("board")
+PUBLIC_NAME = plays.site_name("w1")
 DEFAULT_DEV = re.compile(r"^default via \S+ dev (\S+)", re.M)
 ADDRESS = re.compile(r"^\d+:\s+(\S+)\s+inet\s+(\S+)", re.M)
 UPSTREAM = re.compile(r"^\s*server\s+([\d.]+):(\d+);", re.M)
@@ -206,7 +206,7 @@ def _settled_after_close(slot: str) -> dict:
 def _played_to_plant_in(standing_stack) -> plays.Played:
     if standing_stack is not None:
         return STANDING.played
-    return plays.play("board")
+    return plays.play("w1")
 
 
 def _closed(played: plays.Played) -> plays.Answer:
