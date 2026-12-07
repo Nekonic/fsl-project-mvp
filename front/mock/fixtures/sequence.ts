@@ -107,7 +107,7 @@ function defenceStateOf(round: number, step: SequenceStep) {
 function versionsOf(step: SequenceStep, engine: "ids" | "waf") {
   const from: SequenceStep = engine === "ids" ? "starting" : "running";
   if (!reached(step, from)) return [];
-  return [{ version: 1, applied_at: STARTED_AT, tested: null, same_as_tested: false, sha: engine === "ids" ? "a03c9e1d22f84b10" : "17ac5e0b9d3f6a21", source: "setup" as const }];
+  return [{ version: 1, applied_at: STARTED_AT, sha: engine === "ids" ? "a03c9e1d22f84b10" : "17ac5e0b9d3f6a21", source: "setup" as const }];
 }
 
 const TIMELINE: Array<{ kind: string; from: SequenceStep }> = [

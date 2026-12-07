@@ -43,20 +43,20 @@ const alerts = [
 
 export const fixtures = [
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/", [
-    { version: 2, applied_at: minutesFromNow(-6), tested: null, same_as_tested: false, sha: "5d1f0a9c3b7e44c2", source: "terminal" },
-    { version: 1, applied_at: minutesFromNow(-14), tested: null, same_as_tested: false, sha: "a03c9e1d22f84b10", source: "setup" },
+    { version: 2, applied_at: minutesFromNow(-6), sha: "5d1f0a9c3b7e44c2", source: "terminal" },
+    { version: 1, applied_at: minutesFromNow(-14), sha: "a03c9e1d22f84b10", source: "setup" },
   ]),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/", [], { variant: "untested" }),
   reply("get", "/api/rounds/{round_id}/defence/ids/rules/versions/{version}/", (asked) => ({
-    version: Number(asked.params.version), applied_at: minutesFromNow(-6), tested: null, same_as_tested: false,
+    version: Number(asked.params.version), applied_at: minutesFromNow(-6),
     sha: "5d1f0a9c3b7e44c2", source: "terminal" as const, files: [{ path: "local.rules", text: idsText }],
   })),
   reply("get", "/api/rounds/{round_id}/defence/waf/versions/", [
-    { version: 2, applied_at: minutesFromNow(-9), tested: null, same_as_tested: false, sha: "9be1c04f7a3d2e58", source: "terminal" },
-    { version: 1, applied_at: minutesFromNow(-14), tested: null, same_as_tested: false, sha: "17ac5e0b9d3f6a21", source: "setup" },
+    { version: 2, applied_at: minutesFromNow(-9), sha: "9be1c04f7a3d2e58", source: "terminal" },
+    { version: 1, applied_at: minutesFromNow(-14), sha: "17ac5e0b9d3f6a21", source: "setup" },
   ]),
   reply("get", "/api/rounds/{round_id}/defence/waf/versions/{version}/", (asked) => ({
-    version: Number(asked.params.version), applied_at: minutesFromNow(-9), tested: null, same_as_tested: false,
+    version: Number(asked.params.version), applied_at: minutesFromNow(-9),
     sha: "9be1c04f7a3d2e58", source: "terminal" as const, files: Object.entries(wafFiles).map(([path, text]) => ({ path, text })),
   })),
   reply("get", "/api/rounds/{round_id}/defence/alerts/", (asked) => {

@@ -130,7 +130,7 @@ def test_a_platform_that_does_not_answer_in_time_refuses_the_reload(tmp_path):
     out, err = reload.communicate(timeout=20)
 
     assert reload.returncode == 1 and out == ""
-    assert err.splitlines() == ["적용하지 않음. 플랫폼 검사 응답 없음."]
+    assert err.splitlines() == ["적용하지 않음. limit_req 하한 확인 응답 없음."]
     assert crs.reload_asked(local, config) is None
     assert crs.claimed(local, config, SHA) is False
 

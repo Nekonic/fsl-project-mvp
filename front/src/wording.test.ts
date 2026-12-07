@@ -133,8 +133,7 @@ describe("console wording per side and per row", () => {
   });
 
   it("names the customers' side one way: 정상 고객 for the people, 정상 요청 for their recorded requests", () => {
-    expect(t("mistakes.customer_denied", { engine: "WAF", addresses: "x" })).toContain("정상 고객 IP");
-    expect(t("mistakes.benign_refused.waf", { count: 1 })).toContain("정상 요청");
+    expect(t("mistakes.customer_refused", { engine: "WAF", addresses: "x" })).toContain("정상 고객");
   });
 });
 
@@ -257,10 +256,6 @@ describe("console wording slop", () => {
 
   it("leaves an empty table or list blank instead of filling it with a dash", () => {
     expect(entries.filter(([key, text]) => /(_none|\.none|\.empty|^result\.no_)/.test(key) && text.trim() === "—").map(([key]) => key)).toEqual([]);
-  });
-
-  it("joins two mistakes of one change without 그리고", () => {
-    expect(t("mistakes.and")).not.toContain("그리고");
   });
 
   it("says a round ended early once, with who ended it", () => {

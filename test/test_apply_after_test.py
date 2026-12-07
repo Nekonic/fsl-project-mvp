@@ -43,13 +43,13 @@ def test_ids_rules_reloaded_in_the_ids_terminal_are_recorded_as_a_terminal_versi
     assert head == applied_round["ids_applied"].version and head["source"] == "terminal", head
 
 
-def test_waf_files_that_can_refuse_are_tested_at_reload_and_recorded(waf_round):
+def test_waf_files_that_can_refuse_are_recorded_at_reload_saying_nothing_of_a_test(waf_round):
     applied = waf_round["waf_applied"]
     assert applied.ok, applied.text
     assert waf_round["live"][plays.CRS_SETUP] == waf_round["changed"][plays.CRS_SETUP], (
         "the reloaded crs-setup.conf is not the one recorded after the reload")
     head = next(line for line in waf_round["waf_versions"] if line["version"] == applied.version["version"])
-    assert head["source"] == "terminal" and head["tested"] is not None and head["same_as_tested"] is True, head
+    assert head["source"] == "terminal" and "tested" not in head and "same_as_tested" not in head, head
 
 
 def test_waf_files_nginx_refuses_never_go_live(waf_round):

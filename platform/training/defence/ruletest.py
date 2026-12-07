@@ -103,7 +103,7 @@ def busy(allocation_id: int, engine: str) -> Iterator[None]:
     with _GUARD:
         lock = _LOCKS.setdefault((allocation_id, engine), threading.Lock())
     if not lock.acquire(blocking=False):
-        raise errors.Conflict(code="test_busy")
+        raise errors.Conflict()
     try:
         yield
     finally:

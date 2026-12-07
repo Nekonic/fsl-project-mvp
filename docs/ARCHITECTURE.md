@@ -566,7 +566,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `crs-setup.conf.example`(이미지를 구울 때 복사한 원본)로, 나머지 파일은 빈 파일로 돌려주고, posture가 적은 파일만
   그 위에 덮음. 그리고 DetectionOnly로 시작함(`sandbox.crs.detection_only`가 `crs-setup.conf`에
   `SecRuleEngine DetectionOnly`를 덧붙임). posture가 `SecRuleEngine`을 적으면 그 모드를 따름. 방어자가 WAF 터미널에서 `SecRuleEngine On`을 적어
-  reload하고 그 테스트를 통과하면 막기 시작함.
+  reload하면 막기 시작함.
 - 룰은 터미널에서만 바뀜(2026-12-06 결정). 콘솔에는 IDS 룰 패널, WAF 패널, 룰 테스트 패널과 버튼이 없고,
   방어 API에는 룰을 읽고 검사하고 테스트하고 적용하는 호출이 없음. 남은 것은 버전 목록과 버전 한 건
   (`GET ids/rules/versions/`, `GET waf/versions/`, 버전 한 건은 `files`까지), 두 터미널 권한, Kibana, 방어 상태임.
@@ -598,7 +598,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
   케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 결과(`RuleTest.result`)는 저장만 하고
-  이벤트로도 API로도 내보내지 않음. 버전의 `tested`와 `same_as_tested`, 대응 O의 근거(`rules.applied`)가 이것을 씀.
+  이벤트로도 API로도 내보내지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
   예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
   테스트가 돌고 있으면 판정을 다음 읽기로 미룸. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
@@ -784,7 +784,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined` | 양쪽 |
 | `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent` | 공격, 스태프 |
-| `alert.seen`, `rule.tested`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake`, `origin.refused`(deny나 limit_req로 공격자 IP 하나를 막음) | 방어, 스태프 |
+| `alert.seen`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake`, `origin.refused`(deny나 limit_req로 공격자 IP 하나를 막음) | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
 점수와 판정은 행(`Action`, `Detection`, `ObjectiveLoss`, `RuleTest`, `RuleSet`)을 읽습니다. 이벤트는 피드로만 씁니다.

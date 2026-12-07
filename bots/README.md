@@ -138,7 +138,7 @@ names none) the launcher reads `attack_state`; when a turn has ended while the p
 message saying the round still runs and to carry on, and when the phase is `ended` it sends a last message asking
 for the intent note after `round_score` stops being `pending`. That last message, for either side, carries the
 debrief's timeline rows of the bot's own actions (at most 60, read by the launcher; for attack its runs, requests,
-commands, hand switches of origin, runs it stopped itself and refused loot (never a run the platform stopped), for defence its rule tests, applies and refusals; never an
+commands, hand switches of origin, runs it stopped itself and refused loot (never a run the platform stopped), for defence its applies and refusals; never an
 objective, the round's end, an alert line or the other side's row), each with its `id`, `screen_time`
 (and `until`) cut to the second in UTC+9 as the timeline shows them and a run's `title`, with the case id and alert
 counts left out. The intent note is no free text: it is one line per row the bot acted in, `<row id>: <item>`, a
@@ -205,7 +205,7 @@ name one of the row ids it handed the bot, the first line per row (at most 40); 
 and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
 and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row or the card shows, holds
 any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
-is not one of that bot's own actions, says on a rule test, apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
+is not one of that bot's own actions, says on an apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing
 within 600 s of its run being over is stopped as at `CR_BOT_RUN_SECONDS` below, its exit the round's end. The bot's own
 notes (text, calls, refusals) are shown to staff only; a learner's debrief and record carry none of them. The debrief applies the same paragraph test

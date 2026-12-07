@@ -2802,21 +2802,14 @@ components:
           type: string
           format: date-time
           nullable: true
-        tested:
-          type: integer
-          nullable: true
-        same_as_tested:
-          type: boolean
         sha:
           type: string
         source:
           $ref: '#/components/schemas/SourceEnum'
       required:
       - applied_at
-      - same_as_tested
       - sha
       - source
-      - tested
       - version
     AttackBrief:
       type: object
@@ -3942,26 +3935,11 @@ components:
         * `version_deny_not_met` - version_deny_not_met
         * `version_not_replayed` - version_not_replayed
         * `version_after_loss` - version_after_loss
-    MistakeCase:
-      type: object
-      properties:
-        case:
-          type: string
-        title:
-          type: string
-      required:
-      - case
-      - title
     MistakeKindEnum:
       enum:
-      - benign_refused
-      - customer_denied
       - customer_refused
       type: string
-      description: |-
-        * `benign_refused` - benign_refused
-        * `customer_denied` - customer_denied
-        * `customer_refused` - customer_refused
+      description: '* `customer_refused` - customer_refused'
     MistakeMade:
       type: object
       properties:
@@ -3971,16 +3949,9 @@ components:
             $ref: '#/components/schemas/MistakeKindEnum'
         engine:
           $ref: '#/components/schemas/EngineEnum'
-        test:
-          type: integer
-          nullable: true
         at:
           type: string
           format: date-time
-        cases:
-          type: array
-          items:
-            $ref: '#/components/schemas/MistakeCase'
         addresses:
           type: array
           items:
@@ -3988,10 +3959,8 @@ components:
       required:
       - addresses
       - at
-      - cases
       - engine
       - kinds
-      - test
     Mistakes:
       type: object
       properties:
@@ -5088,10 +5057,6 @@ components:
         at:
           type: string
           format: date-time
-        cases:
-          type: array
-          items:
-            $ref: '#/components/schemas/ScoredMistakeCase'
         addresses:
           type: array
           items:
@@ -5099,19 +5064,8 @@ components:
       required:
       - addresses
       - at
-      - cases
       - engine
       - kinds
-    ScoredMistakeCase:
-      type: object
-      properties:
-        case:
-          type: string
-        title:
-          type: string
-      required:
-      - case
-      - title
     SendRequestRequest:
       type: object
       properties:
@@ -5645,11 +5599,6 @@ components:
           type: string
           format: date-time
           nullable: true
-        tested:
-          type: integer
-          nullable: true
-        same_as_tested:
-          type: boolean
         sha:
           type: string
         source:
@@ -5662,10 +5611,8 @@ components:
       required:
       - applied_at
       - files
-      - same_as_tested
       - sha
       - source
-      - tested
       - version
     VpnIssued:
       type: object
@@ -5954,7 +5901,6 @@ components:
       - stale_version
       - step_not_allowed
       - suricata_syntax
-      - test_busy
       - too_many
       - tool_unavailable
       - turnstile_failed

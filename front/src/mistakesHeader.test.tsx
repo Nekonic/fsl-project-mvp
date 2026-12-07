@@ -41,7 +41,7 @@ function defenceState(round: number) {
   };
 }
 
-const MISTAKE = { id: 7, kind: "defence.mistake", at: "2026-01-01T00:01:00Z", player_side: "defence", body: { mistake: "benign_refused", engine: "waf", test: 4, count: 1, left: 2 } };
+const MISTAKE = { id: 7, kind: "defence.mistake", at: "2026-01-01T00:01:00Z", player_side: "defence", body: { mistake: "customer_refused", engine: "waf", version: 2, count: 1, left: 2 } };
 
 describe("remaining chances after a mistake in the terminal", () => {
   it("takes the count the mistake event carries, before the state read catches up", async () => {

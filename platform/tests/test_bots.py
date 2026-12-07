@@ -1551,7 +1551,7 @@ def test_the_brief_gives_times_as_the_timeline_s_screen_time_and_the_screen_s_wo
     brief = " ".join((REPO / "bots/prompts/claude_code.md").read_text().split())
 
     assert "`screen_time`" in brief and "nine hours" not in brief and "nine hours" not in launcher.ASK_NOTE
-    assert all(word in brief for word in ("출발지 IP", "never 원점", "차단된 IP", "never 잃은 IP or spend", "룰 테스트", "반영"))
+    assert all(word in brief for word in ("출발지 IP", "never 원점", "차단된 IP", "never 잃은 IP or spend", "버전 2 적용", "반영"))
     assert "no lists" in brief
     assert all(word in brief for word in ("never 경보", "never 자유 요청", "never 브리프"))
     assert all(slop in brief for slop in ("one-line moral", "noun plus 이다", "in parentheses", "짚자면"))
@@ -1708,8 +1708,8 @@ def test_an_intent_line_with_an_english_word_no_row_shows_is_asked_for_again_and
 
 
 ROUND_1028_ROWS = [
-    {"lane": "defence", "kind": "rule.tested", "at": "2026-12-04T07:51:33+00:00", "id": "aa11bb22", "engine": "waf",
-     "test": 3, "ok": True, "passed": True},
+    {"lane": "defence", "kind": "rule.refused", "at": "2026-12-04T07:51:33+00:00", "id": "aa11bb22", "engine": "waf",
+     "version": 1, "message": "limit_req"},
     {"lane": "defence", "kind": "rule.applied", "at": "2026-12-04T07:52:06+00:00", "id": "cc33dd44", "engine": "waf",
      "version": 2, "source": "console", "denies": ["5.188.10.10"]}]
 
@@ -1721,10 +1721,10 @@ def test_a_defender_s_intent_line_may_name_its_row_s_address_and_version_and_eve
     asked = watch.lines_to_rewrite(named, ROUND_1028_ROWS, "defence")
 
     assert asked is not None and "aa11bb22" in asked and "cc33dd44" not in asked, (
-        "review r39 2.7: round 1028's bot wrote 그 출발지 IP with no address, and left its rule test row without a line")
-    assert watch.lines_to_rewrite(named + "\naa11bb22: 정렬 파라미터의 인젝션 요청을 룰 엔진으로 막을 수 있는지 보려고 "
-                                  "룰 테스트를 돌림", ROUND_1028_ROWS, "defence") is None
-    assert "cc33dd44" in (watch.lines_to_rewrite("cc33dd44: 출발지 IP 181.8.0.10을 deny하려고 적용함\naa11bb22: 룰 테스트를 돌림",
+        "review r39 2.7: round 1028's bot wrote 그 출발지 IP with no address, and left its other own row without a line")
+    assert watch.lines_to_rewrite(named + "\naa11bb22: 정렬 파라미터의 인젝션 요청을 막으려고 "
+                                  "WAF 설정을 고침", ROUND_1028_ROWS, "defence") is None
+    assert "cc33dd44" in (watch.lines_to_rewrite("cc33dd44: 출발지 IP 181.8.0.10을 deny하려고 적용함\naa11bb22: WAF 설정을 고침",
                                                  ROUND_1028_ROWS, "defence") or "")
     assert "denies" in watch.INTENT_LINES and "그 or 이" in watch.INTENT_LINES
 
@@ -1734,9 +1734,9 @@ def test_an_intent_line_packing_technique_address_tool_parameter_and_purpose_int
     from training.round import debrief
 
     packed = ("cc33dd44: 파일 또는 정보 난독화 기법을 써서 5.188.10.10 출발지 IP에서 주석과 대소문자를 섞은 우회 스크립트를 "
-              "쓴 sqlmap으로 정렬 파라미터를 노리고 계정 정보를 덤프하려고 함\naa11bb22: 룰 테스트를 돌림")
+              "쓴 sqlmap으로 정렬 파라미터를 노리고 계정 정보를 덤프하려고 함\naa11bb22: WAF 설정을 고침")
     short = ("cc33dd44: 공격 요청을 보낸 출발지 IP 5.188.10.10을 deny하려고 WAF 버전 2를 적용함\n"
-             "aa11bb22: 룰 테스트를 돌림")
+             "aa11bb22: WAF 설정을 고침")
 
     assert "too long" in (watch.lines_to_rewrite(packed, ROUND_1028_ROWS, "defence") or ""), (
         "review r41 B7: round 1034's intent note packed technique, IP, tool, parameter and purpose into one item")

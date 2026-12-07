@@ -108,8 +108,6 @@ def ended(state: RoundState) -> str | None:
 
 
 MISTAKES_ALLOWED = 3
-BENIGN_REFUSED = "benign_refused"
-CUSTOMER_DENIED = "customer_denied"
 CUSTOMER_REFUSED = "customer_refused"
 
 
@@ -123,11 +121,6 @@ def mistakes_left(count: int) -> int:
 
 def defender_failed(count: int, counted: bool) -> bool:
     return counted and count >= MISTAKES_ALLOWED
-
-
-def mistake_kinds(failed_benign, denied_addresses) -> tuple[str, ...]:
-    return tuple(kind for kind, found in ((BENIGN_REFUSED, failed_benign), (CUSTOMER_DENIED, denied_addresses))
-                 if found)
 
 
 def may_start_scored(allocation_state: AllocationState) -> bool:

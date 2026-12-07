@@ -26,17 +26,10 @@ class ObjectiveState(serializers.Serializer):
     penalty = serializers.BooleanField()
 
 
-class MistakeCase(serializers.Serializer):
-    case = serializers.CharField()
-    title = serializers.CharField()
-
-
 class MistakeMade(serializers.Serializer):
     kinds = serializers.ListField(child=serializers.ChoiceField(choices=MISTAKE_KINDS))
     engine = serializers.ChoiceField(choices=[("ids", "ids"), ("waf", "waf")])
-    test = serializers.IntegerField(allow_null=True)
     at = serializers.DateTimeField()
-    cases = MistakeCase(many=True)
     addresses = serializers.ListField(child=serializers.CharField())
 
 
@@ -70,8 +63,6 @@ class DefenceState(serializers.Serializer):
 class AppliedVersion(serializers.Serializer):
     version = serializers.IntegerField()
     applied_at = serializers.DateTimeField(source="shown_from", allow_null=True)
-    tested = serializers.IntegerField(source="tested_id", allow_null=True)
-    same_as_tested = serializers.BooleanField()
     sha = serializers.CharField()
     source = serializers.ChoiceField(choices=[(source, source) for source in ("setup", "console", "terminal")])
 

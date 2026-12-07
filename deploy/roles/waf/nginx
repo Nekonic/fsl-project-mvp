@@ -86,9 +86,9 @@ shown() {
       told least | while read -r rate burst; do printf '  하한 rate=%sr/m burst=%s\n' "$rate" "$burst" >&2; done
       told limit | while read -r zone rate burst; do printf '  zone=%s rate=%sr/m burst=%s\n' "$zone" "$rate" "$burst" >&2; done ;;
     changed)
-      echo "적용하지 않음. 검사 중에 파일이 바뀜." >&2 ;;
+      echo "적용하지 않음. limit_req 하한 확인 중에 파일이 바뀜." >&2 ;;
     *)
-      echo "적용하지 않음. 플랫폼 검사 응답을 읽지 못함." >&2 ;;
+      echo "적용하지 않음. limit_req 하한 확인 응답을 읽지 못함." >&2 ;;
   esac
 }
 
@@ -99,12 +99,12 @@ checked() {
   waited=0
   until [ "$(head -n 1 "$RESULT" 2>/dev/null)" = "$1" ]; do
     if [ "$waited" -ge "$WAIT" ] && rm "$REQUEST" 2>/dev/null; then
-      echo "적용하지 않음. 플랫폼 검사 응답 없음." >&2
+      echo "적용하지 않음. limit_req 하한 확인 응답 없음." >&2
       exit 1
     fi
     if [ "$waited" -ge $((WAIT + GRACE)) ]; then
       rm -f "$CLAIMED"
-      echo "적용하지 않음. 플랫폼 검사 응답 없음." >&2
+      echo "적용하지 않음. limit_req 하한 확인 응답 없음." >&2
       exit 1
     fi
     sleep 1

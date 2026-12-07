@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 
 from django.db import IntegrityError, transaction
@@ -28,21 +28,13 @@ def count_of(found: Round) -> int:
     return Mistake.objects.filter(round=found, side=DEFENCE).count()
 
 
-def kinds_of(one: Mistake) -> list[str]:
-    if one.kind == CUSTOMER_REFUSED:
-        return [CUSTOMER_REFUSED]
-    return list(round_rules.mistake_kinds(one.cases, one.addresses))
-
-
-def summary(found: Round, titles: Mapping[str, str]) -> dict:
+def summary(found: Round) -> dict:
     made = list(Mistake.objects.filter(round=found, side=DEFENCE))
     shown = made if found.phase == Phase.ENDED.value else []
     return {
         "counted": counted_for(found), "allowed": MISTAKES_ALLOWED,
         "left": round_rules.mistakes_left(len(made)),
-        "made": [{"kind": one.kind, "engine": one.engine, "test": one.test_id, "at": one.at,
-                  "kinds": kinds_of(one),
-                  "cases": [{"case": case, "title": titles.get(case, case)} for case in one.cases],
+        "made": [{"kind": one.kind, "engine": one.engine, "at": one.at, "kinds": [one.kind],
                   "addresses": list(one.addresses)} for one in shown],
     }
 
@@ -90,12 +82,12 @@ def counted(found: Round, version: RuleSet, seen: Sequence[waf_log.CustomerRefus
     try:
         with transaction.atomic():
             Mistake.objects.create(round=found, side=DEFENCE, kind=CUSTOMER_REFUSED, engine=ENGINE_WAF,
-                                   sha=version.sha, test=None, cases=[], addresses=addresses,
+                                   sha=version.sha, addresses=addresses,
                                    at=min(one.at for one in seen))
     except IntegrityError:
         return None
     left = round_rules.mistakes_left(count_of(found))
     log.append(found.pk, "defence.mistake", {"mistake": CUSTOMER_REFUSED, "mistakes": [CUSTOMER_REFUSED],
-                                             "engine": ENGINE_WAF, "test": None, "version": version.version,
+                                             "engine": ENGINE_WAF, "version": version.version,
                                              "count": MISTAKES_ALLOWED - left, "left": left}, player_side=DEFENCE)
     return {"version": version.version, "addresses": addresses, "left": left}

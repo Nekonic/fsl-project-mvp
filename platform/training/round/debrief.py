@@ -27,7 +27,7 @@ from scoring import score as referee
 from telemetry import events as log
 from telemetry import waf_log
 from training.content import bot_catalog
-from training.models import Action, Origin, Player, Round, RuleSet, RuleTest, ToolRun
+from training.models import Action, Origin, Player, Round, RuleSet, ToolRun
 from training.round import bot_runs
 from training.round import lifecycle
 
@@ -36,7 +36,7 @@ TOOL_STARTED = "tool.started"
 TOOL_KINDS = (TOOL_STARTED, "tool.ended")
 ATTACK_KINDS = ("tool.started", "tool.ended", "command.run", "commands.stopped", "origin.spent", "origin.switched",
                 "loot.refused")
-DEFENCE_KINDS = ("rule.tested", "rule.applied", "rule.refused", "defence.mistake")
+DEFENCE_KINDS = ("rule.applied", "rule.refused", "defence.mistake")
 SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
 ROUND_END = "round.ended"
@@ -86,7 +86,7 @@ SITE_PANE = "site"
 SETUP = "setup"
 ROW_ID_LENGTH = 8
 SENT = "_sent"
-VERSIONED_KINDS = frozenset({"rule.applied", "rule.tested", "rule.refused"})
+VERSIONED_KINDS = frozenset({"rule.applied", "rule.refused"})
 MATCHED_SHOWN = 5
 ACTIONS_SHOWN = 20
 ACTION_DETAIL = ("method", "path", "status", "tool", "command")
@@ -793,22 +793,6 @@ def denies_by_version(found: Round) -> dict[int, list[str]]:
     return held
 
 
-def denies_by_test(found: Round) -> dict[int, list[str]]:
-    addresses = sorted(set(Origin.objects.filter(round=found).values_list("ip", flat=True)))
-    if not addresses:
-        return {}
-    waf = configured().waf
-    live = [(rule_set.applied_at, frozenset(crs.denied_addresses(rule_set.files, addresses, waf)))
-            for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("applied_at")]
-    held: dict[int, list[str]] = {}
-    for test in RuleTest.objects.filter(round=found, engine=ENGINE_WAF):
-        before = next((denied for at, denied in reversed(live) if at <= test.created), frozenset())
-        added = frozenset(crs.denied_addresses(test.files, addresses, waf)) - before
-        if added:
-            held[test.pk] = sorted(added)
-    return held
-
-
 def tool_runs(found: Round, events: Sequence[dict]) -> dict[int, dict]:
     asked = {event["body"]["run"] for event in events if event["kind"] in TOOL_KINDS}
     return {run.pk: {"tool": run.tool, **({"case": run.action.case_id} if run.action.case_id else {})}
@@ -837,7 +821,6 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
     runs = tool_runs(found, events)
     sent = run_requests(found, marked or {}, matches or {})
     denies = denies_by_version(found)
-    tested_denies = denies_by_test(found)
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
@@ -855,8 +838,6 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
         if event["kind"] == "rule.applied" and event["body"].get("engine") == ENGINE_WAF:
             named = {**named, **({"denies": denies[event["body"]["version"]]}
                                  if event["body"].get("version") in denies else {})}
-        if event["kind"] == "rule.tested" and event["body"].get("test") in tested_denies:
-            named = {**named, "denies": tested_denies[event["body"]["test"]]}
         rows.append({"lane": lane, "kind": event["kind"], "at": when(at), **named, **event["body"]})
     return rows
 

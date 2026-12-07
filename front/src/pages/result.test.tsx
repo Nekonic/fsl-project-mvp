@@ -84,7 +84,7 @@ function answerFor(round: number, state: ConsoleState, seat: Seat) {
     if (url === `/api/rounds/${round}/`) return json(roundOf(round, state, seat));
     if (url.includes("/state/")) return json(sideStateOf(round, state));
     if (url.includes("/score/")) return state === "ended" ? json(pendingKeptScore) : json({ errors: [{ path: "", code: "round_running" }] }, 409);
-    if (url.includes("/versions/")) return json([{ version: 1, applied_at: "2026-01-01T00:00:00Z", tested: null, same_as_tested: true, sha: "a", source: "setup" }]);
+    if (url.includes("/versions/")) return json([{ version: 1, applied_at: "2026-01-01T00:00:00Z", sha: "a", source: "setup" }]);
     return notFound();
   };
 }
@@ -110,7 +110,7 @@ const ENDED_EVENT = { id: 7, kind: "round.ended", at: "2026-01-01T00:10:00Z", pl
 
 const MISTAKES_ALLOWED = 3;
 
-const made = (at: string, address: string) => ({ kinds: ["customer_denied" as const], engine: "waf" as const, test: 1, at, cases: [], addresses: [address] });
+const made = (at: string, address: string) => ({ kinds: ["customer_refused" as const], engine: "waf" as const, at, addresses: [address] });
 
 const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51:00Z", "73.0.0.12"), made("2026-12-02T18:52:00Z", "175.192.0.11")];
 describe("result right after a forfeit", () => {
@@ -243,7 +243,7 @@ describe("a deny of many customers names a few and the count of the rest", () =>
   it("folds the addresses in the mistakes table", () => {
     const folded = t("addresses.folded", { shown: eighty.slice(0, 3).join(", "), rest: "77" });
     expect(addressList(eighty)).toBe(folded);
-    const [made] = mistakeLines([{ kinds: ["customer_denied"], engine: "waf", test: 1, at: "2026-12-05T00:00:00Z", cases: [], addresses: eighty }]);
+    const [made] = mistakeLines([{ kinds: ["customer_refused"], engine: "waf", at: "2026-12-05T00:00:00Z", addresses: eighty }]);
     expect(made!.line).toContain(folded);
     expect(made!.line).not.toContain(eighty[3]!);
   });
@@ -263,9 +263,9 @@ describe("the result of a round the defender lost by mistakes", () => {
   });
 
   it("lists each mistake without a note on why it was counted, and restates no penalty rule, with no note on what its dash means", () => {
-    const same = (at: string, test: number) => ({ kinds: ["benign_refused" as const], engine: "waf" as const, test, at, cases: [{ case: "board-normal-search", title: "Normal search" }], addresses: [] });
+    const same = (at: string, address: string) => ({ kinds: ["customer_refused" as const], engine: "waf" as const, at, addresses: [address] });
     const lost = score.objectives.lost.map((objective) => ({ ...objective, penalty: true, detected: false, responded: false }));
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost }, mistakes: [same("2026-12-02T18:50:00Z", 701), same("2026-12-02T18:51:00Z", 702), same("2026-12-02T18:52:00Z", 703)], mistakes_allowed: MISTAKES_ALLOWED }} />);
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { ...score.objectives, lost }, mistakes: [same("2026-12-02T18:50:00Z", "73.0.0.11"), same("2026-12-02T18:51:00Z", "73.0.0.12"), same("2026-12-02T18:52:00Z", "175.192.0.11")], mistakes_allowed: MISTAKES_ALLOWED }} />);
     const said = document.body.textContent ?? "";
     expect(said).not.toContain("따로 셌습니다");
     expect(said).not.toContain("모두 잃은 것으로 셉니다");

@@ -72,7 +72,6 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
     params.eul = eul(row.ip);
     params.ga = ga(row.ip);
   }
-  if (row.kind === "rule.tested") params.result = t(row.passed ? "debrief.test.passed" : "debrief.test.failed");
   if (row.kind === "round.ended") params.reason = endedReason(text(row, "reason"), endedBy);
   if (row.kind === "bot_note") {
     params.note = tFor("debrief.note", text(row, "note"));
@@ -83,37 +82,6 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   return params;
 }
 
-const CUSTOMER_DENIED = "customer_denied";
-
-function mistakesOf(row: TimelineRow): string[] {
-  const named = Array.isArray(row.mistakes) && row.mistakes.length ? row.mistakes.map(String) : [text(row, "mistake")];
-  return named.filter(Boolean);
-}
-
-export function mistakesOnTheirTest(rows: TimelineRow[]): TimelineRow[] {
-  const tested = new Map<string, TimelineRow>();
-  for (const row of rows) if (row.kind === "rule.tested") tested.set(`${text(row, "engine")}:${text(row, "test")}`, row);
-  const folded = new Map<TimelineRow, TimelineRow>();
-  const shown: TimelineRow[] = [];
-  for (const row of rows) {
-    if (row.kind !== "defence.mistake") {
-      shown.push(row);
-      continue;
-    }
-    if (!text(row, "test")) {
-      shown.push(row);
-      continue;
-    }
-    const test = tested.get(`${text(row, "engine")}:${text(row, "test")}`);
-    if (!test) {
-      shown.push({ ...row, kind: "rule.tested", passed: false, mistake: row });
-      continue;
-    }
-    folded.set(test, { ...test, passed: false, mistake: row });
-  }
-  return shown.map((row) => folded.get(row) ?? row);
-}
-
 function mistakeFacts(made: TimelineRow): Fact[] {
   const madeCount = numberOf(made, "count") ?? 0;
   const left = numberOf(made, "left") ?? 0;
@@ -121,17 +89,6 @@ function mistakeFacts(made: TimelineRow): Fact[] {
     [t("debrief.fact.mistake"), t("debrief.fact.mistake_times", { count: madeCount })],
     [t("debrief.fact.left"), t("debrief.fact.left_of", { left, allowed: madeCount + left })],
   ];
-}
-
-function mistakeParts(row: TimelineRow, params: StringParams): RowParts {
-  const main = t("debrief.row.rule.tested", params);
-  const mistake = row.mistake;
-  if (!mistake || typeof mistake !== "object") return parts(main);
-  const made = mistake as TimelineRow;
-  return parts(main, {
-    sub: mistakesOf(made).includes(CUSTOMER_DENIED) ? [t("debrief.mistake.customer_denied")] : [],
-    facts: mistakeFacts(made),
-  });
 }
 
 const HTTP_STATUS = /^\d{3}$/;
@@ -327,7 +284,6 @@ export function rowParts(row: TimelineRow, marks: ObjectiveMark[] = [], pending 
   }
   if (row.kind === "objective.lost" && row.penalty === true) return parts(t("debrief.row.objective.lost_by_penalty", params), { sub: [t("debrief.penalty_rule")] });
   if (row.kind === "round.ended") return parts(t("debrief.row.round.ended"), { sub: [params.reason ? String(params.reason) : ""].filter(Boolean) });
-  if (row.kind === "rule.tested" && row.mistake) return mistakeParts(row, params);
   if (row.kind === "defence.mistake") return parts(t("debrief.row.defence.mistake", params), { facts: mistakeFacts(row) });
   if (fromSitePane(row)) return parts(t("debrief.site_requests"), { facts: actionFacts(row), rules: ownRuleLines(row) });
   if (row.kind === "free_actions") return parts(eventText(row, params), { facts: actionFacts(row).filter(([label]) => label !== t("col.origin_ip")), rules: ownRuleLines(row) });
@@ -640,7 +596,7 @@ export function marksWithSeconds(marks: ObjectiveMark[], score: ScoreShown | nul
 
 export function DebriefReport({ debrief, side, endedBy = "", judgeAt = null }: { debrief: DebriefShown; side?: Side; endedBy?: string; judgeAt?: string | null }) {
   const bots = debrief.bots as BotLine[];
-  const rows = underTheirRows(actionsBeforeSummaries(mistakesOnTheirTest(debrief.timeline as TimelineRow[])));
+  const rows = underTheirRows(actionsBeforeSummaries(debrief.timeline as TimelineRow[]));
   const marks = marksWithSeconds(debrief.objectives as ObjectiveMark[], debrief.score as ScoreShown | null);
   return (
     <Stack gap="lg">

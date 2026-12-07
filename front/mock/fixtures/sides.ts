@@ -48,7 +48,7 @@ export const fixtures = [
     ids: { version: 2 },
     waf: { version: 2 },
     alerts_total: 2002,
-    mistakes: { counted: true, allowed: 3, left: 2, made: [{ kinds: ["benign_refused" as const], engine: "waf" as const, test: 3, at: minutesFromNow(-4), cases: [{ case: "board-normal-comment", title: "일반 댓글 작성" }], addresses: [] }] },
+    mistakes: { counted: true, allowed: 3, left: 2, made: [{ kinds: ["customer_refused" as const], engine: "waf" as const, at: minutesFromNow(-4), addresses: ["175.192.0.11"] }] },
   })),
   reply("get", "/api/rounds/{round_id}/defence/state/", (asked) => ({
     ...roundState(Number(asked.params.round_id)), phase: "starting", started: null, ends_at: null,

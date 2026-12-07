@@ -119,13 +119,13 @@ def test_alerts_of_one_command_row_from_one_origin_and_rule_are_one_card_across_
         "review r45 D4: round 1046's cards under one command row split 5 and 2 for 181.8.0.10 with no reason shown")
 
 
-def test_an_intent_line_on_a_rule_test_row_that_says_the_test_was_started_is_dropped():
-    row = {"kind": "rule.tested", "engine": "waf", "passed": True}
+def test_an_intent_line_on_a_version_row_that_says_the_step_was_started_is_dropped():
+    row = {"kind": "rule.applied", "engine": "waf", "version": 2}
     words = frozenset({"waf", "deny", "ip"})
 
-    assert debrief.intent_line("5.188.10.10 출발지 IP를 deny하려고 WAF 룰 테스트를 시작함", words, row) is None
-    assert debrief.intent_line("정상 요청을 막지 않는지 보려고 테스트함", words, row) == "정상 요청을 막지 않는지 보려고 테스트함", (
-        "review r45 D5: round 1046's WAF 룰 테스트 통과 row carried 테스트를 시작함, the step before it")
+    assert debrief.intent_line("5.188.10.10 출발지 IP를 deny하려고 WAF 버전 적용을 시작함", words, row) is None
+    assert debrief.intent_line("공격 출발지 IP를 deny하려고 적용함", words, row) == "공격 출발지 IP를 deny하려고 적용함", (
+        "review r45 D5: round 1046's WAF row carried 테스트를 시작함, the step before it")
 
 
 def test_a_case_row_s_alerts_are_one_card_per_origin_and_engine_under_that_row_across_waf_versions(monkeypatch):

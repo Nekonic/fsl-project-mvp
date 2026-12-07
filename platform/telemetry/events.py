@@ -61,7 +61,6 @@ KINDS: dict[str, Kind] = {
     "origins.spent": Kind({}, ATTACK_SIDE),
     "loot.refused": Kind({"reason": TEXT, "matched": NUMBER}, ATTACK_SIDE, optional={"wrong": TEXTS}),
     "alert.seen": Kind({"alert": NUMBER, "engine": TEXT, "signature": TEXT}, DEFENCE_SIDE),
-    "rule.tested": Kind({"test": NUMBER, "engine": TEXT, "ok": FLAG, "passed": FLAG}, DEFENCE_SIDE),
     "rule.applied": Kind({"engine": TEXT, "version": NUMBER, "source": TEXT}, DEFENCE_SIDE,
                          optional={"live_at": TEXT}),
     "rule.refused": Kind({"engine": TEXT, "version": NUMBER, "message": TEXT}, DEFENCE_SIDE),
@@ -69,7 +68,7 @@ KINDS: dict[str, Kind] = {
     "limit.shared_key": Kind({"zone": TEXT}, DEFENCE_SIDE),
     "objective.lost": Kind({"key": TEXT, "name": TEXT}, BOTH, staff_fields={"attributed_marker": MAYBE_TEXT},
                            optional={"penalty": FLAG}),
-    "defence.mistake": Kind({"mistake": TEXT, "engine": TEXT, "test": MAYBE_NUMBER, "count": NUMBER, "left": NUMBER},
+    "defence.mistake": Kind({"mistake": TEXT, "engine": TEXT, "count": NUMBER, "left": NUMBER},
                             DEFENCE_SIDE, optional={"mistakes": TEXTS, "version": NUMBER}),
 }
 

@@ -118,8 +118,6 @@ function FreeActions({ score }: { score: ScoreShown }) {
   );
 }
 
-const MISTAKE_REQUEST_COLUMNS: Column<string>[] = [{ key: "request", label: t("result.mistake_requests"), cell: (request) => request }];
-
 function DefenceMistakes({ score }: { score: ScoreShown }) {
   const made = score.mistakes ?? [];
   const allowed = score.mistakes_allowed;
@@ -128,12 +126,7 @@ function DefenceMistakes({ score }: { score: ScoreShown }) {
     <Task title={t("result.mistakes_title")} side={<Text strong>{t("result.mistakes_count", { count: made.length, allowed })}</Text>}>
       <Stack gap="sm">
         {made.length >= allowed && <Text tone="danger">{t("result.mistakes_ended", { allowed })}</Text>}
-        {mistakeLines(made).map(({ line, requests }) => (
-          <Stack key={line} gap="sm">
-            <Text>{line}</Text>
-            {requests.length > 0 && <Table columns={MISTAKE_REQUEST_COLUMNS} rows={requests} rowKey={(request) => request} scroll={false} />}
-          </Stack>
-        ))}
+        {mistakeLines(made).map(({ line }) => <Text key={line}>{line}</Text>)}
       </Stack>
     </Task>
   );
@@ -223,7 +216,7 @@ export function useScoreWaiting(round: number, side: Side | undefined): ScoreWai
   const made = side === "defence" ? defence.data?.mistakes?.made ?? [] : [];
   return {
     objectives,
-    mistakes: made.map(({ kinds, engine, at, cases, addresses }) => ({ kinds, engine, at, cases: cases.map(({ case: name, title }) => ({ case: name, title })), addresses })),
+    mistakes: made.map(({ kinds, engine, at, addresses }) => ({ kinds, engine, at, addresses })),
     mistakesAllowed: defence.data?.mistakes?.allowed,
   };
 }

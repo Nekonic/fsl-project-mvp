@@ -278,16 +278,10 @@ class FreeActions(serializers.Serializer):
     by_origin = OriginActivity(many=True)
 
 
-class ScoredMistakeCase(serializers.Serializer):
-    case = serializers.CharField()
-    title = serializers.CharField()
-
-
 class ScoredMistake(serializers.Serializer):
     kinds = serializers.ListField(child=serializers.ChoiceField(choices=MISTAKE_KINDS))
     engine = serializers.ChoiceField(choices=[("ids", "ids"), ("waf", "waf")])
     at = serializers.DateTimeField()
-    cases = ScoredMistakeCase(many=True)
     addresses = serializers.ListField(child=serializers.CharField())
 
 

@@ -79,12 +79,12 @@ def state(found: Round) -> dict:
         "objectives": [vars(objective) for objective in referee.objectives(found)],
         "ids": {"version": version_of(found, ENGINE_IDS)}, "waf": {"version": version_of(found, ENGINE_WAF)},
         "alerts_total": Detection.objects.filter(round=found).count(),
-        "mistakes": mistakes.summary(found, case_titles(found)),
+        "mistakes": mistakes.summary(found),
     }
 
 
 def mistakes_made(found: Round) -> list[dict]:
-    return mistakes.summary(found, case_titles(found))["made"]
+    return mistakes.summary(found)["made"]
 
 
 def case_titles(found: Round) -> dict[str, str]:

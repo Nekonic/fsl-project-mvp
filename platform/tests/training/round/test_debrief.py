@@ -142,24 +142,16 @@ def test_a_case_s_tool_run_starts_once_on_the_case_line_and_a_free_run_keeps_its
         "round 930: each sqlmap case showed as the case and again as its tool start at the same time")
 
 
-def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_apart():
+def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_and_its_version():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
-    log.append(found.pk, "defence.mistake", {"mistake": "customer_denied", "engine": "waf", "test": 7, "count": 2,
-                                             "left": 1}, player_side="defence")
+    log.append(found.pk, "defence.mistake", {"mistake": "customer_refused", "mistakes": ["customer_refused"],
+                                             "engine": "waf", "version": 2, "count": 2, "left": 1},
+               player_side="defence")
 
     rows = [row for row in debrief.event_rows(found) if row["lane"] == "defence"]
 
-    assert [(row["kind"], row["mistake"], row["left"]) for row in rows] == [("defence.mistake", "customer_denied", 1)]
-
-
-def test_a_mistake_of_two_kinds_keeps_both_in_its_debrief_row():
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
-    log.append(found.pk, "defence.mistake", {"mistake": "benign_refused", "mistakes": ["benign_refused", "customer_denied"],
-                                             "engine": "waf", "test": 9, "count": 3, "left": 0}, player_side="defence")
-
-    [row] = [row for row in debrief.event_rows(found) if row["lane"] == "defence"]
-
-    assert row["mistakes"] == ["benign_refused", "customer_denied"]
+    assert [(row["kind"], row["mistake"], row["version"], row["left"]) for row in rows] == [
+        ("defence.mistake", "customer_refused", 2, 1)]
 
 
 def test_a_waf_version_is_placed_when_its_reload_made_it_live_so_the_deny_it_holds_comes_after_it():
@@ -1387,22 +1379,7 @@ def test_a_site_pane_row_counts_the_asset_requests_folded_into_its_page_loads_li
         "review r43 R2: round 1038's result counted 2,354 requests and its debrief rows 2,353")
 
 
-def test_a_starting_version_takes_no_intent_line_and_a_waf_rule_test_row_names_the_addresses_its_files_deny(
-        monkeypatch):
-    from training.models import Origin, RuleTest
-    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
-    Origin.objects.create(round=found, origin_id="o1", ip=ORIGIN, label="o1")
-    test = RuleTest.objects.create(round=found, engine="waf", sha="b" * 64, syntax_ok=True,
-                                   files={"deny.conf": "deny"})
-    log.append(found.pk, "rule.tested", {"engine": "waf", "test": test.pk, "ok": True, "passed": True},
-               player_side="defence")
-    monkeypatch.setattr(debrief.crs, "denied_addresses",
-                        lambda files, addresses, waf: [one for one in addresses if "deny" in "".join(files.values())])
-
-    [row] = [row for row in debrief.event_rows(found) if row["kind"] == "rule.tested"]
-
-    assert row["denies"] == [ORIGIN], (
-        "review r43 R8: round 1040's rule test rows held no address, so the AI defender wrote 공격 출발지를 막는 설정")
+def test_a_starting_version_takes_no_intent_line():
     setup_row = {"lane": "defence", "kind": "rule.applied", "source": "setup", "engine": "ids", "version": 1}
     assert debrief.own_action_row(setup_row, "defence") is False
     assert debrief.intent_line("IDS 버전을 올리려고 함", frozenset({"ids"})) is not None

@@ -2,7 +2,7 @@ import type { Schemas } from "../api/client";
 import { useResource } from "../api/hooks";
 import { clock } from "../format";
 import { t, tFor, type StringKey } from "../strings";
-import { AsideCard, ErrorNotice, Loading, Pane, RowLine, Table, Text, type Column, type TextTone } from "../ui";
+import { AsideCard, ErrorNotice, Loading, Pane, RowLine, Table, Text, type Column } from "../ui";
 import type { PaneProps } from "./types";
 import { useDockTitle } from "../console/dockTitle";
 
@@ -27,18 +27,13 @@ function useRuleVersions(round: number, engine: Engine) {
 }
 
 export function versionNoteKey(version: AppliedVersion): StringKey | null {
-  if (version.tested === null) return version.source === "setup" ? "versions.starting_rules" : null;
-  return version.same_as_tested ? null : "versions.not_same_as_tested";
+  return version.source === "setup" ? "versions.starting_rules" : null;
 }
-
-const NOTE_TONE: Partial<Record<StringKey, TextTone>> = {
-  "versions.not_same_as_tested": "warn",
-};
 
 export function VersionNote({ version }: { version: AppliedVersion }) {
   const key = versionNoteKey(version);
   if (key === null) return null;
-  return <Text tone={NOTE_TONE[key]}>{t(key)}</Text>;
+  return <Text>{t(key)}</Text>;
 }
 
 const ENGINE_ORDER: Engine[] = ["waf", "ids"];
@@ -65,7 +60,6 @@ const COLUMNS: Column<EngineVersion>[] = [
   { key: "at", label: t("versions.col.applied_at"), kind: "mono", cell: (row) => clock(row.applied_at) },
   { key: "source", label: t("versions.col.source"), cell: (row) => tFor("versions.source", row.source) },
   { key: "sha", label: t("versions.col.sha"), kind: "mono", cell: (row) => row.sha.slice(0, 12) },
-  { key: "note", label: t("versions.col.tested"), cell: (row) => <VersionNote version={row} /> },
 ];
 
 export function RuleVersions({ round, placement }: PaneProps) {

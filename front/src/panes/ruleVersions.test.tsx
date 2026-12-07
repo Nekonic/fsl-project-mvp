@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("applied versions", () => {
   const version = (engine: "waf" | "ids", at: string, source: "setup" | "console", number = 1): EngineVersion =>
-    ({ engine, version: number, applied_at: at, tested: null, same_as_tested: true, sha: "a", source });
+    ({ engine, version: number, applied_at: at, sha: "a", source });
 
   it("lists the applied versions in one order however the reads come back", () => {
     const one = [version("ids", "2026-01-01T00:00:00.400Z", "setup"), version("waf", "2026-01-01T00:00:00.100Z", "setup"), version("waf", "2026-01-01T00:05:00Z", "console", 2)];

@@ -140,7 +140,7 @@ function answerFor(round: number, state: ConsoleState, seat: Seat) {
     if (url === `/api/rounds/${round}/`) return json(roundOf(round, state, seat));
     if (url.includes("/state/")) return json(sideStateOf(round, state));
     if (url.includes("/score/")) return state === "ended" ? json(pendingKeptScore) : json({ errors: [{ path: "", code: "round_running" }] }, 409);
-    if (url.includes("/versions/")) return json([{ version: 1, applied_at: "2026-01-01T00:00:00Z", tested: null, same_as_tested: true, sha: "a", source: "setup" }]);
+    if (url.includes("/versions/")) return json([{ version: 1, applied_at: "2026-01-01T00:00:00Z", sha: "a", source: "setup" }]);
     return notFound();
   };
 }

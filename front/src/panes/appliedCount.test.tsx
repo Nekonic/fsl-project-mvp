@@ -11,7 +11,7 @@ afterEach(() => {
 
 function versionsOf(engine: string, count: number) {
   return Array.from({ length: count }, (_, index) => ({
-    version: index + 1, applied_at: `2026-12-04T09:0${index}:00Z`, tested: null, same_as_tested: false, sha: `${engine}0000000000${index}`, source: index === 0 ? "setup" : "console",
+    version: index + 1, applied_at: `2026-12-04T09:0${index}:00Z`, sha: `${engine}0000000000${index}`, source: index === 0 ? "setup" : "console",
   }));
 }
 

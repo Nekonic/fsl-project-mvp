@@ -91,7 +91,7 @@ function scoreOf(step: Step) {
 }
 
 function versionsOf(step: Step) {
-  return step === "waiting" ? [] : [{ version: 1, applied_at: "2026-01-01T00:00:00Z", tested: null, same_as_tested: true, sha: "a", source: "setup" }];
+  return step === "waiting" ? [] : [{ version: 1, applied_at: "2026-01-01T00:00:00Z", sha: "a", source: "setup" }];
 }
 
 interface Range {

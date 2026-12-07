@@ -146,7 +146,7 @@ def test_a_second_test_while_one_runs_on_the_same_allocation_and_engine_is_busy(
 
     ids_test(board_round, SEARCH_RULE)
 
-    assert seen == ["test_busy", True]
+    assert seen == ["conflict", True]
     assert ids_test(board_round, SEARCH_RULE)["ok"] is True
 
 

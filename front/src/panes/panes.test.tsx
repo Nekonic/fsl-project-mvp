@@ -655,12 +655,9 @@ describe("time limit", () => {
 });
 
 describe("Mistakes", () => {
-  it("names how many benign requests one counted mistake refused and lists each request on its own row", () => {
-    const [made] = mistakeLines([{ kinds: ["benign_refused", "customer_denied"], engine: "waf", test: 627, at: "2026-12-01T15:47:00Z",
-      cases: [{ case: "board-normal-search", title: "작은따옴표가 들어간 일반 검색" }, { case: "board-normal-list", title: "글 목록" }], addresses: ["175.192.0.11"] }]);
-    expect(made?.line).toContain(t("mistakes.benign_refused.waf", { count: 2 }));
-    expect(made?.line).toContain("175.192.0.11");
-    expect(made?.requests).toEqual(["작은따옴표가 들어간 일반 검색", "글 목록"]);
+  it("names the customer addresses the WAF refused under one counted mistake", () => {
+    const [made] = mistakeLines([{ kinds: ["customer_refused"], engine: "waf", at: "2026-12-01T15:47:00Z", addresses: ["175.192.0.11"] }]);
+    expect(made?.line).toContain(t("mistakes.customer_refused", { engine: "WAF", addresses: "175.192.0.11" }));
   });
 });
 
@@ -670,7 +667,7 @@ describe("rule versions while the round is preparing", () => {
       const url = String(input);
       const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
       if (url.includes("/events/")) return reply({ events: [], next: 0 });
-      if (url.endsWith("/waf/versions/")) return reply([{ version: 1, applied_at: null, tested: null, same_as_tested: false, sha: "sha1", source: "setup" }]);
+      if (url.endsWith("/waf/versions/")) return reply([{ version: 1, applied_at: null, sha: "sha1", source: "setup" }]);
       return reply([]);
     }));
     render(<RuleVersions round={62} side="defence" placement="aside" />);
@@ -716,12 +713,11 @@ describe("staff wargame label", () => {
 });
 
 describe("applied version note", () => {
-  const version = { version: 1, applied_at: "2026-11-20T09:00:00Z", tested: null, same_as_tested: false, sha: "abc", source: "setup" as const };
+  const version = { version: 1, applied_at: "2026-11-20T09:00:00Z", sha: "abc", source: "setup" as const };
 
-  it("calls the round-start version the starting rules and never says a live change went untested", () => {
+  it("calls the round-start version the starting rules and says nothing of any test on a live change", () => {
     expect(versionNoteKey(version)).toBe("versions.starting_rules");
     expect(versionNoteKey({ ...version, version: 2, source: "terminal" })).toBeNull();
-    expect(versionNoteKey({ ...version, version: 2, source: "terminal", tested: 5, same_as_tested: true })).toBeNull();
   });
 });
 
