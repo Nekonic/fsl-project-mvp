@@ -1269,6 +1269,15 @@ describe("access page VPN profile", () => {
     expect(await screen.findByText(t("access.vpn.attached"))).toBeTruthy();
     expect(screen.getByText(t("round.name", { round: 12 }))).toBeTruthy();
   });
+
+  it("names the attached range's site by its wargame number and name", async () => {
+    const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
+      targets: [{ wargame: "w1", url: "http://w1.range.fsl.aps.or.kr/" }], created: "2026-01-01T00:00:00Z", attached_round: 12 };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/vpn/profile/" ? json(row) : json([]))));
+    render(<Access params={{}} />);
+    expect(await screen.findByText("http://w1.range.fsl.aps.or.kr/")).toBeTruthy();
+    expect(screen.getByText(`w1 ${t("wargame.w1")}`)).toBeTruthy();
+  });
 });
 
 describe("access page profile download", () => {

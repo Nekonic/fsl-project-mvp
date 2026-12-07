@@ -2,8 +2,9 @@ import type { Schemas } from "../api/client";
 import { useAction, useResource, useSession } from "../api/hooks";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { t, tFor } from "../strings";
+import { t } from "../strings";
 import { Button, Card, CardHead, Code, ConfirmButton, ErrorNotice, KeyValue, Loading, Notice, PageBody, Row, Stack, Text } from "../ui";
+import { wargameName } from "../wargame";
 
 type Ssh = Schemas["Ssh"];
 type RoundLine = Schemas["RoundLine"];
@@ -106,7 +107,7 @@ function Profile() {
         ]} />}
         {held && held.targets.length > 0 && <>
           <Text>{t("access.vpn.targets")}</Text>
-          <KeyValue items={held.targets.map((target) => [tFor("wargame", target.wargame), <Text mono>{target.url}</Text>])} />
+          <KeyValue items={held.targets.map((target) => [wargameName(target.wargame), <Text mono>{target.url}</Text>])} />
         </>}
       </Stack>}
     </Card>
