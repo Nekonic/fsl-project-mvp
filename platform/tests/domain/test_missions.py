@@ -14,6 +14,7 @@ from domain.missions import (
     Trail,
     check_of,
     lines,
+    own_steps,
     programs_in,
     shows_steps,
     step_errors,
@@ -83,10 +84,19 @@ def test_a_loot_submission_does_the_loot_step_even_when_refused():
     assert steps_done(ALL, Trail(loot_sent=True)) == {"loot"}
 
 
-def test_steps_show_in_a_sandbox_round_only():
-    assert shows_steps("sandbox")
-    assert not shows_steps("atk_vs_bot") and not shows_steps("pvp") and not shows_steps("def_vs_bot")
-    assert not shows_steps("")
+def test_the_wargame_s_steps_show_in_a_sandbox_round_only():
+    assert shows_steps("sandbox", False)
+    assert not shows_steps("atk_vs_bot", False) and not shows_steps("pvp", False)
+    assert not shows_steps("def_vs_bot", False) and not shows_steps("", False)
+
+
+def test_a_problem_s_own_steps_show_in_every_matchup():
+    assert all(shows_steps(matchup, True) for matchup in ("sandbox", "atk_vs_bot", "pvp", "def_vs_bot"))
+
+
+def test_only_a_non_empty_list_of_steps_is_the_problem_s_own():
+    assert own_steps([{"key": "probe", "name": "probe", "check": "request /admin/"}])
+    assert not own_steps(None) and not own_steps([]) and not own_steps("steps")
 
 
 def test_lines_put_steps_before_objectives_and_objectives_follow_the_target():
@@ -105,6 +115,13 @@ def test_outside_a_sandbox_round_only_objectives_are_lines():
     missions = Missions(steps=(VISIT,), objectives=(ObjectiveMark("partial", "some accounts", False),))
 
     assert [line.group for line in lines("atk_vs_bot", missions, {"visit"})] == [OBJECTIVE]
+
+
+def test_a_problem_s_own_steps_are_lines_in_a_practice_round():
+    missions = Missions(steps=(VISIT,), objectives=(ObjectiveMark("partial", "some accounts", False),),
+                        own_steps=True)
+
+    assert [(line.group, line.done) for line in lines("pvp", missions, {"visit"})] == [(STEP, True), (OBJECTIVE, False)]
 
 
 def test_a_step_done_does_not_mark_an_objective():

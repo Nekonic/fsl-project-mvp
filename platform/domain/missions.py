@@ -63,10 +63,15 @@ class MissionLine:
 class Missions:
     steps: tuple[Step, ...] = ()
     objectives: tuple[ObjectiveMark, ...] = field(default_factory=tuple)
+    own_steps: bool = False
 
 
-def shows_steps(matchup: str) -> bool:
-    return matchup in tuple(Matchup) and Matchup(matchup) in STEPS_SHOWN_IN
+def own_steps(setup_missions: object) -> bool:
+    return isinstance(setup_missions, list) and bool(setup_missions)
+
+
+def shows_steps(matchup: str, own: bool) -> bool:
+    return own or (matchup in tuple(Matchup) and Matchup(matchup) in STEPS_SHOWN_IN)
 
 
 def check_of(text: object) -> Check | None:
@@ -177,6 +182,6 @@ def steps_done(steps: Iterable[Step], trail: Trail) -> frozenset[str]:
 
 def lines(matchup: str, missions: Missions, done: Iterable[str]) -> tuple[MissionLine, ...]:
     finished = frozenset(done)
-    shown = missions.steps if shows_steps(matchup) else ()
+    shown = missions.steps if shows_steps(matchup, missions.own_steps) else ()
     return tuple(MissionLine(key=step.key, name=step.name, group=STEP, done=step.key in finished) for step in shown) \
         + tuple(MissionLine(key=mark.key, name=mark.name, group=OBJECTIVE, done=mark.fell) for mark in missions.objectives)

@@ -99,3 +99,26 @@ def test_a_problem_s_own_steps_replace_the_wargame_s_and_an_empty_list_leaves_ob
     sandbox.snapshot["missions"] = []
     sandbox.save(update_fields=["snapshot"])
     assert [line.group for line in missions.lines(sandbox)] == ["objective"] * 3
+
+
+def own(found, steps):
+    found.snapshot["missions"] = steps
+    found.snapshot["round"] = {**(found.snapshot.get("round") or {}), "missions": steps}
+    found.save(update_fields=["snapshot"])
+    return found
+
+
+def test_a_problem_s_own_steps_show_and_tick_in_a_practice_round(as_attacker, attacker, logged):
+    found = own(attacker.round, [{"key": "probe", "name": "probe", "check": "request /admin/"}])
+    found.started = found.started or timezone.now()
+    found.save(update_fields=["started"])
+    logged.append("/admin/login/")
+
+    assert actions.note_missions(found) == 1
+    assert [(line["key"], line["done"]) for line in shown(as_attacker, found)][0] == ("probe", True)
+
+
+def test_an_empty_list_of_steps_leaves_only_objectives_in_a_sandbox_round(sandbox, logged):
+    own(sandbox, [])
+
+    assert [line.group for line in missions.lines(sandbox)] == ["objective"] * 3

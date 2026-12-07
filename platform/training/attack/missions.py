@@ -17,6 +17,10 @@ def steps(found: Round) -> tuple[rules.Step, ...]:
     return rules.steps_of(found.snapshot.get("missions") or [])
 
 
+def own_steps(found: Round) -> bool:
+    return rules.own_steps((found.snapshot.get("round") or {}).get("missions"))
+
+
 def marks(found: Round) -> tuple[ObjectiveMark, ...]:
     return tuple(ObjectiveMark(key=one.key, name=one.name, fell=one.state == referee.LOST and not one.penalty)
                  for one in referee.objectives(found))
@@ -28,7 +32,7 @@ def noted(found: Round) -> frozenset[str]:
 
 
 def lines(found: Round) -> tuple[MissionLine, ...]:
-    return rules.lines(found.matchup, Missions(steps=steps(found), objectives=marks(found)), noted(found))
+    return rules.lines(found.matchup, Missions(steps=steps(found), objectives=marks(found), own_steps=own_steps(found)), noted(found))
 
 
 def logged_paths(found: Round) -> tuple[str, ...]:
@@ -59,7 +63,7 @@ def trail(found: Round, pending: tuple[rules.Step, ...]) -> Trail:
 
 
 def note_done(found: Round) -> int:
-    if not rules.shows_steps(found.matchup) or found.started is None:
+    if not rules.shows_steps(found.matchup, own_steps(found)) or found.started is None:
         return 0
     already = noted(found)
     pending = tuple(step for step in steps(found) if step.key not in already)

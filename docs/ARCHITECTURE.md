@@ -230,7 +230,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                strings.py   strings/server.json 읽기
   domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
-               missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 샌드박스에서만 단계를 보임)
+               missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 샌드박스에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
                bots.py(난이도, 공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
@@ -307,7 +307,7 @@ test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라�
 cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
-               traffic.yaml(w1만)  missions.yaml(샌드박스 라운드의 레드팀 메모에 보일 단계: key, name, check)
+               traffic.yaml(w1만)  missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
