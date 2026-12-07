@@ -7,7 +7,7 @@
 | 내용 | 볼 곳 |
 |---|---|
 | 점수 정의, 지켜야 할 규칙 | `CLAUDE.md` |
-| 포트, 설치, 운영 명령, 백업과 복원 | `README.md` |
+| 설치, 사용법, 운영 명령, 포트, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
@@ -1034,6 +1034,23 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름).
 
+SQLite 백업을 손으로 PostgreSQL에 옮기는 순서입니다. `up --replace`는 이 일을 함께 합니다.
+
+```bash
+scp -i ~/.ssh/fsl_claude backups/db-20261125T042248Z.sqlite3 ubuntu@ADDRESS:/opt/cr/backups/
+ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS
+cd /opt/cr
+sudo docker compose stop platform refill
+sudo docker compose run --rm --no-deps -T -v /opt/cr/backups:/backups:ro --entrypoint gosu platform \
+  cr python manage.py load_sqlite_store /backups/db-20261125T042248Z.sqlite3
+sudo docker compose start platform refill
+```
+
+- `load_sqlite_store`는 백업 파일을 읽기만 함.
+- 복사본을 지금 코드의 마이그레이션까지 올리고, PostgreSQL을 비우고, 테이블마다 행을 옮긴 뒤 행 수를 맞춰 봄.
+- 한 트랜잭션이라 중간에 실패하면 아무것도 들어가지 않음.
+- PostgreSQL 텍스트는 NUL 문자를 담지 못해 그 문자만 빼고 옮기고, 그런 값이 있으면 테이블별 개수를 알려 줌.
+
 ### 시각
 
 | 어디 | 시간대 |
@@ -1107,6 +1124,7 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
 | 터미널, 사이트 창 | 로그인 세션당 동시 연결 10개 |
 | 제한 제외 | 플랫폼 VM 자신이 보낸 요청(loopback, Docker 게이트웨이, `DJANGO_ALLOWED_HOSTS`의 IP). VM에서 도는 acceptance가 여기에 해당 |
 | HTTPS | 공개 주소는 앞단 웹 서버의 nginx가 TLS를 끝내고 8000으로 평문 HTTP로 넘김(Cloudflare → 앞단 nginx → 8000). `CR_TRUSTED_PROXIES`(`platform.trusted_proxies`)의 주소에서 온 연결만 `X-Forwarded-For`, `X-Forwarded-Proto`를 믿음. `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`에 넣고, https 요청의 쿠키는 모두 Secure. 앞단이 없으면 인증서를 `/data/tls`에 두어 플랫폼 nginx가 443(TLS 1.2와 1.3)을 받게 할 수 있음. 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림. 절차는 [OPENSTACK.md 5.7](OPENSTACK.md#57-the-public-address-over-https) |
+| 사이트 창 | 대상 사이트에서 받아 넘기는 응답에 `Content-Security-Policy: sandbox allow-forms allow-same-origin; script-src 'none'; object-src 'none'; base-uri 'none'`을 붙임(`platform/nginx.conf`). 대상 사이트의 스크립트는 돌지 않고, 폼 전송과 링크 이동은 됨. 로그인하지 않고 열면 로그인 페이지로 가는 302를 받고, 이 응답에는 `frame-ancestors 'self'`만 붙음. 로그인하면 원래 주소로 돌아옴 |
 | Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 인증은 켜지 않음. space 안 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘기고, Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 한국어 안내와 함께 403 |
 | 비밀값 | OpenStack 프로젝트 비밀번호 `/opt/cr/openstack-password`(0600)와 DB 비밀번호 `/opt/cr/store-password`(0640)는 compose secret으로 읽음. 컨테이너 환경 변수에는 없음 |
 | DB | `cr-postgres`는 포트를 열지 않고 내부 네트워크 `store`에만 붙음. 거기에는 `platform`과 `refill`만 있고 `bots`는 없음 |

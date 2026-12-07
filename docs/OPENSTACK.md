@@ -4,8 +4,8 @@ This file says what this project needs from an OpenStack cloud and how to set
 one up from nothing. It covers the cloud (Kolla-Ansible 2025.1 or later), the project,
 the one base image, `cloud.yaml`, the platform VM, the range and the checks. It
 is written for an operator who rebuilds the cloud side or onboards a new cloud.
-`README.md` has the numbered steps to bring the product up. This file has the
-detail behind them. §9 builds the whole cloud in one VM so you can check that it
+`README.md` has the install commands and the everyday operations. This file
+has the detail behind them. §9 builds the whole cloud in one VM so you can check that it
 works.
 
 Words used in this file:
@@ -543,6 +543,17 @@ openstack flavor create --ram 8192 --vcpus 2 --disk 60 m1.large
 
 A new cloud that has no fitting platform flavor makes this one, and a flavor
 for the range VM roles if it has no `dba.small`; name it in `compute.flavors`.
+
+**(this cloud)** With no round running, a `dba.small` target VM (1967 MB of
+RAM) uses about 890 MB and leaves about 1080 MB (`free -m`, 2026-12-05). Its
+containers measured with `docker stats` the same day:
+
+| Container | Used | compose limit |
+|---|---|---|
+| board | 137 MiB | 512 MiB |
+| board-db | 472 MiB | 768 MiB |
+| corp-wp | 168 MiB | 768 MiB |
+| corp-db | 477 MiB | 768 MiB |
 
 ### 3.4 Keypairs
 
