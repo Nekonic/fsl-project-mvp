@@ -79,7 +79,7 @@ class Card:
     url: str
     object_version: str
     release: str
-    wargames: tuple[str, ...]
+    apps: tuple[str, ...]
     korean_name: str = ""
 
     def stance(self) -> str:
@@ -129,7 +129,7 @@ def steps_from(doc: Mapping) -> tuple[Step, ...]:
 def cards_from(doc: Mapping) -> tuple[Card, ...]:
     cards = tuple(Card(id=str(one["id"]), technique=str(one["technique"]), name=str(one["name"]),
                        quote=str(one["quote"]).strip(), url=str(one["url"]), object_version=str(one["object_version"]),
-                       release=str(doc["release"]), wargames=tuple(str(name) for name in one["wargames"]),
+                       release=str(doc["release"]), apps=tuple(str(name) for name in one["apps"]),
                        korean_name=str(one.get("korean_name") or ""))
                   for one in doc["cards"])
     ids = [card.id for card in cards]

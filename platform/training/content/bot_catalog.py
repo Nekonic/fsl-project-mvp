@@ -68,8 +68,8 @@ def notice() -> str:
     return card_catalog()[1]
 
 
-def card_ids_for(wargame_id: str) -> frozenset[str]:
-    return frozenset(card.id for card in cards() if wargame_id in card.wargames)
+def card_ids_for(app: str) -> frozenset[str]:
+    return frozenset(card.id for card in cards() if app in card.apps)
 
 
 def card(card_id: str) -> Card | None:

@@ -15097,7 +15097,14 @@ Role images: cr-waf-bake12, cr-target-bake6. The recorded probes' requests name 
 for the live recording after the bake. corp's WordPress keeps `admin@corp.fsl.aps.or.kr` as its admin address,
 site content and not a name the range serves.
 
-Tests: `platform/tests/test_wargame_numbers_migration.py`, `platform/tests/test_waf_internal.py`,
+Nothing outside the recipe names a wargame by its app: attack cards list the apps they fit (`apps:` in
+`platform/training/content/cards.yaml`), so a new number on `apps/board` draws the board's cards, and the target
+bake runs every wargame whose compose its role carries (`deploy/roles/target/w<n>.yaml`, a link to the recipe's
+`compose.yaml`). A new wargame w<n> on an existing app therefore touches `wargames/w<n>/`, that link, its Korean
+names `wargame.w<n>` and `wargame.w<n>.lead`/`.about` in `strings/console.json`, `compute.pool` in `cloud.yaml`,
+and a target bake.
+
+Tests: `platform/tests/test_wargame_numbers_migration.py`, `platform/tests/test_roles.py`, `platform/tests/test_waf_internal.py`,
 `platform/tests/seams/test_stack_plan.py`, `platform/tests/training/content/test_catalog.py`,
 `platform/tests/training/content/test_learner_reads.py`, `platform/tests/test_prebuilt_images.py`.
 
@@ -15107,3 +15114,4 @@ Replaces: `\b(names_served|files_renamed|without_sites|other_wargames_hosts|site
 Replaces: `BOARD_ADDRESS|CORP_ADDRESS|\.listen\b|sites_listening|upstreams_named` in `platform/`, `deploy/`
 Replaces: `wargames/(board|corp)\b` in `platform/`, `front/`, `deploy/`, `test/`, `bin/`, `.github/`, `README.md`, `CLAUDE.md`
 Replaces: `wargame\.(board|corp)\b` in `strings/`, `front/`
+Replaces: `wargames: \[w|card\.wargames` in `platform/`

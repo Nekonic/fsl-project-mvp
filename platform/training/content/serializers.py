@@ -151,7 +151,7 @@ class Wargame(serializers.Serializer):
     @extend_schema_field(CardLine(many=True))
     def get_cards(self, wargame) -> list[dict]:
         return [{"id": card.id, "technique": card.technique, "name": card.name}
-                for card in bot_catalog.cards() if wargame.id in card.wargames]
+                for card in bot_catalog.cards() if wargame.app in card.apps]
 
 
 class LearnerWargame(serializers.Serializer):

@@ -143,8 +143,7 @@ def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_ins
 @pytest.mark.parametrize("carried, source", [
     ("infra/suricata.yaml", "deploy/suricata/suricata.yaml"),
     ("infra/local.rules", "deploy/suricata/rules/board.rules"),
-    ("target/w1.yaml", "wargames/w1/compose.yaml"),
-    ("target/w2.yaml", "wargames/w2/compose.yaml"),
+    *((f"target/{wargame}.yaml", f"wargames/{wargame}/compose.yaml") for wargame in WARGAMES),
 ])
 def test_a_role_carries_the_file_the_platform_and_its_tests_read_not_a_copy_that_could_drift(carried, source):
     assert (ROLES / carried).resolve() == (ROOT / source).resolve()
@@ -500,7 +499,7 @@ def test_docker_on_the_infra_leaves_the_edge_s_forwarding_alone():
     assert daemon["iptables"] is False and daemon["bridge"] == "none"
 
 
-def test_the_target_runs_both_wargames_by_the_images_ci_builds_at_the_baked_tag():
+def test_the_target_runs_every_wargame_by_the_images_ci_builds_at_the_baked_tag():
     tag = "abc"
     rendered = rendered_wargames(tag)
     images = sorted({service["image"] for document in rendered.values() for service in document["services"].values()})
@@ -509,7 +508,6 @@ def test_the_target_runs_both_wargames_by_the_images_ci_builds_at_the_baked_tag(
                               for service in yaml.safe_load((ROOT / f"wargames/{wargame}/compose.yaml").read_text())[
                                   "services"].values()})
 
-    assert assigned("target/install.sh")["WARGAMES"].strip('"').split() == sorted(WARGAMES)
     assert images == declared_images
     for document in rendered.values():
         for name, service in document["services"].items():
@@ -552,3 +550,11 @@ def test_the_target_keeps_pristine_data_and_restores_it_into_empty_volumes_only(
     assert boot.index("up --no-start --pull never") < boot.index("restored ") < boot.index("up -d --wait")
 
 
+
+
+def test_the_target_bakes_every_wargame_whose_compose_it_carries_and_carries_no_other():
+    script = text("target/install.sh")
+    carried = sorted(path.stem for path in (ROLES / "target").glob("w[0-9]*.yaml"))
+
+    assert carried == WARGAMES
+    assert 'WARGAMES=$(for carried in w[0-9]*.yaml; do printf "%s " "${carried%.yaml}"; done)' in script

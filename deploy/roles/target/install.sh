@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 
 TAG=${CR_IMAGE_TAG:?set CR_IMAGE_TAG to the tag of the wargame images in GHCR}
-WARGAMES="w1 w2"
+WARGAMES=$(for carried in w[0-9]*.yaml; do printf "%s " "${carried%.yaml}"; done)
 BASE=/opt/wargames
 KEPT=$BASE/pristine
 BAKED=$BASE/baked.env

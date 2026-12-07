@@ -131,7 +131,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
                          "objective_model": "loot_verified", "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
                          "cards": [{"id": card.id, "technique": card.technique, "name": card.name}
-                                   for card in bot_catalog.cards() if "w1" in card.wargames],
+                                   for card in bot_catalog.cards() if "board" in card.apps],
                          "objectives": [{"key": tier.key, "name": tier.name, "category": tier.category,
                                          "difficulty": tier.difficulty}
                                         for tier in catalog.read(source, "w1").objectives]}

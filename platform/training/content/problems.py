@@ -168,7 +168,7 @@ def validate(doc: object) -> list[errors.FieldError]:
         return [errors.FieldError(path="", code="not_an_object")]
     declared = sync_wargames()
     found = list(shown_errors(validate_problem(doc, {
-        key: replace(value.for_validation(), steps=bot_catalog.step_ids(), cards=bot_catalog.card_ids_for(key))
+        key: replace(value.for_validation(), steps=bot_catalog.step_ids(), cards=bot_catalog.card_ids_for(value.app))
         for key, value in declared.items()})))
     found += [errors.FieldError(path=key, code="unknown_field", params={"choices": list(DOCUMENT_KEYS)})
               for key in doc if key not in DOCUMENT_KEYS]
