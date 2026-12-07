@@ -8,11 +8,18 @@ import type { Side } from "../panes/types";
 import type { PageProps } from "../routes";
 import { rememberLootTaken, rememberMatchup, rememberedLootTaken, rememberedMatchup, roundGlimpse } from "../roundMemory";
 import { t } from "../strings";
+import { Loading } from "../ui";
 
-export function useSandbox(round: number): boolean {
+export function useSandbox(round: number): boolean | undefined {
   const read = useResource("/api/rounds/{round_id}/", { params: { round_id: round } });
   rememberMatchup(round, read.data?.matchup);
-  return (read.data?.matchup ?? rememberedMatchup(round)) === "sandbox";
+  const matchup = read.data?.matchup ?? rememberedMatchup(round);
+  if (matchup === undefined && !read.error) return undefined;
+  return matchup === "sandbox";
+}
+
+export function MatchupLoading() {
+  return <Loading>{t("common.loading")}</Loading>;
 }
 
 export function attackRail(rail: RailEntry[], staff: boolean, lootTaken: boolean): RailEntry[] {
@@ -45,5 +52,7 @@ function AttackConsole({ round }: { round: number }) {
 
 export function RoundAttack({ params }: PageProps) {
   const round = Number(params.round);
-  return useSandbox(round) ? <SandboxConsole round={round} side="attack" /> : <AttackConsole round={round} />;
+  const sandbox = useSandbox(round);
+  if (sandbox === undefined) return <MatchupLoading />;
+  return sandbox ? <SandboxConsole round={round} side="attack" /> : <AttackConsole round={round} />;
 }

@@ -134,6 +134,24 @@ describe("the sandbox console", () => {
     await waitFor(() => expect(groupLabels()).toEqual([t("missions.steps"), t("missions.objectives")]));
   });
 
+  it.each([["attack", RoundAttack, "pane.terminal_kali"], ["defence", RoundDefence, "pane.kibana"]] as const)(
+    "mounts no console on the %s route until the round says it is a sandbox round", async (_side, Page, opened) => {
+      serve(86, "sandbox");
+      const served = globalThis.fetch;
+      let answerRound: () => void = () => undefined;
+      const roundAnswered = new Promise<void>((resolve) => { answerRound = resolve; });
+      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === "/api/rounds/86/") await roundAnswered;
+        return served(input, init);
+      }));
+      render(<Page params={{ round: "86" }} />);
+      await waitFor(() => expect(document.querySelector(".loading")).toBeTruthy());
+      expect(document.querySelector(".console")).toBeNull();
+      answerRound();
+      await waitFor(() => expect(document.querySelector(".rail-btn[aria-selected='true']")?.textContent).toBe(t(opened)));
+      expect(railText()[0]).toBe(t("side.defence.team"));
+    });
+
   it("gives every sandbox rail entry the side it belongs to", () => {
     const groups = railItems(layouts.sandbox.rail).map((item) => item.group?.side);
     expect(groups).toEqual(["defence", "defence", "defence", "attack", "attack", "attack", "attack", "attack"]);
