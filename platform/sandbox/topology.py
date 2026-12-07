@@ -80,17 +80,10 @@ class Learner:
     def named(self, kind: str) -> set[str]:
         return {name for name, held in self.kinds.items() if held == kind}
 
-def domains(declared) -> dict[str, str]:
-    gateway = declared.hosts.get(declared.roles.get("waf", ""))
-    return {name.split(".")[0]: name for name in (gateway.names if gateway else ())}
-
-def _parts(wargame: str, domain: str) -> set[str]:
-    return {domain, f"{wargame}{DATABASE_SUFFIX}"}
-
-def learner(declared, wargame: str) -> Learner:
+def learner(declared, wargame: str, app: str, site: str) -> Learner:
     roles, compose = declared.roles, declared.compose
-    sites = domains(declared)
-    database = f"{wargame}{DATABASE_SUFFIX}"
+    database = f"{app}{DATABASE_SUFFIX}"
+    shown_database = f"{wargame}{DATABASE_SUFFIX}"
     hosts: dict[str, list[str]] = {}
 
     def put(real, shown):
@@ -100,40 +93,33 @@ def learner(declared, wargame: str) -> Learner:
     put(roles.get("attacker", ""), ATTACKER)
     put(roles.get("edge", ""), ROUTER)
     put(roles.get("waf", ""), WAF)
-    for real in (compose.get(wargame, ""), roles.get(wargame, "")):
-        put(real, sites[wargame])
+    for real in (compose.get(app, ""), roles.get(app, "")):
+        put(real, site)
     for real in (compose.get(database, ""), roles.get(database, "")):
         if real not in hosts:
-            put(real, database)
-    for site, domain in sorted(sites.items()):
-        if site != wargame:
-            put(compose.get(site, ""), domain)
-            put(compose.get(f"{site}{DATABASE_SUFFIX}", ""), f"{site}{DATABASE_SUFFIX}")
+            put(real, shown_database)
     put(LOG_STORE, LOG_SERVER)
     put(roles.get(LOG_SERVER, ""), LOG_SERVER)
     for sensing, sensed in sorted(declared.watches.items()):
         if roles.get(sensing) and roles[sensing] not in hosts and roles.get(sensed) in hosts:
             put(roles[sensing], hosts[roles[sensed]][0])
 
-    others = {name for site in sites if site != wargame for name in (site, f"{site}{DATABASE_SUFFIX}")}
     placed = {}
     for role, real in roles.items():
         shown = hosts.get(compose.get(role, "")) or hosts.get(real)
-        if role not in others and shown:
+        if shown:
             placed[role] = shown[0]
 
     backend = f"{wargame}{BACKEND_SUFFIX}"
     switches = {origin.id: INTERNET for origin in declared.origins}
     switches.update({origin.segment: INTERNET for origin in declared.origins})
 
-    hidden = {name for site, domain in sites.items() if site != wargame for name in _parts(site, domain)}
     first = next((origin.subnet for origin in declared.origins if origin.id == declared.default_origin), "")
     prefers = {ATTACKER: (first,), "": (first,)}
-    kinds = {ATTACKER: "kali", ROUTER: "router", WAF: "waf", LOG_SERVER: "logs",
-             **{domain: "server" for domain in sites.values()},
-             **{f"{site}{DATABASE_SUFFIX}": "database" for site in sites}}
+    kinds = {ATTACKER: "kali", ROUTER: "router", WAF: "waf", LOG_SERVER: "logs", site: "server",
+             shown_database: "database"}
     return Learner(wargame=wargame, hosts={real: tuple(shown) for real, shown in hosts.items()}, roles=placed,
-                   switches=switches, hidden=frozenset(hidden), prefers=prefers,
+                   switches=switches, hidden=frozenset(), prefers=prefers,
                    zones={"internet": INTERNET, "service": SERVICE, "database": backend}, kinds=kinds)
 
 def route(learner, site: str, start: str = ATTACKER, wiring=None) -> list[str]:

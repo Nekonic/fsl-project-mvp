@@ -10,8 +10,7 @@ BACKEND = "backend"
 FRONT = "front"
 
 
-def address_variable(wargame: str) -> str:
-    return f"{wargame.upper().replace('-', '_')}_ADDRESS"
+SITE_ADDRESS = "SITE_ADDRESS"
 
 
 def rendered(wargame: str, compose: dict, settings: dict, tag: str, mtu: int) -> dict:
@@ -31,9 +30,8 @@ def rendered(wargame: str, compose: dict, settings: dict, tag: str, mtu: int) ->
         kept["networks"] = {BACKEND: {}}
         if name in fronts:
             port = fronts[name]
-            variable = address_variable(wargame)
             kept["networks"][FRONT] = {}
-            kept["ports"] = [f"${{{variable}:?the slot names the {wargame} address}}:{port}:{port}"]
+            kept["ports"] = [f"${{{SITE_ADDRESS}:?the slot names the site address}}:{port}:{port}"]
         if extra.get(name):
             kept["extra_hosts"] = list(extra[name])
         services[name] = kept

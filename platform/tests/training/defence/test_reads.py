@@ -18,7 +18,7 @@ from training.round.player_tokens import issue_token
 
 BASE = "/api/rounds/{round}/defence/"
 HTTP = "/etc/nginx/defence/http.conf"
-BOARD = "/etc/nginx/defence/board.conf"
+BOARD = "/etc/nginx/defence/server.conf"
 SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 ATTACKER = "198.51.100.9"
 CUSTOMER = "203.0.113.50"
@@ -221,7 +221,7 @@ def test_the_state_shows_the_brief_target_objectives_versions_and_alert_count(as
 
     assert shown["round"] == board_round.pk and shown["phase"] == "running"
     assert shown["brief"]["title"] == "Placeholder round"
-    assert shown["target"] == {"public_url": "http://board.fsl.aps.or.kr", "hosts": ["board.fsl.aps.or.kr"]}
+    assert shown["target"] == {"public_url": "http://board.range.fsl.aps.or.kr", "hosts": ["board.range.fsl.aps.or.kr"]}
     assert shown["objectives"] == [{"key": "board-auth-user-admin", "name": shown["objectives"][0]["name"],
                                     "state": "kept", "seen": False, "penalty": False}]
     assert (shown["ids"], shown["waf"], shown["alerts_total"]) == ({"version": 1}, {"version": 0}, 1)

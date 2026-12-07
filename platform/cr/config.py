@@ -22,8 +22,7 @@ WAF_FILES = (
     f"{CRS_TREE}/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
     f"{CRS_TREE}/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
     f"{NGINX_SITES}/http.conf",
-    f"{NGINX_SITES}/board.conf",
-    f"{NGINX_SITES}/corp.conf",
+    f"{NGINX_SITES}/server.conf",
 )
 NGINX_RELOAD = "nginx -t 2>&1 && nginx -s reload 2>&1"
 NGINX_PID = "/tmp/nginx.pid"
@@ -31,6 +30,15 @@ RELOAD_SNAPSHOTS = "/var/lib/cr-reloaded"
 SUBSTRATE = "sandbox.openstack.connect"
 SIGN_UP_FROM = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
 SIGN_UP_FROM_ANYWHERE = ("0.0.0.0/0", "::/0")
+SITE_DOMAIN = "range.fsl.aps.or.kr"
+
+
+def site_domain(environ: Mapping[str, str] = os.environ) -> str:
+    return environ.get("CR_SITE_DOMAIN", "").strip().strip(".") or SITE_DOMAIN
+
+
+def site_name(wargame: str, domain: str = "") -> str:
+    return f"{wargame}.{domain or site_domain()}"
 
 
 @dataclass(frozen=True)
@@ -99,7 +107,6 @@ class BoxConfig:
     proxy: str = "cr-kali"
     customers: str = "cr-customers"
     way_in: str = "cr-edge"
-    target_url: str = "http://board.fsl.aps.or.kr"
     default_origin: str = ""
     tool_image: str = "cr-kali"
 
@@ -155,6 +162,7 @@ class OpenStackConfig:
     target_tag: str = ""
     images: str = ""
     flavors: str = ""
+    site_domain: str = SITE_DOMAIN
 
 
 @dataclass(frozen=True)
@@ -250,13 +258,12 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
     found, watches = devices(root)
     declaration = root / DECLARATION if (root / DECLARATION).is_file() else DECLARATION_BESIDE_THE_CODE
     declared = yaml.safe_load(declaration.read_text()) if declaration.is_file() else {}
-    target_url = environ.get("ATTACKER_TARGET_URL") or BoxConfig.target_url
     attacker, _ = filling(found, "attacker")
     proxy, _ = filling(found, "proxy")
     customers, _ = filling(found, "customers")
     way_in = filling(found, "edge")[0] or filling(found, "waf")[0]
     password = kept_secret(environ.get("CR_OPENSTACK_PASSWORD_FILE") or "/run/secrets/openstack_password")
-    openstack = OpenStackConfig(source=str(root), password=password,
+    openstack = OpenStackConfig(source=str(root), password=password, site_domain=site_domain(environ),
                                 **{name: environ.get(variable, "") for name, variable in OPENSTACK_VARIABLES.items()})
     return Config(
         range=RangeConfig(substrate=SUBSTRATE, source=str(root),
@@ -267,7 +274,7 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
         sensors=sensors(found, watches),
         waf=waf(found),
         box=BoxConfig(attacker=attacker or BoxConfig.attacker, proxy=proxy or attacker or BoxConfig.proxy,
-                      customers=customers or BoxConfig.customers, way_in=way_in or BoxConfig.way_in, target_url=target_url,
+                      customers=customers or BoxConfig.customers, way_in=way_in or BoxConfig.way_in,
                       default_origin=str((declared or {}).get("default_origin") or ""),
                       tool_image=environ.get("CR_TOOL_IMAGE") or attacker or BoxConfig.tool_image),
         jump=JumpConfig(directory=environ.get("CR_JUMP_DIR") or JumpConfig.directory,

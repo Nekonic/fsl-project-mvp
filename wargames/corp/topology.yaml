@@ -45,17 +45,15 @@ devices:
   cr-waf:
     node: cr-waf
     roles: [waf]
-    names: [board.fsl.aps.or.kr, corp.fsl.aps.or.kr]
     files:
       - /etc/nginx/modsecurity/crs/crs-setup.conf
       - /etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
       - /etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
       - /etc/nginx/defence/http.conf
-      - /etc/nginx/defence/board.conf
-      - /etc/nginx/defence/corp.conf
+      - /etc/nginx/defence/server.conf
     reload: nginx -t 2>&1 && nginx -s reload 2>&1
     pid: /run/nginx.pid
-    upstreams: {board: 10.30.128.59, corp: 10.30.128.60}
+    upstream: 10.30.128.60:80
   cr-target: {node: cr-target, roles: [wargames]}
   corp-wp: {node: cr-target, container: corp-wp, roles: [corp]}
   corp-db: {node: cr-target, container: corp-db, roles: [corp-db]}
@@ -68,11 +66,10 @@ watches:
 # registration, sent inside corp-wp, came back within 5 s.
 warm_up:
   role: corp
-  host: corp.fsl.aps.or.kr
   cases: cases/corp.yaml
   case: corp-normal-registration
   within: 5
   timeout: 60
   fields:
     "user_login-5": "sitecheck-{attempt}"
-    "user_email-5": "sitecheck-{attempt}@corp.fsl.aps.or.kr"
+    "user_email-5": "sitecheck-{attempt}@example.com"

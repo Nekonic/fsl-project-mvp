@@ -132,7 +132,6 @@ def origins(described, config: BoxConfig) -> list[dict]:
             "source_ip": addresses[box],
             "direct_ip": addresses.get(terminal, ""),
             "address": addresses.get(config.way_in) or segment.gateway,
-            "target_url": config.target_url,
             "default": segment.id == config.default_origin,
         }
         for segment, addresses in standing

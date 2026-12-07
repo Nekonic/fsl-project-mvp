@@ -447,22 +447,22 @@ def test_the_django_routes_only_nginx_may_call_are_refused_from_outside(internal
 
 
 def test_the_site_pane_is_proxied_per_round_to_the_site_proxy_route_with_the_raw_rest_of_the_path():
-    found = regex_location(console(), "/site/12/board.fsl.aps.or.kr/posts/1/")
-    taken = pattern(found).match("/site/12/board.fsl.aps.or.kr/posts/1/")
+    found = regex_location(console(), "/site/12/board.range.fsl.aps.or.kr/posts/1/")
+    taken = pattern(found).match("/site/12/board.range.fsl.aps.or.kr/posts/1/")
     site_tail = next(one for one in http().children("map") if one.args == ["$request_uri", "$site_uri"])
     tail = re.compile(site_tail.block[0].name.removeprefix("~").replace("(?<", "(?P<"))
 
-    assert (taken["round"], taken["site"]) == ("12", "board.fsl.aps.or.kr")
-    assert tail.match("/site/12/board.fsl.aps.or.kr/posts/1/?q=%27a")["site_tail"] == "/posts/1/?q=%27a"
+    assert (taken["round"], taken["site"]) == ("12", "board.range.fsl.aps.or.kr")
+    assert tail.match("/site/12/board.range.fsl.aps.or.kr/posts/1/?q=%27a")["site_tail"] == "/posts/1/?q=%27a"
     assert found.values("proxy_pass") == [["http://127.0.0.1:8001/site-proxy/$round/$site$site_uri"]]
-    assert django_route("/site-proxy/12/board.fsl.aps.or.kr/posts/1/") == "SiteProxy"
-    assert django_route("/site-proxy/12/board.fsl.aps.or.kr/") == "SiteProxy"
+    assert django_route("/site-proxy/12/board.range.fsl.aps.or.kr/posts/1/") == "SiteProxy"
+    assert django_route("/site-proxy/12/board.range.fsl.aps.or.kr/") == "SiteProxy"
     assert found.values("auth_request") == [["/signed-in"]]
     assert ["401", "=", "@sign-in"] in found.values("error_page")
 
 
 def test_the_site_pane_hands_django_only_the_session_cookie_and_keeps_none_of_the_target_s():
-    found = regex_location(console(), "/site/12/board.fsl.aps.or.kr/")
+    found = regex_location(console(), "/site/12/board.range.fsl.aps.or.kr/")
 
     assert ["Cookie", "cr_session=$cookie_cr_session"] in found.values("proxy_set_header")
     assert ["Set-Cookie"] in found.values("proxy_hide_header")
@@ -471,7 +471,7 @@ def test_the_site_pane_hands_django_only_the_session_cookie_and_keeps_none_of_th
 
 
 def test_the_site_pane_is_served_under_a_policy_that_runs_no_script_of_the_target():
-    found = regex_location(console(), "/site/12/board.fsl.aps.or.kr/")
+    found = regex_location(console(), "/site/12/board.range.fsl.aps.or.kr/")
     [policy] = [args[1] for args in found.values("add_header") if args[0] == "Content-Security-Policy"]
     directives = {part.split()[0]: part.split()[1:] for part in policy.split(";") if part.strip()}
 
@@ -482,7 +482,7 @@ def test_the_site_pane_is_served_under_a_policy_that_runs_no_script_of_the_targe
 
 
 def test_a_signed_out_learner_on_the_site_pane_goes_to_the_sign_in_and_comes_back_to_the_site_address():
-    found = regex_location(console(), "/site/12/board.fsl.aps.or.kr/")
+    found = regex_location(console(), "/site/12/board.range.fsl.aps.or.kr/")
 
     assert ["401", "=", "@sign-in"] in found.values("error_page")
     assert location(console(), "@sign-in").values("return") == [["302", "/login/?next=$request_uri"]]

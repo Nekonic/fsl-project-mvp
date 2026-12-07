@@ -2,6 +2,8 @@ import ipaddress
 
 import pytest
 
+import plays
+
 
 @pytest.fixture(scope="module")
 def live_map(full_run):
@@ -27,5 +29,6 @@ def test_the_live_map_draws_each_device_on_the_network_it_stands_on_with_an_addr
             assert any(ipaddress.ip_address(edge["address"]) in ipaddress.ip_network(subnet) for subnet in held), edge
 
     assert {"internet"} <= zones_of["kali"] and {"internet"} < zones_of["router"], zones_of
-    assert zones_of["waf"] & zones_of["board.fsl.aps.or.kr"] and zones_of["board.fsl.aps.or.kr"] & zones_of["board-db"], zones_of
+    site, database = plays.site_name("board"), "board-db"
+    assert zones_of["waf"] & zones_of[site] and zones_of[site] & zones_of[database], zones_of
     assert {zone["caption"] for zone in live_map["zones"]} >= {"internet", "dmz", "database"}

@@ -18,7 +18,7 @@ from urllib.parse import quote
 
 import requests
 
-from cr.config import OpenStackConfig, SensorConfig
+from cr.config import SITE_DOMAIN, OpenStackConfig, SensorConfig, site_name
 from sandbox import fabric
 from sandbox import pool, stack_plan, suricata, warm_up, wiring
 from sandbox.declaration import Declaration, Host
@@ -275,6 +275,7 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
             source=config.source, flavor=config.flavor, availability_zone=config.availability_zone,
             inside=pairs(config.subnets), platform=config.platform, slots=sum(count for _, count in counts) or 1,
             pool=counts, target_tag=config.target_tag, images=pairs(config.images), flavors=pairs(config.flavors),
+            site_domain=config.site_domain,
         )
     except ValueError as error:
         raise RangeUnavailable(
@@ -526,6 +527,7 @@ class Build:
     target_tag: str = ""
     images: dict = field(default_factory=dict)
     flavors: dict = field(default_factory=dict)
+    site_domain: str = SITE_DOMAIN
 
     def image(self, role: str) -> str:
         return self.images.get(role) or IMAGE.format(role=role)
@@ -1033,7 +1035,7 @@ class OpenStack:
     def _sandbox(self, wargame: str, collector: str) -> stack_plan.Plan:
         return stack_plan.plan(self._definition(wargame), self.slot, self.declared.origins,
                             self.declared.default_origin, collector, (self._reaching().ssh_user, self._public_key()),
-                            self.build.target_tag)
+                            self.build.target_tag, site_name(wargame, self.build.site_domain))
 
     def _chosen(self, plan: stack_plan.Plan) -> dict[str, str]:
         roles = sorted({node.role for node in plan.nodes})
@@ -1100,8 +1102,9 @@ class OpenStack:
         self._hold(str(stack["id"]), mine if status == pool.COMPLETE and standing and all(
             state == pool.ACTIVE for _, _, state in standing) else [])
         stale = ()
-        if collector and wargame in self.declared.definitions and not status.startswith("DELETE"):
-            stale = (name,) if _tag(stack, DIGEST_TAG) != self._rendered(wargame, collector)[2] else ()
+        if collector and not status.startswith("DELETE"):
+            stale = (name,) if wargame not in self.declared.definitions or (
+                _tag(stack, DIGEST_TAG) != self._rendered(wargame, collector)[2]) else ()
         return pool.Plan(standing=standing, slot=self.slot, stale=stale, wargame=wargame, stack=status,
                          stack_id=str(stack["id"]), failures=failures)
 
@@ -1221,7 +1224,8 @@ class OpenStack:
             done.append((self.declared.host(role), (f"loaded {entry.rules}",)))
         warming = self._definition(self.wargame).warm_up
         if warming is not None:
-            took = warm_up.warm(self.runner(warming.role), warming, Path(self.build.source))
+            took = warm_up.warm(self.runner(warming.role), warming, Path(self.build.source),
+                                site_name(self.wargame, self.build.site_domain))
             done.append((self.declared.host(warming.role), (f"answered {warming.case} in {took:g} s",)))
         return done
 

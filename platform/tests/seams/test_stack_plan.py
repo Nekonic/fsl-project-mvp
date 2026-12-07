@@ -90,7 +90,7 @@ def test_the_infra_is_told_its_slot_the_waf_s_front_its_upstream_and_where_logs_
     customers = env.pop("CUSTOMERS")
     assert env == {"SLOT": "2", "WAF_FRONT": "10.30.0.247", "UPSTREAM": "5.188.10.10",
                    "IDS_LEGS": "10.30.128.251 10.30.128.252", "LOG_SERVER": "172.29.0.10", "COLLECTOR": COLLECTOR,
-                   "SITES": "board.fsl.aps.or.kr corp.fsl.aps.or.kr"}
+                   "SITES": "board.range.fsl.aps.or.kr"}
     assert customers
     assert planned().node("cr-infra").ports[0].address == "121.134.88.42", "the role finds the wan by this address"
     assert next(one for one in planned().ports if one.device == "cr-edge" and one.lan == "dmz").pairs == (
@@ -98,11 +98,12 @@ def test_the_infra_is_told_its_slot_the_waf_s_front_its_upstream_and_where_logs_
 
 
 @pytest.mark.parametrize("wargame", ["board", "corp"])
-def test_the_waf_routes_through_the_router_and_reaches_both_upstreams_and_the_log_server(wargame):
+def test_the_waf_routes_through_the_router_and_serves_its_one_site_from_its_one_upstream(wargame):
+    upstream = {"board": "10.30.128.59:8000", "corp": "10.30.128.60:80"}[wargame]
+
     assert slot_env(planned(wargame).node("cr-waf")) == {
-        "GATEWAY": "10.30.0.1", "LOG_SERVER": "172.29.0.10", "WARGAMES": wargame,
-        "BOARD_ADDRESS": "10.30.128.59", "CORP_ADDRESS": "10.30.128.60"}, (
-        "nginx resolves every upstream it names at start, so a board slot's WAF knows corp's address too")
+        "GATEWAY": "10.30.0.1", "LOG_SERVER": "172.29.0.10", "WARGAME": wargame,
+        "SITE": f"{wargame}.range.fsl.aps.or.kr", "SITE_UPSTREAM": upstream}
 
 
 @pytest.mark.parametrize("wargame", ["board", "corp"])
@@ -112,7 +113,8 @@ def test_the_target_runs_its_own_wargame_on_its_web_address(wargame):
 
     assert env["WARGAMES"] == wargame
     [port] = plan.node("cr-target").ports
-    assert port.lan == "web-inner" and port.address == env[f"{wargame.upper()}_ADDRESS"]
+    assert port.lan == "web-inner" and port.address == env["SITE_ADDRESS"]
+    assert env["SITE_NAME"] == f"{wargame}.range.fsl.aps.or.kr"
 
 
 def test_every_node_keeps_time_by_the_platform_and_fits_nova_s_user_data_limit():
@@ -169,21 +171,6 @@ def test_every_node_drops_the_login_motd_so_the_platform_s_first_ssh_does_not_wa
     assert yaml.safe_load(node.user_data)["bootcmd"][0] == ["sed", "-i", r"/pam_motd\.so/d", "/etc/pam.d/sshd"]
 
 
-SITE_NAMES = ("board.fsl.aps.or.kr", "corp.fsl.aps.or.kr")
-OLD_SITES_CONF = """server {
-    include /etc/nginx/slot/board.listen;
-    server_name board.com;
-    include /etc/nginx/defence/board.com.conf;
-}
-
-server {
-    include /etc/nginx/slot/corp.listen;
-    server_name corp.com;
-    include /etc/nginx/defence/corp.com.conf;
-}
-"""
-
-
 def boot_commands(node):
     return [line for _, flag, line in yaml.safe_load(node.user_data)["bootcmd"][1:] if flag == "-c"]
 
@@ -195,65 +182,20 @@ def run_against(command, tmp_path, *moved):
 
 
 @pytest.mark.parametrize("wargame", ["board", "corp"])
-def test_kali_names_both_sites_at_the_router_s_internet_address_on_every_boot(wargame, tmp_path):
+def test_kali_names_its_one_site_at_the_router_s_internet_address_on_every_boot(wargame, tmp_path):
+    site = f"{wargame}.range.fsl.aps.or.kr"
     [command] = boot_commands(planned(wargame).node("cr-kali"))
     hosts, template = tmp_path / "etc/hosts", tmp_path / "etc/cloud/templates/hosts.debian.tmpl"
     template.parent.mkdir(parents=True)
-    hosts.write_text("127.0.0.1 localhost\n121.134.88.42 board.com\n121.134.88.42 board.fsl.aps.or.kr\n")
+    hosts.write_text("127.0.0.1 localhost\n121.134.88.42 board.com\n121.134.88.42 corp.com\n")
     template.write_text("127.0.0.1 {{fqdn}}\n")
 
     run_against(command, tmp_path, *stack_plan.HOSTS_FILES)
     run_against(command, tmp_path, *stack_plan.HOSTS_FILES)
 
-    assert hosts.read_text().splitlines()[-2:] == [f"121.134.88.42 {name}" for name in SITE_NAMES]
-    assert hosts.read_text().count("board.fsl.aps.or.kr") == 1, "a second boot replaces the lines, never adds"
-    assert "board.com" not in hosts.read_text(), "the image's old name at the same address is no longer resolved"
-    assert template.read_text().splitlines() == ["127.0.0.1 {{fqdn}}", *(f"121.134.88.42 {name}" for name in SITE_NAMES)]
-
-
-@pytest.mark.parametrize("wargame", ["board", "corp"])
-def test_the_waf_serves_each_site_name_in_its_own_server_live_and_in_the_rule_test_s_scratch(wargame, tmp_path):
-    [_, command] = boot_commands(planned(wargame).node("cr-waf"))
-    served, probe = "/etc/nginx/conf.d/sites.conf", "/usr/local/share/cr/probe.conf"
-    for path, text in ((served, OLD_SITES_CONF), (probe, (ROOT / "deploy/roles/waf/probe.conf").read_text())):
-        (tmp_path / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / path.lstrip("/")).write_text(text)
-
-    run_against(command, tmp_path, served, probe)
-    run_against(command, tmp_path, served, probe)
-
-    lines = [line.strip() for line in (tmp_path / served.lstrip("/")).read_text().splitlines()]
-    assert "server_name board.com board.fsl.aps.or.kr;" in lines and "server_name corp.com corp.fsl.aps.or.kr;" in lines
-    names = [line.strip() for line in (tmp_path / probe.lstrip("/")).read_text().splitlines() if "server_name" in line]
-    assert names == ["server_name board.fsl.aps.or.kr;", "server_name corp.fsl.aps.or.kr;"], (
-        "an image baked with the new names keeps one of each")
-
-
-@pytest.mark.parametrize("wargame", ["board", "corp"])
-def test_a_waf_baked_before_the_site_names_moves_its_defence_files_to_the_names_the_platform_reads(wargame, tmp_path):
-    commands = boot_commands(planned(wargame).node("cr-waf"))
-    defence, served = "/etc/nginx/defence", "/etc/nginx/conf.d/sites.conf"
-    probe, wrapper = "/usr/local/share/cr/probe.conf", "/usr/local/sbin/nginx"
-    (tmp_path / defence.lstrip("/")).mkdir(parents=True)
-    (tmp_path / defence.lstrip("/") / "board.com.conf").write_text("deny 10.0.0.9;\n")
-    (tmp_path / defence.lstrip("/") / "corp.com.conf").write_text("")
-    for path, text in ((served, OLD_SITES_CONF), (probe, "include @prefix@/sites/board.com.conf;\n"),
-                       (wrapper, 'SITE_FILES="/etc/nginx/defence/http.conf /etc/nginx/defence/board.com.conf '
-                                 '/etc/nginx/defence/corp.com.conf"\n')):
-        (tmp_path / path.lstrip("/")).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / path.lstrip("/")).write_text(text)
-    (tmp_path / wrapper.lstrip("/")).chmod(0o755)
-
-    for _ in range(2):
-        for command in commands:
-            run_against(command, tmp_path, defence, served, probe, wrapper)
-
-    assert sorted(path.name for path in (tmp_path / defence.lstrip("/")).iterdir()) == ["board.conf", "corp.conf"]
-    assert (tmp_path / defence.lstrip("/") / "board.conf").read_text() == "deny 10.0.0.9;\n"
-    for path in (served, probe, wrapper):
-        assert ".com.conf" not in (tmp_path / path.lstrip("/")).read_text(), path
-    assert "include /etc/nginx/defence/board.conf;" in (tmp_path / served.lstrip("/")).read_text()
-    assert (tmp_path / wrapper.lstrip("/")).stat().st_mode & 0o777 == 0o755
+    assert hosts.read_text().splitlines() == ["127.0.0.1 localhost", f"121.134.88.42 {site}"], (
+        "a second boot replaces the line, and the image's old names at the same address are no longer resolved")
+    assert template.read_text().splitlines() == ["127.0.0.1 {{fqdn}}", f"121.134.88.42 {site}"]
 
 
 def test_the_platform_reads_the_waf_site_files_by_the_names_the_waf_image_installs():
@@ -263,21 +205,33 @@ def test_the_platform_reads_the_waf_site_files_by_the_names_the_waf_image_instal
             assert path.rsplit("/", 1)[1] in installed, path
 
 
-@pytest.mark.parametrize("role", ["infra", "target"])
-def test_the_infra_and_the_target_take_no_site_names_from_boot_commands(role):
+@pytest.mark.parametrize("role", ["waf", "infra", "target"])
+def test_only_kali_takes_the_site_name_from_a_boot_command(role):
     [node] = [one for one in planned().nodes if one.role == role]
 
     assert boot_commands(node) == []
-    assert "SITES" not in slot_env(node) or slot_env(node)["SITES"] == " ".join(SITE_NAMES)
 
 
-def test_a_site_name_that_is_no_host_name_is_refused(tmp_path):
+def test_the_infra_names_the_one_site_at_the_waf():
+    assert slot_env(planned("corp").node("cr-infra"))["SITES"] == "corp.range.fsl.aps.or.kr"
+
+
+def test_a_slot_is_planned_for_the_site_name_it_is_handed():
+    plan = stack_plan.plan(stack_plan.read(ROOT, "board"), 1, DECLARED.origins, DECLARED.default_origin, COLLECTOR,
+                           site="board.range.example.org")
+
+    assert slot_env(plan.node("cr-waf"))["SITE"] == "board.range.example.org"
+    assert "121.134.88.42 board.range.example.org" in boot_commands(plan.node("cr-kali"))[0]
+
+
+@pytest.mark.parametrize("upstream", ["board:8000", "10.30.128.59", "10.99.0.5:80", "10.30.128.59:80; reboot"])
+def test_a_waf_upstream_that_is_no_address_and_port_inside_the_topology_is_refused(upstream, tmp_path):
     topology = yaml.safe_load((ROOT / stack_plan.DEFINITION.format(wargame="board")).read_text())
-    topology["devices"]["cr-waf"]["names"] = ["board.example'; reboot; '"]
+    topology["devices"]["cr-waf"]["upstream"] = upstream
     (tmp_path / "wargames/odd").mkdir(parents=True)
     (tmp_path / "wargames/odd/topology.yaml").write_text(yaml.safe_dump(topology))
 
-    with pytest.raises(ValueError, match="no host names"):
+    with pytest.raises(ValueError, match="upstream"):
         stack_plan.read(tmp_path, "odd")
 
 

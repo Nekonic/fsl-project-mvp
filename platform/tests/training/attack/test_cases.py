@@ -33,7 +33,7 @@ def test_an_http_case_fires_from_the_box_with_its_marker(as_attacker, attacker, 
     assert (action.kind, action.case_id, action.malicious, action.expect) == ("case", "board-sqli-search", True, "SQL")
     assert (action.marker != action.case_id, action.source_ip) == (True, RU)
     [fired] = cloud.box.matching("http_code=")
-    assert f"X-Request-ID: {action.marker}" in fired.argv and "Host: board.fsl.aps.or.kr" in fired.argv
+    assert f"X-Request-ID: {action.marker}" in fired.argv and "Host: board.range.fsl.aps.or.kr" in fired.argv
     assert cloud.launched == ["ru"]
     assert (body["run"], body["status"], body["remaining"]["left"]) == (None, 200, 3)
     assert body["marker"] == action.marker, "the player ties the alerts its case drew to it by this marker"

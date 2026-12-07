@@ -27,12 +27,17 @@ TITLE = "Acceptance {wargame}"
 BOT = "acceptance"
 CRS_SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 CRS_EXCLUSIONS = "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"
-SITE_CONF = "/etc/nginx/defence/board.conf"
+SITE_CONF = "/etc/nginx/defence/server.conf"
+SITE_DOMAIN = os.environ.get("CR_SITE_DOMAIN") or "range.fsl.aps.or.kr"
 HTTP_CONF = "/etc/nginx/defence/http.conf"
 RULE_ENGINE_OFF = "SecRuleEngine Off\n"
 RULE_ENGINE_ON = "SecRuleEngine On\n"
 DETECT_WITHOUT_BLOCKING_SEARCH = {
     CRS_EXCLUSIONS: 'SecRule REQUEST_FILENAME "@beginsWith /search/" "id:10001,phase:1,pass,nolog,ctl:ruleRemoveById=949110"\n'}
+
+
+def site_name(wargame: str) -> str:
+    return f"{wargame}.{SITE_DOMAIN}"
 
 
 BOT_SEARCH_RULE = ('SecRule ARGS:q "@contains or 1=1" "id:10099,phase:2,t:none,t:lowercase,deny,status:403,log,'

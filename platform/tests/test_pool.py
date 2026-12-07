@@ -117,16 +117,27 @@ def test_a_stack_from_another_template_or_image_is_stale_and_replaced_only_when_
     assert newer.ensure_slot().active and stacks(cloud)["cr-slot-1"]["parameters"]["image_kali"] == "cr-kali-2026.4"
 
 
+def test_a_stack_built_for_a_wargame_no_topology_declares_any_more_is_stale_and_rebuilt(cloud):
+    adapter = fakecloud.adapter(cloud, slots=1)
+    adapter.ensure_slot()
+    stack = stacks(cloud)["cr-slot-1"]
+    stack["tags"] = [tag.replace("cr.wargame=board", "cr.wargame=renamed") for tag in stack["tags"]]
+
+    assert adapter.plan_slot().stale == ("cr-slot-1",), "a slot no topology names would be refused by every round"
+    adapter.ensure_slot()
+    assert adapter.ensure_slot().active and "cr.wargame=board" in stacks(cloud)["cr-slot-1"]["tags"]
+
+
 def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker_exec(cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(2)
     slot.ensure_slot()
 
-    slot.runner("attacker")(["curl", "http://corp.fsl.aps.or.kr/"])
+    slot.runner("attacker")(["curl", "http://corp.range.fsl.aps.or.kr/"])
     slot.runner("corp-db")(["mysql", "-e", "select 1"])
     slot.runner("waf")(["nginx", "-t"])
     kali, target, waf = (cloud.control_address(2, node) for node in ("cr-kali", "cr-target", "cr-waf"))
 
-    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://corp.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
+    assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://corp.range.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
     assert cloud.runner.sent_to(target)[-1].startswith("sudo docker exec corp-db sh -c "), (
         "api/effect.py reads corp's database with the commands it ran in the container")
     assert cloud.runner.sent_to(waf)[-1].endswith("sh nginx -t")

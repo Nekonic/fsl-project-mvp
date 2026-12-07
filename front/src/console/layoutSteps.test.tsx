@@ -69,7 +69,7 @@ function stateOf(round: number, step: Step) {
   const started = step !== "waiting";
   return {
     round, matchup: "pvp", phase: phaseOf(step), started: null, ends_at: endsAtOf(step), end_reason: "",
-    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.fsl.aps.or.kr/", hosts: ["board.fsl.aps.or.kr"] },
+    brief: { title: "Board", summary: "", body: "" }, target: { public_url: "http://board.range.fsl.aps.or.kr/", hosts: ["board.range.fsl.aps.or.kr"] },
     objectives: objectivesOf(step),
     origins: [], remaining: started ? { origin: { id: "ar-1", label: "AR", ip: "181.8.0.10" }, left: 4, total: 5, spent: [] } : { origin: null, left: 0, total: 0, spent: [] },
     takes_loot: true, ids: { version: started ? 1 : 0 }, waf: { version: started ? 1 : 0 }, alerts_total: 0,

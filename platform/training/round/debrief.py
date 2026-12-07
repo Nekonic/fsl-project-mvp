@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from datetime import timezone as fixed_offset
 from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from django.utils import timezone
 
@@ -173,9 +173,7 @@ def with_query(meta: Mapping[str, Any]) -> dict:
 
 
 def target_names(found: Round) -> tuple[str, ...]:
-    hosts = list((found.snapshot.get("wargame") or {}).get("hosts") or ())
-    target = urlsplit(configured().box.target_url).hostname
-    return tuple(name for name in {*hosts, *([target] if target else [])} if name)
+    return tuple(name for name in (found.snapshot.get("wargame") or {}).get("hosts") or () if name)
 
 
 def names_a_target(part: str, names: Sequence[str]) -> bool:

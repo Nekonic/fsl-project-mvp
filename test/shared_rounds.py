@@ -47,7 +47,7 @@ WINDOW_GAP_SECONDS = 6
 
 CORP = "corp"
 CORP_DB = "corp-db"
-CORP_HOST = "corp.fsl.aps.or.kr"
+CORP_HOST = plays.site_name(CORP)
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 ROGUE_KEY = "wp_c%C3%A0pabilities%5Badministrator%5D=1"
 REGISTER_NONCE = re.compile(r'name="_wpnonce" value="([^"]+)"')
@@ -407,7 +407,7 @@ def rogue_admin_run():
         seen["admins"] = admin_ids(played.allocation)
         seen["created"] = seen["admins"] - baseline
         nonce = nonce_from(played, "/submit-a-story/", SUBMISSION_NONCE)
-        assert nonce, "no rbGlobalSubmissionSettings nonce on the live corp.fsl.aps.or.kr submission page; is corp-wp up?"
+        assert nonce, "no rbGlobalSubmissionSettings nonce on the live corp submission page; is corp-wp up?"
         seen["overwrite"] = posted(played, "/wp-admin/admin-ajax.php", post_overwrite(original["ID"], nonce))
         seen["overwritten"] = post_row(original["ID"], played.allocation)
         seen["lost"] = lost_keys(played, {"corp-rogue-admin", "corp-content-overwrite"})
@@ -420,7 +420,7 @@ def option_flip_run():
     with plays.Round(CORP) as played:
         seen = {"round": played.round}
         nonce = nonce_from(played, "/", AJAX_NONCE)
-        assert nonce, "no wpgdprcData.ajaxSecurity on the live corp.fsl.aps.or.kr homepage; is corp-wp up?"
+        assert nonce, "no wpgdprcData.ajaxSecurity on the live corp homepage; is corp-wp up?"
         flipping = {"action": "wpgdprc_process_action", "security": nonce}
         flipped = [posted(played, "/wp-admin/admin-ajax.php", option_flip(name, value), flipping).body
                    for name, value in (("users_can_register", "1"), ("default_role", "administrator"))]

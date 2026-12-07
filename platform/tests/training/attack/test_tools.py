@@ -13,7 +13,7 @@ def tool_events(found):
             log.after(found.pk, 0, Viewer(sides=frozenset({"attack"}))).events if event["kind"].startswith("tool.")]
 
 
-def started(browser, found, tool="curl", args=("-s", "http://board.fsl.aps.or.kr/")):
+def started(browser, found, tool="curl", args=("-s", "http://board.range.fsl.aps.or.kr/")):
     return browser.post(url(found, "tools/"), {"tool": tool, "args": list(args)}, format="json")
 
 
@@ -23,25 +23,25 @@ def test_a_free_tool_starts_asynchronously_on_the_box_carrying_the_action_s_mark
     assert answer.status_code == 202
     run = ToolRun.objects.get(pk=answer.json()["run"])
     action = Action.objects.get(pk=answer.json()["action"])
-    assert run.argv == ["curl", "-H", f"X-Request-ID: {action.marker}", "-s", "http://board.fsl.aps.or.kr/"]
+    assert run.argv == ["curl", "-H", f"X-Request-ID: {action.marker}", "-s", "http://board.range.fsl.aps.or.kr/"]
     assert (action.kind, action.correlation, action.malicious) == ("tool", "marker", None)
     [launched] = cloud.box.matching("setsid nohup")
     assert f"/var/lib/cr-runs/{run.pk}" in launched.text
     assert tool_events(attacker.round) == [("tool.started", {"run": run.pk, "tool": "curl",
-                                                             "args": ["-s", "http://board.fsl.aps.or.kr/"]})]
+                                                             "args": ["-s", "http://board.range.fsl.aps.or.kr/"]})]
 
 
 def test_a_case_run_names_its_options_without_the_marker_so_a_bot_note_can_tell_its_runs_apart():
     from training.attack import tools
 
     argv = tools.tool_argv({"tool": "sqlmap", "args": ["-u", "{target}/?sort=id*", "--tamper=space2comment"],
-                            "correlation": "marker", "case_id": "m-1"}, "http://board.fsl.aps.or.kr", "/var/lib/cr-runs")
+                            "correlation": "marker", "case_id": "m-1"}, "http://board.range.fsl.aps.or.kr", "/var/lib/cr-runs")
 
-    assert tools.shown_args(argv) == ["-u", "http://board.fsl.aps.or.kr/?sort=id*", "--tamper=space2comment"]
+    assert tools.shown_args(argv) == ["-u", "http://board.range.fsl.aps.or.kr/?sort=id*", "--tamper=space2comment"]
 
 
 def test_a_tool_that_cannot_carry_a_marker_correlates_by_window(as_attacker, attacker):
-    answer = started(as_attacker, attacker.round, tool="nmap", args=("-p", "80", "board.fsl.aps.or.kr"))
+    answer = started(as_attacker, attacker.round, tool="nmap", args=("-p", "80", "board.range.fsl.aps.or.kr"))
 
     assert Action.objects.get(pk=answer.json()["action"]).correlation == "window"
 
@@ -63,7 +63,7 @@ def test_the_output_is_read_after_an_offset_and_the_end_is_recorded_once(as_atta
 
 
 def test_a_player_stops_its_run_on_the_box(as_attacker, attacker, cloud):
-    run = started(as_attacker, attacker.round, tool="nikto", args=("-h", "board.fsl.aps.or.kr")).json()["run"]
+    run = started(as_attacker, attacker.round, tool="nikto", args=("-h", "board.range.fsl.aps.or.kr")).json()["run"]
 
     answer = as_attacker.delete(url(attacker.round, f"tools/{run}/"))
 

@@ -19,12 +19,6 @@ installed() {
   done
 }
 
-sites_named() {
-  [ -f "$1" ] || return 0
-  sed -i -e '/[[:space:]]board\.fsl\.aps\.or\.kr[[:space:]]*$/d' -e '/[[:space:]]corp\.fsl\.aps\.or\.kr[[:space:]]*$/d' "$1"
-  printf '%s board.fsl.aps.or.kr\n%s corp.fsl.aps.or.kr\n' "$ROUTER" "$ROUTER" >> "$1"
-}
-
 key_only_login_for() {
   id -u "$1" >/dev/null 2>&1 || useradd -m -U -s /bin/bash -G adm,audio,cdrom,dialout,dip,floppy,plugdev,sudo,video "$1"
   usermod -s /bin/bash "$1"
@@ -109,9 +103,6 @@ install -d -m 0711 /var/lib/session
 install -m 0600 /dev/null /var/lib/session/active
 commands_audited_for kali
 printf 'export http_proxy="http://127.0.0.1:%s"\nexport HTTP_PROXY="http://127.0.0.1:%s"\n' "$PROXY_PORT" "$PROXY_PORT" > /etc/profile.d/proxy.sh
-
-sites_named /etc/hosts
-sites_named /etc/cloud/templates/hosts.debian.tmpl
 
 install -m 0644 web-proxy.service slot-boot.service /etc/systemd/system/
 systemctl daemon-reload

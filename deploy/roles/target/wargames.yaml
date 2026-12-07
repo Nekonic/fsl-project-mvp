@@ -11,7 +11,7 @@ healthcheck:
   interval: 60s
 
 extra_hosts:
-  corp-wp: ["corp.fsl.aps.or.kr:127.0.0.1"]
+  corp-wp: ["${SITE_NAME:-localhost}:127.0.0.1"]
 
 limits:
   board:

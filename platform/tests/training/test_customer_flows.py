@@ -26,21 +26,21 @@ def test_a_comment_goes_only_to_a_post_it_fits():
         "/posts/16/comments/"}
 
 
-ORIGINS = [{"id": "us", "target_url": "http://121.134.88.42",
-            "addresses": ["73.0.0.11", "73.0.0.12", "73.0.0.13", "73.0.0.14", "73.0.0.15"]},
-           {"id": "kr", "target_url": "http://121.134.88.42", "addresses": ["175.192.0.11", "175.192.0.12"]},
-           {"id": "jp", "target_url": "http://board.fsl.aps.or.kr", "addresses": ["106.128.0.11", "106.128.0.12"]},
-           {"id": "google", "target_url": "http://121.134.88.42", "addresses": ["66.249.64.10", "66.249.64.11"],
+TARGET = "http://board.range.fsl.aps.or.kr"
+ORIGINS = [{"id": "us", "addresses": ["73.0.0.11", "73.0.0.12", "73.0.0.13", "73.0.0.14", "73.0.0.15"]},
+           {"id": "kr", "addresses": ["175.192.0.11", "175.192.0.12"]},
+           {"id": "jp", "addresses": ["106.128.0.11", "106.128.0.12"]},
+           {"id": "google", "addresses": ["66.249.64.10", "66.249.64.11"],
             "operator": "Google"},
-           {"id": "bing", "target_url": "http://121.134.88.42", "addresses": ["157.55.39.10", "157.55.39.11"],
+           {"id": "bing", "addresses": ["157.55.39.10", "157.55.39.11"],
             "operator": "Microsoft"},
-           {"id": "naver", "target_url": "http://121.134.88.42", "addresses": ["110.93.150.74", "110.93.150.75"],
+           {"id": "naver", "addresses": ["110.93.150.74", "110.93.150.75"],
             "operator": "Naver"},
-           {"id": "kakao", "target_url": "http://121.134.88.42", "addresses": ["211.249.246.98", "211.249.246.99"],
+           {"id": "kakao", "addresses": ["211.249.246.98", "211.249.246.99"],
             "operator": "Kakao"},
-           {"id": "censys", "target_url": "http://board.fsl.aps.or.kr", "addresses": ["162.142.125.10"],
+           {"id": "censys", "addresses": ["162.142.125.10"],
             "operator": "Censys"},
-           {"id": "uptimerobot", "target_url": "http://121.134.88.42", "addresses": ["3.12.251.153"],
+           {"id": "uptimerobot", "addresses": ["3.12.251.153"],
             "operator": "UptimeRobot"}]
 
 
@@ -51,8 +51,8 @@ def board_traffic() -> dict:
 def test_each_bot_reads_from_an_address_no_person_of_the_round_uses():
     declared = board_traffic()
 
-    bots, crawler_addresses = customers.bots_placed(declared, ORIGINS)
-    people = customers.personas(declared, ORIGINS, random.Random(1), crawler_addresses)
+    bots, crawler_addresses = customers.bots_placed(declared, ORIGINS, TARGET)
+    people = customers.personas(declared, ORIGINS, TARGET, random.Random(1), crawler_addresses)
 
     assert {bot["id"]: bot["bind"] for bot in bots} == {
         "googlebot": "66.249.64.11", "uptimerobot": "3.12.251.153", "bingbot": "157.55.39.11",
@@ -80,15 +80,15 @@ def test_a_bot_with_no_spare_address_in_its_origin_is_left_out():
     declared = {**board_traffic(), "bots": [{"id": "yeti", "kind": "crawler", "origin": "jp", "agent": "Yeti",
                                              "share": 1, "actions": {"crawl": 1}}]}
 
-    lone = [{"id": "jp", "target_url": "http://121.134.88.42", "addresses": ["106.128.0.11"]}]
+    lone = [{"id": "jp", "addresses": ["106.128.0.11"]}]
 
-    assert customers.bots_placed(declared, lone) == ([], set())
+    assert customers.bots_placed(declared, lone, TARGET) == ([], set())
 
 
 def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
     declared = customers.signing_in(board_traffic(), {"jiwoo": "pass-1", "minseo": "pass-2"})
-    bots, kept = customers.bots_placed(declared, ORIGINS)
-    users = customers.personas(declared, ORIGINS, random.Random(1), kept) + bots
+    bots, kept = customers.bots_placed(declared, ORIGINS, TARGET)
+    users = customers.personas(declared, ORIGINS, TARGET, random.Random(1), kept) + bots
 
     rendered = customers.flows(declared, "community", users, random.Random(3), count=20000)
     by_bot = {bot["id"]: [flow for flow in rendered if users[flow["user"]]["id"] == bot["id"]] for bot in bots}
@@ -111,34 +111,34 @@ def test_bots_take_their_share_of_the_flows_and_only_their_own_actions():
 
 def test_the_banner_grab_comes_exactly_once_a_round_at_a_random_moment_within_its_time_limit():
     declared = customers.signing_in(board_traffic(), {"jiwoo": "pass-1", "minseo": "pass-2"})
-    bots, kept = customers.bots_placed(declared, ORIGINS)
-    users = customers.personas(declared, ORIGINS, random.Random(1), kept) + bots
+    bots, kept = customers.bots_placed(declared, ORIGINS, TARGET)
+    users = customers.personas(declared, ORIGINS, TARGET, random.Random(1), kept) + bots
     scanner = next(index for index, user in enumerate(users) if user["id"] == "censys")
     limit, rate = 900, customers.rate_of(declared)
 
     positions = []
     for seed in range(200):
-        plan = customers.plan(declared, "community", users, "board.fsl.aps.or.kr", str(seed), rate=rate, seconds=limit)
+        plan = customers.plan(declared, "community", users, "board.range.fsl.aps.or.kr", str(seed), rate=rate, seconds=limit)
         placed = [at for at, flow in enumerate(plan["flows"]) if flow["user"] == scanner]
         assert len(placed) == 1 and placed[0] < limit * rate, (seed, placed)
         positions.append(placed[0])
 
     assert len(set(positions)) > 150, "the moment is drawn anew each round"
     assert min(positions) < limit * rate / 4 and max(positions) > limit * rate * 3 / 4
-    unlimited = customers.plan(declared, "community", users, "board.fsl.aps.or.kr", "7", rate=rate)
+    unlimited = customers.plan(declared, "community", users, "board.range.fsl.aps.or.kr", "7", rate=rate)
     assert [flow["user"] for flow in unlimited["flows"]].count(scanner) == 1
 
 
 def test_the_monitor_comes_on_its_fixed_interval_from_a_random_first_moment():
     declared = customers.signing_in(board_traffic(), {"jiwoo": "pass-1", "minseo": "pass-2"})
-    bots, kept = customers.bots_placed(declared, ORIGINS)
-    users = customers.personas(declared, ORIGINS, random.Random(1), kept) + bots
+    bots, kept = customers.bots_placed(declared, ORIGINS, TARGET)
+    users = customers.personas(declared, ORIGINS, TARGET, random.Random(1), kept) + bots
     monitor = next(index for index, user in enumerate(users) if user["id"] == "uptimerobot")
     rate = customers.rate_of(declared)
 
     firsts = set()
     for seed in range(20):
-        flows = customers.plan(declared, "community", users, "board.fsl.aps.or.kr", str(seed), rate=rate)["flows"]
+        flows = customers.plan(declared, "community", users, "board.range.fsl.aps.or.kr", str(seed), rate=rate)["flows"]
         placed = [at for at, flow in enumerate(flows) if flow["user"] == monitor]
         assert {later - earlier for earlier, later in zip(placed, placed[1:])} == {round(300 * rate)}
         assert placed[0] < 300 * rate
@@ -164,8 +164,8 @@ def test_the_customers_program_sends_a_bot_no_cookie_referer_or_language():
     program.loader.exec_module(loaded)
     box = loaded.Customers.__new__(loaded.Customers)
     box.jars = {0: {"sessionid": "a"}, 1: {"sessionid": "b"}}
-    box.pages = {0: "http://board.fsl.aps.or.kr/", 1: "http://board.fsl.aps.or.kr/"}
-    plan = {"host": "board.fsl.aps.or.kr", "users": [{"agent": "Chrome", "language": "ko-KR", "kind": "person"},
+    box.pages = {0: "http://board.range.fsl.aps.or.kr/", 1: "http://board.range.fsl.aps.or.kr/"}
+    plan = {"host": "board.range.fsl.aps.or.kr", "users": [{"agent": "Chrome", "language": "ko-KR", "kind": "person"},
                                            {"agent": "Googlebot", "language": "", "kind": "crawler"}]}
 
     person = box.headers(plan, {"user": 0}, "m1", None)
@@ -177,7 +177,7 @@ def test_the_customers_program_sends_a_bot_no_cookie_referer_or_language():
 
 
 def test_the_scanner_grabs_the_banner_by_address_with_its_own_headers():
-    bots, _ = customers.bots_placed(board_traffic(), ORIGINS)
+    bots, _ = customers.bots_placed(board_traffic(), ORIGINS, TARGET)
     scanner = next(bot for bot in bots if bot["id"] == "censys")
 
     assert scanner["kind"] == "scanner" and scanner["host"] == "121.134.88.42"
@@ -192,12 +192,12 @@ def test_the_customers_program_sends_a_bot_its_own_host_and_accept():
     program.loader.exec_module(loaded)
     box = loaded.Customers.__new__(loaded.Customers)
     box.jars, box.pages = {}, {}
-    plan = {"host": "board.fsl.aps.or.kr", "users": [{"agent": "Chrome", "kind": "person"},
+    plan = {"host": "board.range.fsl.aps.or.kr", "users": [{"agent": "Chrome", "kind": "person"},
                                            {"agent": "CensysInspect", "kind": "scanner", "host": "121.134.88.42",
                                             "accept": "*/*", "encoding": "gzip"}]}
 
     person = box.headers(plan, {"user": 0}, "m1", None)
     scanner = box.headers(plan, {"user": 1}, "m2", None)
 
-    assert person["Host"] == "board.fsl.aps.or.kr" and person["Accept"] == loaded.ACCEPT
+    assert person["Host"] == "board.range.fsl.aps.or.kr" and person["Accept"] == loaded.ACCEPT
     assert scanner["Host"] == "121.134.88.42" and scanner["Accept"] == "*/*" and scanner["Accept-Encoding"] == "gzip"

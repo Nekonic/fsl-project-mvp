@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from sandbox import crs
+from cr.config import site_name
 from sandbox.runner import RangeUnavailable
 
 DEFINITION = "wargames/{wargame}/topology.yaml"
@@ -30,7 +30,7 @@ SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
 SSHD_PAM = "/etc/pam.d/sshd"
 HOSTS_FILES = ("/etc/hosts", "/etc/cloud/templates/hosts.debian.tmpl")
-SITE_NAME = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+UPSTREAM = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d{1,5})")
 
 
 def timesyncd(server: str) -> str:
@@ -65,15 +65,13 @@ class Device:
     files: tuple[str, ...] = ()
     reload: str = ""
     pid: str = ""
-    names: tuple[str, ...] = ()
-    upstreams: dict[str, str] = field(default_factory=dict)
+    upstream: str = ""
     forwards: dict[int, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class WarmUp:
     role: str
-    host: str
     cases: str
     case: str
     within: float
@@ -125,13 +123,23 @@ class Definition:
         twice = sorted({role for role in roles if roles.count(role) > 1})
         if twice:
             raise ValueError(f"{self.wargame}: roles {twice} are filled by more than one device")
-        for device in self.devices.values():
-            unnamed = [name for name in device.names if not SITE_NAME.fullmatch(name)]
-            if unnamed:
-                raise ValueError(f"{self.wargame}: {device.name} names {unnamed}, which are no host names")
+        self.check_upstream()
         if self.warm_up is not None and self.warm_up.role not in roles:
             raise ValueError(f"{self.wargame}: the warm-up runs on the role {self.warm_up.role!r}, "
                              f"which no device fills")
+
+
+    def check_upstream(self) -> None:
+        waf = [device for device in self.devices.values() if "waf" in device.roles]
+        if not waf:
+            return
+        found = UPSTREAM.fullmatch(waf[0].upstream)
+        if not found:
+            raise ValueError(f"{self.wargame}: {waf[0].name} names upstream {waf[0].upstream!r}, "
+                             f"which is no <address>:<port>")
+        address = ipaddress.ip_address(found[1])
+        if not any(address in ipaddress.ip_network(cidr) for cidrs in self.lans.values() for cidr in cidrs):
+            raise ValueError(f"{self.wargame}: {waf[0].name}'s upstream {waf[0].upstream} is in no LAN")
 
 
 @dataclass(frozen=True)
@@ -176,8 +184,7 @@ def _device(name: str, entry: dict) -> Device:
         container=str(entry.get("container") or ""), rules=str(entry.get("rules") or ""),
         baseline=str(entry.get("baseline") or ""),
         files=tuple(str(path) for path in entry.get("files") or ()), reload=str(entry.get("reload") or ""), pid=str(entry.get("pid") or ""),
-        names=tuple(entry.get("names") or ()),
-        upstreams={str(key): str(value) for key, value in (entry.get("upstreams") or {}).items()},
+        upstream=str(entry.get("upstream") or ""),
         forwards={int(port): str(device) for port, device in (entry.get("forwards") or {}).items()},
     )
 
@@ -185,7 +192,7 @@ def _device(name: str, entry: dict) -> Device:
 def _warm_up(entry: dict | None) -> WarmUp | None:
     if not entry:
         return None
-    return WarmUp(role=str(entry["role"]), host=str(entry["host"]), cases=str(entry["cases"]), case=str(entry["case"]),
+    return WarmUp(role=str(entry["role"]), cases=str(entry["cases"]), case=str(entry["case"]),
                   within=float(entry["within"]), timeout=float(entry["timeout"]),
                   fields={str(key): str(value) for key, value in (entry.get("fields") or {}).items()})
 
@@ -274,28 +281,28 @@ class _Wired:
                 return port.address
         raise RangeUnavailable(f"{role} and {peer} share no LAN in {self.definition.wargame}'s topology")
 
-    def upstreams(self) -> dict[str, str]:
-        return {f"{wargame.upper()}_ADDRESS": address
-                for wargame, address in sorted(self.definition.filling("waf").upstreams.items())}
+    def site_upstream(self) -> str:
+        return self.definition.filling("waf").upstream
 
 
 def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot: int, upstream: str,
-                collector: str, customers: tuple[str, ...] = ()) -> dict[str, str]:
+                collector: str, customers: tuple[str, ...] = (), site: str = "") -> dict[str, str]:
     wired = _Wired(definition, ports)
     if role == "kali":
         [internet] = [port for port in wired.of("attacker") if port.origins]
         return {"INTERNET_ADDRESS": internet.address, "ORIGINS": " ".join(internet.extra)}
     if role == "waf":
         return {"GATEWAY": wired.facing("waf", "edge"), "LOG_SERVER": wired.of("log-server")[0].address,
-                "WARGAMES": definition.wargame, **wired.upstreams()}
+                "WARGAME": definition.wargame, "SITE": site, "SITE_UPSTREAM": wired.site_upstream()}
     if role == "infra":
         edge = definition.filling("edge")
         [front] = [wired.facing("edge", definition.devices[device].roles[0]) for device in edge.forwards.values()]
         return {"SLOT": str(slot), "WAF_FRONT": front, "UPSTREAM": upstream,
                 "IDS_LEGS": " ".join(port.address for port in ports if port.ids),
                 "LOG_SERVER": wired.of("log-server")[0].address, "COLLECTOR": collector,
-                "SITES": " ".join(definition.filling("waf").names), "CUSTOMERS": " ".join(customers)}
-    return {"WARGAMES": definition.wargame, **wired.upstreams()}
+                "SITES": site, "CUSTOMERS": " ".join(customers)}
+    return {"WARGAMES": definition.wargame, "SITE_ADDRESS": wired.site_upstream().rpartition(":")[0],
+            "SITE_NAME": site}
 
 
 def sed_literal(text: str) -> str:
@@ -310,15 +317,10 @@ def hosts_named(names: tuple[str, ...], address: str) -> str:
             f"sed -i {dropped} \"$f\"; printf '{lines}' >> \"$f\"; done")
 
 
-def named_on_boot(definition: Definition, ports: tuple[Port, ...], role: str) -> list[str]:
-    names = tuple(name for device in definition.devices.values() for name in device.names)
-    if not names:
+def named_on_boot(definition: Definition, ports: tuple[Port, ...], role: str, site: str) -> list[str]:
+    if role != "kali" or not site:
         return []
-    if role == "kali":
-        return [hosts_named(names, _Wired(definition, ports).facing("attacker", "edge"))]
-    if role == "waf":
-        return [crs.files_renamed(names), crs.names_served(names)]
-    return []
+    return [hosts_named((site,), _Wired(definition, ports).facing("attacker", "edge"))]
 
 
 def slot_env(values: dict[str, str]) -> str:
@@ -360,7 +362,8 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
-         manager: tuple[str, str] = ("", ""), tag: str = "") -> Plan:
+         manager: tuple[str, str] = ("", ""), tag: str = "", site: str = "") -> Plan:
+    site = site or site_name(definition.wargame)
     if not attacker_origins(origins):
         raise RangeUnavailable("the declaration names no origin, so Kali would stand on no Internet address")
     first = default_origin(origins, chosen_origin)
@@ -372,10 +375,10 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
     customers = tuple(address for held in customer_addresses(origins, chosen_origin).values() for address in held)
     nodes = []
     for name, role in definition.nodes.items():
-        env = environment(definition, ports, role, slot, upstream, collector, customers)
+        env = environment(definition, ports, role, slot, upstream, collector, customers, site)
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
                           user_data=user_data(name, role, env, collector, manager, tag,
                                               definition.answers.get(name, ""),
-                                              named_on_boot(definition, ports, role)), env=env))
+                                              named_on_boot(definition, ports, role, site)), env=env))
     logged = next(port.lan for port in ports if port.device == definition.filling("log-server").name)
     return Plan(slot=slot, wargame=definition.wargame, lans=lans, nodes=tuple(nodes), logged=logged)

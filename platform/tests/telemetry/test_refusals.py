@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from telemetry import waf_log
 
 AT = datetime(2026, 11, 21, 1, 0, tzinfo=timezone.utc)
-TAIL = 'server: board.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "board.fsl.aps.or.kr"'
+TAIL = 'server: board.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "board.range.fsl.aps.or.kr"'
 
 
 def test_a_deny_rule_names_the_client_it_refused():

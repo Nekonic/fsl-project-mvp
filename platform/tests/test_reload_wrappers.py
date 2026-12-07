@@ -13,7 +13,7 @@ from sandbox.runner import Ran
 ROOT = Path(__file__).resolve().parents[2]
 NGINX = ROOT / "deploy/roles/waf/nginx"
 SURICATASC = ROOT / "deploy/roles/infra/suricatasc"
-SETUP, EXCLUSIONS, AFTER, HTTP, BOARD, CORP = WafConfig().files
+SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = WafConfig().files
 SHA = "a" * 64
 
 
@@ -42,13 +42,13 @@ def limited(root: Path) -> bool:
 @pytest.mark.parametrize(("files", "asks"), [
     ({SETUP: "SecRuleEngine On\n"}, False),
     ({HTTP: "deny 73.0.0.11;\n"}, False),
-    ({BOARD: "location /wp-admin/ {\n    deny all;\n}\n"}, False),
+    ({SERVER: "location /wp-admin/ {\n    deny all;\n}\n"}, False),
     ({HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=120r/m;\n"}, True),
     ({HTTP: "limit_req_zone $binary_remote_addr\n    zone=perip:10m rate=120r/m;\n"}, True),
-    ({BOARD: "location / {\n    limit_req zone=perip burst=5;\n}\n"}, True),
+    ({SERVER: "location / {\n    limit_req zone=perip burst=5;\n}\n"}, True),
     ({HTTP: "limit_conn_zone $binary_remote_addr zone=held:10m;\n"}, False),
     ({HTTP: "# limit_req zone=perip;\n"}, False),
-    ({BOARD: 'add_header X-Note "limit_req";\n'}, False),
+    ({SERVER: 'add_header X-Note "limit_req";\n'}, False),
 ])
 def test_a_reload_asks_the_platform_only_when_the_site_files_hold_a_limit_req(tmp_path, files, asks):
     assert limited(laid_out(tmp_path, files)) is asks, (

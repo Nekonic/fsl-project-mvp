@@ -7,7 +7,7 @@ from testing.fakes import Gateway
 
 WAF = config.WafConfig()
 RELOAD = ["sh", "-c", WAF.reload]
-SETUP, EXCLUSIONS, AFTER, HTTP, BOARD, CORP = WAF.files
+SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = WAF.files
 EXCLUDE_Q = ('SecRule REQUEST_FILENAME "@beginsWith /search/" '
              '"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:q"\n')
 
@@ -34,7 +34,7 @@ def test_the_defence_edits_crs_setup_both_exclusion_files_and_the_nginx_files_be
         "/etc/nginx/modsecurity/crs/crs-setup.conf",
         "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
         "/etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
-        "/etc/nginx/defence/http.conf", "/etc/nginx/defence/board.conf", "/etc/nginx/defence/corp.conf")
+        "/etc/nginx/defence/http.conf", "/etc/nginx/defence/server.conf")
     assert config.build({}).waf.files == WAF.files, "the topology's WAF device names the same files"
 
 
@@ -57,7 +57,7 @@ def test_the_stock_files_are_the_shipped_crs_setup_and_every_other_file_empty():
     gateway = Gateway(stock_setup='SecAction "id:900990,phase:1,pass,nolog"\n')
 
     assert crs.stock(gateway, WAF) == {SETUP: 'SecAction "id:900990,phase:1,pass,nolog"\n', EXCLUSIONS: "",
-                                       AFTER: "", HTTP: "", BOARD: "", CORP: ""}
+                                       AFTER: "", HTTP: "", SERVER: ""}
     assert ["sh", "-c", crs.READ_STOCK, "sh", SETUP + ".example"] in [one.argv for one in gateway.sent]
 
 
@@ -93,15 +93,15 @@ def test_files_nginx_refuses_are_rolled_back_and_refused_with_the_file_and_line(
 @pytest.mark.parametrize("files, path, line", [
     ({"/etc/nginx/nginx.conf": ""}, "/etc/nginx/nginx.conf", None),
     ({HTTP: "deny all;\naccess_log off;\n"}, HTTP, 2),
-    ({BOARD: "  log_format mine '$remote_addr';\n"}, BOARD, 1),
-    ({CORP: "error_log /dev/null;\n"}, CORP, 1),
+    ({SERVER: "  log_format mine '$remote_addr';\n"}, SERVER, 1),
+    ({SERVER: "error_log /dev/null;\n"}, SERVER, 1),
     ({SETUP: "SecAuditEngine Off\n"}, SETUP, 1),
     ({AFTER: "SecRule ARGS \"@rx x\" \"id:1,ctl:auditEngine=Off,ctl:auditLogParts=+E\"\n"}, AFTER, None),
-    ({BOARD: "modsecurity_rules 'SecAuditLog /tmp/x';\n"}, BOARD, 1),
-    ({BOARD: "location / { access_log off; proxy_pass http://10.30.128.59; }\n"}, BOARD, 1),
+    ({SERVER: "modsecurity_rules 'SecAuditLog /tmp/x';\n"}, SERVER, 1),
+    ({SERVER: "location / { access_log off; proxy_pass http://10.30.128.59; }\n"}, SERVER, 1),
     ({HTTP: "set_real_ip_from 127.0.0.1;\n"}, HTTP, 1),
     ({HTTP: "deny all; real_ip_header X-Forwarded-For;\n"}, HTTP, 1),
-    ({BOARD: "real_ip_recursive on;\n"}, BOARD, 1),
+    ({SERVER: "real_ip_recursive on;\n"}, SERVER, 1),
     ({EXCLUSIONS: 7}, EXCLUSIONS, None),
 ])
 def test_a_file_the_defence_does_not_edit_or_a_logging_directive_never_reaches_the_waf(files, path, line):
@@ -120,7 +120,7 @@ def test_a_logging_directive_left_unloaded_in_a_live_file_is_refused_before_a_co
     gateway = Gateway(files={**Gateway().files, HTTP: "access_log /etc/cron.d/x;\n"})
 
     with pytest.raises(crs.WafRefused) as refused:
-        crs.apply({BOARD: "deny 203.0.113.9;\n"}, gateway, WAF)
+        crs.apply({SERVER: "deny 203.0.113.9;\n"}, gateway, WAF)
 
     assert (refused.value.errors[0].path, refused.value.errors[0].line) == (HTTP, 1)
     assert written(gateway) == [] and [one.argv for one in gateway.sent if one.argv == RELOAD] == []
@@ -236,8 +236,8 @@ def test_a_zone_not_keyed_by_the_client_s_address_is_shared_and_has_no_rate():
 def test_a_deny_counts_against_a_customer_address_only_where_it_reaches_the_whole_site():
     customers = ["73.0.0.11", "73.0.0.12"]
 
-    assert crs.denied_addresses({BOARD: "location /wp-admin/ {\n    deny all;\n}\n"}, customers) == []
-    assert crs.denied_addresses({BOARD: "allow 73.0.0.11;\ndeny all;\n"}, customers) == ["73.0.0.12"]
+    assert crs.denied_addresses({SERVER: "location /wp-admin/ {\n    deny all;\n}\n"}, customers) == []
+    assert crs.denied_addresses({SERVER: "allow 73.0.0.11;\ndeny all;\n"}, customers) == ["73.0.0.12"]
     assert crs.denied_addresses({HTTP: "# deny 73.0.0.0/24;\ndeny 5.188.10.10;\n"}, customers) == []
     assert crs.denied_addresses({EXCLUSIONS: 'SecRule REMOTE_ADDR "@ipMatch 73.0.0.12" \\\n    "id:1001,phase:1,deny"\n'},
                                 customers) == ["73.0.0.12"]
@@ -260,7 +260,7 @@ def test_a_limit_req_is_below_the_floor_by_its_zone_s_rate_or_its_burst():
     zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate={rate};\n"
 
     def below(rate: str, limit: str) -> list:
-        return crs.limits_below({HTTP: zone.format(rate=rate), BOARD: limit}, 90, 4)
+        return crs.limits_below({HTTP: zone.format(rate=rate), SERVER: limit}, 90, 4)
 
     assert below("60r/m", "limit_req zone=perip burst=10;\n") == [crs.Limit("perip", 60, 10)]
     assert below("2r/s", "limit_req zone=perip;\n") == [crs.Limit("perip", 120, 0)]
@@ -274,10 +274,3 @@ def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
     assert crs.rule_engine({SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly\n"}) == "DetectionOnly"
     assert crs.rule_engine({SETUP: "SecRuleEngine DetectionOnly\n", AFTER: "SecRuleEngine On\n"}) == "On"
     assert crs.detection_only({SETUP: "SecRuleEngine DetectionOnly\n"}, WAF) == {SETUP: "SecRuleEngine DetectionOnly\n"}
-
-
-def test_a_site_s_defence_file_is_found_by_the_first_label_of_its_name_until_a_bake_renames_it():
-    assert crs.site_file("board.fsl.aps.or.kr") == "/etc/nginx/defence/board.conf"
-    assert crs.site_file("corp.fsl.aps.or.kr") == "/etc/nginx/defence/corp.conf"
-    renamed = config.WafConfig(files=("/etc/nginx/defence/http.conf", "/etc/nginx/defence/board.fsl.aps.or.kr.conf"))
-    assert crs.site_file("board.fsl.aps.or.kr", renamed) == "/etc/nginx/defence/board.fsl.aps.or.kr.conf"

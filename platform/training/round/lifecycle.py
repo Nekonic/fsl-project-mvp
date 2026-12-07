@@ -860,7 +860,8 @@ def map_of(found: Round, side: str) -> dict:
     cfg = configured().range
     declared = read_declaration(Path(cfg.declaration), Path(cfg.source))
     wargame = found.allocation.wargame_id
-    learner = topology.learner(declared, wargame)
+    held = content.read_catalog()[wargame]
+    learner = topology.learner(declared, wargame, held.app, held.host)
     drawn = topology.graph(learner, slot_range(found.allocation.slot).wiring(), attacker_label(found, side))
     return topology.for_side(drawn, side)
 

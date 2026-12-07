@@ -80,10 +80,7 @@ for wargame in $WARGAMES; do
   composes="$composes $wargame.yaml"
 done
 python3 -I render.py --tag "$TAG" --mtu "$MTU" --settings wargames.yaml --into "$BASE" $composes
-: > "$BAKED"
-for wargame in $WARGAMES; do
-  echo "$(echo "$wargame" | tr 'a-z-' 'A-Z_')_ADDRESS=127.0.0.1" >> "$BAKED"
-done
+printf 'SITE_ADDRESS=127.0.0.1\nSITE_NAME=localhost\n' > "$BAKED"
 
 for wargame in $WARGAMES; do
   pulled "$wargame"

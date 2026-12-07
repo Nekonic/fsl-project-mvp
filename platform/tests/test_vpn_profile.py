@@ -37,5 +37,7 @@ def test_the_relay_keeps_answering_the_learners_pc_while_it_is_heard_from_and_mo
     assert relay.clients[51820] == stranger
 
 
-def test_each_wargame_s_target_is_its_site_name_which_public_dns_points_into_the_tunnel():
-    assert vpn.target_urls(ROOT) == (("board", "http://board.fsl.aps.or.kr/"), ("corp", "http://corp.fsl.aps.or.kr/"))
+def test_each_wargame_s_target_is_its_site_name_which_the_public_wildcard_points_into_the_tunnel():
+    assert vpn.target_urls(ROOT, "range.fsl.aps.or.kr") == (
+        ("board", "http://board.range.fsl.aps.or.kr/"), ("corp", "http://corp.range.fsl.aps.or.kr/"))
+    assert vpn.target_urls(ROOT, "") == (("board", "http://121.134.88.42/"), ("corp", "http://121.134.88.42/"))

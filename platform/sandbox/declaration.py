@@ -40,7 +40,6 @@ class Host:
     files: tuple[str, ...] = ()
     reload: str = ""
     pid: str = ""
-    names: tuple[str, ...] = ()
 
 @dataclass(frozen=True)
 class Declaration:
@@ -137,7 +136,7 @@ def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, 
     for wargame, definition in sorted(definitions.items()):
         for device in definition.devices.values():
             host = Host(node=device.node, container=device.container, rules=device.rules, files=device.files,
-                        reload=device.reload, pid=device.pid, names=device.names)
+                        reload=device.reload, pid=device.pid)
             if hosts.setdefault(device.name, host) != host:
                 raise ValueError(f"{wargame}'s topology declares {device.name} unlike another wargame's")
             for role in device.roles:

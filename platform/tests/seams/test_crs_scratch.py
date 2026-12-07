@@ -9,13 +9,13 @@ from testing.fakes import LAID_CONFIG, FakeRunner, replayed_requests
 
 WAF = WafConfig(reload="nginx -t 2>&1 && nginx -s reload 2>&1", pid="/run/nginx.pid")
 EXCLUSIONS = "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf"
-BOARD = "/etc/nginx/defence/board.conf"
+BOARD = "/etc/nginx/defence/server.conf"
 FILES = {EXCLUSIONS: 'SecRule REQUEST_FILENAME "@beginsWith /search/" '
                      '"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetById=942100;ARGS:q"\n',
          BOARD: "location /accounts/login/ {\n    limit_req zone=login;\n    proxy_pass http://board:8000;\n}\n"}
 PROBES = [
-    {"marker": "board-sqli-union", "method": "GET", "path": "/search/?q=1%27+UNION+SELECT", "host": "board.fsl.aps.or.kr"},
-    {"marker": "board-normal-comment", "method": "POST", "path": "/posts/1/comment/", "host": "board.fsl.aps.or.kr",
+    {"marker": "board-sqli-union", "method": "GET", "path": "/search/?q=1%27+UNION+SELECT", "host": "board.range.fsl.aps.or.kr"},
+    {"marker": "board-normal-comment", "method": "POST", "path": "/posts/1/comment/", "host": "board.range.fsl.aps.or.kr",
      "headers": {"Content-Type": "application/x-www-form-urlencoded", "Host": "evil"}, "body": "body=hi"},
 ]
 AUDIT = "\n".join(json.dumps(record) for record in [
@@ -77,7 +77,7 @@ def test_the_scratch_check_runs_nginx_t_on_its_own_prefix_and_never_writes_or_re
     assert "proxy_pass http://127.0.0.1:19007;" in script, "the copied site files proxy to the probe stub, not the target"
     assert exclusions.argv[4] == ("/var/lib/cr-crstest/test-7/modsecurity/crs/rules/"
                                   "REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf") and exclusions.stdin == FILES[EXCLUSIONS]
-    assert board.argv[4] == "/var/lib/cr-crstest/test-7/sites/board.conf"
+    assert board.argv[4] == "/var/lib/cr-crstest/test-7/sites/server.conf"
     assert "proxy_pass http://127.0.0.1:19007;" in board.stdin and "board:8000" not in board.stdin
     assert tested.argv[-1].startswith("nginx -t -p /var/lib/cr-crstest/test-7 -c /var/lib/cr-crstest/test-7/nginx.conf")
     assert "rm -rf /var/lib/cr-crstest/test-7" in removed.argv[-1]
@@ -86,7 +86,7 @@ def test_the_scratch_check_runs_nginx_t_on_its_own_prefix_and_never_writes_or_re
 
 def test_nginx_errors_come_back_with_the_live_file_and_line():
     waf = FakeRunner().answer(LIVE_FILES, EMPTY_LIVE).answer("nginx -t -p", (
-        "nginx: [emerg] unknown directive \"limit_reqq\" in /var/lib/cr-crstest/test-7/sites/board.conf:2\n"
+        "nginx: [emerg] unknown directive \"limit_reqq\" in /var/lib/cr-crstest/test-7/sites/server.conf:2\n"
         "nginx: configuration file /var/lib/cr-crstest/test-7/nginx.conf test failed\n"), 1)
 
     assert crs.scratch_check(FILES, waf, WAF, 7) == [
@@ -127,7 +127,7 @@ def test_the_scratch_test_replays_each_probe_to_loopback_and_reads_its_own_audit
     assert replayed_requests(replay.stdin) == [
         ("board-sqli-union", "http://127.0.0.1:18007/search/?q=1%27+UNION+SELECT"),
         ("board-normal-comment", "http://127.0.0.1:18007/posts/1/comment/")]
-    assert 'header = "Host: board.fsl.aps.or.kr"' in configs(replay.stdin)[0]
+    assert 'header = "Host: board.range.fsl.aps.or.kr"' in configs(replay.stdin)[0]
     assert 'header = "Host: evil"' not in configs(replay.stdin)[1]
     assert "printf %s Ym9keT1oaQ== | base64 -d > /var/lib/cr-crstest/test-7/bodies/1" in replay.stdin
     assert not any(one.argv[0] == "curl" for one in waf.sent)

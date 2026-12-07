@@ -211,7 +211,7 @@ apps = MigrationExecutor(connection).loader.project_state(
     [("training", "0003_bot_rounds"), ("telemetry", "0002_blocked_waf_lookups"), ("scoring", "0001_initial")]).apps
 now = datetime.now(timezone.utc)
 wargame = apps.get_model("training", "Wargame").objects.create(
-    id="board", title="Board", image="board", public_url="http://board.fsl.aps.or.kr", objective_model="loot",
+    id="board", title="Board", image="board", public_url="http://board.range.fsl.aps.or.kr", objective_model="loot",
     case_file="board.yaml")
 problem = apps.get_model("training", "Problem").objects.create(kind="round", wargame=wargame, side="both",
                                                                title="Bot problem")

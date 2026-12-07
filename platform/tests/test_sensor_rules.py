@@ -38,10 +38,11 @@ def test_the_port_variable_names_every_port_the_waf_proxies_to():
 
     ports = str(yaml.safe_load(SENSOR.read_text())["vars"]["port-groups"]["HTTP_PORTS"])
     declared = {int(port) for port in re.findall(r"\d+", ports)}
-    waf = (ROOT / "deploy/roles/waf/sites.conf").read_text()
-    upstream = {int(port) for port in re.findall(r"proxy_pass\s+http://[\w.-]+:(\d+)", waf)}
+    upstream = {int(device["upstream"].rpartition(":")[2])
+                for path in sorted(ROOT.glob("wargames/*/topology.yaml"))
+                for device in yaml.safe_load(path.read_text())["devices"].values() if "waf" in device.get("roles", ())}
 
-    assert upstream, "sites.conf names no upstream port"
+    assert upstream, "no topology names the WAF's upstream port"
     assert upstream <= declared, (
         f"the WAF proxies to {sorted(upstream)} but HTTP_PORTS is {ports}; a rule "
         f"written $HOME_NET $HTTP_PORTS would miss the traffic on the ports left out"

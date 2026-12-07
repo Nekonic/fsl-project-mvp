@@ -1,8 +1,7 @@
 id: board
+app: board
 title: Community board
 image: ghcr.io/nekonic/cr-board
-public_url: http://board.fsl.aps.or.kr
-hosts: [board.fsl.aps.or.kr]
 objective_model: loot_verified
 case_file: board.yaml
 default_traffic: community

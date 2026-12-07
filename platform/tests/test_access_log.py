@@ -44,7 +44,7 @@ def logged_marker(given: str) -> bool:
 
 
 def logged(status: int, request_id: str = "", client: str = "5.188.10.10", upstream: str = "") -> dict:
-    values = {"$time_iso8601": "2026-11-20T10:00:01+09:00", "$msec": "1795136401.237", "$remote_addr": client, "$host": "board.fsl.aps.or.kr",
+    values = {"$time_iso8601": "2026-11-20T10:00:01+09:00", "$msec": "1795136401.237", "$remote_addr": client, "$host": "board.range.fsl.aps.or.kr",
               "$request": "GET /posts/?q=1 HTTP/1.1", "$status": str(status),
               "$refused": refused_flag(status, upstream),
               "$logged_marker": request_id if logged_marker(request_id) else "",

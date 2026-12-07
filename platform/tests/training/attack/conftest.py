@@ -15,7 +15,7 @@ from training.attack import origins
 def cloud(monkeypatch, tmp_path):
     reached = AttackRange()
     built = config.build()
-    chosen = replace(built, box=replace(built.box, default_origin="ru", target_url="http://board.fsl.aps.or.kr"),
+    chosen = replace(built, box=replace(built.box, default_origin="ru"),
                      jump=replace(built.jump, directory=str(tmp_path / "jump"), host="jump.range.test", port=2222))
     for module in (service, origins):
         monkeypatch.setattr(module, "configured", lambda: chosen)
@@ -62,13 +62,13 @@ def codes(answer) -> list[str]:
 
 
 def denied_line(ip=RU) -> str:
-    return (f"2026/11/21 10:00:00 [error] 812#812: *41 access forbidden by rule, client: {ip}, server: board.fsl.aps.or.kr, "
-            'request: "GET /admin/ HTTP/1.1", host: "board.fsl.aps.or.kr"')
+    return (f"2026/11/21 10:00:00 [error] 812#812: *41 access forbidden by rule, client: {ip}, server: board.range.fsl.aps.or.kr, "
+            'request: "GET /admin/ HTTP/1.1", host: "board.range.fsl.aps.or.kr"')
 
 
 def limited_line(ip=RU, zone="perip") -> str:
     return (f'2026/11/21 10:00:00 [error] 812#812: *42 limiting requests, excess: 5.120 by zone "{zone}", '
-            f'client: {ip}, server: board.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "board.fsl.aps.or.kr"')
+            f'client: {ip}, server: board.range.fsl.aps.or.kr, request: "GET / HTTP/1.1", host: "board.range.fsl.aps.or.kr"')
 
 
 def error_document(at, line: str) -> dict:

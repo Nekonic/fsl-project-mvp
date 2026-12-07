@@ -19,7 +19,7 @@ now = datetime.now(timezone.utc)
 users = apps.get_model("auth", "User").objects
 attacker, defender = users.create(username="mina"), users.create(username="joon")
 wargame = apps.get_model("training", "Wargame").objects.create(
-    id="board", title="Board", image="board", public_url="http://board.fsl.aps.or.kr", objective_model="loot",
+    id="board", title="Board", image="board", public_url="http://board.range.fsl.aps.or.kr", objective_model="loot",
     case_file="board.yaml")
 apps.get_model("training", "Problem").objects.create(wargame=wargame, side="both", title="One", author=defender)
 allocation = apps.get_model("training", "Allocation").objects.create(wargame=wargame, purpose="round", slot=1,

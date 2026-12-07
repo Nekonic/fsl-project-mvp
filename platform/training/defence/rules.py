@@ -187,17 +187,6 @@ def gateway_of(found: Round, cfg: config.Config | None = None):
     return substrate.range_of(found, cfg).runner(cfg.waf.role), cfg.waf
 
 
-def other_wargames_hosts(found: Round) -> list[str]:
-    catalog = content.read_catalog()
-    own = catalog.get(found.allocation.wargame_id)
-    every = {host for wargame in catalog.values() for host in wargame.hosts}
-    return sorted(every - set(own.hosts if own else ()))
-
-
-def round_files(found: Round, files: Mapping[str, str]) -> dict[str, str]:
-    return crs.without_sites(files, other_wargames_hosts(found), configured().waf)
-
-
 logger = logging.getLogger(__name__)
 
 
@@ -243,10 +232,8 @@ def attack_requests(found: Round) -> list[dict]:
 
 def origin_lines(found: Round) -> list[dict]:
     lines: dict[tuple[str, str | None, str], dict] = {}
-    own = list(found.snapshot["wargame"]["hosts"])[0]
-    named = {host for wargame in content.read_catalog().values() for host in wargame.hosts}
+    host = list(found.snapshot["wargame"]["hosts"])[0]
     for request in waf_log.origin_requests(found):
-        host = request.host if request.host in named else own
         line = (request.method, host, request.path)
         if line in lines:
             lines[line]["markers"].append(request.marker)
@@ -263,8 +250,6 @@ def version(found: Round, engine: str, number: int) -> RuleSet:
     made = RuleSet.objects.filter(round=found, engine=engine_given(engine), version=number).first()
     if made is None:
         raise errors.NotFound()
-    if made.engine == ENGINE_WAF:
-        made.files = round_files(found, made.files)
     return made
 
 

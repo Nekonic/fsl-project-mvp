@@ -25,8 +25,7 @@ const WAF_FILES = [
   "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
   "/etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
   "/etc/nginx/defence/http.conf",
-  "/etc/nginx/defence/board.conf",
-  "/etc/nginx/defence/corp.conf",
+  "/etc/nginx/defence/server.conf",
 ];
 
 const STATE_OF_STATUS = { ACTIVE: "running", BUILD: "building" } as const;

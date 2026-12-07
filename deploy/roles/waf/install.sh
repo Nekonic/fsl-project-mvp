@@ -25,7 +25,7 @@ ERROR_LOG=/var/log/nginx/error.log
 PROBE_SHARE=/usr/local/share/cr
 CRS_TEST_DIR=/var/lib/cr-crstest
 SHARE=/usr/local/share/slot
-LISTENERS=/etc/nginx/slot
+SLOT_NGINX=/etc/nginx/slot
 
 export DEBIAN_FRONTEND=noninteractive
 APT="apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
@@ -83,16 +83,10 @@ modsecurity_built() {
   touch "$BUILT"
 }
 
-upstreams_named() {
-  sed -i -e '/[[:space:]]board$/d' -e '/[[:space:]]corp-wp$/d' /etc/hosts
-  printf '%s board\n%s corp-wp\n' "$1" "$2" >> /etc/hosts
-}
-
-sites_listening() {
-  install -d -m 0755 "$LISTENERS"
-  for wargame in board corp; do
-    printf 'listen 80;\n' > "$LISTENERS/$wargame.listen"
-  done
+slot_placeholders() {
+  install -d -m 0755 "$SLOT_NGINX"
+  printf 'upstream site {\n    server 127.0.0.1:9;\n}\n' > "$SLOT_NGINX/upstream.conf"
+  printf 'server_name _;\n' > "$SLOT_NGINX/server_name.conf"
 }
 
 rsyslog_may_read_the_waf_logs() {
@@ -141,18 +135,17 @@ echo "load_module /usr/lib/nginx/modules/ngx_http_modsecurity_module.so;" > /etc
 [ -f "$EXCLUSIONS" ] || install -m 0644 /dev/null "$EXCLUSIONS"
 [ -f "$AFTER_EXCLUSIONS" ] || install -m 0644 /dev/null "$AFTER_EXCLUSIONS"
 install -d -m 0755 "$DEFENCE_DIR"
-for site in http.conf board.conf corp.conf; do
+for site in http.conf server.conf; do
   [ -f "$DEFENCE_DIR/$site" ] || install -m 0644 /dev/null "$DEFENCE_DIR/$site"
 done
 
 install -m 0644 modsecurity.conf "$MODSEC_DIR/modsecurity.conf"
 rules_included_by_name
 install -m 0644 sites.conf /etc/nginx/conf.d/sites.conf
-sites_listening
+slot_placeholders
 rm -f /etc/nginx/sites-enabled/default
 install -d -o www-data -g adm -m 750 /var/log/modsecurity /var/log/modsecurity/audit
 install -d -o www-data -m 700 /var/cache/modsecurity
-upstreams_named 127.0.0.1 127.0.0.1
 
 install -d -m 0755 "$SHARE"
 install -m 0644 log-shipper.conf "$SHARE/log-shipper.conf"

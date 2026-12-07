@@ -45,17 +45,15 @@ devices:
   cr-waf:
     node: cr-waf
     roles: [waf]
-    names: [board.fsl.aps.or.kr, corp.fsl.aps.or.kr]
     files:
       - /etc/nginx/modsecurity/crs/crs-setup.conf
       - /etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf
       - /etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf
       - /etc/nginx/defence/http.conf
-      - /etc/nginx/defence/board.conf
-      - /etc/nginx/defence/corp.conf
+      - /etc/nginx/defence/server.conf
     reload: nginx -t 2>&1 && nginx -s reload 2>&1
     pid: /run/nginx.pid
-    upstreams: {board: 10.30.128.59, corp: 10.30.128.60}
+    upstream: 10.30.128.59:8000
   cr-target: {node: cr-target, roles: [wargames]}
   board: {node: cr-target, container: board, roles: [board]}
   board-db: {node: cr-target, container: board-db, roles: [board-db]}

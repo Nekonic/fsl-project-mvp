@@ -92,10 +92,9 @@ def test_the_scratch_instance_listens_on_loopback_only_and_keeps_every_file_unde
     scratch = crs.scratch_for(config, 42)
     conf = rendered_template(scratch)
 
-    assert re.findall(r"^\s*listen (.+)$", conf, re.M) == [f"127.0.0.1:{scratch.port} default_server;",
-                                                         f"127.0.0.1:{scratch.port};"]
+    assert re.findall(r"^\s*listen (.+)$", conf, re.M) == [f"127.0.0.1:{scratch.port} default_server;"]
     assert re.findall(r"^\s*include (\S+);", conf, re.M) == [
-        f"{scratch.sites}/http.conf", f"{scratch.sites}/board.conf", f"{scratch.sites}/corp.conf"], (
+        f"{scratch.sites}/http.conf", f"{scratch.sites}/server.conf"], (
         "the defence's nginx files load where the live site config loads them")
     assert f"proxy_pass http://127.0.0.1:{scratch.upstream_port};" in conf
     assert f"modsecurity_rules_file {scratch.tree}/modsecurity.conf;" in conf
@@ -193,7 +192,7 @@ def test_the_infra_runs_the_offline_replay_with_the_live_sensor_s_image_and_sett
 
 def test_a_recorded_response_written_by_the_probe_recorder_is_what_the_stub_answers(tmp_path):
     stub = upstream_module()
-    recorder.written(tmp_path, "board-sqli-union.request.json", {"method": "GET", "path": "/search", "host": "board.fsl.aps.or.kr"})
+    recorder.written(tmp_path, "board-sqli-union.request.json", {"method": "GET", "path": "/search", "host": "board.range.fsl.aps.or.kr"})
     recorder.written(tmp_path, "board-sqli-union.response.json", {"status": 403, "body": "denied"})
     recording = ruletest.Recording(case="board-sqli-union", malicious=True, tool_case=False, expect=None,
                                    marker="probe-1", in_manifest=True, folder=tmp_path)
@@ -219,7 +218,7 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
         def log_message(self, shape, *args) -> None:
             return
 
-    probes = [{"marker": "probe-1", "method": "GET", "host": "board.fsl.aps.or.kr", "path": '/s/?q=1%27&x=a"b\\c',
+    probes = [{"marker": "probe-1", "method": "GET", "host": "board.range.fsl.aps.or.kr", "path": '/s/?q=1%27&x=a"b\\c',
                "headers": {"Host": "evil", "Content-Length": "9"}},
               {"marker": "probe-2", "method": "POST", "path": "/evil/", "body": "@/etc/passwd\nnext"},
               {"marker": "probe-3", "method": "PUT", "path": "/../up", "body": ""}]
@@ -233,7 +232,7 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
             serving.shutdown()
 
     assert {marker: answer["status"] for marker, answer in crs.replayed_answers(ran.stdout, probes).items()} == {"probe-1": 200, "probe-2": 403, "probe-3": 200}
-    assert seen == [("GET", '/s/?q=1%27&x=a"b\\c', "board.fsl.aps.or.kr", "probe-1", ""),
+    assert seen == [("GET", '/s/?q=1%27&x=a"b\\c', "board.range.fsl.aps.or.kr", "probe-1", ""),
                     ("POST", "/evil/", "localhost", "probe-2", "@/etc/passwd\nnext"),
                     ("PUT", "/../up", "localhost", "probe-3", "")]
 
@@ -290,8 +289,8 @@ def test_a_403_is_a_deny_only_when_nginx_logged_that_request_as_forbidden_by_rul
                "m3": {"status": 200, "refused": False}, "m4": {"status": 403, "refused": True}}
     error_log = ('2026/12/05 01:00:00 [error] 7#7: *1 ModSecurity: Access denied with code 403 (phase 2), '
                  'request: "GET /?id=1 HTTP/1.1"\n'
-                 '2026/12/05 01:00:01 [error] 7#7: *1 access forbidden by rule, client: 127.0.0.1, server: board.fsl.aps.or.kr, '
-                 'request: "GET / HTTP/1.1", host: "board.fsl.aps.or.kr"\n')
+                 '2026/12/05 01:00:01 [error] 7#7: *1 access forbidden by rule, client: 127.0.0.1, server: board.range.fsl.aps.or.kr, '
+                 'request: "GET / HTTP/1.1", host: "board.range.fsl.aps.or.kr"\n')
 
     assert crs.denied_probes(error_log, probes, answers) == frozenset({"m2"}), (
         "review r55 N6: a refusal by nginx deny was counted as the rules' refusal")

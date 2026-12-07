@@ -341,7 +341,7 @@ def test_the_checker_sees_a_reach_into_another_unit_s_inner_module(monkeypatch):
     assert cross_part_strays("training/content/problems.py") == ["users/blocks.py"]
 
 
-CONTENT_REACHES = {"cr/errors.py", "sandbox/crs.py", "training/attack/cases.py", "training/models.py"}
+CONTENT_REACHES = {"cr/config.py", "cr/errors.py", "sandbox/crs.py", "training/attack/cases.py", "training/models.py"}
 
 
 @pytest.mark.parametrize("path", [path for path in modules() if part_of(path) == "training/content"

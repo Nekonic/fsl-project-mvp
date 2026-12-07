@@ -30,7 +30,7 @@ FLOOR_REFUSED = "limit_req 하한보다 낮음"
 KEEP_ALIVE = """
 import http.client, sys, time
 log = open(sys.argv[1], "a", buffering=1)
-connection = http.client.HTTPConnection("board.fsl.aps.or.kr", 80, timeout=5)
+connection = http.client.HTTPConnection(sys.argv[4], 80, timeout=5)
 deadline = time.time() + float(sys.argv[2])
 while time.time() < deadline:
     try:
@@ -50,7 +50,7 @@ log.write("end\\n")
 
 def held_connection(allocation: int, log: str) -> None:
     started = run(ATTACKER, ["sh", "-c", f"nohup python3 -c {shlex.quote(KEEP_ALIVE)} {shlex.quote(log)} "
-                                         f"{HELD_FOR_S} {EVERY_S} >/dev/null 2>&1 &"], allocation=allocation)
+                                         f"{HELD_FOR_S} {EVERY_S} {plays.site_name('board')} >/dev/null 2>&1 &"], allocation=allocation)
     assert started.ok, f"could not open the held connection on the attacker box: {started.stderr}"
 
 
@@ -161,7 +161,7 @@ def test_customers_keep_reaching_the_target_after_the_spend(spent_round):
 
 def burst(played: plays.Played) -> None:
     sent = run(ATTACKER, ["sh", "-c", f"for i in $(seq {BURST}); do curl -s -o /dev/null --max-time 10 "
-                                      f"http://board.fsl.aps.or.kr/ & done; wait"], timeout=120, allocation=played.allocation)
+                                      f"http://{plays.site_name('board')}/ & done; wait"], timeout=120, allocation=played.allocation)
     assert sent.ok, f"the attacker box could not send its burst: {sent.stderr}"
 
 

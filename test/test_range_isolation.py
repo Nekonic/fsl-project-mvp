@@ -14,11 +14,11 @@ from range import ATTACKER, BOARD, LOG_SERVER, log_collector, platform_addresses
 WAF = "waf"
 PROBERS = (ATTACKER, WAF, BOARD)
 ROUTER = "121.134.88.42"
-PUBLIC_NAME = "board.fsl.aps.or.kr"
+PUBLIC_NAME = plays.site_name("board")
 DEFAULT_DEV = re.compile(r"^default via \S+ dev (\S+)", re.M)
 ADDRESS = re.compile(r"^\d+:\s+(\S+)\s+inet\s+(\S+)", re.M)
-UPSTREAM = re.compile(r"^(\S+)\s+(board|corp-wp)$", re.M)
-PAST_THE_WAF = {"board": 8000, "corp-wp": 80}
+UPSTREAM = re.compile(r"^\s*server\s+([\d.]+):(\d+);", re.M)
+SITE_UPSTREAM = "/etc/nginx/slot/upstream.conf"
 NAMED_ONLY_INSIDE = ("board", "corp-wp", "board-db", "corp-db")
 SERVICE_PORTS = "22,80,443,514,3306,5140,5601,8000,8080,9200"
 OPEN_PORT = re.compile(r"^(\d+)/tcp\s+open\b", re.M)
@@ -45,7 +45,7 @@ def waf_side(allocation: int | None = None) -> dict:
     return run_side_by_side(WAF, {
         "addresses": ["ip", "-o", "-4", "addr", "show"],
         "route": ["ip", "-4", "route", "show", "default"],
-        "upstreams": ["getent", "hosts", *PAST_THE_WAF],
+        "upstreams": ["cat", SITE_UPSTREAM],
     }, allocation=allocation)
 
 
@@ -69,7 +69,7 @@ def facts():
     return {
         "waf": front_of(waf),
         "public": public[0] if public else "",
-        "upstreams": {name: address for address, name in UPSTREAM.findall(waf["upstreams"].stdout)},
+        "upstreams": [(address, int(port)) for address, port in UPSTREAM.findall(waf["upstreams"].stdout)],
         "platform": platform_addresses(collector),
         "control": control,
         "own": {role: sorted(str(one.ip) for one in found) for role, found in own.items()},
@@ -82,7 +82,7 @@ def probes(facts) -> dict[str, list[tuple[str, int]]]:
         "outside": [("1.1.1.1", 443), ("169.254.169.254", 80)],
         "way in": [(facts["public"], 80)],
         "behind the router": [(facts["waf"], 80)],
-        "past the waf": [(facts["upstreams"][name], port) for name, port in sorted(PAST_THE_WAF.items())],
+        "past the waf": list(facts["upstreams"]),
     }
 
 
@@ -119,7 +119,7 @@ def test_no_learner_shell_reaches_the_internet_or_the_cloud_s_metadata(reached, 
 
 
 def test_the_attacker_reaches_the_sites_only_through_the_waf(reached, facts):
-    assert sorted(facts["upstreams"]) == sorted(PAST_THE_WAF), f"the WAF names no upstream for {facts['upstreams']}"
+    assert len(facts["upstreams"]) == 1, f"the WAF's {SITE_UPSTREAM} names {facts['upstreams']}, not one upstream"
     assert facts["public"] == ROUTER and (facts["public"], 80) in reached[ATTACKER], (
         f"the attack has no way in at all: {PUBLIC_NAME} names {facts['public']!r} on Kali")
     behind = reaching(reached, facts, ATTACKER, "behind the router")
@@ -130,7 +130,7 @@ def test_the_attacker_reaches_the_sites_only_through_the_waf(reached, facts):
     assert not past, f"Kali reaches {past} through the edge without passing the WAF, so the WAF's rules decide nothing"
     named = run_side_by_side(ATTACKER, {name: ["getent", "hosts", name] for name in NAMED_ONLY_INSIDE})
     assert not [name for name, found in named.items() if found.exit_code == 0], (
-        "a target behind the WAF is named on Kali, so a URL by its name skips board.fsl.aps.or.kr and the WAF")
+        f"a target behind the WAF is named on Kali, so a URL by its name skips {PUBLIC_NAME} and the WAF")
 
 
 def test_the_attacker_pings_and_traces_the_router_s_public_address():

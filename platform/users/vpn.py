@@ -131,5 +131,7 @@ def targets(held: VpnProfile) -> tuple[tuple[str, str], ...]:
     if held.attached_slot is None:
         return ()
     attached = slot_range(held.attached_slot).wargame
-    return tuple((wargame, url) for wargame, url in tunnel.target_urls(Path(configured().range.source))
+    held_range = configured().range
+    return tuple((wargame, url) for wargame, url in tunnel.target_urls(Path(held_range.source),
+                                                                       held_range.openstack.site_domain)
                  if wargame == attached)

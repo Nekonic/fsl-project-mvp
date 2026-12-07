@@ -17,7 +17,7 @@ CURRENT, SPENT, CUSTOMER = "5.188.10.10", "5.188.10.11", "203.0.113.50"
 def logged(seconds, ip, marker=None, request="GET /search/?q=x HTTP/1.1"):
     at = (START + timedelta(seconds=seconds)).isoformat()
     return {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip, "status": 200,
-            "vhost": "board.fsl.aps.or.kr", "request": request, **({"request_id": marker} if marker else {})}
+            "vhost": "board.range.fsl.aps.or.kr", "request": request, **({"request_id": marker} if marker else {})}
 
 
 def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothing_else_does():
@@ -40,9 +40,9 @@ def test_rows_from_the_round_s_attacker_origins_become_origin_requests_and_nothi
 
     assert found_requests == (
         waf_log.OriginRequest(id="tunnelled", at=START + timedelta(seconds=10), ip=CURRENT, method="GET",
-                             host="board.fsl.aps.or.kr", path="/search/?q=x", status=200),
+                             host="board.range.fsl.aps.or.kr", path="/search/?q=x", status=200),
         waf_log.OriginRequest(id="from-spent", at=START + timedelta(seconds=20), ip=SPENT, method="POST",
-                             host="board.fsl.aps.or.kr", path="/accounts/login/", status=200))
+                             host="board.range.fsl.aps.or.kr", path="/accounts/login/", status=200))
     assert [one.marker for one in found_requests] == ["log:tunnelled", "log:from-spent"]
 
 

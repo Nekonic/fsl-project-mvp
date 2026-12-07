@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from cr.config import site_name
 from cr.errors import ServerError
 from domain.problems import CatalogCase, WargameCatalog
 from domain.traffic import limit_burst_floor, limit_floor
@@ -18,9 +19,8 @@ from training.attack.cases import load_cases
 WARGAMES = "wargames"
 CASES = "cases"
 DECLARED = "wargame.yaml"
-FIELDS = ("id", "title", "image", "public_url", "hosts", "objective_model", "case_file", "default_traffic")
+FIELDS = ("id", "app", "title", "image", "objective_model", "case_file", "default_traffic")
 OBJECTIVE_MODELS = ("loot_verified", "effect_observed")
-WAF = "waf"
 TIER_FIELDS = ("key", "name", "category", "difficulty")
 SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", "probes/manifest.json")
 
@@ -61,10 +61,10 @@ class Probes:
 @dataclass(frozen=True)
 class Wargame:
     id: str
+    app: str
     title: str
     image: str
-    public_url: str
-    hosts: tuple[str, ...]
+    host: str
     objective_model: str
     case_file: str
     default_traffic: str | None
@@ -75,6 +75,14 @@ class Wargame:
     probes: Probes | None
     limit_floor_rpm: int | None = None
     limit_floor_burst: int | None = None
+
+    @property
+    def public_url(self) -> str:
+        return f"http://{self.host}"
+
+    @property
+    def hosts(self) -> tuple[str, ...]:
+        return (self.host,)
 
     @property
     def recorded(self) -> frozenset[str]:
@@ -154,17 +162,13 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         raise CatalogBroken(f"{folder / DECLARED} names id {declared['id']!r} in folder {wargame_id!r}")
     if declared["objective_model"] not in OBJECTIVE_MODELS:
         raise CatalogBroken(f"{folder / DECLARED} objective_model must be one of {OBJECTIVE_MODELS}")
-    hosts = tuple(declared["hosts"] or ())
-    served = waf_names(folder)
-    if not hosts or not set(hosts) <= served:
-        raise CatalogBroken(f"{folder / DECLARED} hosts {hosts} are not all served by the topology's WAF")
     profiles = traffic_profiles(folder)
     if declared["default_traffic"] is not None and declared["default_traffic"] not in profiles:
         raise CatalogBroken(f"{folder / DECLARED} default_traffic {declared['default_traffic']!r} is not a profile")
     cases = read_cases(root / CASES / declared["case_file"])
     return Wargame(
-        id=wargame_id, title=str(declared["title"]), image=str(declared["image"]),
-        public_url=str(declared["public_url"]), hosts=hosts, objective_model=declared["objective_model"],
+        id=wargame_id, app=str(declared["app"]), title=str(declared["title"]), image=str(declared["image"]),
+        host=site_name(wargame_id), objective_model=declared["objective_model"],
         case_file=declared["case_file"], default_traffic=declared["default_traffic"], cases=cases,
         objectives=read_objectives(folder), secret=read_secret(folder), traffic_profiles=profiles, probes=read_probes(folder),
         limit_floor_rpm=read_limit_floor(folder), limit_floor_burst=read_limit_burst_floor(folder),
@@ -175,12 +179,6 @@ def loaded(path: Path) -> Any:
     if not path.is_file():
         raise CatalogBroken(f"{path} is missing")
     return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
-def waf_names(folder: Path) -> set[str]:
-    devices = (loaded(folder / "topology.yaml") or {}).get("devices") or {}
-    return {name for device in devices.values() if WAF in (device.get("roles") or [])
-            for name in device.get("names") or []}
 
 
 def traffic_profiles(folder: Path) -> tuple[str, ...]:

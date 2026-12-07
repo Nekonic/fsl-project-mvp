@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from cr.config import VpnConfig, configured
+from cr.config import VpnConfig, configured, site_name
 from sandbox import stack_plan
 
 KALI_PORT = 51820
@@ -116,19 +116,10 @@ def target_addresses(source: Path) -> tuple[str, ...]:
     return tuple(sorted(held, key=ipaddress.ip_address))
 
 
-def wargame_names(source: Path) -> dict[str, tuple[str, ...]]:
-    found: dict[str, tuple[str, ...]] = {}
-    for wargame in stack_plan.wargames(source):
-        definition = stack_plan.read(source, wargame)
-        found[wargame] = tuple(name for device in definition.devices.values() for name in device.names
-                               if name.split(".")[0] == wargame)
-    return found
-
-
-def target_urls(source: Path) -> tuple[tuple[str, str], ...]:
-    named = wargame_names(source)
-    return tuple((wargame, f"http://{held}/") for wargame, addresses in wargame_targets(source).items()
-                 for held in (named.get(wargame) or addresses))
+def target_urls(source: Path, domain: str) -> tuple[tuple[str, str], ...]:
+    return tuple((wargame, f"http://{site_name(wargame, domain)}/" if domain else f"http://{address}/")
+                 for wargame, addresses in wargame_targets(source).items()
+                 for address in (addresses[:1] if domain else addresses))
 
 
 def profile_text(profile: Profile) -> str:

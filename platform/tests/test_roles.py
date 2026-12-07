@@ -270,8 +270,7 @@ def test_kali_resolves_the_sites_to_the_router_s_public_address_and_routes_throu
     assert assigned("kali/install.sh")["ROUTER"] == router
     assert assigned("kali/slot-boot")["ROUTER"] == router
     assert assigned("infra/slot-boot")["ROUTER"] == router
-    assert sorted(device("cr-waf").names) == ["board.fsl.aps.or.kr", "corp.fsl.aps.or.kr"]
-    assert "'%s board.fsl.aps.or.kr\\n%s corp.fsl.aps.or.kr\\n'" in text("kali/install.sh")
+    assert "fsl.aps.or.kr" not in text("kali/install.sh"), "cloud-init names the slot's one site on every boot"
     assert 'ip route replace default via "$ROUTER" dev "$internet" onlink src "$source"' in text("kali/slot-boot")
 
 
@@ -357,21 +356,22 @@ def test_the_waf_validates_its_configuration_and_reloads_as_the_platform_asks(wa
     assert waf.files == (f"{modsec}/crs/crs-setup.conf",
                          assigned("waf/install.sh")["EXCLUSIONS"].replace("$MODSEC_DIR", modsec),
                          assigned("waf/install.sh")["AFTER_EXCLUSIONS"].replace("$MODSEC_DIR", modsec),
-                         f"{sites}/http.conf", f"{sites}/board.conf", f"{sites}/corp.conf")
+                         f"{sites}/http.conf", f"{sites}/server.conf")
     assert waf.reload.split()[:2] == ["nginx", "-t"] and "nginx -s reload" in waf.reload
     assert '[ -f "$EXCLUSIONS" ] || install -m 0644 /dev/null "$EXCLUSIONS"' in script
     assert '[ -f "$AFTER_EXCLUSIONS" ] || install -m 0644 /dev/null "$AFTER_EXCLUSIONS"' in script
     assert '[ -f "$DEFENCE_DIR/$site" ] || install -m 0644 /dev/null "$DEFENCE_DIR/$site"' in script
     assert "nginx -t\n" in script
-    assert "Before=nginx.service" in text("waf/slot-boot.service"), "nginx resolves board and corp-wp when it starts"
+    assert "Before=nginx.service" in text("waf/slot-boot.service"), "nginx reads the slot's upstream when it starts"
 
 
-def test_the_waf_and_the_target_agree_on_the_names_of_the_wargames_addresses():
+def test_the_waf_and_the_target_take_the_site_s_address_from_the_same_device():
     render = render_module()
-    boot = text("waf/slot-boot")
 
     for wargame in sorted(WARGAMES):
-        assert f"${render.address_variable(wargame)}" in boot
+        nodes = {node.role: node.env for node in planned(wargame).nodes}
+        assert nodes["waf"]["SITE_UPSTREAM"].rpartition(":")[0] == nodes["target"][render.SITE_ADDRESS]
+        assert nodes["waf"]["SITE"] == nodes["target"]["SITE_NAME"] == nodes["infra"]["SITES"]
 
 
 def test_the_infra_runs_the_sensor_image_pinned_by_its_digest():
@@ -472,7 +472,7 @@ def test_the_infra_holds_the_customer_addresses_on_a_dummy_link_and_reaches_the_
     assert 'ip addr replace "$address/32" dev customers' in boot, (
         "a /24 on the dummy link would route the attackers' replies into it")
     assert "printf '%s %s\\n' \"$WAF_FRONT\" \"$site\" >> /etc/hosts" in boot
-    assert env["SITES"].split() == list(device("cr-waf").names)
+    assert env["SITES"].split() == [f"{definition().wargame}.range.fsl.aps.or.kr"]
     assert not set(env["CUSTOMERS"].split()) & {row for origin in DECLARED.origins if origin.attacker
                                                   for row in stack_plan.origin_addresses(origin.subnet, 1)}
 
@@ -517,18 +517,17 @@ def test_the_target_runs_both_wargames_by_the_images_ci_builds_at_the_baked_tag(
             assert service["container_name"] == name
 
 
-def test_the_target_publishes_each_front_on_the_port_the_waf_proxies_to_and_keeps_the_databases_inside():
-    proxied = dict(re.findall(r"proxy_pass http://([a-z-]+):(\d+);", text("waf/sites.conf")))
+def test_the_target_publishes_its_front_on_the_port_the_waf_proxies_to_and_keeps_the_databases_inside():
     render = render_module()
+    fronts = yaml.safe_load(text("target/wargames.yaml"))["fronts"]
 
     for wargame, document in rendered_wargames().items():
-        networks = document["networks"]
-        assert networks[render.BACKEND]["internal"] is True
+        port = definition(wargame).filling("waf").upstream.rpartition(":")[2]
+        assert document["networks"][render.BACKEND]["internal"] is True
         for name, service in document["services"].items():
-            if name in proxied:
-                port = proxied[name]
-                assert service["ports"] == [f"${{{render.address_variable(wargame)}:?the slot names the "
-                                            f"{wargame} address}}:{port}:{port}"]
+            if name in fronts:
+                assert str(fronts[name]) == port, f"{wargame}: the WAF proxies to {port}, {name} listens on {fronts[name]}"
+                assert service["ports"] == [f"${{{render.SITE_ADDRESS}:?the slot names the site address}}:{port}:{port}"]
                 assert set(service["networks"]) == {render.BACKEND, render.FRONT}
             else:
                 assert "ports" not in service and set(service["networks"]) == {render.BACKEND}
@@ -553,18 +552,3 @@ def test_the_target_keeps_pristine_data_and_restores_it_into_empty_volumes_only(
     assert boot.index("up --no-start --pull never") < boot.index("restored ") < boot.index("up -d --wait")
 
 
-@pytest.mark.parametrize("wargame", WARGAMES)
-def test_a_request_by_the_bare_address_reaches_the_slot_s_own_wargame(wargame, tmp_path):
-    listeners = assigned("waf/slot-boot")["LISTENERS"]
-    servers = re.findall(r"^server\s*\{.*?^\}", text("waf/sites.conf"), re.M | re.S)
-    listened = {re.search(rf"include {listeners}/(\S+)\.listen;", server)[1]: server for server in servers}
-    for site in listened:
-        (tmp_path / f"{site}.listen").write_text("")
-    loop = re.search(r'^for listening in "\$LISTENERS".*?^done$', text("waf/slot-boot"), re.M | re.S)[0]
-
-    subprocess.run(["sh", "-ec", loop], check=True, env={"LISTENERS": str(tmp_path), "WARGAMES": wargame})
-
-    defaults = [site for site in listened if "default_server" in (tmp_path / f"{site}.listen").read_text()]
-    assert defaults == [wargame], "nginx hands a Host it has no name for to its default server"
-    assert f"server_name {wargame}.fsl.aps.or.kr;" in listened[wargame]
-    assert all((tmp_path / f"{site}.listen").read_text().startswith("listen 80") for site in listened)

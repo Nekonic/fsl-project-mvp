@@ -97,7 +97,7 @@ def test_a_command_the_platform_could_not_run_is_an_outage_not_a_failed_command(
     dispatch(**failure)
 
     with pytest.raises(seam.RangeUnavailable):
-        seam.ThroughPlatform().run(role, ["curl", "http://board.fsl.aps.or.kr/"])
+        seam.ThroughPlatform().run(role, ["curl", "http://board.range.fsl.aps.or.kr/"])
 
 def run_here(wrapped, interpreter):
     done = subprocess.run(

@@ -17,8 +17,7 @@ const wafFiles: Record<string, string> = {
   "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf": "SecRule REQUEST_FILENAME \"@beginsWith /\" \"id:10001,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=attack-sqli;ARGS:sort\"\n",
   "/etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf": "",
   "/etc/nginx/defence/http.conf": "limit_req_zone $binary_remote_addr zone=perip:10m rate=5r/s;\n",
-  "/etc/nginx/defence/board.conf": "",
-  "/etc/nginx/defence/corp.conf": "",
+  "/etc/nginx/defence/server.conf": "",
 };
 
 

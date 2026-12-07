@@ -50,8 +50,8 @@
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
-      Origin: "http://board.fsl.aps.or.kr"
-      Referer: "http://board.fsl.aps.or.kr/accounts/login/"
+      Origin: "http://{site}"
+      Referer: "http://{site}/accounts/login/"
     data:
       csrfmiddlewaretoken: "{token}"
       username: "' OR 1=1--"
@@ -202,8 +202,8 @@
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
-      Origin: "http://board.fsl.aps.or.kr"
-      Referer: "http://board.fsl.aps.or.kr/posts/1/"
+      Origin: "http://{site}"
+      Referer: "http://{site}/posts/1/"
     data:
       csrfmiddlewaretoken: "{token}"
       body: "<img src=x onerror=alert(1)>"
@@ -289,8 +289,8 @@
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
-      Origin: "http://board.fsl.aps.or.kr"
-      Referer: "http://board.fsl.aps.or.kr/posts/7/"
+      Origin: "http://{site}"
+      Referer: "http://{site}/posts/7/"
     data:
       csrfmiddlewaretoken: "{token}"
       body: "추천해 주신 얇은 책으로 시작했는데 끝까지 읽었어요. 감사합니다."
@@ -313,8 +313,8 @@
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
-      Origin: "http://board.fsl.aps.or.kr"
-      Referer: "http://board.fsl.aps.or.kr/posts/16/"
+      Origin: "http://{site}"
+      Referer: "http://{site}/posts/16/"
     data:
       csrfmiddlewaretoken: "{token}"
       body: "정렬은 Post.objects.order_by('-created_at') 처럼 쓰시면 됩니다."
@@ -331,8 +331,8 @@
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
-      Origin: "http://board.fsl.aps.or.kr"
-      Referer: "http://board.fsl.aps.or.kr/posts/16/"
+      Origin: "http://{site}"
+      Referer: "http://{site}/posts/16/"
     data:
       csrfmiddlewaretoken: "{token}"
       body: "댓글 수까지 같이 뽑으려면 LEFT JOIN 하고 COUNT 쓰면 됩니다. 저는 annotate(Count('comments'))로 했어요."
@@ -349,8 +349,8 @@
       pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
     headers:
       Cookie: "csrftoken={cookie}"
-      Origin: "http://board.fsl.aps.or.kr"
-      Referer: "http://board.fsl.aps.or.kr/posts/16/"
+      Origin: "http://{site}"
+      Referer: "http://{site}/posts/16/"
     data:
       csrfmiddlewaretoken: "{token}"
       body: "본문 줄바꿈은 템플릿에서 {{ post.body|linebreaksbr }} 쓰면 됩니다."

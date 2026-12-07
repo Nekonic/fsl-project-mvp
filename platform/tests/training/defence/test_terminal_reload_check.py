@@ -12,7 +12,7 @@ from training.defence import ruletest
 from training.models import Mistake, Round, RuleSet, RuleTest
 from training.round import lifecycle
 
-SETUP, EXCLUSIONS, AFTER, HTTP, BOARD, CORP = crs.WafConfig().files
+SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = crs.WafConfig().files
 CUSTOMER, OTHER_CUSTOMER = "73.0.0.11", "73.0.0.12"
 ATTACKER = "5.188.10.10"
 ON = "SecRuleEngine On\n"
@@ -48,7 +48,7 @@ def back_in_time(found, *versions):
 def logged(es, doc_id, ip, minutes_ago, status=403, refused=True, upstream=""):
     at = (timezone.now() - timedelta(minutes=minutes_ago)).isoformat()
     es.add(doc_id, {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip,
-                    "status": status, "refused": refused, "vhost": "board.fsl.aps.or.kr", "request": "GET / HTTP/1.1",
+                    "status": status, "refused": refused, "vhost": "board.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1",
                     "upstream_time": upstream})
 
 
@@ -69,7 +69,7 @@ def test_a_reload_asked_for_with_no_low_limit_is_answered_pass_and_runs_no_test(
     service.record_live_waf(board_round, service.SETUP)
     cyber_range.gateway.blocks = {"probe-board-normal-search": "Inbound Anomaly Score Exceeded"}
     asked(cyber_range, **{HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=90r/m;\n",
-                          BOARD: "limit_req zone=perip burst=4 nodelay;\n"})
+                          SERVER: "limit_req zone=perip burst=4 nodelay;\n"})
 
     service.record_terminal_reload(board_round)
 
@@ -81,7 +81,7 @@ def test_a_limit_req_below_the_wargame_s_floor_is_refused_naming_the_floor_and_c
                                                                                               cyber_range):
     service.record_live_waf(board_round, service.SETUP)
     asked(cyber_range, **{HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=60r/m;\n",
-                          BOARD: "limit_req zone=perip burst=10;\n"})
+                          SERVER: "limit_req zone=perip burst=10;\n"})
 
     service.record_terminal_reload(board_round)
 
@@ -231,7 +231,7 @@ def test_a_refusal_is_placed_under_a_version_by_its_logged_millisecond(board_rou
     second = live_from.replace(microsecond=0).isoformat()
     es.add("c1", {"@timestamp": second, "time": second, "msec": f"{(live_from + timedelta(milliseconds=300)).timestamp():.3f}",
                   "event": {"module": "nginx_access"}, "client_ip": CUSTOMER, "status": 403, "refused": True,
-                  "vhost": "board.fsl.aps.or.kr", "request": "GET / HTTP/1.1", "upstream_time": ""})
+                  "vhost": "board.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1", "upstream_time": ""})
 
     assert [one["version"] for one in service.count_mistakes(found)] == [head.version]
 

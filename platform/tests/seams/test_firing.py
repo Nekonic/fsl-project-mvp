@@ -57,7 +57,7 @@ def test_fire_refuses_to_send_a_case_whose_path_was_altered(monkeypatch):
     launch, launched = _launcher()
 
     class Prepared:
-        url = "http://board.fsl.aps.or.kr/y"
+        url = "http://board.range.fsl.aps.or.kr/y"
         method = "GET"
         headers: dict = {}
         body = None
@@ -136,10 +136,10 @@ def test_the_comment_cases_post_the_form_with_the_cookie_and_the_token_the_form_
     cases = {case["name"]: case for case in harness.load_cases(DEFAULT_CASES)}
     for name in ("board-xss-img-onerror-in-comment", "board-normal-comment"):
         launch, launched = _launcher(output=page)
-        harness.fire(dict(cases[name], case_id="c"), launch, "http://board.fsl.aps.or.kr")
+        harness.fire(dict(cases[name], case_id="c"), launch, "http://board.range.fsl.aps.or.kr")
 
         fetched, posted = launched
-        form_page = "http://board.fsl.aps.or.kr" + cases[name]["request"]["prefetch"]["from"]
+        form_page = "http://board.range.fsl.aps.or.kr" + cases[name]["request"]["prefetch"]["from"]
         assert "-i" in fetched and fetched[-1] == form_page, "the form page's Set-Cookie is read"
         assert not [part for part in fetched if "{" in part], "no placeholder goes out on the form page's GET"
         assert "Cookie: csrftoken=Cookie64" in posted

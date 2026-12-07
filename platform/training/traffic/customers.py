@@ -165,9 +165,9 @@ def checked(declared: Any) -> dict[str, Any]:
     return declared
 
 
-def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]) -> tuple[list[dict], set[str]]:
+def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]],
+                target: str) -> tuple[list[dict], set[str]]:
     offered = {origin["id"]: list(origin.get("addresses") or ()) for origin in available}
-    targets = {origin["id"]: origin["target_url"] for origin in available}
     operated = {origin["id"]: bool(origin.get("operator")) for origin in available}
     taken: set[str] = set()
     placed = []
@@ -177,7 +177,7 @@ def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, An
             continue
         taken.add(spare[-1])
         placed.append({"id": str(bot["id"]), "kind": str(bot["kind"]), "origin": bot["origin"], "bind": spare[-1],
-                       "target": targets[bot["origin"]], "agent": bot["agent"], "language": "", "account": None,
+                       "target": target, "agent": bot["agent"], "language": "", "account": None,
                        "share": float(bot.get("share") or 0), "per_round": int(bot.get("per_round") or 0),
                        "every_s": int(bot.get("every_s") or 0),
                        "actions": dict(bot["actions"]),
@@ -187,7 +187,7 @@ def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, An
     return placed, taken
 
 
-def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]], rng: random.Random,
+def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]], target: str, rng: random.Random,
              kept_for_bots: set[str] | frozenset[str] = frozenset()) -> list[dict]:
     offered = {origin["id"]: origin for origin in available}
     weights = {origin: weight for origin, weight in declared["origins"].items() if origin in offered and weight > 0}
@@ -203,7 +203,7 @@ def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]
         turns[home] = turn + 1
         found.append({
             "id": f"u{index + 1:02d}", "kind": PERSON, "origin": home, "bind": addresses[turn % len(addresses)],
-            "target": origin["target_url"], "agent": rng.choice(declared["agents"]),
+            "target": target, "agent": rng.choice(declared["agents"]),
             "language": LANGUAGES.get(home, LANGUAGES[""]),
             "account": accounts.pop(0) if accounts and (home == KOREAN or KOREAN not in weights) else None,
         })
@@ -374,9 +374,10 @@ def start(found: Round, passwords: Mapping[str, str]) -> bool:
     declared = signing_in(declared, passwords)
     profile = profile_of(found, declared)
     available = attack_origins.customer_origins(found)
-    bots, crawler_addresses = bots_placed(declared, available)
-    users = personas(declared, available, random.Random(str(found.pk)), crawler_addresses) + bots
     hosts = list(found.snapshot["wargame"]["hosts"])
+    target = f"http://{hosts[0]}"
+    bots, crawler_addresses = bots_placed(declared, available, target)
+    users = personas(declared, available, target, random.Random(str(found.pk)), crawler_addresses) + bots
     attack.start_customers(found, plan(declared, profile, users, hosts[0], str(found.pk), rate=rate_of(declared),
                                        seconds=setup(found).get("time_limit_s")))
     kept(found, running=True, profile=profile, offset=0, error="", crawler_addresses=sorted(crawler_addresses))

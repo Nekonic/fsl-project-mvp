@@ -31,7 +31,6 @@ def customer_origins(described, config: BoxConfig) -> list[dict]:
                            key=ipaddress.ip_address)
         if addresses:
             found.append({"id": segment.id, "label": segment.origin, "subnet": segment.subnet,
-                          "target_url": config.target_url,
                           "addresses": addresses, "operator": segment.operator})
     return sorted(found, key=lambda origin: origin["id"])
 

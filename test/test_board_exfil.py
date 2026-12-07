@@ -1,6 +1,9 @@
 import re
 
-BOARD = "http://board.fsl.aps.or.kr"
+import plays
+
+BOARD_HOST = plays.site_name("board")
+BOARD = f"http://{BOARD_HOST}"
 TITLE = re.compile(r'<h2 class="h6 mb-1">(.*?)</h2>', re.S)
 
 
@@ -38,18 +41,18 @@ def test_an_unknown_sort_field_errors_proving_user_input_reaches_order_by(stack_
 def test_the_internal_ground_truth_is_blocked_through_the_waf(stack_is_up):
     assert _from_range("/internal/auth-users") == "404", (
         "the attacker-facing WAF served the internal ground-truth path; it must "
-        "be reachable only platform->board over estate, never through board.fsl.aps.or.kr"
+        "be reachable only platform->board over estate, never through the WAF"
     )
 
 
 def test_the_internal_ground_truth_is_blocked_by_any_host(stack_is_up):
     from range import ATTACKER, run
 
-    public = run(ATTACKER, ["getent", "hosts", "board.fsl.aps.or.kr"]).stdout.split()[0]
+    public = run(ATTACKER, ["getent", "hosts", BOARD_HOST]).stdout.split()[0]
     code = run(ATTACKER, ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
                           "--max-time", "20", "-H", "Host: not-board",
                           f"http://{public}/internal/auth-users"]).stdout.strip()
     assert code == "404", (
-        "the WAF default vhost served /internal to a non-board.fsl.aps.or.kr Host; the "
+        "the WAF's one server served /internal to another Host; the "
         "ground truth must be reachable only platform->board over estate"
     )

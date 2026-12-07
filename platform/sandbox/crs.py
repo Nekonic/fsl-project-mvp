@@ -281,45 +281,6 @@ def denied_by_modsecurity(text: str, address) -> bool:
     return False
 
 
-def site_label(host: str) -> str:
-    return host.split(".")[0]
-
-
-def site_file(host: str, config: WafConfig = WafConfig()) -> str:
-    named = PurePosixPath(config.sites) / f"{host}.conf"
-    held = [PurePosixPath(path) for path in config.files if PurePosixPath(path).parent == PurePosixPath(config.sites)]
-    if named in held:
-        return str(named)
-    return str(next((path for path in held if site_label(path.name) == site_label(host)), named))
-
-
-def names_served(names: Sequence[str], config: WafConfig = WafConfig()) -> str:
-    edits = " ".join(
-        f"-e '/server_name.*[[:space:]]{_sed_literal(name)}[[:space:];]/!"
-        f"s/^\\([[:space:]]*server_name[[:space:]][[:space:]]*{_sed_literal(site_label(name))}\\.[^;]*\\);/\\1 {name};/'"
-        for name in names)
-    return (f"for f in {shlex.quote(config.served)} {shlex.quote(config.probe_template)}; do "
-            f"[ -f \"$f\" ] && sed -i {edits} \"$f\"; done; true")
-
-
-def files_renamed(names: Sequence[str], config: WafConfig = WafConfig()) -> str:
-    sites = PurePosixPath(config.sites)
-    renamed = [(sites / f"{site_label(name)}.com.conf", PurePosixPath(site_file(name, config))) for name in names]
-    moves = "; ".join(f"[ -f {old} ] && [ ! -e {new} ] && mv {old} {new}" for old, new in renamed)
-    edits = " ".join(f"-e 's#/{_sed_literal(old.name)}#/{new.name}#g'" for old, new in renamed)
-    readers = " ".join(shlex.quote(path) for path in (config.served, config.probe_template, config.wrapper))
-    return f"{moves}; for f in {readers}; do [ -f \"$f\" ] && sed -i {edits} \"$f\"; done; true"
-
-
-def _sed_literal(text: str) -> str:
-    return text.replace(".", "\\.")
-
-
-def without_sites(files: Mapping[str, str], hosts: Sequence[str], config: WafConfig = WafConfig()) -> dict[str, str]:
-    dropped = {site_file(host, config) for host in hosts}
-    return {path: text for path, text in files.items() if path not in dropped}
-
-
 def nginx_texts(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[str]:
     return [text for path, text in files.items() if PurePosixPath(config.sites) in PurePosixPath(path).parents]
 
