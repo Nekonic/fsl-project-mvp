@@ -17,7 +17,7 @@ and where they stop.
 | **Threat emulated** | An attacker on the public internet with no account, going after two web applications: a community board (`board`) and a WordPress site (`corp`). The attacker takes whatever is exposed. There is no phishing, no insider and no stolen credentials. |
 | **Attacker's position** | Outside the network. The attacker sends from the round's Internet origins, drawn from those the range declares (`platform/sandbox/declaration.yaml`); each origin is its own /24 with a declared country, and GeoIP gives the same country. At the start the attacker has no account on the target, no code running on it and no access to the internal network. |
 | **Command and control** | None. Attack cases are fired from the attacker box (the round's kali VM, `training/attack/cases.py`); a human attacker works from the same box, through the web terminal, the site pane, or their own PC over the account's WireGuard profile or ssh through the platform's jump host, and that traffic leaves kali under its current origin. Nothing left on the target calls back. |
-| **What the attacker is after** | On `board`, the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the snapshot of `auth_user` taken from the target when the round started (`loot_verified`, `scoring/loot.py`). On `corp`, three changes to the WordPress database, listed in `wargames/corp/objectives.yaml`: a new administrator account, self-registration turned on, and content written without permission. The platform finds these in `corp-db`'s own binary log of changes since the round started (`effect_observed`, `scoring/effect.py`). |
+| **What the attacker is after** | On `w1` (the board), the password hashes in `auth_user`. The attacker steals them and submits them as loot. The platform counts them only if they exactly match the snapshot of `auth_user` taken from the target when the round started (`loot_verified`, `scoring/loot.py`). On `w2` (corp), three changes to the WordPress database, listed in `wargames/w2/objectives.yaml`: a new administrator account, self-registration turned on, and content written without permission. The platform finds these in `corp-db`'s own binary log of changes since the round started (`effect_observed`, `scoring/effect.py`). |
 | **What the defence has** | Suricata inline between the WAF and the web servers, on a bridge of the slot's infra VM, and ModSecurity with the Core Rule Set (CRS) in front of the application. A request the WAF blocks never reaches Suricata; the WAF's own logs record it: ModSecurity's audit log and nginx's JSON access log of every request (`deploy/roles/waf/sites.conf`). Suricata sees every request coming from the WAF and credits each alert to the client address its `X-Forwarded-For` names. Every round's ModSecurity starts in `DetectionOnly` unless the problem's posture sets the mode: CRS logs and alerts but refuses nothing until the defender sets `SecRuleEngine On` in `crs-setup.conf` and reloads; nginx `deny` and `limit_req` refuse in either mode (`platform/sandbox/crs.py`, DECISIONS 2026-12-06). Both send their alerts to the slot's Elasticsearch index. The defender changes rules only in two shells (the defence API reads the versions, the terminal grants and Kibana; it changes no rule, 2026-12-06): the `analyst` account on the WAF VM, whose sudo allows only `nginx -t`, `-T`, `-s reload` and `systemctl reload nginx`, and the `analyst` account on the infra VM, whose sudo allows only `suricata -T`, `suricata -r` on its own capture, `tcpdump` on the sensor's bridge into its home and `suricatasc -c reload-rules`. The defender edits the CRS setup and exclusion files, the nginx files under `/etc/nginx/defence/` (`deny`, `limit_req`) and the sensor's rule file. A WAF reload goes live as nginx reloads it, refused only for a `limit_req` below the wargame's floor, and says nothing of the normal requests it refuses; the platform replays each version in the background for the response mark and counts a human defender's mistake when a real customer's request is refused (2026-12-06). An IDS reload goes live with no test and no warning. The defender also reads Kibana (the slot's space), the alert list and the learner map. The defender has nothing else. |
 
 ## The stages it reaches
@@ -65,12 +65,12 @@ field does.
 
 **Only the declared objectives count.** On `board` that is the stolen
 `auth_user` hashes. On `corp` it is the three database changes in
-`wargames/corp/objectives.yaml`. An attack that achieves anything else scores as
+`wargames/w2/objectives.yaml`. An attack that achieves anything else scores as
 if it achieved nothing.
 
 **Benign traffic is a handful of cases and a modelled population, not real
 users.** The customers' program on the infra VM (`deploy/roles/infra/customers.py`,
-`sandbox/customers.py`) sends the traffic `wargames/board/traffic.yaml`
+`sandbox/customers.py`) sends the traffic `wargames/w1/traffic.yaml`
 describes, and the platform fires the benign cases. One benign case looks like
 an attack: a search for `O'Brien` (`board-normal-search-with-apostrophe`).
 These catch a rule that fires on everything; they do not estimate a false
@@ -305,7 +305,7 @@ What is tested:
   the fabric confines the egress of `cr-mgmt` and `cr-senders`.
 - `test/test_range_isolation.py` checks a live stack from kali, the WAF and the
   board: none reaches the platform, the Internet or the metadata service;
-  kali reaches `board.fsl.aps.or.kr` (the router's public address) and neither target
+  kali reaches its range's site `w<n>.range.fsl.aps.or.kr` (the router's public address) and neither target
   past it, nor the WAF's private address (a SYN scan, which runs as root,
   reads it filtered); ping and traceroute to 121.134.88.42 answer; kali finds
   no open service port on the control network of its own or any other slot;

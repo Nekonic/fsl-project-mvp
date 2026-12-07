@@ -96,7 +96,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
-- The range's sites are `board.fsl.aps.or.kr` and `corp.fsl.aps.or.kr`, public names at the edge's internet address, so a learner's PC reaches them over WireGuard with no setting changed; every party sends them, and a slot gets them from its cloud-init, not from a role image. (2026-12-07)
+- Wargames are numbered `w1` to `w50`, each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15075,3 +15075,35 @@ nothing. A slot built before this change still holds the old files, so deploying
 corp needs no repo change: `CR_WP_URL` and `extra_hosts` already carry the new name, and a target bake runs
 `wp core install` with it. Test: `platform/tests/seams/test_stack_plan.py`.
 
+## 2026-12-07 — Wargames are numbered w1, w2 …; one site name per range; apps are reusable parts
+
+The user (user-orders #166): "board,corp 이거 확장성하나도 없잖아 … 드림핵 봐봐 xxx숫자 이런식으로 하는데 …
+나중에 게시판 관련또 나오면 어떻게할꺼야"; then, choosing in chat, "번호 이름 (와일드카드 1개)", "w1~50",
+"A와 C 모두 v1.0.0 전". The user deleted the Cloudflare records for board.fsl and corp.fsl.
+
+A wargame is a numbered recipe `wargames/w<n>/` (n from 1 to 50) naming its app under `apps/<app>/`, the app's
+version or vulnerable setup as compose build args, its objectives, traffic and topology. The board is w1 and corp
+is w2; a second board-like wargame is a new number that reuses `apps/board`. A range's site is
+`w<n>.range.fsl.aps.or.kr`, computed from the id and one domain (`SITE_DOMAIN` in `cr/config.py`, `CR_SITE_DOMAIN`
+overrides it), reached through one DNS-only wildcard record `*.range.fsl.aps.or.kr` -> 121.134.88.42. A range runs
+one wargame, so the WAF has one server block, the default server with one upstream (the topology's `upstream`,
+written by `slot-boot` from `SITE_UPSTREAM`), and one defence file `/etc/nginx/defence/server.conf` beside
+`http.conf`. The slot's cloud-init sends the site name (`SITE`, `SITES`, `SITE_NAME`); cases carry `{site}` where a
+header names the site, filled per round. Learner screens name a wargame by its number and its Korean name
+("w1 커뮤니티 게시판"); the learner wargame list carries `host`, the staff list `app`. Migration 0017 moves every row,
+round snapshot and rule file map from board/corp to w1/w2 (the own site file becomes `server.conf`, the other
+site's file goes) and runs back; problem numbers, case names, objective keys, container and image names stay.
+Role images: cr-waf-bake12, cr-target-bake6. The recorded probes' requests name the new hosts; their pcaps wait
+for the live recording after the bake. corp's WordPress keeps `admin@corp.fsl.aps.or.kr` as its admin address,
+site content and not a name the range serves.
+
+Tests: `platform/tests/test_wargame_numbers_migration.py`, `platform/tests/test_waf_internal.py`,
+`platform/tests/seams/test_stack_plan.py`, `platform/tests/training/content/test_catalog.py`,
+`platform/tests/training/content/test_learner_reads.py`, `platform/tests/test_prebuilt_images.py`.
+
+Replaces: `(board|corp)\.fsl\.aps\.or\.kr` in `platform/`, `front/`, `strings/`, `cases/`, `deploy/`, `test/`, `bin/`, `bots/`, `wargames/`, `README.md`
+Replaces: `defence/(board|corp)(\.com)?\.conf` in `platform/`, `front/`, `deploy/`, `test/`, `wargames/`, `README.md`
+Replaces: `\b(names_served|files_renamed|without_sites|other_wargames_hosts|site_label|site_file|wargame_names)\b` in `platform/`
+Replaces: `BOARD_ADDRESS|CORP_ADDRESS|\.listen\b|sites_listening|upstreams_named` in `platform/`, `deploy/`
+Replaces: `wargames/(board|corp)\b` in `platform/`, `front/`, `deploy/`, `test/`, `bin/`, `.github/`, `README.md`, `CLAUDE.md`
+Replaces: `wargame\.(board|corp)\b` in `strings/`, `front/`

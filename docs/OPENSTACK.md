@@ -143,7 +143,7 @@ prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 "OpenStack work, not MVP"); the one skip is by design (§7).
 
 The cloud therefore holds the platform VM `cr-platform` and four VMs per
-stack of the pool: with the default pool `{board: 3, corp: 1}`, 16 range VMs.
+stack of the pool: with the default pool `{w1: 3, w2: 1}`, 16 range VMs.
 
 The platform calls these APIs (`platform/sandbox/openstack.py`, the only file
 that knows them):
@@ -478,7 +478,7 @@ the compute node's instance storage must have, at a disk allocation ratio of
   exceeded for instances: Requested 1, but already used 18 of 18`). It was
   24 / 57344 / 17 from 2026-11-13, and Nova's default, 20 / 51200 / 10,
   until 2026-10-24.
-- The default pool `{board: 3, corp: 1}` is four stacks of four VMs; with the
+- The default pool `{w1: 3, w2: 1}` is four stacks of four VMs; with the
   platform VM that is 17 instances (`docs/DECISIONS.md`, 2026-11-18), 18 with
   the development VM `cr-dev`, which leaves six for builders. The four stacks of `dba.small` VMs stand
   on com01 (2026-11-18); how much memory headroom that leaves, and whether
@@ -730,10 +730,10 @@ with the links resolved.
 
 | Role | Builder's base | `install.sh` installs |
 |---|---|---|
-| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42 (the slot's cloud-init adds `board.fsl.aps.or.kr` and `corp.fsl.aps.or.kr` at boot, DECISIONS 2026-12-07; images baked after it carry the new names); sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
-| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, and `/etc/nginx/slot/board.listen` and `corp.listen`, the `listen` of each `server` (images baked before 2026-11-25 lack them, so their default server is always board and a corp slot's bare address reaches no site) |
+| `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42 in images baked before 2026-12-07; the slot's cloud-init writes the range's one site name `w<n>.range.fsl.aps.or.kr` to `/etc/hosts` at every boot (DECISIONS 2026-12-07 「Wargames are numbered」); sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
+| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, which writes `/etc/nginx/slot/upstream.conf` and `server_name.conf` from the slot's `SITE_UPSTREAM` and `SITE` for the one `default_server`, and the one defence file `/etc/nginx/defence/server.conf` beside `http.conf` (since `cr-waf-bake12`; earlier images hold a server per wargame with `board.listen`, `corp.listen` and a defence file per site, and the slot env since 2026-12-07 no longer sends what their `slot-boot` reads) |
 | `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and prints only suricatasc's reply; images before 2026-12-06 also printed the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`br0` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
-| `target` | `compute.base_image` | Docker and Compose; board's and corp's compose files rendered for a VM (`render.py`: fronts published on the stack's addresses, databases on the internal `<w>_backend`), their images pulled from GHCR at `CR_IMAGE_TAG` (required), brought up once and their volumes kept as the pristine data, `wargames.service` |
+| `target` | `compute.base_image` | Docker and Compose; each wargame's compose file (`/opt/wargames/w1`, `w2` since `cr-target-bake6`) rendered for a VM (`render.py`: fronts published on `SITE_ADDRESS`, the site name `SITE_NAME` in `extra_hosts` and corp's `CR_WP_URL`, databases on the internal `<w>_backend`), their images pulled from GHCR at `CR_IMAGE_TAG` (required), brought up once and their volumes kept as the pristine data, `wargames.service` |
 
 The Ubuntu roles point apt at the Kakao mirror, purge `snapd` and
 `modemmanager`, and retry `apt-get` up to ten times (§2.6).
@@ -1177,7 +1177,7 @@ After the bakes, name both in `compute.images` and run `bin/cloud up
 
 ```bash
 ip -4 addr show dev customers                      # on the infra: the slot's customer addresses as /32s
-getent hosts board.fsl.aps.or.kr                   # on the infra: the WAF's front
+getent hosts w1.range.fsl.aps.or.kr                # on the infra: the WAF's front
 sudo systemctl status cr-customers.service         # on the infra during a round: active
 sudo tail -1 /var/log/nginx/access.json            # on the WAF: a customer's client_ip and request_id
 ```
@@ -1185,10 +1185,10 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF: a customer's cl
 ### 3.9 A random board secret per round (target rebake)
 
 A round's start runs `python manage.py set_passwords` in the board
-container (the `rotate` command of `wargames/board/objectives.yaml`'s
+container (the `rotate` command of `wargames/w1/objectives.yaml`'s
 secret) before it reads the baseline. The command reads a JSON map of
 username to password on stdin: the customers' accounts (`accounts` in
-`wargames/board/traffic.yaml`) get the password the platform generated for
+`wargames/w1/traffic.yaml`) get the password the platform generated for
 the round and put in the customers' plan; every other account, `admin`
 among them, gets a random one nobody is told. The command is in the
 `cr-board` image, which the target image pulls at its bake, so until
@@ -1292,7 +1292,7 @@ in a container's environment.
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
 | `compute.images` | `cr-<role>-bake1` per role (**(this cloud)** `kali: cr-kali-bake10`, `waf: cr-waf-bake11`, `infra: cr-infra-bake9`, `target: cr-target-bake5`) | optional; each range VM role's Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; `CR_OPENSTACK_IMAGES` |
-| `compute.pool` | `{board: 3, corp: 1}` | optional; how many range stacks stand ready for each wargame, each one Heat stack of four VMs, so how many allocations can be open at once (§6.4); `CR_OPENSTACK_POOL` |
+| `compute.pool` | `{w1: 3, w2: 1}` | optional; how many range stacks stand ready for each wargame, each one Heat stack of four VMs, so how many allocations can be open at once (§6.4); `CR_OPENSTACK_POOL` |
 | `compute.target_tag` | the commit the target image was baked at | optional; the full 40-hex commit whose board and corp images the target image pulled (its bake's `CR_IMAGE_TAG`, §3.6); a range stack has no egress, so it runs only those. Without it, the commit `cr-target-bake1` was baked at; `CR_OPENSTACK_TARGET_TAG` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
@@ -2590,7 +2590,7 @@ recommended; without it the cloud runs its VMs under plain QEMU, only slower
 - Ubuntu 24.04 Server with **8 vCPU, 40 GB RAM and a 250 GB disk** (allocated as
   needed). The 2026-10-20 trial used these sizes for the VM range of that time.
   The Heat range needs the platform VM and four VMs per range stack, so a
-  one-VM trial sets `compute.pool` to one stack (`{board: 1}`, §4); what one
+  one-VM trial sets `compute.pool` to one stack (`{w1: 1}`, §4); what one
   stack takes on `dba.small` is **[unverified]**. The sizes come from these
   figures:
   - The platform VM needs 8 GB of RAM and 60 GB of disk with the example

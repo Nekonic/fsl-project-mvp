@@ -7,14 +7,14 @@
 둡니다. 공격 쪽은 AI 공격 봇이거나 사람입니다. 방어자는 Kibana에서 로그를 읽고, 터미널에서 WAF(nginx, ModSecurity,
 OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 
-board 라운드에는 정상 고객 요청과 검색엔진 크롤러, 스캐너 요청이 함께 들어옵니다. 방어자는 그중에서 공격을
-골라내야 합니다. 고객 요청을 막으면 실수로 세고, 실수가 세 번이면 라운드가 방어 실패로 끝납니다. corp 라운드에는
+w1 라운드에는 정상 고객 요청과 검색엔진 크롤러, 스캐너 요청이 함께 들어옵니다. 방어자는 그중에서 공격을
+골라내야 합니다. 고객 요청을 막으면 실수로 세고, 실수가 세 번이면 라운드가 방어 실패로 끝납니다. w2 라운드에는
 고객 트래픽이 없습니다.
 
 신입 부원은 주로 방어를 맡고, 공격이 어떻게 들어오는지 보려고 공격 쪽을 맡기도 합니다. 기존 부원은 문제를 만들고
 1:1 대전에서 상대편을 맡습니다.
 
-목표는 사이트에서 공격자가 빼내거나 바꾸려는 데이터입니다. board는 회원 계정, corp는 관리자 계정, 가입 설정,
+목표는 사이트에서 공격자가 빼내거나 바꾸려는 데이터입니다. w1은 회원 계정, w2는 관리자 계정, 가입 설정,
 글입니다. 목표를 잃었는지는 사이트의 실제 데이터로 정합니다. 라운드가 끝나면 결과 화면과 복기 화면에 목표마다
 잃었는지와 탐지 O/X, 대응 O/X가 나옵니다. 점수나 합격, 불합격은 없습니다.
 
@@ -22,10 +22,13 @@ board 라운드에는 정상 고객 요청과 검색엔진 크롤러, 스캐너 
 
 ## 워게임
 
-| 워게임 | 사이트 | 구성 |
-|---|---|---|
-| `board` | `board.fsl.aps.or.kr` | Django 게시판, MySQL |
-| `corp` | `corp.fsl.aps.or.kr` | WordPress 회사 사이트, MySQL |
+| 워게임 | 사이트 | 앱 | 구성 |
+|---|---|---|---|
+| `w1` | `w1.range.fsl.aps.or.kr` | `apps/board` | Django 게시판, MySQL |
+| `w2` | `w2.range.fsl.aps.or.kr` | `apps/corp` | WordPress 회사 사이트, MySQL |
+
+워게임은 `wargames/w<번호>/`(1~50)에 있는 구성입니다. 앱은 `apps/<앱>/`에 따로 두고, 앱 버전이나 취약한 설정은
+compose build args로 넘깁니다. 게시판 워게임을 하나 더 만들면 새 번호가 `apps/board`를 다시 씁니다.
 
 지금은 웹 공격만 다룹니다. SSH 무차별 대입 공격을 다루는 워게임은 v1.0.0 다음에 만듭니다.
 
@@ -51,7 +54,7 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임마다 정한 수만큼 �
 | kali | 공격 박스. 공격 출발지 IP를 가짐 |
 | infra | 라우터, Suricata 센서, 로그 중계, 정상 고객 트래픽 |
 | waf | nginx, ModSecurity, CRS |
-| target | board 또는 corp |
+| target | 워게임의 앱(board 또는 corp) |
 
 네트워크 구성, 라운드 흐름, 점수, 코드 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)에 있습니다.
 
@@ -75,6 +78,8 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임마다 정한 수만큼 �
   - 이미지의 `min_disk`는 이미지를 구운 빌더 VM의 디스크 크기가 됩니다. 이 값이 range VM의 flavor 디스크보다 크면
     stack이 뜨지 않습니다.
   - target 이미지를 구울 때 받은 board, corp 이미지의 태그를 `compute.target_tag`에 적습니다.
+- 공개 DNS의 와일드카드 A 레코드 `*.range.fsl.aps.or.kr` → edge의 인터넷 주소(121.134.88.42), 프록시 없이(DNS only).
+  다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다.
 
 | VM | flavor 키 | 조건 |
 |---|---|---|
@@ -253,8 +258,8 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 - 플랫폼 VM의 보안 그룹은 22, 80, 443, 2222, 8000과 51820-51919/udp를 `network.allowed` 대역에만 엽니다. 기본값은
   `0.0.0.0/0`입니다. 80과 443은 플랫폼이 직접 TLS를 받을 때만 쓰고, 컨테이너는 기본으로 이 둘을 열지 않습니다
   ([HTTPS](docs/OPENSTACK.md#57-the-public-address-over-https)).
-- `board.fsl.aps.or.kr`과 `corp.fsl.aps.or.kr`은 공개 DNS에 있지만, 그 주소에는 range 안과 WireGuard 터널로만
-  닿습니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
+- 사이트 이름 `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드 레코드 하나로 edge의 인터넷 주소를 가리키지만,
+  그 주소에는 range 안과 WireGuard 터널로만 닿습니다. 공격 플레이어가 사이트 창에서 보낸 요청은 공격 API와 같은 길로 나갑니다. 방어 플레이어의 요청은 infra
   VM에서 고객 주소로 나가고, 공격 행동으로 세지 않습니다.
 - 사이트 창이 붙이는 보안 헤더는 [ARCHITECTURE.md](docs/ARCHITECTURE.md) "보안"에 있습니다.
 - API 계약은 `openapi/schema.yaml`입니다. 공격 쪽과 방어 쪽 스키마는 `/api/schema/attack/`, `/api/schema/defence/`에

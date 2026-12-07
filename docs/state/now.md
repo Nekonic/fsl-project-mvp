@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-07 03:30 (UTC+9)
+갱신: 2026-12-07 14:00 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -18,7 +18,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 | 항목 | 지금 값 |
 |---|---|
 | 코드 | `dev` 최신. 사이트 이름을 `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`로 바꿔 slot cloud-init으로 넣음(굽기 없음, user-orders #163), probe 캡처가 짧은 요청도 담도록 고침, probes 다시 녹음. 2026-12-07 refresh로 배포 |
-| `dev`와 VM | VM은 `dev` 최신(배포 안 된 커밋 0개). 이 기록 커밋은 문서만 바꿈. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| `dev`와 VM | `dev`에 워게임 번호(w1, w2)와 range당 사이트 이름 하나(`w<n>.range.fsl.aps.or.kr`)가 들어감(user-orders #166). VM에는 배포 안 됨: waf와 target 이미지를 다시 굽기 전에는 새 slot이 뜨지 않으므로 `--refresh`로 올리지 말고, 굽기 뒤 `--replace`로 올림. 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
 | slot | board 3개, corp 1개 |
 | 역할 이미지 | `cr-kali-bake10`, `cr-waf-bake11`, `cr-infra-bake9`, `cr-target-bake5` (12-06 23:29 replace부터). slot 1은 replace 끝 무렵 열린 allocation 1138이 `cr-waf-bake10`, `cr-infra-bake8`로 쓰고 있고, 닫히면 새 이미지로 다시 만들어짐 |
@@ -89,9 +89,10 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 역할 이미지에 남은 문제
 
-waf와 target은 사이트 이름 변경(12-07) 때문에 다시 구워야 함. 레포는 준비됨, 굽지는 않았음.
-- waf: 레포의 방어 파일은 `/etc/nginx/defence/board.conf`, `corp.conf`이고 `sites.conf`, `probe.conf`의 `server_name`은 새 이름만 가짐. 지금 이미지는 `board.com.conf`, `corp.com.conf`와 옛 `server_name`을 가지고 있어서, 굽기 전까지는 slot cloud-init `bootcmd`(`crs.files_renamed`)가 부팅 때 파일을 새 이름으로 옮기고 `sites.conf`, `probe.conf`, reload 래퍼의 경로를 고침. 이 변경을 배포하면 slot을 다시 만들어야 함(`--refresh` 뒤 `bin/cloud up`); 옛 slot의 WAF에는 새 이름 파일이 없음.
-- target: 레포의 corp는 `CR_WP_URL`이 `http://corp.fsl.aps.or.kr`, corp-wp `extra_hosts`가 `corp.fsl.aps.or.kr`임. 지금 이미지의 corp 원본 DB는 `siteurl`이 `http://corp.com`이고 `extra_hosts`가 `corp.com`만 가리킴. 다시 구우면 `wp core install`이 새 이름으로 DB를 만듦. 12-07 확인에서 WordPress가 멈추거나 옛 이름으로 보내는 일은 없었음.
+워게임 번호와 사이트 이름 하나(12-07, user-orders #166) 때문에 waf와 target을 다시 구워야 함. 레포는 준비됨, 굽지는 않았음.
+- waf `cr-waf-bake12`: server 블록 하나(`default_server`), 방어 파일 `/etc/nginx/defence/server.conf`, `slot-boot`가 `SITE`, `SITE_UPSTREAM`으로 `server_name.conf`, `upstream.conf`를 씀. 지금 이미지의 `slot-boot`는 새 slot env를 읽지 못함.
+- target `cr-target-bake6`: compose 프로젝트 `w1`, `w2`, `SITE_ADDRESS`로 publish, `SITE_NAME`이 `extra_hosts`와 corp `CR_WP_URL`에 들어감. `apps/`에서 CI가 만든 dev 커밋의 이미지를 받고 그 태그를 `compute.target_tag`에 적음.
+- 굽기 뒤: `cloud.yaml`의 `compute.images.waf`, `.target`, `target_tag`, `pool`(`w1: 3, w2: 1`)을 함께 바꾸고 `bin/cloud up --replace`. 공개 DNS에 와일드카드 A 레코드 `*.range.fsl` → 121.134.88.42(DNS only)가 있어야 함. 그다음 `bin/record-probes w1`, `w2`로 probes(pcap 포함)를 다시 녹음하고, 옛 사이트 이름을 쓰는 문제 16, 17, 19, 20, 41, 43을 스태프 API로 고침.
 
 12-06에 구운 `cr-kali-bake10`, `cr-infra-bake8`, `cr-waf-bake10`에 그날 고친 것이 모두 들어 있습니다. `cr-waf-bake10`(18:29 replace)에 들어간 것: WAF 터미널의 `sed -i`(룰 폴더 쓰기 권한), reload 래퍼의 링크 거부, 막을 수 없는 nginx 지시어만 있을 때만 검사 건너뜀, `SecRuleEngine`을 ModSecurity처럼 읽음. 라운드에서는 아직 확인하지 않았습니다.
 

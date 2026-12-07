@@ -56,8 +56,8 @@
 | pool | 워게임별로 미리 띄워 둔 range 묶음. 할당을 열 때 여기서 하나를 줌 |
 | 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`, `probe`. 닫히거나 만료되면 stack을 지우고 새로 만듦 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 스태프 |
-| 워게임 | 공격 대상 앱과 그 목표, 케이스. `board`와 `corp` 두 개. `wargames/<id>/wargame.yaml`이 정의 |
-| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. `wargames/<id>/objectives.yaml`에 선언. 잃었는지는 대상의 정답 데이터가 정함. board는 비밀번호 해시, corp는 MySQL 바이너리 로그 |
+| 워게임 | 앱 하나 위에 목표, 케이스, 트래픽, 구성을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트). `wargames/<id>/wargame.yaml`이 정의하고 `app:`이 `apps/<앱>/`을 가리킴 |
+| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. `wargames/<id>/objectives.yaml`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
 | 문제(`Problem`) | 스태프가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 봇 매치업 라운드에만 씀. `pvp` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 봇(`bot`). 봇 플레이어는 플레이어 토큰을 가짐 |
@@ -304,8 +304,8 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
 cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
-wargames/<board|corp>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
-               traffic.yaml(board만)
+wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
+               traffic.yaml(w1만)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
@@ -573,7 +573,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   플랫폼이 직접 쓰는 것은 라운드 시작의 posture와 되돌리기뿐임(`rules.apply_waf`, `rules.apply_ids`, `source: setup`).
 - WAF는 `files`(파일 경로 → 파일 전체 텍스트)를 받음. 방어 쪽이 고치는 WAF 파일은
   `crs-setup.conf`, `REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`, `RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf`,
-  `/etc/nginx/defence/`의 `http.conf`(http 블록), `board.conf`, `corp.conf`(각 server 블록)임.
+  `/etc/nginx/defence/`의 `http.conf`(http 블록), `server.conf`(사이트의 server 블록)임.
   `log_format`, `access_log`, 요청 마커, 감사 로그는 읽기 전용인 `conf.d/sites.conf`와 `modsecurity.conf`에
   있고, 방어 파일 어느 줄 어느 자리에든 `access_log`, `log_format`, `error_log`, `open_log_file_cache`, `SecAudit*`, `ctl:audit*`가
   있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
@@ -871,27 +871,23 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
   테이블을 다시 읽으면 집합이 비고, 라운드 중에는 아무도 다시 채우지 않으므로 다음 라운드 시작까지 kali에서
   대상에 닿지 않음. infra 이미지에는
   `conntrack`, `tcpdump`(probes 만들기), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
-- `deploy/roles/waf/sites.conf`: 두 vhost의 `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
+- `deploy/roles/waf/sites.conf`: `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
   `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 64 KiB를 넘기면 `client_ip`가 사라지기 때문임.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함.
-  각 server는 403을 `location @refused`로 넘겨, CRS가 막은 요청도 방어 파일의 `deny`를 거치게 함(위 "출발지 IP 소진").
-  각 server 블록의 `listen`은 `/etc/nginx/slot/<워게임>.listen`에서 읽고, WAF의 `slot-boot`가 `/etc/slot.env`의
-  `WARGAMES`(그 stack의 워게임)에만 `default_server`를 붙임. 그래서 `Host`가 공인 IP인 요청도 그 stack의 사이트로
-  가고, `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr` 이름으로 보낸 요청은 이름으로 갈림. 이 이름은 이미지가 아니라
-  slot의 cloud-init `bootcmd`가 매 부팅 nginx보다 먼저 각 server의 `server_name`에 더함(`crs.names_served`, 룰 테스트의
-  `probe.conf`도 같음). 다음 WAF 굽기 전까지 이미지의 `board.com`, `corp.com`도 함께 받지만 학습자가 보거나 보내는 곳에는
-  없음. corp의 WordPress는 `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를 이름으로
-  돌려보내지 않음.
-- 사이트 이름: `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS(Cloudflare, DNS only)에서 edge의 인터넷 주소
-  121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로 터널을
-  탐. kali는 slot cloud-init `bootcmd`가 `/etc/hosts`와 cloud-init hosts 템플릿에서 그 주소의 줄(이미지의 `board.com`,
-  `corp.com` 포함)을 지우고 두 이름을 같은 주소로 적고(`stack_plan.hosts_named`), infra는 `slot-boot`가 `/etc/slot.env`의 `SITES`로 WAF 앞단 주소를 적음. 방어 파일은
-  `board.conf`, `corp.conf`이고 `crs.site_file`이 사이트 이름의 첫 label로 찾음. 그 전에 구운 WAF 이미지에서는
-  `bootcmd`(`crs.files_renamed`)가 `board.com.conf`, `corp.com.conf`를 새 이름으로 옮기고 `sites.conf`, `probe.conf`,
-  reload 래퍼의 경로를 고침(DECISIONS 2026-12-07).
-  룰 테스트의 임시 인스턴스(`probe.conf`)는 board를 `default_server`로 두므로, 룰 테스트가 origin 요청을 다시 보낼 때
-  어느 워게임의 이름도 아닌 `Host`(공인 IP 등)는 라운드 워게임의 이름으로 바꿔 보냄(`training/defence/rules.py`
-  `origin_lines`). 그래야 라이브 WAF와 같은 사이트 설정이 적용됨.
+  server 블록은 `listen 80 default_server` 하나뿐임(range 하나에 워게임 하나). 403을 `location @refused`로 넘겨,
+  CRS가 막은 요청도 방어 파일 `server.conf`의 `deny`를 거치게 함(위 "출발지 IP 소진"). `server_name`과 upstream은
+  `slot-boot`가 `/etc/slot.env`의 `SITE`, `SITE_UPSTREAM`으로 `/etc/nginx/slot/server_name.conf`,
+  `upstream.conf`에 씀. 이미지에는 자리만 있음(`server_name _`, `127.0.0.1:9`). 그래서 `Host`가 무엇이든 그 stack의
+  사이트로 감. corp의 WordPress는 `WORDPRESS_CONFIG_EXTRA`로 `WP_HOME`을 요청의 `Host`에 맞춰, 주소로 들어온 학습자를
+  이름으로 돌려보내지 않음.
+- 사이트 이름: `w<번호>.range.fsl.aps.or.kr`. id와 도메인 하나(`cr/config.py`의 `SITE_DOMAIN`, `CR_SITE_DOMAIN`으로
+  바꿈)로 계산함(`config.site_name`). 공개 DNS의 와일드카드 레코드 `*.range.fsl.aps.or.kr`(DNS only)이 edge의 인터넷
+  주소 121.134.88.42를 가리킴. 그 주소가 WireGuard `AllowedIPs`에 있으므로 학습자 PC는 설정을 바꾸지 않고 이름으로
+  터널을 탐. slot cloud-init이 이름을 보냄: kali는 `/etc/hosts`에 적고(`stack_plan.hosts_named`), infra는 `SITES`로,
+  WAF는 `SITE`로, target은 `SITE_NAME`(compose `extra_hosts`, corp의 `CR_WP_URL`)으로 받음. 케이스의 헤더는 `{site}`로
+  적고 라운드마다 채움(`actions.on_site`). 방어 파일은 `server.conf` 하나임(DECISIONS 2026-12-07 「Wargames are numbered」).
+  룰 테스트의 임시 인스턴스(`probe.conf`)도 server 하나(`server_name _`)가 `server.conf`를 읽으므로, origin 요청은
+  라운드 사이트의 이름으로 다시 보냄(`training/defence/rules.py` `origin_lines`).
   `log-shipper.conf`가 Tag `nginx-access`로 보내고, infra의 `log-relay.conf`가 collector로 넘기며, `deploy/filebeat/filebeat.yml`과
   `deploy/elastic/ingest-pipeline.json`이 모듈 `nginx_access`로 받음. 오류 로그는 Tag `nginx-error`, 모듈
   `nginx_error`임.
@@ -970,10 +966,10 @@ flowchart TB
 | kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
 | infra | 라우터(nftables, 공인 IP 121.134.88.42), Suricata 센서(인라인 브리지 `br0`), log-server, 정상 고객 프로그램 |
 | waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
-| target | board 또는 corp의 Docker 컨테이너. DB는 VM 안 Docker 내부망에만 있음 |
+| target | 워게임 앱의 Docker 컨테이너(w1은 board, w2는 corp). DB는 VM 안 Docker 내부망에만 있음 |
 
-- 라우터는 80/tcp를 WAF로 포트포워딩함. `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS와 Kali의 `/etc/hosts`에서 공인 IP 121.134.88.42로 풀림(DECISIONS 2026-12-07).
-  VPN으로 들어온 학습자는 `http://121.134.88.42/`를 입력함. WAF는 이름 없는 `Host`를 그 stack의 사이트로 보냄.
+- 라우터는 80/tcp를 WAF로 포트포워딩함. `w<번호>.range.fsl.aps.or.kr`은 공개 DNS의 와일드카드와 Kali의 `/etc/hosts`에서 공인 IP 121.134.88.42로 풀림(DECISIONS 2026-12-07).
+  VPN으로 들어온 학습자는 사이트 이름이나 `http://121.134.88.42/`를 입력함. WAF의 server는 하나이므로 어느 `Host`든 그 stack의 사이트로 감.
 - 센서는 WAF와 대상 사이 트래픽을 봄. WAF가 막은 요청은 센서에 닿지 않고 WAF 로그에만 남음.
   센서가 보는 출발지는 WAF이므로, 알림의 출발지는 같은 요청의 `X-Forwarded-For`로 정함.
 - stack마다 LAN 다섯 개(internet, dmz, web-outer, web-inner, mgmt)를 따로 만들고 Neutron 라우터는 두지 않음.
@@ -1010,7 +1006,7 @@ flowchart TB
 
 #### pool과 할당
 
-1. stack은 워게임별 pool에 미리 띄워 둠(`cloud.yaml`의 `compute.pool`, 기본 board 3개, corp 1개).
+1. stack은 워게임별 pool에 미리 띄워 둠(`cloud.yaml`의 `compute.pool`, 기본 w1 3개, w2 1개).
 2. 학습자가 range를 열면(`POST /api/allocations/`) 준비된 stack 하나를 할당받음.
    - 학습자는 라운드 없는 할당을 하나만 잡음. 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 `409 range_held`를 받음. 스태프는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
@@ -1065,16 +1061,21 @@ sudo docker compose start platform refill
 
 ## 워게임 추가
 
-1. `wargames/<이름>/`에 `wargame.yaml`(id, 제목, 이미지, 공개 URL, 호스트, 목표 판정 방식, 케이스 파일, 기본 고객 트래픽),
-   `compose.yaml`, `objectives.yaml`, `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할)을 둠. 필요하면 `traffic.yaml`도 둠.
-2. `cases/<이름>.yaml`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함.
-3. 센서의 시작 룰을 `deploy/suricata/rules/<이름>.rules`에 씀. 공격 케이스마다 signature 하나이고 `msg`에 케이스의 `expect`를 넣음.
+1. 앱이 새것이면 `apps/<앱>/`에 Dockerfile과 소스를 둠. 버전이나 취약한 설정은 Dockerfile `ARG`로 받고, 기본값이
+   지금 이미지의 값임. 새 이미지는 `.github/workflows/images.yml`의 matrix에 넣음. 이미 있는 앱을 다른 설정으로 쓰면
+   이미지 이름을 따로 줌(`test_prebuilt_images.py`가 확인).
+2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 목표 판정 방식, 케이스 파일, 기본 고객 트래픽),
+   `compose.yaml`(`build:`의 context는 `../../apps/<앱>`, args에 앱 설정), `objectives.yaml`,
+   `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할, `cr-waf`의 `upstream:`에 대상 주소)을 둠. 필요하면
+   `traffic.yaml`도 둠. 사이트 이름은 id로 계산하므로 적지 않음.
+3. `cases/<케이스 파일>`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함. 헤더가 사이트를
+   가리키면 `{site}`로 씀.
+4. 센서의 시작 룰을 `deploy/suricata/rules/<이름>.rules`에 씀. 공격 케이스마다 signature 하나이고 `msg`에 케이스의 `expect`를 넣음.
    `topology.yaml`의 `cr-ids` 장비 `baseline:`에 그 경로를 적음. 없으면 slot 재생성이 실패함.
-4. 모든 워게임의 `topology.yaml`에서 `cr-waf`의 `names:`에 사이트 이름, `upstreams:`에 대상 주소를 넣음.
-5. `deploy/roles/target/`에 compose 파일 링크 `<이름>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`, `install.sh`의 `WARGAMES`에 넣음.
-6. `deploy/roles/waf/sites.conf`에 사이트의 `server` 블록을, `deploy/roles/waf/slot-boot`와 `deploy/roles/kali/install.sh`에 호스트 이름을 넣음.
-7. target, waf, kali 이미지를 다시 굽고 `cloud.yaml`의 `compute.images`에 새 이름, `compute.pool`에 stack 수를 적음.
-8. 룰 테스트용 probes를 `bin/record-probes`(스태프 API 사용)로 만들어 `wargames/<이름>/probes/`에 커밋함.
+5. `deploy/roles/target/`에 compose 파일 링크 `w<번호>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`, `install.sh`의 `WARGAMES`에 넣음.
+6. target 이미지를 다시 굽고 `cloud.yaml`의 `compute.images.target`, `target_tag`, `compute.pool`에 stack 수를 적음.
+   WAF와 kali, DNS는 바꾸지 않음.
+7. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.
 
 ## 보안
 
