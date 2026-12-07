@@ -91,6 +91,39 @@ def test_ci_publishes_exactly_the_images_compose_builds():
     )
 
 
+def dockerfile_defaults(context: Path) -> dict[str, str]:
+    found = {}
+    for line in (context / "Dockerfile").read_text().splitlines():
+        words = shlex.split(line) if line.startswith("ARG ") else ()
+        if len(words) == 2 and "=" in words[1]:
+            name, value = words[1].split("=", 1)
+            found[name] = value
+    return found
+
+
+def recipe_builds():
+    for path in composed.included():
+        for service in (yaml.safe_load(path.read_text()).get("services") or {}).values():
+            build = service.get("build")
+            if isinstance(build, dict):
+                yield path, NAME.fullmatch(service["image"]).group(1), (path.parent / build["context"]).resolve(), \
+                    {key: str(value) for key, value in (build.get("args") or {}).items()}
+
+
+def test_a_recipe_sharing_an_app_image_passes_exactly_the_app_s_defaults_and_any_other_setup_has_its_own_image():
+    rows = {entry["name"]: entry for entry in matrix()}
+    for path, name, context, args in recipe_builds():
+        wargame = path.parent.name
+        defaults = dockerfile_defaults(context)
+        assert set(args) <= set(defaults), f"{wargame}: {sorted(set(args) - set(defaults))} are not ARGs of {context}"
+        if name == wargame:
+            continue
+        assert {key: defaults[key] for key in args} == args, (
+            f"{wargame} builds cr-{name} with {args}, but cr-{name} is published once from the app's defaults "
+            f"{defaults}: a recipe with another version or setup names its own image cr-{wargame}")
+        assert "build-args" not in rows[name], f"cr-{name} is the shared app image, built from the defaults"
+
+
 def test_ci_pushes_x86_64_images_tagged_by_the_commit_the_vm_pulls():
     [push] = [step for step in steps() if "build-push-action" in step["uses"]]
 
@@ -569,12 +602,12 @@ def test_every_image_must_be_built_from_what_head_holds():
     module = rebuild()
     built = "3" * 40
     platform_sources = "platform front strings openapi pyproject.toml uv.lock"
-    git = ChangedContexts({(BASE, platform_sources), (BASE, "wargames/corp/db")})
+    git = ChangedContexts({(BASE, platform_sources), (BASE, "apps/corp/db")})
     platform = {"platform": module.Tarball(Path("p.tar"), built)}
 
-    with pytest.raises(module.Refused, match=rf"sideload them:\n  corp-db: wargames/corp/db differs between {BASE} and HEAD$"):
+    with pytest.raises(module.Refused, match=rf"sideload them:\n  corp-db: apps/corp/db differs between {BASE} and HEAD$"):
         module.refuse_unless_unchanged(BASE, HEAD, platform, git)
-    assert (built, platform_sources) in git.compared and (BASE, "wargames/corp/db") in git.compared
+    assert (built, platform_sources) in git.compared and (BASE, "apps/corp/db") in git.compared
     module.refuse_unless_unchanged(
         BASE, HEAD, {**platform, "corp-db": module.Tarball(Path("g.tar"), built)}, git)
     with pytest.raises(module.Refused, match=f"platform: {platform_sources} differs between {built} and HEAD"):

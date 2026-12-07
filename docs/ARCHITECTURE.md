@@ -303,8 +303,9 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.
                pace.py  Dockerfile
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
 cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
-wargames/<board|corp>/  wargame.yaml  compose.yaml  topology.yaml  objectives.yaml  probes/  app/
-               traffic.yaml(board만)  db/(corp만)
+apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
+wargames/<board|corp>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
+               traffic.yaml(board만)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
@@ -920,7 +921,7 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
 - `deploy/roles/infra/`: 고객 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
   `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 고객 주소를 dummy 링크 `customers`에
   /32로 붙이고 사이트 이름을 `WAF_FRONT`로 `/etc/hosts`에 적음.
-- `wargames/board/`: `set_passwords` 명령. `objectives.yaml`의 비밀값이 `rotate`로 이 명령을 선언하고, 라운드
+- `apps/board/`: `set_passwords` 명령. `objectives.yaml`의 비밀값이 `rotate`로 이 명령을 선언하고, 라운드
   시작 때 `scoring.loot.rotate`가 target VM에서 돌림. target 이미지가 이 명령이 든 `cr-board`를 받아야 함.
 - `deploy/roles/kali/web-proxy.py`: kali의 웹 프록시(`web-proxy.service`, `/usr/local/lib/web-proxy.py`). 역할 디렉터리의
   파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`와 `deploy/roles/target/`의

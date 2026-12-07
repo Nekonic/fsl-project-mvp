@@ -1,7 +1,9 @@
 services:
   board:
     platform: linux/amd64
-    build: ./app
+    build:
+      context: ../../apps/board
+      args: {DJANGO: "3.2.4"}
     image: ghcr.io/nekonic/cr-board:${CR_IMAGE_TAG:-dev}
     depends_on:
       board-db: {condition: service_healthy}

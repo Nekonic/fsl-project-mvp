@@ -94,7 +94,7 @@ NOT_WRITTEN_YET: set[str] = set()
 CLAUDE_MD = REPO / "CLAUDE.md"
 EXCEPTION_PARAGRAPH = re.compile(r"Known exceptions in code today.*?(?=\n- |\n## )", re.S)
 NAMED_FILE = re.compile(r"`([\w<>./-]+\.(?:py|sh|conf|yaml|nft|tsx|ts|js|html))`")
-TOP_LEVELS = ("platform/", "front/", "bots/", "test/", "bin/", "deploy/", "wargames/", "docs/")
+TOP_LEVELS = ("platform/", "front/", "bots/", "test/", "bin/", "deploy/", "apps/", "wargames/", "docs/")
 
 
 def is_scanned(name: str, path: Path) -> bool:

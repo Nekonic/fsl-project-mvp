@@ -43,7 +43,7 @@ def test_corp_keeps_no_persistent_volume_so_each_rebuild_is_clean():
 
 
 def test_corp_is_healthy_only_after_its_forms_and_pages_exist():
-    entrypoint = (ROOT / "wargames/corp/app/entrypoint.sh").read_text().splitlines()
+    entrypoint = (ROOT / "apps/corp/entrypoint.sh").read_text().splitlines()
     mark = "/tmp/cr-corp-ready"
     forms = next(i for i, line in enumerate(entrypoint) if "install_default_forms" in line)
     pages = next(i for i, line in enumerate(entrypoint) if "install_default_pages" in line)
@@ -59,7 +59,7 @@ def test_corp_is_healthy_only_after_its_forms_and_pages_exist():
 
 
 def test_a_corp_restored_from_its_pristine_copy_gets_fresh_secret_keys_and_admin_hash():
-    entrypoint = (ROOT / "wargames/corp/app/entrypoint.sh").read_text().splitlines()
+    entrypoint = (ROOT / "apps/corp/entrypoint.sh").read_text().splitlines()
     removed = entrypoint.index("rm -f /var/www/html/wp-config.php")
     started = next(i for i, line in enumerate(entrypoint) if line.startswith("docker-entrypoint.sh "))
     rehashed = next(i for i, line in enumerate(entrypoint) if "wp user update admin --user_pass=" in line)

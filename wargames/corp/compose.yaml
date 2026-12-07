@@ -1,7 +1,11 @@
 services:
   corp-wp:
     platform: linux/amd64
-    build: ./app
+    build:
+      context: ../../apps/corp
+      args:
+        WORDPRESS: "6.6.2-php8.2-apache"
+        PLUGINS: "ultimate-member/2.6.6 wp-gdpr-compliance/1.4.2 easy-post-submission/2.3.0"
     image: ghcr.io/nekonic/cr-corp:${CR_IMAGE_TAG:-dev}
     depends_on:
       corp-db: {condition: service_healthy}
@@ -25,7 +29,7 @@ services:
 
   corp-db:
     platform: linux/amd64
-    build: ./db
+    build: ../../apps/corp/db
     image: ghcr.io/nekonic/cr-corp-db:${CR_IMAGE_TAG:-dev}
     networks: [estate]
     command: ["--binlog-format=ROW", "--log-bin=binlog", "--server-id=1", "--innodb-rollback-segments=1",

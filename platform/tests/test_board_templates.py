@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-BOARD = Path(__file__).resolve().parents[2] / "wargames" / "board" / "app"
+BOARD = Path(__file__).resolve().parents[2] / "apps" / "board"
 
 RENDER = """
 import json, sys

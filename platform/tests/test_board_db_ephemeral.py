@@ -51,7 +51,7 @@ def managing(app):
 
 def copied_board(tmp_path):
     app = tmp_path / "app"
-    shutil.copytree(REPO_ROOT / "wargames/board/app", app)
+    shutil.copytree(REPO_ROOT / "apps/board", app)
     (app / "shim.py").write_text(SHIM)
     return app
 

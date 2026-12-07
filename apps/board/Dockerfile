@@ -1,5 +1,7 @@
 FROM python:3.9-slim
 
+ARG DJANGO=3.2.4
+
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
 RUN apt-get update \
@@ -10,7 +12,7 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt "Django==${DJANGO}"
 
 COPY . .
 

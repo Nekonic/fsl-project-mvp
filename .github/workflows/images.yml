@@ -20,9 +20,9 @@ jobs:
       matrix:
         include:
           - {name: platform, context: ., file: platform/Dockerfile, sources: platform front strings openapi pyproject.toml uv.lock}
-          - {name: board, context: wargames/board/app}
-          - {name: corp, context: wargames/corp/app}
-          - {name: corp-db, context: wargames/corp/db}
+          - {name: board, context: apps/board}
+          - {name: corp, context: apps/corp}
+          - {name: corp-db, context: apps/corp/db}
           - {name: bots, context: ., file: bots/Dockerfile, sources: bots openapi}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

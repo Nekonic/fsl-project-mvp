@@ -1,4 +1,7 @@
-FROM wordpress:6.6.2-php8.2-apache
+ARG WORDPRESS=6.6.2-php8.2-apache
+FROM wordpress:${WORDPRESS}
+
+ARG PLUGINS="ultimate-member/2.6.6 wp-gdpr-compliance/1.4.2 easy-post-submission/2.3.0"
 
 RUN set -eux; \
     apt-get update; \
@@ -9,7 +12,7 @@ RUN set -eux; \
 
 RUN set -eux; \
     mkdir -p /tmp/plugins; \
-    for pv in ultimate-member/2.6.6 wp-gdpr-compliance/1.4.2 easy-post-submission/2.3.0; do \
+    for pv in ${PLUGINS}; do \
       slug="${pv%%/*}"; ver="${pv##*/}"; \
       curl -fsSL -o "/tmp/${slug}.zip" "https://downloads.wordpress.org/plugin/${slug}.${ver}.zip"; \
       unzip -q "/tmp/${slug}.zip" -d /usr/src/wordpress/wp-content/plugins/; \
