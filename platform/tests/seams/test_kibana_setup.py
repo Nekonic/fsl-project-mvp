@@ -132,9 +132,22 @@ def test_the_session_data_view_shows_the_waf_s_recorded_request_body_as_one_fiel
 
     assert "C" in parts and not set(parts) & set("DGIK"), (
         "ModSecurity v3 writes the request body only for part C and has no D, G, I or K; ABIJDEFHZ dropped the body")
+    assert "E" not in parts, "user-orders #172: the response body pushed a 77,457-byte record past the 64 KiB log path"
     assert "['transaction']" in runtime["request_body"]["script"]["source"]
     assert "['body']" in runtime["request_body"]["script"]["source"]
     assert "transaction.*" in hidden, "walk round 28: 3.4's comment body shows as request_body, the record stays hidden"
+
+def test_a_request_body_over_half_the_log_path_s_64_kib_is_left_out_of_the_audit_record():
+    conf = (ROOT / "deploy/roles/waf/modsecurity.conf").read_text().replace("\\\n", " ")
+    capped = re.search(r'^SecRule REQUEST_BODY_LENGTH "@gt (\d+)"\s+"([^"]+)"', conf, re.M)
+    shipped_at_most = {int(size) for size in re.findall(r'maxMessageSize="(\d+)k"', "\n".join(
+        (ROOT / f"deploy/roles/{role}/install.sh").read_text() for role in ("waf", "infra")))}
+
+    assert capped, "user-orders #172: a body near SecRequestBodyNoFilesLimit fills the record past the log path"
+    assert "ctl:auditLogParts=-C" in capped.group(2).split(",") and "phase:2" in capped.group(2)
+    assert shipped_at_most == {64}
+    assert int(capped.group(1)) <= 64 * 1024 // 2
+
 
 def test_the_operator_objects_carry_no_platform_name_and_hide_the_same_fields_as_a_session_view():
     found = saved_objects()

@@ -768,7 +768,7 @@ v3.x, `SecAuditLogParts`; `transaction.cc` writes `request.body` only for
 part C), so the audit record had no body. The session view hides
 `transaction.*` as well, and Suricata's eve output logs no bodies.
 
-Fix: `SecAuditLogParts ABCEFHJZ`; the session view adds `request_body`, the
+Fix: `SecAuditLogParts ABCEFHJZ` (since 2026-12-07 `ABCFHJZ`, with no response body, DECISIONS 2026-12-07); the session view adds `request_body`, the
 body as sent, read from `transaction.request.body`, with the rest of
 `transaction.*` still hidden; 3.4's second hint sends the learner to that
 field. A test comment the learner posts from the website pane carries the

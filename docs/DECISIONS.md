@@ -42,6 +42,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
 - Each wargame's sensor starts on its own rules (`board.rules`, `corp.rules`). (2026-11-28)
 - CRS 920350 is removed at the WAF. (2026-11-25)
+- The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008), so every record fits the 64 KiB the log path to Elasticsearch carries. (2026-12-07)
 - A request CRS refused still meets the server's `deny`, so a deny spends the origin. (2026-11-29)
 - The defender's Kibana shows only logs from the round's start; the red team's commands are in an index the defender cannot read. (2026-11-30)
 
@@ -15138,3 +15139,36 @@ entry on folding and floating cards no longer describes the code.
 
 Tests: `front/src/console/roundConsole.test.tsx` (the problem memo), `front/src/panes/panes.test.tsx`,
 `front/src/panes/attackPanes.test.tsx`, `front/src/console/layoutSteps.test.tsx`.
+
+## 2026-12-07 — The WAF audit record drops the response body and any request body over 32 KiB
+
+In a live w2 round a SQL injection on the WordPress search page drew CRS
+942100 and three other rules, but the audit record never reached
+Elasticsearch, so the round counted no detection (user-orders #172). The
+line was 77,457 bytes: part E, the response body, carried the search
+results page. Every hop on the way is held at 64 KiB: rsyslog's
+`maxMessageSize` on the WAF and on infra, the UDP datagram from infra to the
+collector (at most 65,507 bytes) and Filebeat's `max_message_size: 64KiB`.
+rsyslog cuts the line, and the cut JSON is no record.
+
+Part E came in with part C on 2026-11-18, whose need was the request body
+(`request_body` for scenario 3.4); nothing reads the response body: the
+ingest pipeline, `crs.audit_alerts`, the session view and the replay read
+the request, the messages and `response.http_code`, which ModSecurity v3
+writes without E. So `SecAuditLogParts` is now `ABCFHJZ`.
+
+A request body alone can still pass 64 KiB: `SecRequestBodyNoFilesLimit` is
+128 KiB and an upload is held only by `SecRequestBodyLimit`. Rule 200008 in
+`modsecurity.conf` takes part C out of the record when `REQUEST_BODY_LENGTH`
+passes 32 KiB (`ctl:auditLogParts=-C`), leaving half the budget for headers
+and rule messages. Such a record arrives with its alerts and without
+`request_body`. Checked in a container on Ubuntu 24.04's libmodsecurity
+3.0.12: a 13-byte body was logged, a 40,007-byte one was not, and the rule
+match was in both records. `modsecurity.conf` is not among the files a
+defender edits, and `ctl:audit*` in those files is refused already.
+
+Rejected: raising the size on every hop, because the UDP hop cannot carry
+more than 64 KiB and moving it to TCP changes the collector, its published
+port and the security group for a body nobody reads; lowering
+`SecRequestBodyNoFilesLimit` to 32 KiB, which would refuse larger customer
+forms with 413 instead of only leaving their body out of the log.
