@@ -6,7 +6,6 @@ import { forgetRounds } from "../roundMemory";
 import { t } from "../strings";
 import { Loot } from "./Loot";
 import { Origins } from "./Origins";
-import { layouts } from "../layouts";
 
 afterEach(() => {
   cleanup();
@@ -39,17 +38,16 @@ describe("the site pane's addresses", () => {
 });
 
 describe("the IP card", () => {
-  it("puts the lost IPs on one row of the card and lets the card fit what it holds", async () => {
+  it("shows the current IP, the IPs left and the lost IPs on the IP pane", async () => {
     const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => json(String(input).includes("/events/")
       ? { events: [], next: 0 }
       : { round: 5, phase: "running", objectives: [], takes_loot: false, origins: [lost("5.188.10.10", 1), lost("181.8.0.10", 2)], remaining: { left: 1, total: 3, origin: { ip: "177.54.0.10", label: "BR" } } })));
-    render(<Origins round={5} side="attack" placement="aside-lead" />);
+    render(<Origins round={5} side="attack" />);
     await screen.findByText("181.8.0.10");
     const terms = [...document.querySelectorAll("dl.kv > dt")].map((term) => term.textContent);
-    expect(terms).toEqual([t("origins.current"), t("origins.spent")]);
-    expect(document.querySelector(".aside-card")).toBeNull();
-    expect(layouts.attack.asideHeights.origins).toBeUndefined();
+    expect(terms).toEqual([t("origins.current"), t("origins.left")]);
+    expect(screen.getByText("1 / 3")).toBeTruthy();
   });
 });
 
@@ -58,7 +56,7 @@ describe("the loot guidance", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => json(String(input).includes("/events/")
       ? { events: [], next: 0 }
       : { phase: "running", ends_at: null, end_reason: null, remaining: { left: 3, origin: null }, origins: [] })));
-    render(<Loot round={96} side="attack" placement="main" />);
+    render(<Loot round={96} side="attack" />);
     await screen.findByLabelText(t("pane.loot"));
     const section = screen.getByText(t("loot.lead")).parentElement!;
     const before = [...section.children].slice(0, [...section.children].findIndex((child) => child.querySelector("textarea")));

@@ -1584,7 +1584,7 @@ describe("defence console", () => {
     render(<RoundDefence params={{ round: "92" }} />);
     await vi.waitFor(() => expect(asked.some((url) => url.includes("/defence/kibana/"))).toBe(true));
     await settle();
-    expect(screen.queryByRole("button", { name: t("pane.alerts") })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "알림" })).toBeNull();
     expect(asked.some((url) => url.includes("/defence/alerts/"))).toBe(false);
     history.replaceState(null, "", "/");
   });

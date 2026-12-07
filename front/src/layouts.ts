@@ -8,14 +8,12 @@ export interface RailEntry {
   label: StringKey;
   icon: IconName;
   reserved?: boolean;
+  staff?: boolean;
 }
 
 export interface ConsoleSpec {
   side: Side;
   rail: RailEntry[];
-  asideLead?: PaneId;
-  aside: PaneId[];
-  asideHeights: Partial<Record<PaneId, number>>;
 }
 
 const kibana: RailEntry = { pane: "kibana", label: "pane.kibana", icon: "search" };
@@ -23,24 +21,17 @@ const map: RailEntry = { pane: "map", label: "pane.map", icon: "map" };
 const terminalDefence: RailEntry = { pane: "terminal_defence", label: "pane.terminal_defence", icon: "terminal" };
 const terminalKali: RailEntry = { pane: "terminal_kali", label: "pane.terminal_kali", icon: "terminal" };
 const site: RailEntry = { pane: "site", label: "pane.site", icon: "globe" };
+const origins: RailEntry = { pane: "origins", label: "pane.origins", icon: "pin" };
 const loot: RailEntry = { pane: "loot", label: "pane.loot", icon: "upload" };
-
-const OBJECTIVES_BODY_PX = 226;
-const APPLIED_BODY_PX = 140;
+const cases: RailEntry = { pane: "cases", label: "pane.cases", icon: "code", staff: true };
 
 export const layouts: Record<Side, ConsoleSpec> = {
   attack: {
     side: "attack",
-    rail: [terminalKali, site, loot],
-    asideLead: "origins",
-    aside: ["brief", "objectives", "cases"],
-    asideHeights: { objectives: OBJECTIVES_BODY_PX },
+    rail: [terminalKali, site, origins, loot, cases],
   },
   defence: {
     side: "defence",
     rail: [kibana, map, terminalDefence],
-    asideLead: "objectives",
-    aside: ["brief", "applied"],
-    asideHeights: { objectives: OBJECTIVES_BODY_PX, applied: APPLIED_BODY_PX },
   },
 };

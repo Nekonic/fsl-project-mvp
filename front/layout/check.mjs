@@ -50,13 +50,8 @@ function sampler() {
     document.querySelectorAll(".rail .rail-btn").forEach((element, index) => { out[`rail ${index}`] = `${box(element)} ${element.innerText.trim()}`; });
     const main = document.querySelector(".console-main");
     if (main) out.main = box(main);
-    document.querySelectorAll(".aside .dock-card").forEach((element, index) => { out[`aside ${index}`] = box(element); });
-    document.querySelectorAll(".aside .dock-card .card-head").forEach((element, index) => { out[`aside ${index} head`] = element.innerText.trim().replace(/\s+/g, " "); });
-    document.querySelectorAll(".aside .dock-card").forEach((card, index) => {
-      card.querySelectorAll(".dock-body .aside-card").forEach((inner, at) => {
-        if (inner.getClientRects().length) out[`aside ${index} card ${at}`] = box(inner);
-      });
-    });
+    const memo = document.querySelector(".memo-fab");
+    if (memo) out.memo = box(memo, true);
   };
   const headerFacts = () => [...document.querySelectorAll(".roundbar .roundbar-fact")].map((fact) => fact.firstElementChild?.textContent || fact.textContent || "").join(" | ");
   const resultSlots = (out) => {
@@ -183,19 +178,6 @@ async function clickStart(page, problems) {
   if (starting) problems.push(`start: the header says "${STARTING_LABEL}"; it holds only the opponent, the time left and the forfeit`);
 }
 
-const EMPTY_BAND_PX = 16;
-
-async function leadCardBand(page) {
-  return page.evaluate(() => {
-    const body = document.querySelector(".aside .dock-card .dock-body");
-    if (!body) return 0;
-    const shown = [...body.querySelectorAll("*")].map((element) => element.getBoundingClientRect()).filter((box) => box.height > 0);
-    if (!shown.length) return 0;
-    const bottom = Math.max(...shown.map((box) => box.bottom));
-    return Math.round(body.getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom) - bottom);
-  });
-}
-
 async function consoleRun(browser, base, colour, side, seat) {
   const name = `${colour} ${seat}`;
   const problems = [];
@@ -212,8 +194,6 @@ async function consoleRun(browser, base, colour, side, seat) {
     if (step !== "waiting") await switchTo(page, base, `seq-${seat}-${step}`, step);
     if (step === "starting" && seat === "opener") await clickStart(page, problems);
     await page.waitForTimeout(DWELL_MS[step]);
-    const band = await leadCardBand(page);
-    if (band > EMPTY_BAND_PX) problems.push(`${step}: the lead aside card leaves ${band} px empty below its content`);
     if (SHOTS[`${name} ${step}`]) await shoot(page, SHOTS[`${name} ${step}`]);
   }
   const changes = await page.evaluate(() => window.__layout.changes);

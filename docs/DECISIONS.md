@@ -113,7 +113,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
 - The defence console frames the real tools: Kibana is its first tab and it has no alert or traffic table of its own; the alerts and traffic APIs stay for bots, staff and tests. (2026-12-03)
-- The defence console has no IDS rule pane, WAF pane, rule test pane or test button: its left menu is Kibana, 구성도 and 터미널, its right column keeps 적용 기록, and the defence API has no call that reads, checks, tests or applies rules; rules change only in the two terminals, for a human and for the AI defender alike. (2026-12-06)
+- The defence console has no IDS rule pane, WAF pane, rule test pane or test button: its left menu is Kibana, 구성도 and 터미널, it has no right column, and the defence API has no call that reads, checks, tests or applies rules; rules change only in the two terminals, for a human and for the AI defender alike. (2026-12-06)
 - A list page (계정 관리, 문제 관리, 방어 설정, range, 기록, 내 PC 접속) carries no page title, since the top menu and the breadcrumb name it; its action buttons sit right on the first row. Only the home page's hero and tiles carry an icon. (2026-12-06)
 - The home page keeps its design: the hero with the illustration and the counts, the wargame heads with their eyebrow, the 열 수 있는 라운드 group with its count, tiles with the colour band, icon and hover lift, and the brand mark in the top bar; only its text follows the 2026-12-03 rulings. A state badge shows only while something is in progress. (2026-12-03)
 - The learner map draws every link solid; hovering a device changes colour and width only, with nothing moving. (2026-12-03)
@@ -121,8 +121,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The console font is Pretendard (OFL 1.1), bundled from the npm package `pretendard` as the variable font's dynamic subset, first in `--font-sans`; no page depends on a font installed on the viewer's PC. (2026-12-03)
 - The console's monospace font is JetBrains Mono (OFL 1.1), bundled from the npm package `@fontsource-variable/jetbrains-mono` (upright faces, `wght.css`), first in `--font-mono` with Pretendard behind it for Hangul; `front/src/fonts.test.ts` fails when the first family of a font token is not bundled. (2026-12-04, review r47 C5)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
-- The right column's cards are the UI kit's Card and CardHead with no buttons of their own: clicking the header (or Enter on it) folds the card, dragging it out of the column floats it, dropping it over the column docks it; the column goes when every card floats. (2026-12-03)
-- The consoles' side cards carry facts, not explanations: the red side shows 남은 IP, 현재 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로, the objectives and the cases; 탈취 데이터 is a rail pane only. (2026-12-03)
+- Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. Neither console lists the objectives, and the blue console has no 적용 기록. (2026-12-07)
+- The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로), 탈취 데이터, and for staff 공격 케이스. (2026-12-07)
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
@@ -15115,3 +15115,26 @@ Replaces: `BOARD_ADDRESS|CORP_ADDRESS|\.listen\b|sites_listening|upstreams_named
 Replaces: `wargames/(board|corp)\b` in `platform/`, `front/`, `deploy/`, `test/`, `bin/`, `.github/`, `README.md`, `CLAUDE.md`
 Replaces: `wargame\.(board|corp)\b` in `strings/`, `front/`
 Replaces: `wargames: \[w|card\.wargames` in `platform/`
+
+## 2026-12-07 — The consoles lose their right column; the problem text is a memo at the bottom left
+
+The user's ruling, after the mockups: the right column (목표, 적용 기록, 워게임 설명) goes and Kibana and the terminal
+get the full width; the memo shows the learner's own task, the problem text the author wrote, never the attacker's
+objective list on the defender's screen ("1 게시판 계정 일부탈취 이걸 왜 넣냐고"); no text buttons like 접기/펼치기;
+design A of the mockups (q1a, q1b), with a × on the summary too ("1번 인데 2번에 들어가는 X표시 있으면 좋을듯").
+
+`front/src/console/Memo.tsx` draws a round button at the bottom left of `.console-main`; it opens a card with the
+problem's title and summary (and the target's address on the red side, which shows it nowhere else); clicking the
+card or its grow icon turns it into the body, rendered by the UI kit's `Written`, scrolling inside; the shrink icon
+goes back to the summary and × closes it to the button. The view (closed, summary, body) is kept per side in
+localStorage (`cr.console.memo.attack`, `cr.console.memo.defence`). In a pvp round, which has no problem, the memo
+carries the wargame's name, lead and description.
+
+The red column's 출발지 IP card was the attacker's only way to move to the next origin, and 공격 케이스 the staff's
+only way to fire a declared case, so both became rail panes; the objectives list goes from both consoles (the
+result and the debrief keep it) and 적용 기록 from the blue console. Gone with them: `AsideDock`, `asideDock.ts`,
+`dockTitle.ts`, the `Objectives` and `RuleVersions` panes, the pane placements and their strings. The 2026-12-02
+entry on folding and floating cards no longer describes the code.
+
+Tests: `front/src/console/roundConsole.test.tsx` (the problem memo), `front/src/panes/panes.test.tsx`,
+`front/src/panes/attackPanes.test.tsx`, `front/src/console/layoutSteps.test.tsx`.

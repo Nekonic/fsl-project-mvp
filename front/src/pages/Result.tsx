@@ -116,7 +116,7 @@ export function Result({ params }: PageProps) {
         {error && <ErrorNotice error={error} />}
         {close.error && <ErrorNotice error={close.error} />}
         {!error && !painted && <Loading>{t("common.loading")}</Loading>}
-        {shown && painted && <Score round={round} side={side} placement="main" judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
+        {shown && painted && <Score round={round} side={side} judgeAt={judgeAtOf(shown as RoundDetail & JudgeTime)} waiting={waiting ?? null} over={over} read={score} />}
       </PageBody>
     </AppPage>
   );

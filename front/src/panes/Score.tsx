@@ -11,10 +11,14 @@ import {
   Button, Card, ErrorNotice, Loading, Notice, Stack, Table, Task, Text, type Column, type TextTone,
 } from "../ui";
 import { mistakeLines } from "./Mistakes";
-import { objectiveLossLabel } from "./Objectives";
 import type { PaneProps, Side } from "./types";
 
 type ScoreShown = Schemas["Score"];
+
+export function objectiveLossLabel(objective: { state: "kept" | "lost"; penalty?: boolean }): string | null {
+  if (objective.state !== "lost") return null;
+  return t(objective.penalty ? "objective.lost_by_penalty" : "objective.lost");
+}
 
 export interface JudgeTime {
   judge_at?: string | null;
@@ -266,7 +270,7 @@ export function scoreAnswered(score: ScoreRead, waiting: ScoreWaiting | null | u
   return !(over && score.error.has("round_running")) || waiting !== undefined;
 }
 
-export function Score({ round, side, judgeAt = null, waiting = null, over = false, read }: Pick<PaneProps, "round"> & { side?: Side; placement?: PaneProps["placement"]; judgeAt?: string | null; waiting?: ScoreWaiting | null; over?: boolean; read?: ScoreRead }) {
+export function Score({ round, side, judgeAt = null, waiting = null, over = false, read }: Pick<PaneProps, "round"> & { side?: Side; judgeAt?: string | null; waiting?: ScoreWaiting | null; over?: boolean; read?: ScoreRead }) {
   const own = useScoreRead(round, read === undefined);
   const score = read ?? own;
   useReadAgainWhilePending(score.data?.pending === true, score.reload);

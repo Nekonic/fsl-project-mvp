@@ -72,7 +72,7 @@ describe("no middle dot on a learner screen", () => {
         origins: [{ id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: "2026-01-01T00:00:00Z", spent_by: "deny" }, { id: "cn-1", label: "CN", ip: "1.2.3.4", spent_at: null, spent_by: "" }],
         remaining: { left: 1, total: 2, origin: { ip: "1.2.3.4", label: "CN" } } });
     }));
-    render(<Origins round={8} side="attack" placement="aside-lead" />);
+    render(<Origins round={8} side="attack" />);
     await screen.findByText("5.188.10.10");
     expect(document.body.textContent).not.toContain("·");
   });

@@ -15,15 +15,8 @@ export function RoundAttack({ params }: PageProps) {
   const lootTaken = (state.data?.takes_loot ?? rememberedLootTaken(wargame)) === true;
   const staff = Boolean(useSession().me?.is_staff);
   const spec = layouts.attack;
-  const aside = spec.aside.filter((pane) => (pane !== "loot" || lootTaken) && (pane !== "cases" || staff));
-  return (
-    <Console
-      spec={spec}
-      round={round}
-      title={t("page.attack")}
-      rail={spec.rail.map((entry) => (entry.pane === "loot" && !lootTaken ? { ...entry, reserved: true } : entry))}
-      aside={aside}
-      header={<RoundHeader round={round} side="attack" />}
-    />
-  );
+  const rail = spec.rail
+    .filter((entry) => !entry.staff || staff)
+    .map((entry) => (entry.pane === "loot" && !lootTaken ? { ...entry, reserved: true } : entry));
+  return <Console spec={spec} round={round} title={t("page.attack")} rail={rail} header={<RoundHeader round={round} side="attack" />} />;
 }

@@ -1,14 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
-import { useDockTitle } from "../console/dockTitle";
 import { followNow } from "../api/follow";
 import { useServerNow } from "../api/serverClock";
 import { useAction } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { clock } from "../format";
-import { setHash } from "../router";
 import { t } from "../strings";
-import { AsideCard, Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Stack, Text, TextArea, PaneColumn } from "../ui";
-import { objectivesChanged } from "./Objectives";
+import { Button, Card, ErrorNotice, Form, FormActions, ListRow, Pane, PaneSection, Stack, Text, TextArea, PaneColumn } from "../ui";
 import { PAST_LIMIT_CHECK_EVERY_MS } from "../console/RoundHeader";
 import { attackWritesOpen, useAttackState, type AttackState } from "./Origins";
 import type { PaneProps } from "./types";
@@ -221,7 +218,6 @@ function LootForm({ round }: { round: number }) {
     remember(round, { at: new Date().toISOString(), lost: said.lost, objectives: fallenNames(said), matched: said.matched, refused: said.refused, blank: said.blank, blankUsernames: said.blank_usernames, rows: lootRows(value), checked: said.rows });
     if (said.lost) {
       state.reload();
-      objectivesChanged(round);
       followNow(round);
     }
   };
@@ -242,19 +238,8 @@ function LootForm({ round }: { round: number }) {
   );
 }
 
-export function Loot({ round, placement }: PaneProps) {
+export function Loot({ round }: PaneProps) {
   const submissions = useSubmissions(round);
-  useDockTitle(t("loot.title"));
-
-  if (placement !== "main") {
-    return (
-      <AsideCard>
-        <span>
-          <Button small onClick={() => setHash("loot")}>{t("loot.open")}</Button>
-        </span>
-      </AsideCard>
-    );
-  }
 
   return (
     <Pane>

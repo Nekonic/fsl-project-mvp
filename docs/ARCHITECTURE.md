@@ -311,13 +311,13 @@ deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
   src/theme/   tokens.css(색, 글꼴, 크기, 간격, 둥글기, 그림자 값)  components.css(모든 컴포넌트 클래스)
   src/ui/      props만 받아 클래스를 그리는 작은 컴포넌트: Button, Badge, Card, Hero, Table, Field, Notice, Shell(TopNav,
-               PageShell), Console(Rail, Pane, PaneHeader, Aside), Site, Editor, EditorParts(스태프 편집기 부품), Ops, Tiles, Text, Icon,
+               PageShell), Console(Rail, Pane, PaneHeader, AsideCard), Site, Editor, EditorParts(스태프 편집기 부품), Ops, Tiles, Text, Icon,
                ConfirmButton(두 번 눌러 확인), InView(조건이 맞으면 화면에 보이게 스크롤), Task
                looks.ts     단계 색. classes.ts  cx(클래스 이름 잇기). index.ts에서 모두 내보냄
   src/panes/   2026-11-19 설계 문서 §13의 패널. 각자 api/의 훅으로 데이터를 받고 ui/로 그림. 어느 페이지에 있는지 모름
                Kibana  Terminal(Kali, 방어 쪽은 WAF와 IDS 전환)  Site  Map(+map-symbols/)
-               LimitWarning(limit_req 경고 띠)  Objectives  Origins  Loot  AttackCases(스태프만)  RuleVersions  Score(결과 페이지가 씀)
-               Brief(오른쪽 열의 라운드 문제와 워게임 설명)  Mistakes(사람 방어자의 남은 실수 기회 줄)
+               LimitWarning(limit_req 경고 띠)  Origins(출발지 IP, 다음 IP로)  Loot  AttackCases(스태프만)  Score(결과 페이지가 씀)
+               Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
                        RoundSetupEditor(봇 난이도, 공격 봇 카드 체크)  WargameCatalog(워게임의 목표와 케이스 목록)
@@ -328,13 +328,13 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Problems  Postures  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
-  src/console/ Console.tsx(layouts.ts의 선언대로 레일, 본문, 오른쪽 열을 그림)  AsideDock.tsx, asideDock.ts(오른쪽 열 카드: ui의 Card, CardHead 한 줄. 머리를 누르면 접히고, 열 밖으로 끌면 뜨고, 열 위에 놓으면 붙음. 모두 뜨면 열이 사라짐. 상태는 편마다 localStorage)  dockTitle.ts(패널이 카드 머리의 제목과 요약을 정함)  RoundHeader.tsx
+  src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문. 상태는 편마다 localStorage)  RoundHeader.tsx
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
   src/shell/   AppPage.tsx(상단 메뉴와 페이지 틀)  AuthCard.tsx(로그인과 가입 카드)
   src/api/     client.ts(CSRF 갱신, 90초 제한, slot 대기, 오류 형태)  follow.ts(이벤트 커서 하나, 할당 heartbeat)
                hooks.ts(useResource, useEvents 등)  serverClock.ts(응답 Date 헤더로 맞춘 서버 시각)
                schema.d.ts(생성, 커밋 안 함)
-  src/         layouts.ts(공격 콘솔과 방어 콘솔의 레일 순서와 오른쪽 열)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
+  src/         layouts.ts(공격 콘솔과 방어 콘솔의 레일 순서)  routes.ts(경로 표)  nav.ts(상단 메뉴 표)
                strings.ts(t(key, params), strings/console.json 읽기)  links.ts  router.ts  format.ts
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
@@ -348,7 +348,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 |---|---|
 | 색, 글꼴, 크기, 간격, 둥글기(지도 포함) | `front/src/theme/tokens.css`. 지도 아이콘(`panes/map-symbols/node-*.svg`)은 색과 둥글기를 `var(--map-…)`로 적고, `panes/Map.tsx`가 그리기 전에 토큰 값으로 바꿔 넣음. cytoscape의 모서리, 글꼴 크기, 투명도도 `--map-…` 토큰에서 읽음 |
 | 카드, 버튼, 표 같은 모양 | `front/src/theme/components.css`. 페이지와 패널에는 스타일이 없음(진행 막대 너비만 예외) |
-| 콘솔의 레일 순서, 패널 추가와 제거, 오른쪽 열 | `front/src/layouts.ts`의 한 줄. 오른쪽 열 맨 위의 큰 패널은 `asideLead`, 나머지는 `aside`라서 `aside` 순서를 바꿔도 모양은 그대로 |
+| 콘솔의 레일 순서, 패널 추가와 제거 | `front/src/layouts.ts`의 한 줄. 스태프만 보는 패널은 `staff: true` |
 | 페이지에 어떤 패널을 둘지 | `front/src/pages/<페이지>.tsx` |
 | 경로, 상단 메뉴 | `front/src/routes.ts`, `front/src/nav.ts` |
 | 문구 | `strings/console.json`. 화면 문구는 모두 `t(key, params)`로 나옴. `strings.ts`는 값 안의 `{@키}` 참조를 풀지만 지금 그렇게 쓴 값은 없음 |

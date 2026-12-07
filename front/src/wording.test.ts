@@ -335,7 +335,7 @@ const BUTTON_KEYS = [
   "cases.fire", "common.cancel", "common.reload", "common.to_home", "debrief.card_link",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
   "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
-  "lobby.end", "lobby.end_confirm", "lobby.start", "loot.open", "loot.submit",
+  "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",
   "origins.next", "origins.next_confirm", "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
   "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
@@ -355,10 +355,8 @@ describe("r32 wording", () => {
     expect(t("debrief.fact.times", { count: 1111 })).toBe("1,111건");
   });
 
-  it("names a rule version the same way in the console and in the debrief", () => {
-    const named = "WAF 버전 1";
-    expect(t("versions.line", { engine: "WAF", version: 1 })).toBe(named);
-    expect(t("debrief.row.rule.applied", { engine: "WAF", version: 1 })).toContain(named);
+  it("names a rule version as the engine and its number in the debrief", () => {
+    expect(t("debrief.row.rule.applied", { engine: "WAF", version: 1 })).toContain("WAF 버전 1");
   });
 
   it("counts down to the judge", () => {

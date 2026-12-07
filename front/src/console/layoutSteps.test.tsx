@@ -5,7 +5,6 @@ import { forgetServerClock } from "../api/serverClock";
 import { RoundAttack } from "../pages/RoundAttack";
 import { RoundDefence } from "../pages/RoundDefence";
 import { forgetRounds, rememberAllocation, rememberLootTaken, rememberObjectives, rememberRound, rememberRoundLine } from "../roundMemory";
-import { t } from "../strings";
 
 type Step = "waiting" | "running" | "last_minute" | "ending" | "ended_pending" | "judged";
 type Seat = "opener" | "joiner";
@@ -129,31 +128,16 @@ function primeAsTheAppDoes(round: number, seat: Seat): void {
   rememberObjectives("w1", OBJECTIVES);
 }
 
-const MODIFIERS = /^(badge-|notice-|tone-|btn-|is-lost$|is-reserved$|data-)/;
-const ONE_LINE = ["row-line", "badges", "objective-head"];
-
-function shapeOf(element: Element): string {
-  const name = [element.tagName.toLowerCase(), ...[...element.classList].filter((one) => !MODIFIERS.test(one)).sort()].join(".");
-  if (element.hasAttribute("hidden")) return `${name}(folded)`;
-  if (element.tagName === "DD" || ONE_LINE.some((one) => element.classList.contains(one))) return `${name}(one line)`;
-  const children = [...element.children];
-  if (!children.length) return `${name}${(element.textContent ?? "").length ? "·" : "∅"}`;
-  return `${name}[${children.map(shapeOf).join(",")}]`;
-}
-
 interface Slots {
   header: string[];
-  cards: Array<[string, string]>;
   rail: string[];
 }
 
 function slotsNow(): Slots {
   const main = document.querySelector("main.app-main");
   const header = [...(main?.children ?? [])].filter((child) => !child.classList.contains("console")).map(shapeOfHeader);
-  const cards = [...document.querySelectorAll<HTMLElement>(".dock-card")].filter((card) => !card.hidden)
-    .map((card): [string, string] => [card.querySelector(".dock-handle h2")?.textContent ?? "", shapeOf(card.querySelector(".dock-body")!)]);
   const rail = [...document.querySelectorAll(".rail-btn")].map((button) => button.textContent ?? "");
-  return { header, cards, rail };
+  return { header, rail };
 }
 
 function shapeOfHeader(element: Element): string {
@@ -190,7 +174,7 @@ describe("every console slot keeps its height from the first paint to the judged
     serve(round, seat, range, new Promise<void>((done) => { open = done; }));
     render(<Page params={{ round: String(round) }} />);
     const first = slotsNow();
-    expect(first.cards.map(([title]) => title)).toContain(t("pane.objectives"));
+    expect(first.rail.length).toBeGreaterThan(0);
     await act(async () => {
       open();
       await settle();
@@ -215,7 +199,5 @@ describe("every console slot keeps its height from the first paint to the judged
       const now = slotsNow();
       expect({ step, ...now }).toEqual({ step, ...first });
     }
-    expect(document.querySelector(".objective-marks")?.textContent).toContain(t("objective.detected", { mark: t("mark.yes") }));
-    expect(document.querySelector(".objective-marks .badge:not(.is-reserved)")).toBeNull();
   });
 });

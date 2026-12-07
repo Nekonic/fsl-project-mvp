@@ -24,6 +24,11 @@ const SHAPES = {
   minus: <path d="M5 12h14" />,
   check: <path d="m5 12 5 5 9-10" />,
   chevrons: <path d="m7 6 6 6-6 6M13 6l6 6-6 6" />,
+  memo: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /></>,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  grow: <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />,
+  shrink: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
+  pin: <><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z" /><circle cx="12" cy="10" r="2.5" /></>,
 } satisfies Record<string, JSX.Element>;
 
 export type IconName = keyof typeof SHAPES;

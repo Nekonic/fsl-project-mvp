@@ -1,12 +1,10 @@
-import { useLayoutEffect, useRef } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { useAction, useResource } from "../api/hooks";
-import { useDockTitle } from "../console/dockTitle";
 import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
 import { useSecondsWhile } from "../elapsed";
-import { AsideCard, ConfirmButton, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
+import { AsideCard, ConfirmButton, PaneColumn, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.refused", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -57,16 +55,10 @@ export function newestSpentFirst(origins: OriginLine[]): OriginLine[] {
   return origins.filter((origin) => origin.spent_at).sort((a, b) => Date.parse(b.spent_at ?? "") - Date.parse(a.spent_at ?? ""));
 }
 
-function SpentList({ state, capped, oneLine = false }: { state: AttackState; capped: boolean; oneLine?: boolean }) {
-  const lines = newestSpentFirst(state.origins);
-  const list = useRef<HTMLDivElement>(null);
-  const newest = lines[0]?.ip ?? "";
-  useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
-  }, [newest, lines.length]);
+function SpentList({ state }: { state: AttackState }) {
   return (
-    <div ref={list} class={["spent-list", capped ? "is-capped" : "", oneLine ? "is-one-line" : ""].filter(Boolean).join(" ")}>
-      {lines.map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
+    <div class="spent-list">
+      {newestSpentFirst(state.origins).map((origin) => <SpentLine key={origin.ip} origin={origin} />)}
     </div>
   );
 }
@@ -105,13 +97,13 @@ function NextOrigin({ state, switching }: { state: AttackState | undefined; swit
   );
 }
 
-export function SpentCard({ state, capped = false }: { state: AttackState; capped?: boolean }) {
+export function SpentCard({ state }: { state: AttackState }) {
   if (!state.origins.some((origin) => origin.spent_at)) return null;
   return (
     <AsideCard>
       <Stack gap="sm">
         <Text strong>{t("origins.spent")}</Text>
-        <SpentList state={state} capped={capped} />
+        <SpentList state={state} />
       </Stack>
     </AsideCard>
   );
@@ -126,49 +118,24 @@ function leftValue(state: AttackState): string | undefined {
   return `${count(state.remaining.left)} / ${count(state.remaining.total)}`;
 }
 
-export function Origins({ round, placement }: PaneProps) {
+export function Origins({ round }: PaneProps) {
   const state = useAttackState(round);
   const switching = useNextOrigin(round, state);
   const shown = state.data;
-  useDockTitle(t(placement === "aside-lead" ? "origins.left" : "pane.origins"), shown ? leftValue(shown) : undefined);
-
-  if (placement === "aside-lead") {
-    return (
-      <>
-        <KeyValue items={[
-          [t("origins.current"), <CurrentOrigin remaining={shown?.remaining} switching={switching} />],
-          [t("origins.spent"), shown ? <SpentList state={shown} capped oneLine /> : null],
-        ]} />
-        <NextOrigin state={shown} switching={switching} />
-        {state.error && !shown && <ErrorNotice error={state.error} />}
-      </>
-    );
-  }
 
   if (!shown) {
-    const waiting = state.error ? <ErrorNotice error={state.error} /> : <Loading>{t("common.loading")}</Loading>;
-    return placement === "main" ? <Pane title={t("pane.origins")}>{waiting}</Pane> : <AsideCard>{waiting}</AsideCard>;
+    return <Pane title={t("pane.origins")}>{state.error ? <ErrorNotice error={state.error} /> : <Loading>{t("common.loading")}</Loading>}</Pane>;
   }
 
   const remaining = shown.remaining;
   const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin || switching.next.busy ? [t("origins.current"), <CurrentOrigin remaining={remaining} switching={switching} />] : null;
-  const current = <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown) ?? "\u00a0"}</Text>]]} />;
-  const nextOrigin = <NextOrigin state={shown} switching={switching} />;
-  const spent = <SpentCard state={shown} />;
-
-  if (placement === "aside") {
-    return (
-      <>
-        <AsideCard><Stack gap="sm">{current}{nextOrigin}</Stack></AsideCard>
-        {spent}
-      </>
-    );
-  }
   return (
     <Pane title={t("pane.origins")}>
-      {current}
-      {nextOrigin}
-      {spent}
+      <PaneColumn>
+        <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown) ?? "\u00a0"}</Text>]]} />
+        <NextOrigin state={shown} switching={switching} />
+        <SpentCard state={shown} />
+      </PaneColumn>
     </Pane>
   );
 }

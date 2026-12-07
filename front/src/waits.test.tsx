@@ -119,7 +119,7 @@ describe("the Kibana pane's wait", () => {
       if (url.includes("/kibana/")) return json({ space_url: "about:blank#kibana" });
       return json({ phase: "running", ends_at: null, judge_at: null });
     }));
-    render(<Kibana round={5505} side="defence" placement="main" />);
+    render(<Kibana round={5505} side="defence" />);
     expect(await screen.findByText(/^Kibana 여는 중 \d+초$/)).toBeTruthy();
     const frame = await waitFor(() => {
       const found = document.querySelector("iframe");
@@ -145,7 +145,7 @@ describe("the site pane's wait", () => {
       if (url.includes("/site/requests/")) return Promise.resolve(json([]));
       return Promise.resolve(json({ user: "learner-one", is_staff: false }));
     }));
-    render(<Site round={5506} side="attack" placement="main" />);
+    render(<Site round={5506} side="attack" />);
     expect(screen.getByText(/^사이트 여는 중 \d+초$/)).toBeTruthy();
     expect(document.querySelector("iframe")).toBeNull();
     answerState(json({ target: { hosts: ["w1.range.fsl.aps.or.kr"] } }));

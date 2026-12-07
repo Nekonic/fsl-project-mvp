@@ -59,16 +59,14 @@ export function Rail({ items, value, onSelect }: RailProps) {
 
 export interface ConsoleLayoutProps {
   rail?: ComponentChildren;
-  aside?: ComponentChildren;
   children: ComponentChildren;
 }
 
-export function ConsoleLayout({ rail, aside, children }: ConsoleLayoutProps) {
+export function ConsoleLayout({ rail, children }: ConsoleLayoutProps) {
   return (
     <div class="console">
       {rail}
       <div class="console-main">{children}</div>
-      {aside}
     </div>
   );
 }

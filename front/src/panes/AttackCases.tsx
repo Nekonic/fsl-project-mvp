@@ -2,8 +2,7 @@ import { useAction, useResource } from "../api/hooks";
 import type { Schemas } from "../api/client";
 import { caseLabel } from "../format";
 import { t, tFor } from "../strings";
-import { useDockTitle } from "../console/dockTitle";
-import { AsideCard, Badge, Button, ErrorNotice, Loading, Pane, RowLine, Text } from "../ui";
+import { Badge, Button, ErrorNotice, Loading, Pane, RowLine, Text } from "../ui";
 import { attackWritesOpen, useAttackState } from "./Origins";
 import type { PaneProps } from "./types";
 
@@ -48,7 +47,7 @@ function CaseRow({ entry, round, open, refused, onFired }: { entry: CaseEntry; r
   );
 }
 
-export function AttackCases({ round, placement }: PaneProps) {
+export function AttackCases({ round }: PaneProps) {
   const cases = useResource("/api/rounds/{round_id}/attack/cases/", { params: { round_id: round } }, { refreshOn: { round, kinds: CASE_EVENTS } });
   const state = useAttackState(round);
   const declared = (cases.data ?? []).filter((entry) => entry.malicious);
@@ -60,9 +59,5 @@ export function AttackCases({ round, placement }: PaneProps) {
       ? null
       : declared.map((entry) => <CaseRow key={entry.case} entry={entry} round={round} open={open} refused={REFUSED_STATUSES} onFired={cases.reload} />);
 
-  useDockTitle(t("pane.cases"), undefined, Boolean(cases.data) && declared.length === 0);
-  if (placement === "main") {
-    return <Pane title={t("pane.cases")}>{body}</Pane>;
-  }
-  return <AsideCard>{body}</AsideCard>;
+  return <Pane title={t("pane.cases")}>{body}</Pane>;
 }

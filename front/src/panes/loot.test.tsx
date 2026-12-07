@@ -19,7 +19,7 @@ describe("loot box", () => {
       if (url.endsWith("/attack/state/")) return json(running);
       return json({ events: [], next: 0 });
     }));
-    render(<Loot round={91} side="attack" placement="main" />);
+    render(<Loot round={91} side="attack" />);
     const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
@@ -35,7 +35,7 @@ describe("loot box", () => {
       if (url.endsWith("/attack/state/")) return json(running);
       return json({ events: [], next: 0 });
     }));
-    render(<Loot round={93} side="attack" placement="main" />);
+    render(<Loot round={93} side="attack" />);
     const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: `{"admin": "h1"}` } });
@@ -50,7 +50,7 @@ describe("loot box", () => {
       if (url.endsWith("/attack/state/")) return json(running);
       return json({ events: [], next: 0 });
     }));
-    render(<Loot round={95} side="attack" placement="main" />);
+    render(<Loot round={95} side="attack" />);
     const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: "| author | title |\n|---|---|\n| minseo | one |" } });
@@ -66,7 +66,7 @@ describe("loot box", () => {
       if (url.endsWith("/attack/state/")) return json(running);
       return json({ events: [], next: 0 });
     }));
-    render(<Loot round={94} side="attack" placement="main" />);
+    render(<Loot round={94} side="attack" />);
     const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: "[]" } });
@@ -82,7 +82,7 @@ describe("loot box", () => {
       if (url.endsWith("/attack/state/")) return json(running);
       return json({ events: [], next: 0 });
     }));
-    render(<Loot round={92} side="attack" placement="main" />);
+    render(<Loot round={92} side="attack" />);
     const box = await screen.findByLabelText(t("pane.loot")) as HTMLTextAreaElement;
     await waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.input(box, { target: { value: `{"admin": "", "bob": "<blank>", "carol": "5f4dcc3b"}` } });
