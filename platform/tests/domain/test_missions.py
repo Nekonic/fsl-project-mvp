@@ -64,6 +64,10 @@ def test_a_command_line_names_its_programs_after_prefixes_and_pipes():
     assert programs_in("FOO=1 /usr/bin/sqlmap -u x | tee out") == {"sqlmap", "tee"}
     assert programs_in("echo nmap; curl -s x && sqlmap -h") == {"echo", "curl", "sqlmap"}
     assert programs_in("echo 'unterminated") == {"echo"}
+    assert "nmap" in programs_in("timeout 30 nmap -sV board")
+    assert "nmap" in programs_in("proxychains4 -q nmap board")
+    assert "nmap" in programs_in("sudo -u root nmap board")
+    assert programs_in("proxychains sqlmap -u x") == {"sqlmap"}
 
 
 def test_a_program_named_only_as_an_argument_does_not_count():

@@ -16,7 +16,9 @@ STEP_FIELDS = ("key", "name", "check")
 KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")"})
-PREFIXES = frozenset({"sudo", "time", "nohup", "env", "exec", "command", "timeout"})
+PREFIXES = frozenset({"sudo", "time", "nohup", "env", "exec", "command", "timeout", "nice", "stdbuf",
+                      "proxychains", "proxychains4", "torsocks"})
+DURATION = re.compile(r"[0-9.]+[smhd]?")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 STEPS_SHOWN_IN = frozenset({Matchup.SANDBOX})
 
@@ -133,17 +135,24 @@ def words_of(line: str) -> list[str]:
 
 def programs_in(line: str) -> frozenset[str]:
     found: set[str] = set()
-    leading = True
+    leading, wrapped, after_option = True, False, False
     for word in words_of(line):
         if word in SEPARATORS:
-            leading = True
+            leading, wrapped, after_option = True, False, False
             continue
         if not leading:
             continue
-        if ASSIGNMENT.fullmatch(word) or word in PREFIXES or word.startswith("-"):
+        if word.startswith("-"):
+            after_option = wrapped
+            continue
+        if ASSIGNMENT.fullmatch(word) or word in PREFIXES:
+            wrapped = wrapped or word in PREFIXES
+            continue
+        if wrapped and DURATION.fullmatch(word):
             continue
         found.add(PurePosixPath(word).name)
-        leading = False
+        leading = after_option
+        after_option = False
     return frozenset(found)
 
 

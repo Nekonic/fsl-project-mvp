@@ -15193,8 +15193,8 @@ steps with data only; a new kind of check is the one change that needs code.
 
 A step is done from the platform's own records, whatever the target answered: a request whose path starts with
 the prefix, from an `Action` the API sent or from the WAF access log of the round's attacker origins (marked or
-not); a Kali terminal command (`command.run`, the program at the head of any part of the line after `sudo`,
-`env` and assignments) or a `ToolRun` of that program; any loot submission (`loot.refused`, or an objective lost
+not); a Kali terminal command (`command.run`, the program at the head of any part of the line after assignments and
+wrappers such as `sudo`, `env`, `timeout` and `proxychains` with their options) or a `ToolRun` of that program; any loot submission (`loot.refused`, or an objective lost
 to loot). The pure rule is `platform/domain/missions.py`; `platform/training/attack/missions.py` gathers the
 records once per log read of a running sandbox round (`lifecycle.READS`, "noting mission steps") and appends a
 `mission.done` event per new step, which the attack side alone sees and the state reads back, so a state read
