@@ -7,7 +7,7 @@
 | 내용 | 볼 곳 |
 |---|---|
 | 점수 정의, 지켜야 할 규칙 | `CLAUDE.md` |
-| 포트, 네트워크 구성, 로그 경로 | `README.md`의 "구성" |
+| 포트, 설치, 운영 명령, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
@@ -69,6 +69,80 @@
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 스태프가 `Posture` 행으로 작성 |
 | probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. `wargames/<id>/probes/`에 커밋 |
 | 탐지, 대응 | 잃은 목표마다 붙는 두 표시(O/X). 정의는 `CLAUDE.md`의 "How the score works"와 아래 "점수" 절 |
+
+## 매치업과 문제
+
+### 라운드
+
+학습은 실전 라운드로 합니다. 레슨은 다시 만들 예정입니다.
+
+라운드 한 판은 range 하나에서 진행됩니다. range에는 kali, waf, infra, target VM 네 대가 있습니다.
+공격 플레이어와 방어 플레이어가 하나씩 붙고, 플레이어는 사람이거나 봇입니다.
+
+| 매치업 | 공격 | 방어 | 라운드 내용 |
+|---|---|---|---|
+| `pvp` | 사람 | 사람 | 워게임의 목표와 케이스 전부. 시간 제한은 `CR_PVP_TIME_LIMIT_SECONDS`(기본 900초) |
+| `def_vs_bot` | AI 공격 봇 | 사람 | 스태프가 만든 문제 |
+| `atk_vs_bot` | 사람 | AI 방어 봇 | 스태프가 만든 문제 |
+| `sandbox` | 사람(만든 사람) | 같은 사람 | `pvp`와 같음. 화면 이름은 샌드박스 |
+
+- `pvp`와 `sandbox` 라운드는 문제 없이 워게임 목록에서 열 수 있음. 문제를 주면 `400 problem_not_allowed`임.
+- `sandbox`는 만든 사람이 공격과 방어 자리를 모두 맡아 혼자 함. 학습자가 다른 계정을 넣으면 `400 creator_unseated`임.
+- 봇 매치업은 문제가 있어야 함. 없으면 `400 required`임.
+
+### 공격 플레이어와 방어 플레이어가 하는 일
+
+| 쪽 | 도구 | 하는 일 |
+|---|---|---|
+| 공격 | Kali 터미널, 대상 사이트 창, 공격 API | 사이트를 공격하고, 빼낸 값을 loot로 제출 |
+| 방어 | Kibana, WAF 터미널, IDS 터미널, 구성도, 방어 API | WAF 파일과 IDS 룰을 터미널에서 고쳐 공격을 막음 |
+
+- 콘솔 왼쪽 메뉴는 Kibana, 구성도, 터미널뿐이고, 오른쪽 열에 적용 기록이 있음. 룰 편집 패널과 테스트 버튼은 없음.
+- IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 반영함.
+- WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 반영함.
+- 결과는 Kibana에서 봄.
+- 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄.
+
+### reload 검사
+
+WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요청이 WAF에 막힘)를 세는 규칙은
+[DECISIONS.md](DECISIONS.md) "Current rules"의 Defence에 있음. 어느 reload도 정상 요청에 대해 아무것도 찍지 않음.
+
+- reload 래퍼는 로그 설정을 건드린 파일을 reload 전에 거부함. reload가 도는 동안은 그 파일을 저장할 수 없음.
+- 터미널 reload는 스냅샷을 남기고, 플랫폼이 다음 읽기 때 그 스냅샷을 새 버전으로 기록함.
+
+자세한 규칙은 아래 "방어 API와 룰 테스트"에 있습니다.
+
+### 라운드가 끝나는 경우
+
+- 시간 제한이 지남
+- 목표를 모두 잃음
+- 공격 출발지 IP를 모두 소진함(정상 케이스가 한 바퀴 이상 돈 뒤에만)
+- 운영자가 끝냄
+- 한쪽이 기권함
+- 사람 방어자가 실수를 3번 해 방어 실패로 끝남(`defender_failed`)
+
+### 문제(스태프)
+
+봇 매치업용 문제는 매치업과 시간 제한, 라운드를 시작할 때의 방어 설정인 posture를 정합니다. 룰 테스트에 쓸 케이스와 목표, 고객 트래픽도 문제에 들어갑니다.
+
+- git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
+- 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
+  가져오기(`/api/staff/problems/import/`)만 씀.
+- 스태프 페이지(`/staff/problems/`)가 아래 API를 그대로 씀.
+
+| 스태프 API | 용도 |
+|---|---|
+| `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
+| `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.matchups[0]`)로 옴 |
+| `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
+| `POST /api/staff/wargames/<id>/probes/record/` | 룰 테스트용 probes 만들기 |
+
+### 사람과 봇이 쓰는 API
+
+공격 API는 `/api/rounds/<id>/attack/`, 방어 API는 `/api/rounds/<id>/defence/` 하나씩입니다. 봇은 사람과 같은 endpoint를 같은
+권한으로 부르고, 터미널도 같습니다. 지금은 Claude Code가 봇을 맡고(`bots/cli.py`), 다른 모델은 `bots/provider.py`
+인터페이스로 붙입니다.
 
 ## 단위
 
@@ -632,6 +706,23 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 ## 출발지 IP 소진
 
 `training/attack/origins.py`가 맡습니다. 라운드의 출발지는 `Origin` 행(`spent_at`, `spent_by`)입니다.
+공격자는 출발지 IP 여러 개로 공격합니다. 방어자가 WAF에서 그 IP를 막으면 소진됩니다.
+
+| 막은 방법 | 소진되나 |
+|---|---|
+| nginx `deny`(오류 로그 `access forbidden by rule`) | 됨 |
+| nginx `limit_req`(오류 로그 `limiting requests`) | 됨. 단 `rate`가 하한보다 낮거나 키에 클라이언트 주소가 없으면 안 됨 |
+| CRS 룰의 403 | 안 됨 |
+| `geo`와 `return 403` | 안 됨. 오류 로그에 남지 않음 |
+
+- `limit_req` 하한은 `traffic.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임(`limit_floor_rpm`).
+  하한에 걸리면 방어 쪽에 `limit.below_floor`, 주소 없는 키는 `limit.shared_key` 이벤트가 감.
+- 소진되면 인프라 VM의 라우터가 그 주소를 끊고(이미 맺은 연결 포함), 돌던 도구를 멈추고, 다음 출발지로 바꿈.
+- 출발지가 다 떨어지면 공격 API 쓰기는 `409 origins_spent`이고 라운드가 끝남.
+- 공격 API 응답에는 남은 출발지가 실림. 성공 응답은 `remaining` 블록, 모든 응답은 `X-Origin`, `X-Origins-Left` 헤더임.
+  콘솔에는 "남은 IP"로 보임.
+- 정상 고객 요청은 인프라 VM에서 고객 주소로 나감. 고객 주소는 소진 대상이 아니고 공격 출발지와 겹치지 않음.
+
 
 - 소진 판정은 WAF nginx 오류 로그임. `log-shipper.conf`가 `/var/log/nginx/error.log`를 Tag `nginx-error`로
   보내고, filebeat가 `message`를 `error.message`로 옮겨 모듈 `nginx_error`로 넣음. 라운드에 API 요청이 올 때
@@ -771,7 +862,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 ## range
 
 할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 다섯 개)를 쓰고, 워게임별
-pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `README.md`의 "구성"에, 이미지 굽기는
+pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
 `docs/OPENSTACK.md` §3.6에, 그동안 다시 구운 이미지마다 바뀐 파일과 그 점검은 §3.7~§3.10에 있습니다. 아래는 역할 이미지의 파일 가운데 플랫폼
 동작과 맞물리는 것입니다.
 
@@ -835,6 +926,96 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 `
   파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`와 `deploy/roles/target/`의
   compose 파일만 `deploy/suricata/`와 `wargames/<id>/`를 가리키는 링크임.
 
+### 구성
+
+플랫폼 VM 한 대가 API, 채점, 로그 수집을 맡습니다. range 하나는 OpenStack Heat stack 하나(`cr-slot-<n>`, VM 4대)이고,
+워게임별로 미리 띄워 둔 pool에서 꺼내 줍니다. `<n>`은 stack을 다시 만들어도 다시 쓰는 번호이고, 이 번호를 slot이라고 부릅니다.
+
+```mermaid
+flowchart TB
+  user(["브라우저, ssh, WireGuard"]) -->|"8000, 2222, 51820-51919/udp"| fip["floating IP<br/>provider 네트워크"]
+  subgraph os["OpenStack 프로젝트 fsl-range"]
+    fip --- pnet["cr-platform 네트워크 10.20.0.0/24"]
+    pnet --- pvm
+    subgraph pvm["VM cr-platform"]
+      platform["platform: API, 채점, ssh 점프"]
+      refill["refill: 반납된 slot stack 재생성"]
+      elk["Elasticsearch, Kibana"]
+      collector["collector"]
+    end
+    pvm --- mgmt["cr-mgmt 네트워크 10.31.0.0/24<br/>range VM마다 제어 포트 1개"]
+    mgmt --- stack
+    subgraph stack["range마다 Heat stack cr-slot-N: VM 4대, 모든 stack이 같은 주소"]
+      kali["VM kali<br/>출발지 주소 30개, auditd"] --- inet["internet 121.134.88.40/29"]
+      inet --- edge["VM infra: 라우터<br/>wan .42"]
+      edge --- dmz["dmz 10.30.0.0/24"]
+      dmz --- waf["VM waf .247"]
+      waf --- outer["web-outer 10.30.128.0/24"]
+      outer --- ids["VM infra: Suricata 인라인 브리지 br0"]
+      ids --- inner["web-inner 10.30.128.0/24"]
+      inner --- target["VM target<br/>board .59 또는 corp .60"]
+      target --- db["DB 컨테이너<br/>Docker 내부망"]
+      waf --- smgmt["mgmt 172.29.0.0/24"]
+      smgmt --- logsrv["VM infra: log-server .10"]
+    end
+    logsrv -->|"5140/udp"| collector
+  end
+```
+
+#### range VM 네 대
+
+| VM | 맡는 일 |
+|---|---|
+| kali | 공격 박스이자 인터넷 역할. 30개국의 /24 대역마다 출발지 주소를 하나씩, 모두 30개 씀 |
+| infra | 라우터(nftables, 공인 IP 121.134.88.42), Suricata 센서(인라인 브리지 `br0`), log-server, 정상 고객 프로그램 |
+| waf | nginx와 ModSecurity, CRS. 모든 공격이 여기를 지남 |
+| target | board 또는 corp의 Docker 컨테이너. DB는 VM 안 Docker 내부망에만 있음 |
+
+- 라우터는 80/tcp를 WAF로 포트포워딩함. `board.fsl.aps.or.kr`, `corp.fsl.aps.or.kr`은 공개 DNS와 Kali의 `/etc/hosts`에서 공인 IP 121.134.88.42로 풀림(DECISIONS 2026-12-07).
+  VPN으로 들어온 학습자는 `http://121.134.88.42/`를 입력함. WAF는 이름 없는 `Host`를 그 stack의 사이트로 보냄.
+- 센서는 WAF와 대상 사이 트래픽을 봄. WAF가 막은 요청은 센서에 닿지 않고 WAF 로그에만 남음.
+  센서가 보는 출발지는 WAF이므로, 알림의 출발지는 같은 요청의 `X-Forwarded-For`로 정함.
+- stack마다 LAN 다섯 개(internet, dmz, web-outer, web-inner, mgmt)를 따로 만들고 Neutron 라우터는 두지 않음.
+  그래서 모든 stack이 같은 주소를 씀.
+- 격리는 Neutron 보안 그룹과 port security가 맡음. Kali나 WAF의 root로도 바꿀 수 없음.
+- VM은 `deploy/roles/<역할>/install.sh`로 미리 구운 Glance 이미지로 부팅하고, 부팅할 때 인터넷에 나가지 않음.
+
+#### 연결
+
+| 연결 | 경로 |
+|---|---|
+| 브라우저 → 콘솔 | floating IP의 8000 |
+| 학습자 ssh → Kali | floating IP의 2222(플랫폼 컨테이너의 sshd) → `cr-mgmt`의 Kali 22번. 공격 플레이어만 |
+| 학습자 ssh → WAF | 같은 2222 → WAF 22번, `analyst` 계정. 방어 플레이어만 |
+| 학습자 ssh → 센서 | 같은 2222 → infra 22번, `analyst` 계정. 방어 플레이어만 |
+| 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 대상 컨테이너는 target VM에서 `docker exec` |
+| WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
+| Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
+| log-server → collector | `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, nginx 접근 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
+
+#### 플랫폼 VM의 서비스(`compose.yaml`)
+
+| 서비스(컨테이너) | 하는 일 |
+|---|---|
+| `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계 |
+| `refill`(`cr-refill`) | 반납된 range의 stack을 다시 만들고, 진행 중이거나 판정 전인 라운드를 읽고, 만료된 할당을 닫음(`manage.py refill_slots`) |
+| `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
+| `postgres`(`cr-postgres`) | DB |
+| `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
+
+- 알림 수집, 출발지 소진, corp 변경 관찰 같은 라운드 읽기는 그 라운드에 API 요청이 올 때와 `refill`이 돌 때 함.
+  흐름은 위 "라운드 흐름"에 있음.
+- 라운드 시간은 방어 초기 설정과 baseline 읽기, 출발지 채우기까지 시작 준비가 끝난 때부터 셈.
+
+#### pool과 할당
+
+1. stack은 워게임별 pool에 미리 띄워 둠(`cloud.yaml`의 `compute.pool`, 기본 board 3개, corp 1개).
+2. 학습자가 range를 열면(`POST /api/allocations/`) 준비된 stack 하나를 할당받음.
+   - 학습자는 라운드 없는 할당을 하나만 잡음. 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 `409 range_held`를 받음. 스태프는 제한이 없음.
+3. 할당 하나에서 라운드를 여러 번 열 수 있음.
+   - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
+4. 할당을 닫거나 하트비트 없이 만료되면 그 stack을 지우고 새로 만듦.
+
 ## DB
 
 플랫폼 DB는 PostgreSQL 18.4입니다(compose 서비스 `postgres`, 컨테이너 `cr-postgres`, 볼륨 `cr_storedata`). 2026-11-25에
@@ -852,9 +1033,85 @@ SQLite에서 옮겼습니다. SQLite는 파일 하나에 쓰는 쪽이 하나뿐
   만들고, API가 응답한 뒤에 이전 stack을 지움(`docs/OPENSTACK.md` §5.3). 백업은 `auth_user` 밖의 행이나 첫
   마이그레이션이 만드는 계정 하나보다 많은 계정이 있을 때만 남김.
 - 단위 테스트는 SQLite에서 실행됨(`CR_DB_HOST`가 비면 `cr/settings.py`가 SQLite를 고름).
-- 시각은 저장소와 API에서 UTC ISO 시각임. 콘솔은 브라우저 시간대와 상관없이 `front/src/format.ts`(`timeZone: "Asia/Seoul"`)로
-  모든 시각을 UTC+9로 보여 주고, Kibana 공간은 `sandbox/kibana.py`가 넣는 `dateFormat:tz`로 같은 시간대를 씀.
-  터미널 출력은 도구가 찍는 그대로임.
+
+### 시각
+
+| 어디 | 시간대 |
+|---|---|
+| DB, API | UTC ISO 시각 |
+| 콘솔 | 브라우저 시간대와 상관없이 UTC+9(`front/src/format.ts`) |
+| Kibana | UTC+9(`sandbox/kibana.py`의 `dateFormat:tz`) |
+| 백업 파일 이름, `bin/cloud` 출력, `cr-platform`과 `cr-bots` 로그 | UTC+9(`cr/logtime.py`, `bots/launcher.py`의 `log`). 예전 UTC 이름의 백업(`...Z.pgdump`)도 읽음 |
+| 터미널 출력 | 도구가 찍는 그대로 |
+| range VM의 nginx와 Suricata 로그 | 바꾸지 않음. 수집기가 그 형식을 읽기 때문 |
+
+## 워게임 추가
+
+1. `wargames/<이름>/`에 `wargame.yaml`(id, 제목, 이미지, 공개 URL, 호스트, 목표 판정 방식, 케이스 파일, 기본 고객 트래픽),
+   `compose.yaml`, `objectives.yaml`, `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할)을 둠. 필요하면 `traffic.yaml`도 둠.
+2. `cases/<이름>.yaml`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함.
+3. 센서의 시작 룰을 `deploy/suricata/rules/<이름>.rules`에 씀. 공격 케이스마다 signature 하나이고 `msg`에 케이스의 `expect`를 넣음.
+   `topology.yaml`의 `cr-ids` 장비 `baseline:`에 그 경로를 적음. 없으면 slot 재생성이 실패함.
+4. 모든 워게임의 `topology.yaml`에서 `cr-waf`의 `names:`에 사이트 이름, `upstreams:`에 대상 주소를 넣음.
+5. `deploy/roles/target/`에 compose 파일 링크 `<이름>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`, `install.sh`의 `WARGAMES`에 넣음.
+6. `deploy/roles/waf/sites.conf`에 사이트의 `server` 블록을, `deploy/roles/waf/slot-boot`와 `deploy/roles/kali/install.sh`에 호스트 이름을 넣음.
+7. target, waf, kali 이미지를 다시 굽고 `cloud.yaml`의 `compute.images`에 새 이름, `compute.pool`에 stack 수를 적음.
+8. 룰 테스트용 probes를 `bin/record-probes`(스태프 API 사용)로 만들어 `wargames/<이름>/probes/`에 커밋함.
+
+## 보안
+
+실습 전용 환경입니다. 위협 모델은 [THREAT-MODEL.md](THREAT-MODEL.md)에 있습니다.
+
+### 처음 계정
+
+- 빈 DB에 마이그레이션을 돌리면 스태프 계정 `admin` / `123456`이 생김. 비밀번호를 바꾸라고 요구하지 않음.
+- `bots/signin.py`와 acceptance는 `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`(기본 `admin` / `123456`)로 로그인함.
+
+### API와 플레이어
+
+| 표면 | 보호 |
+|---|---|
+| `/api/`(사람) | Django 로그인. 세션 쿠키는 HttpOnly, SameSite=Lax. 쓰기 요청은 CSRF 토큰 필요. CORS 헤더 없음 |
+| `/api/`(봇) | `Authorization: Bearer <플레이어 토큰>`. 토큰은 라운드를 만들 때 한 번만 보여 주고 해시로만 저장. 자기 쪽 경로와 라운드 읽기만 닿음. 라운드가 끝나면 15분 동안 읽기만 가능 |
+| 플레이어 | 상대 쪽 경로는 403. 시작 전 쓰기는 `409 round_not_started`, 끝난 뒤는 `409 round_closed`. 할당을 열고 닫거나 라운드를 끝내지 못하고 기권만 함. `pvp`에서 한 사람이 양쪽을 맡지 못함(`already_playing`) |
+| 이벤트 피드 | 이벤트 종류마다 보는 쪽이 정해짐. 공격 쪽은 알림과 룰 이벤트를, 방어 쪽은 공격 행동과 출발지 이벤트를 못 봄 |
+| `/vm-terminal/<attack\|defence\|ids>/<round>/` | nginx `auth_request`가 `/api/rounds/<round>/terminal-auth/<attack\|defence\|ids>/`에 그 라운드의 그 쪽 플레이어인지 물음(`ids`는 방어 플레이어). 공격은 Kali `kali` 계정, 방어는 WAF와 infra의 `analyst` 계정(root 아님). 점프 권한이 없거나 라운드가 끝났으면 안 열림. 열린 셸도 15초마다 다시 확인해 권한이 없어지면 닫음 |
+| `/kibana/`, `/site/...` | nginx `auth_request`로 `/api/me/`에 로그인 세션 확인. 없으면 로그인 페이지로. 로그인 뒤 돌아가는 `next`는 콘솔 안 경로만 받음 |
+| `/site/`의 대상 사이트 | 콘솔 쿠키를 지운 뒤 대상에 넘기고, 대상의 `Set-Cookie`는 브라우저로 보내지 않음. CSP로 대상의 스크립트를 막음 |
+
+### 방어 쪽 WAF 파일
+
+- 방어 플레이어가 고치는 파일은 `crs-setup.conf`, REQUEST-900과 RESPONSE-999 예외 파일, nginx 방어 파일(`/etc/nginx/defence/`)뿐임.
+- `log_format`, `access_log`, `error_log`, real IP 설정, 감사 로그 설정, `include`는 측정에 쓰므로, 터미널의
+  `sudo nginx -s reload`, `-t`, `-T`가 이런 설정이 든 파일은 불러오지 않음.
+- 시작 모드(`DetectionOnly`), `limit_req` 하한, 실수 세기는 [DECISIONS.md](DECISIONS.md) "Current rules"의 Defence를 따름.
+
+### 계정과 로그인
+
+| 항목 | 동작 |
+|---|---|
+| 회원가입 | 이메일, 아이디, 비밀번호로 신청. 이메일은 대소문자 구분 없이 한 계정에 하나. 비활성으로 만들어지고 스태프가 `/staff/users`에서 승인해야 로그인 가능 |
+| 가입을 받는 주소 | `CR_SIGNUP_FROM`(쉼표로 구분한 CIDR). 기본은 내부 대역 `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`. Turnstile 키(`CR_TURNSTILE_SITE_KEY`, `CR_TURNSTILE_SECRET`)가 둘 다 있으면 기본이 모든 주소. 밖이면 `403 sign_up_internal_only` |
+| Turnstile | 켜져 있으면 가입 요청의 `turnstile` 토큰을 siteverify로 확인(호스트, action `signup`, 5초 제한). 실패하면 `400 turnstile_failed`, 확인 호출이 실패하면 `503 turnstile_unavailable`. 스태프 세션은 토큰 없이 받음. 사이트 키는 `GET /api/auth/signup/`이 줌 |
+| 가입 제한 | IP당 분당 1회(버스트 3), 같은 주소에서 시간당 5개. 승인 대기 계정이 50개면 받지 않음 |
+| 비밀번호 변경 | 상단 "비밀번호 변경"(`POST /api/auth/password/`). Django 검사기를 거치고, 바꾸면 그 계정의 다른 세션은 모두 끝남. 현재 비밀번호를 틀리면 `400 wrong_password`이고 로그인 실패처럼 셈 |
+| 비밀번호 초기화 | 스태프가 `/staff/users`에서(`POST /api/staff/users/<아이디>/password/`). 임시 비밀번호는 응답에 한 번만 나오고 해시로만 저장. 바꾸기 전까지 다른 API는 `403 password_change_required`. 스태프 계정은 초기화 불가(`409 staff_account`): 본인이 바꾸거나 `manage.py changepassword`. 이메일 재설정 기능은 없음 |
+| 계정 삭제 | 스태프가 `/staff/users`에서(`DELETE /api/staff/users/<아이디>/`). 승인 대기, 사용 중, 사용 중지 계정 모두. 내 계정은 `409 own_account`, 끝나지 않은 라운드에 앉아 있거나 반납하지 않은 range를 연 계정은 `409 account_in_play`. 지난 라운드, 기록, 문제는 아이디를 글자로 남겨 그대로 읽힘 |
+| 로그인 시도 | IP당 분당 5회(버스트 5), 넘으면 429. 계정은 잠그지 않고 시도한 쪽을 차단: 스태프 계정에 3번 틀린 IP는 1시간, 다른 아이디에 10번 틀린 IP는 15분. 같은 브라우저 헤더 지문이 두 IP 이상에서 같은 횟수만큼 틀려도 차단. 스태프가 `DELETE /api/staff/blocks/<id>/`로 해제 |
+
+### 요청량과 네트워크
+
+| 항목 | 동작 |
+|---|---|
+| `/api/` 요청량 | 로그인 세션당 초당 20회(버스트 40), IP당 초당 100회(버스트 200). 넘으면 429 |
+| 터미널, 사이트 창 | 로그인 세션당 동시 연결 10개 |
+| 제한 제외 | 플랫폼 VM 자신이 보낸 요청(loopback, Docker 게이트웨이, `DJANGO_ALLOWED_HOSTS`의 IP). VM에서 도는 acceptance가 여기에 해당 |
+| HTTPS | 공개 주소는 앞단 웹 서버의 nginx가 TLS를 끝내고 8000으로 평문 HTTP로 넘김(Cloudflare → 앞단 nginx → 8000). `CR_TRUSTED_PROXIES`(`platform.trusted_proxies`)의 주소에서 온 연결만 `X-Forwarded-For`, `X-Forwarded-Proto`를 믿음. `CR_PUBLIC_URL`이 https면 그 호스트를 `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`에 넣고, https 요청의 쿠키는 모두 Secure. 앞단이 없으면 인증서를 `/data/tls`에 두어 플랫폼 nginx가 443(TLS 1.2와 1.3)을 받게 할 수 있음. 모든 응답에 HSTS, `nosniff`, `Referrer-Policy: same-origin`, `frame-ancestors 'self'`. 터미널 WebSocket은 Origin이 Host와 같아야 열림. 절차는 [OPENSTACK.md 5.7](OPENSTACK.md#57-the-public-address-over-https) |
+| Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 인증은 켜지 않음. space 안 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘기고, Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 한국어 안내와 함께 403 |
+| 비밀값 | OpenStack 프로젝트 비밀번호 `/opt/cr/openstack-password`(0600)와 DB 비밀번호 `/opt/cr/store-password`(0640)는 compose secret으로 읽음. 컨테이너 환경 변수에는 없음 |
+| DB | `cr-postgres`는 포트를 열지 않고 내부 네트워크 `store`에만 붙음. 거기에는 `platform`과 `refill`만 있고 `bots`는 없음 |
+| range VM | 학습자는 Kali에서 root(`NOPASSWD:ALL`). 그래서 소진된 출발지는 학습자가 손댈 수 없는 infra 라우터에서 끊음. stack 사이, stack과 플랫폼 사이 격리는 VM 밖의 Neutron 보안 그룹과 port security가 맡음 |
+| Docker 소켓 | 플랫폼 VM의 어떤 서비스에도 마운트하지 않음 |
 
 ## 남은 작업
 

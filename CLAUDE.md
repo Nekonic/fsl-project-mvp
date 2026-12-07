@@ -1,8 +1,15 @@
 # fsl-project-mvp
 
-A cyber attack/defence training range: a red team attacks a web app, a blue
-team defends with Suricata and ModSecurity, the platform scores the defence.
-This repo is the product. It is submitted to FSL as a finished version first,
+A training range for club members about to run the club's servers, which AI
+agents and bots attack all the time: an AI agent attacks a web app, the learner
+defends it with Suricata and ModSecurity while normal customers keep using it,
+and the platform marks, for each objective lost, whether the defence detected
+and responded. The marks are feedback for the debrief, not an evaluation:
+there is no pass or fail (2026-12-07, the user's ruling). Newcomers are the
+learners; existing members write problems, read results and play the other
+side. A learner may take the attack seat to see how attacks come in; the
+centre is defence. The range covers web attacks; SSH brute force is the next
+wargame after v1.0.0 (2026-12-07). This repo is the product. It is submitted to FSL as a finished version first,
 then runs stably for a year, and after that moves, with more people, to a
 private repository (2026-11-29, the user's ruling). Work stays fast — build it,
 measure it, keep what survives, write down what did not; a Django replacement

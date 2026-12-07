@@ -1,8 +1,13 @@
 # Threat model
 
 This file says which attacker the test cases imitate, where that attacker
-starts, and what the range cannot show. The surfaces and their protections
-are listed in the README's security table; this file explains why they hold
+starts, and what the range cannot show. The range trains club members who are
+about to run the club's servers, where AI agents and bots attack all the time.
+The attackers that count are AI agents; the scanners and crawlers in the
+customer traffic are noise for the defender to tell apart. The range covers
+web attacks only; SSH brute force, which the club's servers also see, is the
+wargame after v1.0.0. The surfaces and their protections are listed in the
+security section of `docs/ARCHITECTURE.md`; this file explains why they hold
 and where they stop.
 
 ## The threat
