@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import { Button, Link } from "./Button";
 import type { Option } from "./Field";
 import { cx } from "./classes";
@@ -137,65 +137,6 @@ export function PickList({ groups }: { groups: PickGroup[] }) {
         </div>
       ))}
     </aside>
-  );
-}
-
-export interface LineItem {
-  text: string;
-  tag?: ComponentChildren;
-  bad?: boolean;
-  note?: ComponentChildren;
-}
-
-export interface LineListProps {
-  lines: LineItem[];
-  removeLabel: ComponentChildren;
-  onRemove: (index: number) => void;
-  addLabel: ComponentChildren;
-  placeholder: string;
-  onAdd: (text: string) => void | Promise<string | undefined>;
-  choices?: { id: string; options: Option[] };
-}
-
-export function LineList({ lines, removeLabel, onRemove, addLabel, placeholder, onAdd, choices }: LineListProps) {
-  const [typed, setTyped] = useState("");
-  const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const text = typed.trim();
-  const add = async () => {
-    if (!text || busy) return;
-    setBusy(true);
-    try {
-      const refused = await onAdd(text);
-      setRefusal(refused || undefined);
-      if (!refused) setTyped("");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div>
-      {lines.map((line, index) => [
-        <div key={`l${index}`} class={cx("case-line", line.bad && "is-bad")}>
-          <span class="case-line-text">{line.text}</span>
-          {line.tag}
-          <button type="button" class="case-line-end" onClick={() => onRemove(index)}>{removeLabel}</button>
-        </div>,
-        line.note && <p key={`n${index}`} class="field-error">{line.note}</p>,
-      ])}
-      <div class="line-add">
-        <input class="input input-mono" value={typed} placeholder={placeholder} aria-label={placeholder} list={choices?.id}
-          onInput={(event) => { setTyped((event.currentTarget as HTMLInputElement).value); setRefusal(undefined); }}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void add(); } }} />
-        <Button small disabled={!text} busy={busy} onClick={() => void add()}>{addLabel}</Button>
-        {choices && (
-          <datalist id={choices.id}>
-            {choices.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </datalist>
-        )}
-      </div>
-      {refusal && <p class="field-error">{refusal}</p>}
-    </div>
   );
 }
 

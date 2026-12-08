@@ -22,7 +22,7 @@ def read_due(found):
 @pytest.fixture
 def running(allocation, learner, other):
     found = service.start_round(pvp(allocation, other, learner))
-    found.snapshot["round"].update(time_limit_s=900, benign_every_s=30)
+    found.snapshot["round"].update(time_limit_s=900)
     found.ends_at = found.started + timedelta(seconds=900)
     found.save(update_fields=["snapshot", "ends_at"])
     read_due(found)
@@ -67,7 +67,7 @@ def test_every_benign_case_goes_out_once_from_the_infra_box_on_a_customer_addres
 def test_the_benign_pass_waits_its_interval(running):
     service.catch_up(running)
     service.catch_up(running)
-    later = timezone.now() + timedelta(seconds=31)
+    later = timezone.now() + timedelta(seconds=customers.BENIGN_EVERY_S + 1)
     customers.catch_up(running, later)
 
     assert customers.passes(running) == 2

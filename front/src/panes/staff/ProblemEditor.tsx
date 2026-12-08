@@ -1,14 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useAction, useResource } from "../../api/hooks";
-import { errorLine, errorText, t, type ShownError } from "../../strings";
-import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow } from "../../ui";
-import { objectiveNamesOf, usePostures, useWargames, wargameLabel } from "./catalog";
+import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
+import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
+import { wargameName } from "../../wargame";
 import { useLeaveGuard } from "../../router";
 import { leftByAcceptance } from "./PostureList";
-import { asShownErrors, blankDraft, built, downloadJson, draftOf, fieldName, postureInline, SIDES, textUnder, type Draft, type SetupBody } from "./document";
-import { RoundSetupEditor } from "./RoundSetupEditor";
-import { WargameCatalog } from "./WargameCatalog";
+import { MissionsEditor } from "./MissionsEditor";
+import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, postureInline, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
 
 export interface ProblemEditorProps {
   problemId: number | null;
@@ -16,13 +15,13 @@ export interface ProblemEditorProps {
   onDeleted: () => void;
 }
 
-const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: t(`side.${side}`) }));
+const SIDE_OPTIONS: Option[] = SIDES.map((side) => ({ value: side, label: side === "both" ? t("staff.problem.seat_both") : tFor("side", side) }));
 const HELD_APART = ["stale_revision", "in_use"];
 
 export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorProps) {
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
-  const { wargames } = useWargames();
-  const postures = usePostures();
+  const wargames = useResource("/api/staff/wargames/", {}).data ?? [];
+  const postures = useResource("/api/staff/postures/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
@@ -47,11 +46,11 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     setErrors(saveError.errors.filter((error) => !HELD_APART.includes(error.code)));
   }, [saveError]);
   useEffect(() => {
-    if (problemId !== null || draft !== null || !wargames.length) return;
-    const blank = blankDraft(wargames[0]?.id ?? "");
+    if (problemId !== null || draft !== null || !wargames.length || !steps.data) return;
+    const blank = blankDraft(wargames[0]?.id ?? "", steps.data[0]?.id);
     setDraft(blank);
     setBaseline(JSON.stringify(blank));
-  }, [problemId, draft, wargames]);
+  }, [problemId, draft, wargames, steps.data]);
   const unsaved = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
   const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null);
 
@@ -59,7 +58,6 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   if (!draft) return <Loading>{t("common.loading")}</Loading>;
 
   const revision = stored.data?.problem.revision;
-  const chosenWargame = wargames.find((wargame) => wargame.id === draft.problem.wargame);
   const change = (patch: Partial<Draft>) => {
     setDraft({ ...draft, ...patch });
     setSaved(false);
@@ -107,7 +105,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     }
   };
 
-  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameLabel(wargame.id) }));
+  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameName(wargame.id) }));
   if (!wargames.some((wargame) => wargame.id === draft.problem.wargame)) wargameOptions.push({ value: draft.problem.wargame, label: draft.problem.wargame });
   const ownPostures = (postures.data ?? []).filter((posture) => posture.wargame === draft.problem.wargame);
   const postureOptions: Option[] = ownPostures.filter((posture) => !leftByAcceptance(posture)).map((posture) => ({ value: posture.name, label: posture.name }));
@@ -116,14 +114,10 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   if (startName && !postureOptions.some((option) => option.value === startName)) startOptions.push({ value: startName, label: startName });
   const pathed = errors.map((error) => ({ path: fieldName(error.path), text: errorLine(error) }));
   const startError = [textUnder(errors, "start_posture"), textUnder(errors, "round.posture")].filter(Boolean).join(" ") || undefined;
-  const checkAdd = async (round: SetupBody, path: string) => {
-    try {
-      const said = await api.post("/api/staff/problems/validate/", { body: built({ ...draft, round }) });
-      return textUnder(asShownErrors(said.errors), path);
-    } catch (failed) {
-      return failed instanceof ApiError ? errorText(failed) : undefined;
-    }
-  };
+  const changeRound = (patch: Partial<Draft["round"]>) => change({ round: { ...draft.round, ...patch } });
+  const stepOptions: Option[] = (steps.data ?? []).map((step) => ({ value: step.id, label: tFor("bot_step", step.id) }));
+  const step = draft.round.bot_steps?.[0] ?? "";
+  if (!stepOptions.some((option) => option.value === step)) stepOptions.unshift({ value: step, label: step || t("common.none") });
   const bad = (path: string) => Boolean(textUnder(errors, path));
 
   const publish = (
@@ -166,12 +160,15 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
 
         <EditorSection ruled>
           <FormGrid>
-            <EditorGroup label={t("staff.problem.side")}>
-              <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
-                onValue={(side) => changeProblem({ side: side as Draft["problem"]["side"] })} />
-            </EditorGroup>
             <Field label={t("col.wargame")} error={textUnder(errors, "problem.wargame")}>
               <Select value={draft.problem.wargame} options={wargameOptions} bad={bad("problem.wargame")} onValue={(wargame) => changeProblem({ wargame })} />
+            </Field>
+            <EditorGroup label={t("staff.problem.side")}>
+              <Chips value={draft.problem.side} options={SIDE_OPTIONS} label={t("staff.problem.side")}
+                onValue={(side) => changeProblem({ side: side as ProblemSide })} />
+            </EditorGroup>
+            <Field label={t(botStepLabel(draft.problem.side))} error={textUnder(errors, "round.bot_steps")}>
+              <Select value={step} options={stepOptions} bad={bad("round.bot_steps")} onValue={(chosen) => changeRound({ bot_steps: chosen ? [chosen] : [] })} />
             </Field>
             <Field label={t("staff.problem.start_posture")} error={startError}>
               <Select value={startName} options={startOptions} bad={Boolean(startError)}
@@ -180,6 +177,12 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
                   const kept = draft.start_posture?.name === name ? draft.start_posture : null;
                   change({ start_posture: picked ? postureInline(picked) : kept, round: { ...draft.round, posture: picked || kept || !name ? null : name } });
                 }} />
+            </Field>
+            <Field label={t("staff.round.time_limit")} error={textUnder(errors, "round.time_limit_s")}>
+              <WithUnit unit={t("staff.minutes")}>
+                <Input mono inputMode="numeric" value={minutesOf(draft.round.time_limit_s)} bad={bad("round.time_limit_s")}
+                  onValue={(text) => changeRound({ time_limit_s: secondsOf(text) })} />
+              </WithUnit>
             </Field>
             <Field wide label={t("staff.problem.title")} error={textUnder(errors, "problem.title")}>
               <Input value={draft.problem.title} bad={bad("problem.title")} onValue={(title) => changeProblem({ title })} />
@@ -194,9 +197,11 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         </EditorSection>
 
         <EditorSection>
-          <RoundSetupEditor setup={draft.round} onSetup={(round) => change({ round })} errors={errors} checkAdd={checkAdd}
-            steps={steps.data ?? []} objectiveNames={objectiveNamesOf(chosenWargame)} probeCases={chosenWargame?.probe_cases ?? []} defaultMissions={chosenWargame?.missions ?? []} />
-          <WargameCatalog wargame={chosenWargame} />
+          {seatsAttack(draft.problem.side) && (
+            <FormGrid>
+              <MissionsEditor missions={draft.round.missions ?? []} errors={errors} onMissions={(missions) => changeRound({ missions })} />
+            </FormGrid>
+          )}
           {publish}
         </EditorSection>
       </EditorCard>

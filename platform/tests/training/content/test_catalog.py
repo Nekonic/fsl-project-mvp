@@ -74,11 +74,7 @@ def test_every_wargame_keeps_its_named_benign_cases(wargame_id):
 
 def test_the_probe_manifest_marks_its_cases_recorded(source):
     board = catalog.read(source, "w1")
-    checked = board.for_validation()
-
     assert board.recorded == frozenset(RECORDED)
-    assert checked.cases["board-sqli-search"].recorded is True
-    assert checked.cases["board-sqli-union-search"].recorded is False
     assert catalog.read(source, "w2").recorded == frozenset()
 
 
@@ -126,7 +122,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
     assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
     assert [step["key"] for step in listed[0]["missions"]] == ["visit", "scan", "search", "sqlmap", "loot"]
     assert {key: value for key, value in listed[0].items()
-            if key not in ("probe_cases", "probes", "cases", "missions")} == {
+            if key not in ("probes", "cases", "missions")} == {
                          "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",

@@ -107,7 +107,7 @@ const MECHANISM_CUT = [
 const LEARNER_ONLY = ["result.free_title",
   "debrief.row.free_actions", "debrief.row.free_actions_span"] as const;
 const GLOSS_AFTER_NUMBER = /(\d|\})(점|건|회|개|분|초)\s*\(/;
-const STAFF_ONLY = (key: string) => key.startsWith("staff.") || key === "error.not_malicious";
+const STAFF_ONLY = (key: string) => key.startsWith("staff.");
 const PLAIN_DA = /(?<=[가-힣])(?<!니)다\.?$/;
 const POLITE = /(니다|세요)\.?$/;
 const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
@@ -334,7 +334,7 @@ const BUTTON_KEYS = [
   "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.posture.copy", "staff.problems.new",
-  "staff.remove", "users.reset", "users.reset_confirm", "staff.round.case_add", "staff.round.objective_add", "staff.save",
+  "staff.remove", "users.reset", "users.reset_confirm", "staff.save",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.delete", "users.delete_confirm", "users.unblock",
 ] as const;

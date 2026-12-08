@@ -7,9 +7,7 @@ WAF_FILES = {"/etc/nginx/modsecurity/crs/crs-setup.conf": "SecDefaultAction \"ph
 ROUND = {
     "problem": {"wargame": "w1", "side": "defence", "title": "Placeholder round",
                 "summary": "Placeholder summary", "body": "Placeholder body", "published": False},
-    "round": {"matchups": ["def_vs_bot"], "posture": "placeholder start", "probe_cases": [],
-              "objectives": ["board-auth-user-admin"], "traffic": None, "benign_every_s": 30,
-              "time_limit_s": 900, "bot_steps": ["1"], "missions": None},
+    "round": {"posture": "placeholder start", "time_limit_s": 900, "bot_steps": ["1"], "missions": None},
     "start_posture": {"name": "placeholder start", "suricata_rules": "", "waf_files": WAF_FILES},
 }
 

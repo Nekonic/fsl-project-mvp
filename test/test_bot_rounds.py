@@ -5,8 +5,7 @@ import pytest
 import plays
 from bots.signin import Platform
 
-SETUP = plays.Setup(wargame="w1", title="Acceptance bot rounds board", side="both",
-                    matchups=("def_vs_bot", "atk_vs_bot"))
+SETUP = plays.Setup(wargame="w1", title="Acceptance bot rounds board", side="both")
 CONTROL = "board-sqli-search"
 
 

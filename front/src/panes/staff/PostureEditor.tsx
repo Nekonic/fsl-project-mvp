@@ -6,7 +6,7 @@ import {
   Button, ErrorNotice, Field, FormGrid, Input, Loading, Select, Text, type Option, type FileChoice,
   EditorBand, EditorCard, EditorFoot, EditorSection, FilePane, CodeEditor,
 } from "../../ui";
-import { useWargames, wargameLabel } from "./catalog";
+import { wargameName } from "../../wargame";
 import { filledFiles, textUnder, type Posture, type PostureBody } from "./document";
 
 export interface PostureEditorProps {
@@ -39,7 +39,7 @@ function bodyOf(draft: PostureDraft): PostureBody {
 export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onName }: PostureEditorProps) {
   const readId = postureId ?? copyOf;
   const stored = useResource("/api/staff/postures/{posture_id}/", readId ? { params: { posture_id: readId } } : null);
-  const { wargames } = useWargames();
+  const wargames = useResource("/api/staff/wargames/", {}).data ?? [];
   const [draft, setDraft] = useState<PostureDraft | null>(null);
   const [baseline, setBaseline] = useState("");
   const [errors, setErrors] = useState<ShownError[]>([]);
@@ -97,7 +97,7 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
     onSaved(said.id);
   };
 
-  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameLabel(wargame.id) }));
+  const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameName(wargame.id) }));
   const generalErrors = errors.filter((error) => !error.path);
   const status = errors.length
     ? { tone: "danger" as const, text: generalErrors.length ? errorText({ errors: generalErrors }) : t("staff.posture.error_count", { count: errors.length }) }

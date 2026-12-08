@@ -18,7 +18,7 @@ def test_round_create_seats_the_attack_bot_at_the_asked_step(as_learner, allocat
 
 def test_an_attack_problem_seats_the_defence_bot_at_the_asked_step(as_learner, allocation, learner):
     attack_problem = published(content.save_document(factories.round_problem(
-        {"side": "attack"}, matchups=["atk_vs_bot"], objectives=["board-auth-user-admin"], bot_steps=["3"])))
+        {"side": "attack"}, bot_steps=["3"])))
 
     answer = bot_round(as_learner, allocation, attack_problem, learner, {"step": "3"}, matchup="atk_vs_bot")
 

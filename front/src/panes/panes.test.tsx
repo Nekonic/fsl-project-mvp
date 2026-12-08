@@ -15,8 +15,7 @@ import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesO
 import { readdirSync, readFileSync } from "node:fs";
 import { Kibana, presetKibana } from "./Kibana";
 import { judgeWaitText, objectiveLossLabel, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
-import { objectiveNamesOf, wargameLabel } from "./staff/catalog";
-import { objectiveLabel } from "./staff/RoundSetupEditor";
+import { wargameName } from "../wargame";
 import { newestSpentFirst, Origins } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
@@ -576,18 +575,10 @@ describe("RoundHeader opponent", () => {
   });
 });
 
-describe("staff objective label", () => {
-  it("names a chosen objective in Korean beside its key, and by its key when the wargame does not name it", () => {
-    const names = objectiveNamesOf({ id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Board admin account" }] } as unknown as Parameters<typeof objectiveNamesOf>[0]);
-    expect(objectiveLabel(names, "board-auth-user-admin")).toBe("Board admin account · board-auth-user-admin");
-    expect(objectiveLabel(names, "board-unknown")).toBe("board-unknown");
-  });
-});
-
 describe("staff wargame label", () => {
   it("names the wargame by its number and Korean name", () => {
-    expect(wargameLabel("w1")).toBe(`w1 ${t("wargame.w1")}`);
-    expect(wargameLabel("w9")).toBe("w9");
+    expect(wargameName("w1")).toBe(`w1 ${t("wargame.w1")}`);
+    expect(wargameName("w9")).toBe("w9");
   });
 });
 

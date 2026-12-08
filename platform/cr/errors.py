@@ -50,8 +50,8 @@ class Invalid(DomainError):
         "password_too_common", "password_entirely_numeric", "password_too_similar",
         "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
         "unknown_field", "unknown_wargame",
-        "unknown_objective", "unknown_profile", "matchup_not_allowed", "not_malicious",
-        "not_recorded", "name_taken", "unknown_step", "step_not_allowed",
+        "matchup_not_allowed", "missions_need_attack_seat", "one_bot_step",
+        "name_taken", "unknown_step", "step_not_allowed",
         "problem_not_allowed", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
     })
 

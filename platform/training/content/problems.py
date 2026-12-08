@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import F, ProtectedError
 
 from cr import errors
-from domain.problems import validate_problem
+from domain.problems import ROUND_FIELDS, matchups_for, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
 from sandbox.crs import editable, refusals
 from training.content import bot_catalog, catalog
@@ -19,7 +19,6 @@ from training.models import Posture, Problem, RoundSetup, Wargame
 
 DOCUMENT_KEYS = ("problem", "round", "start_posture")
 PROBLEM_DEFAULTS = {"summary": "", "body": "", "published": False}
-DEFAULT_BENIGN_EVERY_S = 60
 POSTURE_KEYS = ("name", "suricata_rules", "waf_files")
 
 
@@ -64,12 +63,6 @@ def titled(rows, titles: Mapping[str, str]) -> list[dict]:
 
 def with_expect(rows, expects: Mapping[str, str | None]) -> list[dict]:
     return [{**row, "expect": expects.get(row["case"])} for row in rows]
-
-
-def probe_case_choices(wargame_id: str) -> list[dict[str, str]]:
-    read = catalog.read(source(), wargame_id)
-    return [{"name": case.name, "title": case.title or case.name} for case in read.cases
-            if case.malicious and case.name in read.recorded]
 
 
 def probes_of(wargame_id: str) -> dict | None:
@@ -130,10 +123,12 @@ def posture_document(posture: Posture | None) -> dict | None:
 def setup_document(setup: RoundSetup | None) -> dict | None:
     if setup is None:
         return None
-    return {"matchups": setup.matchups, "posture": setup.posture.name if setup.posture else None,
-            "probe_cases": setup.probe_cases, "objectives": setup.objectives,
-            "traffic": setup.traffic, "benign_every_s": setup.benign_every_s, "time_limit_s": setup.time_limit_s,
+    return {"posture": setup.posture.name if setup.posture else None, "time_limit_s": setup.time_limit_s,
             "bot_steps": setup.bot_steps, "missions": setup.missions}
+
+
+def matchups_of(found: Problem) -> list[str]:
+    return list(matchups_for(found.side))
 
 
 def setup_of(found: Problem) -> RoundSetup | None:
@@ -220,10 +215,6 @@ def setup_errors(setup: object, start: object, wargame: catalog.Wargame | None) 
     if named is not None and named != inline and named not in stored:
         offered = sorted({*stored, inline}) if isinstance(inline, str) and inline.strip() else stored
         found.append(errors.FieldError(path="round.posture", code="unknown_posture", params={"choices": offered}))
-    traffic = setup.get("traffic")
-    if traffic is not None and traffic not in wargame.traffic_profiles:
-        found.append(errors.FieldError(path="round.traffic", code="unknown_profile",
-                                       params={"choices": sorted(wargame.traffic_profiles)}))
     return found
 
 
@@ -258,7 +249,7 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
 
 
 def import_document(doc: Mapping, author=None) -> Problem:
-    return save_document(unpublished(without_cards(without_kind(doc))), author=author)
+    return save_document(unpublished(without_removed_round_keys(without_kind(doc))), author=author)
 
 
 def unpublished(doc: Mapping) -> Mapping:
@@ -273,10 +264,10 @@ def without_kind(doc: Mapping) -> Mapping:
     return {**doc, "problem": {key: value for key, value in doc["problem"].items() if key != "kind"}}
 
 
-def without_cards(doc: Mapping) -> Mapping:
+def without_removed_round_keys(doc: Mapping) -> Mapping:
     if not isinstance(doc, Mapping) or not isinstance(doc.get("round"), Mapping):
         return doc
-    return {**doc, "round": {key: value for key, value in doc["round"].items() if key != "cards"}}
+    return {**doc, "round": {key: value for key, value in doc["round"].items() if key in ROUND_FIELDS}}
 
 
 def written(found: Problem, doc: Mapping) -> None:
@@ -292,11 +283,7 @@ def written(found: Problem, doc: Mapping) -> None:
         return
     named = setup.get("posture")
     RoundSetup.objects.update_or_create(problem=found, defaults={
-        "matchups": setup["matchups"],
         "posture": Posture.objects.get(wargame_id=found.wargame_id, name=named) if named else None,
-        "probe_cases": setup.get("probe_cases", []), "objectives": setup.get("objectives", []),
-        "traffic": setup.get("traffic"),
-        "benign_every_s": setup.get("benign_every_s", DEFAULT_BENIGN_EVERY_S),
         "time_limit_s": setup.get("time_limit_s"),
         "bot_steps": setup.get("bot_steps", []),
         "missions": setup.get("missions"),
@@ -327,9 +314,8 @@ def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
             "secret": declared.secret}
 
 
-def objectives_part(declared: catalog.Wargame, chosen: set[str] | None) -> list[dict[str, Any]]:
-    return [{"key": tier.key, "name": tier.name, "rule": tier.rule}
-            for tier in declared.objectives if chosen is None or tier.key in chosen]
+def objectives_part(declared: catalog.Wargame) -> list[dict[str, Any]]:
+    return [{"key": tier.key, "name": tier.name, "rule": tier.rule} for tier in declared.objectives]
 
 
 def missions_part(declared: catalog.Wargame, setup: RoundSetup | None) -> list[dict[str, Any]]:
@@ -350,21 +336,20 @@ def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
 def snapshot(found: Problem) -> dict[str, Any]:
     declared = catalog.read(source(), found.wargame_id)
     setup = setup_of(found)
-    chosen = set(setup.objectives) if setup and setup.objectives else None
     frozen = {
         "problem": {"id": found.pk, "side": found.side, "title": found.title,
                     "summary": found.summary, "body": found.body, "revision": found.revision},
         "wargame": wargame_part(declared),
         "start_posture": posture_document(found.start_posture),
-        "objectives": objectives_part(declared, chosen),
+        "objectives": objectives_part(declared),
         "missions": missions_part(declared, setup),
         "round": None,
     }
     if setup is not None:
         frozen["round"] = {
             **setup_document(setup),
+            "matchups": matchups_of(found),
             "posture": posture_document(setup.posture or found.start_posture),
-            "traffic": setup.traffic or declared.default_traffic,
             **declared_round_part(declared),
         }
     return json.loads(json.dumps(frozen))
@@ -376,10 +361,9 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "problem": None,
         "wargame": wargame_part(declared),
         "start_posture": None,
-        "objectives": objectives_part(declared, None),
+        "objectives": objectives_part(declared),
         "missions": missions_part(declared, None),
-        "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None, "probe_cases": [], "objectives": [],
-                  "traffic": declared.default_traffic, "benign_every_s": DEFAULT_BENIGN_EVERY_S,
+        "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None,
                   "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
                   **declared_round_part(declared)},
     }

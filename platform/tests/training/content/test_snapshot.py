@@ -11,7 +11,7 @@ def stored(as_staff, document):
 
 
 def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cases(source, as_staff):
-    problem_id = stored(as_staff, factories.round_problem(probe_cases=["board-sqli-search"]))
+    problem_id = stored(as_staff, factories.round_problem())
 
     frozen = service.snapshot(service.problem(problem_id))
 
@@ -19,12 +19,14 @@ def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cas
     assert frozen["wargame"]["public_url"] == "http://w1.range.fsl.aps.or.kr"
     assert frozen["round"]["posture"] == {"name": "placeholder start", "suricata_rules": "",
                                           "waf_files": factories.WAF_FILES}
-    assert frozen["round"]["traffic"] == "community"
     assert (frozen["round"]["limit_floor_rpm"], frozen["round"]["limit_floor_burst"]) == (90, 4)
-    assert frozen["round"]["probe_cases"] == ["board-sqli-search"]
+    assert frozen["round"]["matchups"] == ["def_vs_bot"]
+    assert set(frozen["round"]) == {"posture", "time_limit_s", "bot_steps", "missions", "matchups", "benign_cases",
+                                    "limit_floor_rpm", "limit_floor_burst"}
     assert "board-normal-search-with-apostrophe" in frozen["round"]["benign_cases"]
     assert not any(name.startswith("board-sqli") for name in frozen["round"]["benign_cases"])
-    assert [tier["key"] for tier in frozen["objectives"]] == ["board-auth-user-admin"]
+    assert [tier["key"] for tier in frozen["objectives"]] == [
+        tier.key for tier in service.catalog.read(service.source(), "w1").objectives]
     assert json.loads(json.dumps(frozen)) == frozen
 
 
@@ -41,3 +43,11 @@ def test_a_staff_edit_after_the_snapshot_leaves_the_snapshot_unchanged(source, a
     later = service.snapshot(service.problem(problem_id))
     assert later["problem"]["revision"] == 2 and later["problem"]["title"] == "Edited mid-round"
     assert frozen["round"]["time_limit_s"] == 900
+
+
+def test_a_problem_s_round_offers_the_bot_matchups_of_its_learner_seat(source, as_staff):
+    seats = {side: service.snapshot(service.problem(stored(as_staff, factories.round_problem({"side": side}))))
+             for side in ("attack", "defence", "both")}
+
+    assert {side: frozen["round"]["matchups"] for side, frozen in seats.items()} == {
+        "attack": ["atk_vs_bot"], "defence": ["def_vs_bot"], "both": ["def_vs_bot", "atk_vs_bot"]}

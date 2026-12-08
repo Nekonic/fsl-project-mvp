@@ -3838,14 +3838,6 @@ components:
         * `def_vs_bot` - def_vs_bot
         * `atk_vs_bot` - atk_vs_bot
         * `sandbox` - sandbox
-    MatchupsEnum:
-      enum:
-      - def_vs_bot
-      - atk_vs_bot
-      type: string
-      description: |-
-        * `def_vs_bot` - def_vs_bot
-        * `atk_vs_bot` - atk_vs_bot
     Me:
       type: object
       properties:
@@ -4406,16 +4398,6 @@ components:
           type: integer
       required:
       - allocation
-    ProbeCaseChoice:
-      type: object
-      properties:
-        name:
-          type: string
-        title:
-          type: string
-      required:
-      - name
-      - title
     ProbeFailure:
       type: object
       properties:
@@ -4848,26 +4830,9 @@ components:
     RoundSetup:
       type: object
       properties:
-        matchups:
-          type: array
-          items:
-            $ref: '#/components/schemas/MatchupsEnum'
         posture:
           type: string
           nullable: true
-        probe_cases:
-          type: array
-          items:
-            type: string
-        objectives:
-          type: array
-          items:
-            type: string
-        traffic:
-          type: string
-          nullable: true
-        benign_every_s:
-          type: integer
         time_limit_s:
           type: integer
           nullable: true
@@ -4880,35 +4845,13 @@ components:
           items:
             $ref: '#/components/schemas/MissionStep'
           nullable: true
-      required:
-      - matchups
     RoundSetupRequest:
       type: object
       properties:
-        matchups:
-          type: array
-          items:
-            $ref: '#/components/schemas/MatchupsEnum'
         posture:
           type: string
           nullable: true
           minLength: 1
-        probe_cases:
-          type: array
-          items:
-            type: string
-            minLength: 1
-        objectives:
-          type: array
-          items:
-            type: string
-            minLength: 1
-        traffic:
-          type: string
-          nullable: true
-          minLength: 1
-        benign_every_s:
-          type: integer
         time_limit_s:
           type: integer
           nullable: true
@@ -4922,8 +4865,6 @@ components:
           items:
             $ref: '#/components/schemas/MissionStepRequest'
           nullable: true
-      required:
-      - matchups
     RoundShown:
       type: object
       properties:
@@ -5785,11 +5726,6 @@ components:
           items:
             $ref: '#/components/schemas/ObjectiveName'
           readOnly: true
-        probe_cases:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProbeCaseChoice'
-          readOnly: true
         cases:
           type: array
           items:
@@ -5816,7 +5752,6 @@ components:
       - missions
       - objective_model
       - objectives
-      - probe_cases
       - probes
       - public_url
       - title
@@ -5856,6 +5791,7 @@ components:
       - method_not_allowed
       - min_length
       - min_value
+      - missions_need_attack_seat
       - name_taken
       - no_recordings
       - not_a_boolean
@@ -5870,13 +5806,12 @@ components:
       - not_acceptable
       - not_an_object
       - not_found
-      - not_malicious
       - not_operator
-      - not_recorded
       - not_signed_in
       - not_staff
       - 'null'
       - objective_fallen
+      - one_bot_step
       - origin_blocked
       - origins_spent
       - own_account
@@ -5924,11 +5859,9 @@ components:
       - unknown_bot_run
       - unknown_case
       - unknown_field
-      - unknown_objective
       - unknown_origin
       - unknown_posture
       - unknown_problem
-      - unknown_profile
       - unknown_record
       - unknown_round
       - unknown_run

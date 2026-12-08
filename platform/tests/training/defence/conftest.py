@@ -7,10 +7,9 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from testing import factories, fakerange
+from testing import fakerange
 from testing.fakes import FakeElastic, Sensor
 from tests import rounds
-from training.content import problems as content
 
 REPO = Path(__file__).resolve().parents[4]
 RECORDED = {
@@ -36,7 +35,6 @@ RECORDED = {
                                       "body": "body=%7B%7B+post.body%7Clinebreaksbr+%7D%7D"},
 }
 TOOL_RECORDED = ("board-sqli-orderby-sqlmap",)
-PROBE_CASES = ("board-sqli-search", "board-sqli-login-bypass", "board-sqli-orderby-sqlmap")
 SEARCH_RULE = 'alert http any any -> any any (msg:"SQL injection in search"; sid:1001; rev:1;)\n'
 LOGIN_RULE = 'alert http any any -> any any (msg:"SQL login bypass"; sid:1002; rev:1;)\n'
 BASELINE = "alert http any any -> any any (msg:\"baseline\"; sid:9000001; rev:1;)\n"
@@ -115,9 +113,7 @@ def two_sensors(source, cyber_range):
 
 @pytest.fixture
 def board_round(db, source, cyber_range, learner):
-    problem = content.save_document(factories.round_problem(objectives=["board-auth-user-admin"],
-                                                            probe_cases=list(PROBE_CASES)))
-    return rounds.opened(problem, opened_by=learner)
+    return rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), opened_by=learner)
 
 
 @pytest.fixture

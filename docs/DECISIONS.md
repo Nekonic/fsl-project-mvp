@@ -49,6 +49,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Attack and bots
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
+- A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), one bot step when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers run the wargame's default profile once a minute. (2026-12-08)
 - 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
 - A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
 - A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
@@ -15448,3 +15449,39 @@ Replaces: `^    difficulty: ` in `wargames/`
 Replaces: `\bdifficulty\b` in `platform/`, `front/src/`, `front/mock/`, `strings/` except `platform/tests/training/round/test_records.py`, `platform/tests/training/round/test_catch_up_and_score.py`, `platform/tests/training/content/test_staff_problems.py`
 Replaces: `\bweighted\b|objective_difficulties|as_a_player_sees_it|score_seen_by` in `platform/`, `front/src/`, `front/mock/`, `test/` except `platform/tests/training/round/test_records.py`
 Replaces: `counted at its difficulty|난이도만큼 한 번|잃은 목표의 난이도` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`
+
+## 2026-12-08 — A problem names wargame, learner seat, bot step, starting defence setting, time limit in minutes, text, and mission steps only with an attack seat; it uses every objective
+
+User-orders #184, gate 1 approved on 2026-12-08 with mockup 3 (문제 만들기) and its table 지금 화면에서 삭제, under the
+rule of the same day that everything on a screen needs a reason the person looking at it has. The problem editor is one
+form in the mockup's order: 워게임, 학습자 자리 (방어, 공격, 둘 다), the bot step, 시작 방어 설정, 제한 시간 in minutes,
+제목, 요약, 본문, then 미션 단계 when the seat includes attack, then 공개.
+
+- 학습자 자리 is the problem's `side`; it replaces the two fields 진영 and 대전 방식. The bot matchups are derived from it
+  (`domain/problems.matchups_for`: 방어 `def_vs_bot`, 공격 `atk_vs_bot`, 둘 다 both), in the round snapshot and in the
+  learner's problem list alike.
+- The bot step is one select whose label follows the seat: 공격 봇 단계 when the learner defends, 방어 봇 단계 when the
+  learner attacks, 봇 단계 for 둘 다. The API keeps the list `bot_steps`; a published problem names exactly one
+  (`one_bot_step` otherwise), and the editor reads a stored problem's first step.
+- 제한 시간 is written in minutes and stored as `time_limit_s`.
+- Mission steps on a problem whose seat is 방어 only are refused (`missions_need_attack_seat`); the editor shows the
+  steps only for 공격 and 둘 다 and sends none otherwise. The 워게임 기본 단계 checkbox is gone: an empty list is sent as
+  none, and the wargame's own steps still show in a sandbox round only (2026-12-07).
+
+Deleted, each for the reason the mockup's table gives: the round setup's list of attack cases for the rule test (no
+screen read it; the rule test now replays every attack case of the wargame, as it already did for a problem that named
+none), its objective subset and key inputs (the wargame decides the objectives and a problem uses all of them), its
+customer profile (the customers run the wargame's default profile) and its benign interval (a constant minute, the
+default every stored problem the editor made already had), and the folded table of the wargame's objectives and cases
+under the editor (`WargameCatalog.tsx`; the wargame screen will show them). `panes/staff/catalog.ts` went with it; its
+list helpers moved to the pages that read them and `grouped` to `document.ts`. The editor's add-a-line control
+`LineList` had no other user and went too. The error codes `unknown_objective`, `unknown_profile`, `not_malicious` and
+`not_recorded` went with the fields that raised them.
+
+Migration `training/0023_round_setup_simplified` makes a stored problem whose side is both and whose round named one
+matchup the side of that matchup (`atk_vs_bot` to attack, `def_vs_bot` to defence), clears the mission steps of a problem
+that is then defence only (they never showed: the learner holds no attack seat), and drops the five round setup columns.
+Going back writes the matchups of each side. A problem document exported before this imports with the removed round keys
+dropped, like the cards before it; a save through the editor or the API that names one is refused as an unknown field.
+
+Replaces: `probe_cases|benign_every_s|staff\.catalog\.|staff\.round\.(?:matchups|probe_cases|traffic|objectives|benign_every|missions_default)` in `platform/`, `front/src/`, `front/mock/`, `strings/`, `openapi/`, `test/` except `platform/tests/training/content/test_staff_problems.py`

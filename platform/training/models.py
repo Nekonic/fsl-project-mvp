@@ -69,12 +69,7 @@ class Problem(models.Model):
 
 class RoundSetup(models.Model):
     problem = models.OneToOneField(Problem, on_delete=models.CASCADE, related_name="setup")
-    matchups = models.JSONField(default=list)
     posture = models.ForeignKey(Posture, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
-    probe_cases = models.JSONField(default=list)
-    objectives = models.JSONField(default=list)
-    traffic = models.CharField(max_length=32, null=True, blank=True)
-    benign_every_s = models.PositiveIntegerField(default=60)
     time_limit_s = models.PositiveIntegerField(null=True, blank=True)
     bot_steps = models.JSONField(default=list)
     missions = models.JSONField(null=True, blank=True, default=None)

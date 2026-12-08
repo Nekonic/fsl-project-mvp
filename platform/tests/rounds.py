@@ -12,15 +12,25 @@ ATTACKER_IP = "198.51.100.9"
 
 
 def problem(wargame: str = "w1", objectives: Sequence[str] = ()):
-    document = factories.round_problem(objectives=list(objectives))
+    document = factories.round_problem()
     document["problem"]["wargame"] = wargame
-    return content.save_document(document)
+    found = content.save_document(document)
+    found.objectives_kept = tuple(objectives)
+    return found
+
+
+def snapshot_of(found_problem) -> dict:
+    frozen = content.snapshot(found_problem)
+    kept = getattr(found_problem, "objectives_kept", ())
+    if kept:
+        frozen["objectives"] = [tier for tier in frozen["objectives"] if tier["key"] in kept]
+    return frozen
 
 
 def opened(found_problem, *, opened_by=None, phase: str = "running", started: datetime | None = None,
            ended: datetime | None = None) -> Round:
     now = datetime.now(timezone.utc)
-    snapshot = content.snapshot(found_problem)
+    snapshot = snapshot_of(found_problem)
     allocation = Allocation.objects.create(wargame_id=found_problem.wargame_id, purpose="round", slot=1,
                                  opened_by=opened_by, expires_at=now + timedelta(hours=1))
     return Round.objects.create(allocation=allocation, problem=found_problem,

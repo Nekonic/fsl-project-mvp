@@ -23,13 +23,7 @@ const postures: Posture[] = [
 function wargameRound(id: number, wargame: string, title: string): Stored {
   return {
     problem: { id, wargame, side: "both", title, summary: "Placeholder summary for the match.", body: "", published: true, revision: 3, author: "staff-one", updated: UPDATED },
-    round: {
-      matchups: ["def_vs_bot", "atk_vs_bot"], posture: "default",
-      probe_cases: [`${wargame}-sqli-search`, `${wargame}-xss-script-tag-in-search`, `${wargame}-sqli-orderby-sqlmap-detect`, `${wargame}-path-traversal-static`, `${wargame}-normal-sort`],
-      objectives: [`${wargame}-auth-user-partial`, `${wargame}-auth-user-admin`, `${wargame}-auth-user-full`],
-      traffic: null, benign_every_s: 60, time_limit_s: 1800,
-      bot_steps: ["1", "2"],
-    },
+    round: { posture: "default", time_limit_s: 1800, bot_steps: ["1"] },
     start_posture: null,
   };
 }
@@ -55,9 +49,7 @@ function found(id: string | undefined): Stored {
 function validation(body: DocumentBody | undefined): FieldError[] {
   const errors: FieldError[] = [];
   if (!body?.problem.title.trim()) errors.push({ path: "problem.title", code: "required" });
-  (body?.round?.probe_cases ?? []).forEach((name, index) => {
-    if (name.includes("-normal-")) errors.push({ path: `round.probe_cases[${index}]`, code: "not_malicious" });
-  });
+  if (body?.problem.side === "defence" && body.round?.missions?.length) errors.push({ path: "round.missions", code: "missions_need_attack_seat" });
   return errors;
 }
 

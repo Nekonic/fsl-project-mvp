@@ -319,9 +319,6 @@ textarea.input { height: auto; padding: 8px 10px; line-height: 20px; resize: ver
 .aside-card-head { display: flex; align-items: center; gap: 8px; }
 .aside-card-head b { flex: 1; color: var(--text); }
 .aside-card-head > span { color: var(--text); }
-.case-request { flex-basis: 100%; }
-.pane-section > .case-request { flex: none; }
-.case-request > summary { cursor: pointer; color: var(--text); }
 .confirm-held { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .confirm-warning { color: var(--danger-text); font-size: var(--text-sm); }
 td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; align-items: flex-start; }
@@ -375,11 +372,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .pick-row:hover { background: var(--border-subdued); }
 .pick-row[aria-current="true"], .pick-row[aria-current="page"] { background: var(--raised); border-left-color: var(--lime); }
 .pick-title { color: var(--text); font-weight: 600; font-size: var(--text-md); line-height: 1.45; }
-.case-line { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); font-family: var(--font-mono); font-size: var(--text-code); color: var(--text); min-width: 0; }
-.case-line + .case-line { margin-top: 6px; }
-.case-line .case-line-end { margin-left: auto; color: var(--text); font-family: var(--font-sans); font-size: var(--text-sm); }
-.case-line-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.case-line.is-auto { background: var(--subdued); color: var(--text); }
 .op-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; }
 .op-row + .op-row { border-top: 1px solid var(--border-subdued); }
 .op-name { font-weight: 600; color: var(--text); }
@@ -449,9 +441,6 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 
 
 
-.case-line.is-bad { border-color: var(--danger); }
-.line-add { display: flex; gap: 8px; margin-top: 10px; }
-.line-add .input { height: var(--control-height-sm); }
 .with-unit { display: flex; align-items: center; gap: 8px; }
 .with-unit .input { flex: 1; min-width: 0; }
 .with-unit > span { color: var(--text); font-size: var(--text-md); }

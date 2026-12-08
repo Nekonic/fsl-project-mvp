@@ -13,7 +13,7 @@ import yaml
 from cr.config import SITE_PORT, WARGAME_ID, in_number_order, site_name, site_port
 from cr.errors import ServerError
 from domain.missions import step_errors
-from domain.problems import CatalogCase, WargameCatalog
+from domain.problems import WargameCatalog
 from domain.traffic import limit_burst_floor, limit_floor
 from training.attack.cases import load_cases
 
@@ -105,12 +105,7 @@ class Wargame:
         return next((case for case in self.cases if case.name == name), None)
 
     def for_validation(self) -> WargameCatalog:
-        return WargameCatalog(
-            cases={case.name: CatalogCase(malicious=case.malicious, recorded=case.name in self.recorded,
-                                          tool_case=case.tool_case) for case in self.cases},
-            objectives=frozenset(objective.key for objective in self.objectives),
-            takes_loot=self.objective_model == LOOT_VERIFIED,
-        )
+        return WargameCatalog(takes_loot=self.objective_model == LOOT_VERIFIED)
 
 
 RECHECK_SECONDS = 5.0

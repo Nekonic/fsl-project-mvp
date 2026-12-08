@@ -1,9 +1,8 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from training.content.problems import matchups_of
 from training.models import PROBLEM_SIDES
-
-MATCHUPS = ["def_vs_bot", "atk_vs_bot"]
 
 
 class MissionStep(serializers.Serializer):
@@ -13,12 +12,7 @@ class MissionStep(serializers.Serializer):
 
 
 class RoundSetup(serializers.Serializer):
-    matchups = serializers.ListField(child=serializers.ChoiceField(choices=MATCHUPS))
     posture = serializers.CharField(allow_null=True, required=False)
-    probe_cases = serializers.ListField(child=serializers.CharField(), default=list)
-    objectives = serializers.ListField(child=serializers.CharField(), default=list)
-    traffic = serializers.CharField(allow_null=True, required=False)
-    benign_every_s = serializers.IntegerField(required=False)
     time_limit_s = serializers.IntegerField(allow_null=True, required=False)
     bot_steps = serializers.ListField(child=serializers.CharField(), required=False)
     missions = MissionStep(many=True, allow_null=True, required=False)
@@ -97,11 +91,6 @@ class CaseLine(serializers.Serializer):
     expect = serializers.CharField(allow_null=True)
 
 
-class ProbeCaseChoice(serializers.Serializer):
-    name = serializers.CharField()
-    title = serializers.CharField()
-
-
 class RecordedProbes(serializers.Serializer):
     recorded_at = serializers.DateTimeField()
     recorded = serializers.IntegerField()
@@ -120,7 +109,6 @@ class Wargame(serializers.Serializer):
     default_traffic = serializers.CharField(allow_null=True)
     waf_files = serializers.SerializerMethodField()
     objectives = serializers.SerializerMethodField()
-    probe_cases = serializers.SerializerMethodField()
     cases = serializers.SerializerMethodField()
     probes = serializers.SerializerMethodField()
     missions = serializers.SerializerMethodField()
@@ -136,10 +124,6 @@ class Wargame(serializers.Serializer):
     @extend_schema_field(RecordedProbes(allow_null=True))
     def get_probes(self, wargame) -> dict | None:
         return self.context["probes_of"](wargame.id)
-
-    @extend_schema_field(ProbeCaseChoice(many=True))
-    def get_probe_cases(self, wargame) -> list[dict]:
-        return self.context["probe_cases"](wargame.id)
 
     @extend_schema_field(ObjectiveName(many=True))
     def get_objectives(self, wargame) -> list[dict]:
@@ -167,8 +151,7 @@ class LearnerProblemSummary(serializers.Serializer):
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_matchups(self, problem) -> list[str]:
-        setup = getattr(problem, "setup", None)
-        return list(setup.matchups) if setup else []
+        return matchups_of(problem) if getattr(problem, "setup", None) else []
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_bot_steps(self, problem) -> list[str]:

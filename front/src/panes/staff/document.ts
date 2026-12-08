@@ -9,8 +9,9 @@ export type InlinePosture = Schemas["InlinePostureRequest"];
 export type Posture = Schemas["Posture"];
 export type PostureBody = Schemas["PostureRequest"];
 export type ProblemSide = Schemas["ProblemSideEnum"];
+export type Wargame = Schemas["Wargame"];
 
-export const SIDES: ProblemSide[] = ["attack", "defence", "both"];
+export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
 
 export interface Draft {
   problem: ProblemBody;
@@ -18,14 +19,34 @@ export interface Draft {
   start_posture: InlinePosture | null;
 }
 
-export function blankSetup(): SetupBody {
-  return { matchups: ["def_vs_bot"], probe_cases: [], objectives: [], benign_every_s: 60, time_limit_s: 1800 };
+export function blankSetup(step?: string): SetupBody {
+  return { time_limit_s: 1800, bot_steps: step ? [step] : [], missions: null };
 }
 
-export function blankDraft(wargame: string): Draft {
+export function seatsAttack(side: ProblemSide): boolean {
+  return side !== "defence";
+}
+
+export function botStepLabel(side: ProblemSide): StringKey {
+  if (side === "defence") return "staff.round.bot_step.attack";
+  if (side === "attack") return "staff.round.bot_step.defence";
+  return "staff.round.bot_steps";
+}
+
+export function minutesOf(seconds: number | null | undefined): string {
+  return seconds ? String(Math.ceil(seconds / 60)) : "";
+}
+
+export function secondsOf(minutes: string): number | null {
+  const value = Number.parseInt(minutes, 10);
+  if (!minutes.trim()) return null;
+  return Number.isNaN(value) ? 0 : value * 60;
+}
+
+export function blankDraft(wargame: string, step?: string): Draft {
   return {
     problem: { wargame, side: "defence", title: "", summary: "", body: "", published: false },
-    round: blankSetup(),
+    round: blankSetup(step),
     start_posture: null,
   };
 }
@@ -34,13 +55,14 @@ export function draftOf(stored: StoredDocument): Draft {
   const { wargame, side, title, summary, body, published } = stored.problem;
   return {
     problem: { wargame, side, title, summary, body, published },
-    round: stored.round ? { ...stored.round } : blankSetup(),
+    round: stored.round ? { ...stored.round, bot_steps: (stored.round.bot_steps ?? []).slice(0, 1) } : blankSetup(),
     start_posture: stored.start_posture ?? null,
   };
 }
 
 export function built(draft: Draft): DocumentBody {
-  return { problem: draft.problem, round: draft.round, start_posture: draft.start_posture };
+  const missions = seatsAttack(draft.problem.side) && draft.round.missions?.length ? draft.round.missions : null;
+  return { problem: draft.problem, round: { ...draft.round, missions }, start_posture: draft.start_posture };
 }
 
 const FIELD_NAMES: Array<[string, StringKey]> = [
@@ -51,13 +73,8 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["problem.body", "staff.problem.body"],
   ["problem.published", "staff.publish"],
   ["round.posture", "staff.problem.start_posture"],
-  ["round.matchups", "staff.round.matchups"],
   ["round.bot_steps", "staff.round.bot_steps"],
-  ["round.probe_cases", "staff.round.probe_cases"],
-  ["round.objectives", "staff.round.objectives"],
   ["round.missions", "staff.round.missions"],
-  ["round.traffic", "staff.round.traffic"],
-  ["round.benign_every_s", "staff.round.benign_every"],
   ["round.time_limit_s", "staff.round.time_limit"],
 ];
 
@@ -115,6 +132,16 @@ export function asShownErrors(errors: Array<Record<string, unknown>>): ShownErro
     line: typeof error.line === "number" ? error.line : undefined,
     params: error.params && typeof error.params === "object" ? (error.params as Record<string, unknown>) : undefined,
   }));
+}
+
+export function grouped<Item>(items: Item[], wargameOf: (item: Item) => string, wargames: Wargame[]): Array<{ wargame: string; items: Item[] }> {
+  const order = wargames.map((wargame) => wargame.id);
+  const ids = [...new Set(items.map(wargameOf))].sort((one, two) => {
+    const first = order.indexOf(one);
+    const second = order.indexOf(two);
+    return (first < 0 ? order.length : first) - (second < 0 ? order.length : second) || one.localeCompare(two);
+  });
+  return ids.map((wargame) => ({ wargame, items: items.filter((item) => wargameOf(item) === wargame) }));
 }
 
 export function filledFiles(files: Record<string, string>): Record<string, string> {

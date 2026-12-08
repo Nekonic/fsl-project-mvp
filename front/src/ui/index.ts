@@ -20,8 +20,8 @@ export { SiteSplit, SideList, SiteBar, SiteAddress, SiteFrame, PaneColumn } from
 export { CodeEditor, type CodeEditorProps } from "./Editor";
 export { OpRow, ServerStates, IdentityCell, RowActions, FormErrorLines, MapFrame, type ServerState, type MapFrameProps } from "./Ops";
 export {
-  Split, EditorCard, EditorHead, EditorStrip, EditorSection, EditorBand, FieldNote, EditorGroup, Chips, PickList, LineList,
+  Split, EditorCard, EditorHead, EditorStrip, EditorSection, EditorBand, FieldNote, EditorGroup, Chips, PickList,
   WithUnit, PublishRow, FilePick, EditorFoot, FilePane,
-  type PickItem, type PickGroup, type LineItem, type FileChoice,
+  type PickItem, type PickGroup, type FileChoice,
 } from "./EditorParts";
 export { pvpTileLook, roundTileLook, sideTileLook, phaseTone, phaseWordTone, type TileLook } from "./looks";

@@ -10,7 +10,7 @@ CANDIDATE = (
     'flow:established,to_server; http.uri; content:"/"; sid:9009981; rev:1;)\n'
 )
 MANIFEST = plays.WARGAMES / "w1" / "probes" / "manifest.json"
-SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation board", probe_cases=(PROBED,))
+SETUP = plays.Setup(wargame="w1", title="Acceptance rule test isolation board")
 
 
 def probe_markers() -> set[str]:
