@@ -604,7 +604,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   한 번(`kind: customer_refused`, `defence.mistake` 이벤트에 버전 번호) 셈. 라운드 시작 버전, 공격자의 막힌 요청,
   크롤러 주소(`Round.traffic["crawler_addresses"]`)의 막힌 요청, 방어자 site 창의 요청(allocation의 `browse_marker`가
   `request_id`인 것), IDS 변경은 세지 않음. `wargames/<id>/traffic.yaml`이 없는 워게임(지금은 w2)은 고객이 없으므로
-  실수도 세지 않음(`problems.has_customers`, `mistakes.counted`가 false). 그런 워게임에서도 플랫폼의 정상 케이스
+  실수도 세지 않음(`problems.has_customers`, `mistakes.counted_for`가 false). 그런 워게임에서도 플랫폼의 정상 케이스
   전송(`customers.fire_pass`)은 고객 주소에서 계속 돎(`expect` 판정과 `origins_spent` 종료가 씀). AI 방어자는 세지 않음. 세 번째 실수로
   라운드는 방어 실패(`defender_failed`)로 끝나고, 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
 - 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
