@@ -98,6 +98,7 @@
   "error.unsupported_media_type": "JSON으로 보내야 합니다.",
   "error.conflict": "지금 상태에서는 할 수 없습니다.",
   "error.already_playing": "이 라운드에 이미 상대편 플레이어로 참여하고 있습니다.",
+  "error.playing_elsewhere": "{username} 계정은 진행 중인 다른 라운드에 참여하고 있습니다.",
   "error.in_use": "라운드에서 쓰고 있어 지울 수 없습니다. 대신 비공개로 돌리세요.",
   "error.origins_spent": "출발지 IP가 모두 차단되었습니다.",
   "error.origin_blocked": "차단된 IP는 고를 수 없습니다.",

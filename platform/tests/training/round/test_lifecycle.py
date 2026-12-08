@@ -10,7 +10,7 @@ from sandbox import service as sandbox
 from telemetry import events as log
 from testing import factories, fakerange
 from tests.shape import refused
-from tests.training.round.conftest import driven, pvp, url
+from tests.training.round.conftest import driven, published, pvp, url
 from training.content import catalog
 from training.content import problems as content
 from training.defence import rules
@@ -285,6 +285,7 @@ def test_staff_create_a_bot_round_and_see_the_token_once(as_staff, allocation, p
 ])
 def test_a_round_the_problem_or_matchup_does_not_allow_is_refused(as_operator, allocation, problem, matchup, players,
                                                                   status, code, path):
+    published(problem)
     asked = {"matchup": matchup, "players": players, **({} if matchup == "pvp" else {"problem": problem.pk})}
     refused(as_operator.post(f"/api/allocations/{allocation.pk}/rounds/", asked, format="json"),
             status, code, path=path)

@@ -94,10 +94,12 @@ def take_off_kali(held: VpnProfile) -> None:
         logger.warning("vpn profile %s: kali kept the tunnel: %s", held.pk, failed)
 
 
-def attach(user, round_id: int, allocation) -> bool:
+def attach(user, round_id: int, allocation, not_ended) -> bool:
     held = VpnProfile.objects.filter(user=user).first()
     if held is None:
         return False
+    if held.attached_round not in (None, round_id) and not_ended(held.attached_round):
+        raise errors.Conflict(code="playing_elsewhere", params={"username": user.username})
     reached = allocation_range(allocation)
     held.attached_round, held.attached_slot = round_id, allocation.slot
     held.attached_address = attacker.kali_address(reached)

@@ -115,20 +115,44 @@ def player_of(found: Round, side: str, client: str, asked: dict, setup: dict, by
         return seat_of(found, side, asked, setup, by)
     if "username" in asked:
         seated = playing_user(asked["username"], path)
+        refuse_playing_elsewhere(seated, found, f"{path}.username")
         return Player.objects.create(round=found, side=side, client=HUMAN, user=seated, username=seated.username)
     if asked.get("open") is True:
         return Player.objects.create(round=found, side=side, client=HUMAN)
     raise errors.Invalid(code="invalid_choice", path=path)
 
 
-def problem_of(held: Allocation, problem_id: int | None, matchup: str) -> Problem | None:
+PLAYING = (STARTING, RUNNING)
+
+
+def playing_elsewhere(user, found: Round) -> bool:
+    if user.is_staff:
+        return False
+    return Player.objects.filter(user=user, client=HUMAN, round__phase__in=PLAYING).exclude(round=found).exists()
+
+
+def refuse_playing_elsewhere(user, found: Round, path: str = "") -> None:
+    if playing_elsewhere(user, found):
+        raise errors.Conflict(code="playing_elsewhere", path=path, params={"username": user.username})
+
+
+def refuse_seats_playing_elsewhere(found: Round) -> None:
+    for seat in Player.objects.filter(round=found, client=HUMAN).exclude(user=None).select_related("user").order_by("side"):
+        refuse_playing_elsewhere(seat.user, found, f"players.{seat.side}.username")
+
+
+def drafts_shown_to(by) -> bool:
+    return by is None or by.is_staff
+
+
+def problem_of(held: Allocation, problem_id: int | None, matchup: str, by=None) -> Problem | None:
     if not round_rules.plays_a_problem(matchup):
         if problem_id is not None:
             raise errors.Invalid(code="problem_not_allowed", path="problem")
         return None
     if problem_id is None:
         raise errors.Invalid(code="required", path="problem")
-    problem = content.problem(problem_id)
+    problem = content.problem(problem_id) if drafts_shown_to(by) else content.published_problem(problem_id)
     if problem.wargame_id != held.wargame_id:
         raise errors.Invalid(code="invalid_choice", path="problem")
     return problem
@@ -187,7 +211,7 @@ def seated(players: dict[str, dict], matchup: str, by=None) -> dict[str, dict]:
 def create_round(held: Allocation, problem_id: int | None, matchup: str, players: dict[str, dict], by=None) -> Created:
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
-    problem = problem_of(held, problem_id, matchup)
+    problem = problem_of(held, problem_id, matchup, by)
     frozen = content.round_snapshot(problem, held.wargame_id)
     setup = frozen.get("round") or {}
     if matchup not in (setup.get("matchups") or []):
@@ -235,6 +259,8 @@ def rounds_for(user, mine: bool = False, state: str = "") -> list[Round]:
 
 
 def join(found: Round, side: str, user) -> Player:
+    if found.problem is not None and not found.problem.published and not drafts_shown_to(user):
+        raise errors.NotFound(code="unknown_round")
     if found.phase == ENDED:
         raise errors.Conflict(code="round_closed")
     player = Player.objects.filter(round=found, side=side).first()
@@ -244,6 +270,7 @@ def join(found: Round, side: str, user) -> Player:
         return player
     if Player.objects.filter(round=found, user=user).exclude(side=side).exists():
         raise errors.Conflict(code="already_playing")
+    refuse_playing_elsewhere(user, found)
     if not Player.objects.filter(pk=player.pk, user=None, client=HUMAN).update(user=user, username=user.username):
         raise errors.Conflict(code="player_taken")
     log.append(found.pk, "player.joined", {"side": side, "client": HUMAN})
@@ -290,6 +317,11 @@ def start_round(found: Round) -> Round:
     pressed = timezone.now()
     if not Round.objects.filter(pk=found.pk, phase=CREATED).update(phase=STARTING):
         raise errors.Conflict(code="round_started")
+    try:
+        refuse_seats_playing_elsewhere(found)
+    except errors.Conflict:
+        Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED)
+        raise
     log.append(found.pk, "round.starting", {"started": pressed.isoformat()})
     sandbox.connect_ahead(found.allocation)
     try:
@@ -343,9 +375,13 @@ def running_from(found: Round, begun: datetime) -> None:
 def attach_tunnel(found: Round) -> None:
     seat = Player.objects.filter(round=found, side="attack", client=HUMAN).exclude(user=None).first()
     if seat is not None and found.allocation.slot:
-        tunnels.attach(seat.user, found.pk, found.allocation)
+        tunnels.attach(seat.user, found.pk, found.allocation, round_not_ended)
         if not Round.objects.filter(pk=found.pk, phase=RUNNING).exists():
             tunnels.detach(found.pk)
+
+
+def round_not_ended(round_id: int) -> bool:
+    return Round.objects.filter(pk=round_id).exclude(phase=ENDED).exists()
 
 
 def detach_tunnel(found: Round) -> None:
@@ -875,9 +911,12 @@ def attacker_label(found: Round, side: str) -> tuple[str, int]:
 
 
 def shown_side(playing: list[Player], operator: bool) -> str:
-    if operator or any(player.side == "defence" for player in playing):
+    seats = {player.side for player in playing}
+    if "defence" in seats:
         return "defence"
-    return "attack"
+    if "attack" in seats:
+        return "attack"
+    return "defence" if operator else "attack"
 
 
 def browse(found: Round, playing: list[Player], method: str, host: str, path: str, headers: dict,
