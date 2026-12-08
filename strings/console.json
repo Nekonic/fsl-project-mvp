@@ -67,7 +67,6 @@
   "error.username_taken": "이미 사용 중인 아이디입니다.",
   "error.turnstile_failed": "사람 확인을 다시 해 주세요.",
   "error.turnstile_unavailable": "지금은 사람 확인을 할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
-  "error.email_taken": "이미 가입 신청에 쓰인 이메일입니다.",
   "error.sign_up_internal_only": "회원가입은 내부망에서만 할 수 있습니다. 계정이 필요하면 관리자에게 문의해 주세요.",
   "error.password_too_short": "비밀번호는 {min_length}자 이상이어야 합니다.",
   "error.password_too_common": "너무 흔한 비밀번호입니다.",

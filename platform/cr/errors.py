@@ -45,7 +45,7 @@ class Invalid(DomainError):
     status = 400
     codes = frozenset({
         "invalid", "malformed", "required", "null", "blank", "max_length", "min_length", "max_value", "min_value",
-        "invalid_choice", "not_a_list", "empty", "does_not_exist", "unknown_account", "username_taken", "email_taken", "password_too_short",
+        "invalid_choice", "not_a_list", "empty", "does_not_exist", "unknown_account", "username_taken", "password_too_short",
         "turnstile_failed",
         "password_too_common", "password_entirely_numeric", "password_too_similar",
         "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",

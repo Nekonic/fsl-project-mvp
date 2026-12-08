@@ -90,12 +90,50 @@ def test_missing_fields_are_required_by_path(inside):
     refused(answer, 400, "required", path="email")
 
 
-def test_a_sign_up_keeps_its_email_and_refuses_a_taken_one_whatever_its_case(inside):
+def test_a_sign_up_keeps_its_email_and_refuses_an_invalid_one(inside):
     assert sign_up(inside, "first", email="first@example.com").status_code == 201
     assert get_user_model().objects.get(username="first").email == "first@example.com"
 
-    refused(sign_up(inside, "second", email="FIRST@example.com"), 400, "email_taken", path="email")
     refused(sign_up(inside, "third", email="not-an-address"), 400, "invalid", path="email")
+
+
+def test_a_taken_email_is_answered_as_an_accepted_sign_up_and_creates_nothing(inside):
+    accepted = sign_up(inside, "first", email="first@example.com")
+    taken = sign_up(inside, "second", email="FIRST@example.com")
+
+    assert (taken.status_code, taken.json()) == (accepted.status_code, {**accepted.json(), "user": "second"})
+    assert not get_user_model().objects.filter(username="second").exists()
+    assert get_user_model().objects.filter(email__iexact="first@example.com").count() == 1
+
+
+def test_a_taken_email_with_a_weak_password_gets_the_refusal_a_new_email_gets(inside):
+    sign_up(inside, "first", email="first@example.com")
+
+    taken = sign_up(inside, "second", "1234", email="first@example.com")
+    fresh = sign_up(inside, "third", "1234", email="third@example.com")
+
+    assert (taken.status_code, taken.json()) == (fresh.status_code, fresh.json())
+
+
+def test_every_sign_up_that_passes_the_challenge_counts_against_the_address(inside, learner):
+    sign_up(inside, "first", email="first@example.com")
+    sign_up(inside, "second", email="first@example.com")
+    sign_up(inside, "third", "1234")
+    sign_up(inside, "LEARNER")
+    sign_up(inside, "fifth", "1234")
+
+    refused(sign_up(inside, "sixth"), 429, "sign_ups_throttled")
+    assert not get_user_model().objects.filter(username="sixth").exists()
+
+
+def test_ipv6_sign_ups_are_counted_per_slash_64(db, forget_counts, monkeypatch):
+    monkeypatch.setenv("CR_SIGNUP_FROM", "2001:db8::/32")
+    for number in range(signin.SIGN_UPS_PER_ADDRESS_PER_HOUR):
+        caller = APIClient(REMOTE_ADDR=f"2001:db8:1:2::{number + 1:x}")
+        assert sign_up(caller, f"newcomer{number}").status_code == 201
+
+    refused(sign_up(APIClient(REMOTE_ADDR="2001:db8:1:2:ffff::9"), "one-too-many"), 429, "sign_ups_throttled")
+    assert sign_up(APIClient(REMOTE_ADDR="2001:db8:1:3::1"), "next-door").status_code == 201
 
 
 def test_a_sign_up_from_outside_the_internal_networks_is_refused(browser):

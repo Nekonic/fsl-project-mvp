@@ -43,7 +43,6 @@ export const fixtures = [
   refuse("post", "/api/auth/signup/", 400, [{ path: "turnstile", code: "turnstile_failed" }], { variant: "turnstile-failed" }),
   reply("post", "/api/auth/signup/", (asked) => ({ user: asked.body?.username ?? "new-learner", approved: false }), { status: 201 }),
   refuse("post", "/api/auth/signup/", 400, [{ path: "username", code: "username_taken" }], { variant: "username-taken" }),
-  refuse("post", "/api/auth/signup/", 400, [{ path: "email", code: "email_taken" }], { variant: "email-taken" }),
   refuse("post", "/api/auth/signup/", 403, [{ path: "", code: "sign_up_internal_only" }], { variant: "outside" }),
   refuse("post", "/api/auth/signup/", 400, [
     { path: "password", code: "password_too_short", params: { min_length: 8 } },

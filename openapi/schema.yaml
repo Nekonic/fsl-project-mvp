@@ -5956,7 +5956,6 @@ components:
       - does_not_exist
       - duplicate_key
       - elastic_unavailable
-      - email_taken
       - empty
       - engine_refused
       - ground_truth_unavailable
