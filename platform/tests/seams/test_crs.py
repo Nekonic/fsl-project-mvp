@@ -270,7 +270,8 @@ def test_reading_the_limit_zones_stays_linear_over_a_200_kb_run_of_zone_equals_i
         started = time.monotonic()
         found = crs.limit_zones_in(text)
         assert time.monotonic() - started < 1, name
-        assert found.rates == {"perip": 120}, name
+        assert found.rates["perip"] == 120, name
+        assert set(found.rates) <= {"perip", "zone=" * 39_999}, name
 
 
 def test_reading_the_limit_req_lines_stays_linear_over_a_200_kb_run_of_zone_equals():
@@ -329,6 +330,47 @@ def test_a_limit_req_is_below_the_floor_by_its_zone_s_rate_or_its_burst():
     assert below("90r/m", "location /login/ {\n    limit_req zone=perip burst=3;\n}\n") == [crs.Limit("perip", 90, 3)]
     assert below("60r/m", "# limit_req zone=perip;\n") == []
     assert below("1r/s", "") == [], "a zone no limit_req uses refuses nothing"
+
+
+def test_a_repeated_limit_req_parameter_is_read_as_nginx_applies_it_the_last_one():
+    zones = ("limit_req_zone $binary_remote_addr zone=fast:10m rate=6r/s;\n"
+             "limit_req_zone $binary_remote_addr zone=slow:10m rate=30r/m;\n")
+
+    def limits(limit: str) -> list:
+        return crs.limits_in({HTTP: zones, SERVER: limit})
+
+    assert limits("limit_req zone=slow2 burst=10 burst=1;\n") == [crs.Limit("slow2", None, 1)]
+    assert limits("limit_req zone=fast zone=slow;\n") == [crs.Limit("slow", 30, 0)]
+    assert limits("limit_req zone=slow zone=fast burst=10;\n") == [crs.Limit("fast", 360, 10)]
+    assert limits("limit_req \"zone=slow\" 'burst=2' nodelay;\n") == [crs.Limit("slow", 30, 2)]
+    assert crs.limits_below({HTTP: zones, SERVER: "limit_req zone=fast burst=10 burst=1;\n"}, 90, 4) == [
+        crs.Limit("fast", 360, 1)]
+    assert crs.limits_below({HTTP: zones, SERVER: "limit_req zone=fast zone=slow burst=10;\n"}, 90, 4) == [
+        crs.Limit("slow", 30, 10)]
+    assert crs.limits_below({HTTP: zones, SERVER: "limit_req zone=slow zone=fast burst=10;\n"}, 90, 4) == []
+
+
+def test_a_repeated_limit_req_zone_parameter_defines_the_last_zone_at_nginx_s_default_rate_when_none_is_given():
+    text = ("limit_req_zone $binary_remote_addr zone=first:1m zone=last:1m;\n"
+            "limit_req_zone $binary_remote_addr zone=nosize:1m zone=:1m;\n"
+            "limit_req_zone zone=key:1m zone=other:1m zone=perip:1m;\n"
+            "limit_req_zone $server_name zone=one:1m zone=all:1m;\n")
+
+    assert crs.limit_zones_in(text) == crs.LimitZones(rates={"last": 60}, shared=frozenset({"all", "perip"}))
+    assert crs.limits_below({HTTP: text, SERVER: "limit_req zone=last burst=10;\n"}, 90, 4) == [
+        crs.Limit("last", 60, 10)]
+
+
+def test_reading_the_last_limit_req_parameter_stays_linear_over_200_kb_of_repeated_parameters():
+    files = {HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"
+                   "limit_req_zone $binary_remote_addr " + "zone=a:1m " * 20_000 + "zone=b:1m rate=1r/s;\n",
+             SERVER: "limit_req zone=perip " + "burst=99 " * 22_000 + "burst=3;\n"}
+
+    started = time.monotonic()
+    found = crs.limits_below(files, 90, 4)
+    assert time.monotonic() - started < 1
+    assert found == [crs.Limit("perip", 120, 3)]
+    assert crs.limit_zones_in(files[HTTP]).rates == {"perip": 120, "b": 60}
 
 
 def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
