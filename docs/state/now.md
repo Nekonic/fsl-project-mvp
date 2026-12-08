@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-07 21:23 (UTC+9)
+갱신: 2026-12-08 19:40 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -19,9 +19,9 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 |---|---|
 | 코드 | `dev` 최신. 워게임 번호(w1 커뮤니티 게시판, w2 기업 사이트)와 range당 사이트 이름 하나 `w<n>.range.fsl.aps.or.kr`(user-orders #166), WAF 감사 기록에서 응답 본문을 뺌(user-orders #172). 2026-12-07 19:42 replace로 배포 |
 | `dev`와 VM | VM이 `origin/dev`와 같은 커밋(`bin/facts` 19:42). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
-| 플랫폼 VM | stack `cr-platform`, 내부 주소 http://192.168.2.247:8000 |
+| 플랫폼 VM | stack `cr-platform-b`, 내부 주소 http://192.168.2.247:8000 |
 | slot | w1 3개, w2 1개 |
-| 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake13`, `cr-infra-bake9`, `cr-target-bake6` (12-07 19:42 replace부터) |
+| 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9`, `cr-target-bake6` (12-08 19:26 slot 다시 만들기부터; WAF 리로드 스크립트가 nginx 방식으로 지시어를 읽음) |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
 | 터미널 시계 | 웹 터미널은 `TZ='<+09>-9'`로 열려 `date`가 `+09`로 찍힘(`platform/vm-terminal.sh`). 학습자 PC에서 ssh로 들어가면 kali는 UTC+9(`Asia/Seoul`), waf와 infra는 UTC로 찍힘(12-05 `date`) |
@@ -72,6 +72,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-08 18:33-19:33 시큐어 코딩 수정(user-orders #181) 라이브 확인, `r49-newcomer`. refresh 뒤 라운드 1323(w1 샌드박스, range 1273): 로그인 첫 시도 200, Kali 터미널에서 Ctrl-b `:new-window`는 bash의 `:new-window: command not found`, Ctrl-b `c`/`s`도 셸로 들어감, `TMUX` 빈 값, 호스트 kali, 새로고침 뒤 앞의 출력이 남음, WAF `sudo nginx -s reload`는 nginx 출력만. 19:07 `--replace`가 give-back의 `server add port`에서 Nova 504로 멈추고 기존 플랫폼 VM이 SHUTOFF로 남음(약 10분 접속 불가): VM 시작, 관리 포트 다시 붙임, `docker compose up -d`, 반쯤 만든 stack `cr-platform` 삭제로 복구, 계정 7개·기록 1111개 그대로. `/opt/cr/openstack.env`의 waf 이미지를 `cr-waf-bake14`로 바꾸고 `bin/cloud up`으로 slot 네 개를 다시 만듦. 라운드 1324(range 1274): `"limit_req" zone=slow;`(1r/m)와 따옴표 없는 형태 모두 하한 rate=90r/m burst=4로 거부, 남은 기회 3/3, 하한에 맞춘 limit은 적용됨. 스크린샷은 `~/.cache/fsl-work/fix-1208/secure-live/`.
 - 2026-12-07 19:46-21:23 레드팀 미션(user-orders #170), 샌드박스 콘솔 합치기(#171), WAF 감사 기록(#172) 라이브 확인, `r49-newcomer`. w1 range 1236. def_vs_bot 라운드 1284: 블루팀 콘솔에 오른쪽 칸이 없고, 왼쪽 아래 메모에 문제 제목과 요약, 본문 보기로 본문 전체, ×로 닫힘. Kibana, 구성도, 터미널 어디에도 목표 이름이 없음(판정 규칙 문장의 "목표"만 있음). atk_vs_bot 라운드 1285: 메모는 목표 셋만 보이고 단계 묶음이 없음, 닫으면 버튼 옆에 `0 / 3`. kali에서 curl 200을 보낸 뒤에도 `attack_state.missions`는 목표 셋뿐. 샌드박스 라운드 1286: 머리줄에 콘솔 전환 버튼이 없고 경로 이름이 `콘솔`, 레일은 블루팀(Kibana, 구성도, 터미널)이 위, 구분선 아래 레드팀(Kali, 사이트, 출발지 IP, 탈취 데이터). curl과 nmap 뒤 단계 1, 2가 초록 체크, 3-5와 목표 셋은 열린 채. Kibana로 바꾸면 메모가 워게임 설명으로 바뀌고 미션이 사라짐. w2 range 1237, 샌드박스 라운드 1287: kali에서 `?s=1' UNION SELECT 1,2,3-- -`가 200, 71,246바이트. 라운드 알림에 CRS 942100, 942190, 942360, 949110이 오고 Kibana에서 `"942100"`으로 한 건이 보임(#172가 고쳐짐). acceptance 32개 모듈(플랫폼 VM에서 `bin/acceptance --only`, 두 번에 나눔): 61개 통과(37분), 36개 통과(38분), 실패 0. 스크린샷은 `~/.cache/fsl-work/fix-1207/red-missions/live/`.
 - 2026-12-07 18:51-19:42 `cr-waf-bake13`을 굽고 replace(19:19-19:42, exit 0). WAF 감사 기록에서 응답 본문(part E)을 빼고 32 KiB 넘는 요청 본문(part C)도 빼서, 응답이 큰 페이지의 CRS 알림 한 줄이 rsyslog 64k 안에 들어감(user-orders #172). builder에서 `nginx -t` 통과, `SecAuditLogParts ABCFHJZ`. `bin/facts`: VM이 `origin/dev`와 같은 커밋, slot 1-3 w1과 slot 4 w2 모두 free, refill idle, secret 파일 넷 모두 uid 10001 소유. slot 네 개의 waf가 모두 `cr-waf-bake13`으로 뜬 것을 `openstack server list`로 확인함. 라운드와 acceptance는 돌리지 않음(확인은 위 19:46 줄).
 - 2026-12-07 15:51-17:38 워게임 번호(user-orders #166) 라이브 확인, `r49-newcomer`. 메인의 문제 목록에 w1 커뮤니티 게시판, w2 기업 사이트와 한국어 설명. w1 range 1202, 샌드박스 라운드 1248: 내 PC 접속 화면에 `w1 커뮤니티 게시판 http://w1.range.fsl.aps.or.kr/`, kali에서 `getent hosts w1.range.fsl.aps.or.kr`은 121.134.88.42이고 board.com, board.fsl은 빈 결과, curl 200, WAF 터미널 `/etc/nginx/defence`에는 `http.conf`와 `server.conf`만 있음, Kibana에서 `vhost:"w1.range.fsl.aps.or.kr"` 394건이고 `status:403`은 0건, 레드팀 콘솔의 UNION SQL 인젝션은 CRS 942100과 IDS 9000001 알림으로 남음, 끝낸 뒤 결과와 복기가 열림. 라운드 1249에서 WireGuard 프로필을 이 호스트의 network namespace에 올려 `curl http://w1.range.fsl.aps.or.kr/`이 200(이름은 호스트 DNS로 121.134.88.42), 이 요청은 복기에 kali 출발지 5.188.10.252의 행동으로 잡힘. 끝난 뒤 namespace와 프로필을 지움. w2 range 1203, 샌드박스 라운드 1250: kali에서 w2 이름은 121.134.88.42, corp.com·corp.fsl·board.com은 빈 결과, curl 200, WAF 파일은 같은 두 개, Kibana `vhost:"w2.range.fsl.aps.or.kr"` 42건, 403 0건, 결과와 복기가 열림. 옮기기 전 라운드 1222(기록 1201)는 스태프 기록 목록에서 `w2 기업 사이트`로 열림. acceptance 32개 모듈(`bin/acceptance --only`, 두 번에 나눔): 56개 통과(43분), 41개 통과(35분), 실패 0. 새로 찾은 결함: w2 검색 `?s=x' UNION SELECT ...`에 CRS가 942100 등 네 룰로 반응했지만(WAF `audit.log`에 있음) 알림이 Elasticsearch와 라운드에 오지 않음. 감사 기록에 응답 본문(part E)이 들어가 한 줄이 77,457바이트가 되고, rsyslog `maxMessageSize`가 64k라 잘림. 응답이 큰 페이지(WordPress 검색 71 KB)에서 난 CRS 알림은 탐지로 세지 않음. 이번 변경 전부터 있던 결함임. 스크린샷은 `~/.cache/fsl-work/fix-1207/wnum-live/`.
