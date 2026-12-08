@@ -70,6 +70,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - Five attack origins per attacker, and the board's realistic attack paths (not built, user-orders #44). (2026-11-22)
 - The attack console shows the attack case list only to staff; a learner's attack console has none, and the attack case API stays for bots, tests and staff. (2026-12-02)
+- A spent origin stays worn: a `deny` or `limit_req` spend records the spend and nothing else, the box keeps the address and nginx answers it with its own 403 or 429; only the player's `attack_next_origin` moves the box to the next unspent origin, drops the left one at the infra edge and stops its tool runs. The edge `spent` set holds the origins the box has left (`Origin.left_at`). (2026-12-07)
 
 ### Range and cloud
 
@@ -15225,3 +15226,41 @@ entry placed it. The round API is unchanged.
 Tests: `platform/tests/domain/test_missions.py`, `platform/tests/training/attack/test_missions.py`,
 `platform/tests/training/content/test_catalog.py`, `platform/tests/training/content/test_staff_problems.py`,
 `front/src/console/missions.test.tsx`.
+
+## 2026-12-07 — A spent origin stays worn until the attacker moves on
+
+The user (user-orders #174): "IP 차단당하면 자동변경말고 선택해서 할 수 있게 해놔 / IP차단이 아니라 단순히
+와프에서 막은거면 다른 뭐 스캔같은거 할 수 있잖아". Choice taken: "nginx 응답만 받음 (추천)": after a ban the
+attacker keeps the address and gets nginx's own answer, as a real attacker would, and decides when to move.
+
+Before, a `deny` or `limit_req` refusal in the WAF error log spent the origin and the platform at once put the
+next unspent origin on kali, added the spent address to the infra edge's `spent` set (conntrack flushed) and
+stopped the tool runs (`stopped_by: origin_spent`).
+
+Now the spend (`origins.spent_by_log`, then `origins.announce`) records `spent_at` and `spent_by` and appends
+`origin.spent`, `origin.refused` and, when no unspent origin is left, `origins.spent`, exactly as before; it
+switches nothing, drops nothing at the edge and stops nothing. Kali keeps the address, and its requests reach
+nginx and get the 403 or 429 the defender's rule gives. A CRS 403 still spends nothing.
+
+`attack_next_origin` (`POST origins/next/`, the 다음 IP로 button) is the one switch: when the worn origin is
+not spent it is marked spent by `player` as before; one already spent by `deny` or `limit_req` keeps that
+record. `origins.switch` marks the left origin (and any spent one passed over) with the new `Origin.left_at`
+(migration `0019_origin_left_at`, which sets `left_at = spent_at` on every spent row so a round running across
+the deploy keeps its edge), wears the next unspent origin, then drops the left addresses at the edge and logs
+`origin.switched` with `by: player`; the tool runs stop as before. With no unspent origin left the call answers
+`409 origins_spent` as before, and the round still ends when every origin is spent.
+
+The worn origin is the first row with no `left_at` (no longer the last `origin.switched` event), so an action
+names the address it really left from. `load_edge` (round start, `keep_edge`, restart) fills the edge `spent`
+set from `left_at`, not `spent_at`, so a spent origin still worn is never dropped by a reload of the edge.
+
+The attack state's `remaining` block gains `origin_spent`: true while the box wears a spent origin. The red
+rail's 출발지 IP pane shows the current IP with 차단됨 in red and makes 다음 IP로 the primary button. The attack
+bot is told to call `attack_next_origin` itself after an `origin.spent` for its address; no automatic
+`origin.switched` comes. The debrief reads a spend row, then the player's 다음 IP row later; older rounds whose
+`origin.switched` carries `by: deny` still read as before.
+
+Tests: `platform/tests/training/attack/test_spend.py`, `test_customers_survive_spend.py`,
+`test_origins_on_every_response.py`, `front/src/panes/panes.test.tsx`; acceptance `test/test_origin_spend.py`
+now waits for the spend, checks that kali still wears the address and gets nginx's 403, then moves on by hand
+and checks the edge drops the held connection after the switch.

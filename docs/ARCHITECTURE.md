@@ -722,7 +722,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 - `limit_req` 하한은 `traffic.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임(`limit_floor_rpm`).
   하한에 걸리면 방어 쪽에 `limit.below_floor`, 주소 없는 키는 `limit.shared_key` 이벤트가 감.
-- 소진되면 인프라 VM의 라우터가 그 주소를 끊고(이미 맺은 연결 포함), 돌던 도구를 멈추고, 다음 출발지로 바꿈.
+- 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 nginx의 403이나 429를 받음.
+  공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 현재 IP에 "차단됨"을 붙임.
+- 다음 출발지로는 공격자가 `attack_next_origin`(다음 IP로)으로만 옮김. 그때 인프라 VM의 라우터가 떠난 주소를
+  끊고(이미 맺은 연결 포함), 돌던 도구를 멈춤.
 - 출발지가 다 떨어지면 공격 API 쓰기는 `409 origins_spent`이고 라운드가 끝남.
 - 공격 API 응답에는 남은 출발지가 실림. 성공 응답은 `remaining` 블록, 모든 응답은 `X-Origin`, `X-Origins-Left` 헤더임.
   콘솔에는 "남은 IP"로 보임.
@@ -750,9 +753,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   소진하지 않고 방어 쪽에 `limit.below_floor`를 한 번 남김. 하한이 있을 때 그 버전이 선언하지 않은 zone도
   소진하지 않음.
 - 출발지는 WAF에서 셈. Suricata는 WAF 뒤에 있어 출발지가 WAF이고, WAF가 거부한 요청을 보지 못하기 때문임.
-- 출발지가 소진되면 `sandbox.edge.spend`가 그 주소를 `spent` 집합에 넣고 conntrack을 지움. `edge.nft`에서 이
-  drop 규칙은 established 허용보다 앞에 있어야 열린 연결도 끊김. 이어서 그 출발지의 도구 실행을 멈추고
-  (`stopped_by: origin_spent`) 다음 출발지로 바꿈.
+- 출발지가 소진되면 `origins.announce`가 이벤트만 남김. 공격자가 `attack_next_origin`을 부르면
+  `origins.switch`가 떠나는 출발지에 `Origin.left_at`을 적고, 다음 출발지를 입히고, `sandbox.edge.spend`가 떠난
+  주소를 `spent` 집합에 넣고 conntrack을 지움. `edge.nft`에서 이 drop 규칙은 established 허용보다 앞에 있어야
+  열린 연결도 끊김. 이어서 그 출발지의 도구 실행을 멈춤(`stopped_by: origin_spent`). `spent` 집합은 소진된
+  출발지가 아니라 kali가 떠난 출발지(`left_at`)를 담음.
 - 고객 요청은 kali를 거치지 않고 infra VM에서 나감. infra는 고객 주소를 dummy 링크 `customers`에 /32로 들고,
   DMZ 포트로 WAF 앞단에 바로 보냄. edge를 거치지 않으므로 고객 주소는 `pool`에도 `spent`에도 들어가지
   않고, kali가 고객 주소를 붙여 보내면 `pool` 밖 주소라 edge에서 버려짐.
@@ -766,7 +771,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   nmap `-sS` 같은 raw 패킷 도구는 응답을 SNAT이 되돌리기 전에 잡으므로, `src`가 고정 주소로 남으면 응답을 못
   알아보고 포트를 `filtered`로 적음. 로그 전송(121.134.88.42:514)만 고정 주소로 SNAT해 소진된 출발지에 막히지
   않게 함. 주소를 다시 붙이기 전(`hold_origins`)에는 `src`를 고정 주소로 돌려 기본 경로가 지워지지 않게 함.
-- 라운드를 시작할 때 `sandbox.edge.restart`가 `pool`과 `spent`를 비우고 새 라운드의 주소로 다시 채움. slot은
+- 라운드를 시작할 때 `sandbox.edge.restart`가 `pool`과 `spent`(떠난 출발지)를 비우고 새 라운드의 주소로 다시 채움. slot은
   할당을 반납할 때만 다시 만들어지므로, 그러지 않으면 같은 할당의 다음 라운드가 앞 라운드에서 소진된 출발지를
   물려받음. 라운드 중에는 다시 채우지 않음.
 - 라운드가 끝나면 `training.attack.origins.close_edge`가 두 집합을 비움. 오류 로그는 라운드 중에만 읽으므로, 비우지 않으면 kali에
@@ -776,8 +781,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   보낸 요청은 막혀도 소진되지 않음.
 - 그래서 출발지 서브넷에서 나가는 요청은 모두 `pool`에 든 주소로 나감. 케이스, 도구, 요청, 공격 쪽 사이트
   패널은 `origins.wearing`으로 출발지를 입고, 라운드에 출발지가 없으면 `pool`부터 채움. 터미널도 권한을 주기 전에
-  같은 식으로 채움. 행동에 적는 출발지는 kali가 지금 입은 주소, 곧 마지막 `origin.switched`의 IP이고 없으면 첫
-  출발지임. 그래서 소진된 뒤 kali가 아직 옮기지 않은 사이에 보낸 행동도 실제로 나간 IP로 적힘. 고객과 방어 쪽 사이트 패널은 infra에서 고객 주소로 보내고, 라운드가 없는 probe 할당은 케이스마다
+  같은 식으로 채움. 행동에 적는 출발지는 kali가 지금 입은 주소, 곧 `left_at`이 없는 첫 출발지임. 그래서 소진된
+  뒤 공격자가 아직 옮기지 않은 사이에 보낸 행동도 실제로 나간 IP로 적힘. 고객과 방어 쪽 사이트 패널은 infra에서 고객 주소로 보내고, 라운드가 없는 probe 할당은 케이스마다
   입은 출발지를 `sandbox.edge.admit`으로 넣음.
 
 ## 이벤트
