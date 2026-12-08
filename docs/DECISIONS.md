@@ -44,7 +44,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - CRS 920350 is removed at the WAF. (2026-11-25)
 - The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008), so every record fits the 64 KiB the log path to Elasticsearch carries. (2026-12-07)
 - A request CRS refused still meets the server's `deny`, so a deny spends the origin. (2026-11-29)
-- The defender's Kibana shows only logs from the round's start; the red team's commands are in an index the defender cannot read. (2026-11-30)
+- The defender's Kibana shows only logs from the round's start, searches, aggregations (an allow-list of what Discover sends) and value suggestions alike; the red team's commands are in an index the defender cannot read. (2026-12-08)
 
 ### Attack and bots
 
@@ -91,7 +91,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The public address reaches the platform through the main web server's nginx: Cloudflare, then that nginx (TLS), then plain HTTP to the platform VM's 8000; the platform takes the learner's address and the scheme from `X-Forwarded-For` and `X-Forwarded-Proto` only when the connection comes from an address in `platform.trusted_proxies`. TLS in the platform's own nginx on 443 stays an alternative, off without a certificate. (2026-12-04)
 - Sign-up with an email, approved by staff; from internal networks only (`CR_SIGNUP_FROM`) unless Cloudflare Turnstile is on, then from anywhere through its challenge. (2026-12-04)
 - The first account is `admin` / `123456`. (2026-11-20)
-- A failed sign-in blocks the client, not the account; staff after three failures. (2026-11-16)
+- A failed sign-in blocks the client (an IPv4 address or an IPv6 /64), counted per account, not the account; staff after three failures; after 5 failures for a staff username or 10 for a learner's within an hour from anywhere, that username's sign-in needs a Turnstile token; there is no browser-fingerprint block; the counts are database rows. (2026-12-08)
 - An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. (2026-12-04)
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
@@ -138,6 +138,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Code carries no comments or docstrings, because an AI reading a comment guesses the logic from it or passes over the part that matters; it reads the code. (2026-12-04)
 - Gate 2 passes a live review round with no score finding and no broken finding; wording findings do not hold it. (2026-11-29)
 - v1.0.0 is the version submitted to FSL, tagged at gate 2; the repo then runs for a year. (2026-11-29)
+- A secure-coding defect a normal learner cannot reach by accident, that only turns off the records of the learner's own range, stays as a known gap. (2026-12-08)
 - The learners are newcomers who have finished the club's lessons; the range is where they play attack and defence as in real operation, not their first step, and the learner review plays such a newcomer. (2026-12-08)
 - A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
 - Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
@@ -15333,3 +15334,43 @@ nginx `deny`), judging whether the screens let such a person play, not whether t
 
 Also: the red rail's 출발지 IP pane is a dropdown since the change after the entry above (user-orders #179:
 "html로 그 배울떄 쓰는거 있잖아"), not a grid; the current rule's line says so.
+
+## 2026-12-08 — Secure-coding fixes of the platform
+
+The user (user-orders #181), after the club web server's access log showed real client addresses for
+fsl.aps.or.kr: "잘 되네 그러면 로그쪽 분석보다는 그냥 로직상의 시큐어 코딩정도만 해놓자." A review of the
+platform code in four areas (authorization, sign-in and session, injection, proxying and the browser) found 13
+defects that held up when a second agent tried to refute them; the user chose "13건 모두". Each fix branch was
+reviewed again until a review found nothing new in it (five rounds).
+
+- Web terminal: tmux ran with its default prefix on one shared server inside the platform container, so Ctrl-b `:`
+  gave a shell there and `attach` reached another seat. `platform/tmux.conf` sets no prefix and clears every key
+  table; `vm-terminal.sh` runs `tmux -L <side>-<round>`, one server per terminal, still reattaching on reload.
+- Quadratic regexes on learner text: loot (`scoring/loot.py`, now linear and capped at 64 KB) and the WAF limit
+  reader (`sandbox/crs.py`). The limit reader now reads nginx text as nginx does (an nginx tokenizer: quoted
+  directive names, `#` only at a token start, the last repeated `zone=`/`burst=`/`rate=`, a unitless rate as r/s,
+  an unreadable rate refused), and the WAF reload wrapper (`deploy/roles/waf/nginx`) the same way, so it needs
+  the waf role image baked again.
+- curl from the site pane and the replay sends `{}` and `[]` as written (`--globoff`).
+- Kibana gate: aggregations are an allow-list of what Discover sends (histogram, field popover, Field statistics);
+  `global`, `significant_*`, `background_filter`, `min_doc_count` below 1 and the queries whose source the gate
+  cannot see (`wrapper`, `more_like_this`, `percolate`, `pinned`, `indexed_shape`, `rule`) are refused; value
+  suggestions are held to the round's start.
+- Rounds: a learner cannot open or join a round on an unpublished problem (answered as unknown); an account
+  plays one running round at a time (checked at create, join and start, so a start no longer moves another
+  round's WireGuard tunnel); the map follows the seat before the opener flag; only a player of a round that has
+  not ended keeps the allocation alive.
+- Sign-in: a success clears only that account's counts; IPv6 is counted per /64 in Django and in the nginx
+  zones; the browser-fingerprint block of 2026-11-16 is removed (the user, choosing between keeping it for admin
+  and removing it: "지문 차단 없앰"), because it refused everyone on the same browser build; instead, repeated
+  failures for one username require a Turnstile token for that username (5 staff, 10 learner, an hour), which
+  a real user passes, so an attacker cannot lock them out; the counts are `SignInCount` rows, so junk sign-ins
+  cannot evict them and a restart keeps them. Sign-up answers a taken email as an accepted sign-up and counts
+  only sign-ups that pass validation. Email existence through a pending account's sign-in is accepted:
+  usernames are public and each probe costs a Turnstile solve.
+
+Left as a known gap (`docs/STATE.md`): text a defender writes on purpose to turn off the platform's records of
+their own range (a same-line ModSecurity `Include`, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a
+second `map` for `$refused`). Guarding it by reading the text found a new path at every round; it harms only that
+learner's own debrief. The user: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러
+망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬".

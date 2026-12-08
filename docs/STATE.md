@@ -153,6 +153,7 @@ Moving a version to `main` follows the `release` skill (user-orders #28).
 ## Known gaps
 
 - Round 406 ended with `ground_truth_unavailable` and the cause is unknown: user-orders #70.
+- A defender can write WAF text that turns off the platform's own records of their range (a ModSecurity `Include` after another directive on the same line, a `#` line inside a multi-line `msg`, `SecRemoteRules`, a second `map` redefining `$refused`); only that learner's own debrief is wrong. The user, 2026-12-08: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬" (user-orders #181).
 
 ## Closed on 2026-12-01
 
