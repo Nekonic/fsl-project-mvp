@@ -15374,3 +15374,19 @@ their own range (a same-line ModSecurity `Include`, a `#` line inside a multi-li
 second `map` for `$refused`). Guarding it by reading the text found a new path at every round; it harms only that
 learner's own debrief. The user: "그런건 야 학습자가 정상적인 학습자라고 했을때 안되고 뭐 이걸 일부러
 망치려는 사람들이나 그렇게 하는거잖아 그냥 놔둬".
+
+## 2026-12-08 — A replace gives back every step; a plain up carries the range settings
+
+A `bin/cloud up --replace` on 2026-12-08 stopped when Nova answered 504 to re-adding the management port in its
+give-back; the exception escaped, so the old platform's writers stayed stopped, the half-made stack stayed, the
+first error was lost and the old VM ended shut off (`docs/TROUBLESHOOTING.md`). `bin/platform-rebuild` now prints
+the first error, runs every give-back step even when one fails (floating IP back, the port re-added with retries
+and counted as attached once Nova shows it on the old server, a shut-off old server started, the writers started,
+the new stack deleted) and raises one error naming each failed step and its command by hand.
+
+A plain `bin/cloud up` on a standing VM now writes `CR_OPENSTACK_POOL`, `CR_OPENSTACK_TARGET_TAG`,
+`CR_OPENSTACK_IMAGES` and `CR_OPENSTACK_FLAVORS` from `deploy/openstack/cloud.yaml` into `/opt/cr/openstack.env`
+when they differ, keeping the file's owner and mode, and recreates `platform` and `refill`; the pool then
+rebuilds every free slot on the new images. So a new role image reaches the range without replacing the platform
+VM; `--replace` stays the route for the deploy that goes to gate 2 and for a changed stack template.
+`--refresh` still writes none of them.
