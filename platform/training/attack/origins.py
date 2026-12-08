@@ -228,7 +228,9 @@ def worn_instead(found: Round, leaving: Origin, ip: str) -> tuple[list[Origin], 
         held = list(Origin.objects.select_for_update().filter(round=found))
         worn = worn_of(held)
         chosen = next((row for row in held if row.ip == ip), None)
-        if worn is None or worn.pk != leaving.pk or chosen is None or chosen.pk == worn.pk or chosen.spent_at is not None:
+        if chosen is not None and chosen.spent_at is not None and chosen.pk != getattr(worn, "pk", None):
+            raise errors.Conflict(code="origin_blocked")
+        if worn is None or worn.pk != leaving.pk or chosen is None or chosen.pk == worn.pk:
             return [], None
         now = timezone.now()
         cut = [row for row in held if row.spent_at is not None and row.left_at is None]

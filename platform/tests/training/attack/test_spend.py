@@ -217,6 +217,16 @@ def test_an_origin_blocked_after_the_attacker_left_it_cannot_be_chosen_and_is_cu
     assert origins.remaining(frail).left == 2
 
 
+def test_an_origin_blocked_between_the_check_and_the_move_is_refused_not_ignored(frail, browser, cloud, monkeypatch):
+    checked = origins.choosable
+    monkeypatch.setattr(origins, "choosable", lambda found, ip: (checked(found, ip), denied(found, US))[0])
+
+    answer = browser.post(url(frail, "origins/choose/"), {"ip": US}, format="json")
+
+    assert (answer.status_code, codes(answer)) == (409, ["origin_blocked"])
+    assert cloud.worn() == [RU]
+
+
 def test_once_every_origin_is_spent_every_write_refuses_origins_spent_and_reads_still_answer(frail, browser):
     assert denied(frail, RU, BR, US) == 3
 
