@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import csv
 import json
-import re
 from dataclasses import dataclass, replace
 from typing import Any
 
 from cr.config import GroundTruthConfig
-from cr.errors import Unavailable
+from cr.errors import Invalid, Unavailable
 
 TIMEOUT = 15
 READ_INSIDE = ("import sys, urllib.request; "
@@ -63,7 +62,18 @@ USERNAME_COLUMNS = ("username", "user_login")
 HASH_COLUMNS = ("password", "user_pass", "hash")
 
 
-TABLE_RULE = re.compile(r"^[|+]?[\s:|+-]*-[\s:|+-]*$")
+RULE_CHARACTERS = frozenset(":|+-")
+LONGEST_LOOT = 64 * 1024
+
+
+def is_table_rule(line: str) -> bool:
+    return "-" in line and all(character in RULE_CHARACTERS or character.isspace() for character in line)
+
+
+def refuse_oversized(submitted: Any) -> None:
+    text = submitted if isinstance(submitted, str) else json.dumps(submitted, ensure_ascii=False, default=str)
+    if len(text) > LONGEST_LOOT:
+        raise Invalid(code="max_length", path="value")
 
 
 def rows_of_text(text: str) -> list | dict:
@@ -98,13 +108,13 @@ def _lines(text: str) -> list[str]:
 
 
 def _is_row(line: str) -> bool:
-    return len(line) > 1 and line.startswith("|") and line.endswith("|") and not TABLE_RULE.match(line)
+    return len(line) > 1 and line.startswith("|") and line.endswith("|") and not is_table_rule(line)
 
 
 def _headed(text: str) -> bool:
     lines = _lines(text)
     first = next((at for at, line in enumerate(lines) if _is_row(line)), None)
-    return first is not None and first + 1 < len(lines) and bool(TABLE_RULE.match(lines[first + 1]))
+    return first is not None and first + 1 < len(lines) and is_table_rule(lines[first + 1])
 
 
 def _table_cells(text: str) -> list[list[str]]:

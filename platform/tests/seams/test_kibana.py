@@ -1,3 +1,4 @@
+import base64
 import json
 
 import pytest
@@ -155,6 +156,46 @@ def test_an_index_term_counts_only_as_a_whole_clause_of_its_own():
     assert kibana.refusal("POST", SPACE + "internal/search/ese", widened, MINE)
 
 
+ANOTHER_SLOT_S_SOURCES = {"terms": {"source_ip": {"index": "logs-2-sensors", "id": "x", "path": "src_ip"}}}
+WRAPPED = {"wrapper": {"query": base64.b64encode(json.dumps(ANOTHER_SLOT_S_SOURCES).encode()).decode()}}
+QUERIES_READING_ELSEWHERE = [
+    WRAPPED,
+    {"more_like_this": {"fields": ["url"], "like": [{"_id": "YI-k6KEB4D26E1k_qnIo"}], "min_term_freq": 1}},
+    {"percolate": {"field": "query", "document": {"url": "/"}}},
+    {"pinned": {"ids": ["YI-k6KEB4D26E1k_qnIo"], "organic": {"match_all": {}}}},
+    {"geo_shape": {"source.geo.location": {"indexed_shape": {"id": "x", "path": "location"}}}},
+    {"rule": {"match_criteria": {"query": "x"}, "ruleset_ids": ["r"], "organic": {"match_all": {}}}},
+    {"rule_query": {"match_criteria": {"query": "x"}, "ruleset_id": "r", "organic": {"match_all": {}}}},
+]
+
+
+@pytest.mark.parametrize("query", QUERIES_READING_ELSEWHERE)
+def test_a_query_whose_source_the_gate_cannot_check_is_refused_wherever_it_sits(query):
+    places = [
+        ("internal/search/ese", searching("logs-1-*", query=query)),
+        ("internal/search/ese", searching("logs-1-*", query={"bool": {"filter": [{"bool": {"should": [query]}}]}})),
+        ("internal/search/ese", past_the_query(size=0, aggs={"f": {"filter": query}})),
+        ("internal/kibana/suggestions/values/logs-1-*", body({"field": "url", "query": "/", "filters": [query]})),
+        ("internal/data_views/_fields_for_wildcard?pattern=logs-1-*", body({"index_filter": query})),
+    ]
+    for route, sent in places:
+        assert kibana.refusal("POST", SPACE + route, sent, MINE), (route, query)
+        assert kibana.refusal("POST", SPACE + route, sent, None), (route, query)
+
+
+def test_a_wrapper_query_is_refused_though_its_decoded_text_is_what_the_key_scan_catches():
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", searching("logs-1-*", query=ANOTHER_SLOT_S_SOURCES),
+                          MINE)
+    assert "wrapper" in kibana.refusal("POST", SPACE + "internal/search/ese", searching("logs-1-*", query=WRAPPED),
+                                       MINE)
+
+
+def test_a_field_or_runtime_field_named_rule_is_still_read():
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", searching(
+        "logs-1-*", query={"bool": {"filter": [{"term": {"rule": "x"}}, {"exists": {"field": "rule"}}]}},
+        runtime_mappings={"rule": {"type": "keyword", "script": {"source": "emit('x')"}}}), MINE) is None
+
+
 def test_staff_open_any_space_and_any_index_but_the_same_short_list_of_calls():
     assert kibana.refusal("POST", "/kibana/s/soc-logs-2/internal/search/ese", searching("logs-*"), None) is None
     assert kibana.refusal("GET", "/kibana/s/soc-logs-7/internal/data_views/fields?pattern=logs-*", b"", None) is None
@@ -204,3 +245,229 @@ def test_the_gate_forwards_the_raw_uri_and_kibana_s_own_headers_alone():
         "content-type", "kbn-version", "x-elastic-internal-origin", "elastic-api-version"}
     assert (status, answer) == (200, b'{"rawResponse": {}}')
     assert {name for name, _ in headers} == {"Content-Type", "kbn-name"}
+
+
+def past_the_query(params=None, **body_extra):
+    return body({"params": {"index": "logs-1-*", "body": {"query": {"match_all": {}}, **body_extra}, **(params or {})}})
+
+
+EVERY_EARLIER_LOG = {"top_hits": {"size": 100, "sort": [{"@timestamp": "asc"}]}}
+
+
+@pytest.mark.parametrize("sent", [
+    past_the_query(size=0, aggs={"g": {"global": {}, "aggs": {"h": EVERY_EARLIER_LOG}}}),
+    past_the_query(size=0, aggregations={"g": {"global": {}}}),
+    past_the_query(aggs={"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "30s"},
+                               "aggs": {"g": {"global": {}, "aggs": {"h": EVERY_EARLIER_LOG}}}}}),
+    past_the_query(aggs={"t": {"terms": {"field": "source_ip", "min_doc_count": 0, "size": 500}}}),
+    past_the_query(aggs={"t": {"significant_terms": {"field": "url", "min_doc_count": "0"}}}),
+    past_the_query(params={"aggs": {"g": {"global": {}, "aggs": {"h": EVERY_EARLIER_LOG}}}}),
+    past_the_query(params={"query": {"match_all": {}}}),
+    past_the_query(params={"q": "*"}),
+    past_the_query(suggest={"s": {"text": "/", "term": {"field": "url"}}}),
+    past_the_query(knn={"field": "v", "query_vector": [1], "k": 10, "num_candidates": 10}),
+    body({"params": {"index": "logs-1-*", "body": "{\"query\": {\"match_all\": {}}}"}}),
+    past_the_query(runtime_mappings={"earlier": {"type": "lookup", "target_index": "logs-1-*", "input_field": "x",
+                                                 "target_field": "x", "fetch_fields": ["url"]}}),
+])
+def test_a_search_never_reads_documents_its_query_does_not_match(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE), (
+        "secure review 12-08: a global aggregation returned whole documents from earlier allocations on the slot")
+
+
+def test_discover_s_histogram_and_a_terms_aggregation_that_counts_matches_go_through():
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", past_the_query(
+        aggs={"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "30s", "min_doc_count": 0}},
+              "t": {"terms": {"field": "source_ip", "min_doc_count": 1}}}), MINE) is None
+
+
+HISTOGRAM_BOUNDS = {"min": 1765152000000, "max": 1765155600000}
+SAMPLED = {"sampler": {"shard_size": 5000}}
+
+
+def field_stats(aggs=None, size=0, **body_extra):
+    return body({"params": {"index": "logs-1-*", "body": {
+        "query": {"bool": {"filter": [{"range": {"@timestamp": {"gte": "now-1h", "lte": "now",
+                                                                "format": "strict_date_optional_time"}}},
+                                      {"match_all": {}}]}},
+        **({"aggs": aggs} if aggs else {}), "runtime_mappings": {}, **body_extra},
+        "track_total_hits": True, "size": size}})
+
+
+@pytest.mark.parametrize("sent", [
+    past_the_query(size=0, aggs={"0": {"date_histogram": {
+        "field": "@timestamp", "fixed_interval": "1m", "time_zone": "Asia/Seoul", "min_doc_count": 1,
+        "extended_bounds": HISTOGRAM_BOUNDS}}}),
+    past_the_query(size=0, aggs={"0": {"date_histogram": {
+        "field": "@timestamp", "calendar_interval": "1d", "time_zone": "Asia/Seoul", "min_doc_count": 0,
+        "extended_bounds": HISTOGRAM_BOUNDS}}}),
+    past_the_query(size=0, aggs={"1": {
+        "terms": {"field": "source_ip", "order": {"_count": "desc"}, "size": 3, "shard_size": 25},
+        "aggs": {"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "1m",
+                                          "time_zone": "Asia/Seoul", "min_doc_count": 1}}}}}),
+    past_the_query(size=0, aggs={"other-filter": {
+        "filters": {"filters": {"": {"bool": {"must": [], "filter": [{"exists": {"field": "source_ip"}}],
+                                              "should": [], "must_not": [{"match_phrase": {"source_ip": "10.0.0.5"}}]}}}},
+        "aggs": {"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "1m",
+                                          "time_zone": "Asia/Seoul", "min_doc_count": 1}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {
+        "sample_count": {"value_count": {"field": "url"}},
+        "top_values": {"terms": {"field": "url", "size": 10, "shard_size": 25}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {"min_max_summary": {
+        "filter": {"exists": {"field": "status"}},
+        "aggs": {"min": {"min": {"field": "status"}}, "max": {"max": {"field": "status"}}}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {
+        "min_value": {"min": {"field": "status"}}, "max_value": {"max": {"field": "status"}},
+        "sample_count": {"value_count": {"field": "status"}},
+        "top_values": {"terms": {"field": "status", "size": 10}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {"histo": {"histogram": {"field": "status", "interval": 50}}}}}),
+    field_stats({"histo": {"date_histogram": {"field": "@timestamp", "fixed_interval": "360000ms"}}}),
+    field_stats(size=100, fields=[{"field": "request_body"}], _source=False),
+])
+def test_the_aggregations_discover_s_histogram_and_field_popover_send_go_through(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE) is None
+
+
+EARLIER_ADMIN_VISIT = {"bool": {"filter": [{"range": {"@timestamp": {"lt": "2026-12-08T00:00:00Z"}}},
+                                           {"prefix": {"url": "/adm"}}]}}
+
+
+@pytest.mark.parametrize("sent", [
+    past_the_query(size=0, aggs={"s": {"significant_terms": {
+        "field": "event_type", "min_doc_count": 1, "background_filter": EARLIER_ADMIN_VISIT}}}),
+    past_the_query(size=0, aggs={"s": {"significant_terms": {"field": "url"}}}),
+    past_the_query(size=0, aggs={"s": {"significant_text": {"field": "url", "background_filter": EARLIER_ADMIN_VISIT}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url", "background_filter": EARLIER_ADMIN_VISIT}}}),
+    past_the_query(size=0, aggs={"m": {"multi_terms": {"terms": [{"field": "source_ip"}, {"field": "url"}],
+                                                       "min_doc_count": 0}}}),
+    past_the_query(size=0, aggs={"sample": {**SAMPLED, "aggs": {
+        "t": {"terms": {"field": "url", "min_doc_count": 0}}}}}),
+    past_the_query(size=0, aggs={"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "1m"},
+                                       "aggs": {"t": {"terms": {"field": "url", "min_doc_count": "0"}}}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url", "min_doc_count": "none"}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url", "min_doc_count": None}}}),
+    past_the_query(size=0, aggs={"r": {"rare_terms": {"field": "url"}}}),
+    past_the_query(size=0, aggs={"c": {"composite": {"sources": [{"u": {"terms": {"field": "url"}}}]}}}),
+    past_the_query(size=0, aggs={"h": EVERY_EARLIER_LOG}),
+    past_the_query(size=0, aggs={"s": {"scripted_metric": {"map_script": "state.x = 1"}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"script": {"source": "emit('x')"}}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url"}, "global": {}}}),
+    past_the_query(size=0, aggs={"t": {}}),
+    past_the_query(size=0, aggs={"t": "terms"}),
+    past_the_query(size=0, aggs=[{"terms": {"field": "url"}}]),
+    past_the_query(size=0, aggs={"t": {"terms": "url"}}),
+    past_the_query(size=0, aggs={"f": {"filter": "x"}}),
+])
+def test_an_aggregation_discover_does_not_send_is_refused(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE), (
+        "secure review 12-08: significant_terms counted earlier allocations' logs through its background set, "
+        "which ignores the query")
+
+
+FIELD_STATISTICS_RANGE = {"range": {"@timestamp": {"gte": 1765152000000, "lte": 1765155600000,
+                                                   "format": "epoch_millis||strict_date_optional_time"}}}
+FIELD_STATISTICS_QUERY = {"bool": {"filter": [FIELD_STATISTICS_RANGE, {"match_all": {}}]}}
+EVERY_FIFTH_PERCENT = list(range(5, 105, 5))
+
+
+def field_statistics(search, **params):
+    return body({"params": {"index": "logs-1-*", "body": {"query": FIELD_STATISTICS_QUERY, **search}, **params}})
+
+
+def randomly_sampled(aggs, probability=1, seed="1234"):
+    return {"sample": {"random_sampler": {"probability": probability, "seed": seed}, "aggs": aggs}}
+
+
+@pytest.mark.parametrize("sent", [
+    field_statistics({"aggs": {"sampler": {
+        "aggs": {"eventRate": {"date_histogram": {"field": "@timestamp", "fixed_interval": "60000ms",
+                                                  "min_doc_count": 0, "extended_bounds": HISTOGRAM_BOUNDS}}},
+        "random_sampler": {"probability": 0.000001, "seed": "1234"}}}}, track_total_hits=False, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "url_count": {"filter": {"exists": {"field": "url"}}},
+        "url_cardinality": {"cardinality": {"field": "url"}},
+        "status_count": {"filter": {"exists": {"field": "status"}}},
+        "status_cardinality": {"cardinality": {"field": "status"}}}, probability=0.1)},
+        track_total_hits=False, size=0),
+    field_statistics({"aggs": {"sample": {"sampler": {"shard_size": 5000}, "aggs": {
+        "url_count": {"filter": {"exists": {"field": "url"}}},
+        "url_cardinality": {"cardinality": {"field": "url"}}}}}}, track_total_hits=False, size=0),
+    field_statistics({"aggs": {"sample": {"aggs": {"url_cardinality": {"cardinality": {"field": "url"}}},
+                                          "random_sampler": {"probability": 1}}}}, track_total_hits=False, size=0),
+    body({"params": {"index": "logs-1-*", "body": {"query": {"bool": {"filter": [
+        FIELD_STATISTICS_RANGE, {"match_all": {}}, {"exists": {"field": "request_body"}}]}}},
+        "size": 0, "track_total_hits": 1}}),
+    field_statistics({"fields": ["request_body"], "_source": False, "size": 1000}),
+    field_statistics({"aggs": randomly_sampled({
+        "status_field_stats": {"filter": {"exists": {"field": "status"}},
+                               "aggs": {"actual_stats": {"stats": {"field": "status"}}}},
+        "status_min_max": {"filter": {"exists": {"field": "status"}},
+                           "aggs": {"min": {"min": {"field": "status"}}, "max": {"max": {"field": "status"}}}},
+        "status_percentiles": {"percentiles": {"field": "status", "percents": EVERY_FIFTH_PERCENT, "keyed": False}},
+        "status_top": {"terms": {"field": "status", "size": 10, "order": {"_count": "desc"}}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "url_top": {"terms": {"field": "url", "size": 10, "order": {"_count": "desc"}}},
+        "source_ip_top": {"terms": {"field": "source_ip", "size": 10, "order": {"_count": "desc"}}}},
+        probability=0.01)}, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "@timestamp_field_stats": {"filter": {"exists": {"field": "@timestamp"}},
+                                   "aggs": {"actual_stats": {"stats": {"field": "@timestamp"}}}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "refused_value_count": {"filter": {"exists": {"field": "refused"}}},
+        "refused_values": {"terms": {"field": "refused", "size": 2}}})}, size=0),
+    body({"params": {"index": "logs-1-*", "body": {
+        "fields": ["url"], "_source": False,
+        "query": {"bool": {"filter": [FIELD_STATISTICS_RANGE, {"match_all": {}}, {"exists": {"field": "url"}}]}}},
+        "size": 100}}),
+])
+def test_the_requests_discover_s_field_statistics_tab_sends_go_through(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE) is None, (
+        "secure review 12-08 round 2: the allow-list refused the Field statistics tab's random_sampler "
+        "and cardinality aggregations")
+
+
+@pytest.mark.parametrize("sent", [
+    field_statistics({"aggs": randomly_sampled({"g": {"global": {}, "aggs": {"h": EVERY_EARLIER_LOG}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({"s": {"significant_terms": {
+        "field": "url", "background_filter": EARLIER_ADMIN_VISIT}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({"t": {"terms": {"field": "url", "min_doc_count": 0}}})}, size=0),
+    field_statistics({"aggs": {"sample": {"random_sampler": {"probability": 1, "background_filter":
+                                                             EARLIER_ADMIN_VISIT}}}}, size=0),
+    field_statistics({"aggs": {"c": {"cardinality": {"script": {"source": "emit('x')"}}}}}, size=0),
+    field_statistics({"aggs": {"c": {"cardinality": {"field": "url", "missing": "x"}}}}, size=0),
+    field_statistics({"aggs": {"p": {"percentiles": {"field": "status", "script": "1"}}}}, size=0),
+    field_statistics({"aggs": {"s": {"stats": {"field": "status", "script": "1"}}}}, size=0),
+])
+def test_a_field_statistics_shape_with_an_aggregation_past_the_query_is_refused(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE)
+
+
+@pytest.mark.parametrize("sent", [
+    body({"field": "url", "query": "/", "filters": {"match_all": {}}}),
+    body({"field": "url", "query": "/", "filters": "x"}),
+    body({"field": "url", "query": "/", "fieldMeta": {"name": "url", "runtimeField": {
+        "type": "lookup", "target_index": "logs-2-*"}}}),
+    b"",
+])
+def test_a_value_suggestion_carries_a_list_of_filters_and_no_other_index(sent):
+    assert kibana.refusal("POST", SPACE + "internal/kibana/suggestions/values/logs-1-*", sent, MINE)
+
+
+def test_a_value_suggestion_with_no_filters_goes_through_to_be_held_to_the_round():
+    assert kibana.refusal("POST", SPACE + "internal/kibana/suggestions/values/logs-1-*",
+                          body({"field": "url", "query": "/"}), MINE) is None
+
+
+def test_the_gate_sends_kibana_a_value_suggestion_held_to_the_round_s_start():
+    sent = []
+
+    def send(request, timeout):
+        sent.append(request)
+        return Answer()
+
+    kibana.forward("POST", SPACE + "internal/kibana/suggestions/values/logs-1-*", {"Content-Type": "application/json"},
+                   body({"field": "url", "query": "/", "method": "terms_enum"}),
+                   KibanaConfig(url="http://kibana:5601/kibana"), since="2026-12-08T00:00:00+00:00", send=send)
+
+    assert json.loads(sent[0].data) == {"field": "url", "query": "/", "method": "terms_agg",
+                                        "filters": [{"range": {"@timestamp": {"gte": "2026-12-08T00:00:00+00:00"}}}]}

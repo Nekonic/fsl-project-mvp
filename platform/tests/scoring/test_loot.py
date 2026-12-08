@@ -1,4 +1,5 @@
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -269,3 +270,66 @@ def test_a_table_with_a_header_never_reads_the_header_as_a_row(board_target):
     assert loot.submitted_rows(table) == [("admin", TRUTH["admin"])]
     assert loot.submitted_rows("| admin | h1 |\n| jiwoo | h2 |\n") == [("admin", "h1"), ("jiwoo", "h2")]
     assert losses.submit_loot(found, table, at=AT).lost
+
+
+def sqlmap_auth_user_dump(accounts: int) -> str:
+    columns = ["id", "date_joined", "email", "first_name", "is_active", "is_staff", "is_superuser", "last_login",
+               "last_name", "password", "username"]
+    rows = [[str(at), "2026-11-20 09:00:00.000000", f"user{at}@example.com", "", "1", "0", "0", "<blank>", "",
+             make_password(f"pw{at}", salt="s" * 22, hasher="pbkdf2_sha256"), f"user{at}"] for at in range(accounts)]
+    widths = [max(len(row[at]) for row in [columns, *rows]) for at in range(len(columns))]
+    rule = "+" + "+".join("-" * (width + 2) for width in widths) + "+"
+
+    def line(cells):
+        return "| " + " | ".join(cell.ljust(width) for cell, width in zip(cells, widths)) + " |"
+
+    return "\n".join([rule, line(columns), rule, *map(line, rows), rule]) + "\n"
+
+
+def test_a_full_sqlmap_dump_of_a_hundred_account_auth_user_table_fits_far_under_the_loot_cap():
+    dump = sqlmap_auth_user_dump(100)
+
+    assert len(dump) * 2 < loot.LONGEST_LOOT
+    assert len(loot.canonicalize(dump)) == 100
+
+
+def test_a_200_kb_line_of_dashes_is_refused_as_too_long_before_it_is_parsed(board_target):
+    found = started(board_target)
+    began = time.monotonic()
+
+    with pytest.raises(errors.Invalid) as refused:
+        losses.submit_loot(found, "|" + "-" * 200_000 + "x|", at=AT)
+
+    assert time.monotonic() - began < 1
+    assert (refused.value.code, refused.value.errors[0].path) == ("max_length", "value")
+    with pytest.raises(errors.Invalid) as listed:
+        losses.submit_loot(found, [["admin", "x" * 200_000]], at=AT)
+    assert listed.value.code == "max_length"
+
+
+def test_a_line_of_dashes_just_under_the_cap_is_read_in_linear_time(board_target):
+    found = started(board_target)
+    line = "|" + "-" * (loot.LONGEST_LOOT - 3) + "x|"
+    began = time.monotonic()
+
+    with pytest.raises(errors.Invalid) as refused:
+        losses.submit_loot(found, line, at=AT)
+
+    assert refused.value.code == "loot_format"
+    assert time.monotonic() - began < 1, "secure review 12-08: the table rule regex backtracked quadratically"
+
+
+@pytest.mark.parametrize("line, rule", [
+    ("+----------+-----------+", True),
+    ("|---|---|", True),
+    ("| :--- | ---: |", True),
+    ("-", True),
+    ("|", False),
+    ("+++", False),
+    ("| admin | h1 |", False),
+    ("|----x|", False),
+    ("", False),
+    ("|\t-\u3000|", True),
+])
+def test_a_table_rule_is_a_line_of_rule_characters_holding_at_least_one_dash(line, rule):
+    assert loot.is_table_rule(line) is rule
