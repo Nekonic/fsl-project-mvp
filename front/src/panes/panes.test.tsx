@@ -60,41 +60,49 @@ describe("Origins", () => {
   });
 });
 
-describe("next IP", () => {
-  it("shows the handover at once and the new IP the moment the call answers", async () => {
+describe("choosing an IP", () => {
+  it("lists every IP not blocked, wears the one clicked and shows the handover until the call answers", async () => {
     document.cookie = "cr_csrf=token";
     let answer: (value: Response) => void = () => undefined;
+    const sent: unknown[] = [];
     const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-    const first = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 2, total: 2, spent: [] };
-    const second = { origin: { id: "br-1", label: "BR", ip: "181.8.0.10" }, left: 1, total: 2, spent: ["5.188.10.10"] };
+    const line = (id: string, label: string, ip: string, spent_at: string | null = null) => ({ id, label, ip, spent_at, spent_by: spent_at ? "deny" : "" });
+    const origins = [line("ru-1", "RU", "5.188.10.10"), line("br-1", "BR", "181.8.0.10"), line("us-1", "US", "3.0.0.10", "2026-01-01T00:01:00Z")];
+    const first = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 2, total: 3, spent: ["3.0.0.10"] };
+    const second = { origin: { id: "br-1", label: "BR", ip: "181.8.0.10" }, left: 2, total: 3, spent: ["3.0.0.10"] };
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      if (url.endsWith("/origins/next/") && init?.method === "POST") return new Promise<Response>((resolve) => { answer = resolve; });
+      if (url.endsWith("/origins/choose/") && init?.method === "POST") {
+        sent.push(JSON.parse(String(init.body)));
+        return new Promise<Response>((resolve) => { answer = resolve; });
+      }
       if (url.includes("/events/")) return Promise.resolve(reply({ events: [], next: 0 }));
-      return Promise.resolve(reply({ round: 9, phase: "running", objectives: [], takes_loot: false, origins: [], remaining: first }));
+      return Promise.resolve(reply({ round: 9, phase: "running", objectives: [], takes_loot: false, origins, remaining: first }));
     }));
-    render(<Origins round={9} side="attack" />);
-    await screen.findByText("5.188.10.10");
-    fireEvent.click(screen.getByRole("button", { name: t("origins.next") }));
-    fireEvent.click(await screen.findByRole("button", { name: t("origins.next_confirm") }));
+    const { container } = render(<Origins round={9} side="attack" />);
+    await screen.findByText(t("origins.current"));
+    const choices = () => Array.from(container.querySelectorAll(".origin-choices button")) as HTMLButtonElement[];
+    expect(choices().map((one) => one.textContent)).toEqual(["5.188.10.10러시아", "181.8.0.10브라질"]);
+    expect(choices()[0]!.getAttribute("aria-pressed")).toBe("true");
+    expect(choices()[0]!.disabled).toBe(true);
+    fireEvent.click(choices()[1]!);
     expect(await screen.findByText(t("origins.switching", { seconds: 0 }))).toBeTruthy();
-    expect(screen.queryByText("5.188.10.10")).toBeNull();
+    expect(sent).toEqual([{ ip: "181.8.0.10" }]);
     answer(reply({ origin: second.origin, remaining: second }));
-    expect(await screen.findByText("181.8.0.10")).toBeTruthy();
+    await waitFor(() => expect(choices()[1]!.getAttribute("aria-pressed")).toBe("true"));
   });
-});
 
-describe("refused current IP", () => {
-  it("keeps the refused IP as the current one, marks it blocked and makes the next IP the primary button", async () => {
+  it("keeps a blocked current IP marked blocked and in the list, and leaves other blocked IPs out of it", async () => {
     const worn = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 1, total: 2, spent: ["5.188.10.10"], origin_spent: true };
     const lost = { id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: "2026-01-01T00:01:00Z", spent_by: "deny" };
+    const open = { id: "br-1", label: "BR", ip: "181.8.0.10", spent_at: null, spent_by: "" };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { round: 10, phase: "running", objectives: [], takes_loot: false, origins: [lost], remaining: worn };
+      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { round: 10, phase: "running", objectives: [], takes_loot: false, origins: [lost, open], remaining: worn };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
-    render(<Origins round={10} side="attack" />);
+    const { container } = render(<Origins round={10} side="attack" />);
     expect(await screen.findByText(t("origins.current_spent"))).toBeTruthy();
-    expect(screen.getByRole("button", { name: t("origins.next") }).className).toContain("btn-primary");
+    expect(Array.from(container.querySelectorAll(".origin-choices button")).map((one) => one.textContent)).toEqual(["5.188.10.10러시아", "181.8.0.10브라질"]);
   });
 });
 

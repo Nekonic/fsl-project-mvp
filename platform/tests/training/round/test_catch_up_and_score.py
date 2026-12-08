@@ -640,13 +640,18 @@ def test_an_alert_stamped_after_the_round_ended_is_not_scored(browser, running, 
     assert [one.detection_id for one in kept_alerts(running)] == []
 
 
+def blocked_then_left(running):
+    origins.marked_spent(running, origins.wearing(running).ip, timezone.now(), "deny")
+    attack.next_origin(running, running.players.get(side="attack"))
+
+
 def edge_loads(cloud):
     return [one.stdin or "" for one in cloud.in_slot(1).edge.matching("nft -f -")]
 
 
 def test_a_read_after_a_spend_never_flushes_the_edge_so_the_spent_origin_stays_dropped(cloud, as_operator, running):
     loaded = edge_loads(cloud)
-    attack.next_origin(running, running.players.get(side="attack"))
+    blocked_then_left(running)
     read_due(running)
 
     as_operator.get(url(running, "events/"))
@@ -656,7 +661,7 @@ def test_a_read_after_a_spend_never_flushes_the_edge_so_the_spent_origin_stays_d
 
 
 def test_a_read_puts_the_round_s_addresses_back_into_an_edge_that_rebooted_mid_round(cloud, as_operator, running):
-    attack.next_origin(running, running.players.get(side="attack"))
+    blocked_then_left(running)
     edge = cloud.in_slot(1).edge
     held = {name: set(addresses) for name, addresses in edge.sets.items()}
     edge.rebooted()

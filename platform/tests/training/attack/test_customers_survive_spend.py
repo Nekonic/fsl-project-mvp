@@ -27,8 +27,9 @@ def spent_round(attack_round, learner, cloud):
         worn = origins.wearing(attack_round)
         es.add(f"e{n}", error_document(after_start(attack_round, n + 1), denied_line(worn.ip)))
         spent_from_log(es, attack_round)
-        if origins.following_of(origins.rows(attack_round)) is not None:
-            origins.switch(attack_round, service.range_of(attack_round), worn)
+        following = origins.following_of(origins.rows(attack_round))
+        if following is not None:
+            origins.switch(attack_round, service.range_of(attack_round), worn, following.ip)
     cloud.customers.answer("cr.status=", "HTTP/1.1 200 OK\r\n\r\nwelcome\ncr.status=200\n")
     return attack_round
 

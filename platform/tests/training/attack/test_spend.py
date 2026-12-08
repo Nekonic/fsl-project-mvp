@@ -79,11 +79,10 @@ def test_the_defence_is_told_which_origin_its_deny_refused_and_the_attacker_is_n
     assert "origin.refused" not in [kind for kind, _ in kinds(frail)]
 
 
-def test_an_origin_given_up_by_hand_says_the_attacker_switched_it(frail, browser):
+def test_an_origin_left_by_hand_says_the_attacker_switched_it_and_spends_nothing(frail, browser):
     browser.post(url(frail, "origins/next/"))
 
-    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "player"}),
-                                 ("origin.switched", {"ip": BR, "by": "player"})]
+    assert kinds(frail) == [("origin.switched", {"ip": BR, "by": "player"})]
 
 
 def test_an_origin_given_up_is_not_told_to_the_defence(frail, browser):
@@ -153,15 +152,69 @@ def test_a_later_round_on_the_same_allocation_starts_with_no_origin_spent_at_the
     assert all(address in "\n".join(started) for address in (RU, US, BR))
 
 
-def test_giving_up_an_origin_early_spends_it_and_switches(as_attacker, attacker, cloud):
+def test_leaving_an_unblocked_origin_keeps_it_choosable_and_off_the_edge(as_attacker, attacker, cloud):
     answer = as_attacker.post(url(attacker.round, "origins/next/"), format="json")
 
     assert answer.status_code == 200
     assert answer.json()["origin"]["ip"] == BR
-    assert answer.json()["remaining"]["spent"] == [RU]
-    assert kinds(attacker.round)[-2] == ("origin.spent", {"ip": RU, "by": "player"})
-    assert cloud.edge.matching(f"spent {{ {RU} }}")
-    assert cloud.worn() == [RU, BR]
+    assert (answer.json()["remaining"]["spent"], answer.json()["remaining"]["left"]) == ([], 3)
+    assert not cloud.edge.matching("edge spent {")
+    assert origins.Origin.objects.get(round=attacker.round, ip=RU).left_at is None
+
+    back = as_attacker.post(url(attacker.round, "origins/choose/"), {"ip": RU}, format="json")
+
+    assert (back.status_code, back.json()["origin"]["ip"]) == (200, RU)
+    assert cloud.worn() == [RU, BR, RU]
+    assert [body["ip"] for kind, body in kinds(attacker.round) if kind == "origin.switched"] == [BR, RU]
+
+
+def test_choosing_an_origin_wears_it_stops_runs_and_lists_it_as_current(frail, browser, cloud):
+    running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "w1.range.fsl.aps.or.kr"]},
+                           format="json").json()
+
+    answer = browser.post(url(frail, "origins/choose/"), {"ip": US}, format="json")
+
+    assert (answer.status_code, answer.json()["remaining"]["origin"]["ip"]) == (200, US)
+    assert cloud.worn() == [RU, US]
+    assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_left"
+    assert kinds(frail) == [("origin.switched", {"ip": US, "by": "player"})]
+
+
+def test_choosing_the_worn_origin_changes_nothing(frail, browser, cloud):
+    answer = browser.post(url(frail, "origins/choose/"), {"ip": RU}, format="json")
+
+    assert (answer.status_code, answer.json()["remaining"]["origin"]["ip"]) == (200, RU)
+    assert cloud.worn() == [RU] and kinds(frail) == []
+
+
+def test_an_unknown_origin_is_refused(frail, browser):
+    answer = browser.post(url(frail, "origins/choose/"), {"ip": "10.9.9.9"}, format="json")
+
+    assert (answer.status_code, codes(answer)) == (404, ["unknown_origin"])
+
+
+def test_an_origin_blocked_and_left_is_cut_at_the_edge_and_cannot_be_chosen_again(frail, browser, cloud):
+    denied(frail)
+    browser.post(url(frail, "origins/choose/"), {"ip": US}, format="json")
+
+    answer = browser.post(url(frail, "origins/choose/"), {"ip": RU}, format="json")
+
+    assert (answer.status_code, codes(answer)) == (409, ["origin_blocked"])
+    assert cloud.edge.matching(f"nft add element ip edge spent {{ {RU} }}")
+    assert cloud.worn() == [RU, US]
+
+
+def test_an_origin_blocked_after_the_attacker_left_it_cannot_be_chosen_and_is_cut_at_the_next_move(
+        frail, browser, cloud):
+    browser.post(url(frail, "origins/choose/"), {"ip": US}, format="json")
+    denied(frail, RU)
+
+    refused = browser.post(url(frail, "origins/choose/"), {"ip": RU}, format="json")
+    browser.post(url(frail, "origins/choose/"), {"ip": BR}, format="json")
+
+    assert (refused.status_code, codes(refused)) == (409, ["origin_blocked"])
+    assert cloud.edge.matching(f"nft add element ip edge spent {{ {RU} }}")
+    assert origins.remaining(frail).left == 2
 
 
 def test_once_every_origin_is_spent_every_write_refuses_origins_spent_and_reads_still_answer(frail, browser):
@@ -173,10 +226,11 @@ def test_once_every_origin_is_spent_every_write_refuses_origins_spent_and_reads_
         browser.post(url(frail, "tools/"), {"tool": "nmap", "args": []}, format="json"),
         browser.post(url(frail, "loot/"), {"value": []}, format="json"),
         browser.post(url(frail, "origins/next/"), format="json"),
+        browser.post(url(frail, "origins/choose/"), {"ip": US}, format="json"),
     ]
     read = browser.get(url(frail, "state/"))
 
-    assert [(answer.status_code, codes(answer)) for answer in writes] == [(409, ["origins_spent"])] * 5
+    assert [(answer.status_code, codes(answer)) for answer in writes] == [(409, ["origins_spent"])] * 6
     assert all(answer["X-Origins-Left"] == "0" and "remaining" not in answer.json() for answer in writes)
     assert read.status_code == 200
     assert (read.json()["remaining"]["origin"]["ip"], read.json()["remaining"]["origin_spent"]) == (RU, True)
@@ -215,7 +269,7 @@ def test_a_case_sent_after_its_origin_was_refused_but_before_the_box_moved_names
     origins.marked_spent(frail, RU, after_start(frail, 1), "deny")
 
     browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
-    origins.switch(frail, origins.range_of(frail), origins.wearing(frail))
+    origins.switch(frail, origins.range_of(frail), origins.wearing(frail), BR)
     browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
 
     assert [action.source_ip for action in frail.actions.order_by("id")] == [RU, BR], (
@@ -240,12 +294,19 @@ def test_a_second_move_on_from_the_same_origin_leaves_the_origin_the_first_one_m
     stale = origins.wearing(frail)
     browser.post(url(frail, "origins/next/"), format="json")
 
-    moved, refused = origins.switch(frail, origins.range_of(frail), stale)
+    moved, refused = origins.switch(frail, origins.range_of(frail), stale, US)
 
-    held = {row.ip: row for row in origins.rows(frail)}
     assert (moved, refused) == (False, [])
-    assert origins.wearing(frail).ip == BR and held[BR].left_at is None and held[US].left_at is None
+    assert origins.wearing(frail).ip == BR
     assert cloud.worn() == [RU, BR]
-    assert len(cloud.edge.matching("edge spent {")) == 1, (
-        "review: two overlapping attack_next_origin calls moved RU to BR and then BR to US, leaving BR unspent "
-        "but dropped at the edge")
+    assert not cloud.edge.matching("edge spent {"), (
+        "review: two overlapping attack_next_origin calls moved RU to BR and then BR to US")
+
+
+def test_once_every_origin_is_blocked_by_the_defence_the_round_ends_even_after_moves(frail, browser):
+    browser.post(url(frail, "origins/choose/"), {"ip": US}, format="json")
+    browser.post(url(frail, "origins/choose/"), {"ip": BR}, format="json")
+
+    assert denied(frail, RU, US, BR) == 3
+    assert origins.remaining(frail).left == 0
+    assert kinds(frail)[-1] == ("origins.spent", {})

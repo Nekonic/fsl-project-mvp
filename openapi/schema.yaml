@@ -794,6 +794,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/rounds/{round_id}/attack/origins/choose/:
+    post:
+      operationId: attack_choose_origin
+      parameters:
+      - in: path
+        name: round_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - attack
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseOriginRequest'
+        required: true
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NextOrigin'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/rounds/{round_id}/attack/origins/next/:
     post:
       operationId: attack_next_origin
@@ -3083,6 +3116,14 @@ components:
       - recorded
       - title
       - tool_case
+    ChooseOriginRequest:
+      type: object
+      properties:
+        ip:
+          type: string
+          minLength: 1
+      required:
+      - ip
     ClaimAskRequest:
       type: object
       properties:
@@ -5954,6 +5995,7 @@ components:
       - not_staff
       - 'null'
       - objective_fallen
+      - origin_blocked
       - origins_spent
       - own_account
       - password_change_required

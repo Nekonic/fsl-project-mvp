@@ -43,6 +43,7 @@ attack_urls = [
     path(f"{ATTACK}tools/<int:run_id>/", attack.ToolRun.as_view()),
     path(f"{ATTACK}loot/", attack.Loot.as_view()),
     path(f"{ATTACK}origins/next/", attack.NextOrigin.as_view()),
+    path(f"{ATTACK}origins/choose/", attack.ChooseOrigin.as_view()),
     path(f"{ATTACK}terminal/", attack.Terminal.as_view()),
 ]
 

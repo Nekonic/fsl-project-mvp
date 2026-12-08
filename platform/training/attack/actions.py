@@ -250,12 +250,25 @@ def spend_from_log(found: Round) -> int:
 
 def next_origin(found: Round, player: Player) -> origins.Remaining:
     writable(found)
-    reached = range_of(found)
     leaving = origins.wearing(found)
-    given_up = origins.give_up(found, leaving)
-    if given_up is not None:
-        origins.announce(found, [given_up])
-    moved, refused = origins.switch(found, reached, leaving)
+    following = origins.following_of(origins.rows(found))
+    if following is None:
+        return origins.remaining(found)
+    return wear_instead(found, leaving, following.ip)
+
+
+def choose_origin(found: Round, player: Player, ip: str) -> origins.Remaining:
+    writable(found)
+    leaving = origins.wearing(found)
+    chosen = origins.choosable(found, ip)
+    if chosen.pk == leaving.pk:
+        return origins.remaining(found)
+    return wear_instead(found, leaving, chosen.ip)
+
+
+def wear_instead(found: Round, leaving: origins.Origin, ip: str) -> origins.Remaining:
+    reached = range_of(found)
+    moved, refused = origins.switch(found, reached, leaving, ip)
     if moved:
         stop_runs(found, "origin_left", reached)
     if refused:

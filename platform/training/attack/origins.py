@@ -61,12 +61,23 @@ def current_of(held: Sequence[Origin]) -> Origin | None:
 
 
 def worn_of(held: Sequence[Origin]) -> Origin | None:
-    return next((row for row in held if row.left_at is None), None)
+    worn = [row for row in held if row.worn_at is not None]
+    return max(worn, key=lambda row: (row.worn_at, row.pk)) if worn else None
 
 
 def following_of(held: Sequence[Origin]) -> Origin | None:
     worn = worn_of(held)
-    return next((row for row in held if row.left_at is None and row.spent_at is None and row is not worn), None)
+    start = held.index(worn) + 1 if worn is not None else 0
+    return next((row for row in [*held[start:], *held[:start]] if row.spent_at is None and row is not worn), None)
+
+
+def choosable(found: Round, ip: str) -> Origin:
+    chosen = next((row for row in rows(found) if row.ip == ip), None)
+    if chosen is None:
+        raise errors.NotFound(code="unknown_origin")
+    if chosen.spent_at is not None and chosen.pk != getattr(worn_of(rows(found)), "pk", None):
+        raise errors.Conflict(code="origin_blocked")
+    return chosen
 
 
 def remaining_of(held: Sequence[Origin]) -> Remaining:
@@ -124,6 +135,9 @@ def fill_pool(found: Round) -> Remaining:
                                                                                held_addresses(found)),
                                          defaults={"origin_id": origin["id"], "label": origin["label"]})
         AccessCursor.objects.get_or_create(allocation=found.allocation)
+        held = rows(found)
+        if held and worn_of(held) is None:
+            Origin.objects.filter(pk=held[0].pk).update(worn_at=timezone.now())
     load_edge(found, reached)
     worn = worn_of(rows(found))
     if worn is not None:
@@ -198,10 +212,6 @@ def marked_spent(found: Round, ip: str, at: datetime, by: str) -> Origin | None:
     return Origin.objects.get(round=found, ip=ip)
 
 
-def give_up(found: Round, worn: Origin) -> Origin | None:
-    return marked_spent(found, worn.ip, timezone.now(), GIVEN_UP)
-
-
 def announce(found: Round, fallen: Sequence[Origin]) -> None:
     for row in fallen:
         log.append(found.pk, "origin.spent", {"ip": row.ip, "by": row.spent_by,
@@ -213,30 +223,30 @@ def announce(found: Round, fallen: Sequence[Origin]) -> None:
         log.append(found.pk, "origins.spent", {}, player_side="attack")
 
 
-def left_behind(found: Round, leaving: Origin) -> tuple[list[Origin], Origin | None]:
+def worn_instead(found: Round, leaving: Origin, ip: str) -> tuple[list[Origin], Origin | None]:
     with transaction.atomic():
         held = list(Origin.objects.select_for_update().filter(round=found))
-        worn, following = worn_of(held), following_of(held)
-        if worn is None or worn.pk != leaving.pk:
+        worn = worn_of(held)
+        chosen = next((row for row in held if row.ip == ip), None)
+        if worn is None or worn.pk != leaving.pk or chosen is None or chosen.pk == worn.pk or chosen.spent_at is not None:
             return [], None
-        end = held.index(following) if following is not None else len(held)
-        passed = [row for row in held[held.index(worn):end] if row.left_at is None]
-        Origin.objects.filter(pk__in=[row.pk for row in passed]).update(left_at=timezone.now())
-    return passed, following
+        now = timezone.now()
+        cut = [row for row in held if row.spent_at is not None and row.left_at is None]
+        Origin.objects.filter(pk__in=[row.pk for row in cut]).update(left_at=now)
+        Origin.objects.filter(pk=chosen.pk).update(worn_at=now)
+    return cut, chosen
 
 
-def switch(found: Round, reached, leaving: Origin) -> tuple[bool, list[errors.Unavailable]]:
+def switch(found: Round, reached, leaving: Origin, ip: str) -> tuple[bool, list[errors.Unavailable]]:
     settings = configured()
-    passed, following = left_behind(found, leaving)
-    if not passed:
+    cut, chosen = worn_instead(found, leaving, ip)
+    if chosen is None:
         return False, []
     try:
-        if following is not None:
-            box.wear_origin({"source_ip": following.ip}, reached.runner(PROXY))
+        box.wear_origin({"source_ip": chosen.ip}, reached.runner(PROXY))
     finally:
-        refused = closed_at_the_edge(passed, reached.runner(settings.edge.role), settings.edge)
-    if following is not None:
-        log.append(found.pk, ORIGIN_SWITCHED, {"ip": following.ip, "by": GIVEN_UP}, player_side="attack")
+        refused = closed_at_the_edge(cut, reached.runner(settings.edge.role), settings.edge)
+    log.append(found.pk, ORIGIN_SWITCHED, {"ip": chosen.ip, "by": GIVEN_UP}, player_side="attack")
     return True, refused
 
 

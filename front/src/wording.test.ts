@@ -60,7 +60,7 @@ describe("console wording", () => {
 
   it("writes an origin change one way in the debrief: handed over or lost, then the next IP", () => {
     expect(t("debrief.row.origin.given_up", { ip: "x" })).toContain("다음 IP로 넘김");
-    expect(t("debrief.row.origin.switched", { ip: "x" })).toBe("다음 IP x");
+    expect(t("debrief.row.origin.switched", { ip: "181.8.0.10", ro: "으로" })).toBe("출발지 IP를 181.8.0.10으로 바꿈");
     expect(allEntries().filter(([key, text]) => key.includes("debrief.row.origin") && /배정$/.test(text)).map(([key]) => key)).toEqual([]);
   });
 
@@ -336,7 +336,7 @@ const BUTTON_KEYS = [
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
   "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",
-  "origins.next", "origins.next_confirm", "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
+  "page.attack", "page.defence", "lobby.discard", "lobby.discard_confirm",
   "range.op.fill", "range.op.empty", "range.op.leftovers", "range.op.fabric_build", "range.op.fabric_remove", "range.record",
   "home.range_held.go", "records.open", "records.page_previous", "records.page_next", "result.debrief", "result.next_round", "round.forfeit", "round.forfeit_confirm", "round.see_result",
   "signup.submit", "signup.to_login", "site.reload",

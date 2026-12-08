@@ -1036,10 +1036,11 @@ describe("debrief loot refusals", () => {
 });
 
 describe("debrief origin change", () => {
-  it("writes a hand and a forced origin change the same way, as the next IP", () => {
+  it("writes a hand and a forced origin change the same way, as the IP the box now wears", () => {
     const switched = (ip: string, forced: boolean) => rowText({ lane: "attack", kind: "origin.switched", at: null, ip, forced });
-    expect(switched("181.8.0.10", false)).toBe("다음 IP 181.8.0.10");
-    expect(switched("181.8.0.10", true)).toBe("다음 IP 181.8.0.10");
+    expect(switched("181.8.0.10", false)).toBe("출발지 IP를 181.8.0.10으로 바꿈");
+    expect(switched("181.8.0.10", true)).toBe("출발지 IP를 181.8.0.10으로 바꿈");
+    expect(switched("5.188.10.12", false)).toBe("출발지 IP를 5.188.10.12로 바꿈");
   });
 });
 
@@ -1823,11 +1824,9 @@ describe("r24 debrief", () => {
     expect(actionsBeforeSummaries(rows).map((row) => row.kind)).toEqual(["command.run", "free_actions", "command.run"]);
   });
 
-  it("names a hand origin change with the button's words, and a forced one as the next IP", () => {
-    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toContain(t("origins.next"));
-    expect(t("result.spent_by.player")).toContain(t("origins.next"));
-    expect(t("origins.next_confirm")).toBe("넘기기 확인");
-    expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("debrief.row.origin.switched", { ip: "181.8.0.10" }));
+  it("names an older round's hand origin change as moving on, and a change of origin as the IP chosen", () => {
+    expect(rowText({ lane: "attack", kind: "origin.spent", at: null, ip: "5.188.10.10", by: "player" })).toBe("출발지 IP 5.188.10.10을 다음 IP로 넘김");
+    expect(rowText({ lane: "attack", kind: "origin.switched", at: null, ip: "181.8.0.10", forced: true })).toBe(t("debrief.row.origin.switched", { ip: "181.8.0.10", ro: "으로" }));
   });
 });
 

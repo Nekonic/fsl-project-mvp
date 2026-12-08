@@ -104,9 +104,11 @@ instead (`limit.shared_key`).
 Every successful attack answer carries `remaining: {origin: {id, label, ip}, left, total, spent, origin_spent}`,
 and every attack answer, errors included, the headers `X-Origin` and `X-Origins-Left`. A spent origin stays
 worn: the box keeps the address and nginx answers it with its own 403 or 429, and `origin_spent` is true. Only
-`attack_next_origin` moves the player to the next unspent origin; the origin left behind is dropped at the
-infra edge, open connections included, and its tool runs stop. The bot calls it itself after `origin.spent`
-for the address it wears, and may leave an unspent origin early the same way. The error log is read when the next API call for the
+the player moves: `attack_choose_origin` (`{"ip": ...}`) wears the unspent origin named, `attack_next_origin`
+the next unspent one after the worn one, and either stops the tool runs. A spent origin left behind is dropped
+at the infra edge, open connections included; an unspent one left behind stays unspent and choosable. The bot
+calls one of them itself after `origin.spent` for the address it wears, and may leave an unspent origin early
+the same way. The error log is read when the next API call for the
 round comes in, so a spend shows a moment after the request that caused it. When `left` is 0 every attack
 write answers `409 origins_spent` and the round ends.
 
@@ -233,10 +235,11 @@ Every refusal is `{errors: [{path, code, line?, params?}]}`. Codes a bot meets:
 | `not_signed_in` | 401 | no or unknown player token |
 | `not_a_player` | 403 | the token is not a player of this side of this round |
 | `invalid`, `required`, `max_length`, `invalid_choice`, ... | 400 | a field error at `path` |
-| `unknown_case`, `unknown_tool`, `unknown_run` | 404 | no such declared case, tool or tool run |
+| `unknown_case`, `unknown_tool`, `unknown_run`, `unknown_origin` | 404 | no such declared case, tool, tool run or origin |
 | `round_not_started` | 409 | the round is not running yet |
 | `round_closed` | 409 | the round has ended; reads still work for 15 minutes |
 | `round_running` | 409 | the score is read only after the end |
 | `origins_spent` | 409 | every attack origin is spent |
+| `origin_blocked` | 409 | the origin chosen is spent |
 | `attacker_unavailable`, `tool_unavailable`, `range_unavailable` | 503 | the attacker box or the range is not answering |
 | `sensor_unavailable`, `waf_unavailable`, `elastic_unavailable` | 503 | a sensor, the WAF or the alert store is not answering |

@@ -4,7 +4,7 @@ import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
 import { useSecondsWhile } from "../elapsed";
-import { AsideCard, ConfirmButton, PaneColumn, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
+import { AsideCard, Button, PaneColumn, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.refused", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -36,10 +36,6 @@ function originName(remaining: Remaining): ComponentChildren {
   return remaining.origin ? <Parts items={[remaining.origin.ip, regionName(remaining.origin.label)].filter(Boolean)} /> : t("common.none");
 }
 
-export function wornOriginRefused(state: AttackState | undefined): boolean {
-  return Boolean(state?.remaining.origin && state.remaining.origin_spent);
-}
-
 const SPENT_BY_DEFENCE = new Set(["deny", "limit_req"]);
 
 function spentParts(origin: OriginLine): string[] {
@@ -69,23 +65,23 @@ function SpentList({ state }: { state: AttackState }) {
 
 type AttackStateRead = ReturnType<typeof useAttackState>;
 
-function useNextOrigin(round: number, state: AttackStateRead) {
-  const next = useAction("post", "/api/rounds/{round_id}/attack/origins/next/");
-  const seconds = useSecondsWhile(next.busy);
+function useChooseOrigin(round: number, state: AttackStateRead) {
+  const choose = useAction("post", "/api/rounds/{round_id}/attack/origins/choose/");
+  const seconds = useSecondsWhile(choose.busy);
   const { data, setData, reload } = state;
-  const giveUpOrigin = async () => {
-    const said = await next.run({ params: { round_id: round } });
+  const wear = async (ip: string) => {
+    const said = await choose.run({ params: { round_id: round }, body: { ip } });
     if (!said) return;
     if (data) setData({ ...data, remaining: said.remaining });
     reload();
   };
-  return { next, seconds, giveUpOrigin };
+  return { choose, seconds, wear };
 }
 
-type NextOriginRun = ReturnType<typeof useNextOrigin>;
+type ChooseOriginRun = ReturnType<typeof useChooseOrigin>;
 
-function CurrentOrigin({ remaining, switching }: { remaining: Remaining | undefined; switching: NextOriginRun }) {
-  if (switching.next.busy) return <Text>{t("origins.switching", { seconds: switching.seconds })}</Text>;
+function CurrentOrigin({ remaining, switching }: { remaining: Remaining | undefined; switching: ChooseOriginRun }) {
+  if (switching.choose.busy) return <Text>{t("origins.switching", { seconds: switching.seconds })}</Text>;
   if (remaining?.origin && remaining.origin_spent) {
     return (
       <Stack gap="sm">
@@ -97,14 +93,28 @@ function CurrentOrigin({ remaining, switching }: { remaining: Remaining | undefi
   return <Text mono>{remaining?.origin ? originName(remaining) : "\u00a0"}</Text>;
 }
 
-function NextOrigin({ state, switching }: { state: AttackState | undefined; switching: NextOriginRun }) {
-  const { next, giveUpOrigin } = switching;
+export function choosableOrigins(state: AttackState): OriginLine[] {
+  const worn = state.remaining.origin?.ip;
+  return state.origins.filter((origin) => !origin.spent_at || origin.ip === worn);
+}
+
+function ChooseOrigin({ state, switching }: { state: AttackState; switching: ChooseOriginRun }) {
+  const { choose, wear } = switching;
+  const worn = state.remaining.origin?.ip;
+  const open = attackWritesOpen(state);
   return (
     <Stack gap="sm">
-      <span>
-        <ConfirmButton small tone={wornOriginRefused(state) ? "primary" : "ghost"} busy={next.busy} disabled={!attackWritesOpen(state)} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>
-      </span>
-      {next.error && <ErrorNotice error={next.error} />}
+      <div class="origin-choices">
+        {choosableOrigins(state).map((origin) => {
+          const current = origin.ip === worn;
+          return (
+            <Button key={origin.ip} small tone={current ? "primary" : "ghost"} pressed={current} busy={choose.busy} disabled={!open || current} onClick={() => void wear(origin.ip)}>
+              <Parts items={[origin.ip, regionName(origin.label)].filter(Boolean)} />
+            </Button>
+          );
+        })}
+      </div>
+      {choose.error && <ErrorNotice error={choose.error} />}
     </Stack>
   );
 }
@@ -132,7 +142,7 @@ function leftValue(state: AttackState): string | undefined {
 
 export function Origins({ round }: PaneProps) {
   const state = useAttackState(round);
-  const switching = useNextOrigin(round, state);
+  const switching = useChooseOrigin(round, state);
   const shown = state.data;
 
   if (!shown) {
@@ -140,12 +150,12 @@ export function Origins({ round }: PaneProps) {
   }
 
   const remaining = shown.remaining;
-  const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin || switching.next.busy ? [t("origins.current"), <CurrentOrigin remaining={remaining} switching={switching} />] : null;
+  const currentLine: [ComponentChildren, ComponentChildren] | null = remaining.origin || switching.choose.busy ? [t("origins.current"), <CurrentOrigin remaining={remaining} switching={switching} />] : null;
   return (
     <Pane title={t("pane.origins")}>
       <PaneColumn>
         <KeyValue items={[...(currentLine ? [currentLine] : []), [t("origins.left"), <Text mono>{leftValue(shown) ?? "\u00a0"}</Text>]]} />
-        <NextOrigin state={shown} switching={switching} />
+        <ChooseOrigin state={shown} switching={switching} />
         <SpentCard state={shown} />
       </PaneColumn>
     </Pane>

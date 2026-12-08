@@ -1,7 +1,7 @@
 import type { Schemas } from "../api/client";
 import { useResource, useSession } from "../api/hooks";
 import { botExitText, withStoppedEarly } from "../botRun";
-import { clockSeconds, count, eul, ga, responseSeconds } from "../format";
+import { clockSeconds, count, eul, ga, responseSeconds, ro } from "../format";
 import { to } from "../links";
 import { JudgeWait, SCORE_EVENTS, ScoreReport, judgeAtOf, useReadAgainWhilePending, useSettledWhenJudged, type JudgeTime } from "../panes/Score";
 import type { Side } from "../panes/types";
@@ -71,6 +71,7 @@ function paramsOf(row: TimelineRow, marks: ObjectiveMark[], pending: boolean, en
   if (typeof row.ip === "string" && row.ip) {
     params.eul = eul(row.ip);
     params.ga = ga(row.ip);
+    params.ro = ro(row.ip);
   }
   if (row.kind === "round.ended") params.reason = endedReason(text(row, "reason"), endedBy);
   if (row.kind === "bot_note") {

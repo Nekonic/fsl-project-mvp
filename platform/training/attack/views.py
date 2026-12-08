@@ -99,6 +99,15 @@ class NextOrigin(AttackView):
         return Response(serializers.NextOrigin({"origin": moved.origin, "remaining": moved}).data)
 
 
+class ChooseOrigin(AttackView):
+    @extend_schema(tags=TAGS, request=serializers.ChooseOrigin, responses=serializers.NextOrigin,
+                   operation_id="attack_choose_origin")
+    def post(self, request, round_id: int):
+        moved = service.choose_origin(request.round, request.player,
+                                      given(serializers.ChooseOrigin, request.data)["ip"])
+        return Response(serializers.NextOrigin({"origin": moved.origin, "remaining": moved}).data)
+
+
 class Terminal(AttackView):
     reads_logs = False
 

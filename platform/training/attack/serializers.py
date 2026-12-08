@@ -204,6 +204,10 @@ class NextOrigin(serializers.Serializer):
     remaining = Remaining()
 
 
+class ChooseOrigin(serializers.Serializer):
+    ip = serializers.IPAddressField()
+
+
 class Ssh(serializers.Serializer):
     host = serializers.CharField()
     port = serializers.IntegerField()

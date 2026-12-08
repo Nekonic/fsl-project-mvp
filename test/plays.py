@@ -410,6 +410,10 @@ def next_origin(played: Played) -> dict:
     return done("attack_next_origin", played.attack, round_id=played.round)
 
 
+def choose_origin(played: Played, ip: str) -> dict:
+    return done("attack_choose_origin", played.attack, {"ip": ip}, round_id=played.round)
+
+
 def defence_seen(played: Played) -> dict:
     return done("defence_state", played.defence, round_id=played.round)
 

@@ -197,6 +197,8 @@ img, svg, iframe, canvas { display: block; vertical-align: middle; }
 .spent-part, .spent-line { white-space: nowrap; }
 .spent-list { display: flex; flex-direction: column; gap: 8px; }
 .spent-list > * { flex: none; }
+.origin-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; max-height: 240px; overflow-y: auto; }
+.origin-choices > .btn { justify-content: flex-start; font-family: var(--font-mono); }
 .parts { display: inline-flex; flex-wrap: wrap; column-gap: 0.75em; row-gap: 0.125em; }
 .parts > .part { white-space: nowrap; }
 .cell-key { font-family: var(--font-mono); color: var(--text); overflow-wrap: anywhere; word-break: normal; }

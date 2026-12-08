@@ -69,7 +69,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - Five attack origins per attacker, and the board's realistic attack paths (not built, user-orders #44). (2026-11-22)
 - The attack console shows the attack case list only to staff; a learner's attack console has none, and the attack case API stays for bots, tests and staff. (2026-12-02)
-- A spent origin stays worn: a `deny` or `limit_req` spend records the spend and nothing else, the box keeps the address and nginx answers it with its own 403 or 429; only the player's `attack_next_origin` moves the box to the next unspent origin, drops the left one at the infra edge and stops its tool runs. The edge `spent` set holds the origins the box has left (`Origin.left_at`). (2026-12-07)
+- A spent origin stays worn: a `deny` or `limit_req` spend records the spend and nothing else, the box keeps the address and nginx answers it with its own 403 or 429. (2026-12-07)
+- Only the player moves the box: `attack_choose_origin` wears the unspent origin the player picks from the list, `attack_next_origin` the next unspent one after the worn one; either stops the tool runs. Leaving an unspent origin spends nothing and it stays choosable; every spent origin the box is not wearing is dropped at the infra edge at the move (`Origin.left_at`, which the edge `spent` set holds), and a spent origin cannot be chosen (`origin_blocked`). (2026-12-08)
 
 ### Range and cloud
 
@@ -125,7 +126,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. The blue console never lists the objectives and has no 적용 기록. (2026-12-07)
 - The red memo lists missions under the summary, with the done count beside the closed button: the steps (단계) and then the objectives (목표). Steps come from `wargames/w<n>/missions.yaml` unless the problem's `round.missions` replaces them (`[]`: none). A problem's own non-empty steps show in every matchup; the wargame's steps show in a sandbox round only, every other round the objectives only (user-orders #176, 2026-12-07). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07)
-- The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it, 다음 IP로), 탈취 데이터, and for staff 공격 케이스. (2026-12-07)
+- The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, the unspent IPs as a list to click, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it), 탈취 데이터, and for staff 공격 케이스. (2026-12-07)
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
@@ -15289,3 +15290,34 @@ strings `r23.responded_by.origin_spent.limit_req` and `.either` are removed, sin
 
 Tests: `platform/tests/domain/test_objectives.py` (a `deny` spend answers, a `limit_req` spend does not, a replay
 that refused the attack answers beside a `limit_req` spend), `platform/tests/scoring/test_origin_attribution.py`.
+
+## 2026-12-08 — The attacker picks the origin from the list
+
+The user (user-orders #179), after #174 was built as a 다음 IP로 button: "아니 출발지 IP를 직접 고르게 하라고
+클릭해서 html에 그 나열된거중에 고르라니까". The order #174 ("IP 차단당하면 자동변경말고 선택해서 할 수 있게
+해놔") meant choosing an address, not stepping to the next one.
+
+Now `attack_choose_origin` (`POST /api/rounds/{round_id}/attack/origins/choose/` with `{"ip": "<address>"}`, same
+permission class as every attack call) wears the origin named and answers like `attack_next_origin`
+(`{origin, remaining}`). An address not in the round's origins answers `404 unknown_origin`, a spent one
+`409 origin_blocked`, the worn one changes nothing. `attack_next_origin` stays for the bots and is the same
+switch with the next unspent origin after the worn one (wrapping round the list).
+
+Leaving an origin no longer spends it: the old `spent_by: player` mark is gone, so an origin left unspent stays
+unspent, is not dropped at the edge and can be chosen again; `remaining.left` counts the origins the defence has
+not spent, and the round still ends with `origins_spent` only when the defence has spent every one. At each move
+every spent origin the box does not wear gets `left_at` and is dropped at the infra edge, one left while worn
+and one the defence spent after the box had left it alike. The worn origin is the row with the latest new
+`Origin.worn_at` (migration `0020_origin_worn_at` marks the first row with no `left_at` in each round as worn), no
+longer the first row with no `left_at`. Older rounds' `spent_by: player` rows still read as before in the
+result and the debrief.
+
+The red rail's 출발지 IP pane replaces 다음 IP로 with a scrolling grid of every unspent IP (and the worn one,
+marked and not clickable), each as IP and country name; one click wears it, with 바꾸는 중 shown meanwhile. The
+debrief reads the switch as "출발지 IP를 <ip>로 바꿈" and a run stopped by it as "IP를 바꿔 … 중지됨". The
+attack bot is told about both calls.
+
+Tests: `platform/tests/training/attack/test_spend.py`, `test_customers_survive_spend.py`,
+`platform/tests/training/round/test_catch_up_and_score.py`, `platform/tests/test_bots.py`,
+`front/src/panes/panes.test.tsx`, `front/src/pages/pages.test.tsx`, `front/src/wording.test.ts`; acceptance
+`test/test_origin_spend.py` chooses an unspent IP after the spend and checks the box wears it.

@@ -343,7 +343,7 @@ def test_the_attacker_prompt_tells_how_an_origin_is_spent_and_how_to_switch_orig
     prompt = play.system_prompt("attack")
 
     for named in ("deny", "limit_req", "403", "remaining", "X-Origins-Left", "attack_next_origin", "origins/next/",
-                  "origins_spent"):
+                  "attack_choose_origin", "origins/choose/", "origin_blocked", "origins_spent"):
         assert named in prompt, named
 
 

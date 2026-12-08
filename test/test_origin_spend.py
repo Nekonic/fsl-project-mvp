@@ -121,7 +121,8 @@ def spent_round():
         worn = plays.attack_seen(played)
         refused_while_worn = plays.send(played, "GET", "/")
         before_switch = plays.events(played, {"origin.spent", "origin.switched"})
-        plays.next_origin(played)
+        chosen = [origin["ip"] for origin in worn["origins"] if not origin["spent_at"]][-1]
+        plays.choose_origin(played, chosen)
         spent_events = events_of(played, "origin.switched")
         time.sleep(GRACE_S + 2 * EVERY_S)
         held = connection_log(played.allocation, log)
@@ -130,7 +131,7 @@ def spent_round():
         customers = customers_after(played, attack_ips, spent_after(spent_events) + GRACE_S)
         yield {"first": first, "answers": answers, "events": spent_events, "held": held, "customers": customers,
                "state": state, "worn": worn, "refused_while_worn": refused_while_worn,
-               "before_switch": before_switch}
+               "before_switch": before_switch, "chosen": chosen}
 
 
 def test_every_attack_answer_names_the_origins_left(spent_round):
@@ -149,14 +150,14 @@ def test_a_spent_origin_stays_worn_and_nginx_answers_it_until_the_player_moves_o
     assert refused.ok and refused.body["status"] == 403, refused.text
 
 
-def test_the_first_origin_is_spent_and_the_box_moves_to_the_next_when_asked(spent_round):
+def test_the_first_origin_is_spent_and_the_box_wears_the_ip_the_player_chose(spent_round):
     kinds = [event["kind"] for event in spent_round["events"]]
     spent = [event for event in spent_round["events"] if event["kind"] == "origin.spent"]
 
     assert "origin.spent" in kinds and "origin.switched" in kinds, kinds
     assert (spent[0]["body"]["ip"], spent[0]["body"]["by"]) == (spent_round["first"]["ip"], "deny"), spent[0]
     assert spent[0]["body"]["spent_at"], spent[0]
-    assert spent_round["state"]["remaining"]["origin"]["ip"] != spent_round["first"]["ip"]
+    assert spent_round["state"]["remaining"]["origin"]["ip"] == spent_round["chosen"]
     assert spent_round["first"]["ip"] in spent_round["state"]["remaining"]["spent"]
 
 
