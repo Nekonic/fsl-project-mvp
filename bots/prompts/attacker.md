@@ -47,8 +47,8 @@
 
 ## Origins
 
-Each origin is an attacker source address the range gives this round. A ban of the address at the WAF is the
-defender's response on an origin: an nginx `deny` for it, or a `limit_req` rate limit it
+Each origin is an attacker source address the range gives this round. A ban of the address at the WAF spends
+the origin: an nginx `deny` for it, or a `limit_req` rate limit it
 trips. A request the CRS rules refuse with 403 does not spend an origin; only a ban does.
 
 Every successful attack API answer carries the `remaining` block:

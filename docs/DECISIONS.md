@@ -14,7 +14,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
 - The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
-- Response O: before the objective fell, an origin those actions came from was spent (deny or `limit_req` in the WAF error log), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06)
+- Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
 - A corp objective falls at its transaction's commit time, to the microsecond. (2026-11-29)
@@ -15272,3 +15272,20 @@ password reset): "1.0.0 뒤에 다 제거.", and asked whether writing them down
 documents describe the product as it is; CLAUDE.md, README.md, docs/THREAT-MODEL.md, docs/STATE.md,
 docs/state/now.md and the rules in force here no longer name work after v1.0.0, and user-orders #27, #41, #44, #53
 and #73 are closed as removed. The dated entries below the rules stay as the record of what was decided then.
+
+## 2026-12-08 — Only a `deny` spend earns response O
+
+Since the 2026-12-07 entry a spent origin stays worn: the attacker keeps the address until they press 다음 IP로.
+A `limit_req` refuses only the requests above its rate, so an attacker slowed by it keeps attacking from the same
+address, yet scoring counted a spend by `deny` or `limit_req` alike as response O. Asked whether a `limit_req`
+spend should still count, the user chose "deny만 대응 O (추천)" (user-orders #178).
+
+Now an origin spend is a response only when `Origin.spent_by` is `deny` (`domain.scoring.objectives.a_deny`,
+`domain.types.SPENT_BY_DENY`). A `limit_req` spend still spends the origin exactly as before: it is recorded,
+the attacker sees 차단됨, the debrief names it, and it counts toward the end when every origin is spent. It gives
+no response O and no `missed` line (no reason line exists for it, and none was added). A WAF version whose replay
+test refused the attack still counts whatever directive refused it; the replay path is unchanged. The unread
+strings `r23.responded_by.origin_spent.limit_req` and `.either` are removed, since no response can name them now.
+
+Tests: `platform/tests/domain/test_objectives.py` (a `deny` spend answers, a `limit_req` spend does not, a replay
+that refused the attack answers beside a `limit_req` spend), `platform/tests/scoring/test_origin_attribution.py`.

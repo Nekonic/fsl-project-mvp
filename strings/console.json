@@ -623,8 +623,6 @@
   "ended_by.none": "{name} 님이 중간에 끝냄",
   "result.spent_by.player": "다음 IP로 넘김",
   "r23.responded_by.origin_spent.deny": "{at}에 출발지 IP {ip} deny함",
-  "r23.responded_by.origin_spent.limit_req": "{at}에 출발지 IP {ip}에 limit_req 설정함",
-  "r23.responded_by.origin_spent.either": "{at}에 출발지 IP {ip}에 deny나 limit_req 설정함",
   "debrief.alerts_rule": "룰 {rule} {signature}",
   "debrief.rule_alerts": "룰 {rule} {signature} {count}회\u00a0일치",
   "debrief.signature_alerts": "{signature} {count}회\u00a0일치",

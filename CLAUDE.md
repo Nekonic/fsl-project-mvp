@@ -159,8 +159,8 @@ that sent its attack are its own (review r21 A1), and an action that is another
 objective's declared case (`cases:` in `objectives.yaml`) is never this
 objective's (review r19 A1). Detection is O when any of those
 actions drew an alert that survives `expect`. Response is O when, before the
-objective fell, an origin those actions came from was spent (deny or
-`limit_req` in the WAF error log), or a WAF version went live after the first
+objective fell, an origin those actions came from was spent by a `deny` (in
+the WAF error log; a `limit_req` spend is no response, 2026-12-08), or a WAF version went live after the first
 alert of those actions (after the first action when none alerted) whose
 replay test refused none of the round's benign cases, replayed those actions'
 own requests under fresh markers, and the WAF refused the attack among them: every replayed action that

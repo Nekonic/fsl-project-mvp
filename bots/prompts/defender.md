@@ -14,8 +14,8 @@ are no points.
    when the target's own stored data says the attacker took it.
 2. **Detection** is O when an action from an origin that attacked the objective drew an alert that mentions
    the attack's mechanism (corroborated).
-3. **Response** is O when, before the objective fell, an origin the attack came from was spent (a `deny` or a
-   `limit_req` in the WAF error log), or a WAF version went live after the attack's first alert whose rule
+3. **Response** is O when, before the objective fell, an origin the attack came from was spent by a `deny` (in
+   the WAF error log; a `limit_req` spends the origin but is no response), or a WAF version went live after the attack's first alert whose rule
    test replayed the attack's own requests and refused the attack. An IDS version never counts as a response:
    the IDS only alerts. The time from the objective's first attack action to the first response is reported beside it.
 

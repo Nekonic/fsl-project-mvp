@@ -18,6 +18,7 @@ ENGINES = (ENGINE_IDS, ENGINE_WAF)
 
 RESPONSE_ORIGIN = "origin"
 RESPONSE_VERSION = "version"
+SPENT_BY_DENY = "deny"
 
 
 @dataclass(frozen=True)

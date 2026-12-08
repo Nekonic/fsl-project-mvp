@@ -47,12 +47,25 @@ def test_a_loss_through_origin_requests_can_earn_response_by_spend(board_target)
     baselines.take_baseline(found, board_target)
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=(), at=AT)
     actions = [tunnelled("a1", AT - timedelta(seconds=90)), tunnelled("a2", AT - timedelta(seconds=60))]
-    spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
+    spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
     lost = service.score(found, actions, [], responses=spent).shown()["objectives"]["lost"]
 
     assert [(one["key"], one["responded"], one["attributed_marker"]) for one in lost] == [
         ("board-auth-user-admin", True, "log:a2")]
+
+
+def test_a_limit_req_spend_of_the_attacking_origin_earns_no_response(board_target):
+    found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin"]), started=AT - timedelta(minutes=30))
+    baselines.take_baseline(found, board_target)
+    losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=(), at=AT)
+    actions = [tunnelled("a1", AT - timedelta(seconds=90)), tunnelled("a2", AT - timedelta(seconds=60))]
+    spent = [ResponseRecord(at=AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="limit_req")]
+
+    lost = service.score(found, actions, [], responses=spent).shown()["objectives"]["lost"]
+
+    assert [(one["key"], one["responded"], one["responded_by"], one["missed"]) for one in lost] == [
+        ("board-auth-user-admin", False, None, [])], "user 2026-12-08 \"deny만 대응 O (추천)\""
 
 
 def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_denied_is_answered(board_target):
@@ -64,7 +77,7 @@ def test_loot_submitted_from_a_new_origin_minutes_after_the_dumping_origin_was_d
                                           host="w1.range.fsl.aps.or.kr", path="/"))]
     alerts = [rounds.detection("d1", AT - timedelta(minutes=6), marker=None, src_ip=ORIGIN,
                                signature="SQL Injection Attack Detected")]
-    denied = [ResponseRecord(at=AT - timedelta(minutes=4), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
+    denied = [ResponseRecord(at=AT - timedelta(minutes=4), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
     losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=dump + browse, at=AT)
 
     [lost] = service.score(found, dump + browse, alerts, correlation="window",
@@ -81,7 +94,7 @@ def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origi
     earlier = rounds.case("corp-rogue-admin", ROGUE_ADMIN_AT - timedelta(minutes=3), malicious=True, source_ip=ORIGIN)
     other = rounds.case("corp-option-flip", ROGUE_ADMIN_AT - timedelta(minutes=2), malicious=True,
                         source_ip="181.8.0.10")
-    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
+    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
     losses.observe_effects(found, corp_target, [earlier, other])
     [lost] = service.score(found, [earlier, other], [], responses=spent).shown()["objectives"]["lost"]
@@ -104,7 +117,7 @@ def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(cor
                                signature="ET SCAN generic", src_ip=ORIGIN),
               rounds.detection("d2", taker.started_at + timedelta(milliseconds=200), marker="corp-rogue-admin",
                                signature="CR corp user registration admin role", src_ip="181.8.0.10")]
-    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN)]
+    spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
     losses.observe_effects(found, corp_target, [earlier, taker])
     lost = service.score(found, [earlier, taker], alerts, responses=spent).shown()["objectives"]["lost"]

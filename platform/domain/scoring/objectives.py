@@ -9,6 +9,7 @@ from domain.scoring.corroborate import corroborated, indiscriminate_signatures
 from domain.types import (
     RESPONSE_ORIGIN,
     RESPONSE_VERSION,
+    SPENT_BY_DENY,
     CaseRecord,
     CorrelationResult,
     DetectionRecord,
@@ -194,9 +195,13 @@ def first_response(achieved_at: datetime, inside: Sequence[Attempt],
     origins = {attempt.source_ip for attempt in inside if attempt.source_ip}
     after = first_alert(inside) or inside[0].started_at
     taken = [response for response in responses if response.at < achieved_at and (
-        (response.kind == RESPONSE_ORIGIN and response.source_ip in origins)
+        (a_deny(response) and response.source_ip in origins)
         or (response.kind == RESPONSE_VERSION and after <= response.at and refused_the_attack(response, inside)))]
     return min(taken, key=lambda response: response.at, default=None)
+
+
+def a_deny(response: ResponseRecord) -> bool:
+    return response.kind == RESPONSE_ORIGIN and response.by == SPENT_BY_DENY
 
 
 def window_origins(inside: Sequence[Attempt]) -> tuple[str, ...]:
@@ -241,7 +246,7 @@ def missed_responses(achieved_at: datetime, inside: Sequence[Attempt],
     for response in sorted(responses, key=lambda one: one.at):
         if answered_at is not None and response.at >= answered_at:
             break
-        if response.kind == RESPONSE_ORIGIN:
+        if a_deny(response):
             why = missed_origin(response, achieved_at, origins)
         elif response.kind == RESPONSE_VERSION:
             why = missed_version(response, achieved_at, after, inside)

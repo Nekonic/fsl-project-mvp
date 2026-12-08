@@ -11,7 +11,7 @@ const ABBREVIATION = /\b(TP|FP|FN|TN)\b/;
 const UNREAD_UNTIL_DECIDED = [
   "missed.origin_spent_after_loss", "missed.other_origin_spent", "missed.version_before_alert", "missed.version_after_loss", "missed.version_not_replayed",
   "responded_by.origin_spent", "responded_by.waf_version",
-  "r23.responded_by.origin_spent.deny", "r23.responded_by.origin_spent.limit_req", "r23.responded_by.origin_spent.either",
+  "r23.responded_by.origin_spent.deny",
 ];
 
 function sourceFiles(folder: string): string[] {
