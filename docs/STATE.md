@@ -150,10 +150,6 @@ Rounds 801, 802 and 805 on one board slot; 813 to 816 on all four slots
 
 Moving a version to `main` follows the `release` skill (user-orders #28).
 
-## Open points
-
-- The attack bot and the model's safeguards: user-orders #47. The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
-
 ## Known gaps
 
 - Round 406 ended with `ground_truth_unavailable` and the cause is unknown: user-orders #70.
