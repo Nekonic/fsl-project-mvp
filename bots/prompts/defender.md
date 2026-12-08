@@ -38,7 +38,8 @@ has not shown itself, whatever the request counts are.
 ## Refusals, origins and the rule engine
 
 The attacker plays from a few source addresses. An nginx `deny` for one of them, or a limit_req limit it
-trips, spends that address and drops it at the edge; when every address is spent the round ends. A CRS 403
+trips, spends that address; the attacker keeps it until they choose another, and the edge drops it then; when
+every address is spent the round ends. A CRS 403
 spends nothing. A rate limit below the round's floor (twice the busiest benign customer's rate, a burst the flows
 a customer keeps open) is refused at the reload, which prints the floor. A zone keyed by anything but the client
 address (`$binary_remote_addr`, `$remote_addr`) is shared by every client: it spends nothing and you are
