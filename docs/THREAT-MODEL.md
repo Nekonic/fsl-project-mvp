@@ -132,27 +132,30 @@ own path from outside. Limits:
   signed-in user in any space.
 
 **Abuse limits.** nginx answers 429 past 5 sign-in POSTs a minute per address
-(burst 5), 1 sign-up POST a minute (burst 3), 20 `/api/` requests a second
-per session cookie or bearer token (burst 40) and 100 per address (burst
-200), and 10 open connections per session cookie to the terminals and the
+(burst 5; password changes, `/api/auth/password/`, count against the same
+limit), 1 sign-up POST a minute per address (burst 3), 20 `/api/` requests a
+second per session cookie or bearer token (burst 40) and 100 per address
+(burst 200), and 10 open connections per session cookie to the terminals and the
 site pane; the sign-in and sign-up limits key an IPv6 caller by its /64.
 Django blocks the client, never the account (`users/blocks.py`), and counts
 an IPv4 caller by its address and an IPv6 caller by its /64: 3 wrong
 passwords against a staff account within an hour block that address from
 signing in for an hour; 10 against any other name block it for 15 minutes.
+A wrong current password on the password change counts as a failed sign-in.
 A success clears only the failures recorded against the account that signed
 in. A blocked client is refused even with the right password; staff list and
-lift blocks (`staff_blocks`, `staff_block_delete`). Failures against one
+lift blocks (`staff_blocks`, `staff_block_delete`), and lifting a block also
+clears that address's failure counts. Failures against one
 username are also counted from every address: once 5 within an hour have
 failed against a staff account, or 10 against any other name, that username
 signs in only with a Turnstile token (action `signin`); without one the
 answer is `400 turnstile_required`, and the sign-in page then shows the
 widget and sends the sign-in again with its token. A right password with a
 passed token signs in and clears the count. The platform host is never
-asked, and without Turnstile keys there is no such check. Django also takes 5 sign-ups an hour from one address (one
-/64 for IPv6), counting only the ones it answers as accepted (a taken email
-is answered as accepted and creates nothing), and stops taking them while 50
-wait for approval. Their limits:
+asked, and without Turnstile keys there is no such check. Django also takes
+5 sign-ups an hour from one address (one /64 for IPv6), counting only the
+ones it answers as accepted (a taken email is answered as accepted and
+creates nothing), and stops taking them while 50 wait for approval. Their limits:
 
 - Rotating addresses across a delegated /48 or /56 gives a fresh /64 count
   each time; what holds such a script is the Turnstile check on the guessed
@@ -168,8 +171,14 @@ wait for approval. Their limits:
   one NAT is blocked together after three failures against `admin`.
 - An admin whose own address is blocked signs in from another address or
   from the platform VM, which is never blocked.
-- The failure counters live in Django's local-memory cache and reset when
-  the platform restarts; blocks are rows in the database and survive it.
+- The failure and sign-up counts are rows in the database (`SignInCount`),
+  as the blocks are, so a restart keeps them and sign-ins under made-up
+  usernames cannot push them out. Each count lasts an hour from its first
+  failure or sign-up and is not extended by later ones; an expired row is
+  deleted the next time anything is counted. A count outlives a 15-minute
+  block: while its hour runs, the next failure from that address blocks it
+  again. Every guessed username adds a row; the nginx sign-in limit holds
+  how fast they are added, and each expires after its hour.
 - The per-cookie keys trust a cookie the client chooses; a client that sends a
   new cookie each time is held by the per-address limits only.
 - Requests from the platform host itself (loopback, the Docker gateway

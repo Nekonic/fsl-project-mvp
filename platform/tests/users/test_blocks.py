@@ -209,6 +209,23 @@ def test_a_count_past_its_hour_is_gone_and_its_row_is_deleted_by_the_next_failur
     assert SignInCount.objects.get(key=blocks.username_failures("operator")).count == 1
 
 
+def test_a_count_keeps_the_hour_its_first_failure_started(staff):
+    failed_from("192.0.2.7", "operator")
+    started = SignInCount.objects.get(key=blocks.username_failures("operator")).until
+
+    failed_from("192.0.2.8", "operator")
+
+    assert SignInCount.objects.get(key=blocks.username_failures("operator")).until == started
+
+
+def test_a_failure_after_a_learner_block_ends_blocks_again_while_the_count_s_hour_runs(browser, learner):
+    fail(browser, "learner", blocks.TIERS["learner"]["failures"])
+    SignInBlock.objects.update(until=timezone.now() - timedelta(seconds=1))
+    assert blocks.standing(RequestFactory().post("/api/auth/login/", REMOTE_ADDR=CALLER)) is None
+
+    refused(attempt(browser, "learner"), 429, "sign_in_blocked")
+
+
 def test_staff_list_the_standing_blocks_and_lift_one(browser, staff, learner):
     fail(browser, "learner", blocks.TIERS["learner"]["failures"])
     desk = APIClient()
