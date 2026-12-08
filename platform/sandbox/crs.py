@@ -301,7 +301,7 @@ def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config:
     return found
 
 
-LIMIT_ZONE = re.compile(r"(?:^|[;{}\s])limit_req_zone\s+([^;]*);")
+LIMIT_ZONE = re.compile(r"(?:^|[{}\s])limit_req_zone\s")
 ZONE_NAME = re.compile(r"\bzone=([^\s:;]+):")
 ZONE_RATE = re.compile(r"\brate=(\d+)r/([sm])\b")
 PER_CLIENT_KEY = re.compile(r"\$(?:binary_)?remote_addr\b")
@@ -313,10 +313,19 @@ class LimitZones:
     shared: frozenset[str]
 
 
-def limit_zones_in(text: str) -> LimitZones:
+def _directive_arguments(text: str, head: re.Pattern[str]) -> list[str]:
     kept = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+    found = []
+    for statement in kept.split(";")[:-1]:
+        matched = head.search(statement)
+        if matched:
+            found.append(statement[matched.end():].strip())
+    return found
+
+
+def limit_zones_in(text: str) -> LimitZones:
     rates, shared = {}, set()
-    for arguments in LIMIT_ZONE.findall(kept):
+    for arguments in _directive_arguments(text, LIMIT_ZONE):
         name, rate = ZONE_NAME.search(arguments), ZONE_RATE.search(arguments)
         if not name:
             continue
@@ -327,7 +336,7 @@ def limit_zones_in(text: str) -> LimitZones:
     return LimitZones(rates=rates, shared=frozenset(shared))
 
 
-LIMIT_REQ = re.compile(r"(?:^|[;{}\s])limit_req\s+([^;]*);")
+LIMIT_REQ = re.compile(r"(?:^|[{}\s])limit_req\s")
 LIMIT_BURST = re.compile(r"\bburst=(\d+)\b")
 
 
@@ -339,14 +348,14 @@ class Limit:
 
 
 def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[Limit]:
-    kept = "\n".join(line.split("#", 1)[0] for text in nginx_texts(files, config) for line in text.splitlines())
+    kept = "\n".join(nginx_texts(files, config))
     rates = {}
-    for arguments in LIMIT_ZONE.findall(kept):
+    for arguments in _directive_arguments(kept, LIMIT_ZONE):
         name, rate = ZONE_NAME.search(arguments), ZONE_RATE.search(arguments)
         if name and rate:
             rates[name.group(1)] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
     found = []
-    for arguments in LIMIT_REQ.findall(kept):
+    for arguments in _directive_arguments(kept, LIMIT_REQ):
         zone, burst = re.search(r"\bzone=([^\s;]+)", arguments), LIMIT_BURST.search(arguments)
         if zone:
             found.append(Limit(zone=zone.group(1), rate_rpm=rates.get(zone.group(1)),
@@ -631,7 +640,7 @@ def probe_config(scratch: Scratch, at: int, probe: dict) -> list[str]:
                 if name.lower() not in ("host", "x-request-id", "content-length")]
     written = f"{REPLAYED_TAG} {at} %{{http_code}} %header{{{UPSTREAM_HEADER.lower()}}}"
     lines = ['output = "/dev/null"', f'write-out = "{written}\\n"',
-             f"max-time = {PROBE_TIMEOUT}", "path-as-is", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
+             f"max-time = {PROBE_TIMEOUT}", "path-as-is", "globoff", f"request = {_config_value(str(probe.get('method') or 'GET'))}"]
     lines += [f"header = {_config_value(header)}" for header in headers]
     if probe.get("body") is not None:
         lines.append(f"data-binary = {_config_value('@' + body_path(scratch, at))}")

@@ -55,7 +55,7 @@ def dumps(case: dict[str, Any]) -> bool:
     return "--dump" in (case.get("args") or [])
 
 def fetch_argv(url: str, timeout: float, headers: dict | None = None) -> list[str]:
-    argv = ["curl", "-sS", "-i", "--max-time", str(int(timeout))]
+    argv = ["curl", "-sS", "-i", "--globoff", "--max-time", str(int(timeout))]
     for name, value in (headers or {}).items():
         argv += ["-H", f"{name}: {value}"]
     argv.append(url)
@@ -110,7 +110,7 @@ def apply_prefetch(case: dict[str, Any], base_url: str, launch, timeout: float,
 def curl_argv(prepared: Any, timeout: float) -> list[str]:
     argv = [
         "curl", "-sS", "-o", "/dev/null", "-w", "http_code=%{http_code} sent=%{size_request} seconds=%{time_total}\n",
-        "--max-time", str(int(timeout)), "--path-as-is",
+        "--max-time", str(int(timeout)), "--path-as-is", "--globoff",
         "-X", prepared.method or "GET",
     ]
     for name, value in prepared.headers.items():
@@ -204,7 +204,7 @@ def request_argv(method: str, url: str, headers: dict[str, str], has_body: bool,
                  interface: str = "") -> list[str]:
     if method not in REQUEST_METHODS:
         raise ValueError(f"method is one of {list(REQUEST_METHODS)}")
-    argv = ["curl", "-sS", "-i", "--path-as-is", "--max-time", str(int(timeout)), "-X", method,
+    argv = ["curl", "-sS", "-i", "--path-as-is", "--globoff", "--max-time", str(int(timeout)), "-X", method,
             "-H", "Expect:", "-w", f"\n{SENT_STATUS}%{{http_code}}\n"]
     if interface:
         argv += ["--interface", interface]

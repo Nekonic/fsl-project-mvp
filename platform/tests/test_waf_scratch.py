@@ -221,7 +221,8 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
     probes = [{"marker": "probe-1", "method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": '/s/?q=1%27&x=a"b\\c',
                "headers": {"Host": "evil", "Content-Length": "9"}},
               {"marker": "probe-2", "method": "POST", "path": "/evil/", "body": "@/etc/passwd\nnext"},
-              {"marker": "probe-3", "method": "PUT", "path": "/../up", "body": ""}]
+              {"marker": "probe-3", "method": "PUT", "path": "/../up", "body": ""},
+              {"marker": "probe-4", "method": "GET", "path": "/t/{{7*7}}/[1-3]"}]
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Capturing) as serving:
         threading.Thread(target=serving.serve_forever, daemon=True).start()
         scratch = crs.Scratch(prefix=str(tmp_path), port=serving.server_address[1], upstream_port=0)
@@ -231,10 +232,11 @@ def test_the_replay_script_sends_each_probe_through_one_curl_and_reads_each_stat
         finally:
             serving.shutdown()
 
-    assert {marker: answer["status"] for marker, answer in crs.replayed_answers(ran.stdout, probes).items()} == {"probe-1": 200, "probe-2": 403, "probe-3": 200}
+    assert {marker: answer["status"] for marker, answer in crs.replayed_answers(ran.stdout, probes).items()} == {"probe-1": 200, "probe-2": 403, "probe-3": 200, "probe-4": 200}
     assert seen == [("GET", '/s/?q=1%27&x=a"b\\c', "w1.range.fsl.aps.or.kr", "probe-1", ""),
                     ("POST", "/evil/", "localhost", "probe-2", "@/etc/passwd\nnext"),
-                    ("PUT", "/../up", "localhost", "probe-3", "")]
+                    ("PUT", "/../up", "localhost", "probe-3", ""),
+                    ("GET", "/t/{{7*7}}/[1-3]", "localhost", "probe-4", "")]
 
 
 def answering(status: int, upstream: str | None):

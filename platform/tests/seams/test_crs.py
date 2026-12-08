@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from cr import config
@@ -231,6 +233,29 @@ def test_a_zone_not_keyed_by_the_client_s_address_is_shared_and_has_no_rate():
               "limit_req_zone $binary_remote_addr$uri zone=perpage:1m rate=90r/m;\n")
 
     assert crs.limit_zones_in(dumped) == crs.LimitZones(rates={"perpage": 90}, shared=frozenset({"all", "one"}))
+
+
+def test_reading_the_limit_zones_stays_linear_over_200_kb_of_repeated_directive_names_a_defender_wrote():
+    flood = "limit_req_zone " * (200_000 // len("limit_req_zone "))
+    zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"
+    texts = {"unterminated": zone + flood, "terminated": zone + flood + ";\n", "behind a msg": f"{zone}SecRule ARGS \"@rx x\" \"msg:'{flood}'\"\n"}
+
+    for name, text in texts.items():
+        started = time.monotonic()
+        found = crs.limit_zones_in(text)
+        assert time.monotonic() - started < 1, name
+        assert found == crs.LimitZones(rates={"perip": 120}, shared=frozenset()), name
+
+
+def test_reading_the_limit_req_lines_stays_linear_over_200_kb_of_repeated_directive_names():
+    flood = "limit_req " * (200_000 // len("limit_req "))
+    files = {HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n" + flood,
+             SERVER: "limit_req zone=perip burst=3;\n" + flood}
+
+    started = time.monotonic()
+    found = crs.limits_below(files, 90, 4)
+    assert time.monotonic() - started < 1
+    assert found == [crs.Limit("perip", 120, 3)]
 
 
 def test_a_deny_counts_against_a_customer_address_only_where_it_reaches_the_whole_site():

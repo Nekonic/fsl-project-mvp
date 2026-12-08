@@ -110,8 +110,21 @@ def test_a_kept_terminal_reattaches_to_one_tmux_session_per_player_so_a_reload_k
     subprocess.run(["sh", str(SCRIPT), "cr-waf", "defence", "3"], capture_output=True, text=True, env=env)
 
     assert seen.read_text().split("\n")[:-1] == [
-        "-f", str(SCRIPT.parent / "tmux.conf"), "new-session", "-A", "-s", "defence-3",
+        "-L", "defence-3", "-f", str(SCRIPT.parent / "tmux.conf"), "new-session", "-A", "-s", "defence-3",
         str(SCRIPT), "cr-waf", "defence", "3"]
+
+
+def test_each_kept_terminal_runs_its_own_tmux_server_so_no_session_can_reach_another(tmp_path):
+    seen = tmp_path / "tmux-argv"
+    env = {**fakes(tmp_path, tmux=f'printf "%s\\n" "$@" >> {seen}', ssh="exit 0"), "TERMINAL_KEEP": "1"}
+    env.pop("TMUX", None)
+
+    subprocess.run(["sh", str(SCRIPT), "cr-waf", "defence", "3"], capture_output=True, text=True, env=env)
+    subprocess.run(["sh", str(SCRIPT), "cr-kali", "attack", "4"], capture_output=True, text=True, env=env)
+
+    argv = seen.read_text().split("\n")
+    sockets = [argv[at + 1] for at, word in enumerate(argv) if word == "-L"]
+    assert sockets == ["defence-3", "attack-4"]
 
 
 def test_the_shell_s_clock_is_korean_time_even_in_a_box_without_a_time_zone_database(tmp_path):

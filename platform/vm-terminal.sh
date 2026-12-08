@@ -21,7 +21,7 @@ case "$round" in
   ''|*[!0-9]*) failed "no round given for the $side player's $host" ;;
 esac
 [ -z "${TERMINAL_KEEP:-}" ] || [ -n "${TMUX:-}" ] || ! command -v tmux >/dev/null 2>&1 \
-  || exec tmux -f "$app/tmux.conf" new-session -A -s "${side}-${round}" "$0" "$host" "$side" "$round"
+  || exec tmux -L "${side}-${round}" -f "$app/tmux.conf" new-session -A -s "${side}-${round}" "$0" "$host" "$side" "$round"
 found=$(python "$app/terminal_shell.py" "$side" "$round" 2>>"$log") \
   || failed "round $round refused the $side player's terminal on $host"
 set -- $found
