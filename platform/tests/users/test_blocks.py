@@ -1,13 +1,17 @@
 from datetime import timedelta
 
+import secrets
+
 import pytest
+from django.core.cache import cache
+from django.test import RequestFactory
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
 from users import blocks
-from users.models import SignInBlock
+from users.models import SignInBlock, SignInCount
 
 WRONG = "wrong-password-0"
 
@@ -162,6 +166,47 @@ def test_the_platform_host_never_counts_toward_a_challenge(browser, staff):
     fail(browser, "operator", 12, address="127.0.0.1")
 
     assert not blocks.challenged("operator")
+
+
+def failed_from(address, username):
+    blocks.failed(RequestFactory().post("/api/auth/login/", REMOTE_ADDR=address), username)
+
+
+def test_junk_failures_for_random_usernames_never_evict_a_staff_username_s_challenge_count(staff):
+    for number in range(blocks.TIERS["staff"]["challenged_after"] - 1):
+        failed_from(f"198.51.100.{number + 1}", "operator")
+    for number in range(500):
+        failed_from(f"203.0.{number // 250}.{number % 250 + 1}", f"junk-{secrets.token_hex(8)}")
+    assert not blocks.challenged("operator")
+
+    failed_from("192.0.2.7", "operator")
+
+    assert blocks.challenged("operator")
+
+
+def test_the_counts_are_stored_rows_that_outlive_the_process_cache(staff):
+    for number in range(blocks.TIERS["staff"]["challenged_after"]):
+        failed_from(f"198.51.100.{number + 1}", "operator")
+
+    cache.clear()
+
+    assert blocks.challenged("operator")
+    assert SignInCount.objects.get(key=blocks.username_failures("operator")).count == blocks.TIERS["staff"]["challenged_after"]
+
+
+def test_a_count_past_its_hour_is_gone_and_its_row_is_deleted_by_the_next_failure(staff):
+    for number in range(blocks.TIERS["staff"]["challenged_after"]):
+        failed_from(f"198.51.100.{number + 1}", "operator")
+    SignInCount.objects.update(until=timezone.now() - timedelta(seconds=1))
+    assert not blocks.challenged("operator")
+
+    failed_from("192.0.2.7", "someone")
+
+    assert sorted(SignInCount.objects.values_list("key", flat=True)) == sorted([
+        blocks.address_failures("learner", "192.0.2.7"), blocks.account_failures("learner", "192.0.2.7", "someone"),
+        blocks.username_failures("someone")])
+    failed_from("192.0.2.8", "operator")
+    assert SignInCount.objects.get(key=blocks.username_failures("operator")).count == 1
 
 
 def test_staff_list_the_standing_blocks_and_lift_one(browser, staff, learner):

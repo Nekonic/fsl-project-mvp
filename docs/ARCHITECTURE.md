@@ -151,7 +151,7 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 
 | 단위 | Django 앱 | 맡는 일 | 모델 |
 |---|---|---|---|
-| `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, VPN 프로필, 플레이어 토큰 | `SignInBlock`, `VpnProfile`, `DisabledAccount`, `PasswordChangeRequired` |
+| `users/` | `users` | 계정, 로그인, 가입, 승인, 비밀번호 변경, 차단, VPN 프로필, 플레이어 토큰 | `SignInBlock`, `SignInCount`, `VpnProfile`, `DisabledAccount`, `PasswordChangeRequired` |
 | `sandbox/` | `sandbox`(모델 없음) | range: pool, Heat stack, edge, 점프 접속, 바깥 장치를 아는 파일 전부 | 없음 |
 | `telemetry/` | `telemetry` | Elasticsearch, 이벤트, 알림, WAF 접근 로그와 오류 로그 | `Event`, `Detection`, `AlertCursor`, `AccessCursor`, `KeptRequests` |
 | `training/` | `training` | 문제, 할당, 라운드, 고객 트래픽, 공격 API, 방어 API, 레슨 자리 | `Wargame`, `Posture`, `Problem`, `RoundSetup`, `Allocation`, `Round`, `Player`, `BotRun`, `BotNote`, `RoundRecord`, `CustomerRequest`, `Action`, `ToolRun`, `Origin`, `RuleTest`, `RuleSet`, `Mistake` |
@@ -235,7 +235,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                bots.py(난이도, 공격 카드, 카드 추첨)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
-               blocks.py(로그인 차단, SignInBlock)
+               blocks.py(로그인 차단, SignInBlock. 실패와 가입 횟수는 한 시간짜리 SignInCount 행이고, 셀 때마다 지난 행을 지움)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급, 조회, 폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
                management/commands/  vpn_relay(포트 맵을 DB에서 다시 쓰고 UDP 중계 시작)
                스태프 계정 API, 초기 계정 admin(마이그레이션 0002)
