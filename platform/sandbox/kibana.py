@@ -86,6 +86,8 @@ SUGGESTIONS = re.compile(r"internal/kibana/suggestions/values/(?P<index>[a-z0-9*
 SEARCH = re.compile(r"internal/search/ese(?:/(?P<id>[A-Za-z0-9_=-]+))?")
 QUERY_PAIR = re.compile(r"(?P<name>[A-Za-z_]+)=(?P<value>[^&]*)")
 REACHES_PAST_THE_INDEX = frozenset({"index", "_index", "indices", "namespace", "namespaces", "target_index"})
+QUERIES_READING_WHAT_THE_GATE_CANNOT_SEE = frozenset({"wrapper", "more_like_this", "percolate", "pinned",
+                                                      "indexed_shape", "rule_query", "ruleset_id", "ruleset_ids"})
 PAST_THE_QUERY_IN_PARAMS = frozenset({"q", "query", "aggs", "aggregations", "suggest", "knn", "retriever", "rank",
                                       "sub_searches"})
 PAST_THE_QUERY_IN_BODY = frozenset({"suggest", "knn", "retriever", "rank", "sub_searches"})
@@ -447,6 +449,9 @@ def _reaches_past_the_index(given):
         named = REACHES_PAST_THE_INDEX & set(given)
         if named:
             return f"the request names {sorted(named)[0]!r}, which reads outside the session's indices"
+        unseen = QUERIES_READING_WHAT_THE_GATE_CANNOT_SEE & set(given)
+        if unseen:
+            return f"the request names {sorted(unseen)[0]!r}, a query whose source the gate cannot check"
         given = list(given.values())
     if isinstance(given, list):
         return next((found for found in map(_reaches_past_the_index, given) if found), None)

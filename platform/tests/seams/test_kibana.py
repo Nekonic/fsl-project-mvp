@@ -1,3 +1,4 @@
+import base64
 import json
 
 import pytest
@@ -153,6 +154,46 @@ def test_an_index_term_counts_only_as_a_whole_clause_of_its_own():
     widened = searching("logs-1-*", query={"bool": {"filter": [
         {"term": {"_index": ".ds-logs-1-sensors-2026.11.17-000001"}, "terms": {"x": {"index": "logs-2-x"}}}]}})
     assert kibana.refusal("POST", SPACE + "internal/search/ese", widened, MINE)
+
+
+ANOTHER_SLOT_S_SOURCES = {"terms": {"source_ip": {"index": "logs-2-sensors", "id": "x", "path": "src_ip"}}}
+WRAPPED = {"wrapper": {"query": base64.b64encode(json.dumps(ANOTHER_SLOT_S_SOURCES).encode()).decode()}}
+QUERIES_READING_ELSEWHERE = [
+    WRAPPED,
+    {"more_like_this": {"fields": ["url"], "like": [{"_id": "YI-k6KEB4D26E1k_qnIo"}], "min_term_freq": 1}},
+    {"percolate": {"field": "query", "document": {"url": "/"}}},
+    {"pinned": {"ids": ["YI-k6KEB4D26E1k_qnIo"], "organic": {"match_all": {}}}},
+    {"geo_shape": {"source.geo.location": {"indexed_shape": {"id": "x", "path": "location"}}}},
+    {"rule": {"match_criteria": {"query": "x"}, "ruleset_ids": ["r"], "organic": {"match_all": {}}}},
+    {"rule_query": {"match_criteria": {"query": "x"}, "ruleset_id": "r", "organic": {"match_all": {}}}},
+]
+
+
+@pytest.mark.parametrize("query", QUERIES_READING_ELSEWHERE)
+def test_a_query_whose_source_the_gate_cannot_check_is_refused_wherever_it_sits(query):
+    places = [
+        ("internal/search/ese", searching("logs-1-*", query=query)),
+        ("internal/search/ese", searching("logs-1-*", query={"bool": {"filter": [{"bool": {"should": [query]}}]}})),
+        ("internal/search/ese", past_the_query(size=0, aggs={"f": {"filter": query}})),
+        ("internal/kibana/suggestions/values/logs-1-*", body({"field": "url", "query": "/", "filters": [query]})),
+        ("internal/data_views/_fields_for_wildcard?pattern=logs-1-*", body({"index_filter": query})),
+    ]
+    for route, sent in places:
+        assert kibana.refusal("POST", SPACE + route, sent, MINE), (route, query)
+        assert kibana.refusal("POST", SPACE + route, sent, None), (route, query)
+
+
+def test_a_wrapper_query_is_refused_though_its_decoded_text_is_what_the_key_scan_catches():
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", searching("logs-1-*", query=ANOTHER_SLOT_S_SOURCES),
+                          MINE)
+    assert "wrapper" in kibana.refusal("POST", SPACE + "internal/search/ese", searching("logs-1-*", query=WRAPPED),
+                                       MINE)
+
+
+def test_a_field_or_runtime_field_named_rule_is_still_read():
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", searching(
+        "logs-1-*", query={"bool": {"filter": [{"term": {"rule": "x"}}, {"exists": {"field": "rule"}}]}},
+        runtime_mappings={"rule": {"type": "keyword", "script": {"source": "emit('x')"}}}), MINE) is None
 
 
 def test_staff_open_any_space_and_any_index_but_the_same_short_list_of_calls():
