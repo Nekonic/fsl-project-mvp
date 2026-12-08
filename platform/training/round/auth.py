@@ -202,7 +202,7 @@ class OnAllocation(permissions.BasePermission):
                 raise errors.Conflict(code="round_closed")
         else:
             playing = not isinstance(request.user, BotPrincipal) and Player.objects.filter(
-                round__allocation=allocation, user=request.user).exists()
+                round__allocation=allocation, user=request.user).exclude(round__phase=Phase.ENDED.value).exists()
         if not playing:
             raise errors.NotAPlayer()
         return True

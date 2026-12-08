@@ -59,8 +59,14 @@ def driven(allocation, problem, defender):
 
 @pytest.fixture
 def bot_problem(db):
-    return content.save_document(factories.round_problem(objectives=["board-auth-user-admin"], bot_steps=["1", "2"],
-                                                         cards=["A1", "A3"]))
+    return published(content.save_document(factories.round_problem(objectives=["board-auth-user-admin"],
+                                                                   bot_steps=["1", "2"], cards=["A1", "A3"])))
+
+
+def published(problem):
+    problem.published = True
+    problem.save(update_fields=["published"])
+    return problem
 
 
 def bot_round(client, allocation, problem, learner, bot, matchup="def_vs_bot"):

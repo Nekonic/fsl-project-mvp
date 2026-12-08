@@ -1,6 +1,6 @@
 from testing import factories
 from tests.shape import refused
-from tests.training.round.conftest import bot_round, url
+from tests.training.round.conftest import bot_round, published, url
 from training.content import problems as content
 from training.models import BotNote, BotRun, Player, Round, RoundRecord
 from training.round import lifecycle as service
@@ -31,9 +31,9 @@ def test_round_create_draws_the_card_from_the_problems_cards(as_learner, allocat
 
 
 def test_a_defence_bot_seat_has_no_card(as_learner, allocation, learner):
-    attack_problem = content.save_document(factories.round_problem(
+    attack_problem = published(content.save_document(factories.round_problem(
         {"side": "attack"}, matchups=["atk_vs_bot"], objectives=["board-auth-user-admin"], bot_steps=["3"],
-        cards=["A1"]))
+        cards=["A1"])))
 
     answer = bot_round(as_learner, allocation, attack_problem, learner, {"step": "3"}, matchup="atk_vs_bot")
 

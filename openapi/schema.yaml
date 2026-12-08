@@ -6005,6 +6005,7 @@ components:
       - password_too_similar
       - player_taken
       - players_open
+      - playing_elsewhere
       - probe_running
       - problem_not_allowed
       - range_drifted
