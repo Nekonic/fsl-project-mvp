@@ -38,7 +38,7 @@ def test_the_admin_s_exact_stored_hash_loses_the_partial_and_admin_objectives(bo
 
     assert verdict.lost
     assert [fallen.key for fallen in verdict.fell] == ["board-auth-user-partial", "board-auth-user-admin"]
-    assert verdict.objective.key == "board-auth-user-admin"
+    assert verdict.objective.key == "board-auth-user-partial"
     assert sorted(ObjectiveLoss.objects.filter(round=found).values_list("key", flat=True)) == [
         "board-auth-user-admin", "board-auth-user-partial"]
 

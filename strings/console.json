@@ -378,7 +378,6 @@
   "requests.limited": "limit_req로 막힘",
   "staff.catalog.title": "목표와 케이스",
   "staff.catalog.objective": "목표",
-  "staff.catalog.difficulty": "난이도",
   "staff.catalog.recorded": "probes",
   "staff.catalog.recorded_no": "없음",
   "staff.catalog.expect": "일치 조건",

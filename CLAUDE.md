@@ -148,9 +148,10 @@ The score is what the red team took: the target flips its own ground truth when 
 falls — for the board, loot that exactly matches the round-start snapshot of
 its secret — and the result is which objectives were lost, each with two
 marks, detection and response, each O or X, on the result and the debrief; no
-learner screen shows points, a difficulty or a sum (2026-12-03, the user's
-ruling), and the API's `difficulty` and `weighted` stay inside the
-platform. An objective's attack actions
+learner screen shows points or a sum (2026-12-03, the user's ruling), and objectives
+carry no difficulty: the numbers are deleted from the data, the API and every
+screen (2026-12-08, user-orders #186). Objectives are listed in the order
+`objectives.yaml` writes them. An objective's attack actions
 are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent
@@ -210,8 +211,8 @@ WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from
 crawlers and an IDS change never count; corp has no customers (2026-12-06,
 "실제 고객이 막혔을 때"). The third mistake ends
 the round as `defender_failed` (방어 실패), and `scoring/` records every
-objective not yet lost as lost without a response, marked `penalty`, each
-counted at its difficulty once. A penalty loss is the platform's rule, not
+objective not yet lost as lost without a response, marked `penalty`, with
+no weight. A penalty loss is the platform's rule, not
 the target's ground truth, and the score and
 debrief say so. An AI defender is never counted.
 

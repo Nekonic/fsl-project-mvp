@@ -43,7 +43,7 @@ function sourcesUnder(dir: string): string[] {
 const endedRound = (round: number, matchup: string) => ({ round, allocation: 967, wargame: "w2", problem: null, matchup, phase: "ended", ending: false, players: [],
   started: null, ends_at: null, ended: "2026-01-01T00:10:00Z", end_reason: "forfeit_attack", ended_by: "red", ended_by_role: "opener", operated: true, judge_at: null });
 
-const pendingEmptyScore = { pending: true, objectives: { lost: [], kept: [], weighted: 0 }, free_actions: { by_origin: [] }, mistakes: null };
+const pendingEmptyScore = { pending: true, objectives: { lost: [], kept: [] }, free_actions: { by_origin: [] }, mistakes: null };
 
 function heroIcons(): number {
   return document.querySelectorAll(".hero-main svg").length;

@@ -23,7 +23,7 @@ DECLARED = "wargame.yaml"
 FIELDS = ("id", "app", "title", "image", "objective_model", "case_file", "default_traffic")
 LOOT_VERIFIED = "loot_verified"
 OBJECTIVE_MODELS = (LOOT_VERIFIED, "effect_observed")
-TIER_FIELDS = ("key", "name", "difficulty")
+TIER_FIELDS = ("key", "name")
 MISSIONS = "missions.yaml"
 SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
 
@@ -49,7 +49,6 @@ class Case:
 class Objective:
     key: str
     name: str
-    difficulty: int
     rule: dict[str, Any]
 
 
@@ -214,7 +213,6 @@ def read_objectives(folder: Path) -> tuple[Objective, ...]:
     tiers = (loaded(folder / "objectives.yaml") or {}).get("tiers") or []
     try:
         return tuple(Objective(key=tier["key"], name=tier["name"],
-                               difficulty=int(tier["difficulty"]),
                                rule={name: value for name, value in tier.items() if name not in TIER_FIELDS})
                      for tier in tiers)
     except (KeyError, TypeError, ValueError) as broken:

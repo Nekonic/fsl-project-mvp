@@ -30,7 +30,7 @@ def declared(found: Round) -> list[dict[str, Any]]:
 
 
 def tiers(found: Round) -> dict[str, list[dict[str, Any]]]:
-    return {"tiers": [{"key": tier["key"], "name": tier["name"], "difficulty": tier["difficulty"], **tier["rule"]}
+    return {"tiers": [{"key": tier["key"], "name": tier["name"], **tier["rule"]}
                       for tier in declared(found)]}
 
 

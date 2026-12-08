@@ -124,11 +124,6 @@ def objective_keys(wargame: str) -> list[str]:
     return [tier["key"] for tier in declared.get("tiers") or []]
 
 
-def objective_difficulties(wargame: str) -> dict[str, int]:
-    declared = yaml.safe_load((WARGAMES / wargame / "objectives.yaml").read_text(encoding="utf-8")) or {}
-    return {tier["key"]: int(tier["difficulty"]) for tier in declared.get("tiers") or []}
-
-
 def case_file(wargame: str) -> str:
     return yaml.safe_load((WARGAMES / wargame / "wargame.yaml").read_text(encoding="utf-8"))["case_file"]
 
@@ -596,14 +591,6 @@ def in_shell(played: Played, terminal: str, command: str, seconds: int | None = 
 
     return bot_shell.run((played.round, terminal), {"command": command, **({"timeout": seconds} if seconds else {})},
                          grant)
-
-
-def as_a_player_sees_it(score: dict) -> dict:
-    objectives = score.get("objectives") or {}
-    shown = {part: [{name: value for name, value in row.items() if name != "difficulty"} for row in rows]
-             if part in ("kept", "lost") else rows
-             for part, rows in objectives.items() if part != "weighted"}
-    return {**score, "objectives": shown}
 
 
 def score(played: Played, correlation: str | None = None, client=None) -> Answer:

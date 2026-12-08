@@ -62,7 +62,6 @@ class Missed:
 class Breach:
     key: str
     name: str
-    difficulty: int
     detected: bool
     responded: bool
     response_seconds: int | None
@@ -293,8 +292,7 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
         if objective.achieved_at is None:
             continue
         if objective.penalty:
-            found.append(Breach(key=objective.key, name=objective.name,
-                                difficulty=objective.difficulty, detected=False, responded=False,
+            found.append(Breach(key=objective.key, name=objective.name, detected=False, responded=False,
                                 response_seconds=None, attributed_marker=None, detection_ids=(), penalty=True))
             continue
         inside = attack_actions(objective, its_own(objective, objectives, candidates))
@@ -303,7 +301,6 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
             Breach(
                 key=objective.key,
                 name=objective.name,
-                difficulty=objective.difficulty,
                 detected=any(attempt.detected for attempt in inside),
                 responded=answered is not None,
                 response_seconds=seconds_to_answer(inside, answered),
@@ -319,6 +316,3 @@ def breaches(objectives: Sequence[ObjectiveRecord], candidates: Sequence[Attempt
         )
     return tuple(found)
 
-
-def damage(lost: Sequence[Breach]) -> int:
-    return sum(breach.difficulty for breach in lost)

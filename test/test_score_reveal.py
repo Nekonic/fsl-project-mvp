@@ -20,21 +20,21 @@ def test_a_player_reads_no_score_while_the_round_runs_and_reads_it_once_ended(bo
 
 @pytest.mark.parametrize("shared, wargame, detected_in_round, responded_in_round", [
     ("board_round", "w1", True, True), ("rogue_admin_round", "w2", True, False)])
-def test_the_score_is_the_difficulty_of_each_lost_objective_once_whether_or_not_it_was_answered(
+def test_each_lost_objective_is_one_the_wargame_declares_and_carries_its_response_mark(
         shared, wargame, detected_in_round, responded_in_round, request):
     seen = request.getfixturevalue(shared)
     if "response" in seen:
         assert seen["response"].ok, f"the tested WAF rule refusing the attack did not go live: {seen['response'].text}"
     objectives = (seen["scored"] if "scored" in seen else seen["score"])["objectives"]
-    difficulty = plays.objective_difficulties(wargame)
-    expected = sum(difficulty[breach["key"]] for breach in objectives["lost"])
 
     assert objectives["lost"], f"no objective was lost in {shared}, so the sum proves nothing"
     assert any(breach["responded"] is responded_in_round for breach in objectives["lost"]), (
         f"{shared} lost no objective with responded {responded_in_round}, so that case goes unchecked: "
         f"{objectives['lost']}")
-    assert objectives["weighted"] == expected, (
-        f"lost objectives add their difficulty once, answered or not, and kept ones nothing: {objectives}")
+    assert {breach["key"] for breach in objectives["lost"]} <= set(plays.objective_keys(wargame)), objectives
+    assert set(objectives) == {"lost", "kept"} and not any(
+        "difficulty" in one for part in ("lost", "kept") for one in objectives[part]), (
+        f"user-orders #186: the objectives' difficulty and their sum are deleted: {objectives}")
 
 
 @pytest.mark.parametrize("shared, detected_in_round", [("board_round", True), ("rogue_admin_round", True)])

@@ -128,8 +128,6 @@ def record(record_id: int, user) -> RoundRecord:
         raise errors.NotAPlayer()
     if found.debrief:
         found.debrief = debrief.seen_by(debrief.cleaned(found.debrief), bool(user.is_staff))
-    if found.score:
-        found.score = lifecycle.score_seen_by(found.score, bool(user.is_staff))
     return as_forfeit(found)
 
 

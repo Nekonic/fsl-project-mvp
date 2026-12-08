@@ -35,5 +35,5 @@ def test_both_human_players_read_the_same_score_once_the_round_ends(pvp_round):
     attack, defence = pvp_round["scores"]
 
     assert attack.ok and defence.ok, (attack.text, defence.text)
-    assert plays.as_a_player_sees_it(attack.body) == defence.body, (
+    assert attack.body == defence.body, (
         "the two players of one ended round read different scores")

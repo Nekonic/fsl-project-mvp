@@ -51,4 +51,4 @@ def test_a_block_everything_reload_goes_live_saying_nothing_and_the_starting_ver
     assert blocked_round["mistakes"]["made"] == [], blocked_round["mistakes"]
     assert blocked_round["scored"].ok, blocked_round["scored"].text
     objectives = blocked_round["scored"].body["objectives"]
-    assert objectives["lost"] == [] and objectives["weighted"] == 0, objectives
+    assert objectives["lost"] == [] and set(objectives) == {"lost", "kept"}, objectives
