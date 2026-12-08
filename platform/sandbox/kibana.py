@@ -85,7 +85,13 @@ PATTERN_IN_QUERY = frozenset({("GET", "internal/data_views/fields"), ("POST", "i
 SUGGESTIONS = re.compile(r"internal/kibana/suggestions/values/(?P<index>[a-z0-9*-]+)")
 SEARCH = re.compile(r"internal/search/ese(?:/(?P<id>[A-Za-z0-9_=-]+))?")
 QUERY_PAIR = re.compile(r"(?P<name>[A-Za-z_]+)=(?P<value>[^&]*)")
-REACHES_PAST_THE_INDEX = frozenset({"index", "_index", "indices", "namespace", "namespaces"})
+REACHES_PAST_THE_INDEX = frozenset({"index", "_index", "indices", "namespace", "namespaces", "target_index"})
+PAST_THE_QUERY_IN_PARAMS = frozenset({"q", "query", "aggs", "aggregations", "suggest", "knn", "retriever", "rank",
+                                      "sub_searches"})
+PAST_THE_QUERY_IN_BODY = frozenset({"suggest", "knn", "retriever", "rank", "sub_searches"})
+AGGREGATION_KEYS = ("aggs", "aggregations")
+TERMS_AGGREGATIONS = ("terms", "significant_terms", "significant_text")
+SUGGESTED_BY_AGGREGATION = "terms_agg"
 BACKING_INDEX = ".ds-{}"
 FORWARDED_HEADERS = frozenset({"content-type", "accept", "elastic-api-version"})
 FORWARDED_PREFIXES = ("kbn-", "x-elastic-", "x-kbn-")
@@ -464,9 +470,47 @@ def _search_refusal(method, found, given, body, pattern):
     params = given.get("params") if isinstance(given, dict) else None
     if not isinstance(params, dict) or not _ours(params.get("index"), pattern):
         return f"a search here reads {pattern or 'one index pattern'} alone"
+    widened = _reaches_past_the_query(params)
+    if widened:
+        return widened
     return _reaches_past_the_index([{key: value for key, value in given.items() if key != "params"},
                                     _without_own_index_terms(
                                         {key: value for key, value in params.items() if key != "index"}, pattern)])
+
+
+def _reaches_past_the_query(params):
+    search = params.get("body", {})
+    if not isinstance(search, dict):
+        return "a search body here is a JSON object"
+    named = (PAST_THE_QUERY_IN_PARAMS & set(params)) | (PAST_THE_QUERY_IN_BODY & set(search))
+    if named:
+        return f"the search names {sorted(named)[0]!r}, which reads documents its query does not match"
+    return _aggregation_past_the_query(params)
+
+
+def _aggregation_past_the_query(given):
+    if isinstance(given, dict):
+        for listed in AGGREGATION_KEYS:
+            named = given.get(listed)
+            for aggregation in named.values() if isinstance(named, dict) else ():
+                if isinstance(aggregation, dict) and "global" in aggregation:
+                    return "a global aggregation reads every document, whatever the query matches"
+                if isinstance(aggregation, dict) and any(map(_lists_unmatched_terms,
+                                                             (aggregation.get(kind) for kind in TERMS_AGGREGATIONS))):
+                    return "a terms aggregation with min_doc_count 0 lists terms the query does not match"
+        given = list(given.values())
+    if isinstance(given, list):
+        return next((found for found in map(_aggregation_past_the_query, given) if found), None)
+    return None
+
+
+def _lists_unmatched_terms(terms):
+    if not isinstance(terms, dict) or "min_doc_count" not in terms:
+        return False
+    try:
+        return float(terms["min_doc_count"]) < 1
+    except (TypeError, ValueError):
+        return False
 
 
 def _index_probe(given):
@@ -537,6 +581,8 @@ def refusal(method, uri, body, patterns):
     if method == "POST" and found:
         if not _ours(found["index"], pattern):
             return f"values are suggested from {pattern} alone"
+        if not isinstance(given, dict) or not isinstance(given.get("filters", []), (list, type(None))):
+            return "values are suggested with a list of filters"
         return _reaches_past_the_index(given)
     found = SEARCH.fullmatch(route)
     if method in ("POST", "DELETE") and found:
@@ -575,20 +621,41 @@ def shown_as_the_view_shows(method, uri, body):
 
 def from_time(method, uri, body, since):
     asked = GATED.fullmatch(uri.partition("?")[0])
-    if since is None or method != "POST" or not asked or not SEARCH.fullmatch(asked["route"]):
+    if since is None or method != "POST" or not asked:
+        return body
+    suggesting, searching = SUGGESTIONS.fullmatch(asked["route"]), SEARCH.fullmatch(asked["route"])
+    if not suggesting and not searching:
         return body
     try:
         given = json.loads(body)
     except ValueError:
         return body
+    held = _suggested_since(given, since) if suggesting else _searched_since(given, since)
+    return body if held is None else json.dumps(held).encode()
+
+
+def _since_filter(since):
+    return {"range": {"@timestamp": {"gte": since}}}
+
+
+def _searched_since(given, since):
     params = given.get("params") if isinstance(given, dict) else None
-    search = params.get("body") if isinstance(params, dict) else None
+    search = params.setdefault("body", {}) if isinstance(params, dict) else None
     if not isinstance(search, dict):
-        return body
+        return None
     asked_query = search.get("query")
     search["query"] = {"bool": {"must": [asked_query] if isinstance(asked_query, dict) else [],
-                                "filter": [{"range": {"@timestamp": {"gte": since}}}]}}
-    return json.dumps(given).encode()
+                                "filter": [_since_filter(since)]}}
+    return given
+
+
+def _suggested_since(given, since):
+    if not isinstance(given, dict):
+        return None
+    filters = given.get("filters")
+    given["filters"] = [*(filters if isinstance(filters, list) else []), _since_filter(since)]
+    given["method"] = SUGGESTED_BY_AGGREGATION
+    return given
 
 
 def forward(method, uri, headers, body, config: KibanaConfig, since=None, send=urllib.request.urlopen):

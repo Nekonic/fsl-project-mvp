@@ -58,6 +58,43 @@ def test_a_search_is_held_to_logs_from_the_given_time_and_keeps_its_own_query():
         "must": [{"match_all": {}}], "filter": [{"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]}}
 
 
+def test_a_search_with_no_body_of_its_own_is_still_held_to_the_given_time():
+    sent = json.loads(kibana.from_time("POST", f"/kibana/s/{OWN_SPACE}/internal/search/ese",
+                                       json.dumps({"params": {"index": "logs-1-*"}}).encode(),
+                                       "2026-11-30T00:00:00+00:00"))
+
+    assert sent["params"]["body"]["query"]["bool"]["filter"] == [
+        {"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]
+
+
+def test_a_value_suggestion_is_held_to_the_given_time_by_an_aggregation_that_keeps_its_own_filters():
+    asked = {"field": "url", "query": "/", "method": "terms_enum",
+             "filters": [{"term": {"event_type": "alert"}}], "fieldMeta": {"name": "url"}}
+    sent = json.loads(kibana.from_time("POST", f"/kibana/s/{OWN_SPACE}/internal/kibana/suggestions/values/logs-1-*",
+                                       json.dumps(asked).encode(), "2026-11-30T00:00:00+00:00"))
+
+    assert sent == {**asked, "method": "terms_agg", "filters": [
+        {"term": {"event_type": "alert"}}, {"range": {"@timestamp": {"gte": "2026-11-30T00:00:00+00:00"}}}]}, (
+        "secure review 12-08: suggestions listed values from earlier allocations; terms_enum's index_filter only "
+        "skips whole shards, so the aggregation method is what holds the filter to documents")
+
+
+def test_the_gate_holds_a_learner_s_value_suggestions_to_their_round_s_start(as_defender, forwarded, board_round):
+    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/kibana/suggestions/values/logs-1-*",
+                   body={"field": "url", "query": "/", "filters": [], "method": "terms_enum"})
+
+    assert answer.status_code == 200
+    assert forwarded.since == [board_round.started.isoformat()]
+
+
+def test_the_gate_refuses_a_global_aggregation_without_forwarding(as_defender, forwarded):
+    answer = gated(as_defender, f"/kibana/s/{OWN_SPACE}/internal/search/ese", body={"params": {
+        "index": "logs-1-*", "body": {"size": 0, "aggs": {"g": {"global": {}, "aggs": {"h": {"top_hits": {}}}}}}}})
+
+    assert answer.status_code == 403
+    assert forwarded == []
+
+
 def test_the_gate_refuses_another_round_s_space_in_korean_without_forwarding(as_defender, forwarded):
     answer = gated(as_defender, "/kibana/s/soc-logs-2/internal/search/ese", body=SEARCH)
 
