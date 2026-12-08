@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import pathlib
 import re
@@ -232,7 +233,8 @@ def test_every_limit_keyed_on_an_address_takes_the_one_realip_set():
     keys = {one.args[1]: [[entry.name, *entry.args] for entry in one.block] for one in http().children("map")}
 
     assert zones["zone=sign_up:1m"] == zones["zone=sign_in:1m"] == "$limited_poster"
-    assert ["0:POST", "$binary_remote_addr"] in keys["$limited_poster"]
+    assert ["0:POST", "$remote_prefix"] in keys["$limited_poster"]
+    assert ["default", "$binary_remote_addr"] in keys["$remote_prefix"]
     assert ["default", "$binary_remote_addr"] in keys["$limited_address"]
     assert http().child("geo", "$from_the_platform_host").args == ["$from_the_platform_host"], (
         "the platform host's own exemption is read from $remote_addr after realip, so the proxy itself is not exempt")
@@ -416,6 +418,30 @@ def mapped(variable, given):
             if taken:
                 return re.sub(r"\$(\w+)", lambda name: taken.groupdict().get(name[1], name[0]), one.args[0])
     return found.values("default")[0][0]
+
+
+IPV6_PREFIXES = ("2001:db8:1:2", "2001:db8:0:0", "2001:0:0:5", "2001:0:1:0", "2001:db8:0:1", "2400:cb00:0:0", "fe80:0:0:0")
+
+
+def interface_ids():
+    hextets = ("0", "1", "abcd")
+    return [":".join((one, two, three, four)) for one in hextets for two in hextets
+            for three in hextets for four in hextets]
+
+
+@pytest.mark.parametrize("prefix", IPV6_PREFIXES)
+def test_sign_in_and_sign_up_limit_every_ipv6_address_of_one_slash_64_under_one_key(prefix):
+    wanted = ":".join(f"{int(hextet, 16):x}" for hextet in prefix.split(":"))
+    for interface in interface_ids():
+        written = ipaddress.ip_address(f"{prefix}:{interface}").compressed
+
+        assert mapped("$remote_prefix", written) == wanted, written
+
+
+def test_an_ipv4_caller_keeps_its_own_address_as_the_sign_in_key():
+    assert mapped("$remote_prefix", "198.51.100.7") == "$binary_remote_addr"
+    assert mapped("$remote_prefix", "::ffff:198.51.100.7") == "$binary_remote_addr"
+    assert mapped("$limited_poster", "0:POST") == "$remote_prefix"
 
 
 def test_a_bearer_request_without_a_session_cookie_is_limited_by_its_own_token():

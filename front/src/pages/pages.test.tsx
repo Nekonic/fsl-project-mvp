@@ -13,7 +13,7 @@ import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
 import { score } from "../../mock/fixtures/result";
-import { safeNext } from "./Login";
+import { Login, safeNext } from "./Login";
 import { Result, viewerSide } from "./Result";
 import { RoundAttack } from "./RoundAttack";
 import { RoundDefence } from "./RoundDefence";
@@ -1676,6 +1676,89 @@ describe("signup with Turnstile", () => {
     await settle();
     expect(page.container.querySelector(".turnstile")).toBeNull();
     expect(document.querySelector("script[src*='challenges.cloudflare.com']")).toBeNull();
+  });
+});
+
+describe("sign-in with Turnstile after repeated failures", () => {
+  const SIGNED_IN = { user: "operator", is_staff: true, must_change_password: false, approved: true };
+  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const required = { errors: [{ path: "turnstile", code: "turnstile_required" }] };
+
+  function typeCredentials(page: ReturnType<typeof render>) {
+    fireEvent.input(page.container.querySelector("input[name=username]") as HTMLInputElement, { target: { value: "operator" } });
+    fireEvent.input(page.container.querySelector("input[name=password]") as HTMLInputElement, { target: { value: "long-enough-pass" } });
+    fireEvent.submit(page.container.querySelector("form") as HTMLFormElement);
+  }
+
+  it("shows no widget and reads no site key while the API asks for no check", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+      if (init?.method === "POST") return answer(401, { errors: [{ path: "", code: "wrong_credentials" }] });
+      return answer(200, { ok: true });
+    }));
+    const page = render(<Login params={{}} />);
+    typeCredentials(page);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.wrong_credentials")));
+    expect(page.container.querySelector(".turnstile")).toBeNull();
+    expect(asked.some((one) => one.includes("/api/auth/signup/"))).toBe(false);
+  });
+
+  it("on turnstile_required shows the widget with the sign-in action and resends the sign-in with its token", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const rendered: Record<string, unknown>[] = [];
+    window.turnstile = {
+      render: (_where, options) => {
+        rendered.push(options);
+        (options.callback as (token: string) => void)("token-placeholder");
+        return "widget-1";
+      },
+      reset: () => undefined,
+      remove: () => undefined,
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        sent.push(JSON.parse(String(init.body)));
+        return sent.length === 1 ? answer(400, required) : answer(200, SIGNED_IN);
+      }
+      if (String(input).includes("/api/auth/signup/")) return answer(200, { turnstile_site_key: "site-placeholder" });
+      return answer(200, { ok: true });
+    }));
+    const signedIn = vi.fn();
+    const page = render(
+      <SessionContext.Provider value={{ me: undefined, loading: false, reload: () => undefined, signedIn }}>
+        <Login params={{}} />
+      </SessionContext.Provider>,
+    );
+    typeCredentials(page);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]).toEqual({ username: "operator", password: "long-enough-pass", turnstile: "" });
+    expect(rendered[0]).toMatchObject({ sitekey: "site-placeholder", action: "signin" });
+    expect(sent[1]).toEqual({ username: "operator", password: "long-enough-pass", turnstile: "token-placeholder" });
+    await vi.waitFor(() => expect(signedIn).toHaveBeenCalledWith(SIGNED_IN));
+    delete window.turnstile;
+  });
+
+  it("says why it asks and keeps the button off until the check gives a token", async () => {
+    const sent: unknown[] = [];
+    window.turnstile = { render: () => "widget-1", reset: () => undefined, remove: () => undefined };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        sent.push(JSON.parse(String(init.body)));
+        return answer(400, required);
+      }
+      if (String(input).includes("/api/auth/signup/")) return answer(200, { turnstile_site_key: "site-placeholder" });
+      return answer(200, { ok: true });
+    }));
+    const page = render(<Login params={{}} />);
+    typeCredentials(page);
+    await vi.waitFor(() => expect(page.container.querySelector(".turnstile")).not.toBeNull());
+    expect(page.container.textContent).toContain(t("error.turnstile_required"));
+    const button = page.container.querySelector("button[type=submit]") as HTMLButtonElement;
+    await vi.waitFor(() => expect(button.disabled).toBe(true));
+    fireEvent.submit(page.container.querySelector("form") as HTMLFormElement);
+    expect(sent).toHaveLength(1);
+    delete window.turnstile;
   });
 });
 

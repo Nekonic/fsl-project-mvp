@@ -16,6 +16,12 @@ class SignInBlock(models.Model):
         constraints = [models.UniqueConstraint(fields=["kind", "value"], name="one_block_per_caller")]
 
 
+class SignInCount(models.Model):
+    key = models.CharField(max_length=255, unique=True)
+    count = models.PositiveIntegerField(default=0)
+    until = models.DateTimeField(db_index=True)
+
+
 class VpnProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="vpn_profile")
     public_key = models.CharField(max_length=64)

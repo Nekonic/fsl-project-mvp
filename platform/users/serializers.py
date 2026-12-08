@@ -5,13 +5,13 @@ from rest_framework import serializers
 class Credentials(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     password = serializers.CharField(max_length=4096, trim_whitespace=False)
+    turnstile = serializers.CharField(max_length=2048, required=False, default="", allow_blank=True,
+                                      source="turnstile_token")
 
 
 class SignUp(Credentials):
     email = serializers.EmailField(max_length=254)
     username = serializers.RegexField(r"^[\w.@+-]+\Z", max_length=150)
-    turnstile = serializers.CharField(max_length=2048, required=False, default="", allow_blank=True,
-                                      source="turnstile_token")
 
 
 class SignUpSettings(serializers.Serializer):
@@ -63,7 +63,7 @@ class Account(serializers.Serializer):
 
 class Block(serializers.Serializer):
     id = serializers.IntegerField()
-    kind = serializers.ChoiceField(choices=["address", "fingerprint"])
+    kind = serializers.ChoiceField(choices=["address"])
     value = serializers.CharField()
     username = serializers.CharField()
     reason = serializers.CharField()

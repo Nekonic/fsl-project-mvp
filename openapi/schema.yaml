@@ -2987,11 +2987,8 @@ components:
     BlockKindEnum:
       enum:
       - address
-      - fingerprint
       type: string
-      description: |-
-        * `address` - address
-        * `fingerprint` - fingerprint
+      description: '* `address` - address'
     BotAskRequest:
       type: object
       properties:
@@ -3229,6 +3226,10 @@ components:
           type: string
           minLength: 1
           maxLength: 4096
+        turnstile:
+          type: string
+          default: ''
+          maxLength: 2048
       required:
       - password
       - username
@@ -5285,15 +5286,15 @@ components:
           type: string
           minLength: 1
           maxLength: 4096
+        turnstile:
+          type: string
+          default: ''
+          maxLength: 2048
         email:
           type: string
           format: email
           minLength: 1
           maxLength: 254
-        turnstile:
-          type: string
-          default: ''
-          maxLength: 2048
       required:
       - email
       - password
@@ -5956,7 +5957,6 @@ components:
       - does_not_exist
       - duplicate_key
       - elastic_unavailable
-      - email_taken
       - empty
       - engine_refused
       - ground_truth_unavailable
@@ -6033,6 +6033,7 @@ components:
       - too_many
       - tool_unavailable
       - turnstile_failed
+      - turnstile_required
       - turnstile_unavailable
       - unavailable
       - unknown_account

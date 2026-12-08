@@ -3,9 +3,9 @@ import requests
 from django.contrib.auth import get_user_model
 
 from cr.config import SIGN_UP_FROM, SIGN_UP_FROM_ANYWHERE, sign_up_from, turnstile as turnstile_config
-from tests.conftest import CALLER
+from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
-from users import turnstile
+from users import blocks, turnstile
 
 STRONG = "violet-harbour-1187"
 KEYS = {"CR_TURNSTILE_SITE_KEY": "site-placeholder", "CR_TURNSTILE_SECRET": "secret-placeholder"}
@@ -141,3 +141,96 @@ def test_turnstile_opens_sign_up_to_every_address_unless_the_networks_are_named(
     assert sign_up_from({}) == SIGN_UP_FROM
     assert sign_up_from(KEYS) == SIGN_UP_FROM_ANYWHERE
     assert sign_up_from({**KEYS, "CR_SIGNUP_FROM": "192.168.2.0/24"}) == ("192.168.2.0/24",)
+
+
+def sign_in(browser, username, password, address, token=None):
+    body = {"username": username, "password": password}
+    if token is not None:
+        body["turnstile"] = token
+    return browser.post("/api/auth/login/", body, format="json", REMOTE_ADDR=address)
+
+
+def guessed(browser, username, times):
+    for number in range(times):
+        assert sign_in(browser, username, "wrong-password-0", f"2001:db8:{number + 1:x}::1").status_code == 401
+
+
+SIGN_IN_PASSED = {"success": True, "hostname": "testserver", "action": turnstile.SIGN_IN_ACTION}
+
+
+def test_after_five_failures_from_any_addresses_a_staff_sign_in_needs_a_challenge(browser, make_user, turnstile_on,
+                                                                                    verified):
+    make_user("operator", staff=True)
+    asked = verified(SIGN_IN_PASSED)
+    guessed(browser, "operator", blocks.TIERS["staff"]["challenged_after"])
+
+    refused(sign_in(browser, "operator", PASSWORD, "198.51.100.40"), 400, "turnstile_required", path="turnstile")
+    refused(sign_in(browser, "operator", "wrong-password-0", "198.51.100.41"), 400, "turnstile_required",
+            path="turnstile")
+    assert asked == []
+
+    answer = sign_in(browser, "operator", PASSWORD, "198.51.100.42", "token-placeholder")
+
+    assert answer.status_code == 200 and answer.json()["user"] == "operator"
+    assert asked == [{"secret": "secret-placeholder", "response": "token-placeholder", "remoteip": "198.51.100.42"}]
+
+
+def test_a_learner_username_needs_a_challenge_only_after_ten_failures(browser, make_user, turnstile_on, verified):
+    make_user("learner")
+    verified(SIGN_IN_PASSED)
+    guessed(browser, "learner", blocks.TIERS["learner"]["challenged_after"] - 1)
+
+    assert sign_in(browser, "learner", "wrong-password-0", "198.51.100.40").status_code == 401
+    refused(sign_in(browser, "learner", PASSWORD, "198.51.100.41"), 400, "turnstile_required", path="turnstile")
+
+
+def test_the_challenge_holds_only_the_guessed_username(browser, make_user, turnstile_on, verified):
+    make_user("operator", staff=True)
+    make_user("learner")
+    verified(SIGN_IN_PASSED)
+    guessed(browser, "operator", blocks.TIERS["staff"]["challenged_after"])
+
+    assert sign_in(browser, "learner", PASSWORD, "198.51.100.40").status_code == 200
+
+
+@pytest.mark.parametrize("said", [
+    {"success": False},
+    {"success": True, "hostname": "testserver", "action": turnstile.ACTION},
+])
+def test_a_challenged_sign_in_with_a_token_that_does_not_pass_is_refused_before_the_password(
+        browser, make_user, turnstile_on, verified, said):
+    make_user("operator", staff=True)
+    guessed(browser, "operator", blocks.TIERS["staff"]["challenged_after"])
+    verified(said)
+
+    refused(sign_in(browser, "operator", PASSWORD, "198.51.100.40", "token-placeholder"), 400, "turnstile_failed",
+            path="turnstile")
+
+
+def test_a_passed_sign_in_clears_the_challenge(browser, make_user, turnstile_on, verified):
+    make_user("operator", staff=True)
+    verified(SIGN_IN_PASSED)
+    guessed(browser, "operator", blocks.TIERS["staff"]["challenged_after"])
+    assert sign_in(browser, "operator", PASSWORD, "198.51.100.40", "token-placeholder").status_code == 200
+
+    assert sign_in(browser, "operator", PASSWORD, "198.51.100.41").status_code == 200
+
+
+def test_with_turnstile_off_a_guessed_username_signs_in_with_no_challenge(browser, make_user, monkeypatch, verified):
+    for name in KEYS:
+        monkeypatch.delenv(name, raising=False)
+    make_user("operator", staff=True)
+    asked = verified({"success": False})
+    guessed(browser, "operator", blocks.TIERS["staff"]["challenged_after"] * 3)
+
+    assert sign_in(browser, "operator", PASSWORD, "198.51.100.40").status_code == 200
+    assert asked == []
+
+
+def test_the_platform_host_signs_in_a_challenged_username_with_no_token(browser, make_user, turnstile_on, verified):
+    make_user("operator", staff=True)
+    asked = verified(SIGN_IN_PASSED)
+    guessed(browser, "operator", blocks.TIERS["staff"]["challenged_after"])
+
+    assert sign_in(browser, "operator", PASSWORD, "127.0.0.1").status_code == 200
+    assert asked == []

@@ -42,8 +42,21 @@ def inactive_refusal(username: str, password: str) -> str | None:
     return "account_disabled" if DisabledAccount.objects.filter(user=waiting).exists() else "account_pending"
 
 
-def sign_in(request, username: str, password: str):
+def caller_hostname(request) -> str:
+    return urlsplit("//" + request.get_host()).hostname or ""
+
+
+def challenged_when_guessed(request, username: str, turnstile_token: str) -> None:
+    if not turnstile.on() or blocks.from_the_platform_host(blocks.address(request)) or not blocks.challenged(username):
+        return
+    if not turnstile_token:
+        raise errors.Invalid(code="turnstile_required", path="turnstile")
+    turnstile.check(turnstile_token, blocks.address(request), caller_hostname(request), turnstile.SIGN_IN_ACTION)
+
+
+def sign_in(request, username: str, password: str, turnstile_token: str = ""):
     refused_while_blocked(request)
+    challenged_when_guessed(request, username, turnstile_token)
     user = auth.authenticate(request, username=username, password=password)
     refusal = inactive_refusal(username, password) if user is None else None
     if refusal is not None:
@@ -52,7 +65,7 @@ def sign_in(request, username: str, password: str):
         blocks.failed(request, username)
         refused_while_blocked(request)
         raise errors.NotSignedIn(code="wrong_credentials")
-    blocks.succeeded(request)
+    blocks.succeeded(request, user.get_username())
     auth.login(request, user)
     return user
 
@@ -85,7 +98,7 @@ def change_password(request, current_password: str, new_password: str) -> None:
     refusals = password_errors(user.username, new_password, path="new_password", user=user)
     if refusals:
         raise errors.Invalid(errors=tuple(refusals))
-    blocks.succeeded(request)
+    blocks.succeeded(request, user.get_username())
     user.set_password(new_password)
     user.save(update_fields=["password"])
     PasswordChangeRequired.objects.filter(user=user).delete()
@@ -120,18 +133,19 @@ def sign_up(request, email: str, username: str, password: str, turnstile_token: 
     if blocks.sign_ups_from(request) >= SIGN_UPS_PER_ADDRESS_PER_HOUR:
         raise errors.TooMany(code="sign_ups_throttled", params={"retry_after": blocks.COUNTED_FOR})
     if not (request.user.is_authenticated and request.user.is_staff):
-        turnstile.check(turnstile_token, blocks.address(request), urlsplit("//" + request.get_host()).hostname or "")
+        turnstile.check(turnstile_token, blocks.address(request), caller_hostname(request))
     refusals = []
-    if users.filter(email__iexact=email).exists():
-        refusals.append(errors.FieldError(path="email", code="email_taken"))
     if users.filter(username__iexact=username).exists():
         refusals.append(errors.FieldError(path="username", code="username_taken"))
     refusals += password_errors(username, password)
     if refusals:
         raise errors.Invalid(errors=tuple(refusals))
-    user = users.create_user(username=username, email=email, password=password, is_active=False)
     blocks.count_sign_up(request)
-    return user
+    if users.filter(email__iexact=email).exists():
+        unsaved = get_user_model()(username=username, email=email, is_active=False)
+        unsaved.set_password(password)
+        return unsaved
+    return users.create_user(username=username, email=email, password=password, is_active=False)
 
 
 def user(username: str):
