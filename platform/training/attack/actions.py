@@ -251,11 +251,13 @@ def spend_from_log(found: Round) -> int:
 def next_origin(found: Round, player: Player) -> origins.Remaining:
     writable(found)
     reached = range_of(found)
-    given_up = origins.give_up(found, origins.wearing(found))
+    leaving = origins.wearing(found)
+    given_up = origins.give_up(found, leaving)
     if given_up is not None:
         origins.announce(found, [given_up])
-    refused = origins.switch(found, reached)
-    stop_runs(found, "origin_spent", reached)
+    moved, refused = origins.switch(found, reached, leaving)
+    if moved:
+        stop_runs(found, "origin_left", reached)
     if refused:
         raise refused[0]
     return origins.remaining(found)

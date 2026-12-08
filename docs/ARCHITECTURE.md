@@ -1139,7 +1139,7 @@ sudo docker compose start platform refill
 | Elasticsearch, Kibana | 9200, 5601은 플랫폼 VM loopback에만 열림. 인증은 켜지 않음. space 안 Kibana API 호출은 nginx가 플랫폼의 `/kibana-gate/`로 넘기고, Discover가 쓰지 않는 호출(개발 도구, `bsearch`, ES\|QL 등)은 한국어 안내와 함께 403 |
 | 비밀값 | OpenStack 프로젝트 비밀번호 `/opt/cr/openstack-password`(0600)와 DB 비밀번호 `/opt/cr/store-password`(0640)는 compose secret으로 읽음. 컨테이너 환경 변수에는 없음 |
 | DB | `cr-postgres`는 포트를 열지 않고 내부 네트워크 `store`에만 붙음. 거기에는 `platform`과 `refill`만 있고 `bots`는 없음 |
-| range VM | 학습자는 Kali에서 root(`NOPASSWD:ALL`). 그래서 소진된 출발지는 학습자가 손댈 수 없는 infra 라우터에서 끊음. stack 사이, stack과 플랫폼 사이 격리는 VM 밖의 Neutron 보안 그룹과 port security가 맡음 |
+| range VM | 학습자는 Kali에서 root(`NOPASSWD:ALL`). 그래서 Kali가 떠난 출발지(`attack_next_origin`으로 넘긴 IP)는 학습자가 손댈 수 없는 infra 라우터에서 끊음. 차단된 뒤에도 Kali가 쓰고 있는 출발지는 끊지 않음. stack 사이, stack과 플랫폼 사이 격리는 VM 밖의 Neutron 보안 그룹과 port security가 맡음 |
 | Docker 소켓 | 플랫폼 VM의 어떤 서비스에도 마운트하지 않음 |
 
 ## 남은 작업

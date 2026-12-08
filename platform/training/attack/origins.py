@@ -213,21 +213,23 @@ def announce(found: Round, fallen: Sequence[Origin]) -> None:
         log.append(found.pk, "origins.spent", {}, player_side="attack")
 
 
-def left_behind(found: Round) -> tuple[list[Origin], Origin | None]:
+def left_behind(found: Round, leaving: Origin) -> tuple[list[Origin], Origin | None]:
     with transaction.atomic():
         held = list(Origin.objects.select_for_update().filter(round=found))
         worn, following = worn_of(held), following_of(held)
-        if worn is None:
-            return [], following
+        if worn is None or worn.pk != leaving.pk:
+            return [], None
         end = held.index(following) if following is not None else len(held)
         passed = [row for row in held[held.index(worn):end] if row.left_at is None]
         Origin.objects.filter(pk__in=[row.pk for row in passed]).update(left_at=timezone.now())
     return passed, following
 
 
-def switch(found: Round, reached) -> list[errors.Unavailable]:
+def switch(found: Round, reached, leaving: Origin) -> tuple[bool, list[errors.Unavailable]]:
     settings = configured()
-    passed, following = left_behind(found)
+    passed, following = left_behind(found, leaving)
+    if not passed:
+        return False, []
     try:
         if following is not None:
             box.wear_origin({"source_ip": following.ip}, reached.runner(PROXY))
@@ -235,7 +237,7 @@ def switch(found: Round, reached) -> list[errors.Unavailable]:
         refused = closed_at_the_edge(passed, reached.runner(settings.edge.role), settings.edge)
     if following is not None:
         log.append(found.pk, ORIGIN_SWITCHED, {"ip": following.ip, "by": GIVEN_UP}, player_side="attack")
-    return refused
+    return True, refused
 
 
 def closed_at_the_edge(fallen: Sequence[Origin], router, settings) -> list[errors.Unavailable]:

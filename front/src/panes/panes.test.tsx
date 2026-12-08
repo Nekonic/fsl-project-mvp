@@ -291,6 +291,11 @@ describe("FiredState", () => {
     const shown = render(<FiredState fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_spent" }} refused={[403]} />);
     expect(shown.container.textContent).toBe(t("cases.tool_stopped.origin_spent"));
   });
+
+  it("says the platform stopped a tool because the player moved on to the next IP", () => {
+    const shown = render(<FiredState fired={{ ...last, running: false, exit_code: 143, stopped_by: "origin_left" }} refused={[403]} />);
+    expect(shown.container.textContent).toBe(t("cases.tool_stopped.origin_left"));
+  });
 });
 
 describe("Score while the final judge is pending", () => {

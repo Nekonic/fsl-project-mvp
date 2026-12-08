@@ -41,6 +41,7 @@ SHARED_KINDS = frozenset(name for name, kind in log.KINDS.items()
                          if kind.visible_to == log.BOTH and not name.startswith(("round.", "player.")))
 ROUND_END = "round.ended"
 ORIGIN_SWITCHED = "origin.switched"
+ORIGIN_SPENT = "origin.spent"
 REFUSED_BY = frozenset({"deny", "limit_req"})
 GIVEN_UP = "player"
 DENIED_STATUS = "403"
@@ -819,11 +820,14 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
     runs = tool_runs(found, events)
     sent = run_requests(found, marked or {}, matches or {})
     denies = denies_by_version(found)
+    forced = any(event["kind"] == ORIGIN_SWITCHED and event["body"].get("by") in REFUSED_BY for event in events)
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
             lane = DEFENCE if event["body"].get("penalty") else BOTH
         if event["kind"] == ORIGIN_SWITCHED and event["body"].get("by") in REFUSED_BY:
+            lane = BOTH
+        if event["kind"] == ORIGIN_SPENT and event["body"].get("by") in REFUSED_BY and not forced:
             lane = BOTH
         if lane is None:
             continue

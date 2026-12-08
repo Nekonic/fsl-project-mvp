@@ -1443,3 +1443,16 @@ def test_a_site_pane_row_carries_the_same_cells_as_every_action_row(monkeypatch)
 
     assert (row["via"], row["count"], row["alerted_requests"], row["blocked"], row["denied"], row["limited"]) == (
         "site", 1, 0, 0, 0, 0)
+
+
+def test_a_deny_spend_the_attacker_later_moved_on_from_is_on_the_shared_lane_and_the_move_on_the_attacker_s():
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    log.append(found.pk, "origin.spent", {"ip": ORIGIN, "by": "deny", "spent_at": (AT + timedelta(seconds=5)).isoformat()},
+               player_side="attack")
+    log.append(found.pk, "origin.switched", {"ip": "181.8.0.10", "by": "player"}, player_side="attack")
+
+    rows = [row for row in debrief.event_rows(found) if row["kind"] in ("origin.spent", "origin.switched")]
+
+    assert [(row["lane"], row["kind"]) for row in rows] == [("both", "origin.spent"), ("attack", "origin.switched")], (
+        "review: with no forced switch the defender's lane had no row when their deny took effect")

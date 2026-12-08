@@ -106,7 +106,7 @@ def test_moving_on_from_a_refused_origin_drops_it_at_the_edge_stops_its_runs_and
     assert (answer.json()["remaining"]["origin"]["ip"], answer.json()["remaining"]["origin_spent"]) == (BR, False)
     assert cloud.edge.matching(f"nft add element ip edge spent {{ {RU} }}")
     assert cloud.edge.matching(f"conntrack -D -s {RU}")
-    assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_spent"
+    assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_left"
     assert cloud.worn() == [RU, BR]
     left = origins.Origin.objects.get(round=frail, ip=RU)
     assert (left.spent_by, left.spent_at) == ("deny", refused_at) and left.left_at is not None
@@ -215,7 +215,7 @@ def test_a_case_sent_after_its_origin_was_refused_but_before_the_box_moved_names
     origins.marked_spent(frail, RU, after_start(frail, 1), "deny")
 
     browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
-    origins.switch(frail, origins.range_of(frail))
+    origins.switch(frail, origins.range_of(frail), origins.wearing(frail))
     browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
 
     assert [action.source_ip for action in frail.actions.order_by("id")] == [RU, BR], (
@@ -235,3 +235,17 @@ def test_the_edge_spent_set_holds_the_origins_the_box_left_not_every_spent_one(f
 
     assert cloud.edge.matching("nft -f -")[-1].stdin.splitlines()[2:] == [
         f"add element ip edge pool {{ {RU}, {US}, {BR} }}", f"add element ip edge spent {{ {RU} }}"]
+
+def test_a_second_move_on_from_the_same_origin_leaves_the_origin_the_first_one_moved_to(frail, browser, cloud):
+    stale = origins.wearing(frail)
+    browser.post(url(frail, "origins/next/"), format="json")
+
+    moved, refused = origins.switch(frail, origins.range_of(frail), stale)
+
+    held = {row.ip: row for row in origins.rows(frail)}
+    assert (moved, refused) == (False, [])
+    assert origins.wearing(frail).ip == BR and held[BR].left_at is None and held[US].left_at is None
+    assert cloud.worn() == [RU, BR]
+    assert len(cloud.edge.matching("edge spent {")) == 1, (
+        "review: two overlapping attack_next_origin calls moved RU to BR and then BR to US, leaving BR unspent "
+        "but dropped at the edge")
