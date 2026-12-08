@@ -11,6 +11,7 @@ from domain.round_rules import CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED, Phase
 from domain.types import ENGINE_WAF
 from telemetry import events as log
 from telemetry import waf_log
+from training.content import problems as content
 from training.models import Mistake, Player, Round, RuleSet
 
 DEFENCE = "defence"
@@ -21,7 +22,9 @@ _read_lock = threading.Lock()
 
 
 def counted_for(found: Round) -> bool:
-    return bool(found.matchup) and round_rules.mistakes_counted(found.matchup)
+    wargame = (found.snapshot.get("wargame") or {}).get("id")
+    return (bool(found.matchup) and round_rules.mistakes_counted(found.matchup)
+            and bool(wargame) and content.has_customers(wargame))
 
 
 def count_of(found: Round) -> int:
@@ -60,7 +63,8 @@ def unread_refusals(found: Round, addresses: Sequence[str]) -> list[waf_log.Cust
 def customer_refusals(found: Round, player: Player | None, addresses: Sequence[str]) -> list[dict]:
     if player is None or player.client != HUMAN or not addresses or found.started is None:
         return []
-    refused = unread_refusals(found, addresses)
+    browsed = found.allocation.browse_marker
+    refused = [one for one in unread_refusals(found, addresses) if not browsed or one.marker != browsed]
     if not refused:
         return []
     versions = list(RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("version"))

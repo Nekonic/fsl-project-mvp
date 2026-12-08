@@ -188,6 +188,10 @@ def loaded(path: Path) -> Any:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+def has_customers(root: Path, wargame_id: str) -> bool:
+    return (root / WARGAMES / wargame_id / "traffic.yaml").is_file()
+
+
 def traffic_profiles(folder: Path) -> tuple[str, ...]:
     if not (folder / "traffic.yaml").is_file():
         return ()

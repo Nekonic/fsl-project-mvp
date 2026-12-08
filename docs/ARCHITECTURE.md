@@ -601,8 +601,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - 실수(`training/defence/mistakes.py`)는 실제 고객이 막혔을 때만 셈. 라운드 읽기(`rules.count_mistakes`)가 WAF
   access log(`telemetry/waf_log.customer_refusals`)에서 고객 주소(`sandbox/customers.py`)의 요청 가운데 WAF가 막은
   것(ModSecurity나 `deny`의 403, upstream 없이 `limit_req`가 답한 429·503)을 찾아, 그때 적용돼 있던 WAF 버전마다
-  한 번(`kind: customer_refused`, `defence.mistake` 이벤트에 버전 번호) 셈. 라운드 시작 버전, 공격자·크롤러의
-  막힌 요청, IDS 변경은 세지 않음. corp에는 고객이 없어 실수도 없음. AI 방어자는 세지 않음. 세 번째 실수로
+  한 번(`kind: customer_refused`, `defence.mistake` 이벤트에 버전 번호) 셈. 라운드 시작 버전, 공격자의 막힌 요청,
+  크롤러 주소(`Round.traffic["crawler_addresses"]`)의 막힌 요청, 방어자 site 창의 요청(allocation의 `browse_marker`가
+  `request_id`인 것), IDS 변경은 세지 않음. `wargames/<id>/traffic.yaml`이 없는 워게임(지금은 w2)은 고객이 없으므로
+  실수도 세지 않음(`problems.has_customers`, `mistakes.counted`가 false). 그런 워게임에서도 플랫폼의 정상 케이스
+  전송(`customers.fire_pass`)은 고객 주소에서 계속 돎(`expect` 판정과 `origins_spent` 종료가 씀). AI 방어자는 세지 않음. 세 번째 실수로
   라운드는 방어 실패(`defender_failed`)로 끝나고, 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
 - 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
@@ -1079,8 +1082,8 @@ sudo docker compose start platform refill
 ## 워게임 추가
 
 1. 앱이 새것이면 `apps/<앱>/`에 Dockerfile과 소스를 둠. 버전이나 취약한 설정은 Dockerfile `ARG`로 받고, 기본값이
-   지금 이미지의 값임. 새 이미지는 `.github/workflows/images.yml`의 matrix에 넣음. 이미 있는 앱을 다른 설정으로 쓰면
-   이미지 이름을 따로 줌(`test_prebuilt_images.py`가 확인).
+   지금 이미지의 값임. 새 이미지는 `.github/workflows/images.yml`의 matrix와 `bin/platform-rebuild`의 `IMAGES`에 넣음
+   (`test_prebuilt_images.py`가 둘이 같은지 확인). 이미 있는 앱을 다른 설정으로 쓰면 이미지 이름을 따로 줌.
 2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 목표 판정 방식, 케이스 파일, 기본 고객 트래픽),
    `compose.yaml`(`build:`의 context는 `../../apps/<앱>`, args에 앱 설정), `objectives.yaml`,
    `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할, `cr-waf`의 `upstream:`에 대상 주소)을 둠. 필요하면
@@ -1089,7 +1092,8 @@ sudo docker compose start platform refill
    가리키면 `{site}`로 씀.
 4. 센서의 시작 룰을 `deploy/suricata/rules/<이름>.rules`에 씀. 공격 케이스마다 signature 하나이고 `msg`에 케이스의 `expect`를 넣음.
    `topology.yaml`의 `cr-ids` 장비 `baseline:`에 그 경로를 적음. 없으면 slot 재생성이 실패함.
-5. `deploy/roles/target/`에 compose 파일 링크 `w<번호>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`, `install.sh`의 `WARGAMES`에 넣음.
+5. `deploy/roles/target/`에 compose 파일 링크 `w<번호>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`에 넣음.
+   `install.sh`의 `WARGAMES`는 그 링크(`w[0-9]*.yaml`)에서 정해지므로 고치지 않음.
 6. target 이미지를 다시 굽고 `cloud.yaml`의 `compute.images.target`, `target_tag`, `compute.pool`에 stack 수를 적음.
    WAF와 kali, DNS는 바꾸지 않음.
 7. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.
