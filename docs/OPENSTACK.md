@@ -1494,7 +1494,18 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    `cr-platform` container is stopped, `up` starts it first, because the key is
    written into that container. The redone hand-over keeps every other line of
    `openstack.env`, `CR_SIDELOADED` included. `up` refuses a `--sideload` here,
-   because it applies only to a new VM.
+   because it applies only to a new VM. Then, hand-over redone or not, it
+   reads the four range lines of `/opt/cr/openstack.env`,
+   `CR_OPENSTACK_POOL`, `CR_OPENSTACK_TARGET_TAG`, `CR_OPENSTACK_IMAGES` and
+   `CR_OPENSTACK_FLAVORS`, and compares them with `compute.pool`,
+   `compute.target_tag`, `compute.images` and the range roles of
+   `compute.flavors` in `cloud.yaml`. When they differ it writes them in
+   place (the file keeps its other lines, its owner and mode 0600),
+   recreates the `platform` and `refill` containers, which read the file at
+   start, and prints the lines it changed. Every other line of the file,
+   the identity, `compute.availability_zone` and the subnets among them,
+   stays what the VM's first boot wrote; a change there takes
+   `up --replace`. `up --refresh` writes none of the four.
 5. It sends `POST fabric/`. It stops on drift (a resource that exists but
    differs from what the platform would create).
 6. It sends `DELETE leftovers/`, which removes what the ranges before this one
@@ -1613,9 +1624,20 @@ This command replaces the platform VM without losing data. It does these steps:
    as before.
 5. It detaches the old VM's `cr-platform.mgmt` port and moves the reserved
    floating IP to the new stack's port (`openstack floating ip unset --port`,
-   then `set --port`). If a later step fails, the command moves the floating
-   IP back, attaches the port to the old VM again, starts its two services
-   and deletes the new stack.
+   then `set --port`). If a later step fails, the command first prints that
+   failure (its type and message), then gives the old VM its place back and
+   does every step even when one before it fails: it moves the floating IP
+   back; it attaches the port to the old VM again, up to three tries 30 s
+   apart, and after a failed try (Nova's `os-interface` call can end in a
+   504 while the attach still goes through) it counts the port as attached
+   once `openstack port show -c device_id` names the old server; it starts
+   the old server if Nova shows it `SHUTOFF` and waits until it answers ssh;
+   it starts the old VM's two services again, or every service with
+   `docker compose up -d` when the server had to be started; and it deletes
+   the new stack. If any of these steps failed, the command stops with one
+   error that names the first failure and each failed step with the command
+   to run by hand (`docs/TROUBLESHOOTING.md`, "A replace's give-back got a
+   504 from Nova").
 6. It waits for the new VM's cloud-init and refuses when `cr-platform.service`
    is not active, naming `cloud-init status --long` and
    `journalctl -u cr-platform`; nothing is stored on that VM yet, the old VM gets its address back (step 5), and
@@ -1855,8 +1877,11 @@ names it (and, for the target, `compute.target_tag` its commit): the stacks'
 digest changes, so every stack is stale, and the refill `POST pool/` owes
 each slot no allocation holds deletes its stack and creates it again from the new
 images, then seeds its sensor (§6). A stack an allocation holds is replaced after
-its close. `bin/cloud up` sends `POST pool/` and waits. By hand, signed in as
-in §5.6:
+its close. `bin/cloud up` on a standing VM first writes the new
+`compute.images` (and `compute.target_tag`) into `/opt/cr/openstack.env` and
+recreates `platform` and `refill` (§5.2, step 4), then sends `POST pool/` and
+waits; `up --replace` writes them into the new VM's file at its first boot.
+By hand, signed in as in §5.6:
 
 ```bash
 P=http://ADDRESS:8000/api/staff/range
@@ -2450,8 +2475,9 @@ board and stack 4 for corp.
   own stack's index.
 
 To grow the pool, raise a count in `compute.pool` and run `uv run bin/cloud up
---replace`: `POST pool/` owes the new slots a refill, which creates their
-stacks. To shrink it, lower a count; `DELETE leftovers/` deletes the stacks
+--replace`, or plain `uv run bin/cloud up`, which writes the new count into the
+standing VM's `openstack.env` (§5.2, step 4): `POST pool/` owes the new slots a
+refill, which creates their stacks. To shrink it, lower a count; `DELETE leftovers/` deletes the stacks
 numbered beyond the new total. The pool's assignment decides which wargame
 each number runs: when a count moves, the refill `POST pool/` owes each free
 slot deletes a stack that runs another wargame and builds it for the

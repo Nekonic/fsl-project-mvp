@@ -985,6 +985,7 @@ class Resumed:
         monkeypatch.setattr(module, "hand_over",
                             lambda host, password, key, store, sideload=None: self.calls.append(("hand_over", store)))
         monkeypatch.setattr(module, "wait_for_api", lambda address: self.calls.append("api"))
+        monkeypatch.setattr(module, "carry_range_settings", lambda host, cloud: self.calls.append("range"))
 
     def resume(self, sideload=()):
         self.module.resume(self.cloud, self.environment, "203.0.113.7", list(sideload))
@@ -992,13 +993,13 @@ class Resumed:
 
 
 def test_a_platform_that_answers_and_took_its_hand_over_is_left_alone(monkeypatch, tmp_path):
-    assert Resumed(rebuild(), monkeypatch, tmp_path, answers=True, done=True).resume() == ["ssh", "api"]
+    assert Resumed(rebuild(), monkeypatch, tmp_path, answers=True, done=True).resume() == ["ssh", "range", "api"]
 
 
 def test_a_platform_that_answers_without_its_password_line_gets_the_hand_over_again(monkeypatch, tmp_path):
     calls = Resumed(rebuild(), monkeypatch, tmp_path, answers=True, done=False, holds=True).resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "api"], (
+    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "range", "api"], (
         "a container started before the password line went away still answers; the range build "
         "then fails, so the answer alone does not mean the hand-over was taken")
 
@@ -1007,17 +1008,17 @@ def test_a_stack_whose_platform_never_took_its_hand_over_gets_it_instead_of_a_tw
         monkeypatch, tmp_path):
     calls = Resumed(rebuild(), monkeypatch, tmp_path, done=False).resume()
 
-    assert calls == ["ssh", ("key", False, True), ("hand_over", None), "api"]
+    assert calls == ["ssh", ("key", False, True), ("hand_over", None), "range", "api"]
 
 
 def test_a_platform_that_took_its_hand_over_and_is_still_booting_is_waited_for(monkeypatch, tmp_path):
-    assert Resumed(rebuild(), monkeypatch, tmp_path, done=True).resume() == ["ssh", "api"]
+    assert Resumed(rebuild(), monkeypatch, tmp_path, done=True).resume() == ["ssh", "range", "api"]
 
 
 def test_a_hand_over_redone_on_a_vm_that_holds_a_store_takes_the_key_from_it(monkeypatch, tmp_path):
     calls = Resumed(rebuild(), monkeypatch, tmp_path, done=False, holds=True).resume()
 
-    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "api"], (
+    assert calls == ["ssh", "start", ("key", True, False), ("hand_over", None), "range", "api"], (
         "the store's container may be stopped; the key is taken from it with docker exec"
     )
 
@@ -1037,6 +1038,64 @@ def test_a_sideload_is_not_silently_dropped_when_the_hand_over_is_redone(monkeyp
     with pytest.raises(module.Refused, match="up --replace --sideload"):
         resumed.resume(["platform=x.tar"])
     assert "api" not in resumed.calls and ("hand_over", None) not in resumed.calls
+
+
+class PlatformShell:
+    target = "ubuntu@203.0.113.7"
+
+    def __init__(self):
+        self.recreated = []
+
+    def ssh(self, command, stdin=None, check=True):
+        if "docker compose" in command:
+            self.recreated.append(command)
+            return subprocess.CompletedProcess([], 0, b"", b"")
+        return subprocess.run(["/bin/sh", "-c", command], input=stdin, capture_output=True, check=check)
+
+
+STANDING_SETTINGS = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_POOL={pool}\nCR_OPENSTACK_TARGET_TAG={target_tag}\n"
+                     "CR_OPENSTACK_IMAGES={images}\nCR_OPENSTACK_FLAVORS={flavors}\nCR_OPENSTACK_PLATFORM=srv\n")
+BAKED_FIRST = "kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1 target=cr-target-bake1"
+
+
+def standing_settings(monkeypatch, tmp_path, images):
+    module = rebuild()
+    cloud, _ = module.load(written_cloud(tmp_path, compute__images=images), clouds(tmp_path), lambda _: "/bin/openstack")
+    given = cloud.heat_parameters()
+    checkout = tmp_path / "cr"
+    checkout.mkdir()
+    settings = checkout / "openstack.env"
+    settings.write_text(STANDING_SETTINGS.format(**{**given, "images": BAKED_FIRST}))
+    settings.chmod(0o600)
+    monkeypatch.setattr(module, "CHECKOUT", str(checkout))
+    return module, cloud, settings
+
+
+def test_a_plain_up_carries_a_new_role_image_from_cloud_yaml_to_the_standing_platform(monkeypatch, tmp_path, capsys):
+    images = {"kali": "cr-kali-bake1", "waf": "cr-waf-bake13", "infra": "cr-infra-bake1", "target": "cr-target-bake1"}
+    module, cloud, settings = standing_settings(monkeypatch, tmp_path, images)
+    platform = PlatformShell()
+
+    assert module.carry_range_settings(platform, cloud) is True
+
+    lines = settings.read_text().splitlines()
+    assert "CR_OPENSTACK_IMAGES=kali=cr-kali-bake1 waf=cr-waf-bake13 infra=cr-infra-bake1 target=cr-target-bake1" in lines
+    assert lines[0] == "CR_OPENSTACK_USER=cr" and "CR_OPENSTACK_PLATFORM=srv" in lines, "every other line is kept"
+    assert sum(line.startswith("CR_OPENSTACK_IMAGES=") for line in lines) == 1
+    assert stat.S_IMODE(settings.stat().st_mode) == 0o600 and not (settings.parent / "openstack.env.kept").exists()
+    assert platform.recreated == [f"cd {module.CHECKOUT} && sudo docker compose -f {module.CHECKOUT}/compose.yaml "
+                                  f"up -d --force-recreate platform refill"]
+    assert "waf=cr-waf-bake13" in capsys.readouterr().out
+
+
+def test_a_plain_up_whose_cloud_yaml_matches_the_platform_recreates_nothing(monkeypatch, tmp_path):
+    images = {"kali": "cr-kali-bake1", "waf": "cr-waf-bake1", "infra": "cr-infra-bake1", "target": "cr-target-bake1"}
+    module, cloud, settings = standing_settings(monkeypatch, tmp_path, images)
+    before = settings.read_text()
+    platform = PlatformShell()
+
+    assert module.carry_range_settings(platform, cloud) is False
+    assert settings.read_text() == before and platform.recreated == []
 
 
 class Replacing:
@@ -1070,7 +1129,8 @@ class Replacing:
         monkeypatch.setattr(module, "stop_writers", lambda host: None)
         monkeypatch.setattr(module, "create_beside",
                             lambda parameters, name, run=None: self.calls.append("replace_stack"))
-        monkeypatch.setattr(module, "take_over", lambda old, new, floating, run=None: None)
+        monkeypatch.setattr(module, "takeover_of", lambda old, new, floating, run=None: None)
+        monkeypatch.setattr(module, "take_over", lambda moved, run=None: None)
         monkeypatch.setattr(module, "retire", lambda old, moved, run=None: None)
         monkeypatch.setattr(module.Host, "wait", lambda host: None)
         monkeypatch.setattr(module, "carried_files", lambda old: {"/data/ssh/known_hosts": b"kept"} if old else {})
