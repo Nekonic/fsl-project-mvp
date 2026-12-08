@@ -240,6 +240,89 @@ def test_discover_s_histogram_and_a_terms_aggregation_that_counts_matches_go_thr
               "t": {"terms": {"field": "source_ip", "min_doc_count": 1}}}), MINE) is None
 
 
+HISTOGRAM_BOUNDS = {"min": 1765152000000, "max": 1765155600000}
+SAMPLED = {"sampler": {"shard_size": 5000}}
+
+
+def field_stats(aggs=None, size=0, **body_extra):
+    return body({"params": {"index": "logs-1-*", "body": {
+        "query": {"bool": {"filter": [{"range": {"@timestamp": {"gte": "now-1h", "lte": "now",
+                                                                "format": "strict_date_optional_time"}}},
+                                      {"match_all": {}}]}},
+        **({"aggs": aggs} if aggs else {}), "runtime_mappings": {}, **body_extra},
+        "track_total_hits": True, "size": size}})
+
+
+@pytest.mark.parametrize("sent", [
+    past_the_query(size=0, aggs={"0": {"date_histogram": {
+        "field": "@timestamp", "fixed_interval": "1m", "time_zone": "Asia/Seoul", "min_doc_count": 1,
+        "extended_bounds": HISTOGRAM_BOUNDS}}}),
+    past_the_query(size=0, aggs={"0": {"date_histogram": {
+        "field": "@timestamp", "calendar_interval": "1d", "time_zone": "Asia/Seoul", "min_doc_count": 0,
+        "extended_bounds": HISTOGRAM_BOUNDS}}}),
+    past_the_query(size=0, aggs={"1": {
+        "terms": {"field": "source_ip", "order": {"_count": "desc"}, "size": 3, "shard_size": 25},
+        "aggs": {"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "1m",
+                                          "time_zone": "Asia/Seoul", "min_doc_count": 1}}}}}),
+    past_the_query(size=0, aggs={"other-filter": {
+        "filters": {"filters": {"": {"bool": {"must": [], "filter": [{"exists": {"field": "source_ip"}}],
+                                              "should": [], "must_not": [{"match_phrase": {"source_ip": "10.0.0.5"}}]}}}},
+        "aggs": {"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "1m",
+                                          "time_zone": "Asia/Seoul", "min_doc_count": 1}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {
+        "sample_count": {"value_count": {"field": "url"}},
+        "top_values": {"terms": {"field": "url", "size": 10, "shard_size": 25}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {"min_max_summary": {
+        "filter": {"exists": {"field": "status"}},
+        "aggs": {"min": {"min": {"field": "status"}}, "max": {"max": {"field": "status"}}}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {
+        "min_value": {"min": {"field": "status"}}, "max_value": {"max": {"field": "status"}},
+        "sample_count": {"value_count": {"field": "status"}},
+        "top_values": {"terms": {"field": "status", "size": 10}}}}}),
+    field_stats({"sample": {**SAMPLED, "aggs": {"histo": {"histogram": {"field": "status", "interval": 50}}}}}),
+    field_stats({"histo": {"date_histogram": {"field": "@timestamp", "fixed_interval": "360000ms"}}}),
+    field_stats(size=100, fields=[{"field": "request_body"}], _source=False),
+])
+def test_the_aggregations_discover_s_histogram_and_field_popover_send_go_through(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE) is None
+
+
+EARLIER_ADMIN_VISIT = {"bool": {"filter": [{"range": {"@timestamp": {"lt": "2026-12-08T00:00:00Z"}}},
+                                           {"prefix": {"url": "/adm"}}]}}
+
+
+@pytest.mark.parametrize("sent", [
+    past_the_query(size=0, aggs={"s": {"significant_terms": {
+        "field": "event_type", "min_doc_count": 1, "background_filter": EARLIER_ADMIN_VISIT}}}),
+    past_the_query(size=0, aggs={"s": {"significant_terms": {"field": "url"}}}),
+    past_the_query(size=0, aggs={"s": {"significant_text": {"field": "url", "background_filter": EARLIER_ADMIN_VISIT}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url", "background_filter": EARLIER_ADMIN_VISIT}}}),
+    past_the_query(size=0, aggs={"m": {"multi_terms": {"terms": [{"field": "source_ip"}, {"field": "url"}],
+                                                       "min_doc_count": 0}}}),
+    past_the_query(size=0, aggs={"sample": {**SAMPLED, "aggs": {
+        "t": {"terms": {"field": "url", "min_doc_count": 0}}}}}),
+    past_the_query(size=0, aggs={"0": {"date_histogram": {"field": "@timestamp", "fixed_interval": "1m"},
+                                       "aggs": {"t": {"terms": {"field": "url", "min_doc_count": "0"}}}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url", "min_doc_count": "none"}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url", "min_doc_count": None}}}),
+    past_the_query(size=0, aggs={"r": {"rare_terms": {"field": "url"}}}),
+    past_the_query(size=0, aggs={"c": {"composite": {"sources": [{"u": {"terms": {"field": "url"}}}]}}}),
+    past_the_query(size=0, aggs={"h": EVERY_EARLIER_LOG}),
+    past_the_query(size=0, aggs={"s": {"scripted_metric": {"map_script": "state.x = 1"}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"script": {"source": "emit('x')"}}}}),
+    past_the_query(size=0, aggs={"t": {"terms": {"field": "url"}, "global": {}}}),
+    past_the_query(size=0, aggs={"t": {}}),
+    past_the_query(size=0, aggs={"t": "terms"}),
+    past_the_query(size=0, aggs=[{"terms": {"field": "url"}}]),
+    past_the_query(size=0, aggs={"t": {"terms": "url"}}),
+    past_the_query(size=0, aggs={"f": {"filter": "x"}}),
+])
+def test_an_aggregation_discover_does_not_send_is_refused(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE), (
+        "secure review 12-08: significant_terms counted earlier allocations' logs through its background set, "
+        "which ignores the query")
+
+
 @pytest.mark.parametrize("sent", [
     body({"field": "url", "query": "/", "filters": {"match_all": {}}}),
     body({"field": "url", "query": "/", "filters": "x"}),

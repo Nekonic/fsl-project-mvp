@@ -90,7 +90,19 @@ PAST_THE_QUERY_IN_PARAMS = frozenset({"q", "query", "aggs", "aggregations", "sug
                                       "sub_searches"})
 PAST_THE_QUERY_IN_BODY = frozenset({"suggest", "knn", "retriever", "rank", "sub_searches"})
 AGGREGATION_KEYS = ("aggs", "aggregations")
-TERMS_AGGREGATIONS = ("terms", "significant_terms", "significant_text")
+AGGREGATIONS_DISCOVER_SENDS = {
+    "date_histogram": frozenset({"field", "fixed_interval", "calendar_interval", "time_zone", "min_doc_count",
+                                 "extended_bounds", "format"}),
+    "histogram": frozenset({"field", "interval", "min_doc_count", "extended_bounds"}),
+    "terms": frozenset({"field", "size", "shard_size", "order", "min_doc_count", "missing"}),
+    "filters": frozenset({"filters", "other_bucket", "other_bucket_key"}),
+    "sampler": frozenset({"shard_size"}),
+    "min": frozenset({"field"}),
+    "max": frozenset({"field"}),
+    "value_count": frozenset({"field"}),
+}
+FILTER_AGGREGATION = "filter"
+EMPTY_BUCKETS_FROM_BOUNDS = frozenset({"date_histogram", "histogram"})
 SUGGESTED_BY_AGGREGATION = "terms_agg"
 BACKING_INDEX = ".ds-{}"
 FORWARDED_HEADERS = frozenset({"content-type", "accept", "elastic-api-version"})
@@ -485,30 +497,51 @@ def _reaches_past_the_query(params):
     named = (PAST_THE_QUERY_IN_PARAMS & set(params)) | (PAST_THE_QUERY_IN_BODY & set(search))
     if named:
         return f"the search names {sorted(named)[0]!r}, which reads documents its query does not match"
-    return _aggregation_past_the_query(params)
+    return _aggregations_past_the_query(search)
 
 
-def _aggregation_past_the_query(given):
-    if isinstance(given, dict):
-        for listed in AGGREGATION_KEYS:
-            named = given.get(listed)
-            for aggregation in named.values() if isinstance(named, dict) else ():
-                if isinstance(aggregation, dict) and "global" in aggregation:
-                    return "a global aggregation reads every document, whatever the query matches"
-                if isinstance(aggregation, dict) and any(map(_lists_unmatched_terms,
-                                                             (aggregation.get(kind) for kind in TERMS_AGGREGATIONS))):
-                    return "a terms aggregation with min_doc_count 0 lists terms the query does not match"
-        given = list(given.values())
-    if isinstance(given, list):
-        return next((found for found in map(_aggregation_past_the_query, given) if found), None)
+def _aggregations_past_the_query(search):
+    return next((found for found in (_aggregation_tree_refusal(search[listed])
+                                     for listed in AGGREGATION_KEYS if listed in search) if found), None)
+
+
+def _aggregation_tree_refusal(named):
+    if not isinstance(named, dict):
+        return "aggregations here are an object of named aggregations"
+    return next((found for found in map(_aggregation_refusal, named.values()) if found), None)
+
+
+def _aggregation_refusal(aggregation):
+    if not isinstance(aggregation, dict):
+        return "an aggregation here is a JSON object"
+    kinds = set(aggregation) - set(AGGREGATION_KEYS)
+    if len(kinds) != 1:
+        return "an aggregation here names exactly one aggregation type"
+    kind = kinds.pop()
+    refused = _settings_refusal(kind, aggregation[kind])
+    nested = (_aggregation_tree_refusal(aggregation[listed]) for listed in AGGREGATION_KEYS if listed in aggregation)
+    return refused or next((found for found in nested if found), None)
+
+
+def _settings_refusal(kind, settings):
+    if kind == FILTER_AGGREGATION:
+        return None if isinstance(settings, dict) else "a filter aggregation takes one query"
+    if kind not in AGGREGATIONS_DISCOVER_SENDS:
+        return f"a {kind} aggregation is not one Discover sends"
+    if not isinstance(settings, dict):
+        return f"a {kind} aggregation takes an object of settings"
+    unknown = set(settings) - AGGREGATIONS_DISCOVER_SENDS[kind]
+    if unknown:
+        return f"a {kind} aggregation here takes no {sorted(unknown)[0]!r}"
+    if kind not in EMPTY_BUCKETS_FROM_BOUNDS and "min_doc_count" in settings and not _at_least_one(
+            settings["min_doc_count"]):
+        return f"a {kind} aggregation with min_doc_count below 1 lists terms the query does not match"
     return None
 
 
-def _lists_unmatched_terms(terms):
-    if not isinstance(terms, dict) or "min_doc_count" not in terms:
-        return False
+def _at_least_one(count):
     try:
-        return float(terms["min_doc_count"]) < 1
+        return float(count) >= 1
     except (TypeError, ValueError):
         return False
 
