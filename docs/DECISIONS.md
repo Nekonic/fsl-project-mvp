@@ -126,7 +126,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. The blue console never lists the objectives and has no 적용 기록. (2026-12-07)
 - The red memo lists missions under the summary, with the done count beside the closed button: the steps (단계) and then the objectives (목표). Steps come from `wargames/w<n>/missions.yaml` unless the problem's `round.missions` replaces them (`[]`: none). A problem's own non-empty steps show in every matchup; the wargame's steps show in a sandbox round only, every other round the objectives only (user-orders #176, 2026-12-07). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07)
-- The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, the unspent IPs as a list to click, lost IPs as IP, time and `deny` or `limit_req` when the defence spent it), 탈취 데이터, and for staff 공격 케이스. (2026-12-07)
+- The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, the unspent IPs in a dropdown (`<select>`, IP and country name, the worn one selected), lost IPs as IP, time and `deny` or `limit_req` when the defence spent it), 탈취 데이터, and for staff 공격 케이스. (2026-12-08)
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
@@ -138,6 +138,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Code carries no comments or docstrings, because an AI reading a comment guesses the logic from it or passes over the part that matters; it reads the code. (2026-12-04)
 - Gate 2 passes a live review round with no score finding and no broken finding; wording findings do not hold it. (2026-11-29)
 - v1.0.0 is the version submitted to FSL, tagged at gate 2; the repo then runs for a year. (2026-11-29)
+- The learners are newcomers who have finished the club's lessons; the range is where they play attack and defence as in real operation, not their first step, and the learner review plays such a newcomer. (2026-12-08)
 - A version reaches `main` only through the `release` skill, without a pull request or force-push. (2026-11-30)
 - Every known defect is fixed before v1.0.0 unless the user defers it. (2026-11-30)
 - The harness enforces the checks: `dev` stays green, `Replaces:` lines, briefs from `bin/facts`, done rows checked, questions with their context, long runs only at the end. (2026-11-28)
@@ -15321,3 +15322,14 @@ Tests: `platform/tests/training/attack/test_spend.py`, `test_customers_survive_s
 `platform/tests/training/round/test_catch_up_and_score.py`, `platform/tests/test_bots.py`,
 `front/src/panes/panes.test.tsx`, `front/src/pages/pages.test.tsx`, `front/src/wording.test.ts`; acceptance
 `test/test_origin_spend.py` chooses an unspent IP after the spend and checks the box wears it.
+
+## 2026-12-08 — The learner has finished the lessons
+
+The user (user-orders #180), when the newcomer review was proposed: "신입 입장에서 레슨을 다 듣고, 신전형식으로
+공방을 하는거지 신입이 바로 하는건 아니라고 해야해". A newcomer comes to the range after the club's lessons
+and plays attack and defence here as in real operation; the range does not teach from zero. `CLAUDE.md` and
+`README.md` say so, and the learner review plays a newcomer who knows the lessons (CRS, Suricata rules, KQL,
+nginx `deny`), judging whether the screens let such a person play, not whether they teach the tools.
+
+Also: the red rail's 출발지 IP pane is a dropdown since the change after the entry above (user-orders #179:
+"html로 그 배울떄 쓰는거 있잖아"), not a grid; the current rule's line says so.

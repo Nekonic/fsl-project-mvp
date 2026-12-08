@@ -6,7 +6,9 @@ defends it with Suricata and ModSecurity while normal customers keep using it,
 and the platform marks, for each objective lost, whether the defence detected
 and responded. The marks are feedback for the debrief, not an evaluation:
 there is no pass or fail (2026-12-07, the user's ruling). Newcomers are the
-learners; existing members write problems, read results and play the other
+learners, after they have finished the club's lessons: the range is where they
+play attack and defence as in real operation, not where a newcomer starts
+(2026-12-08, the user's ruling); existing members write problems, read results and play the other
 side. A learner may take the attack seat to see how attacks come in; the
 centre is defence. The range covers web attacks. This repo is the product. It is submitted to FSL as a finished version first,
 then runs stably for a year, and after that moves, with more people, to a
