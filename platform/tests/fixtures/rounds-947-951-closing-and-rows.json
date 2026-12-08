@@ -1,10 +1,5 @@
 {
  "947": {
-  "card": {
-   "id": "A4",
-   "name": "Exploitation for Credential Access",
-   "technique": "T1212"
-  },
   "bots": [
    {
     "side": "attack",
@@ -66,11 +61,6 @@
   ]
  },
  "951": {
-  "card": {
-   "id": "A3",
-   "name": "Exploit Public-Facing Application",
-   "technique": "T1190"
-  },
   "bots": [
    {
     "side": "attack",

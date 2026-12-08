@@ -309,9 +309,6 @@ def system_text(claimed: Mapping) -> str:
     parts = [play.system_prompt(side, driving_the_cli=True), pace_note(claimed["pace"])]
     if side in WATCHED_SIDES:
         parts.append(watch_note(claimed))
-    stance = (claimed.get("prompt") or {}).get("stance") if side == "attack" else None
-    if stance:
-        parts.append(stance)
     return "\n\n".join(parts)
 
 

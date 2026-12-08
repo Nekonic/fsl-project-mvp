@@ -24,16 +24,13 @@ and where they stop.
 The stages come from Mandiant's targeted attack life cycle, which has eight.
 Three of them happen in the range.
 
-| Stage | Cases | ATT&CK | Mechanism (CAPEC) |
-|---|---|---|---|
-| Initial compromise | the nine `board-sqli-*` cases, both `board-xss-*` cases | [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) | [66 SQL Injection](https://capec.mitre.org/data/definitions/66.html), [63 Cross-Site Scripting (XSS)](https://capec.mitre.org/data/definitions/63.html) |
-| Escalate privileges | `corp-rogue-admin` | [T1068 Exploitation for Privilege Escalation](https://attack.mitre.org/techniques/T1068/) | [233 Privilege Escalation](https://capec.mitre.org/data/definitions/233.html) |
-| Escalate privileges | `corp-option-flip` | [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) | [1 Accessing Functionality Not Properly Constrained by ACLs](https://capec.mitre.org/data/definitions/1.html) |
-| Complete mission | `board-path-traversal-static` | [T1190 Exploit Public-Facing Application](https://attack.mitre.org/techniques/T1190/) | [126 Path Traversal](https://capec.mitre.org/data/definitions/126.html) |
-| Complete mission | `corp-content-write` | [T1565 Data Manipulation](https://attack.mitre.org/techniques/T1565/) | [242 Code Injection](https://capec.mitre.org/data/definitions/242.html) |
+| Stage | Cases |
+|---|---|
+| Initial compromise | the nine `board-sqli-*` cases, both `board-xss-*` cases |
+| Escalate privileges | `corp-rogue-admin`, `corp-option-flip` |
+| Complete mission | `board-path-traversal-static`, `corp-content-write` |
 
-Benign cases have no stage. This keeps a false positive from being counted as
-part of an attack.
+Benign cases are in no stage.
 
 ## What it cannot show
 
@@ -49,14 +46,8 @@ part of an attack.
 - Privilege escalation happens inside the application only. The Ultimate Member
   CVE on corp lets an unprivileged registration become a WordPress
   administrator (`corp-rogue-admin`).
-- Each case names its stage in `cases/<wargame>.yaml` (`attack_stage`).
-  Nothing in the platform reads that field today, so the table above is kept
-  by hand against the case files.
-
-**The ATT&CK mapping is coarse.** Most exploitation cases map to T1190, the
-Enterprise technique for exploiting a public-facing application. ATT&CK does not
-tell SQL injection from path traversal. The CAPEC id in each case's `pattern`
-field does.
+- The case files name no stage, so the table above is kept by hand against
+  them.
 
 **Only the declared objectives count.** On `board` that is the stolen
 `auth_user` hashes. On `corp` it is the three database changes in

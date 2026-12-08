@@ -15,7 +15,7 @@ function json(body: unknown): Response {
 
 const STORED = {
   problem: { id: 12, revision: 3, wargame: "w1", side: "defence", title: "Placeholder round", summary: "", body: "", published: false },
-  round: { matchups: ["def_vs_bot"], posture: null, probe_cases: [], objectives: [], benign_every_s: 60, time_limit_s: 900, bot_steps: [], cards: [] },
+  round: { matchups: ["def_vs_bot"], posture: null, probe_cases: [], objectives: [], benign_every_s: 60, time_limit_s: 900, bot_steps: [] },
   start_posture: null,
 };
 
@@ -24,7 +24,7 @@ function editorServer(validated: Array<Record<string, unknown>> = []) {
     const url = String(input);
     if (url.startsWith("/api/staff/problems/validate/")) return json({ ok: validated.length === 0, errors: validated });
     if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", cards: [], objectives: [] }]);
+    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
     return json([]);
   }));
 }
@@ -77,8 +77,6 @@ describe("every path a problem import can refuse", () => {
     ["round.time_limit_s", t("staff.round.time_limit")],
     ["round.bot_steps", t("staff.round.bot_steps")],
     ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
-    ["round.cards", t("staff.round.cards")],
-    ["round.cards[1]", t("staff.field.nth", { field: t("staff.round.cards"), n: 2 })],
     ["start_posture.name", `${t("staff.problem.start_posture")} · ${t("staff.posture.name")}`],
     ["start_posture.suricata_rules", `${t("staff.problem.start_posture")} · ${t("pane.ids_rules")}`],
     ["start_posture.waf_files", `${t("staff.problem.start_posture")} · ${t("pane.waf")}`],
@@ -98,7 +96,6 @@ describe("every path a problem import can refuse", () => {
       ["round.posture", "unknown_posture", "방어 설정"],
       ["round.traffic", "unknown_profile", "프로필"],
       ["round.objectives[0]", "unknown_objective", "목표"],
-      ["round.cards[0]", "unknown_card", "카드"],
       ["round.probe_cases[0]", "unknown_case", "케이스"],
       ["round.matchups[0]", "matchup_not_allowed", "대전 방식"],
     ];
@@ -166,7 +163,7 @@ describe("LineList", () => {
 describe("WargameCatalog", () => {
   it("lists the wargame's objectives and cases with their kind, probes and match string", () => {
     const wargame = {
-      id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Admin taken", category: "Credential Access", difficulty: 4 }],
+      id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Admin taken", difficulty: 4 }],
       cases: [
         { name: "board-sqli-search", title: "Search SQLi", malicious: true, tool_case: false, recorded: true, expect: "SQL" },
         { name: "board-normal-search", title: "Search", malicious: false, tool_case: false, recorded: false, expect: null },
@@ -175,7 +172,6 @@ describe("WargameCatalog", () => {
     const page = render(<WargameCatalog wargame={wargame} />);
     const text = page.container.textContent ?? "";
     expect(text).toContain("Admin taken");
-    expect(text).toContain("Credential Access");
     expect(text).toContain(t("case_kind.benign"));
     expect(text).toContain(t("staff.catalog.recorded_no"));
     expect(page.container.querySelector(".badge")).toBeNull();
@@ -191,7 +187,7 @@ describe("ProblemEditor", () => {
         return new Response(JSON.stringify({ errors: [{ path: "problem.title", code: "required" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", cards: [], objectives: [] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
       return json([]);
     }));
     const page = await editor();
@@ -217,7 +213,7 @@ describe("ProblemEditor", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, round: { ...STORED.round, probe_cases: ["board-sqli-search"] } });
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", cards: [], objectives: [], probe_cases: [{ name: "board-sqli-search", title: "Search SQLi" }] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [], probe_cases: [{ name: "board-sqli-search", title: "Search SQLi" }] }]);
       return json([]);
     }));
     const chosen = await editor();

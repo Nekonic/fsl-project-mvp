@@ -5,7 +5,7 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts, techniqueName } from "./Debrief";
+import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts } from "./Debrief";
 import { byEndDescending, playerOf, RecordPage, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
@@ -838,20 +838,20 @@ describe("bot stopped early", () => {
 
   it("names a bot that forfeited by the round's own end reason", () => {
     const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "forfeit_attack", cost_usd: null, turns: null, refusals: 0, left_of_round_s: null };
-    render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    render(<DebriefReport debrief={{ pending: false, bots: [line], timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(screen.getByText(tFor("end_reason", "forfeit_attack"))).toBeTruthy();
   });
 
   it("says in the debrief bot line when the bot stopped before the round ended", () => {
     const line = { side: "attack", step: "2", model: "m", status: "finished", exit: "", cost_usd: null, turns: null, refusals: 0, left_of_round_s: 600 };
-    render(<DebriefReport debrief={{ pending: false, bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    render(<DebriefReport debrief={{ pending: false, bots: [line], timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(screen.getByText(`${tFor("bot_run", "finished")}, ${t("bot.stopped_early")}`)).toBeTruthy();
   });
 });
 
 describe("debrief of a pvp round", () => {
   it("leaves out the opponent bot section, since both players are people", () => {
-    render(<DebriefReport debrief={{ pending: false, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    render(<DebriefReport debrief={{ pending: false, matchup: "pvp", bots: [], timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect(screen.queryByText(t("debrief.bots"))).toBeNull();
   });
 });
@@ -944,7 +944,7 @@ describe("debrief bot refusals", () => {
   it("names the refusal column as the model's to staff", () => {
     const line = { side: "attack", step: "1", model: "m", status: "failed", exit: "error", cost_usd: null, turns: 94, refusals: 7,
       left_of_round_s: 0 };
-    const debrief = { pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
+    const debrief = { pending: false, matchup: "bot_attack", bots: [line], timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
     const staff = { user: "admin", is_staff: true, must_change_password: false, approved: true } as never;
     render(<SessionContext.Provider value={{ me: staff, loading: false, reload: () => undefined, signedIn: () => undefined }}><DebriefReport debrief={debrief} /></SessionContext.Provider>);
     expect(document.body.textContent).toContain(t("debrief.col.refusals"));
@@ -952,7 +952,7 @@ describe("debrief bot refusals", () => {
 
   it("keeps the bot's cost, turns and refusals to staff and fills no empty cell with a dash", () => {
     const line = { side: "attack", step: null, model: "m", status: "failed", exit: "error", cost_usd: null, turns: null, refusals: 7, left_of_round_s: 0 };
-    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    render(<DebriefReport debrief={{ pending: false, matchup: "bot_attack", bots: [line], timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     for (const key of ["debrief.col.cost", "debrief.col.turns", "debrief.col.refusals"] as const) expect(document.body.textContent).not.toContain(t(key));
     expect(document.body.textContent).not.toContain("—");
   });
@@ -962,7 +962,7 @@ describe("debrief while a bot writes its intent lines", () => {
   it("reads the debrief again until the bot is done writing", () => {
     const line = { side: "defence", step: "1", model: "m", status: "finished", exit: "defender_failed", cost_usd: null, turns: null, refusals: 0,
       writing: true, left_of_round_s: null };
-    const shown = { pending: false, matchup: "bot_defence", bots: [line], card: null, timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
+    const shown = { pending: false, matchup: "bot_defence", bots: [line], timeline: [], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"];
     expect(readsAgain(shown)).toBe(true);
     expect(readsAgain({ ...shown, bots: [{ ...line, writing: false }] })).toBe(false);
   });
@@ -1769,7 +1769,7 @@ describe("debrief while the final judge is pending", () => {
       if (String(input).includes("/events/")) return json({ events: [], next: 0 });
       if (!String(input).includes("/debrief/")) return json({ ended_by: "", ended_by_role: "" });
       reads += 1;
-      return json({ round: 40, matchup: "pvp", pending: reads < 2, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
+      return json({ round: 40, matchup: "pvp", pending: reads < 2, steps: {}, bots: [], objectives: [], timeline: [], score: null });
     }));
     const page = render(<Debrief params={{ round: "40" }} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("score.pending")));
@@ -1791,7 +1791,7 @@ describe("debrief and result page judged together", () => {
         return json({ events, next: judged ? 1 : 0 });
       }
       reads += 1;
-      return json({ round: 41, matchup: "pvp", pending: !judged, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
+      return json({ round: 41, matchup: "pvp", pending: !judged, steps: {}, bots: [], objectives: [], timeline: [], score: null });
     }));
     const page = render(<Debrief params={{ round: "41" }} />);
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("score.pending")));
@@ -1802,14 +1802,14 @@ describe("debrief and result page judged together", () => {
 
   it("writes a row both teams share once, across both team columns", () => {
     const ended = { lane: "both", kind: "round.ended", at: "2026-12-03T03:00:00Z", reason: "attacker_forfeit" };
-    render(<DebriefReport debrief={{ pending: false, matchup: "pvp", bots: [], card: null, timeline: [ended], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    render(<DebriefReport debrief={{ pending: false, matchup: "pvp", bots: [], timeline: [ended], objectives: [], score: null } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     const cells = [...document.querySelectorAll("tbody tr td")];
     expect(cells).toHaveLength(2);
     expect(cells[1]?.getAttribute("colspan")).toBe("2");
   });
 
   it("shows the debrief's result pending once when the debrief is, whatever the kept score says", () => {
-    render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], card: null, timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
+    render(<DebriefReport debrief={{ pending: true, matchup: "pvp", bots: [], timeline: [], objectives: [], score: { ...score, pending: false } } as unknown as Parameters<typeof DebriefReport>[0]["debrief"]} />);
     expect([...document.querySelectorAll(".notice")].filter((notice) => notice.textContent === t("score.pending"))).toHaveLength(1);
     expect(document.body.textContent).toContain(t("score.pending"));
   });
@@ -1872,13 +1872,6 @@ describe("text picked by who reads it", () => {
   it("says why a loot submission took no new objective: no account of this round matched, or only objectives already taken", () => {
     expect(noNewObjective({ at: "", lost: false, objectives: [], matched: 0 })).toContain("라운드마다");
     expect(noNewObjective({ at: "", lost: false, objectives: [], matched: 2 })).toContain("계정 2개");
-  });
-});
-
-describe("Debrief card technique", () => {
-  it("names the technique in Korean, falling back to the ATT&CK name for a technique the strings do not know", () => {
-    expect(techniqueName({ technique: "T1190", name: "Exploit Public-Facing Application" })).toBe(t("attack_technique.T1190"));
-    expect(techniqueName({ technique: "T9999", name: "Unknown Technique" })).toBe("Unknown Technique");
   });
 });
 
@@ -1948,7 +1941,7 @@ describe("r25 range page, debrief rows and polling", () => {
       { lane: "attack", kind: "origin.spent", at, ip: "5.188.10.10", by: "deny" },
     ]);
     expect(rows.map((row) => row.kind)).toEqual(["origin.spent", "origin.switched"]);
-    render(<DebriefReport debrief={{ round: 1, matchup: "def_vs_bot", pending: false, steps: {}, card: null, bots: [], objectives: [], score: null,
+    render(<DebriefReport debrief={{ round: 1, matchup: "def_vs_bot", pending: false, steps: {}, bots: [], objectives: [], score: null,
       timeline: [{ id: "a1", lane: "attack", kind: "origin.switched", at, ip: "181.8.0.10", intents: [{ side: "attack", text: "다른 IP로 다시 시도함" }] }] } as never} />);
     const intent = screen.getByText("다른 IP로 다시 시도함");
     expect(intent.closest("tr")?.textContent).toContain("181.8.0.10");

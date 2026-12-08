@@ -51,7 +51,7 @@ class Invalid(DomainError):
         "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
         "unknown_field", "unknown_wargame",
         "unknown_objective", "unknown_profile", "matchup_not_allowed", "not_malicious",
-        "not_recorded", "name_taken", "unknown_step", "unknown_card", "cards_missing", "step_not_allowed",
+        "not_recorded", "name_taken", "unknown_step", "step_not_allowed",
         "problem_not_allowed", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
     })
 

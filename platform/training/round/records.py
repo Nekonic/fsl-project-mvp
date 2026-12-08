@@ -53,7 +53,7 @@ def keep(found: Round) -> RoundRecord | None:
                 attack_username=getattr(players.get("attack"), "seated_username", None) or "",
                 defence_username=getattr(players.get("defence"), "seated_username", None) or "",
                 steps={side: player.step for side, player in players.items() if player.step},
-                card=getattr(players.get("attack"), "card", ""), started=found.started,
+                started=found.started,
                 ended=found.ended, end_reason=found.end_reason, ended_by=found.ended_by,
                 ended_by_role=found.ended_by_role, score=score,
                 debrief=frozen(found, "the debrief", debrief.compose) or {}, bot=bot_summary(found),

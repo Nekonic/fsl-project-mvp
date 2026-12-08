@@ -175,6 +175,17 @@ def test_an_import_of_a_document_exported_with_the_old_kind_field_loads(saved, a
     assert imported.status_code == 201 and "kind" not in imported.json()["problem"]
 
 
+def test_an_import_of_a_document_exported_with_the_old_attack_cards_loads_without_them(saved, as_staff):
+    exported = as_staff.get(f"/api/staff/problems/{saved['problem']['id']}/export/").json()
+    exported["round"]["cards"] = ["A1", "A3"]
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert "cards" not in imported.json()["round"]
+    assert "cards" not in as_staff.get(f"/api/staff/problems/{imported.json()['problem']['id']}/export/").json()["round"]
+
+
 def test_an_import_is_validated_like_any_save(source, as_staff):
     refused(as_staff.post("/api/staff/problems/import/", broken(lambda doc: doc["problem"].update(side="red")),
                           format="json"), 400, "not_a_choice", "problem.side")
@@ -261,14 +272,13 @@ def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_h
 
 def test_the_check_of_an_empty_draft_names_what_publishing_it_still_needs_while_saving_the_draft_succeeds(
         source, as_staff):
-    draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[], cards=[], objectives=[])
+    draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[], objectives=[])
 
     found = as_staff.post("/api/staff/problems/validate/", draft, format="json").json()
 
     assert found["ok"] is False
     assert {(error["path"], error["code"]) for error in found["errors"]} == {
-        ("problem.summary", "required"), ("problem.body", "required"), ("round.bot_steps", "required"),
-        ("round.cards", "cards_missing")}
+        ("problem.summary", "required"), ("problem.body", "required"), ("round.bot_steps", "required")}
     assert as_staff.post("/api/staff/problems/", draft, format="json").status_code == 201
 
 

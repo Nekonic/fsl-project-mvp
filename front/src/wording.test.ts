@@ -270,13 +270,6 @@ describe("console wording slop", () => {
     expect(t("bot_run.finished")).toBe(t("phase.ended"));
   });
 
-  it("names the attack card's technique in Korean, with no ATT&CK object version or MITRE text", () => {
-    const techniques = entries.filter(([key]) => key.startsWith("attack_technique."));
-    expect(techniques.length).toBeGreaterThan(0);
-    expect(techniques.filter(([, text]) => !/[가-힣]/.test(text)).map(([key]) => key)).toEqual([]);
-    expect(entries.filter(([, text]) => /객체 버전|MITRE Corporation/.test(text)).map(([key]) => key)).toEqual([]);
-  });
-
   it("keeps none of the phrases the user quoted as slop", () => {
     expect(entries.filter(([, text]) => QUOTED_SLOP.some((phrase) => text.includes(phrase))).map(([key]) => key)).toEqual([]);
   });
@@ -332,7 +325,7 @@ describe("grey text", () => {
 const BUTTON_KEYS = [
   "access.vpn.download", "access.vpn.issue", "access.vpn.reissue", "access.vpn.reissue_confirm", "access.vpn.revoke", "access.vpn.revoke_confirm",
   "auth.sign_up", "auth.signing_in", "auth.submit", "auth.sign_out", "password.submit", "password.changing",
-  "cases.fire", "staff.round.mission_add", "common.cancel", "common.reload", "common.to_home", "debrief.card_link",
+  "cases.fire", "staff.round.mission_add", "common.cancel", "common.reload", "common.to_home",
   "home.held_range.back", "home.join_side", "home.open_range", "home.past_all", "home.waiting_range.stop",
   "lobby.close", "lobby.close_confirm", "lobby.copied", "lobby.copy", "lobby.create_submit",
   "lobby.end", "lobby.end_confirm", "lobby.start", "loot.submit", "memo.open", "memo.grow", "memo.shrink", "memo.close",

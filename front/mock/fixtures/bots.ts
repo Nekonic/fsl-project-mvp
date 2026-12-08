@@ -10,12 +10,6 @@ const steps = [
   { id: "3", label: "bot_step.3", attack: play("claude-haiku-5-5", 30, 3), defence: play("claude-opus-5-5", 30, 3) },
 ];
 
-const card = {
-  id: "A3", technique: "T1190", name: "Exploit Public-Facing Application",
-  quote: "Placeholder quote of the technique page.",
-  url: "https://attack.mitre.org/versions/v20/techniques/T1190/", object_version: "2.7", release: "v20.1", notice: "mitre.copyright",
-};
-
 const timeline = [
   { lane: "attack", kind: "bot_note", at: minutesFromNow(-29), note: "text", text: "Placeholder: reading the events first." },
   { lane: "attack", kind: "tool.started", at: minutesFromNow(-28.5), tool: "sqlmap", run: 4, origin: "5.188.10.10", count: 998, alerted_requests: 998, blocked: 998, rest: 996,
@@ -58,7 +52,7 @@ const timeline = [
 ];
 
 const debrief = {
-  round: 40, matchup: "def_vs_bot", pending: false, steps: { attack: "2", defence: null }, card,
+  round: 40, matchup: "def_vs_bot", pending: false, steps: { attack: "2", defence: null },
   bots: [{ side: "attack", step: "2", model: "claude-haiku-5-5", status: "finished", exit: "success", cost_usd: 0.84, turns: 61, refusals: 0, writing: true }],
   objectives: [
     { key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 43 },
@@ -86,6 +80,6 @@ export const fixtures = [
     return Array.from({ length: 120 }, (_, at) => recordLine(200 - at, 300 - at)).slice(offset, offset + limit);
   }, { variant: "records-many" }),
   reply("get", "/api/records/{record_id}/", (asked) => ({
-    ...recordLine(Number(asked.params.record_id), 40), card: "A3", score, debrief, bot: {},
+    ...recordLine(Number(asked.params.record_id), 40), score, debrief, bot: {},
   })),
 ];

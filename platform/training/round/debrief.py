@@ -26,7 +26,6 @@ from scoring import losses
 from scoring import score as referee
 from telemetry import events as log
 from telemetry import waf_log
-from training.content import bot_catalog
 from training.models import Action, Origin, Player, Round, RuleSet, ToolRun
 from training.round import bot_runs
 from training.round import lifecycle
@@ -80,7 +79,6 @@ SCREEN_TERMS = frozenset({"waf", "ids", "ip", "deny", "limit_req", "rate", "limi
 SHOWN_KEYS = ("title", "tool", "args", "origin", "ip", "signature", "rule", "engine", "name", "command", "matched",
               "actions")
 TIMED_KEYS = ("at", "until", "spent_at")
-CARD_KEYS = ("id", "technique")
 ROW_ID_KEYS = ("kind", "lane", "at", "case", "origin", "ip", "engine", "rule", "version", "run", "key", "command",
                "session", "note", "text", "via")
 SITE_PANE = "site"
@@ -977,9 +975,8 @@ def strings_in(value: Any) -> list[str]:
     return []
 
 
-def row_words(rows: Sequence[Mapping[str, Any]], card: Mapping[str, Any] | None) -> frozenset[str]:
+def row_words(rows: Sequence[Mapping[str, Any]]) -> frozenset[str]:
     shown = [text for row in rows for key in SHOWN_KEYS for text in strings_in(row.get(key))]
-    shown += [str((card or {}).get(key) or "") for key in CARD_KEYS]
     return frozenset(word.lower() for text in shown for word in LATIN_WORD.findall(text)) | SCREEN_TERMS
 
 
@@ -1055,7 +1052,7 @@ def own_action_row(row: Mapping[str, Any], side: Any) -> bool:
 def with_intents(composed: dict[str, Any]) -> dict[str, Any]:
     timeline = [{**row, "id": row.get("id") or row_id(row)} for row in composed.get("timeline") or []]
     by_id = {row["id"]: row for row in timeline}
-    words = row_words([row for row in timeline if row.get("kind") != "bot_note"], composed.get("card"))
+    words = row_words([row for row in timeline if row.get("kind") != "bot_note"])
     for bot in composed.get("bots") or []:
         for line in bot.get("intents") or []:
             row = by_id.get(str(line.get("row")))
@@ -1071,7 +1068,7 @@ def with_intents(composed: dict[str, Any]) -> dict[str, Any]:
 
 def to_the_rows(composed: dict[str, Any]) -> dict[str, Any]:
     rows = [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]
-    words, clocks = row_words(rows, composed.get("card")), row_clocks(rows)
+    words, clocks = row_words(rows), row_clocks(rows)
     timeline = []
     for row in composed.get("timeline") or []:
         if row.get("kind") != "bot_note":
@@ -1090,12 +1087,6 @@ def bot_lines(found: Round) -> list[dict]:
                       "writing": bot_runs.writing(run, now), "finished": when(run.finished),
                       "left_of_round_s": bot_runs.left_of_round(run, found)})
     return lines
-
-
-def card_of(found: Round) -> dict[str, Any] | None:
-    attacker = Player.objects.filter(round=found, side=ATTACK).exclude(card="").first()
-    card = bot_catalog.card(attacker.card) if attacker else None
-    return None if card is None else {**card.shown(), "notice": bot_catalog.notice()}
 
 
 def objective_marks(score: dict) -> list[dict]:
@@ -1143,6 +1134,6 @@ def compose(found: Round) -> dict[str, Any]:
     return to_the_rows({
         "round": found.pk, "matchup": found.matchup, "pending": pending,
         "steps": {player.side: player.step for player in Player.objects.filter(round=found) if player.step},
-        "card": card_of(found), "bots": bot_lines(found), "objectives": objective_marks(score),
+        "bots": bot_lines(found), "objectives": objective_marks(score),
         "timeline": timeline, "score": {"pending": pending, **score},
     })

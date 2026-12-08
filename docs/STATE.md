@@ -126,7 +126,7 @@ unless they start with another folder.
 | New board secret each round | Each round sets new board passwords, then takes the snapshot the loot is compared with. | `scoring/test_baseline.py`, `test_board_db_ephemeral.py` |
 | No per-case score | The per-case TP, FP, FN, TN score is gone (2026-11-29). | `domain/test_verdicts.py`, `scoring/test_score.py`, `front/` vitest |
 | Bots | Bots use the same shell and the same REST API as a human, called by `operationId` through `bots/rest.py`. | `test_bots.py`; the acceptance suite |
-| Player vs AI rounds | Three difficulty steps (`training/content/steps.yaml`), attack cards A1 to A8 drawn at random and shown only in the debrief, one WireGuard profile per account. | the unit tests of spec §17, `front/` vitest and build |
+| Player vs AI rounds | Three difficulty steps (`training/content/steps.yaml`), one WireGuard profile per account. | the unit tests of spec §17, `front/` vitest and build |
 | Lessons | None. `training/lessons/` is an empty package. | `front/` build |
 
 ## Spec §17 risks, measured on 2026-12-01

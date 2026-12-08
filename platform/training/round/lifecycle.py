@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import secrets
 import threading
 import time
 from dataclasses import dataclass, field
@@ -17,7 +16,6 @@ from django.utils import timezone
 
 from cr import errors
 from cr.config import configured
-from domain import bots as bot_rules
 from domain import round_rules
 from domain.scoring.objectives import MISSED_REASONS
 from domain.round_rules import BOT, HUMAN, AllocationState, Matchup, Phase, RoundState
@@ -61,7 +59,6 @@ logger = logging.getLogger(__name__)
 RESPONSE_KINDS = referee.RESPONSE_KINDS
 SERVER_STATES = sandbox.SERVER_STATES
 SPENT_BY = (waf_log.DENY, waf_log.LIMIT_REQ)
-CARD_DRAW = secrets.SystemRandom()
 
 
 @dataclass(frozen=True)
@@ -94,13 +91,7 @@ def seat_of(found: Round, side: str, asked: dict, setup: dict, by) -> Player:
     if isinstance(step, str) and step:
         if step not in (setup.get("bot_steps") or []):
             raise errors.Invalid(code="step_not_allowed", path=f"{path}.bot.step")
-        card = ""
-        if side == "attack":
-            allowed = setup.get("cards") or []
-            if not allowed:
-                raise errors.Invalid(code="cards_missing", path=f"{path}.bot")
-            card = bot_rules.draw_card(allowed, CARD_DRAW)
-        return Player.objects.create(round=found, side=side, client=BOT, step=step, card=card,
+        return Player.objects.create(round=found, side=side, client=BOT, step=step,
                                      bot_name=bot_catalog.step(step).label)
     if not isinstance(name, str) or not name.strip():
         raise errors.Invalid(code="invalid_choice", path=path)
