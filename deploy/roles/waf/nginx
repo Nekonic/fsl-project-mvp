@@ -15,9 +15,78 @@ CRS=/etc/nginx/modsecurity/crs
 DEFENCE_FILES="$CRS/crs-setup.conf $CRS/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf $CRS/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf /etc/nginx/defence/http.conf /etc/nginx/defence/server.conf"
 SITE_FILES="/etc/nginx/defence/http.conf /etc/nginx/defence/server.conf"
 
+nginx_read() {
+  mode=$1
+  shift
+  for file in "$@"; do
+    LC_ALL=C awk -v mode="$mode" '
+      function begin_token() { leading = first; first = 0; if (leading) name = "" }
+      function kept(c) {
+        if (leading) { if (length(name) <= 64) name = name c }
+        else if (mode == "rules" && inline) printf "%s", c
+      }
+      function escaped(c) {
+        if (leading || mode != "rules" || !inline) { kept("\\" c); return }
+        if (c == "n") c = "\n"; else if (c == "t") c = "\t"; else if (c == "r") c = "\r"
+        else if (c != "\"" && c != "\047" && c != "\\") c = "\\" c
+        printf "%s", c
+      }
+      function end_token() {
+        if (leading) {
+          if (mode == "names" && length(name) <= 64) print name
+          inline = name == "modsecurity_rules"
+        } else if (mode == "rules" && inline) print ""
+        leading = 0; state = 0
+      }
+      function end_statement() { first = 1; inline = 0 }
+      function step(c) {
+        if (state == 4) { if (c == "\n") state = 0; return }
+        if (pending) { pending = 0; escaped(c); return }
+        if (state == 0) {
+          if (c == " " || c == "\t" || c == "\r" || c == "\n") return
+          if (c == ";" || c == "{" || c == "}") { end_statement(); return }
+          if (c == "#") { state = 4; return }
+          begin_token()
+          if (c == "\"") { state = 2; return }
+          if (c == "\047") { state = 3; return }
+          state = 1
+          if (c == "\\") { pending = 1; return }
+          variable = c == "$"
+          kept(c)
+          return
+        }
+        if (c == "{" && variable) { kept(c); return }
+        variable = 0
+        if (c == "\\") { pending = 1; return }
+        if (c == "$") variable = 1
+        if ((state == 2 && c == "\"") || (state == 3 && c == "\047")) { end_token(); return }
+        if (state == 1 && (c == " " || c == "\t" || c == "\r" || c == "\n" || c == ";" || c == "{")) {
+          end_token()
+          if (c == ";" || c == "{") end_statement()
+          return
+        }
+        kept(c)
+      }
+      BEGIN { first = 1 }
+      { n = length($0); for (i = 1; i <= n; i++) step(substr($0, i, 1)); step("\n") }
+      END { if (state == 1 || state == 2 || state == 3) end_token() }' 2>/dev/null < "$file"
+  done
+}
+
+modsecurity_read() {
+  for file in "$@"; do
+    LC_ALL=C awk '
+      continued || $0 !~ /^[ \t]*#/ {
+        print
+        for (k = length($0); k > 0 && index(" \t\r\v\f", substr($0, k, 1)); k--) ;
+        continued = substr($0, k, 1) == "\\"
+      }' 2>/dev/null < "$file"
+  done
+}
+
 measured() {
-  sed 's/#.*//' "$@" | grep -Eq '(^|[[:space:];{}])(access_log|log_format|error_log|open_log_file_cache|set_real_ip_from|real_ip_header|real_ip_recursive|include|modsecurity_rules_file|modsecurity_rules_remote)([^[:alnum:]_]|$)' && return 0
-  sed 's/#.*//' "$@" | grep -Eiq '(^|[^[:alnum:]_])(secaudit|secdebuglog|ctl:audit)|^[[:space:]]*include(optional)?([[:space:]]|$)'
+  nginx_read names "$@" | LC_ALL=C grep -aEqx 'access_log|log_format|error_log|open_log_file_cache|set_real_ip_from|real_ip_header|real_ip_recursive|include|modsecurity_rules_file|modsecurity_rules_remote' && return 0
+  { modsecurity_read "$@"; nginx_read rules "$@"; } | tr '\r' '\n' | LC_ALL=C grep -aEiq 'secaudit|secdebuglog|ctl:audit|^[[:space:]]*include(optional)?([[:space:]]|$)'
 }
 
 refuse_measured() {
@@ -34,38 +103,7 @@ loaded_sha() {
 }
 
 site_directives() {
-  for file in $SITE_FILES; do cat "$1$file" 2>/dev/null; printf '\n'; done | awk '
-    { text = text $0 "\n" }
-    END {
-      n = length(text); first = 1; word = ""
-      for (i = 1; i <= n; i++) {
-        c = substr(text, i, 1)
-        if (word == "" && c == "#") {
-          while (i <= n && substr(text, i, 1) != "\n") i++
-          continue
-        }
-        if (word == "" && (c == "\"" || c == "\047")) {
-          start = i + 1
-          for (i++; i <= n && substr(text, i, 1) != c; i++) if (substr(text, i, 1) == "\\") i++
-          if (first) print substr(text, start, i - start)
-          first = 0
-          continue
-        }
-        if (c == ";" || c == "{" || c == "}") {
-          if (word != "" && first) print word
-          word = ""; first = 1
-          continue
-        }
-        if (c == " " || c == "\t" || c == "\r" || c == "\n") {
-          if (word != "" && first) print word
-          if (word != "") first = 0
-          word = ""
-          continue
-        }
-        word = word c
-      }
-      if (word != "" && first) print word
-    }'
+  nginx_read names $(for file in $SITE_FILES; do echo "$1$file"; done)
 }
 
 limited() {

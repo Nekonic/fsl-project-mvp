@@ -37,11 +37,15 @@ READ_SNAPSHOT = ('d=$1; shift; exec 9>>"$d.lock"; flock -s 9; cat "$d/at" || exi
 CRS_SETUP = "crs-setup.conf"
 STOCK_COPY = ".example"
 DETECTION_ONLY = "SecRuleEngine DetectionOnly"
-NGINX_MEASUREMENT = re.compile(r"(?:^|[\s;{}])(access_log|log_format|error_log|open_log_file_cache"
-                               r"|set_real_ip_from|real_ip_header|real_ip_recursive)\b")
-MODSECURITY_MEASUREMENT = re.compile(r"\b(SecAudit\w*|SecDebugLog\w*|ctl:audit\w*)", re.IGNORECASE)
-INCLUDED = re.compile(r"(?:^|[\s;{}])(include|modsecurity_rules_file|modsecurity_rules_remote)\b"
-                      r"|^\s*((?i:Include(?:Optional)?))(?:\s|$)")
+NGINX_MEASUREMENT = frozenset({"access_log", "log_format", "error_log", "open_log_file_cache", "set_real_ip_from",
+                               "real_ip_header", "real_ip_recursive"})
+NGINX_LOADING = frozenset({"include", "modsecurity_rules_file", "modsecurity_rules_remote"})
+NGINX_INLINE_RULES = "modsecurity_rules"
+MODSECURITY_MEASUREMENT = re.compile(r"(?:SecAudit|SecDebugLog|ctl:audit)\w*", re.IGNORECASE | re.ASCII)
+MODSECURITY_INCLUDED = re.compile(r"[ \t\v\f]*+(Include(?:Optional)?)(?:[ \t\v\f]|$)", re.IGNORECASE | re.ASCII)
+MODSECURITY_LINE_BREAK = re.compile(r"[\r\n]")
+MODSECURITY_COMMENT = re.compile(r"[ \t]*#")
+MODSECURITY_TRAILING_SPACE = " \t\r\v\f"
 NGINX_ERROR = re.compile(r"\[(?:emerg|alert|crit|error)\]\s*(?:\d+#\d+:\s*)?(?:\*\d+\s+)?(?P<message>.*?)(?: in (?P<file>\S+):(?P<line>\d+))?$")
 RULES_ERROR = re.compile(r"File: (?P<file>\S+?)\.? Line: (?P<line>\d+)")
 PROXIED = re.compile(r"proxy_pass\s+[^;]+;")
@@ -87,17 +91,44 @@ def refused(message: str, found: Sequence[dict]) -> WafRefused:
                    params={"message": one["message"]}) for one in found))
 
 
-def measurement_in(path: str, text: str) -> list[dict]:
-    found = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        kept = line.split("#", 1)[0]
-        named = NGINX_MEASUREMENT.search(kept) or MODSECURITY_MEASUREMENT.search(kept)
-        if named:
-            found.append(problem(path, number, f"{named.group(1)} is the platform's measurement and stays as it is"))
-        elif included := INCLUDED.search(kept):
-            directive = included.group(1) or included.group(2)
-            found.append(problem(path, number, f"{directive} loads a file the platform does not check"))
+def _modsecurity_named(text: str) -> str | None:
+    if measured := MODSECURITY_MEASUREMENT.search(text):
+        return f"{measured[0]} is the platform's measurement and stays as it is"
+    for line in MODSECURITY_LINE_BREAK.split(text):
+        if included := MODSECURITY_INCLUDED.match(line):
+            return f"{included[1]} loads a file the platform does not check"
+    return None
+
+
+def _modsecurity_lines(text: str) -> list[tuple[int, str]]:
+    found, continued = [], False
+    for number, line in enumerate(text.split("\n"), start=1):
+        if continued or not MODSECURITY_COMMENT.match(line):
+            found.append((number, line))
+            continued = line.rstrip(MODSECURITY_TRAILING_SPACE).endswith("\\")
     return found
+
+
+def _nginx_named(words: Sequence[str]) -> str | None:
+    name = words[0]
+    if name in NGINX_MEASUREMENT:
+        return f"{name} is the platform's measurement and stays as it is"
+    if name in NGINX_LOADING:
+        return f"{name} loads a file the platform does not check"
+    if name == NGINX_INLINE_RULES:
+        return next(filter(None, map(_modsecurity_named, words[1:])), None)
+    return None
+
+
+def measurement_in(path: str, text: str) -> list[dict]:
+    found: dict[int, str] = {}
+    for number, words, _ in _nginx_directives(text):
+        if named := _nginx_named(words):
+            found.setdefault(number, named)
+    for number, line in _modsecurity_lines(text):
+        if named := _modsecurity_named(line):
+            found.setdefault(number, named)
+    return [problem(path, number, message) for number, message in sorted(found.items())]
 
 
 def editable(config: WafConfig = WafConfig()) -> list[str]:
@@ -307,7 +338,7 @@ NGINX_TOKEN = re.compile(
     r"|\"(?P<double>(?:[^\"\\]|\\[\s\S])*+)(?:\"|\\?\Z)"
     r"|'(?P<single>(?:[^'\\]|\\[\s\S])*+)(?:'|\\?\Z)"
     r"|(?P<end>[;{}])"
-    r"|(?P<word>(?:\\[\s\S]|\$\{|[^ \t\r\n;{}#\"'\\])(?:\\[\s\S]|\$\{|[^ \t\r\n;{\\])*+)"
+    r"|(?P<word>(?:\\[\s\S]|\$\{*+|[^ \t\r\n;{}#\"'\\])(?:\\[\s\S]|\$\{*+|[^ \t\r\n;{\\])*+)"
     r"|(?P<stray>[\s\S])")
 NGINX_ESCAPE = re.compile(r"\\([\"'\\trn])")
 NGINX_ESCAPED = {"t": "\t", "r": "\r", "n": "\n"}
@@ -325,17 +356,26 @@ def _unescaped(word: str) -> str:
     return NGINX_ESCAPE.sub(lambda escape: NGINX_ESCAPED.get(escape[1], escape[1]), word)
 
 
-def _nginx_statements(text: str) -> list[list[str]]:
-    found, words = [], []
+def _nginx_directives(text: str) -> list[tuple[int, list[str], str]]:
+    found, words, line, started = [], [], 1, 1
     for token in NGINX_TOKEN.finditer(text):
         kind = token.lastgroup
         if kind in ("double", "single", "word"):
+            if not words:
+                started = line
             words.append(_unescaped(token[kind]))
         elif kind == "end":
-            if token[kind] == ";":
-                found.append(words)
+            if words:
+                found.append((started, words, token[kind]))
             words = []
+        line += token[0].count("\n")
+    if words:
+        found.append((started, words, ""))
     return found
+
+
+def _nginx_statements(text: str) -> list[list[str]]:
+    return [words for _, words, end in _nginx_directives(text) if end == ";"]
 
 
 def _directive_arguments(text: str, name: str) -> list[list[str]]:

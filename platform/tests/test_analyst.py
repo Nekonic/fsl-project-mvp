@@ -149,7 +149,10 @@ WRAPPER_LINES = ["deny 203.0.113.9;", "access_log /etc/cron.d/x x;", "  log_form
                  "# access_log off;", "limit_req zone=perip burst=5;", "SecRuleEngine DetectionOnly",
                  "location / { error_log /dev/null; }", "access_logging on;",
                  "modsecurity_rules_file /home/analyst/x.conf;", "  modsecurity_rules_remote k https://x/r;",
-                 "modsecurity_rules 'SecRuleEngine On';"]
+                 "modsecurity_rules 'SecRuleEngine On';", '"include" /tmp/x.conf;',
+                 'add_header X-A "#"; access_log off;', "'access_log' off;",
+                 "modsecurity_rules 'Include /tmp/x.conf';", 'SecRule ARGS "@rx #" "id:1,ctl:auditEngine=Off"',
+                 'add_header X-A "include";', '"add_header" X-A access_log;']
 
 
 @pytest.mark.parametrize("line", WRAPPER_LINES)
@@ -157,7 +160,8 @@ def test_the_reload_wrapper_refuses_what_the_console_refuses(tmp_path, line):
     from sandbox import crs
 
     wrapper = (WAF / "nginx").read_text()
-    measured = re.search(r"^measured\(\) \{\n.*?^\}\n", wrapper, re.M | re.S)[0]
+    measured = "".join(re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", wrapper, re.M | re.S)[0]
+                       for name in ("nginx_read", "modsecurity_read", "measured"))
     given = tmp_path / "http.conf"
     given.write_text(line + "\n")
 

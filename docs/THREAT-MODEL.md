@@ -114,8 +114,30 @@ forwards a call only when:
   suggestions path), so a hand-typed `logs-2-*`, `logs-*`, a list, or a
   backing index `.ds-logs-2-...` is refused;
 - nothing in the body or query names `index`, `_index`, `indices`,
-  `namespace` or `namespaces`, which shuts terms lookup, `more_like_this`
-  and cross-space reads.
+  `namespace`, `namespaces` or `target_index` (a `term` on `_index` that
+  matches the slot's pattern or its backing indices excepted), which shuts
+  terms lookup and cross-space reads;
+- nothing names a query whose source the gate cannot see into: `wrapper`
+  (base64 text Elasticsearch decodes into a query), `more_like_this`,
+  `percolate`, `pinned`, an `indexed_shape` of `geo_shape` or `shape`, or
+  the `rule` query (caught by its `ruleset_id` or `ruleset_ids`, since a
+  field may be named `rule`);
+- a search names none of `suggest`, `knn`, `retriever`, `rank` or
+  `sub_searches`, and its params hold no `q`, `query`, `aggs` or
+  `aggregations` outside the body; its
+  aggregations are only the shapes Discover sends for its histogram, the
+  field popover and Field statistics (`date_histogram`, `histogram`,
+  `terms`, `filters`, `filter`, `sampler`, `random_sampler`, `min`, `max`,
+  `value_count`, `cardinality`, `stats`, `percentiles`, each with the
+  settings Discover gives it), so `global`, `significant_terms`,
+  `significant_text`, a `background_filter` and every other aggregation are
+  refused, and so is a `min_doc_count` below 1 outside the histograms,
+  which would list values the query does not match.
+
+Before it forwards a defender's search, the gate puts the query inside a
+filter on `@timestamp` from the round's start (the allocation's opening
+before the round starts); value suggestions get the same filter and are made
+by the `terms_agg` method. Staff searches are not rewritten.
 
 Request batching is off in the slot spaces (`bfetch:disable`), so each
 search arrives as its own request and is checked whole. nginx refuses a
@@ -125,9 +147,10 @@ own path from outside. Limits:
 
 - Staff are held to the same list of calls but may name any index, so a
   staff Discover reads every slot's logs.
-- The slot number is reused: a defender whose round runs on slot N sees
-  what earlier rounds on slot N left in `logs-N-*`, back to the index's
-  retention.
+- The slot number is reused: what earlier rounds on slot N left stays in
+  `logs-N-*` to the index's retention. A defender's searches and value
+  suggestions are held to their round's start, so it does not reach them;
+  staff see it.
 - Kibana's page shell and bundles carry no data and stay open to any
   signed-in user in any space.
 

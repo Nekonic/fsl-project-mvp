@@ -35,7 +35,7 @@ def laid_out(root: Path, files: dict[str, str]) -> Path:
 
 
 def limited(root: Path) -> bool:
-    script = (assignments(NGINX, "SITE_FILES") + functions(NGINX, "site_directives", "limited") + 'limited "$1"')
+    script = (assignments(NGINX, "SITE_FILES") + functions(NGINX, "nginx_read", "site_directives", "limited") + 'limited "$1"')
     return subprocess.run(["sh", "-c", script, "sh", str(root)], capture_output=True).returncode == 0
 
 
@@ -72,6 +72,85 @@ def test_finding_a_quoted_limit_stays_linear_over_200_kb(tmp_path, flood, asks):
     started = time.monotonic()
     assert limited(root) is asks
     assert time.monotonic() - started < 5
+
+
+def measured(given: Path) -> bool:
+    script = functions(NGINX, "nginx_read", "modsecurity_read", "measured") + 'measured "$1"'
+    return subprocess.run(["sh", "-c", script, "sh", str(given)], capture_output=True).returncode == 0
+
+
+GUARDED = sorted(crs.NGINX_MEASUREMENT | crs.NGINX_LOADING)
+WRITTEN = ["{}", '"{}"', "'{}'"]
+BEFORE = ["", 'add_header X-A "#"; ', "add_header X-A 'a;b'; ", 'add_header X-A "a\\"#;"; ']
+
+
+@pytest.mark.parametrize("name", GUARDED)
+def test_the_wrapper_finds_a_guarded_directive_bare_or_quoted_after_a_quoted_hash_or_semicolon(tmp_path, name):
+    for before in BEFORE:
+        for written in WRITTEN:
+            given = tmp_path / "server.conf"
+            text = before + written.format(name) + " /tmp/x.conf;\n"
+            given.write_text(text)
+            assert measured(given), text
+            assert crs.measurement_in(str(given), text), text
+
+
+@pytest.mark.parametrize("text", [
+    '"include" /tmp/x.conf;\n', 'add_header X-A "#"; access_log off;\n', "'access_log' off;\n",
+    'default_type ${{"x;\naccess_log off;\n#"\n', 'add_header X a\\ "x;\naccess_log off;\n# "\n',
+    "modsecurity_rules 'Include /tmp/x.conf';\n", 'modsecurity_rules "SecRuleEngine On\\nSecAuditEngine Off";\n',
+    'SecRule ARGS "@rx #" "id:1,ctl:auditEngine=Off"\n', 'SecRule ARGS "@rx x" "id:1,\\\n#ctl:auditEngine=Off"\n',
+    "SecRuleEngine On\rInclude /tmp/x.conf\n",
+])
+def test_the_wrapper_reads_the_files_as_nginx_and_modsecurity_do(tmp_path, text):
+    given = tmp_path / "server.conf"
+    given.write_text(text)
+
+    assert measured(given) and crs.measurement_in(str(given), text)
+
+
+@pytest.mark.parametrize("text", [
+    'add_header X-A "include";\n', '"add_header" X-A access_log;\n', "deny 203.0.113.9; # access_log off\n",
+    "# SecAuditEngine Off\n", 'default_type x}include;\n', "modsecurity_rules 'SecRuleEngine On';\n",
+    "#SecAction \\\n#  \"id:900000,ctl:auditEngine=Off\"\n",
+])
+def test_the_wrapper_lets_a_guarded_word_through_where_nginx_reads_no_directive(tmp_path, text):
+    given = tmp_path / "server.conf"
+    given.write_text(text)
+
+    assert not measured(given) and not crs.measurement_in(str(given), text)
+
+
+MEASUREMENT_FLOODS = {
+    "quoted include": ('"include" ' * 20_000, True),
+    "quoted hashes then access_log": ('add_header X "#"; ' * 11_000 + "access_log off;\n", True),
+    "single quoted names": ("'access_log' " * 15_000, True),
+    "unterminated quote": ('"' + "\\x" * 100_000, False),
+    "quotes": ("'\"" * 100_000, False),
+    "continued lines": ("\\\n" * 100_000, False),
+    "carriage returns": ("\r" * 200_000, False),
+    "variables": ("${" * 100_000, False),
+    "inline rules names": ("modsecurity_rules " * 11_000, False),
+    "inline escapes": ('modsecurity_rules "' + "a\\n" * 66_000 + '";\n', False),
+    "continued comments": ("#\\\n" * 66_000, False),
+    "one long word": ("a" * 200_000, False),
+    "backslashes": ("\\" * 200_001, False),
+    "tabs before an include": ("\t" * 200_000 + "Include x\n", True),
+}
+
+
+@pytest.mark.parametrize("name", MEASUREMENT_FLOODS)
+def test_the_measurement_check_stays_linear_over_200_kb(tmp_path, name):
+    flood, refused = MEASUREMENT_FLOODS[name]
+    given = tmp_path / "server.conf"
+    given.write_text(flood)
+
+    started = time.monotonic()
+    assert measured(given) is refused
+    assert time.monotonic() - started < 5
+    started = time.monotonic()
+    assert bool(crs.measurement_in(str(given), flood)) is refused
+    assert time.monotonic() - started < 1
 
 
 def test_the_platform_s_own_reload_and_a_listed_sha_skip_the_ask():

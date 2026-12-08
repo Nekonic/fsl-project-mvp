@@ -582,10 +582,12 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `crs-setup.conf`, `REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf`, `RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf`,
   `/etc/nginx/defence/`의 `http.conf`(http 블록), `server.conf`(사이트의 server 블록)임.
   `log_format`, `access_log`, 요청 마커, 감사 로그는 읽기 전용인 `conf.d/sites.conf`와 `modsecurity.conf`에
-  있고, 방어 파일 어느 줄 어느 자리에든 `access_log`, `log_format`, `error_log`, `open_log_file_cache`, `SecAudit*`, `ctl:audit*`가
-  있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
+  있고, 방어 파일에 nginx 지시어 `access_log`, `log_format`, `error_log`, `open_log_file_cache`나 ModSecurity
+  `SecAudit*`, `ctl:audit*`가 있으면 거부함. 클라이언트 주소도 측정이라 `set_real_ip_from`, `real_ip_header`, `real_ip_recursive`도 거부함.
   검사하지 않은 파일을 불러올 수 있는 nginx `include`, `modsecurity_rules_file`, `modsecurity_rules_remote`와
-  ModSecurity `Include`, `IncludeOptional`도 거부함.
+  ModSecurity `Include`, `IncludeOptional`도 거부함. nginx 지시어는 nginx가 읽는 대로 읽음: 따옴표로 감싼 이름도
+  지시어이고, 따옴표 안의 `#`, `;`는 주석이나 문장 끝이 아님(`crs._nginx_directives`, 래퍼의 `nginx_read`).
+  ModSecurity 텍스트는 `#`로 시작하는 줄만 주석으로 보고, `modsecurity_rules`에 넣은 규칙은 nginx 이스케이프를 푼 뒤 같은 검사를 함.
   룰 테스트의 scratch도 같은 검사를 함. 터미널의 reload 래퍼(`deploy/roles/waf/nginx`)도 같은 검사를 스냅샷에 돌려 걸리면 `nginx -t`와 reload 전에
   멈추고, `sudo nginx -t`, `-T`도 지금 파일에 같은 검사를 돌림. 센서의 래퍼(`deploy/roles/infra/suricatasc`)도
   `config: logging` 검사를 스냅샷에 돌려 걸리면 불러오기 전에 멈춤.

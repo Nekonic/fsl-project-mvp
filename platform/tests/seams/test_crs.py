@@ -134,6 +134,51 @@ def test_an_include_is_refused_because_it_loads_a_file_the_platform_does_not_che
     assert [one["line"] for one in crs.refusals({HTTP: text}, WAF)] == [1]
 
 
+@pytest.mark.parametrize(("text", "line"), [
+    ('"include" /tmp/x.conf;\n', 1), ('add_header X-A "#"; access_log off;\n', 1), ("'access_log' off;\n", 1),
+    ('add_header X-A "#";\n"error_log" /dev/null;\n', 2), ("add_header X-A 'a;b'; 'log_format' x '$x';\n", 1),
+    ('default_type ${{"x;\naccess_log off;\n#"\n', 2), ('add_header X a\\ "x;\naccess_log off;\n# "\n', 2),
+    ('location / { "include" x; }\n', 1), ("'modsecurity_rules_file' /tmp/x.conf;\n", 1),
+])
+def test_a_quoted_name_or_a_quoted_hash_or_semicolon_before_it_hides_no_guarded_nginx_directive(text, line):
+    assert [one["line"] for one in crs.refusals({SERVER: text}, WAF)] == [line], (
+        "nginx:1.27 opened the access_log and include files of each of these in nginx -t")
+
+
+@pytest.mark.parametrize(("files", "line"), [
+    ({AFTER: 'SecRule ARGS "@rx #" "id:1,phase:1,pass,ctl:auditEngine=Off"\n'}, 1),
+    ({AFTER: 'SecRule ARGS "@rx x" "id:1,phase:1,pass,\\\n#ctl:auditEngine=Off"\n'}, 2),
+    ({SETUP: "SecRuleEngine On\rInclude /tmp/x.conf\n"}, 1),
+    ({SERVER: "modsecurity_rules 'Include /tmp/x.conf';\n"}, 1),
+    ({SERVER: 'modsecurity_rules "SecRuleEngine On\\nSecAuditEngine Off";\n'}, 1),
+    ({SERVER: '"modsecurity_rules" "SecRuleEngine On\\n  IncludeOptional /tmp/x.conf";\n'}, 1),
+])
+def test_modsecurity_text_is_read_past_a_quoted_hash_and_through_nginx_escapes(files, line):
+    assert [one["line"] for one in crs.refusals(files, WAF)] == [line]
+
+
+@pytest.mark.parametrize("text", ['add_header X-A "include";\n', '"add_header" X-A access_log;\n',
+                                  "default_type x}include;\n", "#SecAction \\\n#  \"id:1,ctl:auditEngine=Off\"\n",
+                                  'modsecurity_rules "a\\\\nInclude /tmp/x.conf";\n'])
+def test_a_guarded_word_nginx_and_modsecurity_read_as_no_directive_is_not_refused(text):
+    assert crs.refusals({SERVER: text}, WAF) == []
+
+
+def test_the_measurement_check_stays_linear_over_200_kb():
+    floods = {"quoted include": ('"include" ' * 20_000, True),
+              "quoted hashes": ('add_header X "#"; ' * 11_000 + "access_log off;\n", True),
+              "unterminated quote": ('"' + "\\x" * 99_999, False), "quotes": ("'\"" * 100_000, False),
+              "continued lines": ("\\\n" * 100_000, False), "carriage returns": ("\r" * 200_000, False),
+              "variables": ("${" * 100_000, False), "inline rules": ("modsecurity_rules " * 11_000, False),
+              "tabs": ("\t" * 199_000 + "Include x\n", True), "one long word": ("a" * 200_000, False)}
+
+    for name, (flood, refused) in floods.items():
+        started = time.monotonic()
+        found = crs.refusals({SERVER: flood}, WAF)
+        assert time.monotonic() - started < 1, name
+        assert bool(found) is refused, name
+
+
 def test_a_logging_word_in_a_comment_is_not_refused():
     assert crs.refusals({HTTP: "deny 203.0.113.9; # access_log stays as the platform set it\n"}, WAF) == []
 
