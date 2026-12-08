@@ -323,6 +323,84 @@ def test_an_aggregation_discover_does_not_send_is_refused(sent):
         "which ignores the query")
 
 
+FIELD_STATISTICS_RANGE = {"range": {"@timestamp": {"gte": 1765152000000, "lte": 1765155600000,
+                                                   "format": "epoch_millis||strict_date_optional_time"}}}
+FIELD_STATISTICS_QUERY = {"bool": {"filter": [FIELD_STATISTICS_RANGE, {"match_all": {}}]}}
+EVERY_FIFTH_PERCENT = list(range(5, 105, 5))
+
+
+def field_statistics(search, **params):
+    return body({"params": {"index": "logs-1-*", "body": {"query": FIELD_STATISTICS_QUERY, **search}, **params}})
+
+
+def randomly_sampled(aggs, probability=1, seed="1234"):
+    return {"sample": {"random_sampler": {"probability": probability, "seed": seed}, "aggs": aggs}}
+
+
+@pytest.mark.parametrize("sent", [
+    field_statistics({"aggs": {"sampler": {
+        "aggs": {"eventRate": {"date_histogram": {"field": "@timestamp", "fixed_interval": "60000ms",
+                                                  "min_doc_count": 0, "extended_bounds": HISTOGRAM_BOUNDS}}},
+        "random_sampler": {"probability": 0.000001, "seed": "1234"}}}}, track_total_hits=False, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "url_count": {"filter": {"exists": {"field": "url"}}},
+        "url_cardinality": {"cardinality": {"field": "url"}},
+        "status_count": {"filter": {"exists": {"field": "status"}}},
+        "status_cardinality": {"cardinality": {"field": "status"}}}, probability=0.1)},
+        track_total_hits=False, size=0),
+    field_statistics({"aggs": {"sample": {"sampler": {"shard_size": 5000}, "aggs": {
+        "url_count": {"filter": {"exists": {"field": "url"}}},
+        "url_cardinality": {"cardinality": {"field": "url"}}}}}}, track_total_hits=False, size=0),
+    field_statistics({"aggs": {"sample": {"aggs": {"url_cardinality": {"cardinality": {"field": "url"}}},
+                                          "random_sampler": {"probability": 1}}}}, track_total_hits=False, size=0),
+    body({"params": {"index": "logs-1-*", "body": {"query": {"bool": {"filter": [
+        FIELD_STATISTICS_RANGE, {"match_all": {}}, {"exists": {"field": "request_body"}}]}}},
+        "size": 0, "track_total_hits": 1}}),
+    field_statistics({"fields": ["request_body"], "_source": False, "size": 1000}),
+    field_statistics({"aggs": randomly_sampled({
+        "status_field_stats": {"filter": {"exists": {"field": "status"}},
+                               "aggs": {"actual_stats": {"stats": {"field": "status"}}}},
+        "status_min_max": {"filter": {"exists": {"field": "status"}},
+                           "aggs": {"min": {"min": {"field": "status"}}, "max": {"max": {"field": "status"}}}},
+        "status_percentiles": {"percentiles": {"field": "status", "percents": EVERY_FIFTH_PERCENT, "keyed": False}},
+        "status_top": {"terms": {"field": "status", "size": 10, "order": {"_count": "desc"}}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "url_top": {"terms": {"field": "url", "size": 10, "order": {"_count": "desc"}}},
+        "source_ip_top": {"terms": {"field": "source_ip", "size": 10, "order": {"_count": "desc"}}}},
+        probability=0.01)}, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "@timestamp_field_stats": {"filter": {"exists": {"field": "@timestamp"}},
+                                   "aggs": {"actual_stats": {"stats": {"field": "@timestamp"}}}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({
+        "refused_value_count": {"filter": {"exists": {"field": "refused"}}},
+        "refused_values": {"terms": {"field": "refused", "size": 2}}})}, size=0),
+    body({"params": {"index": "logs-1-*", "body": {
+        "fields": ["url"], "_source": False,
+        "query": {"bool": {"filter": [FIELD_STATISTICS_RANGE, {"match_all": {}}, {"exists": {"field": "url"}}]}}},
+        "size": 100}}),
+])
+def test_the_requests_discover_s_field_statistics_tab_sends_go_through(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE) is None, (
+        "secure review 12-08 round 2: the allow-list refused the Field statistics tab's random_sampler "
+        "and cardinality aggregations")
+
+
+@pytest.mark.parametrize("sent", [
+    field_statistics({"aggs": randomly_sampled({"g": {"global": {}, "aggs": {"h": EVERY_EARLIER_LOG}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({"s": {"significant_terms": {
+        "field": "url", "background_filter": EARLIER_ADMIN_VISIT}}})}, size=0),
+    field_statistics({"aggs": randomly_sampled({"t": {"terms": {"field": "url", "min_doc_count": 0}}})}, size=0),
+    field_statistics({"aggs": {"sample": {"random_sampler": {"probability": 1, "background_filter":
+                                                             EARLIER_ADMIN_VISIT}}}}, size=0),
+    field_statistics({"aggs": {"c": {"cardinality": {"script": {"source": "emit('x')"}}}}}, size=0),
+    field_statistics({"aggs": {"c": {"cardinality": {"field": "url", "missing": "x"}}}}, size=0),
+    field_statistics({"aggs": {"p": {"percentiles": {"field": "status", "script": "1"}}}}, size=0),
+    field_statistics({"aggs": {"s": {"stats": {"field": "status", "script": "1"}}}}, size=0),
+])
+def test_a_field_statistics_shape_with_an_aggregation_past_the_query_is_refused(sent):
+    assert kibana.refusal("POST", SPACE + "internal/search/ese", sent, MINE)
+
+
 @pytest.mark.parametrize("sent", [
     body({"field": "url", "query": "/", "filters": {"match_all": {}}}),
     body({"field": "url", "query": "/", "filters": "x"}),

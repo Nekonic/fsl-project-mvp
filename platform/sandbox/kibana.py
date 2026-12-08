@@ -100,6 +100,10 @@ AGGREGATIONS_DISCOVER_SENDS = {
     "min": frozenset({"field"}),
     "max": frozenset({"field"}),
     "value_count": frozenset({"field"}),
+    "random_sampler": frozenset({"probability", "seed"}),
+    "cardinality": frozenset({"field"}),
+    "stats": frozenset({"field"}),
+    "percentiles": frozenset({"field", "percents", "keyed"}),
 }
 FILTER_AGGREGATION = "filter"
 EMPTY_BUCKETS_FROM_BOUNDS = frozenset({"date_histogram", "histogram"})
