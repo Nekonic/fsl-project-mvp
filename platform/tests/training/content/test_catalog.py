@@ -5,7 +5,6 @@ from cr.config import WafConfig
 from tests.shape import refused
 from tests.training.content.conftest import RECORDED, REPO
 from training.content import catalog
-from training.content import bot_catalog
 
 
 def test_every_wargame_folder_declares_its_wargame_yaml():
@@ -132,9 +131,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
-                         "cards": [{"id": card.id, "technique": card.technique, "name": card.name}
-                                   for card in bot_catalog.cards() if "board" in card.apps],
-                         "objectives": [{"key": tier.key, "name": tier.name, "category": tier.category,
+                         "objectives": [{"key": tier.key, "name": tier.name,
                                          "difficulty": tier.difficulty}
                                         for tier in catalog.read(source, "w1").objectives]}
     assert listed[0]["objectives"]

@@ -10,7 +10,7 @@ from domain.types import FieldError
 PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
 ROUND_FIELDS = ("matchups", "posture", "probe_cases", "objectives", "traffic", "benign_every_s",
-                "time_limit_s", "bot_steps", "cards", "missions")
+                "time_limit_s", "bot_steps", "missions")
 
 
 @dataclass(frozen=True)
@@ -25,7 +25,6 @@ class WargameCatalog:
     cases: Mapping[str, CatalogCase] = field(default_factory=dict)
     objectives: frozenset[str] = frozenset()
     steps: frozenset[str] = frozenset()
-    cards: frozenset[str] = frozenset()
     takes_loot: bool = False
 
 
@@ -100,7 +99,6 @@ def _round(setup: Mapping, wargame: WargameCatalog | None, side: object, publish
     errors.extend(_listed(setup, "probe_cases", wargame, _probe_case, _probe_choices))
     errors.extend(_listed(setup, "objectives", wargame, _objective, lambda found: found.objectives))
     errors.extend(_listed(setup, "bot_steps", wargame, _step, lambda found: found.steps))
-    errors.extend(_listed(setup, "cards", wargame, _card, lambda found: found.cards))
     if setup.get("missions") is not None:
         errors.extend(step_errors(setup["missions"], "round.missions", wargame.takes_loot if wargame else True))
     if published:
@@ -120,8 +118,6 @@ def _bot_seats(setup: Mapping) -> list[FieldError]:
     errors = []
     if seats and not setup.get("bot_steps"):
         errors.append(FieldError("round.bot_steps", "required"))
-    if Side.ATTACK.value in seats and not setup.get("cards"):
-        errors.append(FieldError("round.cards", "cards_missing"))
     return errors
 
 
@@ -159,10 +155,6 @@ def _objective(key: str, wargame: WargameCatalog) -> str | None:
 
 def _step(step_id: str, wargame: WargameCatalog) -> str | None:
     return None if step_id in wargame.steps else "unknown_step"
-
-
-def _card(card_id: str, wargame: WargameCatalog) -> str | None:
-    return None if card_id in wargame.cards else "unknown_card"
 
 
 def _named_in(value: object, names: Mapping) -> bool:

@@ -232,7 +232,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 샌드박스에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
-               bots.py(난이도, 공격 카드, 카드 추첨)
+               bots.py(난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock. 실패와 가입 횟수는 한 시간짜리 SignInCount 행이고, 셀 때마다 지난 행을 지움)
@@ -268,7 +268,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
     content/   catalog.py(wargames/와 cases/ 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API
-               bot_catalog.py(steps.yaml 난이도 3단계, cards.yaml ATT&CK 공격 카드 A1~A8 읽기)
+               bot_catalog.py(steps.yaml 난이도 3단계 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
                lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 종료, 기권, 점수
                auth.py        PlayerTokenAuthentication, IsPlayer(side), InRound, IsOperator, OnAllocation
@@ -278,7 +278,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                site.py(사이트 패널 프록시)  retention.py  views.py(라운드, 할당, 스태프 range API)
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
-               debrief.py     끝난 라운드의 복기: 공격 봇 카드, 봇 의도, 두 갈래 타임라인
+               debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
     traffic/   customers.py   정상 케이스와 고객 트래픽, 라운드마다 새로 만드는 고객 비밀번호
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
                origins.py     출발지 pool, 오류 로그로 소진, limit_req 하한
@@ -323,11 +323,11 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
-                       RoundSetupEditor(봇 난이도, 공격 봇 카드 체크)  MissionsEditor(문제의 미션 단계, 비우면 워게임 기본)
+                       RoundSetupEditor(봇 난이도)  MissionsEditor(문제의 미션 단계, 비우면 워게임 기본)
                        WargameCatalog(워게임의 목표와 케이스 목록)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
-               RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 카드, 의도, 타임라인, 점수)
+               RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
                staff/(Problems  Postures  Users  Range)
@@ -479,7 +479,7 @@ sequenceDiagram
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
-| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 난이도, 스태프 워게임 목록에 그 워게임의 공격 카드 |
+| `catalog`, `staff` | `/api/wargames/`, `/api/problems/`, `/api/staff/problems/…`, `/api/staff/postures/…`, `/api/staff/wargames/` | 학습자 워게임 목록(`pvp`를 여는 곳), 문제 읽기와 작성. 학습자 문제 목록에 허용 대전 방식과 봇 난이도 |
 | `match` | `/api/bot-steps/`, `/api/rounds/<r>/debrief/` | 난이도 표(로비), 끝난 라운드의 복기(진행 중이면 `409 round_running`) |
 | `records` | `/api/records/`, `/api/records/<id>/` | 자기 라운드 기록(점수, 복기). 스태프는 모두 |
 | `bots` | `/api/bot-runs/claim/`, `/api/bot-runs/<id>/{notes,finish}/` | 실행기 전용(실행기 키). 플레이어 토큰으로는 못 부름 |
@@ -838,7 +838,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `{name}` 자리(토큰을 한 번 돌려주는 외부 드라이버)는 스태프만 만듦.
 - 라운드가 시작되면 `training/round/bot_runs.py`가 봇 자리마다 `BotRun`을 만듦.
 - 실행기가 `bot_run_claim`(태그 `bots`, 실행기 키 `IsLauncher`)으로 실행을 가져감. 이때 플레이어 토큰, 모델,
-  속도, 허용 동작을 받고, 공격이면 카드도 받음.
+  속도, 허용 동작을 받음.
 - 실행기는 `bot_run_report`로 메모를, `bot_run_finish`로 종료를 알림.
 - 속도와 허용 동작 제한은 실행기의 프록시가 맡음.
 

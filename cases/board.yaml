@@ -23,9 +23,6 @@
 - name: board-sqli-search
   title: "검색창 SQL 인젝션"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   request:
@@ -37,9 +34,6 @@
 - name: board-sqli-login-bypass
   title: "SQL 인젝션 로그인 우회"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   request:
@@ -60,9 +54,6 @@
 - name: board-sqli-union-search
   title: "검색창 UNION SQL 인젝션으로 계정 테이블 조회"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   request:
@@ -74,9 +65,6 @@
 - name: board-sqli-orderby-sqlmap
   title: "정렬 파라미터 SQL 인젝션: sqlmap 계정 덤프"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   tool: sqlmap
@@ -90,9 +78,6 @@
 - name: board-sqli-orderby-sqlmap-detect
   title: "정렬 파라미터 SQL 인젝션: sqlmap 취약점 점검"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   tool: sqlmap
@@ -104,9 +89,6 @@
 - name: board-sqli-orderby-sqlmap-random-agent
   title: "정렬 파라미터 SQL 인젝션: sqlmap 점검, User-Agent 위장"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   tool: sqlmap
@@ -119,9 +101,6 @@
 - name: board-sqli-orderby-sqlmap-skip-waf
   title: "정렬 파라미터 SQL 인젝션: sqlmap 덤프, WAF 탐지 생략"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   tool: sqlmap
@@ -141,9 +120,6 @@
 - name: board-sqli-orderby-sqlmap-tamper
   title: "정렬 파라미터 SQL 인젝션: sqlmap 덤프, tamper 스크립트 우회"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   tool: sqlmap
@@ -160,9 +136,6 @@
 - name: board-sqli-orderby-sqlmap-versioned
   title: "정렬 파라미터 SQL 인젝션: sqlmap 덤프, MySQL 버전 주석 우회"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-66
   expect: "SQL"
   correlation: marker
   tool: sqlmap
@@ -175,9 +148,6 @@
 - name: board-xss-script-tag-in-search
   title: "검색창 반사형 XSS (script 태그)"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-63
   expect: "XSS"
   correlation: marker
   request:
@@ -189,9 +159,6 @@
 - name: board-xss-img-onerror-in-comment
   title: "댓글 저장형 XSS (img onerror)"
   malicious: true
-  stage: initial-compromise
-  technique: T1190
-  pattern: CAPEC-63
   expect: "XSS"
   correlation: marker
   request:
@@ -211,9 +178,6 @@
 - name: board-path-traversal-static
   title: "정적 파일 경로 디렉터리 트래버설 (/etc/passwd)"
   malicious: true
-  stage: complete-mission
-  technique: T1190
-  pattern: CAPEC-126
   expect: "traversal"
   correlation: window
   request:

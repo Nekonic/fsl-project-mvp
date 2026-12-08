@@ -409,24 +409,8 @@ class ClaimAsk(serializers.Serializer):
     launcher = serializers.DictField(required=False, default=dict)
 
 
-class CardShown(serializers.Serializer):
-    id = serializers.CharField()
-    technique = serializers.CharField()
-    name = serializers.CharField()
-    quote = serializers.CharField()
-    url = serializers.CharField()
-    object_version = serializers.CharField()
-    release = serializers.CharField()
-    notice = serializers.CharField()
-
-
-class StanceShown(CardShown):
-    stance = serializers.CharField()
-
-
 class PromptParts(serializers.Serializer):
     side = serializers.CharField()
-    stance = serializers.CharField(allow_null=True)
 
 
 class Claimed(serializers.Serializer):
@@ -441,7 +425,6 @@ class Claimed(serializers.Serializer):
     watch_s = serializers.IntegerField(source="play.watch_s", allow_null=True)
     pace = PaceLine(source="play.pace")
     allowance = AllowanceLine(source="play.allowance")
-    card = StanceShown(allow_null=True)
     prompt = PromptParts()
 
 
@@ -484,7 +467,6 @@ class Debrief(serializers.Serializer):
     matchup = serializers.CharField()
     pending = serializers.BooleanField()
     steps = serializers.DictField(child=serializers.CharField(allow_null=True))
-    card = CardShown(allow_null=True)
     bots = serializers.ListField(child=serializers.JSONField())
     objectives = serializers.ListField(child=serializers.JSONField())
     timeline = serializers.ListField(child=serializers.JSONField())
@@ -516,7 +498,6 @@ class RecordLine(serializers.Serializer):
 
 
 class RecordShown(RecordLine):
-    card = serializers.CharField()
     score = serializers.JSONField(allow_null=True)
     debrief = serializers.JSONField()
     bot = serializers.JSONField()

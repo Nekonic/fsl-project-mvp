@@ -3020,47 +3020,6 @@ components:
       description: |-
         * `deny` - deny
         * `limit_req` - limit_req
-    CardLine:
-      type: object
-      properties:
-        id:
-          type: string
-        technique:
-          type: string
-        name:
-          type: string
-      required:
-      - id
-      - name
-      - technique
-    CardShown:
-      type: object
-      properties:
-        id:
-          type: string
-        technique:
-          type: string
-        name:
-          type: string
-        quote:
-          type: string
-        url:
-          type: string
-        object_version:
-          type: string
-        release:
-          type: string
-        notice:
-          type: string
-      required:
-      - id
-      - name
-      - notice
-      - object_version
-      - quote
-      - release
-      - technique
-      - url
     CaseEntry:
       type: object
       properties:
@@ -3157,16 +3116,11 @@ components:
           $ref: '#/components/schemas/PaceLine'
         allowance:
           $ref: '#/components/schemas/AllowanceLine'
-        card:
-          allOf:
-          - $ref: '#/components/schemas/StanceShown'
-          nullable: true
         prompt:
           $ref: '#/components/schemas/PromptParts'
       required:
       - allowance
       - budget_usd
-      - card
       - max_turns
       - model
       - pace
@@ -3254,10 +3208,6 @@ components:
           additionalProperties:
             type: string
             nullable: true
-        card:
-          allOf:
-          - $ref: '#/components/schemas/CardShown'
-          nullable: true
         bots:
           type: array
           items: {}
@@ -3270,7 +3220,6 @@ components:
         score: {}
       required:
       - bots
-      - card
       - matchup
       - objectives
       - pending
@@ -4164,12 +4113,9 @@ components:
           type: string
         name:
           type: string
-        category:
-          type: string
         difficulty:
           type: integer
       required:
-      - category
       - difficulty
       - key
       - name
@@ -4586,12 +4532,8 @@ components:
       properties:
         side:
           type: string
-        stance:
-          type: string
-          nullable: true
       required:
       - side
-      - stance
     Range:
       type: object
       properties:
@@ -4717,15 +4659,12 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         incomplete:
           type: boolean
-        card:
-          type: string
         score:
           nullable: true
         debrief: {}
         bot: {}
       required:
       - bot
-      - card
       - debrief
       - end_reason
       - ended
@@ -4946,10 +4885,6 @@ components:
           type: array
           items:
             type: string
-        cards:
-          type: array
-          items:
-            type: string
         missions:
           type: array
           items:
@@ -4988,11 +4923,6 @@ components:
           type: integer
           nullable: true
         bot_steps:
-          type: array
-          items:
-            type: string
-            minLength: 1
-        cards:
           type: array
           items:
             type: string
@@ -5444,37 +5374,6 @@ components:
       - title
       - updated
       - wargame
-    StanceShown:
-      type: object
-      properties:
-        id:
-          type: string
-        technique:
-          type: string
-        name:
-          type: string
-        quote:
-          type: string
-        url:
-          type: string
-        object_version:
-          type: string
-        release:
-          type: string
-        notice:
-          type: string
-        stance:
-          type: string
-      required:
-      - id
-      - name
-      - notice
-      - object_version
-      - quote
-      - release
-      - stance
-      - technique
-      - url
     StartToolRequest:
       type: object
       properties:
@@ -5891,11 +5790,6 @@ components:
           items:
             type: string
           readOnly: true
-        cards:
-          type: array
-          items:
-            $ref: '#/components/schemas/CardLine'
-          readOnly: true
         objectives:
           type: array
           items:
@@ -5923,7 +5817,6 @@ components:
           readOnly: true
       required:
       - app
-      - cards
       - case_file
       - cases
       - default_traffic
@@ -5949,7 +5842,6 @@ components:
       - apply_refused
       - attacker_unavailable
       - blank
-      - cards_missing
       - conflict
       - creator_unseated
       - crs_refused
@@ -6040,7 +5932,6 @@ components:
       - unknown_allocation
       - unknown_block
       - unknown_bot_run
-      - unknown_card
       - unknown_case
       - unknown_field
       - unknown_objective

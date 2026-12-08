@@ -733,15 +733,15 @@ def test_the_child_may_sleep_in_the_foreground_since_claude_code_refuses_a_long_
     assert launcher.FOREGROUND_ONLY_VARIABLE in launcher.CHILD_PASSED
 
 
-def claimed_run(side, stance=None):
+def claimed_run(side):
     return {"run": 4, "round": ROUND, "side": side, "step": "1", "token": TOKEN, "model": "claude-haiku-5-5",
             "budget_usd": 2.0, "max_turns": 200, "pace": STEP_PACE,
             "allowance": {"operations": [f"{side}_state"], "cases": ["*"]},
-            "card": None, "prompt": {"side": "attacker" if side == "attack" else "defender", "stance": stance}}
+            "prompt": {"side": "attacker" if side == "attack" else "defender"}}
 
 
 def test_launcher_command_runs_claude_code_on_bash_and_json_files_in_an_empty_directory_with_the_step_s_model():
-    attack = claimed_run("attack", stance="This round's attack profile, for the defender's debrief, is T1190 ... (MITRE ATT&CK: ...)")
+    attack = claimed_run("attack")
     command = launcher.child_command(attack, 1234, "bot3")
     claude = command[command.index("claude"):]
 
@@ -758,8 +758,7 @@ def test_launcher_command_runs_claude_code_on_bash_and_json_files_in_an_empty_di
     assert 'mkdir -p "$HOME/run/work"' in script and 'cd "$HOME/run/work"' in script
     assert 'head -c "$1" > "$HOME/run/config/system.md" && shift' in script
     assert not any(str(REPO) in word or "cases/" in word for word in command)
-    assert "MITRE ATT&CK" in launcher.system_text(attack) and "bots.cli" in launcher.system_text(attack)
-    assert "MITRE ATT&CK" not in launcher.system_text(claimed_run("defence", stance="This round's attack profile (MITRE ATT&CK: ...)"))
+    assert "bots.cli" in launcher.system_text(attack)
     assert "every 75 seconds" in launcher.system_text({**claimed_run("defence"), "watch_s": 75})
     assert "checks the round" not in launcher.system_text(attack)
 

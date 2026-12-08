@@ -53,7 +53,6 @@ const FIELD_NAMES: Array<[string, StringKey]> = [
   ["round.posture", "staff.problem.start_posture"],
   ["round.matchups", "staff.round.matchups"],
   ["round.bot_steps", "staff.round.bot_steps"],
-  ["round.cards", "staff.round.cards"],
   ["round.probe_cases", "staff.round.probe_cases"],
   ["round.objectives", "staff.round.objectives"],
   ["round.missions", "staff.round.missions"],

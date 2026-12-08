@@ -13,7 +13,6 @@ CATALOG = {
         },
         objectives=frozenset({"db-dump"}),
         steps=frozenset({"1"}),
-        cards=frozenset({"A1"}),
     )
 }
 
@@ -21,7 +20,7 @@ ROUND = {
     "problem": {"wargame": "board", "side": "defence", "title": "Hold the board",
                 "summary": "s", "body": "b", "published": False},
     "round": {"matchups": ["def_vs_bot"], "probe_cases": ["board-sqli"], "objectives": ["db-dump"],
-              "benign_every_s": 30, "time_limit_s": None, "bot_steps": ["1"], "cards": ["A1"]},
+              "benign_every_s": 30, "time_limit_s": None, "bot_steps": ["1"]},
 }
 
 def errors(doc):
@@ -65,14 +64,14 @@ def test_round_errors_come_back_by_path(edit, expected):
     assert errors(changed(ROUND, edit)) == [expected]
 
 
-def test_a_published_bot_matchup_needs_a_bot_step_and_an_attack_bot_needs_a_card():
-    bare = changed(ROUND, lambda d: d["round"].update(bot_steps=[], cards=[]))
+def test_a_published_bot_matchup_needs_a_bot_step():
+    bare = changed(ROUND, lambda d: d["round"].update(bot_steps=[]))
     published = changed(bare, lambda d: d["problem"].update(published=True))
     attacker_side = changed(published, lambda d: (d["problem"].update(side="attack"),
                                                   d["round"].update(matchups=["atk_vs_bot"])))
 
     assert errors(bare) == []
-    assert errors(published) == [("round.bot_steps", "required"), ("round.cards", "cards_missing")]
+    assert errors(published) == [("round.bot_steps", "required")]
     assert errors(attacker_side) == [("round.bot_steps", "required")]
 
 
@@ -115,19 +114,18 @@ def choices(doc):
 
 def test_every_closed_set_error_names_the_values_it_allows():
     doc = changed(ROUND, lambda d: (d["problem"].update(colour="red"), d["round"].update(
-        speed=1, probe_cases=["board-nope", "board-browse"], objectives=["nope"], bot_steps=["9"], cards=["Z9"])))
+        speed=1, probe_cases=["board-nope", "board-browse"], objectives=["nope"], bot_steps=["9"])))
     doc["round"]["matchups"] = ["atk_vs_bot"]
 
     assert choices(doc) == {
         "problem.colour": ("wargame", "side", "title", "summary", "body", "published"),
         "round.speed": ("matchups", "posture", "probe_cases", "objectives", "traffic", "benign_every_s",
-                        "time_limit_s", "bot_steps", "cards", "missions"),
+                        "time_limit_s", "bot_steps", "missions"),
         "round.matchups[0]": ("def_vs_bot",),
         "round.probe_cases[0]": ("board-sqli",),
         "round.probe_cases[1]": ("board-sqli",),
         "round.objectives[0]": ("db-dump",),
         "round.bot_steps[0]": ("1",),
-        "round.cards[0]": ("A1",),
     }
 
 

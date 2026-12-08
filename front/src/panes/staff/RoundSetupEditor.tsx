@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { errorLine, t, tFor, type ShownError } from "../../strings";
-import { Checkbox, Field, FormGrid, Input, Row, Stack, Subhead, EditorGroup, FieldNote, LineList, WithUnit } from "../../ui";
+import { Checkbox, Field, FormGrid, Input, Row, Subhead, EditorGroup, FieldNote, LineList, WithUnit } from "../../ui";
 import { BOT_MATCHUPS } from "../../matchups";
 import { textUnder, type SetupBody } from "./document";
 import { MissionsEditor, type MissionStep } from "./MissionsEditor";
@@ -11,7 +11,6 @@ export interface RoundSetupEditorProps {
   errors: ShownError[];
   checkAdd?: (setup: SetupBody, path: string) => Promise<string | undefined>;
   steps: Schemas["StepLine"][];
-  cards: Schemas["CardLine"][];
   objectiveNames?: Record<string, string>;
   probeCases?: Schemas["ProbeCaseChoice"][];
   defaultMissions?: MissionStep[];
@@ -36,7 +35,7 @@ function lineNote(errors: ShownError[], path: string): string | undefined {
   return found.length ? found.map(errorLine).join(" ") : undefined;
 }
 
-export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, cards, objectiveNames = {}, probeCases = [], defaultMissions = [] }: RoundSetupEditorProps) {
+export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, objectiveNames = {}, probeCases = [], defaultMissions = [] }: RoundSetupEditorProps) {
   const change = (patch: Partial<SetupBody>) => onSetup({ ...setup, ...patch });
   const added = async (patch: Partial<SetupBody>, path: string) => {
     const next = { ...setup, ...patch };
@@ -47,7 +46,6 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
   const cases = setup.probe_cases ?? [];
   const objectives = setup.objectives ?? [];
   const botSteps = setup.bot_steps ?? [];
-  const chosenCards = setup.cards ?? [];
   const caseNames = Object.fromEntries(probeCases.map((one) => [one.name, one.title]));
   const toggleMatchup = (matchup: SetupBody["matchups"][number], on: boolean) => change({ matchups: toggled(setup.matchups, matchup, on) as SetupBody["matchups"] });
 
@@ -73,17 +71,6 @@ export function RoundSetupEditor({ setup, onSetup, errors, checkAdd, steps, card
           </Row>
           <FieldNote>{textUnder(errors, "round.bot_steps")}</FieldNote>
         </EditorGroup>
-        {setup.matchups.includes("def_vs_bot") && <EditorGroup label={t("staff.round.cards")}>
-          <Stack gap="sm">
-            {cards.length
-              ? cards.map((card) => (
-                <Checkbox key={card.id} checked={chosenCards.includes(card.id)} label={`${card.id} · ${card.technique} ${card.name}`}
-                  onChecked={(on) => change({ cards: toggled(chosenCards, card.id, on) })} />
-              ))
-              : null}
-          </Stack>
-          <FieldNote>{textUnder(errors, "round.cards")}</FieldNote>
-        </EditorGroup>}
       </FormGrid>
 
       <FormGrid>

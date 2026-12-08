@@ -27,8 +27,7 @@ only the launcher names a program, Claude Code, and the model of each difficulty
 Staff create a round with an externally driven bot player (`POST /api/allocations/<allocation>/rounds/` with
 `{bot: {name}}` for the side) and receive the player token once. A seat made with `{bot: {step}}` returns no token: the
 platform queues a bot run at round start and the launcher claims it (`bot_run_claim`, tag `bots`), which issues the
-token. A learner's lobby makes only `{bot: {step}}` seats, choosing the step from the problem's `bot_steps`; an attack
-bot seat draws one of the problem's attack cards, which nobody sees before the end. The bot opens with the card's technique and moves to another only when that one leads nowhere, saying why. The token reaches its side's routes and the round's `GET /`,
+token. A learner's lobby makes only `{bot: {step}}` seats, choosing the step from the problem's `bot_steps`. The token reaches its side's routes and the round's `GET /`,
 `events/`, `topology/` and, after the end, `score/`. After `round.ended` it stays valid read-only for 15
 minutes, so the bot can read the end and the score.
 
@@ -125,7 +124,7 @@ object or dump text matches nothing (round 880: eight such submissions refused).
 
 A seat made with `{bot: {step}}` is played by the `bots` compose service (`python -m bots.launcher`). It polls
 `bot_run_claim` with the launcher key (`/run/secrets/bots_launcher_key`), which answers with the round, the side, a
-fresh player token, the step's model, budget, turn cap, pace and allowance, for defence the watch interval (`watch_s`) and, for attack, the card. Per run it
+fresh player token, the step's model, budget, turn cap, pace and allowance, and, for defence, the watch interval (`watch_s`). Per run it
 starts a relay on `127.0.0.1` and Claude Code behind it. The child gets the relay's address as `CR_PLATFORM_URL` and a
 random run key as `CR_PLAYER_TOKEN`; only the relay holds the player token and swaps it in, so a call that goes
 around the relay reaches the platform with the run key and is refused. The relay forwards everything else unchanged.
@@ -207,7 +206,7 @@ answer, it asks once more for the intent note in Korean before closing its input
 sent empty. Before `bot_run_finish` the launcher reads the debrief again and sends as `intents` only the lines that
 name one of the row ids it handed the bot, the first line per row (at most 40); the raw closing is kept in the store
 and for `writing`. The debrief shows each line beside its row (`timeline[].intents`, `{side, text}`, one per side),
-and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row or the card shows, holds
+and drops a line that is not Korean, is longer than 160 characters, names a Latin word no row shows, holds
 any digit, a counted word (세 번째, 세 계정, 전체) or a result word (확보, 탈취, 덤프함, 잡음, 막힘), sits on a row that
 is not one of that bot's own actions, says on an apply or refusal row that the step was started (시작함), or is the bot's working talk; it never shows the closing as text, and a bot text
 note made of such lines is not shown as a note. A bot that writes no closing

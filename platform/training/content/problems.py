@@ -80,7 +80,7 @@ def secret_rotates(wargame_id: str) -> bool:
 
 
 def objective_names(wargame_id: str) -> list[dict[str, Any]]:
-    return [{"key": tier.key, "name": tier.name, "category": tier.category, "difficulty": tier.difficulty}
+    return [{"key": tier.key, "name": tier.name, "difficulty": tier.difficulty}
             for tier in catalog.read(source(), wargame_id).objectives]
 
 
@@ -129,7 +129,7 @@ def setup_document(setup: RoundSetup | None) -> dict | None:
     return {"matchups": setup.matchups, "posture": setup.posture.name if setup.posture else None,
             "probe_cases": setup.probe_cases, "objectives": setup.objectives,
             "traffic": setup.traffic, "benign_every_s": setup.benign_every_s, "time_limit_s": setup.time_limit_s,
-            "bot_steps": setup.bot_steps, "cards": setup.cards, "missions": setup.missions}
+            "bot_steps": setup.bot_steps, "missions": setup.missions}
 
 
 def setup_of(found: Problem) -> RoundSetup | None:
@@ -168,7 +168,7 @@ def validate(doc: object) -> list[errors.FieldError]:
         return [errors.FieldError(path="", code="not_an_object")]
     declared = sync_wargames()
     found = list(shown_errors(validate_problem(doc, {
-        key: replace(value.for_validation(), steps=bot_catalog.step_ids(), cards=bot_catalog.card_ids_for(value.app))
+        key: replace(value.for_validation(), steps=bot_catalog.step_ids())
         for key, value in declared.items()})))
     found += [errors.FieldError(path=key, code="unknown_field", params={"choices": list(DOCUMENT_KEYS)})
               for key in doc if key not in DOCUMENT_KEYS]
@@ -254,7 +254,7 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
 
 
 def import_document(doc: Mapping, author=None) -> Problem:
-    return save_document(unpublished(without_kind(doc)), author=author)
+    return save_document(unpublished(without_cards(without_kind(doc))), author=author)
 
 
 def unpublished(doc: Mapping) -> Mapping:
@@ -267,6 +267,12 @@ def without_kind(doc: Mapping) -> Mapping:
     if not isinstance(doc, Mapping) or not isinstance(doc.get("problem"), Mapping):
         return doc
     return {**doc, "problem": {key: value for key, value in doc["problem"].items() if key != "kind"}}
+
+
+def without_cards(doc: Mapping) -> Mapping:
+    if not isinstance(doc, Mapping) or not isinstance(doc.get("round"), Mapping):
+        return doc
+    return {**doc, "round": {key: value for key, value in doc["round"].items() if key != "cards"}}
 
 
 def written(found: Problem, doc: Mapping) -> None:
@@ -288,7 +294,7 @@ def written(found: Problem, doc: Mapping) -> None:
         "traffic": setup.get("traffic"),
         "benign_every_s": setup.get("benign_every_s", DEFAULT_BENIGN_EVERY_S),
         "time_limit_s": setup.get("time_limit_s"),
-        "bot_steps": setup.get("bot_steps", []), "cards": setup.get("cards", []),
+        "bot_steps": setup.get("bot_steps", []),
         "missions": setup.get("missions"),
     })
 
@@ -318,7 +324,7 @@ def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
 
 
 def objectives_part(declared: catalog.Wargame, chosen: set[str] | None) -> list[dict[str, Any]]:
-    return [{"key": tier.key, "name": tier.name, "category": tier.category, "difficulty": tier.difficulty,
+    return [{"key": tier.key, "name": tier.name, "difficulty": tier.difficulty,
              "rule": tier.rule}
             for tier in declared.objectives if chosen is None or tier.key in chosen]
 
@@ -371,7 +377,7 @@ def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
         "missions": missions_part(declared, None),
         "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None, "probe_cases": [], "objectives": [],
                   "traffic": declared.default_traffic, "benign_every_s": DEFAULT_BENIGN_EVERY_S,
-                  "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [], "cards": [],
+                  "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
                   **declared_round_part(declared)},
     }
     return json.loads(json.dumps(frozen))

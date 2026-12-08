@@ -66,7 +66,7 @@ describe("debrief rows", () => {
 
   it("puts the achieved mark on the objective row only, not on the row that took it", async () => {
     const { DebriefReport } = await import("./Debrief");
-    const debrief = { round: 74, matchup: "pvp", pending: false, steps: {}, card: null, bots: [], objectives: [{ key: "k1", name: "Accounts", detected: true, responded: false, response_seconds: null }],
+    const debrief = { round: 74, matchup: "pvp", pending: false, steps: {}, bots: [], objectives: [{ key: "k1", name: "Accounts", detected: true, responded: false, response_seconds: null }],
       timeline: [{ id: "loot1", lane: "attack", kind: "loot.submitted", at: "2026-01-01T00:01:00Z" }, { lane: "both", kind: "objective.lost", at: "2026-01-01T00:01:00Z", key: "k1", name: "Accounts", taken_by: "loot1", taken_with: [{ key: "k1", name: "Accounts" }] }],
       score: null };
     vi.stubGlobal("fetch", vi.fn(async () => json({ events: [], next: 0 })));
@@ -115,7 +115,7 @@ describe("the debrief table", () => {
 
   it("renders a debrief with rows the backend has not sent before, with no error", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ events: [], next: 0 })));
-    const debrief = { round: 110, matchup: "pvp", pending: true, steps: {}, card: null, bots: [], objectives: [], score: null,
+    const debrief = { round: 110, matchup: "pvp", pending: true, steps: {}, bots: [], objectives: [], score: null,
       timeline: [{ lane: "attack", kind: "free_actions", via: "site", at: "2026-01-01T00:00:00Z", count: 2, actions: [{ method: "GET", path: "/" }] },
         { lane: "attack", kind: "command.run", at: "2026-01-01T00:00:01Z", command: "ls", matched: [null, { rule: 7 }], alerts: [{ rule: "x" }] }] };
     render(<DebriefReport debrief={debrief as never} />);
@@ -129,7 +129,7 @@ describe("the debrief table", () => {
       { lane: "attack", kind: "origin.switched", at: "2026-01-01T00:02:00Z", ip: "1.128.0.11" },
       { lane: "both", kind: "round.ended", at: "2026-01-01T00:03:00Z", reason: "forfeit_attack" },
     ];
-    render(<DebriefReport debrief={{ round: 1, matchup: "pvp", pending: false, steps: {}, timeline: rows, objectives: [], bots: [], card: null, score: null } as never} />);
+    render(<DebriefReport debrief={{ round: 1, matchup: "pvp", pending: false, steps: {}, timeline: rows, objectives: [], bots: [], score: null } as never} />);
     const next = [...document.querySelectorAll(".debrief-timeline td *")].filter((node) => node.children.length === 0 && (node.textContent ?? "").includes("1.128.0.1"));
     expect(next.length).toBe(2);
     expect(new Set(next.map((node) => node.className.includes("strong") || node.tagName === "B" || node.tagName === "STRONG"))).toEqual(new Set([false]));
@@ -202,7 +202,7 @@ describe("debrief request lines", () => {
 
   it("keeps a long request on one cut line and a long typed command to a few lines, so one row never grows the page", () => {
     const command = `clear; python3 -c "print('&'.join(['a']*500))"; curl -s 'http://w1.range.fsl.aps.or.kr${longPath}'`;
-    const debrief = { round: 75, matchup: "att_vs_bot", pending: false, steps: {}, card: null, bots: [], objectives: [],
+    const debrief = { round: 75, matchup: "att_vs_bot", pending: false, steps: {}, bots: [], objectives: [],
       timeline: [{ lane: "attack", kind: "command.run", at: "2026-01-01T00:01:00Z", command, tool: "curl", origin: "181.8.0.10", count: 1, actions: [{ at: null, method: "GET", path: longPath, status: 400 }] }],
       score: null };
     vi.stubGlobal("fetch", vi.fn(async () => json({ events: [], next: 0 })));

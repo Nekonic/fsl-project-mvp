@@ -60,7 +60,7 @@ def driven(allocation, problem, defender):
 @pytest.fixture
 def bot_problem(db):
     return published(content.save_document(factories.round_problem(objectives=["board-auth-user-admin"],
-                                                                   bot_steps=["1", "2"], cards=["A1", "A3"])))
+                                                                   bot_steps=["1", "2"])))
 
 
 def published(problem):

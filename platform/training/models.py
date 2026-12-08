@@ -77,7 +77,6 @@ class RoundSetup(models.Model):
     benign_every_s = models.PositiveIntegerField(default=60)
     time_limit_s = models.PositiveIntegerField(null=True, blank=True)
     bot_steps = models.JSONField(default=list)
-    cards = models.JSONField(default=list)
     missions = models.JSONField(null=True, blank=True, default=None)
 
 
@@ -145,7 +144,6 @@ class Player(models.Model):
     token_hash = models.CharField(max_length=64, null=True, blank=True, unique=True)
     token_revoked_at = models.DateTimeField(null=True, blank=True)
     step = models.CharField(max_length=16, blank=True, default="")
-    card = models.CharField(max_length=16, blank=True, default="")
 
     class Meta:
         ordering = ["round_id", "side"]
@@ -201,7 +199,6 @@ class RoundRecord(models.Model):
     attack_username = models.CharField(max_length=150, blank=True, default="")
     defence_username = models.CharField(max_length=150, blank=True, default="")
     steps = models.JSONField(default=dict)
-    card = models.CharField(max_length=16, blank=True, default="")
     started = models.DateTimeField(null=True, blank=True)
     ended = models.DateTimeField(null=True, blank=True)
     end_reason = models.CharField(max_length=24, choices=REASONS, blank=True, default="")

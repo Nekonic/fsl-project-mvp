@@ -34,7 +34,6 @@ class Claimed:
     step: str
     token: str
     play: dict[str, Any]
-    card: dict[str, Any] | None
     prompt: dict[str, Any]
 
 
@@ -101,11 +100,6 @@ def end_with_round(found: Round, at: datetime) -> None:
          found.end_reason or ROUND_ENDED, at, FINISHED, revoke=False)
 
 
-def stance_of(player: Player) -> dict[str, Any] | None:
-    card = bot_catalog.card(player.card) if player.card else None
-    return None if card is None else {**card.shown(), "notice": bot_catalog.notice(), "stance": card.stance()}
-
-
 def claim(restarted: bool = False, launcher: Mapping | None = None) -> Claimed | None:
     at = timezone.now()
     if restarted:
@@ -119,10 +113,9 @@ def claim(restarted: bool = False, launcher: Mapping | None = None) -> Claimed |
                 continue
             player = Player.objects.select_related("round").get(pk=run.player_id)
             token = player_tokens.issue_token(player)
-        card = stance_of(player) if player.side == "attack" else None
         return Claimed(run=run.pk, round=player.round_id, side=player.side, step=player.step, token=token,
-                       play=bot_catalog.play(player.step, player.side).shown(), card=card,
-                       prompt={"side": SIDE_PROMPTS[player.side], "stance": card["stance"] if card else None})
+                       play=bot_catalog.play(player.step, player.side).shown(),
+                       prompt={"side": SIDE_PROMPTS[player.side]})
     return None
 
 

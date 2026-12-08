@@ -163,7 +163,7 @@ describe("Problems", () => {
       if (url === "/api/staff/problems/") return json([{ id: 4, wargame: "w1", title: "Search", side: "defence", published: true }]);
       if (url === "/api/staff/wargames/") {
         await new Promise<void>((done) => { answerWargames = done; });
-        return json([{ id: "w1", title: "Community board", cards: [], objectives: [] }]);
+        return json([{ id: "w1", title: "Community board", objectives: [] }]);
       }
       return new Promise<Response>(() => undefined);
     }));
@@ -193,7 +193,7 @@ describe("Postures", () => {
   function serve(): void {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Community board", waf_files: FILES, cards: [], objectives: [] }]);
+      if (url === "/api/staff/wargames/") return json([{ id: "w1", title: "Community board", waf_files: FILES, objectives: [] }]);
       if (url === "/api/staff/postures/") return json(stored);
       const one = new RegExp("^/api/staff/postures/(\\d+)/$").exec(url);
       if (one) return json(stored.find((posture) => posture.id === Number(one[1])));
@@ -289,7 +289,7 @@ describe("Range", () => {
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
         return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
-          waf_files: [], cards: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
+          waf_files: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
       }
       return new Promise<Response>(() => undefined);
     }));
@@ -308,7 +308,7 @@ describe("Range", () => {
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
         return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
-          waf_files: [], cards: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
+          waf_files: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
       }
       return new Promise<Response>(() => undefined);
     }));

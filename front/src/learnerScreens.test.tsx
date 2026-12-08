@@ -89,7 +89,7 @@ describe("no hero icon and one breadcrumb pattern", () => {
       if (url.includes("/events/")) return json({ events: [], next: 0 });
       if (url === "/api/rounds/71/") return json(endedRound(71, matchup));
       if (url === "/api/rounds/71/score/") return json(pendingEmptyScore);
-      if (url === "/api/rounds/71/debrief/") return json({ round: 71, matchup, pending: true, steps: {}, card: null, bots: [], objectives: [], timeline: [], score: null });
+      if (url === "/api/rounds/71/debrief/") return json({ round: 71, matchup, pending: true, steps: {}, bots: [], objectives: [], timeline: [], score: null });
       if (url === "/api/allocations/967/") return json({ allocation: 967, wargame: "w2", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 1, rounds: [{ ...endedRound(71, matchup), problem_title: null }] });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       return notFound();

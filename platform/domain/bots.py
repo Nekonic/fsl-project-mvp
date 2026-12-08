@@ -1,22 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 SIDES = ("attack", "defence")
 ALL_CASES = "*"
 STEP_LABEL = "bot_step.{}"
-STANCE = ("This round's attack card is {technique} {name} (MITRE ATT&CK: {quote}) Open the attack with this technique "
-          "and come back to it: the debrief shows the defender this card as the technique you tried first. Move to "
-          "another technique only when this one has no way forward on this target, and in the message you write then, "
-          "say why in one sentence. The scope and rules of engagement above bound every action. The debrief names this "
-          "technique {korean_name}; in every Korean line you write, name this technique in Korean only as "
-          "{korean_name}, word for word.")
-
-
-class Chooser(Protocol):
-    def choice(self, seq: Sequence[str]) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -70,33 +60,6 @@ class Step:
         return self.attack if side == "attack" else self.defence
 
 
-@dataclass(frozen=True)
-class Card:
-    id: str
-    technique: str
-    name: str
-    quote: str
-    url: str
-    object_version: str
-    release: str
-    apps: tuple[str, ...]
-    korean_name: str = ""
-
-    def stance(self) -> str:
-        return STANCE.format(technique=self.technique, name=self.name, quote=self.quote,
-                             korean_name=self.korean_name or self.name)
-
-    def shown(self) -> dict[str, Any]:
-        return {"id": self.id, "technique": self.technique, "name": self.name, "quote": self.quote, "url": self.url,
-                "object_version": self.object_version, "release": self.release}
-
-
-def draw_card(allowed: Sequence[str], rng: Chooser) -> str:
-    if not allowed:
-        raise ValueError("no card to draw from")
-    return rng.choice(sorted(set(allowed)))
-
-
 def pace_from(doc: Mapping) -> Pace:
     pace = Pace(per_window=int(doc["per_window"]), window_s=int(doc["window_s"]), min_gap_s=int(doc["min_gap_s"]))
     if pace.per_window < 1 or pace.window_s < 1 or pace.min_gap_s < 0:
@@ -125,14 +88,3 @@ def steps_from(doc: Mapping) -> tuple[Step, ...]:
         raise ValueError("steps are missing or name an id twice")
     return steps
 
-
-def cards_from(doc: Mapping) -> tuple[Card, ...]:
-    cards = tuple(Card(id=str(one["id"]), technique=str(one["technique"]), name=str(one["name"]),
-                       quote=str(one["quote"]).strip(), url=str(one["url"]), object_version=str(one["object_version"]),
-                       release=str(doc["release"]), apps=tuple(str(name) for name in one["apps"]),
-                       korean_name=str(one.get("korean_name") or ""))
-                  for one in doc["cards"])
-    ids = [card.id for card in cards]
-    if len(set(ids)) != len(ids) or any(not card.quote or "," in card.technique for card in cards):
-        raise ValueError("cards name an id twice, carry no quote or more than one technique")
-    return cards

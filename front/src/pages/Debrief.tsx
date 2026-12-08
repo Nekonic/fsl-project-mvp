@@ -10,13 +10,12 @@ import { rangeCrumbs } from "./Result";
 import { endedByText, endedReason, playsTheWargame } from "./roundText";
 import type { PageProps } from "../routes";
 import { AppPage } from "../shell/AppPage";
-import { hasString, t, tFor, type StringParams } from "../strings";
+import { t, tFor, type StringParams } from "../strings";
 import {
-  Badge, Badges, Button, Card, CardHead, ErrorNotice, KeyValue, Loading, Notice, PageBody, Parts, Stack, Table, Task, Text, type Column,
+  Badge, Badges, ErrorNotice, KeyValue, Loading, Notice, PageBody, Parts, Stack, Table, Task, Text, type Column,
 } from "../ui";
 
 type DebriefShown = Schemas["Debrief"];
-type CardShown = Schemas["CardShown"];
 type ScoreShown = Schemas["Score"];
 
 export interface BotLine {
@@ -567,21 +566,6 @@ function Bots({ bots }: { bots: BotLine[] }) {
   );
 }
 
-export function techniqueName(card: Pick<CardShown, "technique" | "name">): string {
-  const key = `attack_technique.${card.technique}`;
-  return hasString(key) ? t(key) : card.name;
-}
-
-function AttackCard({ card }: { card: CardShown }) {
-  return (
-    <Card pad="md">
-      <CardHead title={t("debrief.card")}
-        actions={<Button tone="link" small href={card.url} external>{t("debrief.card_link")}</Button>} />
-      <Text strong tone="heading">{`${card.technique} ${techniqueName(card)}`}</Text>
-    </Card>
-  );
-}
-
 export function readsAgain(debrief: DebriefShown | null | undefined): boolean {
   return debrief?.pending === true || (debrief?.bots as BotLine[] | undefined ?? []).some((bot) => bot.writing === true);
 }
@@ -603,7 +587,6 @@ export function DebriefReport({ debrief, side, endedBy = "", judgeAt = null }: {
     <Stack gap="lg">
       {debrief.pending && <JudgeWait judgeAt={judgeAtOf(debrief as DebriefShown & JudgeTime) ?? judgeAt} />}
       {!playsTheWargame(debrief.matchup) && <Bots bots={bots} />}
-      {debrief.card && <AttackCard card={debrief.card} />}
       <Timeline rows={rows} marks={marks} pending={debrief.pending === true} endedBy={endedBy} />
       {debrief.score ? <ScoreReport score={{ ...(debrief.score as ScoreShown), pending: debrief.pending }} side={side} pendingShownAbove /> : null}
     </Stack>

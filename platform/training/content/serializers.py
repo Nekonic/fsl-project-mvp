@@ -1,7 +1,6 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from training.content import bot_catalog
 from training.models import PROBLEM_SIDES
 
 MATCHUPS = ["def_vs_bot", "atk_vs_bot"]
@@ -22,7 +21,6 @@ class RoundSetup(serializers.Serializer):
     benign_every_s = serializers.IntegerField(required=False)
     time_limit_s = serializers.IntegerField(allow_null=True, required=False)
     bot_steps = serializers.ListField(child=serializers.CharField(), required=False)
-    cards = serializers.ListField(child=serializers.CharField(), required=False)
     missions = MissionStep(many=True, allow_null=True, required=False)
 
 
@@ -88,7 +86,6 @@ class Posture(serializers.Serializer):
 class ObjectiveName(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
-    category = serializers.CharField()
     difficulty = serializers.IntegerField()
 
 
@@ -99,12 +96,6 @@ class CaseLine(serializers.Serializer):
     tool_case = serializers.BooleanField()
     recorded = serializers.BooleanField()
     expect = serializers.CharField(allow_null=True)
-
-
-class CardLine(serializers.Serializer):
-    id = serializers.CharField()
-    technique = serializers.CharField()
-    name = serializers.CharField()
 
 
 class ProbeCaseChoice(serializers.Serializer):
@@ -129,7 +120,6 @@ class Wargame(serializers.Serializer):
     case_file = serializers.CharField()
     default_traffic = serializers.CharField(allow_null=True)
     waf_files = serializers.SerializerMethodField()
-    cards = serializers.SerializerMethodField()
     objectives = serializers.SerializerMethodField()
     probe_cases = serializers.SerializerMethodField()
     cases = serializers.SerializerMethodField()
@@ -159,11 +149,6 @@ class Wargame(serializers.Serializer):
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_waf_files(self, wargame) -> list[str]:
         return list(self.context.get("waf_files", ()))
-
-    @extend_schema_field(CardLine(many=True))
-    def get_cards(self, wargame) -> list[dict]:
-        return [{"id": card.id, "technique": card.technique, "name": card.name}
-                for card in bot_catalog.cards() if wargame.app in card.apps]
 
 
 class LearnerWargame(serializers.Serializer):

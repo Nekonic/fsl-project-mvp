@@ -136,7 +136,6 @@ class CommandRecord:
 class ObjectiveRecord:
     key: str
     name: str
-    category: str
     difficulty: int
     achieved_at: datetime | None = None
     earliest: datetime | None = None

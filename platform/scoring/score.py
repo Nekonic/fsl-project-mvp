@@ -81,7 +81,7 @@ def seen_by(shown: Mapping[str, Any], staff: bool) -> dict[str, Any]:
 
 
 def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool) -> ObjectiveRecord:
-    return ObjectiveRecord(key=tier["key"], name=tier["name"], category=tier.get("category") or "",
+    return ObjectiveRecord(key=tier["key"], name=tier["name"],
                            difficulty=int(tier["difficulty"]), achieved_at=row.achieved_at if row else None,
                            earliest=row.earliest if row else None, latest=row.latest if row else None,
                            by_loot=by_loot, penalty=bool(row and row.penalty),

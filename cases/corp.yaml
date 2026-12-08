@@ -55,9 +55,6 @@
 - name: corp-rogue-admin
   title: "회원가입 요청에 관리자 권한을 끼워 넣는 권한 상승"
   malicious: true
-  stage: escalate-privileges
-  technique: T1068
-  pattern: CAPEC-233
   expect: "[administrator]"
   correlation: marker
   timeout: 30
@@ -83,9 +80,6 @@
 - name: corp-option-flip
   title: "플러그인 취약점으로 회원가입 허용 옵션 변경"
   malicious: true
-  stage: escalate-privileges
-  technique: T1190
-  pattern: CAPEC-1
   expect: "users_can_register"
   correlation: marker
   request:
@@ -103,9 +97,6 @@
 - name: corp-content-write
   title: "인증 없이 남의 게시글 덮어쓰기"
   malicious: true
-  stage: complete-mission
-  technique: T1565
-  pattern: CAPEC-242
   expect: "rbsm_submit_post"
   correlation: marker
   request:

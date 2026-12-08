@@ -636,7 +636,7 @@ def test_each_intent_line_of_the_bot_sits_on_the_row_it_names_and_a_line_naming_
                {"row": "0badc0de", "text": "그래서 다른 출발지 IP로 옮김"},
                {"row": taken["id"], "text": "덤프한 관리자 해시를 탈취 데이터로 제출함"},
                {"row": union["id"], "text": "같은 행에 두 번째 줄을 붙임"}]
-    composed = {"card": recorded["card"], "timeline": recorded["timeline"],
+    composed = {"timeline": recorded["timeline"],
                 "bots": [{"side": "attack", "writing": False, "finished": None, "intents": intents},
                          {"side": "defence", "writing": False, "finished": None,
                           "intents": [{"row": sqlmap["id"], "text": "레드팀 줄에 블루팀이 쓴 줄"}]}]}
@@ -661,7 +661,7 @@ def test_an_intent_line_sits_only_on_the_bot_s_own_action_row_and_never_claims_a
     spent = row_of(rows, "origin.spent")
     lines = {union["id"]: "세 번째 행까지 다시 덤프함", sqlmap["id"]: "세 계정의 전체 해시를 노림",
              switched["id"]: "목표를 잡음", ended["id"]: "라운드를 마무리함", spent["id"]: "알림을 피하려고 바꿈"}
-    composed = {"card": recorded["card"], "timeline": recorded["timeline"],
+    composed = {"timeline": recorded["timeline"],
                 "bots": [{"side": "attack", "writing": False, "finished": None,
                           "intents": [{"row": row, "text": text} for row, text in lines.items()]},
                          {"side": "defence", "writing": False, "finished": None,
@@ -679,7 +679,7 @@ def test_an_intent_line_that_names_a_result_word_as_its_aim_stays_and_one_that_c
     union = row_of(rows, "case", case="board-sqli-union-search")
     sqlmap = row_of(rows, "case", case="board-sqli-orderby-sqlmap")
     aimed = "계정 정보 획득을 위한 취약점 악용으로 정렬 파라미터에 sqlmap을 걸어 계정 테이블 조회를 노림"
-    composed = {"card": recorded["card"], "timeline": recorded["timeline"],
+    composed = {"timeline": recorded["timeline"],
                 "bots": [{"side": "attack", "writing": False, "finished": None,
                           "intents": [{"row": sqlmap["id"], "text": aimed},
                                       {"row": union["id"], "text": "검색창 UNION 요청으로 계정 정보를 획득함"}]}]}
@@ -853,7 +853,7 @@ def test_a_free_actions_row_lists_each_of_its_actions_with_the_site_pane_request
 
 
 def test_an_intent_line_names_a_file_by_its_own_name_not_a_korean_rendering_of_it():
-    words = debrief.row_words([{"kind": "free_actions", "actions": [{"method": "GET", "path": "/robots.txt"}]}], None)
+    words = debrief.row_words([{"kind": "free_actions", "actions": [{"method": "GET", "path": "/robots.txt"}]}])
 
     assert debrief.intent_line("로봇 배제 파일에서 숨긴 경로를 찾으려 했습니다", words) == (
         "robots.txt에서 숨긴 경로를 찾으려 했습니다"), "review r31, round 992: the bot wrote 로봇 배제 파일 for robots.txt"

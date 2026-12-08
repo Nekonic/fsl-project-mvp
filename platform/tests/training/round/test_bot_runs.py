@@ -2,7 +2,6 @@ import pytest
 from rest_framework.test import APIClient
 
 from tests.training.round.conftest import bot_round, pvp, url
-from training.content import bot_catalog
 from training.models import BotRun, Player, Round
 from training.round import debrief
 from training.round import lifecycle as service
@@ -40,19 +39,11 @@ def test_starting_a_round_queues_one_run_per_bot_seat_and_a_claim_hands_the_toke
     shown = first.json()
     assert (shown["round"], shown["side"], shown["model"], shown["pace"]["per_window"]) == (started.pk, "attack",
                                                                                            "claude-haiku-5-5", 4)
-    assert shown["card"]["technique"] and shown["prompt"]["stance"].startswith("This round's attack card is ")
+    assert shown["prompt"] == {"side": "attacker"}
     assert shown["watch_s"] is None
     assert second.status_code == 204
     launcher.credentials(HTTP_AUTHORIZATION=f"Bearer {shown['token']}")
     assert launcher.get(url(started, "attack/state/")).status_code == 200
-
-
-def test_the_claimed_attack_brief_names_the_card_s_technique_in_the_korean_the_debrief_shows(started, launcher):
-    shown = claim(launcher).json()
-    card = bot_catalog.card(Player.objects.get(round=started, side="attack").card)
-
-    assert f"name this technique in Korean only as {card.korean_name}" in shown["prompt"]["stance"], (
-        "review r29 C2: the bot's intent lines called the card's 무차별 대입 무작위 대입")
 
 
 def test_a_player_token_cannot_claim(started, launcher):

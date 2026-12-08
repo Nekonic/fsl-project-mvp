@@ -55,7 +55,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - A bot uses the same REST API and the same shell as a human, under the same permission class, calling operations by their `operationId` with no generated client. (2026-11-21)
 - Three difficulty steps for both bots: Haiku, Sonnet and Opus 5.5 at 4, 10 and 30 actions per 5 minutes. (2026-11-25)
 - A step-3 attack run that Claude Code moves to Opus 4.8 after a refusal still counts as step 3. (2026-11-25)
-- The attack bot draws an ATT&CK card at random each round; it opens with the card's technique and moves to another only when that one leads nowhere, saying why; the debrief says so. The bot's intent is shown only in the debrief. (2026-12-03)
+- The bot's intent is shown only in the debrief. (2026-12-03)
+- The platform carries no ATT&CK labels: the attack bot gets no card, an objective names no tactic, a case names no technique, CAPEC pattern or attack stage. (2026-12-08)
 - Every approved learner may open a Player vs AI round; no account list gates it. (2026-12-03)
 - No bot-vs-bot baseline; a learner's result has no percentile. (2026-11-27)
 - The defence bot stays in the round until it ends; the launcher feeds it what is new. (2026-11-25)
@@ -15390,3 +15391,34 @@ when they differ, keeping the file's owner and mode, and recreates `platform` an
 rebuilds every free slot on the new images. So a new role image reaches the range without replacing the platform
 VM; `--replace` stays the route for the deploy that goes to gate 2 and for a changed stack template.
 `--refresh` still writes none of them.
+
+## 2026-12-08 — The attack bot's cards and the ATT&CK labels are deleted
+
+The user (user-orders #183) on the attack bot's ATT&CK cards: "카드는 왜 만든거지? 이거 완전삭제. 아마 내가
+만들라 해서 만들었을텐데 이걸 원한게 아니고 잘못만든거라". Then, on the ATT&CK labels left elsewhere: "ATT&CK 이걸
+왜 넣어야해?". Both are removed as if never built; the 2026-12-03 rule that the attack bot draws a card and opens
+with its technique is withdrawn, and only its last sentence (the bot's intent is shown only in the debrief) stays.
+
+The cards: `platform/training/content/cards.yaml` and the `Card` type, the draw at round start (`CARD_DRAW`,
+`draw_card`), the `cards` field of a problem's round setup with its checks (`unknown_card`, `cards_missing`),
+the card a bot run claims and the `stance` text that told the attack bot to open with the card's technique,
+the debrief's card and the technique words it lent the intent-line filter, the record's `card`, the staff
+wargame list's `cards`, the staff editor's 공격 봇 카드 section, the debrief's 공격 봇이 받은 카드 card and every
+`attack_technique.*`, `debrief.card*`, `staff.round.cards` and card error string. Migration
+`training/0021_attack_cards_removed` drops `RoundSetup.cards`, `Player.card` and `RoundRecord.card` and
+removes the `cards` key from stored round snapshots and the `card` key from stored debriefs. A problem
+document exported before this that still carries `round.cards` imports with the key dropped; a save through
+the editor or the API that names it is refused as an unknown field, like any other.
+
+The ATT&CK labels: the objectives' `category` (the ATT&CK tactic in `wargames/*/objectives.yaml`, the
+catalog's `Objective`, `ObjectiveRecord`, `Breach`, the staff wargame list and its ATT&CK 전술 column), and the
+cases' `stage`, `technique` and CAPEC `pattern` keys in `cases/*.yaml`, which no code read. A stored snapshot
+whose objectives still carry `category` reads as before: scoring takes only the key, name, difficulty and
+rule. `docs/THREAT-MODEL.md` keeps the attack stages of Mandiant's life cycle as its own table, with no ATT&CK
+or CAPEC column. The prefetch `pattern` inside a case's request (the regular expression that finds a form
+token) is a different field and stays.
+
+Replaces: `ATT&CK|attack\.mitre|CAPEC|attack_technique\.|cards\.yaml` in `platform/`, `front/`, `strings/`, `bots/`, `cases/`, `wargames/`, `README.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, `docs/THREAT-MODEL.md`
+Replaces: `cards_missing|unknown_card|CardShown|draw_card|CARD_DRAW` in `platform/`, `front/src/`, `bots/`, `strings/`
+Replaces: `^    category: ` in `wargames/`
+Replaces: `^  (?:stage|technique|pattern): ` in `cases/`
