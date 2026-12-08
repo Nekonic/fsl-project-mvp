@@ -8,8 +8,7 @@ and responded. The marks are feedback for the debrief, not an evaluation:
 there is no pass or fail (2026-12-07, the user's ruling). Newcomers are the
 learners; existing members write problems, read results and play the other
 side. A learner may take the attack seat to see how attacks come in; the
-centre is defence. The range covers web attacks; SSH brute force is the next
-wargame after v1.0.0 (2026-12-07). This repo is the product. It is submitted to FSL as a finished version first,
+centre is defence. The range covers web attacks. This repo is the product. It is submitted to FSL as a finished version first,
 then runs stably for a year, and after that moves, with more people, to a
 private repository (2026-11-29, the user's ruling). Work stays fast — build it,
 measure it, keep what survives, write down what did not; a Django replacement

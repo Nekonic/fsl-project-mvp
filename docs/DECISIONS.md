@@ -66,7 +66,6 @@ in the same commit. Below it the entries are append-only, newest last.
 - A bot's intent note is no free text: one line per debrief row of its own actions, named by the row's id, on what it meant that action to do; the launcher hands and keeps only its own action rows (never an objective, the round's end or an alert line), and the debrief shows each line beside its row, dropping one that holds a digit, a counted word, a result word or a word no row shows. (2026-12-03)
 - Kali's command record: auditd records every program of the learner's sessions except each shell's own start-up and ships it off the box at once; a shell that does not mark its prompt shows as `commands.unmarked`; a process is a boot, a session and a pid. The commands enter no score. (2026-12-01)
 - A learner's own PC reaches the range only through the round's kali by the account's WireGuard profile, and that traffic leaves under kali's current origin. (2026-11-24)
-- At the external opening the 2222 jump and the SSH config go, and only TCP 8000 and UDP 51820 are forwarded (user-orders #27). (2026-11-29)
 - The access page gives the target as an address, not a hosts line. (2026-11-25)
 - Five attack origins per attacker, and the board's realistic attack paths (not built, user-orders #44). (2026-11-22)
 - The attack console shows the attack case list only to staff; a learner's attack console has none, and the attack case API stays for bots, tests and staff. (2026-12-02)
@@ -92,7 +91,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Sign-up with an email, approved by staff; from internal networks only (`CR_SIGNUP_FROM`) unless Cloudflare Turnstile is on, then from anywhere through its challenge. (2026-12-04)
 - The first account is `admin` / `123456`. (2026-11-20)
 - A failed sign-in blocks the client, not the account; staff after three failures. (2026-11-16)
-- An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. No email reset before v1.0.0. (2026-12-04)
+- An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. (2026-12-04)
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
 - A slot is refilled by the `refill` service, which also reads every running or unjudged round on each pass. (2026-11-30)
@@ -15264,3 +15263,12 @@ Tests: `platform/tests/training/attack/test_spend.py`, `test_customers_survive_s
 `test_origins_on_every_response.py`, `front/src/panes/panes.test.tsx`; acceptance `test/test_origin_spend.py`
 now waits for the spend, checks that kali still wears the address and gets nginx's 403, then moves on by hand
 and checks the edge drops the held connection after the switch.
+
+## 2026-12-08 — Nothing after v1.0.0 is planned in the documents
+
+The user, after a list of the work written down for after v1.0.0 (the SSH brute force wargame, opening to outside
+learners, the request detail pane, the T06 board attack paths, lessons, the operating-system attack paths, an email
+password reset): "1.0.0 뒤에 다 제거.", and asked whether writing them down meant anything ("의미가 있냐고"). The
+documents describe the product as it is; CLAUDE.md, README.md, docs/THREAT-MODEL.md, docs/STATE.md,
+docs/state/now.md and the rules in force here no longer name work after v1.0.0, and user-orders #27, #41, #44, #53
+and #73 are closed as removed. The dated entries below the rules stay as the record of what was decided then.

@@ -146,26 +146,13 @@ Rounds 801, 802 and 805 on one board slot; 813 to 816 on all four slots
 | 10. Background reads under four sqlmap runs | Rounds 813 to 816 at once, four reads every 2 s per round for 240 s. | Medians 0.27 to 0.49 s, slowest 2.45 s, 9 of 940 reads over 1.5 s, none over 5 s. |
 | 11. The front end's first build and the page fallback under sign-in rate limits | `docker build --no-cache --pull`; eight sign-ins at once; paths that do not exist. | The build passed in 273 s. Sign-ins past the limit got 429 with the JSON `too_many`. `/rounds/123` gave `index.html`, `/api/no-such-thing/` a JSON 404, `/assets/no-such.js` a 404. |
 
-## Not live-verified
-
-- Learners reaching kali over UDP (WireGuard) from outside the range: user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
-- The 2026-11-22 board attack paths, ordinary users posting at random, and five attacker IPs per attacker (T06): user-orders #44. The user, 2026-11-30: "그냥 T6 좀 나중에 하자 야".
-
 ## Next steps, in order
 
 Moving a version to `main` follows the `release` skill (user-orders #28).
-After that:
-
-1. **Open the platform to outside learners**, user-orders #27. The user, 2026-11-29: "그건 다음에 완성되고 외부학습자 공개할거고".
 
 ## Open points
 
 - The attack bot and the model's safeguards: user-orders #47. The user, 2026-11-25, on the refusals: "거절당하면 어쩔수없고 그래도 같은 opus인데".
-- Operating-system foothold, privilege escalation and persistence as attack paths: user-orders #73. The user, 2026-12-01: "3은 나중에" (after v1.0.0).
-
-## Decisions left for a person
-
-- What the lessons and rounds teach: user-orders #53. The user, 2026-11-30: "그냥 레슨 나중에 하자".
 
 ## Known gaps
 

@@ -5,8 +5,7 @@ starts, and what the range cannot show. The range trains club members who are
 about to run the club's servers, where AI agents and bots attack all the time.
 The attackers that count are AI agents; the scanners and crawlers in the
 customer traffic are noise for the defender to tell apart. The range covers
-web attacks only; SSH brute force, which the club's servers also see, is the
-wargame after v1.0.0. The surfaces and their protections are listed in the
+web attacks only. The surfaces and their protections are listed in the
 security section of `docs/ARCHITECTURE.md`; this file explains why they hold
 and where they stop.
 
@@ -50,10 +49,6 @@ part of an attack.
 - Privilege escalation happens inside the application only. The Ultimate Member
   CVE on corp lets an unprivileged registration become a WordPress
   administrator (`corp-rogue-admin`).
-- On 2026-09-28 we set an operating-system foothold, operating-system privilege
-  escalation and persistence as a later goal (user-orders #73 in the order
-  list `~/.cache/fsl-work/user-orders.md`).
-  Moving laterally waits until a target gives it somewhere to go.
 - Each case names its stage in `cases/<wargame>.yaml` (`attack_stage`).
   Nothing in the platform reads that field today, so the table above is kept
   by hand against the case files.
