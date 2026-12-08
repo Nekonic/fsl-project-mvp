@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from cr.config import WARGAME_ID, in_number_order, site_name
+from cr.config import SITE_PORT, SITE_PORTS, WARGAME_ID, in_number_order, site_name
 from cr.errors import ServerError
 from domain.missions import step_errors
 from domain.problems import CatalogCase, WargameCatalog
@@ -20,7 +20,7 @@ from training.attack.cases import load_cases
 WARGAMES = "wargames"
 CASES = "cases"
 DECLARED = "wargame.yaml"
-FIELDS = ("id", "app", "title", "image", "objective_model", "case_file", "default_traffic")
+FIELDS = ("id", "title", "image", "objective_model", "case_file", "default_traffic")
 LOOT_VERIFIED = "loot_verified"
 OBJECTIVE_MODELS = (LOOT_VERIFIED, "effect_observed")
 TIER_FIELDS = ("key", "name")
@@ -77,6 +77,9 @@ class Wargame:
     limit_floor_rpm: int | None = None
     limit_floor_burst: int | None = None
     missions: tuple[dict[str, Any], ...] = ()
+    target_image: str = ""
+    port: int = SITE_PORT
+    ids_rules: str = ""
 
     @property
     def public_url(self) -> str:
@@ -171,13 +174,19 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
     if declared["default_traffic"] is not None and declared["default_traffic"] not in profiles:
         raise CatalogBroken(f"{folder / DECLARED} default_traffic {declared['default_traffic']!r} is not a profile")
     cases = read_cases(root / CASES / declared["case_file"])
+    port = declared.get("port")
+    port = SITE_PORT if port is None else port
+    if isinstance(port, bool) or port not in SITE_PORTS:
+        raise CatalogBroken(f"{folder / DECLARED} port {port!r} is none of {list(SITE_PORTS)}")
     return Wargame(
-        id=wargame_id, app=str(declared["app"]), title=str(declared["title"]), image=str(declared["image"]),
+        id=wargame_id, app=str(declared.get("app") or ""), title=str(declared["title"]), image=str(declared["image"]),
         host=site_name(wargame_id), objective_model=declared["objective_model"],
         case_file=declared["case_file"], default_traffic=declared["default_traffic"], cases=cases,
         objectives=read_objectives(folder), secret=read_secret(folder), traffic_profiles=profiles, probes=read_probes(folder),
         limit_floor_rpm=read_limit_floor(folder), limit_floor_burst=read_limit_burst_floor(folder),
         missions=read_missions(folder, declared["objective_model"] == LOOT_VERIFIED),
+        target_image=str(declared.get("target_image") or "").strip(), port=port,
+        ids_rules=str(declared.get("ids_rules") or ""),
     )
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 from cr.config import in_number_order
-from sandbox import stack_plan
+from sandbox import stack_plan, targets
 from sandbox.runner import RangeUnavailable, Segment
 
 DECLARATION = Path(__file__).resolve().parent / "declaration.yaml"
@@ -151,7 +151,7 @@ def _merged(definitions: dict[str, stack_plan.Definition]) -> tuple[dict, dict, 
 
 def stamped(path: Path, source: Path) -> tuple:
     found = []
-    for one in (Path(path), *sorted(Path(source).glob(stack_plan.DEFINITION.format(wargame="*")))):
+    for one in (Path(path), *targets.sources(source)):
         try:
             held = one.stat()
         except OSError:
@@ -184,7 +184,7 @@ def parsed(path: Path, source: Path) -> Declaration:
     document = yaml.safe_load(Path(path).read_text()) or {}
     entries = document.get("segments") or []
     origins = {entry["id"]: _origins(entry) for entry in entries}
-    definitions = {wargame: stack_plan.read(source, wargame) for wargame in stack_plan.wargames(source)}
+    definitions = targets.definitions(source)
     roles, compose, hosts, watches = _merged(definitions)
     found = Declaration(
         segments=tuple(

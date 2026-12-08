@@ -4,12 +4,12 @@ import base64
 import ipaddress
 import re
 import shlex
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
 
-from cr.config import in_number_order, site_name
+from cr.config import RANGE_TEMPLATE, SITE_PORTS, in_number_order, site_name
 from sandbox.runner import RangeUnavailable
 
 DEFINITION = "wargames/{wargame}/topology.yaml"
@@ -25,6 +25,8 @@ USER_DATA_LIMIT = 65535
 BOOTS = {"kali": ("slot-boot.service",), "waf": ("slot-boot.service", "nginx.service"),
          "infra": ("slot-boot.service", "sensor.service"), "target": ("wargames.service",)}
 ANSWER_WAIT = 300
+SITE_WAIT = 600
+SITE_ROLE = "site"
 WARGAME_COMPOSE = "/opt/wargames/*/compose.yaml"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
@@ -80,6 +82,19 @@ class WarmUp:
 
 
 @dataclass(frozen=True)
+class Target:
+    image_id: str
+    port: int
+    ids_rules: str = ""
+
+    def check(self, wargame: str) -> None:
+        if not self.image_id:
+            raise ValueError(f"{wargame}: the target image names no Glance image id")
+        if self.port not in SITE_PORTS:
+            raise ValueError(f"{wargame}: port {self.port} is none of {list(SITE_PORTS)}")
+
+
+@dataclass(frozen=True)
 class Definition:
     wargame: str
     lans: dict[str, tuple[str, ...]]
@@ -89,6 +104,12 @@ class Definition:
     watches: dict[str, str] = field(default_factory=dict)
     answers: dict[str, str] = field(default_factory=dict)
     warm_up: WarmUp | None = None
+    target: Target | None = None
+
+    @property
+    def site_address(self) -> str:
+        site = self.filling(SITE_ROLE).name
+        return next(port.address for port in self.ports if port.device == site)
 
     def filling(self, role: str) -> Device:
         found = [device for device in self.devices.values() if role in device.roles]
@@ -124,6 +145,9 @@ class Definition:
         if twice:
             raise ValueError(f"{self.wargame}: roles {twice} are filled by more than one device")
         self.check_upstream()
+        if self.target is not None and SITE_ROLE not in roles:
+            raise ValueError(f"{self.wargame}: a wargame with its own target image needs a device in the role "
+                             f"{SITE_ROLE!r} for the WAF to reach")
         if self.warm_up is not None and self.warm_up.role not in roles:
             raise ValueError(f"{self.wargame}: the warm-up runs on the role {self.warm_up.role!r}, "
                              f"which no device fills")
@@ -205,8 +229,26 @@ def read(source: Path, wargame: str) -> Definition:
     path = Path(source) / DEFINITION.format(wargame=wargame)
     if not path.is_file():
         raise RangeUnavailable(f"the wargame {wargame!r} has no topology at {path}")
-    document = yaml.safe_load(path.read_text()) or {}
-    found = Definition(
+    found = _definition(wargame, yaml.safe_load(path.read_text()) or {})
+    found.check()
+    return found
+
+
+def from_template(source: Path, wargame: str, target: Target) -> Definition:
+    path = Path(source) / RANGE_TEMPLATE
+    if not path.is_file():
+        raise RangeUnavailable(f"the wargame {wargame!r} runs on the common range and there is none at {path}")
+    target.check(wargame)
+    drafted = _definition(wargame, yaml.safe_load(path.read_text()) or {})
+    waf = drafted.filling("waf")
+    devices = {**drafted.devices, waf.name: replace(waf, upstream=f"{drafted.site_address}:{target.port}")}
+    found = replace(drafted, devices=devices, target=target)
+    found.check()
+    return found
+
+
+def _definition(wargame: str, document: dict) -> Definition:
+    return Definition(
         wargame=wargame,
         lans={name: tuple(cidrs) for name, cidrs in (document.get("lans") or {}).items()},
         nodes={name: entry["role"] for name, entry in (document.get("nodes") or {}).items()},
@@ -218,8 +260,6 @@ def read(source: Path, wargame: str) -> Definition:
                  if entry.get("answers")},
         warm_up=_warm_up(document.get("warm_up")),
     )
-    found.check()
-    return found
 
 
 def origin_addresses(cidr: str, count: int) -> list[str]:
@@ -301,6 +341,9 @@ def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot
                 "IDS_LEGS": " ".join(port.address for port in ports if port.ids),
                 "LOG_SERVER": wired.of("log-server")[0].address, "COLLECTOR": collector,
                 "SITES": site, "CUSTOMERS": " ".join(customers)}
+    if definition.target is not None:
+        return {"WARGAME": definition.wargame, "SITE_ADDRESS": definition.site_address,
+                "SITE_PORT": str(definition.target.port), "SITE_NAME": site}
     return {"WARGAMES": definition.wargame, "SITE_ADDRESS": wired.site_upstream().rpartition(":")[0],
             "SITE_NAME": site}
 
@@ -339,13 +382,24 @@ def booted(role: str, tag: str = "", answers: str = "") -> str:
             f"else {{ {shown}systemctl --no-pager --lines=20 status {units}; }} > {FAILED} 2>&1; touch {FAILED}; fi")
 
 
+def answering(address: str, port: int) -> str:
+    return f"timeout 2 bash -c '</dev/tcp/{address}/{port}'"
+
+
+def site_booted(address: str, port: int) -> str:
+    probe = answering(address, port)
+    return (f"install -d -m 0755 {STATE}; if for _ in $(seq {SITE_WAIT}); do {probe} >/dev/null 2>&1 && break; "
+            f"sleep 1; done && {probe} >/dev/null 2>&1; then touch {READY}; "
+            f"else echo 'nothing answered on {address}:{port} within {SITE_WAIT} s' > {FAILED}; touch {FAILED}; fi")
+
+
 def managed_by(user: str, key: str) -> list:
     return ["default", {"name": user, "shell": "/bin/bash", "sudo": SUDO, "lock_passwd": True,
                         "ssh_authorized_keys": [key]}]
 
 
 def user_data(node: str, role: str, env: dict[str, str], collector: str, manager: tuple[str, str] = ("", ""),
-              tag: str = "", answers: str = "", named: list[str] | tuple[str, ...] = ()) -> str:
+              tag: str = "", answers: str = "", named: list[str] | tuple[str, ...] = (), boot: str = "") -> str:
     document = {"users": managed_by(*manager)} if all(manager) else {}
     document["hostname"] = node.removeprefix("cr-")
     document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM], *(["sh", "-c", line] for line in named)]
@@ -353,12 +407,19 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
         {"path": SLOT_ENV, "permissions": "0644", "content": slot_env(env)},
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},
     ]
-    document["runcmd"] = [["systemctl", "restart", "systemd-timesyncd"], ["sh", "-c", booted(role, tag, answers)]]
+    document["runcmd"] = [["systemctl", "restart", "systemd-timesyncd"],
+                          ["sh", "-c", boot or booted(role, tag, answers)]]
     text = "#cloud-config\n" + yaml.safe_dump(document, sort_keys=False, width=1 << 16)
     encoded = len(base64.b64encode(text.encode()))
     if encoded > USER_DATA_LIMIT:
         raise RangeUnavailable(f"{node} needs {encoded} bytes of user data and Nova takes at most {USER_DATA_LIMIT}")
     return text
+
+
+def boot_of(definition: Definition, role: str) -> str:
+    if role != "target" or definition.target is None:
+        return ""
+    return site_booted(definition.site_address, definition.target.port)
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
@@ -379,6 +440,7 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
                           user_data=user_data(name, role, env, collector, manager, tag,
                                               definition.answers.get(name, ""),
-                                              named_on_boot(definition, ports, role, site)), env=env))
+                                              named_on_boot(definition, ports, role, site),
+                                              boot_of(definition, role)), env=env))
     logged = next(port.lan for port in ports if port.device == definition.filling("log-server").name)
     return Plan(slot=slot, wargame=definition.wargame, lans=lans, nodes=tuple(nodes), logged=logged)

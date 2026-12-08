@@ -217,3 +217,33 @@ def test_a_broken_step_is_named_with_its_file(source):
 
     with pytest.raises(catalog.CatalogBroken, match=r"missions.yaml: steps\[0\].check loot_not_taken"):
         catalog.read(source, "w2")
+
+
+def test_a_wargame_that_names_no_target_image_keeps_the_old_path():
+    for wargame in catalog.wargames(REPO):
+        assert (wargame.target_image, wargame.port, wargame.ids_rules) == ("", 80, "")
+
+
+def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(source):
+    rules = 'alert http any any -> any any (msg:"x"; sid:9100001; rev:1;)\n'
+    rewritten(source, "w2", target_image="5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", port=8443, ids_rules=rules)
+
+    corp = catalog.read(source, "w2")
+    assert (corp.target_image, corp.port, corp.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
+
+
+@pytest.mark.parametrize("port", [22, "80", True, 0])
+def test_a_port_outside_the_allow_list_is_refused_by_name(source, port):
+    rewritten(source, "w2", port=port)
+
+    with pytest.raises(catalog.CatalogBroken, match="port .* is none of"):
+        catalog.read(source, "w2")
+
+
+def test_a_wargame_may_name_no_app(source):
+    path = source / "wargames" / "w2" / "wargame.yaml"
+    declared = yaml.safe_load(path.read_text())
+    del declared["app"]
+    path.write_text(yaml.safe_dump(declared))
+
+    assert catalog.read(source, "w2").app == ""

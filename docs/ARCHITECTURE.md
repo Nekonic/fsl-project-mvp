@@ -253,6 +253,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
+               targets.py(wargame.yaml에 target_image를 적은 워게임을 공용 range 템플릿으로 계획에 넣음)
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
                warm_up.py(slot을 내주기 전에 사이트가 topology.yaml의 warm_up 요청에 제때 답했는지 확인)
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
@@ -308,7 +309,8 @@ cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데�
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
                traffic.yaml(w1만)  missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
-deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  openstack/  suricata/  filebeat/
+deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  range/topology.yaml(자기 target 이미지를 쓰는 워게임의 공용 range)
+               openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
   src/theme/   tokens.css(색, 글꼴, 크기, 간격, 둥글기, 그림자 값)  components.css(모든 컴포넌트 클래스)
@@ -376,8 +378,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 |---|---|---|
 | Elasticsearch(검색, 삭제, bulk, ingest 파이프라인) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
-| Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 각 `topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
-| CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 각 `topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
+| Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 각 `topology.yaml`과 공용 range `deploy/range/topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
+| CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 각 `topology.yaml`과 공용 range `deploy/range/topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
 | Kibana API | `sandbox/kibana.py` | `platform/nginx.conf`: 거부할 Kibana API 경로, space 안 API 호출을 `kibana-gate`로 넘기기, `api/spaces/space` 직접 응답. `front/src/panes/Kibana.tsx`가 Kibana localStorage 키를 미리 씀 |
 | 로그 인덱스 패턴(`logs-*`) | `sandbox/kibana.py` | `cr/config.py`의 기본값. `test/test_event_time.py` |
 | range 노드 이름(`cr-kali`, `cr-waf`, `cr-infra`, `cr-target`) | 없음(설정으로 넘김) | `cr/config.py`의 기본값. `platform/entrypoint.sh`가 `vm-terminal.sh cr-kali attack`, `vm-terminal.sh cr-waf defence`, `vm-terminal.sh cr-infra ids`를 띄움 |
@@ -395,7 +397,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   박스 주소, runner, 계정은 호출하는 쪽이 넘김.
 - `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임의
   `topology.yaml`이 센서 장비(`cr-ids`)의 `baseline:`에 적은 룰 파일(board는 `deploy/suricata/rules/board.rules`,
-  corp는 `deploy/suricata/rules/corp.rules`)을 적재함. 재생성 기본 룰은 slot의 시작 파일임. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않음.
+  corp는 `deploy/suricata/rules/corp.rules`)을 적재함. `wargame.yaml`에 `target_image`를 적은 워게임은 그 파일의
+  `ids_rules`를 적재함. 재생성 기본 룰은 slot의 시작 파일임. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않음.
 - Elasticsearch를 직접 읽는 acceptance 검사 넷은 `/api/` 뒤로 옮길지 아직 정하지 않았음.
 
 ## 라운드 흐름
@@ -911,6 +914,15 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
   `log-shipper.conf`가 Tag `nginx-access`로 보내고, infra의 `log-relay.conf`가 collector로 넘기며, `deploy/filebeat/filebeat.yml`과
   `deploy/elastic/ingest-pipeline.json`이 모듈 `nginx_access`로 받음. 오류 로그는 Tag `nginx-error`, 모듈
   `nginx_error`임.
+- 자기 target 이미지를 쓰는 워게임: `wargame.yaml`에 `target_image`(Glance 이미지 id), `port`(`cr/config.py`의
+  `SITE_PORTS` 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나, 기본 80), `ids_rules`(센서 시작 룰 텍스트)를 적으면
+  `sandbox/targets.py`가 그 워게임을 공용 range `deploy/range/topology.yaml`로 계획함. `cr-waf`의 upstream은
+  `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 역할 이미지 대신 그 이미지로 뜸(stack 인자 `image_target`).
+  cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고 `wargames.service` 없이
+  그 주소와 포트가 TCP 연결을 받을 때(최대 600초) `/var/lib/cr/ready`를 만듦. 받지 않으면 `failed`. slot을 만들기 전에
+  이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
+  사유로 남김. `target_image`를 적지 않은 워게임(지금 w1, w2)은 전과 같은 `topology.yaml` 경로로 뜨고 stack digest도
+  같음(`tests/seams/test_target_image.py`).
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일

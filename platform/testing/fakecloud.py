@@ -27,6 +27,7 @@ class Cloud:
         self.servers, self.keypairs, self.stacks = [], [], []
         self.images = [{"id": f"img-{role}", "name": f"cr-{role}-bake1", "status": "active"}
                        for role in ("kali", "waf", "infra", "target")]
+        self.flavors = [{"id": "flavor-small", "name": "dba.small", "disk": 20}]
         self.calls = []
         self.fail_next_stack = ""
         self.steps_to_complete = 1
@@ -171,8 +172,14 @@ class Cloud:
             return 200, {"servers": self.servers}
         if path.startswith("/os-keypairs"):
             return 200, {"keypairs": [{"keypair": one} for one in self.keypairs]}
+        if path.startswith("/v2/images/"):
+            held = next((image for image in self.images if image["id"] == unquote(path.rsplit("/", 1)[1])), None)
+            return (200, held) if held is not None else (404, {"message": "No image found"})
         if path.startswith("/v2/images"):
-            return 200, {"images": self.images}
+            return 200, {"images": [image for image in self.images
+                                    if "status" not in query or image.get("status") == query["status"][0]]}
+        if path.startswith("/flavors/detail"):
+            return 200, {"flavors": self.flavors}
         return 404, {"error": path}
 
     def post(self, path: str, body: dict):

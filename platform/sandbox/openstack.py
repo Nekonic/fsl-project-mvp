@@ -44,6 +44,9 @@ IMPORT_KEYPAIR = "POST {nova}/os-keypairs"
 DELETE_KEYPAIR = "DELETE {nova}/os-keypairs/{keypair}"
 OWN_IMAGES = "GET {glance}/v2/images?owner={project}&visibility=private&limit=100"
 IMAGES = "GET {glance}/v2/images?limit=100"
+ACTIVE_IMAGES = "GET {glance}/v2/images?status=active&limit=100"
+IMAGE_OF = "GET {glance}/v2/images/{image}"
+FLAVORS = "GET {nova}/flavors/detail"
 DELETE_IMAGE = "DELETE {glance}/v2/images/{image}"
 DELETE_SERVER = "DELETE {nova}/servers/{server}"
 SECURITY_GROUPS = "GET {neutron}/v2.0/security-groups?project_id={project}"
@@ -505,6 +508,14 @@ class Cloud:
     glance: str = ""
     domain: str = "Default"
     heat: str = ""
+
+
+@dataclass(frozen=True)
+class Image:
+    id: str
+    name: str
+    min_disk: int
+    size: int
 
 
 @dataclass(frozen=True)
@@ -1039,8 +1050,14 @@ class OpenStack:
 
     def _chosen(self, plan: stack_plan.Plan) -> dict[str, str]:
         roles = sorted({node.role for node in plan.nodes})
+        target = self._target_of(plan.wargame)
         return {**{f"image_{role}": self.build.image(role) for role in roles},
+                **({"image_target": target.image_id} if target is not None else {}),
                 **{f"flavor_{role}": self.build.flavor_of(role) for role in roles}}
+
+    def _target_of(self, wargame: str) -> stack_plan.Target | None:
+        definition = self.declared.definitions.get(wargame)
+        return definition.target if definition is not None else None
 
     def _rendered(self, wargame: str, collector: str) -> tuple[stack_plan.Plan, dict, str]:
         plan = self._sandbox(wargame, collector)
@@ -1078,11 +1095,41 @@ class OpenStack:
                            f"slot's logs and clock would reach nothing; build the fabric first")
         if not self.declared.wargames:
             reasons.append("no wargame has a topology.yaml, so a slot has nothing to run")
+        target = self._target_of(self.wargame)
         held = {image.get("name") for image in self._all(IMAGES, "images") if image.get("status") == "active"}
         reasons += [f"no active image {self.build.image(role)} in Glance for the slot's {role}; bake it from "
                     f"deploy/roles/{role}/ or name another in compute.images.{role}"
-                    for role in stack_plan.ROLES if self.build.image(role) not in held]
+                    for role in stack_plan.ROLES
+                    if (role != "target" or target is None) and self.build.image(role) not in held]
+        if target is not None:
+            reasons += self._target_unbootable(self.wargame, target)
         return reasons
+
+    def _target_unbootable(self, wargame: str, target: stack_plan.Target) -> list[str]:
+        try:
+            image = self.get(self._call(IMAGE_OF, image=quote(target.image_id, safe="")))
+        except RangeUnavailable as exc:
+            return [f"{wargame}'s target image {target.image_id} cannot be read from Glance: {exc}"]
+        named = image.get("name") or target.image_id
+        if image.get("status") != "active":
+            return [f"{wargame}'s target image {named} is {image.get('status') or 'of no status'} in Glance, "
+                    f"not active"]
+        wanted = self.build.flavor_of("target")
+        flavor = next((one for one in self._all(FLAVORS, "flavors") if wanted in (one.get("name"), one.get("id"))),
+                      None)
+        if flavor is None:
+            return [f"no flavor {wanted} in Nova for the slot's target; name one in compute.flavors.target"]
+        needs, has = int(image.get("min_disk") or 0), int(flavor.get("disk") or 0)
+        if has and needs > has:
+            return [f"{wargame}'s target image {named} needs a {needs} GB disk (its min_disk) and the target "
+                    f"flavor {wanted} has {has} GB; build the image on a VM of that flavor or pick a larger one"]
+        return []
+
+    def images(self) -> list[Image]:
+        return sorted((Image(id=str(image["id"]), name=str(image.get("name") or ""),
+                             min_disk=int(image.get("min_disk") or 0), size=int(image.get("size") or 0))
+                       for image in self._glance(ACTIVE_IMAGES) if image.get("status") == "active"),
+                      key=lambda image: (image.name, image.id))
 
     def _plan(self, stack: dict | None, servers: list[dict], collector: str) -> pool.Plan:
         name = stack_name(self.slot)
@@ -1230,7 +1277,10 @@ class OpenStack:
         return done
 
     def baseline_rules(self, role: str) -> str:
-        named = self._definition(self.wargame).filling(role).baseline
+        definition = self._definition(self.wargame)
+        if definition.target is not None:
+            return definition.target.ids_rules
+        named = definition.filling(role).baseline
         if not named:
             raise Drifted(f"{self.wargame}'s topology names no baseline: rule file for its {role}")
         return (Path(self.build.source) / named).read_text()
@@ -1292,14 +1342,17 @@ class OpenStack:
             time.sleep(GONE_POLL)
 
     def _own_images(self) -> list[dict]:
+        return self._glance(OWN_IMAGES)
+
+    def _glance(self, call: str) -> list[dict]:
         found, marker = [], ""
         for _ in range(PAGE_LIMIT):
-            page = self.get(self._call(OWN_IMAGES) + (f"&marker={quote(marker)}" if marker else ""))
+            page = self.get(self._call(call) + (f"&marker={quote(marker)}" if marker else ""))
             found += page.get("images") or []
             if not page.get("next") or not page.get("images"):
                 return found
             marker = page["images"][-1]["id"]
-        raise RangeUnavailable(f"Glance listed more than {PAGE_LIMIT} pages of this project's images")
+        raise RangeUnavailable(f"Glance listed more than {PAGE_LIMIT} pages of images")
 
     def _call(self, call: str, **binding) -> str:
         return call.format(**vars(self.cloud), **binding)

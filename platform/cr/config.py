@@ -12,6 +12,9 @@ from django.conf import settings
 
 SOURCE = Path(__file__).resolve().parents[2]
 TOPOLOGIES = "wargames/*/topology.yaml"
+RANGE_TEMPLATE = "deploy/range/topology.yaml"
+SITE_PORTS = (80, 443, 3000, 5000, 8000, 8080, 8443)
+SITE_PORT = 80
 DECLARATION = "platform/sandbox/declaration.yaml"
 DECLARATION_BESIDE_THE_CODE = Path(__file__).resolve().parents[1] / "sandbox" / "declaration.yaml"
 SURICATA_RULES = "/var/lib/suricata/rules/local.rules"
@@ -227,7 +230,8 @@ OPENSTACK_VARIABLES = {
 def devices(source: Path) -> tuple[dict[str, dict], dict[str, str]]:
     found: dict[str, dict] = {}
     watches: dict[str, str] = {}
-    for path in sorted(Path(source).glob(TOPOLOGIES)):
+    template = Path(source) / RANGE_TEMPLATE
+    for path in [*sorted(Path(source).glob(TOPOLOGIES)), *([template] if template.is_file() else [])]:
         document = yaml.safe_load(path.read_text()) or {}
         for name, entry in (document.get("devices") or {}).items():
             found.setdefault(name, dict(entry or {}))
@@ -333,7 +337,7 @@ def stamps(paths) -> tuple:
 
 
 def read_from(root: Path, environ: Mapping[str, str]) -> tuple:
-    return (*sorted(root.glob(TOPOLOGIES)), root / DECLARATION, DECLARATION_BESIDE_THE_CODE,
+    return (*sorted(root.glob(TOPOLOGIES)), root / RANGE_TEMPLATE, root / DECLARATION, DECLARATION_BESIDE_THE_CODE,
             Path(environ.get("CR_OPENSTACK_PASSWORD_FILE") or "/run/secrets/openstack_password"))
 
 

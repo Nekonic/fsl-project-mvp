@@ -3,6 +3,8 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import dataclass
 
+from sandbox.stack_plan import SITE_ROLE
+
 
 def shape(described, declared=None) -> dict:
     sensor_host = (declared.roles.get("sensor", "") if declared else "")
@@ -93,7 +95,7 @@ def learner(declared, wargame: str, app: str, site: str) -> Learner:
     put(roles.get("attacker", ""), ATTACKER)
     put(roles.get("edge", ""), ROUTER)
     put(roles.get("waf", ""), WAF)
-    for real in (compose.get(app, ""), roles.get(app, "")):
+    for real in ((compose.get(app, ""), roles.get(app, "")) if app else (roles.get(SITE_ROLE, ""),)):
         put(real, site)
     for real in (compose.get(database, ""), roles.get(database, "")):
         if real not in hosts:
