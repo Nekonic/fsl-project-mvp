@@ -51,6 +51,10 @@ SSH_POLL = 2
 API_WAIT = 1200
 API_POLL = 2
 CONTAINER_WAIT = 120
+ATTACH_TRIES = 3
+ATTACH_PAUSE = 30
+SERVER_POLL = 5
+START_PAUSE = 60
 STORE_DIRECTORY = "/var/lib/docker/volumes/cr_platformdata/_data"
 POSTGRES_DIRECTORY = "/var/lib/docker/volumes/cr_storedata/_data"
 POSTGRES, SQLITE = "postgres", "sqlite"
@@ -607,32 +611,115 @@ def point_floating_ip(floating: str, port: str, run=run) -> None:
     run(["openstack", "floating", "ip", "set", "--port", port, floating])
 
 
-def take_over(old_stack: str | None, new_stack: str, floating: str, run=run) -> Takeover:
+def takeover_of(old_stack: str | None, new_stack: str, floating: str, run=run) -> Takeover:
     old_server = stack_server(old_stack, run) if old_stack else None
     management = None
     if old_server:
         found = run(["openstack", "port", "list", "--server", old_server, "--name", MANAGEMENT_PORT,
                      "-f", "value", "-c", "ID"]).stdout.decode().split()
         management = found[0] if found else None
-        if management:
-            run(["openstack", "server", "remove", "port", old_server, management])
-    moved = Takeover(old_server=old_server, old_port=stack_resource(old_stack, "port", run) if old_stack else None,
-                     new_port=stack_resource(new_stack, "port", run), floating=floating, management=management)
-    if floating and moved.new_port:
-        point_floating_ip(floating, moved.new_port, run)
-    return moved
+    return Takeover(old_server=old_server, old_port=stack_resource(old_stack, "port", run) if old_stack else None,
+                    new_port=stack_resource(new_stack, "port", run), floating=floating, management=management)
 
 
-def give_back(moved: Takeover, run=run) -> None:
-    if moved.floating and moved.old_port:
-        point_floating_ip(moved.floating, moved.old_port, run)
+def take_over(moved: Takeover, run=run) -> None:
     if moved.management and moved.old_server:
-        holder = run(["openstack", "port", "show", moved.management, "-f", "value", "-c", "device_id"],
-                     check=False).stdout.decode().strip()
-        if holder and holder != moved.old_server:
-            run(["openstack", "server", "remove", "port", holder, moved.management])
-        if holder != moved.old_server:
-            run(["openstack", "server", "add", "port", moved.old_server, moved.management])
+        run(["openstack", "server", "remove", "port", moved.old_server, moved.management])
+    if moved.floating and moved.new_port:
+        point_floating_ip(moved.floating, moved.new_port, run)
+
+
+def port_holder(port: str, run=run) -> str:
+    return run(["openstack", "port", "show", port, "-f", "value", "-c", "device_id"],
+               check=False).stdout.decode().strip()
+
+
+def reattach(moved: Takeover, run=run, sleep=time.sleep) -> None:
+    said = ""
+    for _ in range(ATTACH_TRIES):
+        holder = port_holder(moved.management, run)
+        if holder == moved.old_server:
+            return
+        if holder:
+            run(["openstack", "server", "remove", "port", holder, moved.management], check=False)
+        added = run(["openstack", "server", "add", "port", moved.old_server, moved.management], check=False)
+        if added.returncode == 0:
+            return
+        said = added.stderr.decode(errors="replace").strip()
+        sleep(ATTACH_PAUSE)
+    if port_holder(moved.management, run) == moved.old_server:
+        return
+    raise Refused(f"server {moved.old_server} did not take port {moved.management} in {ATTACH_TRIES} tries; "
+                  f"the last said: {said[-300:] or 'nothing'}")
+
+
+def server_status(server: str, run=run) -> str:
+    return run(["openstack", "server", "show", server, "-f", "value", "-c", "status"],
+               check=False).stdout.decode().strip()
+
+
+def bring_back(server: str, host, run=run, sleep=time.sleep, clock=time.monotonic) -> bool:
+    deadline = clock() + SSH_WAIT
+    started_at = None
+    while True:
+        status = server_status(server, run)
+        if status == "SHUTOFF" and (started_at is None or clock() - started_at > START_PAUSE):
+            run(["openstack", "server", "start", server], check=False)
+            started_at = clock()
+        elif status == "ACTIVE" and host.ssh("true", check=False).returncode == 0:
+            return started_at is not None
+        if clock() > deadline:
+            raise Refused(f"server {server} is {status or 'unknown'} and took no ssh within {SSH_WAIT}s")
+        sleep(SERVER_POLL)
+
+
+def wake_writers(host, rebooted: bool) -> None:
+    compose = f"sudo docker compose -f {CHECKOUT}/compose.yaml"
+    host.ssh(f"cd {CHECKOUT} && {compose} up -d" if rebooted else f"{compose} start {STORE_SERVICES}")
+
+
+def said_of(error: BaseException) -> str:
+    return f"{type(error).__name__}: {error}"
+
+
+def give_back(failed: BaseException, moved: Takeover | None, old, quiet, made: str,
+              run=run, sleep=time.sleep, clock=time.monotonic) -> None:
+    print(f"platform-rebuild: the replace failed, so the old platform gets its place back: {said_of(failed)}",
+          flush=True)
+    left = []
+
+    def attempt(step: str, by_hand: str, action):
+        try:
+            return action()
+        except (Exception, SystemExit) as error:
+            left.append(f"{step}: {said_of(error)}\n    by hand: {by_hand}")
+            return None
+
+    if moved and moved.floating and moved.old_port:
+        attempt("point the floating IP back at the old VM's port",
+                f"openstack floating ip set --port {moved.old_port} {moved.floating}",
+                lambda: point_floating_ip(moved.floating, moved.old_port, run))
+    if moved and moved.management and moved.old_server:
+        attempt("give the management port back to the old VM",
+                f"once openstack port show {moved.management} -c device_id is empty, "
+                f"openstack server add port {moved.old_server} {moved.management}",
+                lambda: reattach(moved, run, sleep))
+    rebooted = False
+    if moved and moved.old_server and old is not None:
+        rebooted = attempt("have the old VM running and answering ssh",
+                           f"openstack server start {moved.old_server}, then ssh {old.target} true",
+                           lambda: bring_back(moved.old_server, old, run, sleep, clock)) or False
+    if old is not None and (quiet is not None or rebooted):
+        attempt("start the platform's containers on the old VM",
+                f"ssh {old.target} 'cd {CHECKOUT} && sudo docker compose up -d'",
+                lambda: wake_writers(old, rebooted))
+    attempt(f"delete the new stack {made}", f"openstack stack delete --yes --wait {made}",
+            lambda: delete_stack(made, run))
+    if left:
+        raise Refused(
+            f"platform-rebuild: the replace failed ({said_of(failed)}), and these steps of giving the old "
+            f"platform its place back failed too:\n  - " + "\n  - ".join(left)
+        ) from failed
 
 
 def retire(old_stack: str, moved: Takeover, run=run) -> None:
@@ -821,6 +908,44 @@ def hand_over_done(host: Host) -> bool:
     )
 
 
+RANGE_SETTINGS = {
+    "CR_OPENSTACK_POOL": "pool",
+    "CR_OPENSTACK_TARGET_TAG": "target_tag",
+    "CR_OPENSTACK_IMAGES": "images",
+    "CR_OPENSTACK_FLAVORS": "flavors",
+}
+
+
+def range_settings(cloud) -> list[str]:
+    given = cloud.heat_parameters()
+    return [f"{name}={given[parameter]}" for name, parameter in RANGE_SETTINGS.items()]
+
+
+def held_range_settings(host) -> list[str]:
+    names = "|".join(RANGE_SETTINGS)
+    asked = host.ssh(f"grep -E '^({names})=' {CHECKOUT}/openstack.env", check=False)
+    if asked.returncode not in (0, 1):
+        said = asked.stderr.decode(errors="replace").strip()
+        raise Refused(f"cloud: cannot read {CHECKOUT}/openstack.env on {host.target} (ssh exited "
+                      f"{asked.returncode}: {said[-300:] or 'nothing'}), so its range settings were left as they were")
+    return asked.stdout.decode(errors="replace").splitlines()
+
+
+def carry_range_settings(host, cloud) -> bool:
+    wanted = range_settings(cloud)
+    held = held_range_settings(host)
+    if sorted(held) == sorted(wanted):
+        return False
+    host.ssh(lines_rewrite(f"{CHECKOUT}/openstack.env", tuple(RANGE_SETTINGS)),
+             "".join(f"{line}\n" for line in wanted).encode())
+    host.ssh(f"cd {CHECKOUT} && sudo docker compose -f {CHECKOUT}/compose.yaml "
+             f"up -d --force-recreate {STORE_SERVICES}")
+    changed = sorted(set(wanted) - set(held))
+    print("cloud.yaml changed the platform's range settings, so platform and refill were recreated with: "
+          + ", ".join(changed), flush=True)
+    return True
+
+
 def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: list[str] = ()) -> None:
     range_key = Path(cloud.range_key).expanduser()
     identity = Path(cloud.key_file).expanduser()
@@ -839,6 +964,7 @@ def resume(cloud, environment: dict[str, str], address: str, sideload_pairs: lis
                 start_platform(host)
             keep_range_key(range_key, host if holding else None, first=not holding)
             hand_over(host, cloud.signed_in.password, range_key, None if holding else store_to_restore(None))
+        carry_range_settings(host, cloud)
     wait_for_api(address)
 
 
@@ -920,8 +1046,10 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
             if quiet:
                 start_writers(quiet)
             raise
-        moved = take_over(current if status is not None else None, made, floating)
+        moved = None
         try:
+            moved = takeover_of(current if status is not None else None, made, floating)
+            take_over(moved)
             address = address_of(made)
             if not address:
                 raise Refused(f"platform-rebuild: stack {made} has no address output")
@@ -929,11 +1057,8 @@ def rebuild(cloud, environment: dict[str, str], sideload_pairs: list[str] = ()) 
             new.wait()
             hand_over(new, cloud.signed_in.password, range_key, store, sideload, carried)
             wait_for_api(address)
-        except BaseException:
-            give_back(moved)
-            if quiet:
-                start_writers(quiet)
-            delete_stack(made)
+        except BaseException as failed:
+            give_back(failed, moved, old, quiet, made)
             raise
         if status is not None:
             retire(current, moved)
