@@ -49,10 +49,29 @@ def limited(root: Path) -> bool:
     ({HTTP: "limit_conn_zone $binary_remote_addr zone=held:10m;\n"}, False),
     ({HTTP: "# limit_req zone=perip;\n"}, False),
     ({SERVER: 'add_header X-Note "limit_req";\n'}, False),
+    ({SERVER: 'location / {\n    "limit_req" zone=slow;\n}\n'}, True),
+    ({SERVER: "'limit_req' zone=slow burst=4;\n"}, True),
+    ({HTTP: '"limit_req_zone" $binary_remote_addr zone=slow:1m rate=1r/m;\n'}, True),
+    ({HTTP: "add_header X \"#\"; 'limit_req_zone' $binary_remote_addr zone=slow:1m rate=1;\n"}, True),
+    ({SERVER: '"add_header" X-Note limit_req;\n'}, False),
+    ({SERVER: '"limit_req_zones" zone=slow;\n'}, False),
 ])
 def test_a_reload_asks_the_platform_only_when_the_site_files_hold_a_limit_req(tmp_path, files, asks):
     assert limited(laid_out(tmp_path, files)) is asks, (
         "user 2026-12-06: 저거 실전 환경에서는 보여주면 안돼; the floor is the one check kept")
+
+
+@pytest.mark.parametrize(("flood", "asks"), [
+    pytest.param('"limit_req" ' * 16_000 + ";\n", True, id="quoted names"),
+    pytest.param('"' + "\\x" * 100_000, False, id="unterminated quote"),
+    pytest.param("'\"" * 100_000, False, id="quotes"),
+    pytest.param("add_header X-Note limit_req;\n" * 7_000, False, id="lines"),
+])
+def test_finding_a_quoted_limit_stays_linear_over_200_kb(tmp_path, flood, asks):
+    root = laid_out(tmp_path, {SERVER: flood})
+    started = time.monotonic()
+    assert limited(root) is asks
+    assert time.monotonic() - started < 5
 
 
 def test_the_platform_s_own_reload_and_a_listed_sha_skip_the_ask():

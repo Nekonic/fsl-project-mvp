@@ -301,9 +301,18 @@ def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config:
     return found
 
 
-LIMIT_ZONE = re.compile(r"(?:^|[{}\s])limit_req_zone\s")
-ZONE_RATE = re.compile(r"(\d+)r/([sm])")
+NGINX_TOKEN = re.compile(
+    r"(?P<space>[ \t\r\n]++)"
+    r"|(?P<comment>#[^\n]*+)"
+    r"|\"(?P<double>(?:[^\"\\]|\\[\s\S])*+)(?:\"|\\?\Z)"
+    r"|'(?P<single>(?:[^'\\]|\\[\s\S])*+)(?:'|\\?\Z)"
+    r"|(?P<end>[;{}])"
+    r"|(?P<word>(?:\\[\s\S]|\$\{|[^ \t\r\n;{}#\"'\\])(?:\\[\s\S]|\$\{|[^ \t\r\n;{\\])*+)"
+    r"|(?P<stray>[\s\S])")
+NGINX_ESCAPE = re.compile(r"\\([\"'\\trn])")
+NGINX_ESCAPED = {"t": "\t", "r": "\r", "n": "\n"}
 PER_CLIENT_KEY = re.compile(r"\$(?:binary_)?remote_addr\b")
+LARGEST_NGINX_COUNT = (2 ** 63 - 1) // 1000
 
 
 @dataclass(frozen=True)
@@ -312,26 +321,47 @@ class LimitZones:
     shared: frozenset[str]
 
 
-def _directive_arguments(text: str, head: re.Pattern[str]) -> list[str]:
-    kept = "\n".join(line.split("#", 1)[0] for line in text.splitlines())
-    found = []
-    for statement in kept.split(";")[:-1]:
-        matched = head.search(statement)
-        if matched:
-            found.append(statement[matched.end():].strip())
+def _unescaped(word: str) -> str:
+    return NGINX_ESCAPE.sub(lambda escape: NGINX_ESCAPED.get(escape[1], escape[1]), word)
+
+
+def _nginx_statements(text: str) -> list[list[str]]:
+    found, words = [], []
+    for token in NGINX_TOKEN.finditer(text):
+        kind = token.lastgroup
+        if kind in ("double", "single", "word"):
+            words.append(_unescaped(token[kind]))
+        elif kind == "end":
+            if token[kind] == ";":
+                found.append(words)
+            words = []
     return found
+
+
+def _directive_arguments(text: str, name: str) -> list[list[str]]:
+    return [words[1:] for words in _nginx_statements(text) if words and words[0] == name]
 
 
 def _last_parameter(words: Sequence[str], name: str) -> str | None:
     found = None
-    for token in (word.strip("\"'") for word in words):
-        if token.startswith(name):
-            found = token.removeprefix(name)
+    for word in words:
+        if word.startswith(name):
+            found = word.removeprefix(name)
     return found
 
 
-def _zone_name(arguments: str) -> str | None:
-    zone = _last_parameter(arguments.split()[1:], "zone=")
+def _nginx_number(text: str) -> int | None:
+    if not (text.isascii() and text.isdigit()):
+        return None
+    digits = text.lstrip("0") or "0"
+    if len(digits) > len(str(LARGEST_NGINX_COUNT)):
+        return None
+    number = int(digits)
+    return number if number <= LARGEST_NGINX_COUNT else None
+
+
+def _zone_name(arguments: Sequence[str]) -> str | None:
+    zone = _last_parameter(arguments[1:], "zone=")
     if zone is None:
         return None
     name, colon, _ = zone.partition(":")
@@ -341,28 +371,28 @@ def _zone_name(arguments: str) -> str | None:
 DEFAULT_ZONE_RATE_RPM = 60
 
 
-def _zone_rate_rpm(arguments: str) -> int | None:
-    rate = _last_parameter(arguments.split()[1:], "rate=")
+def _zone_rate_rpm(arguments: Sequence[str]) -> int | None:
+    rate = _last_parameter(arguments[1:], "rate=")
     if rate is None:
         return DEFAULT_ZONE_RATE_RPM
-    matched = ZONE_RATE.fullmatch(rate)
-    return int(matched.group(1)) * (60 if matched.group(2) == "s" else 1) if matched else None
+    count, per_minute = (rate[:-3], rate.endswith("r/m")) if rate.endswith(("r/s", "r/m")) else (rate, False)
+    number = _nginx_number(count)
+    if not number:
+        return None
+    return number if per_minute else number * 60
 
 
 def limit_zones_in(text: str) -> LimitZones:
     rates, shared = {}, set()
-    for arguments in _directive_arguments(text, LIMIT_ZONE):
+    for arguments in _directive_arguments(text, "limit_req_zone"):
         name, rate = _zone_name(arguments), _zone_rate_rpm(arguments)
         if not name:
             continue
-        if not PER_CLIENT_KEY.search(arguments.split()[0]):
+        if not PER_CLIENT_KEY.search(arguments[0]):
             shared.add(name)
         elif rate is not None:
             rates[name] = rate
     return LimitZones(rates=rates, shared=frozenset(shared))
-
-
-LIMIT_REQ = re.compile(r"(?:^|[{}\s])limit_req\s")
 
 
 @dataclass(frozen=True)
@@ -370,29 +400,30 @@ class Limit:
     zone: str
     rate_rpm: int | None
     burst: int
+    unreadable_rate: bool = False
 
 
 def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list[Limit]:
-    kept = "\n".join(nginx_texts(files, config))
-    rates = {}
-    for arguments in _directive_arguments(kept, LIMIT_ZONE):
-        name, rate = _zone_name(arguments), _zone_rate_rpm(arguments)
-        if name and rate is not None:
-            rates[name] = rate
+    texts = nginx_texts(files, config)
+    rates: dict[str, int | None] = {}
+    for arguments in (each for text in texts for each in _directive_arguments(text, "limit_req_zone")):
+        name = _zone_name(arguments)
+        if name:
+            rates[name] = _zone_rate_rpm(arguments)
     found = []
-    for arguments in _directive_arguments(kept, LIMIT_REQ):
-        words = arguments.split()
-        zone, burst = _last_parameter(words, "zone="), _last_parameter(words, "burst=")
+    for arguments in (each for text in texts for each in _directive_arguments(text, "limit_req")):
+        zone, burst = _last_parameter(arguments, "zone="), _last_parameter(arguments, "burst=")
         if zone:
-            found.append(Limit(zone=zone, rate_rpm=rates.get(zone),
-                               burst=int(burst) if burst and burst.isascii() and burst.isdigit() else 0))
+            found.append(Limit(zone=zone, rate_rpm=rates.get(zone), burst=_nginx_number(burst or "") or 0,
+                               unreadable_rate=zone in rates and rates[zone] is None))
     return found
 
 
 def limits_below(files: Mapping[str, str], floor_rpm: int, floor_burst: int,
                  config: WafConfig = WafConfig()) -> list[Limit]:
     return [limit for limit in limits_in(files, config)
-            if (limit.rate_rpm is not None and limit.rate_rpm < floor_rpm) or limit.burst < floor_burst]
+            if limit.unreadable_rate or (limit.rate_rpm is not None and limit.rate_rpm < floor_rpm)
+            or limit.burst < floor_burst]
 
 
 def nginx_errors(output: str, moved: Mapping[str, str] | None = None,

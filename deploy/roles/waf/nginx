@@ -45,8 +45,9 @@ site_directives() {
           continue
         }
         if (word == "" && (c == "\"" || c == "\047")) {
+          start = i + 1
           for (i++; i <= n && substr(text, i, 1) != c; i++) if (substr(text, i, 1) == "\\") i++
-          if (first) print "\"quoted\""
+          if (first) print substr(text, start, i - start)
           first = 0
           continue
         }

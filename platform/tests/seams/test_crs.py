@@ -373,6 +373,76 @@ def test_reading_the_last_limit_req_parameter_stays_linear_over_200_kb_of_repeat
     assert crs.limit_zones_in(files[HTTP]).rates == {"perip": 120, "b": 60}
 
 
+def test_a_rate_with_no_unit_is_read_as_requests_per_second_as_nginx_reads_it():
+    def rates(rate: str) -> dict:
+        return crs.limit_zones_in(f"limit_req_zone $binary_remote_addr zone=perip:10m {rate};\n").rates
+
+    assert rates("rate=1") == {"perip": 60}, "nginx:1.27: rate=1 ran 200 503 503, then 200 after 1.2 s, as 1r/s"
+    assert rates("rate=2") == {"perip": 120}
+    assert rates("rate=00001r/m") == {"perip": 1}
+    assert rates('"rate=1"') == {"perip": 60}
+    assert crs.limits_below({HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=1;\n",
+                             SERVER: "limit_req zone=perip burst=20 nodelay;\n"}, 90, 4) == [crs.Limit("perip", 60, 20)]
+
+
+@pytest.mark.parametrize("rate", ["rate=0", "rate=abc", "rate=r/s", "rate=1r/h", "rate=-1r/s", "rate=1.5r/s",
+                                  "rate=18446744073709552r/s", "rate=9223372036854776",
+                                  pytest.param("rate=" + "9" * 5_000, id="rate=5000 nines")])
+def test_a_rate_the_reader_cannot_read_refuses_the_limit_that_uses_it(rate):
+    files = {HTTP: f"limit_req_zone $binary_remote_addr zone=perip:10m {rate};\n",
+             SERVER: "limit_req zone=perip burst=20;\n"}
+
+    assert crs.limits_below(files, 90, 4) == [crs.Limit("perip", None, 20, unreadable_rate=True)], (
+        "nginx:1.27: rate=18446744073709552r/s passes nginx -t and throttles as 1r/s or slower")
+    assert crs.limit_zones_in(files[HTTP]).rates == {}
+
+
+def test_a_burst_too_long_to_be_a_number_reads_as_no_burst():
+    files = {HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n",
+             SERVER: "limit_req zone=perip burst=" + "9" * 5_000 + ";\n"}
+
+    assert crs.limits_below(files, 90, 4) == [crs.Limit("perip", 120, 0)]
+
+
+def test_a_quoted_directive_name_is_read_like_a_bare_one_as_nginx_reads_it():
+    zones = "limit_req_zone $binary_remote_addr zone=slow:1m rate=1r/m;\n"
+
+    assert crs.limits_below({HTTP: zones, SERVER: 'location / {\n    "limit_req" zone=slow;\n}\n'}, 90, 4) == [
+        crs.Limit("slow", 1, 0)], "nginx:1.27: a quoted limit_req at 1r/m ran 200 503 503"
+    assert crs.limits_below({HTTP: '"limit_req_zone" $binary_remote_addr zone=slow:1m rate=1r/m;\n',
+                             SERVER: "limit_req zone=slow burst=4 nodelay;\n"}, 90, 4) == [crs.Limit("slow", 1, 4)]
+    assert crs.limits_below({HTTP: "'limit_req_zone' $binary_remote_addr zone=slow:1m rate=1r/m;\n",
+                             SERVER: "'limit_req' 'zone=slow' burst=4;\n"}, 90, 4) == [crs.Limit("slow", 1, 4)]
+    assert crs.limit_zones_in('"limit_req_zone" "$binary_remote_addr" zone=slow:1m "rate=1r/m";\n').rates == {
+        "slow": 1}
+    assert crs.limits_in({HTTP: zones, SERVER: '"limit\\_req" zone=slow;\nlimit_req_zone2 zone=slow;\n'}) == []
+
+
+def test_a_hash_or_semicolon_inside_quotes_neither_hides_nor_invents_a_limit():
+    zones = "limit_req_zone $binary_remote_addr zone=slow:1m rate=1r/m;\n"
+
+    assert crs.limits_below({HTTP: 'add_header X "#"; ' + zones, SERVER: "limit_req zone=slow burst=4;\n"}, 90, 4) == [
+        crs.Limit("slow", 1, 4)], "nginx:1.27: this zone ran 200 503 503 and 503 after 1.2 s"
+    assert crs.limits_in({HTTP: zones, SERVER: 'add_header X "a; limit_req zone=slow";\n'}) == []
+    assert crs.limits_in({HTTP: zones, SERVER: "add_header X 'it\\'s'; limit_req zone=slow # burst=9\n burst=5;\n"}) == [
+        crs.Limit("slow", 1, 5)]
+
+
+def test_reading_quoted_and_escaped_text_stays_linear_over_200_kb():
+    zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"
+    floods = {"quoted names": '"limit_req" ' * 16_000, "quoted names closed": '"limit_req" ' * 16_000 + ";\n",
+              "unterminated quote": '"' + "\\x" * 100_000, "backslashes": "\\" * 200_001,
+              "variables": "${" * 100_000, "hashes": "#" * 200_000, "quotes": "'\"" * 100_000,
+              "one long word": "a" * 200_000}
+
+    for name, flood in floods.items():
+        files = {HTTP: zone + flood, SERVER: "limit_req zone=perip burst=3;\n"}
+        started = time.monotonic()
+        found = crs.limits_below(files, 90, 4)
+        assert time.monotonic() - started < 1, name
+        assert found == [crs.Limit("perip", 120, 3)], name
+
+
 def test_the_rule_engine_is_the_last_secruleengine_crs_loads():
     assert crs.rule_engine({SETUP: "SecRuleEngine On\nSecRuleEngine DetectionOnly\n"}) == "DetectionOnly"
     assert crs.rule_engine({SETUP: "SecRuleEngine DetectionOnly\n", AFTER: "SecRuleEngine On\n"}) == "On"
