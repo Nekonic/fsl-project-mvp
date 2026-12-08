@@ -2,6 +2,7 @@ import { useEffect, useRef } from "preact/hooks";
 
 export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 export const TURNSTILE_ACTION = "signup";
+export const TURNSTILE_SIGN_IN_ACTION = "signin";
 
 interface TurnstileApi {
   render: (where: HTMLElement, options: Record<string, unknown>) => string;
@@ -34,7 +35,12 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
-export function Turnstile({ siteKey, onToken, resetOn }: { siteKey: string; onToken: (token: string) => void; resetOn: unknown }) {
+export function Turnstile({ siteKey, onToken, resetOn, action = TURNSTILE_ACTION }: {
+  siteKey: string;
+  onToken: (token: string) => void;
+  resetOn: unknown;
+  action?: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const widget = useRef<string | null>(null);
   const told = useRef(onToken);
@@ -46,7 +52,7 @@ export function Turnstile({ siteKey, onToken, resetOn }: { siteKey: string; onTo
       if (gone || !box.current) return;
       widget.current = api.render(box.current, {
         sitekey: siteKey,
-        action: TURNSTILE_ACTION,
+        action,
         language: "ko",
         size: "flexible",
         callback: (token: string) => told.current(token),
@@ -59,7 +65,7 @@ export function Turnstile({ siteKey, onToken, resetOn }: { siteKey: string; onTo
       if (widget.current && window.turnstile) window.turnstile.remove(widget.current);
       widget.current = null;
     };
-  }, [siteKey]);
+  }, [siteKey, action]);
 
   useEffect(() => {
     if (!resetOn || !widget.current || !window.turnstile) return;

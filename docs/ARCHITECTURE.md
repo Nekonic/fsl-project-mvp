@@ -1127,11 +1127,12 @@ sudo docker compose start platform refill
 | 회원가입 | 이메일, 아이디, 비밀번호로 신청. 이메일은 대소문자 구분 없이 한 계정에 하나. 비활성으로 만들어지고 스태프가 `/staff/users`에서 승인해야 로그인 가능 |
 | 가입을 받는 주소 | `CR_SIGNUP_FROM`(쉼표로 구분한 CIDR). 기본은 내부 대역 `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8`. Turnstile 키(`CR_TURNSTILE_SITE_KEY`, `CR_TURNSTILE_SECRET`)가 둘 다 있으면 기본이 모든 주소. 밖이면 `403 sign_up_internal_only` |
 | Turnstile | 켜져 있으면 가입 요청의 `turnstile` 토큰을 siteverify로 확인(호스트, action `signup`, 5초 제한). 실패하면 `400 turnstile_failed`, 확인 호출이 실패하면 `503 turnstile_unavailable`. 스태프 세션은 토큰 없이 받음. 사이트 키는 `GET /api/auth/signup/`이 줌 |
-| 가입 제한 | IP당 분당 1회(버스트 3), 같은 주소에서 시간당 5개. 승인 대기 계정이 50개면 받지 않음 |
+| 가입 제한 | IP당 분당 1회(버스트 3), 같은 주소에서 시간당 5개(IPv6는 /64 하나를 한 주소로 셈). 받은 신청만 셈(이미 있는 이메일은 받은 것처럼 답하고 만들지 않음). 승인 대기 계정이 50개면 받지 않음 |
 | 비밀번호 변경 | 상단 "비밀번호 변경"(`POST /api/auth/password/`). Django 검사기를 거치고, 바꾸면 그 계정의 다른 세션은 모두 끝남. 현재 비밀번호를 틀리면 `400 wrong_password`이고 로그인 실패처럼 셈 |
 | 비밀번호 초기화 | 스태프가 `/staff/users`에서(`POST /api/staff/users/<아이디>/password/`). 임시 비밀번호는 응답에 한 번만 나오고 해시로만 저장. 바꾸기 전까지 다른 API는 `403 password_change_required`. 스태프 계정은 초기화 불가(`409 staff_account`): 본인이 바꾸거나 `manage.py changepassword`. 이메일 재설정 기능은 없음 |
 | 계정 삭제 | 스태프가 `/staff/users`에서(`DELETE /api/staff/users/<아이디>/`). 승인 대기, 사용 중, 사용 중지 계정 모두. 내 계정은 `409 own_account`, 끝나지 않은 라운드에 앉아 있거나 반납하지 않은 range를 연 계정은 `409 account_in_play`. 지난 라운드, 기록, 문제는 아이디를 글자로 남겨 그대로 읽힘 |
-| 로그인 시도 | IP당 분당 5회(버스트 5), 넘으면 429. 계정은 잠그지 않고 시도한 쪽을 차단: 스태프 계정에 3번 틀린 IP는 1시간, 다른 아이디에 10번 틀린 IP는 15분. 같은 브라우저 헤더 지문이 두 IP 이상에서 같은 횟수만큼 틀려도 차단. 스태프가 `DELETE /api/staff/blocks/<id>/`로 해제 |
+| 로그인 시도 | IP당 분당 5회(버스트 5), 넘으면 429. 계정은 잠그지 않고 시도한 쪽을 차단: 스태프 계정에 3번 틀린 IP는 1시간, 다른 아이디에 10번 틀린 IP는 15분. IPv4는 주소, IPv6는 /64 하나를 한 주소로 셈. 로그인에 성공하면 그 계정에 틀린 횟수만 지움. 스태프가 `DELETE /api/staff/blocks/<id>/`로 해제 |
+| 아이디별 사람 확인 | 어느 주소에서든 한 시간 안에 한 아이디로 틀린 횟수가 스태프 계정 5번, 다른 아이디 10번이 되면 그 아이디의 로그인은 Turnstile 토큰(action `signin`)을 요구함. 토큰이 없으면 `400 turnstile_required`, 로그인 화면이 위젯을 띄우고 토큰을 붙여 다시 보냄. 맞는 비밀번호와 통과한 토큰이면 로그인되고 횟수를 지움. 플랫폼 VM 자신의 요청과 Turnstile 키가 없을 때는 이 확인이 없음 |
 
 ### 요청량과 네트워크
 

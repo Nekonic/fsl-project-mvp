@@ -64,7 +64,7 @@ export const fixtures = [
   refuse("delete", "/api/staff/users/{username}/", 409, [{ path: "", code: "account_in_play" }], { variant: "account-in-play" }),
   reply("get", "/api/staff/blocks/", [
     { id: 11, kind: "address", value: "192.0.2.31", username: "admin", reason: "failures", failures: 10, created: minutesFromNow(-20), until: minutesFromNow(25) },
-    { id: 12, kind: "fingerprint", value: "a41f9c0e", username: "learner-three", reason: "failures", failures: 5, created: minutesFromNow(-10), until: minutesFromNow(12) },
+    { id: 12, kind: "address", value: "2001:db8:1:2::/64", username: "learner-three", reason: "failures", failures: 5, created: minutesFromNow(-10), until: minutesFromNow(12) },
   ]),
   reply("delete", "/api/staff/blocks/{block_id}/", undefined),
 

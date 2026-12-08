@@ -135,28 +135,35 @@ own path from outside. Limits:
 (burst 5), 1 sign-up POST a minute (burst 3), 20 `/api/` requests a second
 per session cookie or bearer token (burst 40) and 100 per address (burst
 200), and 10 open connections per session cookie to the terminals and the
-site pane. Django blocks the client, never the account (`users/blocks.py`): 3
-wrong passwords against a staff account within an hour block that address
-from signing in for an hour; 10 against any other name block it for 15
-minutes. A fingerprint of the headers the browser sends with the sign-in
-(User-Agent, Accept, Accept-Language, Accept-Encoding and the `Sec-CH-UA`
-hints) is counted the same way and blocked once it has failed from at least
-two addresses, so a client that changes address but keeps its browser is
-held too. A blocked client is refused even with the right password; staff
-list and lift blocks (`staff_blocks`, `staff_block_delete`). Django also
-takes 5 sign-ups an hour from one address and stops taking them while 50
+site pane; the sign-in and sign-up limits key an IPv6 caller by its /64.
+Django blocks the client, never the account (`users/blocks.py`), and counts
+an IPv4 caller by its address and an IPv6 caller by its /64: 3 wrong
+passwords against a staff account within an hour block that address from
+signing in for an hour; 10 against any other name block it for 15 minutes.
+A success clears only the failures recorded against the account that signed
+in. A blocked client is refused even with the right password; staff list and
+lift blocks (`staff_blocks`, `staff_block_delete`). Failures against one
+username are also counted from every address: once 5 within an hour have
+failed against a staff account, or 10 against any other name, that username
+signs in only with a Turnstile token (action `signin`); without one the
+answer is `400 turnstile_required`, and the sign-in page then shows the
+widget and sends the sign-in again with its token. A right password with a
+passed token signs in and clears the count. The platform host is never
+asked, and without Turnstile keys there is no such check. Django also takes 5 sign-ups an hour from one address (one
+/64 for IPv6), counting only the ones it answers as accepted (a taken email
+is answered as accepted and creates nothing), and stops taking them while 50
 wait for approval. Their limits:
 
-- The fingerprint is made of headers the client chooses. A script that
-  changes its User-Agent or Accept-Language with each address is held only
-  by the per-address count. Browsers send `Sec-CH-UA` only to secure
-  origins, and port 8000 has no TLS, so on this platform the hints are
-  usually empty. TLS fingerprints such as JA4 need the TLS handshake ("JA4
-  looks at the TLS Client Hello packet", FoxIO's JA4 specification), which
-  plain HTTP on 8000 does not have.
-- Two people with the same browser, version and language share a
-  fingerprint: one of them failing against `admin` from two addresses
-  blocks the other's sign-in too, until it expires or staff lift it.
+- Rotating addresses across a delegated /48 or /56 gives a fresh /64 count
+  each time; what holds such a script is the Turnstile check on the guessed
+  username, each guess past the threshold costing one solved challenge.
+- The username check does not lock the account: the real user passes it with
+  the widget and the right password.
+- A taken email still shows through sign-in: after a sign-up, signing in
+  with its username and password answers `account_pending` when the account
+  was made and `wrong_credentials` when the email was taken. This is
+  accepted: usernames are public to members, and each probe costs the
+  sign-up's Turnstile solve.
 - A blocked address is every client behind that address: a classroom behind
   one NAT is blocked together after three failures against `admin`.
 - An admin whose own address is blocked signs in from another address or

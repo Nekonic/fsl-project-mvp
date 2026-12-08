@@ -115,12 +115,19 @@ def test_a_taken_email_with_a_weak_password_gets_the_refusal_a_new_email_gets(in
     assert (taken.status_code, taken.json()) == (fresh.status_code, fresh.json())
 
 
-def test_every_sign_up_that_passes_the_challenge_counts_against_the_address(inside, learner):
+def test_a_refused_sign_up_does_not_count_against_the_address(inside, learner):
+    for number in range(signin.SIGN_UPS_PER_ADDRESS_PER_HOUR + 2):
+        refused(sign_up(inside, f"typo{number}", "1234"), 400, "password_too_short", path="password")
+    refused(sign_up(inside, "LEARNER"), 400, "username_taken", path="username")
+
+    for number in range(signin.SIGN_UPS_PER_ADDRESS_PER_HOUR):
+        assert sign_up(inside, f"newcomer{number}").status_code == 201
+
+
+def test_a_taken_email_answered_as_a_sign_up_counts_against_the_address(inside):
     sign_up(inside, "first", email="first@example.com")
-    sign_up(inside, "second", email="first@example.com")
-    sign_up(inside, "third", "1234")
-    sign_up(inside, "LEARNER")
-    sign_up(inside, "fifth", "1234")
+    for number in range(signin.SIGN_UPS_PER_ADDRESS_PER_HOUR - 1):
+        assert sign_up(inside, f"again{number}", email="first@example.com").status_code == 201
 
     refused(sign_up(inside, "sixth"), 429, "sign_ups_throttled")
     assert not get_user_model().objects.filter(username="sixth").exists()

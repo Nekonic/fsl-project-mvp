@@ -1,9 +1,13 @@
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from tests.conftest import PASSWORD
+from tests.conftest import CALLER, PASSWORD
 from tests.shape import refused
 from users import blocks
+from users.models import SignInBlock
 
 WRONG = "wrong-password-0"
 
@@ -102,33 +106,62 @@ def test_an_address_is_counted_whole_for_ipv4_and_by_its_slash_64_for_ipv6(given
     assert blocks.counted_network(given) == counted
 
 
-def test_one_browser_failing_from_two_addresses_blocks_only_the_addresses_it_failed_from(browser, learner):
-    limit = blocks.TIERS["learner"]["failures"]
-    fail(browser, "learner", limit // 2, address="198.51.100.1")
-    fail(browser, "learner", limit - limit // 2, address="198.51.100.2")
-
-    for failed_from in ("198.51.100.1", "198.51.100.2"):
-        found = refused(attempt(browser, "learner", PASSWORD, address=failed_from), 429, "sign_in_blocked")
-        assert found["params"]["by"] == "fingerprint"
-    assert attempt(browser, "learner", PASSWORD, address="198.51.100.3").status_code == 200
+BROWSER = {"HTTP_USER_AGENT": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0", "HTTP_ACCEPT_LANGUAGE": "ko-KR"}
 
 
-def test_the_same_browser_from_a_new_address_is_blocked_after_its_first_failure(browser, learner):
-    limit = blocks.TIERS["learner"]["failures"]
-    fail(browser, "learner", limit // 2, address="198.51.100.1")
-    fail(browser, "learner", limit - limit // 2, address="198.51.100.2")
-
-    found = refused(attempt(browser, "learner", address="198.51.100.4"), 429, "sign_in_blocked")
-    assert found["params"]["by"] == "fingerprint"
-
-
-def test_a_fingerprint_block_never_refuses_an_address_that_did_not_fail(browser, staff, learner):
+def test_one_browser_failing_from_many_addresses_never_blocks_the_same_browser_elsewhere(browser, staff, learner):
+    browser.credentials(**BROWSER)
     limit = blocks.TIERS["staff"]["failures"]
-    fail(browser, "operator", limit - 1, address="198.51.100.1")
-    fail(browser, "operator", 1, address="198.51.100.2")
+    for number in range(4):
+        fail(browser, "operator", limit - 1, address=f"198.51.100.{number + 1}")
 
     assert attempt(browser, "operator", PASSWORD, address="198.51.100.9").status_code == 200
     assert attempt(browser, "learner", PASSWORD, address="203.0.113.5").status_code == 200
+    assert not blocks.standing_blocks().exists()
+
+
+def test_a_standing_block_of_the_retired_browser_kind_refuses_no_one_and_is_not_listed(browser, staff, learner):
+    SignInBlock.objects.create(kind="fingerprint", value=f"{'a' * 32} {CALLER}", username="learner",
+                               reason="learner-failures", failures=10, until=timezone.now() + timedelta(minutes=15))
+
+    assert attempt(browser, "learner", PASSWORD).status_code == 200
+    desk = APIClient()
+    desk.force_authenticate(staff)
+    assert desk.get("/api/staff/blocks/").json() == []
+
+
+def test_failures_against_one_username_from_any_address_count_toward_its_challenge(browser, staff, learner):
+    for number in range(blocks.TIERS["staff"]["challenged_after"] - 1):
+        attempt(browser, "operator", address=f"2001:db8:{number + 1:x}::1")
+    assert not blocks.challenged("operator")
+
+    attempt(browser, "operator", address="198.51.100.77")
+
+    assert blocks.challenged("operator") and not blocks.challenged("learner")
+
+
+def test_a_learner_username_is_challenged_after_its_own_tier_s_failures(browser, learner):
+    for number in range(blocks.TIERS["learner"]["challenged_after"] - 1):
+        attempt(browser, "learner", address=f"198.51.100.{number + 1}")
+    assert not blocks.challenged("learner")
+
+    attempt(browser, "learner", address="198.51.100.200")
+
+    assert blocks.challenged("learner")
+
+
+def test_a_success_clears_the_username_s_challenge_count(browser, staff):
+    for number in range(blocks.TIERS["staff"]["challenged_after"]):
+        attempt(browser, "operator", address=f"198.51.100.{number + 1}")
+    assert attempt(browser, "operator", PASSWORD, address="198.51.100.99").status_code == 200
+
+    assert not blocks.challenged("operator")
+
+
+def test_the_platform_host_never_counts_toward_a_challenge(browser, staff):
+    fail(browser, "operator", 12, address="127.0.0.1")
+
+    assert not blocks.challenged("operator")
 
 
 def test_staff_list_the_standing_blocks_and_lift_one(browser, staff, learner):
