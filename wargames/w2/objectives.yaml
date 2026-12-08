@@ -5,16 +5,13 @@ secret:
 tiers:
   - key: corp-rogue-admin
     name: 무단 관리자 계정 생성
-    difficulty: 5
     effect: rogue_admin
     cases: [corp-rogue-admin]
   - key: corp-self-registration
     name: 관리자 권한 회원가입 허용
-    difficulty: 4
     effect: option_flip
     cases: [corp-option-flip]
   - key: corp-content-overwrite
     name: 글 무단 작성과 변조
-    difficulty: 3
     effect: content_write
     cases: [corp-content-write]

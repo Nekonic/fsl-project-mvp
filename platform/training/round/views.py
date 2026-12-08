@@ -186,7 +186,7 @@ class Score(MatchView):
             found = service.score_for(request.round, staff, staff or (request.operator and not request.players),
                                       asked.get("correlation"))
             kept = service.shown_score(request.round, found)
-        return Response(serializers.Score({"pending": service.pending(request.round), **service.score_seen_by(kept, staff),
+        return Response(serializers.Score({"pending": service.pending(request.round), **kept,
                                            "mistakes": service.defence_mistakes(request.round),
                                            "mistakes_allowed": service.mistakes_allowed()}).data)
 

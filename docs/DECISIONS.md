@@ -12,13 +12,13 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Scoring
 
 - The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
-- The score is the sum of the difficulty of the objectives the red team took, each counted once; each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
+- The score is which objectives the red team took, in the order `objectives.yaml` writes them, with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
 - A version counts from when it went live: the earlier of the reload it recorded and the moment it was stored. (2026-11-29)
 - A corp objective falls at its transaction's commit time, to the microsecond. (2026-11-29)
-- An objective lost under the three-mistakes rule is a penalty loss: recorded apart, no attack actions, no detection mark, counted at its difficulty once. (2026-12-03)
+- An objective lost under the three-mistakes rule is a penalty loss: recorded apart, lost without a response, no attack actions, no detection mark, with no weight. (2026-12-03, 2026-12-08)
 - Every request from one of the round's attacker origins is the attacker's action; one with no declared case is a free action, reported under `free_actions` and never scored as a case. (2026-11-24)
 - A case whose request went out is recorded, answered or not. (2026-11-30)
 - There is no per-case TP/FP/FN/TN score on any screen or in the API; the benign cases, the replay test's benign check for response O and the `expect` check stay. (2026-11-29)
@@ -113,7 +113,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
-- No learner screen shows a score, points or an objective's difficulty: an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result and debrief tables head the column 탈취 with O or an empty cell, beside the detection and response marks; the weighting stays inside the platform. (2026-12-06)
+- No learner screen shows a score or points, and objectives carry no difficulty anywhere (2026-12-08): an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result and debrief tables head the column 탈취 with O or an empty cell, beside the detection and response marks. (2026-12-06, 2026-12-08)
 - Everything on a screen, a learner's or staff's, has a reason the person looking at it needs it; an item nobody can give that reason for is removed, not kept as a label (the user, 2026-12-08: "화면에는 다 이유가 있어야해", on the attack bot cards and the ATT&CK labels). (2026-12-08)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
@@ -15423,3 +15423,28 @@ Replaces: `ATT&CK|attack\.mitre|CAPEC|attack_technique\.|cards\.yaml` in `platfo
 Replaces: `cards_missing|unknown_card|CardShown|draw_card|CARD_DRAW` in `platform/`, `front/src/`, `bots/`, `strings/`
 Replaces: `^    category: ` in `wargames/`
 Replaces: `^  (?:stage|technique|pattern): ` in `cases/`
+
+## 2026-12-08 — Objective difficulty is deleted
+
+The objectives' difficulty numbers (`wargames/w1/objectives.yaml` 2, 4, 5 and `wargames/w2/objectives.yaml` 5, 4, 3)
+were typed by the repo's authors, no learner screen showed them, and their sum was shown to no one. Asked whether to
+keep them for staff or delete them, the user chose "삭제 (추천)" (user-orders #186), under the rule of the same day that
+everything on a screen needs a reason the person looking at it has.
+
+Deleted: the `difficulty` key of each objective, the catalog's `Objective.difficulty`, `ObjectiveRecord.difficulty`,
+`Breach.difficulty` and `damage()`, the score's `difficulty` on lost and kept objectives and its sum `weighted`, the
+learner-only filter that hid both (`scoring.score.seen_by`, `lifecycle.score_seen_by`, the score part of the debrief's
+`seen_by`), the staff wargame list's `difficulty` and its 난이도 column, and the `difficulty` and `weighted` fields of
+`openapi/schema.yaml`. A learner and staff now read the same score. Where the difficulty used to order objectives,
+the order `objectives.yaml` writes them is used: a loot submission lists the objectives that fell in that order, and
+the one objective it points at is the first of them (before, the one with the highest difficulty). A
+`defender_failed` penalty records each objective not yet lost as lost without a response, marked `penalty`, with no
+weight. Migration `training/0022_objective_difficulty_removed` removes `difficulty` from the objectives of stored
+round snapshots and `difficulty` and `weighted` from stored records' scores and their debriefs' scores. Problem
+documents never carried an objective's difficulty, so exports import as before. The bot's difficulty steps
+(`training/content/steps.yaml`) are a different thing and stay.
+
+Replaces: `^    difficulty: ` in `wargames/`
+Replaces: `\bdifficulty\b` in `platform/`, `front/src/`, `front/mock/`, `strings/` except `platform/tests/training/round/test_records.py`, `platform/tests/training/round/test_catch_up_and_score.py`, `platform/tests/training/content/test_staff_problems.py`
+Replaces: `\bweighted\b|objective_difficulties|as_a_player_sees_it|score_seen_by` in `platform/`, `front/src/`, `front/mock/`, `test/` except `platform/tests/training/round/test_records.py`
+Replaces: `counted at its difficulty|난이도만큼 한 번|잃은 목표의 난이도` in `CLAUDE.md`, `README.md`, `docs/ARCHITECTURE.md`

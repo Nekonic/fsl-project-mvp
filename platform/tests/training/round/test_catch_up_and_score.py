@@ -805,7 +805,7 @@ def test_the_judge_logs_how_long_each_of_its_reads_took(monkeypatch, running, se
         "judging: reading commands"], "review r22 A8: the first result read took 16 s and no log said where"
 
 
-def test_the_allocation_names_its_wargame_s_objectives_without_their_difficulty(as_operator, running):
+def test_the_allocation_names_its_wargame_s_objectives_by_key_and_name(as_operator, running):
     from training.content import problems
 
     shown = as_operator.get(f"/api/allocations/{running.allocation_id}/").json()
@@ -816,10 +816,10 @@ def test_the_allocation_names_its_wargame_s_objectives_without_their_difficulty(
 
 def difficulty_shown(score):
     objectives = score["objectives"]
-    return "weighted" in objectives or any("difficulty" in one for part in ("lost", "kept") for one in objectives[part])
+    return set(objectives) != {"lost", "kept"} or any("difficulty" in one for part in ("lost", "kept") for one in objectives[part])
 
 
-def test_a_player_reads_the_score_the_debrief_and_the_record_without_any_difficulty_and_staff_still_do(
+def test_a_player_and_staff_read_the_score_the_debrief_and_the_record_with_no_difficulty_or_sum(
         browser, running, learner, staff):
     from training.round import records
 
@@ -834,9 +834,9 @@ def test_a_player_reads_the_score_the_debrief_and_the_record_without_any_difficu
                  browser.get(f"/api/records/{kept.pk}/").json()["score"]]
 
     assert all(score["objectives"]["kept"] for score in live + read)
-    assert not any(difficulty_shown(score) for score in live + read), (
-        "review r28 A1: a learner read the objectives' difficulty and their sum, which stay inside the platform")
-    assert all(difficulty_shown(score) for score in for_staff)
+    assert not any(difficulty_shown(score) for score in live + read + for_staff), (
+        "user-orders #186: the objectives' difficulty is deleted, for learners and staff alike")
+    assert [score["objectives"] for score in for_staff] == [score["objectives"] for score in read]
 
 
 def test_a_forfeited_round_s_result_reads_the_forfeit_as_its_end_reason(browser, running, learner):

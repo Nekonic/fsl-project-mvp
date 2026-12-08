@@ -80,7 +80,7 @@ def secret_rotates(wargame_id: str) -> bool:
 
 
 def objective_names(wargame_id: str) -> list[dict[str, Any]]:
-    return [{"key": tier.key, "name": tier.name, "difficulty": tier.difficulty}
+    return [{"key": tier.key, "name": tier.name}
             for tier in catalog.read(source(), wargame_id).objectives]
 
 
@@ -324,8 +324,7 @@ def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
 
 
 def objectives_part(declared: catalog.Wargame, chosen: set[str] | None) -> list[dict[str, Any]]:
-    return [{"key": tier.key, "name": tier.name, "difficulty": tier.difficulty,
-             "rule": tier.rule}
+    return [{"key": tier.key, "name": tier.name, "rule": tier.rule}
             for tier in declared.objectives if chosen is None or tier.key in chosen]
 
 

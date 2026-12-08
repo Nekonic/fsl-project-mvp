@@ -3599,8 +3599,6 @@ components:
           type: string
         name:
           type: string
-        difficulty:
-          type: integer
       required:
       - key
       - name
@@ -3783,8 +3781,6 @@ components:
           type: string
         name:
           type: string
-        difficulty:
-          type: integer
         detected:
           type: boolean
         responded:
@@ -4113,10 +4109,7 @@ components:
           type: string
         name:
           type: string
-        difficulty:
-          type: integer
       required:
-      - difficulty
       - key
       - name
     ObjectiveState:
@@ -4150,9 +4143,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/KeptObjective'
-        weighted:
-          type: number
-          format: double
       required:
       - kept
       - lost

@@ -60,7 +60,7 @@ const sideState = (round: number, more: Record<string, unknown> = {}) => ({
   origins: [], remaining: { origin: null, left: 0, total: 0, spent: [] }, takes_loot: false, ...more,
 });
 
-const judgedScore = { pending: false, objectives: { lost: [{ key: "a", name: "Objective A", detected: true, responded: true, penalty: false, response_seconds: 343, difficulty: 1 }], kept: [{ key: "b", name: "Objective B" }], weighted: 0 }, free_actions: { by_origin: [] }, mistakes: [] };
+const judgedScore = { pending: false, objectives: { lost: [{ key: "a", name: "Objective A", detected: true, responded: true, penalty: false, response_seconds: 343 }], kept: [{ key: "b", name: "Objective B" }] }, free_actions: { by_origin: [] }, mistakes: [] };
 
 const pendingScore = { ...judgedScore, pending: true };
 

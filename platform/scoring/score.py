@@ -7,7 +7,7 @@ from typing import Any
 
 from domain.scoring.correlate import correlate
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
-from domain.scoring.objectives import Missed, attempts, breaches, damage, deny_of
+from domain.scoring.objectives import Missed, attempts, breaches, deny_of
 from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import LOOT_VERIFIED, declared, objective_model
 from scoring.losses import losses
@@ -25,7 +25,6 @@ REFUSING_SPENDS = frozenset({"deny", "limit_req"})
 class LostObjective:
     key: str
     name: str
-    difficulty: int
     detected: bool
     responded: bool
     response_seconds: int | None
@@ -44,14 +43,12 @@ class LostObjective:
 class KeptObjective:
     key: str
     name: str
-    difficulty: int
 
 
 @dataclass(frozen=True)
 class RoundScore:
     lost: tuple[LostObjective, ...]
     kept: tuple[KeptObjective, ...]
-    weighted: int
     free_actions: tuple[OriginActivity, ...]
 
     def shown(self) -> dict[str, Any]:
@@ -59,30 +56,14 @@ class RoundScore:
             "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
                                      "missed": list(one.missed),
                                      "first_action_at": one.first_action_at.isoformat()
-                                     if one.first_action_at else None} for one in self.lost], "kept": [vars(one) for one in self.kept],
-                           "weighted": self.weighted},
+                                     if one.first_action_at else None} for one in self.lost], "kept": [vars(one) for one in self.kept]},
             "free_actions": {"by_origin": [{**vars(origin), "spent_at": origin.spent_at.isoformat()
                                             if origin.spent_at else None} for origin in self.free_actions]},
         }
 
 
-KEPT_INSIDE = "difficulty"
-SUM_KEPT_INSIDE = "weighted"
-
-
-def seen_by(shown: Mapping[str, Any], staff: bool) -> dict[str, Any]:
-    objectives = shown.get("objectives")
-    if staff or not isinstance(objectives, Mapping):
-        return dict(shown)
-    without = {part: [{name: value for name, value in row.items() if name != KEPT_INSIDE} for row in rows]
-               if part in ("lost", "kept") else rows
-               for part, rows in objectives.items() if part != SUM_KEPT_INSIDE}
-    return {**shown, "objectives": without}
-
-
 def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool) -> ObjectiveRecord:
-    return ObjectiveRecord(key=tier["key"], name=tier["name"],
-                           difficulty=int(tier["difficulty"]), achieved_at=row.achieved_at if row else None,
+    return ObjectiveRecord(key=tier["key"], name=tier["name"], achieved_at=row.achieved_at if row else None,
                            earliest=row.earliest if row else None, latest=row.latest if row else None,
                            by_loot=by_loot, penalty=bool(row and row.penalty),
                            cases=tuple((tier.get("rule") or {}).get("cases") or ()))
@@ -140,8 +121,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
     fallen = {breach.key for breach in lost}
     firsts = {breach.key: first_detection(breach.detection_ids, detections) for breach in lost}
     return RoundScore(
-        lost=tuple(LostObjective(key=breach.key, name=breach.name, difficulty=breach.difficulty,
-                                 detected=breach.detected,
+        lost=tuple(LostObjective(key=breach.key, name=breach.name, detected=breach.detected,
                                  responded=breach.responded, response_seconds=breach.response_seconds,
                                  attributed_marker=breach.attributed_marker, penalty=breach.penalty,
                                  window_actions=breach.window_actions,
@@ -152,9 +132,8 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  responded_by=response_shown(breach.response, responses),
                                  first_action_at=breach.first_action_at)
                   for breach in lost),
-        kept=tuple(KeptObjective(key=record.key, name=record.name, difficulty=record.difficulty)
+        kept=tuple(KeptObjective(key=record.key, name=record.name)
                    for record in records if record.key not in fallen),
-        weighted=damage(lost),
         free_actions=with_dropped(with_spends(free_actions(result, cases, detections, folded_into_page_loads(actions)),
                                               responses), worn),
     )

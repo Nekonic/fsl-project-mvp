@@ -329,7 +329,7 @@ describe("Score while the final judge is pending", () => {
 });
 
 describe("ScoreReport", () => {
-  it("marks each objective taken or not with detection, response and response time, and shows no score, points or difficulty", () => {
+  it("marks each objective taken or not with detection, response and response time, and shows no score or points", () => {
     render(<ScoreReport score={score} />);
     expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
     expect(cellsOf("Board admin account")).toEqual(["Board admin account", "", "", "", ""]);
@@ -355,19 +355,19 @@ describe("ScoreReport", () => {
   });
 
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
-    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", difficulty: 4, detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
-    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [], weighted: 4 } }} />);
+    const lost = [{ key: "board-auth-user-admin", name: "Board admin account", detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
+    render(<ScoreReport score={{ ...score, objectives: { lost, kept: [] } }} />);
     expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), ""]);
   });
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {
     const at = "2026-01-01T03:04:00Z";
-    const base = { difficulty: 2, detected: true, responded: false, response_seconds: null, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
+    const base = { detected: true, responded: false, response_seconds: null, attributed_marker: null, window_actions: 2, window_origins: ["5.188.10.10"], detected_by: "SQLi", detected_by_rule: "942100" };
     const lost = [
       { ...base, key: "a", name: "A", penalty: false, missed: [{ why: "origin_spent_after_loss" as const, at, ip: "5.188.10.10", version: null, by: "deny" as const }] },
       { ...base, key: "b", name: "B", penalty: true },
     ];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } } as never} />);
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [] } } as never} />);
     expect(screen.getAllByText(t("result.objective")).length).toBe(1);
     expect(document.body.textContent).not.toContain("942100");
     expect(document.body.textContent).not.toContain("A:");
@@ -620,9 +620,9 @@ describe("r26 console and result fixes", () => {
   const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
   it("puts at least one second in the response time cell when the deny was already in place before the first attack action", () => {
-    const lost = [{ key: "a", name: "A", difficulty: 2, detected: true, responded: true, response_seconds: 1, attributed_marker: null, penalty: false,
+    const lost = [{ key: "a", name: "A", detected: true, responded: true, response_seconds: 1, attributed_marker: null, penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:04:00Z", ip: "5.188.10.10", by: "deny" as const, version: null } }];
-    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [], weighted: 0 } }} />);
+    render(<ScoreReport score={{ ...score, pending: false, objectives: { lost, kept: [] } }} />);
     expect(screen.getByText(t("result.seconds", { seconds: "1" }))).toBeTruthy();
   });
 

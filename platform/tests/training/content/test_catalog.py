@@ -131,8 +131,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
                          "objective_model": "loot_verified", "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
-                         "objectives": [{"key": tier.key, "name": tier.name,
-                                         "difficulty": tier.difficulty}
+                         "objectives": [{"key": tier.key, "name": tier.name}
                                         for tier in catalog.read(source, "w1").objectives]}
     assert listed[0]["objectives"]
 

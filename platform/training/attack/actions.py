@@ -618,9 +618,8 @@ def submit_loot(found: Round, player: Player, value: Any) -> Looted:
     writable(found)
     verdict = referee.submit_loot(found, value, logged_actions(found))
     chosen = verdict.objective
-    fell = sorted(verdict.fell, key=lambda fallen: fallen.difficulty, reverse=True)
     return Looted(lost=verdict.lost, objective=LostObjective(key=chosen.key, name=chosen.name) if chosen else None,
-                  objectives=tuple(LostObjective(key=one.key, name=one.name) for one in fell), matched=verdict.matched,
+                  objectives=tuple(LostObjective(key=one.key, name=one.name) for one in verdict.fell), matched=verdict.matched,
                   refused=verdict.refused, blank=verdict.blank, blank_usernames=verdict.blank_usernames,
                   rows=tuple(LootRow(username=row.username, verdict=row.verdict) for row in verdict.rows))
 

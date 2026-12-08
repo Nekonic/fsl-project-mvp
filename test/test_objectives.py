@@ -35,4 +35,4 @@ def test_attacks_the_defence_detected_take_no_objective_without_the_target_s_own
         f"no loot was submitted and the board's data did not change, yet the score marked objectives lost: "
         f"{objectives['lost']}. Only the target decides an objective")
     assert {line["key"] for line in objectives["kept"]} == set(plays.objective_keys("w1")), objectives["kept"]
-    assert objectives["weighted"] == 0
+    assert set(objectives) == {"lost", "kept"}, objectives

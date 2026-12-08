@@ -79,7 +79,7 @@ def test_ending_the_round_ends_its_running_bot_and_the_bot_s_late_report_still_f
 
 
 def test_records_older_than_90_days_are_pruned(learner):
-    score = {"objectives": {"weighted": 1.0}}
+    score = {"objectives": {"lost": [], "kept": []}}
     RoundRecord.objects.create(round_number=1, matchup="def_vs_bot", score=score, defence_user=learner)
     RoundRecord.objects.create(round_number=2, matchup="def_vs_bot", score=score, defence_user=learner)
     RoundRecord.objects.filter(round_number=1).update(kept=timezone.now() - timedelta(days=91))
@@ -87,6 +87,32 @@ def test_records_older_than_90_days_are_pruned(learner):
     assert records.prune() == 1
 
     assert list(RoundRecord.objects.values_list("round_number", flat=True)) == [2]
+
+
+def test_stored_snapshots_scores_and_debriefs_lose_the_objectives_difficulty_and_sum(learner):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    from tests import rounds
+
+    found = rounds.opened(rounds.problem())
+    snapshot = {**found.snapshot, "objectives": [{**one, "difficulty": 2} for one in found.snapshot["objectives"]]}
+    Round.objects.filter(pk=found.pk).update(snapshot=snapshot)
+    stored = {"objectives": {"lost": [{"key": "a", "name": "A", "difficulty": 4, "detected": True}],
+                             "kept": [{"key": "b", "name": "B", "difficulty": 5}], "weighted": 4},
+              "free_actions": {"by_origin": []}}
+    record = RoundRecord.objects.create(round_number=found.pk, matchup="def_vs_bot", score=stored,
+                                        debrief={"score": stored, "timeline": []}, defence_user=learner)
+
+    import_module("training.migrations.0022_objective_difficulty_removed").drop_difficulty_keys(apps, None)
+
+    left = {"objectives": {"lost": [{"key": "a", "name": "A", "detected": True}], "kept": [{"key": "b", "name": "B"}]},
+            "free_actions": {"by_origin": []}}
+    record.refresh_from_db()
+    kept_objectives = Round.objects.get(pk=found.pk).snapshot["objectives"]
+    assert (record.score, record.debrief) == (left, {"score": left, "timeline": []})
+    assert kept_objectives and not any("difficulty" in one for one in kept_objectives)
 
 
 def test_a_pvp_record_names_its_wargame_and_no_problem(as_learner, allocation, learner, other):

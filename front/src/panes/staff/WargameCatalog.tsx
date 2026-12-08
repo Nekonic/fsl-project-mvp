@@ -20,7 +20,6 @@ const CASE_COLUMNS: Column<CaseLine>[] = [
 
 const OBJECTIVE_COLUMNS: Column<ObjectiveLine>[] = [
   { key: "name", label: t("staff.catalog.objective"), kind: "strong", cell: (line) => <Stack gap="sm"><span>{line.name}</span><Text mono small>{line.key}</Text></Stack> },
-  { key: "difficulty", label: t("staff.catalog.difficulty"), kind: "nowrap", cell: (line) => String(line.difficulty) },
 ];
 
 export function WargameCatalog({ wargame }: { wargame: Wargame | undefined }) {

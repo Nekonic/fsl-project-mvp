@@ -669,14 +669,14 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ```
 {pending,
- objectives:{lost:[{key, name, difficulty, detected, responded, response_seconds, attributed_marker, penalty, window_actions, window_origins}],
-             kept:[{key, name, difficulty}], weighted},
+ objectives:{lost:[{key, name, detected, responded, response_seconds, attributed_marker, penalty, window_actions, window_origins}],
+             kept:[{key, name}]},
  free_actions:{by_origin:[{ip, actions, alerts, refused, requests, alerted_requests, rule_refused, denied, limited}]}}
 ```
 
 - `penalty: true`인 잃은 목표는 게임 규칙으로 잃은 것임. 방어 실패(`defender_failed`)로
   끝난 라운드에서 남은 목표를 모두 대응 없이 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
-  없고 난이도만큼 한 번 셈.
+  없고 가중치도 없음.
 - `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
   라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
@@ -692,8 +692,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`domain.scoring.objectives.refused_the_attack`, `ResponseRecord.replayed`, `refused`). 공격 요청은 다시 보낸 행동
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됨. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않음. IDS 버전은 알리기만 하므로
-  대응이 아님. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모음. `weighted`는 잃은 목표의 난이도(`difficulty`) 합임.
-  `difficulty`와 `weighted`는 플랫폼 안에서만 씀. 학습자 화면에는 난이도와 합이 없고(2026-12-03), 스태프 워게임 목록만 목표의 난이도를 보여 줌. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
+  대응이 아님. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모음. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
+  `objectives.yaml`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
   대응이 없으면 비어 있음. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
   생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음. 복기 타임라인은 판정 대기 동안 목표 행에 탐지와 대응 O/X 대신 판정 대기라고 씀.

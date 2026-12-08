@@ -36,7 +36,6 @@ class ObjectiveState:
 class Fallen:
     key: str
     name: str
-    difficulty: int
 
 
 @dataclass(frozen=True)
@@ -54,7 +53,7 @@ class LootVerdict:
 
     @property
     def objective(self) -> Fallen | None:
-        return max(self.fell, key=lambda fallen: fallen.difficulty, default=None)
+        return self.fell[0] if self.fell else None
 
 
 def attempt_of(action: ActionRecord) -> Attempt:
@@ -73,7 +72,7 @@ def lose(found: Round, fired: Iterable[Mapping[str, Any]], at: datetime, earlies
             if created:
                 log.append(found.pk, "objective.lost",
                            {"key": tier["key"], "name": tier["name"], "attributed_marker": marker, "penalty": False})
-                fell.append(Fallen(key=tier["key"], name=tier["name"], difficulty=int(tier["difficulty"])))
+                fell.append(Fallen(key=tier["key"], name=tier["name"]))
     return tuple(fell)
 
 
@@ -86,7 +85,7 @@ def penalise_kept(found: Round, at: datetime) -> tuple[Fallen, ...]:
             if created:
                 log.append(found.pk, "objective.lost", {"key": tier["key"], "name": tier["name"],
                                                         "attributed_marker": None, "penalty": True})
-                fell.append(Fallen(key=tier["key"], name=tier["name"], difficulty=int(tier["difficulty"])))
+                fell.append(Fallen(key=tier["key"], name=tier["name"]))
     return tuple(fell)
 
 

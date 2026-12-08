@@ -163,7 +163,7 @@ describe("LineList", () => {
 describe("WargameCatalog", () => {
   it("lists the wargame's objectives and cases with their kind, probes and match string", () => {
     const wargame = {
-      id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Admin taken", difficulty: 4 }],
+      id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Admin taken" }],
       cases: [
         { name: "board-sqli-search", title: "Search SQLi", malicious: true, tool_case: false, recorded: true, expect: "SQL" },
         { name: "board-normal-search", title: "Search", malicious: false, tool_case: false, recorded: false, expect: null },

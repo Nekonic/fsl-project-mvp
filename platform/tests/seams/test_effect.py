@@ -9,9 +9,9 @@ FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 SPEC = {
     "tiers": [
-        {"key": "corp-rogue-admin", "name": "r", "difficulty": 5, "effect": "rogue_admin"},
-        {"key": "corp-self-registration", "name": "s", "difficulty": 4, "effect": "option_flip"},
-        {"key": "corp-content-overwrite", "name": "c", "difficulty": 3, "effect": "content_write"},
+        {"key": "corp-rogue-admin", "name": "r", "effect": "rogue_admin"},
+        {"key": "corp-self-registration", "name": "s", "effect": "option_flip"},
+        {"key": "corp-content-overwrite", "name": "c", "effect": "content_write"},
     ]
 }
 

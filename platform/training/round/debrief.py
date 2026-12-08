@@ -960,9 +960,7 @@ def cleaned(composed: dict[str, Any]) -> dict[str, Any]:
 def seen_by(composed: dict[str, Any], staff: bool) -> dict[str, Any]:
     if staff:
         return composed
-    score = composed.get("score")
-    return {**composed, "timeline": [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"],
-            **({"score": referee.seen_by(score, staff)} if isinstance(score, Mapping) else {})}
+    return {**composed, "timeline": [row for row in composed.get("timeline") or [] if row.get("kind") != "bot_note"]}
 
 
 def strings_in(value: Any) -> list[str]:

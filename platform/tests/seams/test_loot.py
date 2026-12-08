@@ -17,11 +17,11 @@ TRUTH = {
 SPEC = {
     "secret": {"read_path": "/internal/auth-users"},
     "tiers": [
-        {"key": "board-auth-user-partial", "name": "partial", "difficulty": 2,
+        {"key": "board-auth-user-partial", "name": "partial",
          "min_matched": 1},
-        {"key": "board-auth-user-admin", "name": "admin", "difficulty": 4,
+        {"key": "board-auth-user-admin", "name": "admin",
          "account": "admin"},
-        {"key": "board-auth-user-full", "name": "full", "difficulty": 5,
+        {"key": "board-auth-user-full", "name": "full",
          "coverage": 1.0},
     ],
 }

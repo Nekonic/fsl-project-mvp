@@ -86,7 +86,6 @@ class Posture(serializers.Serializer):
 class ObjectiveName(serializers.Serializer):
     key = serializers.CharField()
     name = serializers.CharField()
-    difficulty = serializers.IntegerField()
 
 
 class CaseLine(serializers.Serializer):

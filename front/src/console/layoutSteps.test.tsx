@@ -81,7 +81,7 @@ function scoreOf(step: Step) {
   return {
     pending: !judged,
     objectives: {
-      lost: [{ key: "a", name: "Objective A", detected: true, responded: true, penalty: false, response_seconds: 42, difficulty: 1 }],
+      lost: [{ key: "a", name: "Objective A", detected: true, responded: true, penalty: false, response_seconds: 42 }],
       kept: [{ key: "b", name: "Objective B" }],
     },
     free_actions: { by_origin: [] },

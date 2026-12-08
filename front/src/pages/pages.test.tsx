@@ -2056,14 +2056,14 @@ describe("staff records players", () => {
 
 describe("r32 debrief and home", () => {
   it("writes the response seconds beside 대응 O on an achieved objective, taken from the score when the mark lacks them", () => {
-    const marks = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [{ key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 12.4, attributed_marker: null, penalty: false }], kept: [], weighted: 1 }, free_actions: { by_origin: [] } } as never);
+    const marks = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [{ key: "k", name: "n", detected: true, responded: true, response_seconds: 12.4, attributed_marker: null, penalty: false }], kept: [] }, free_actions: { by_origin: [] } } as never);
     const [first] = marks;
     expect(first && respondedText(first)).toBe(t("objective.responded_in", { mark: t("mark.yes"), seconds: 13 }));
     expect(respondedText({ key: "k", detected: true, responded: false })).toBe(t("objective.responded", { mark: t("mark.no") }));
   });
 
   it("counts the response time from the first attack action to the response the debrief shows, rounded up", () => {
-    const lost = { key: "k", name: "n", difficulty: 1, detected: true, responded: true, response_seconds: 160, attributed_marker: null, penalty: false,
+    const lost = { key: "k", name: "n", detected: true, responded: true, response_seconds: 160, attributed_marker: null, penalty: false,
       first_action_at: "2026-01-01T05:02:51.400Z", responded_by: { kind: "origin_spent" as const, at: "2026-01-01T05:05:31.000Z", ip: "5.188.10.10", by: "deny" as const, version: null } };
     const [first] = marksWithSeconds([{ key: "k", detected: true, responded: true }], { pending: false, objectives: { lost: [lost], kept: [] }, free_actions: { by_origin: [] } });
     expect(first && respondedText(first)).toBe(t("objective.responded_in", { mark: t("mark.yes"), seconds: 160 }));

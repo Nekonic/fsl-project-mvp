@@ -26,7 +26,7 @@ def test_loot_is_judged_by_the_referee_and_never_echoes_the_secret(as_attacker, 
 
     body = answer.json()
     assert answer.status_code == 200
-    assert body["lost"] is True and body["objective"]["key"] == "board-auth-user-admin"
+    assert body["lost"] is True and body["objective"]["key"] == "board-auth-user-partial"
     assert TRUTH["admin"] not in json.dumps(body)
 
 
@@ -34,7 +34,7 @@ def test_loot_that_takes_several_tiers_names_every_objective_that_fell(as_attack
     answer = as_attacker.post(url(looted_round, "loot/"), {"value": [{"username": "admin", "hash": TRUTH["admin"]}]},
                               format="json")
 
-    assert [one["key"] for one in answer.json()["objectives"]] == ["board-auth-user-admin", "board-auth-user-partial"]
+    assert [one["key"] for one in answer.json()["objectives"]] == ["board-auth-user-partial", "board-auth-user-admin"]
 
 
 def test_the_table_sqlmap_prints_is_taken_as_pasted_text(as_attacker, looted_round):

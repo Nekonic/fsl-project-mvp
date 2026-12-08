@@ -7,11 +7,9 @@ from domain.scoring.correlate import correlate
 from domain.scoring.objectives import (
     Attempt,
     VERSION_BEFORE_ATTACK,
-    Breach,
     attempts,
     attribute,
     breaches,
-    damage,
 )
 from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, CaseRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 
@@ -24,11 +22,6 @@ def attempt(start, case_id="sqli", lasted=1, detected=False, malicious=True):
                    detected=detected, detection_ids=("d1",) if detected else ())
 
 
-def breach(key, difficulty, responded, detected=True):
-    return Breach(key=key, name=key, difficulty=difficulty, detected=detected, responded=responded,
-                  response_seconds=None, attributed_marker=None, detection_ids=())
-
-
 def at(seconds):
     return T0 + timedelta(seconds=seconds)
 
@@ -38,24 +31,11 @@ def sqli(marker, start, source_ip="198.51.100.7", expect=None, malicious=True):
 
 
 def lost_at(seconds):
-    return [ObjectiveRecord("db", "db", 3, achieved_at=at(seconds))]
+    return [ObjectiveRecord("db", "db", achieved_at=at(seconds))]
 
 
 def scored(cases, alerts, responses=(), taken=30):
     return breaches(lost_at(taken), attempts(cases, correlate(cases, alerts), alerts), responses)[0]
-
-
-def test_an_untouched_round_has_no_damage():
-    assert damage([]) == 0
-
-
-def test_a_lost_objective_counts_its_difficulty_once_whatever_detection_and_response_say():
-    assert {damage([breach("a", 3, responded, detected)])
-            for responded in (True, False) for detected in (True, False)} == {3}
-
-
-def test_the_score_is_the_sum_of_the_difficulty_of_the_objectives_taken():
-    assert damage([breach("easy", 1, True), breach("hard", 4, False, detected=False)]) == 5
 
 
 def test_an_objective_is_credited_to_the_last_attempt_before_it():
@@ -99,8 +79,8 @@ def test_breaches_attribute_each_lost_objective_and_skip_kept_ones():
     cases = [CaseRecord("sqli", "sqli", True, "marker", "m-sqli", None, T0, T0 + timedelta(seconds=2))]
     result = correlate(cases, [DetectionRecord("d1", T0, None, "m-sqli")])
     objectives = [
-        ObjectiveRecord("db", "db", 3, achieved_at=T0 + timedelta(seconds=1)),
-        ObjectiveRecord("admin", "admin", 2),
+        ObjectiveRecord("db", "db", achieved_at=T0 + timedelta(seconds=1)),
+        ObjectiveRecord("admin", "admin"),
     ]
 
     lost = breaches(objectives, attempts(cases, result, [DetectionRecord("d1", T0, None, "m-sqli")]))
@@ -115,7 +95,7 @@ def test_a_case_fired_again_later_does_not_lend_its_alert_to_the_firing_that_too
                         T0 + timedelta(minutes=5, seconds=2))]
     alerts = [DetectionRecord("a", T0 + timedelta(minutes=5), None, "m2")]
     result = correlate(cases, alerts)
-    objectives = [ObjectiveRecord("db", "db", 3, achieved_at=T0 + timedelta(seconds=10))]
+    objectives = [ObjectiveRecord("db", "db", achieved_at=T0 + timedelta(seconds=10))]
 
     lost = breaches(objectives, attempts(cases, result, alerts))
 
@@ -134,11 +114,10 @@ def test_an_alert_that_misses_the_attack_s_mechanism_does_not_detect_it():
     assert scored(cases, [DetectionRecord("d1", at(1), None, "m-attack", signature="ET SCAN Nmap")]).detected is False
 
 
-def test_a_detected_loss_with_no_response_counts_full():
+def test_a_detected_loss_with_no_response_is_marked_detected_and_unanswered():
     found = scored([sqli("m-attack", 0)], [DetectionRecord("d1", at(1), None, "m-attack")])
 
     assert (found.detected, found.responded, found.response_seconds) == (True, False, None)
-    assert damage([found]) == 3
 
 
 def refusing(seconds, *markers):
@@ -150,7 +129,6 @@ def test_a_version_applied_after_the_first_action_answers_a_loss_no_alert_saw():
 
     assert (found.detected, found.responded, found.response_seconds) == (False, True, 10.0), (
         "user 2026-12-03: the response time is a number whenever the loss was answered")
-    assert damage([found]) == 3
 
 
 def test_a_version_answers_a_loss_only_when_its_test_replayed_the_attack_s_requests_and_refused_them():
@@ -345,7 +323,7 @@ def test_a_responded_loss_still_names_the_earlier_waf_version_that_did_not_count
 
 
 def corp(key, achieved, cases, earliest=None, latest=None):
-    return ObjectiveRecord(key, key, 3, achieved_at=at(achieved), earliest=earliest, latest=latest,
+    return ObjectiveRecord(key, key, achieved_at=at(achieved), earliest=earliest, latest=latest,
                            cases=cases)
 
 
@@ -391,7 +369,7 @@ def test_a_version_whose_test_never_replayed_the_alerted_attack_says_so_rather_t
     dump = corp_attempt("board-sqli-orderby-sqlmap", 10, 200, "5.188.10.10", detected=True)
     version = ResponseRecord(at=at(100), kind=RESPONSE_VERSION, replayed=frozenset({"plain"}), refused=frozenset(),
                              version=2)
-    objective = ObjectiveRecord("board-auth-user-partial", "partial", 2, achieved_at=at(300),
+    objective = ObjectiveRecord("board-auth-user-partial", "partial", achieved_at=at(300),
                                 by_loot=True)
 
     [lost] = breaches([objective], [plain, dump], [version])
@@ -564,7 +542,7 @@ def round_1053(spent_after_deny=None):
     deny_version = ResponseRecord(stamp("13:36:27.819"), RESPONSE_VERSION, replayed=frozenset({"sqlmap"}),
                                   refused=frozenset(), version=2, denies=frozenset({ORIGIN_A}))
     spends = [ResponseRecord(stamp(spent_after_deny), RESPONSE_ORIGIN, ORIGIN_A, by="deny")] if spent_after_deny else []
-    objectives = [ObjectiveRecord(key, key, 2, achieved_at=stamp("13:36:37.558"), by_loot=True)
+    objectives = [ObjectiveRecord(key, key, achieved_at=stamp("13:36:37.558"), by_loot=True)
                   for key in ("board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full")]
     return breaches(objectives, [sqlmap], [deny_version, *spends])
 
