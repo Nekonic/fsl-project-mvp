@@ -81,15 +81,17 @@ describe("choosing an IP", () => {
     }));
     const { container } = render(<Origins round={9} side="attack" />);
     await screen.findByText(t("origins.current"));
-    const choices = () => Array.from(container.querySelectorAll(".origin-choices button")) as HTMLButtonElement[];
-    expect(choices().map((one) => one.textContent)).toEqual(["5.188.10.10러시아", "181.8.0.10브라질"]);
-    expect(choices()[0]!.getAttribute("aria-pressed")).toBe("true");
-    expect(choices()[0]!.disabled).toBe(true);
-    fireEvent.click(choices()[1]!);
+    const select = () => container.querySelector("select") as HTMLSelectElement;
+    expect(Array.from(select().options).map((one) => one.textContent)).toEqual(["5.188.10.10 러시아", "181.8.0.10 브라질"]);
+    expect(select().value).toBe("5.188.10.10");
+    select().value = "181.8.0.10";
+    fireEvent.change(select());
     expect(await screen.findByText(t("origins.switching", { seconds: 0 }))).toBeTruthy();
+    expect(select().disabled).toBe(true);
     expect(sent).toEqual([{ ip: "181.8.0.10" }]);
     answer(reply({ origin: second.origin, remaining: second }));
-    await waitFor(() => expect(choices()[1]!.getAttribute("aria-pressed")).toBe("true"));
+    await waitFor(() => expect(select().value).toBe("181.8.0.10"));
+    expect(select().disabled).toBe(false);
   });
 
   it("keeps a blocked current IP marked blocked and in the list, and leaves other blocked IPs out of it", async () => {
@@ -102,7 +104,7 @@ describe("choosing an IP", () => {
     }));
     const { container } = render(<Origins round={10} side="attack" />);
     expect(await screen.findByText(t("origins.current_spent"))).toBeTruthy();
-    expect(Array.from(container.querySelectorAll(".origin-choices button")).map((one) => one.textContent)).toEqual(["5.188.10.10러시아", "181.8.0.10브라질"]);
+    expect(Array.from((container.querySelector("select") as HTMLSelectElement).options).map((one) => one.textContent)).toEqual(["5.188.10.10 러시아", "181.8.0.10 브라질"]);
   });
 });
 

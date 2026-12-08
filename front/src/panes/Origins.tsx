@@ -4,7 +4,7 @@ import type { Schemas } from "../api/client";
 import { clock, count } from "../format";
 import { t } from "../strings";
 import { useSecondsWhile } from "../elapsed";
-import { AsideCard, Button, PaneColumn, ErrorNotice, KeyValue, Loading, Pane, Parts, Stack, Text } from "../ui";
+import { AsideCard, PaneColumn, ErrorNotice, KeyValue, Loading, Pane, Parts, Select, Stack, Text, type Option } from "../ui";
 import type { PaneProps } from "./types";
 
 export const ORIGIN_EVENTS = ["origin.spent", "origin.refused", "origin.switched", "origins.spent", "action.sent", "round.started", "round.ended"];
@@ -98,22 +98,18 @@ export function choosableOrigins(state: AttackState): OriginLine[] {
   return state.origins.filter((origin) => !origin.spent_at || origin.ip === worn);
 }
 
+function originOption(origin: OriginLine): Option {
+  return { value: origin.ip, label: [origin.ip, regionName(origin.label)].filter(Boolean).join(" ") };
+}
+
 function ChooseOrigin({ state, switching }: { state: AttackState; switching: ChooseOriginRun }) {
   const { choose, wear } = switching;
-  const worn = state.remaining.origin?.ip;
-  const open = attackWritesOpen(state);
+  const worn = state.remaining.origin?.ip ?? "";
+  const options = choosableOrigins(state).map(originOption);
   return (
     <Stack gap="sm">
-      <div class="origin-choices">
-        {choosableOrigins(state).map((origin) => {
-          const current = origin.ip === worn;
-          return (
-            <Button key={origin.ip} small tone={current ? "primary" : "ghost"} pressed={current} busy={choose.busy} disabled={!open || current} onClick={() => void wear(origin.ip)}>
-              <Parts items={[origin.ip, regionName(origin.label)].filter(Boolean)} />
-            </Button>
-          );
-        })}
-      </div>
+      <Select mono value={worn} options={worn ? options : [{ value: "", label: "\u00a0" }, ...options]} disabled={!attackWritesOpen(state) || choose.busy}
+        label={t("origins.current")} onValue={(ip) => { if (ip && ip !== worn) void wear(ip); }} />
       {choose.error && <ErrorNotice error={choose.error} />}
     </Stack>
   );
