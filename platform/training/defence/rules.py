@@ -106,7 +106,8 @@ def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[
         held = tuple(address for origin in origins for address in origin["addresses"])
         if drawn:
             _customers_of[key] = held
-    return held
+    crawlers = set((found.traffic or {}).get("crawler_addresses") or ())
+    return tuple(address for address in held if address not in crawlers)
 
 
 def wargame_of(found: Round):

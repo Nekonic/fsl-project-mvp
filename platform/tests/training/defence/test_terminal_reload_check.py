@@ -6,10 +6,12 @@ from sandbox import crs
 from scoring.models import ObjectiveLoss
 from telemetry.models import Event
 from tests import rounds
+from testing import factories
 from tests.training.defence.conftest import SEARCH_RULE
+from training.content import problems as content
 from training.defence import rules as service
 from training.defence import ruletest
-from training.models import Mistake, Round, RuleSet, RuleTest
+from training.models import Allocation, Mistake, Round, RuleSet, RuleTest
 from training.round import lifecycle
 
 SETUP, EXCLUSIONS, AFTER, HTTP, SERVER = crs.WafConfig().files
@@ -45,11 +47,11 @@ def back_in_time(found, *versions):
     return Round.objects.get(pk=found.pk)
 
 
-def logged(es, doc_id, ip, minutes_ago, status=403, refused=True, upstream=""):
+def logged(es, doc_id, ip, minutes_ago, status=403, refused=True, upstream="", marker=None):
     at = (timezone.now() - timedelta(minutes=minutes_ago)).isoformat()
     es.add(doc_id, {"@timestamp": at, "time": at, "event": {"module": "nginx_access"}, "client_ip": ip,
                     "status": status, "refused": refused, "vhost": "w1.range.fsl.aps.or.kr", "request": "GET / HTTP/1.1",
-                    "upstream_time": upstream})
+                    "upstream_time": upstream, **({"request_id": marker} if marker else {})})
 
 
 def test_a_blocking_reload_goes_live_with_nothing_asked_and_nothing_answered(board_round, defender, cyber_range):
@@ -157,6 +159,43 @@ def test_an_attacker_s_refused_request_counts_nothing(board_round, defender, cyb
 
     assert service.count_mistakes(found) == []
     assert not Mistake.objects.filter(round=board_round).exists()
+
+
+def test_a_wargame_without_customers_counts_no_refused_request_as_a_mistake(source, cyber_range, learner, es):
+    problem = content.save_document(factories.round_problem(problem={"wargame": "w2"}, objectives=["corp-rogue-admin"]))
+    corp_round = rounds.opened(problem, opened_by=learner)
+    rounds.playing(corp_round, "defence", user=learner)
+    service.record_live_waf(corp_round, service.SETUP)
+    head = reloaded(corp_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(corp_round, service.versions(corp_round, "waf")[0], head)
+    logged(es, "c1", CUSTOMER, 5)
+
+    assert service.count_mistakes(found) == []
+    assert not Mistake.objects.filter(round=corp_round).exists(), (
+        "2026-12-06: corp has no customers and so no mistakes; the benign pass from the customer addresses is no customer")
+    assert service.state(Round.objects.get(pk=corp_round.pk))["mistakes"]["counted"] is False
+
+
+def test_the_defender_s_own_site_pane_request_refused_counts_nothing(board_round, defender, cyber_range, es):
+    Allocation.objects.filter(pk=board_round.allocation_id).update(browse_marker="0f1e2d3c4b5a69788796a5b4c3d2e1f0")
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "s1", CUSTOMER, 5, marker=found.allocation.browse_marker)
+
+    assert service.count_mistakes(found) == []
+    assert not Mistake.objects.filter(round=board_round).exists(), "the site pane is the defender, not a customer"
+
+
+def test_a_crawler_s_refused_request_counts_nothing(board_round, defender, cyber_range, es):
+    Round.objects.filter(pk=board_round.pk).update(traffic={"crawler_addresses": [OTHER_CUSTOMER]})
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {OTHER_CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "b1", OTHER_CUSTOMER, 5)
+
+    assert service.count_mistakes(found) == []
+    assert not Mistake.objects.filter(round=board_round).exists(), "2026-12-06: a crawler's refused request counts nothing"
 
 
 def test_an_ai_defender_is_never_counted(board_round, cyber_range, es):

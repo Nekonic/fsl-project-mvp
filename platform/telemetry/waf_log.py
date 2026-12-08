@@ -67,6 +67,7 @@ class CustomerRefusal:
     at: datetime
     ip: str
     status: int
+    marker: str | None = None
 
 
 def refused_by_the_waf(event: Mapping[str, Any]) -> bool:
@@ -81,7 +82,8 @@ def customer_refusals(found: Round, addresses: Sequence[str], since: str) -> tup
     found_refusals: list[CustomerRefusal] = []
     while True:
         events, moved = elastic.settled_access_events(cfg.url, index, since, now=now)
-        found_refusals += [CustomerRefusal(at=at, ip=event["source_ip"], status=event["status"])
+        found_refusals += [CustomerRefusal(at=at, ip=event["source_ip"], status=event["status"],
+                                           marker=event["marker"])
                            for event in events
                            if (at := event.get("logged") or event["at"]) is not None
                            and event["source_ip"] in held and refused_by_the_waf(event)]

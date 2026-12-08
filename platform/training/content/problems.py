@@ -31,6 +31,10 @@ def read_catalog() -> dict[str, catalog.Wargame]:
     return {wargame.id: wargame for wargame in catalog.wargames(source())}
 
 
+def has_customers(wargame_id: str) -> bool:
+    return catalog.has_customers(source(), wargame_id)
+
+
 def sync_wargames() -> dict[str, catalog.Wargame]:
     declared = read_catalog()
     for wargame in declared.values():
