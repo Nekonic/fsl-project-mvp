@@ -4760,9 +4760,12 @@ components:
           type: array
           items:
             type: string
+        origin_spent:
+          type: boolean
       required:
       - left
       - origin
+      - origin_spent
       - spent
       - total
     ResponseEarned:

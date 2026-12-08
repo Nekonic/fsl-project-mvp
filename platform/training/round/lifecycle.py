@@ -871,7 +871,7 @@ def attacker_label(found: Round, side: str) -> tuple[str, int]:
     held = origins.remaining(found)
     if side != "attack" or held.origin is None:
         return "", 0
-    return held.origin.ip, held.left - 1
+    return held.origin.ip, held.left - (0 if held.origin_spent else 1)
 
 
 def shown_side(playing: list[Player], operator: bool) -> str:

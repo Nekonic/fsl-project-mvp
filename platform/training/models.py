@@ -292,6 +292,7 @@ class Origin(models.Model):
     label = models.CharField(max_length=100)
     spent_at = models.DateTimeField(null=True, blank=True)
     spent_by = models.CharField(max_length=16, choices=SPENT_BY, blank=True, default="")
+    left_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["id"]

@@ -18,6 +18,7 @@ export const remaining = {
   left: 29,
   total: 30,
   spent: ["5.188.10.10"],
+  origin_spent: false,
 };
 
 const roundState = (round: number) => ({

@@ -38,8 +38,6 @@ while time.time() < deadline:
         answered = connection.getresponse()
         answered.read()
         log.write(f"{time.time():.3f} {answered.status}\\n")
-        if answered.status != 200:
-            break
     except Exception as failed:
         log.write(f"{time.time():.3f} {type(failed).__name__}\\n")
         break
@@ -80,11 +78,11 @@ def spend_the_first_origin(played: plays.Played) -> tuple[dict, list[plays.Answe
     return first, answers
 
 
-def moved_events(played: plays.Played) -> list[dict]:
+def events_of(played: plays.Played, kind: str) -> list[dict]:
     deadline = time.monotonic() + SWITCH_WAIT
     while True:
         seen = plays.events(played, {"origin.spent", "origin.switched"})
-        if "origin.switched" in {event["kind"] for event in seen} or time.monotonic() >= deadline:
+        if kind in {event["kind"] for event in seen} or time.monotonic() >= deadline:
             return seen
         time.sleep(plays.POLL)
 
@@ -93,8 +91,12 @@ def at(stamp: str) -> float:
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 
+def first_at(events: list[dict], kind: str) -> float:
+    return min((at(event["at"]) for event in events if event["kind"] == kind), default=time.time())
+
+
 def spent_after(events: list[dict]) -> float:
-    return min((at(event["at"]) for event in events if event["kind"] == "origin.spent"), default=time.time())
+    return first_at(events, "origin.spent")
 
 
 def customers_after(played: plays.Played, attack_ips: set[str], since: float) -> list[dict]:
@@ -114,14 +116,21 @@ def spent_round():
         held_connection(played.allocation, log)
         time.sleep(3 * EVERY_S)
         first, answers = spend_the_first_origin(played)
-        spent_events = moved_events(played)
+        events_of(played, "origin.spent")
+        time.sleep(GRACE_S + 2 * EVERY_S)
+        worn = plays.attack_seen(played)
+        refused_while_worn = plays.send(played, "GET", "/")
+        before_switch = plays.events(played, {"origin.spent", "origin.switched"})
+        plays.next_origin(played)
+        spent_events = events_of(played, "origin.switched")
         time.sleep(GRACE_S + 2 * EVERY_S)
         held = connection_log(played.allocation, log)
         state = plays.attack_seen(played)
         attack_ips = {origin["ip"] for origin in state["origins"]}
         customers = customers_after(played, attack_ips, spent_after(spent_events) + GRACE_S)
         yield {"first": first, "answers": answers, "events": spent_events, "held": held, "customers": customers,
-               "state": state}
+               "state": state, "worn": worn, "refused_while_worn": refused_while_worn,
+               "before_switch": before_switch}
 
 
 def test_every_attack_answer_names_the_origins_left(spent_round):
@@ -130,7 +139,17 @@ def test_every_attack_answer_names_the_origins_left(spent_round):
         assert "x-origins-left" in {name.lower() for name in answer.headers}, answer.headers
 
 
-def test_the_first_origin_is_spent_and_the_box_moves_to_the_next(spent_round):
+def test_a_spent_origin_stays_worn_and_nginx_answers_it_until_the_player_moves_on(spent_round):
+    worn = spent_round["worn"]["remaining"]
+    refused = spent_round["refused_while_worn"]
+
+    assert (worn["origin"]["ip"], worn["origin_spent"]) == (spent_round["first"]["ip"], True), worn
+    assert "origin.switched" not in {event["kind"] for event in spent_round["before_switch"]}, (
+        f"the platform moved the box by itself: {spent_round['before_switch']}")
+    assert refused.ok and refused.body["status"] == 403, refused.text
+
+
+def test_the_first_origin_is_spent_and_the_box_moves_to_the_next_when_asked(spent_round):
     kinds = [event["kind"] for event in spent_round["events"]]
     spent = [event for event in spent_round["events"] if event["kind"] == "origin.spent"]
 
@@ -141,17 +160,17 @@ def test_the_first_origin_is_spent_and_the_box_moves_to_the_next(spent_round):
     assert spent_round["first"]["ip"] in spent_round["state"]["remaining"]["spent"]
 
 
-def test_the_edge_drops_the_spent_origin_including_a_connection_held_open_before_the_spend(spent_round):
-    spent_at = spent_after(spent_round["events"])
+def test_the_edge_drops_the_left_origin_including_a_connection_held_open_before_the_switch(spent_round):
+    left_at = first_at(spent_round["events"], "origin.switched")
     held = spent_round["held"]
-    answered_before = [when for when, said in held if said == "200" and when < spent_at]
-    answered_after = [when for when, said in held if said == "200" and when > spent_at + GRACE_S]
+    answered_before = [when for when, said in held if said == "200" and when < left_at]
+    answered_after = [when for when, said in held if said.isdigit() and when > left_at + GRACE_S]
 
     assert answered_before, f"the held connection never got an answer before the spend: {held}"
     assert answered_after == [], (
-        f"the keep-alive connection opened from {spent_round['first']['ip']} before it was spent still got answers "
-        f"{GRACE_S:.0f}s after the spend: {held}. The infra edge must drop @spent before the established accept")
-    assert held and held[-1][1] != "200", f"the held connection never failed: {held}"
+        f"the keep-alive connection opened from {spent_round['first']['ip']} still got answers "
+        f"{GRACE_S:.0f}s after the box left it: {held}. The infra edge must drop @spent before the established accept")
+    assert held and not held[-1][1].isdigit(), f"the held connection never failed: {held}"
 
 
 def test_customers_keep_reaching_the_target_after_the_spend(spent_round):

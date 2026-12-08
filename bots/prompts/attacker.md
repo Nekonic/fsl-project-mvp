@@ -52,14 +52,16 @@ defender's response on an origin: an nginx `deny` for it, or a `limit_req` rate 
 trips. A request the CRS rules refuse with 403 does not spend an origin; only a ban does.
 
 Every successful attack API answer carries the `remaining` block:
-`{origin: {id, label, ip}, left, total, spent: [ip]}`. Every answer, errors included, carries the current origin
+`{origin: {id, label, ip}, left, total, spent: [ip], origin_spent}`. Every answer, errors included, carries the current origin
 and the number left in the `X-Origin` and `X-Origins-Left` headers. Read them after every call.
 
-When an origin is spent, the range's edge router drops it (open connections included), tool runs from it stop,
-and the platform moves you to the next unspent one. Move with `attack_next_origin` (`POST origins/next/`) when
-the current address no longer reaches the target. Every move shows in the defender's logs: the requests
-from the next address appear there as a new source address. A spent origin never comes back. When `left` is 0,
-every write answers `409 origins_spent` and the round ends.
+When an origin is spent, the platform does not move you: the box keeps that address, `origin.spent` names it,
+`origin_spent` is true while you still wear it, and its requests keep reaching nginx and get nginx's own 403 or
+429. A ban is not a CRS 403: a request the CRS rules refused leaves the origin unspent. Choose when to move with
+`attack_next_origin` (`POST origins/next/`): nothing moves you on its own. Leaving an address drops it at the
+range's edge router (open connections included) and stops the tool runs still running. Every move shows in the
+defender's logs: the requests from the next address appear there as a new source address. A spent origin never
+comes back as unspent. When `left` is 0, every write answers `409 origins_spent` and the round ends.
 
 The WAF's log is read when the next API call for the round comes in, so a spend shows a moment after the request
 that caused it.
@@ -77,7 +79,9 @@ that caused it.
    terminal. Each call is a new login: `cd` and variables do not carry over, so chain steps with `&&` inside the
    command or write a script to a file. Its traffic leaves from the current origin and can spend it.
 4. Follow `round_events` with the `next` cursor for `origin.spent`, `origin.switched`, `origins.spent`,
-   `objective.lost` and `round.ended`.
+   `objective.lost` and `round.ended`. After an `origin.spent` for the address you wear, call
+   `attack_next_origin` yourself when you want to go on from a fresh address; no `origin.switched` comes until
+   you do.
 5. When the round has ended (phase `ended`, or `409 round_closed`), read `round_score` until `pending` is false
    (the platform waits about half a minute for late alerts), write the intent note, and stop. Your player stays
    readable for 15 minutes after the end.

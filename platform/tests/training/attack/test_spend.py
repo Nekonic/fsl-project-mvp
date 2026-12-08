@@ -14,6 +14,7 @@ from tests.training.attack.conftest import (
     spent_from_log,
     url,
 )
+from training.attack import actions as service
 from training.attack import origins
 from training.models import Round, ToolRun
 
@@ -49,22 +50,24 @@ def test_the_pool_holds_every_attack_origin_and_the_box_wears_the_default_first(
     assert cloud.worn() == [RU]
 
 
-def test_a_spent_origin_is_dropped_at_the_edge_its_runs_stop_and_the_box_moves_on(frail, browser, cloud):
+def test_a_refused_origin_stays_worn_with_no_edge_drop_and_its_runs_keep_running(frail, browser, cloud):
     running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "w1.range.fsl.aps.or.kr"]},
                            format="json").json()
 
     assert denied(frail) == 1
 
     answer = browser.get(url(frail, "state/"))
-    assert cloud.edge.matching(f"nft add element ip edge spent {{ {RU} }}")
-    assert cloud.edge.matching(f"conntrack -D -s {RU}")
-    assert cloud.box.matching("kill -TERM")
-    assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_spent"
-    assert cloud.worn() == [RU, BR]
+    assert not cloud.edge.matching("edge spent")
+    assert not cloud.edge.matching("conntrack -D")
+    assert not cloud.box.matching("kill -TERM")
+    assert ToolRun.objects.get(pk=running["run"]).stopped_by is None
+    assert cloud.worn() == [RU]
     block = answer.json()["remaining"]
-    assert (block["origin"]["ip"], block["left"], block["total"], block["spent"]) == (BR, 2, 3, [RU])
-    assert (answer["X-Origin"], answer["X-Origins-Left"]) == (BR, "2")
-    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR, "by": "deny"})]
+    assert (block["origin"]["ip"], block["left"], block["total"], block["spent"], block["origin_spent"]) == (
+        RU, 2, 3, [RU], True)
+    assert (answer["X-Origin"], answer["X-Origins-Left"]) == (RU, "2")
+    assert kinds(frail)[-1] == ("origin.spent", {"ip": RU, "by": "deny"})
+    assert "origin.switched" not in [kind for kind, _ in kinds(frail)]
 
 
 def test_the_defence_is_told_which_origin_its_deny_refused_and_the_attacker_is_not(frail):
@@ -90,27 +93,46 @@ def test_an_origin_given_up_is_not_told_to_the_defence(frail, browser):
             if event["kind"].startswith("origin")] == []
 
 
-def test_an_edge_that_refuses_the_spend_still_leaves_the_box_on_the_next_origin(frail, browser, cloud):
+def test_moving_on_from_a_refused_origin_drops_it_at_the_edge_stops_its_runs_and_keeps_the_deny(frail, browser,
+                                                                                                  cloud):
     running = browser.post(url(frail, "tools/"), {"tool": "nmap", "args": ["-p", "80", "w1.range.fsl.aps.or.kr"]},
                            format="json").json()
+    denied(frail)
+    refused_at = origins.Origin.objects.get(round=frail, ip=RU).spent_at
+
+    answer = browser.post(url(frail, "origins/next/"), format="json")
+
+    assert answer.status_code == 200
+    assert (answer.json()["remaining"]["origin"]["ip"], answer.json()["remaining"]["origin_spent"]) == (BR, False)
+    assert cloud.edge.matching(f"nft add element ip edge spent {{ {RU} }}")
+    assert cloud.edge.matching(f"conntrack -D -s {RU}")
+    assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_spent"
+    assert cloud.worn() == [RU, BR]
+    left = origins.Origin.objects.get(round=frail, ip=RU)
+    assert (left.spent_by, left.spent_at) == ("deny", refused_at) and left.left_at is not None
+    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR, "by": "player"})]
+
+
+def test_an_edge_that_refuses_the_drop_still_leaves_the_box_on_the_next_origin(frail, browser, cloud):
+    denied(frail)
     cloud.edge.answer("edge spent", "nft: no such table", exit_code=1)
 
     with pytest.raises(errors.Unavailable):
-        denied(frail)
+        service.next_origin(frail, frail.players.first())
 
     assert origins.remaining(frail).origin.ip == BR
-    assert ToolRun.objects.get(pk=running["run"]).stopped_by == "origin_spent"
     assert cloud.worn() == [RU, BR]
-    assert kinds(frail)[-2:] == [("origin.spent", {"ip": RU, "by": "deny"}), ("origin.switched", {"ip": BR, "by": "deny"})]
 
 
-def test_the_next_request_goes_out_from_the_new_origin(frail, browser, cloud):
+def test_requests_keep_leaving_from_the_refused_origin_until_the_player_moves_on(frail, browser, cloud):
     from training.models import Action
 
     denied(frail)
-    answer = browser.post(url(frail, "requests/"), {"method": "GET", "path": "/"}, format="json")
+    before = browser.post(url(frail, "requests/"), {"method": "GET", "path": "/"}, format="json")
+    browser.post(url(frail, "origins/next/"), format="json")
+    after = browser.post(url(frail, "requests/"), {"method": "GET", "path": "/"}, format="json")
 
-    assert Action.objects.get(pk=answer.json()["action"]).source_ip == BR
+    assert [Action.objects.get(pk=one.json()["action"]).source_ip for one in (before, after)] == [RU, BR]
 
 
 def test_a_later_round_on_the_same_allocation_starts_with_no_origin_spent_at_the_edge(as_attacker, attacker, cloud):
@@ -156,7 +178,8 @@ def test_once_every_origin_is_spent_every_write_refuses_origins_spent_and_reads_
 
     assert [(answer.status_code, codes(answer)) for answer in writes] == [(409, ["origins_spent"])] * 5
     assert all(answer["X-Origins-Left"] == "0" and "remaining" not in answer.json() for answer in writes)
-    assert read.status_code == 200 and read.json()["remaining"]["origin"] is None
+    assert read.status_code == 200
+    assert (read.json()["remaining"]["origin"]["ip"], read.json()["remaining"]["origin_spent"]) == (RU, True)
     assert kinds(frail)[-1] == ("origins.spent", {})
     assert sorted(read.json()["remaining"]["spent"]) == sorted([RU, US, BR])
 
@@ -172,13 +195,15 @@ def test_the_round_s_end_empties_the_edge_so_the_box_reaches_nothing_between_rou
         "from reaching the target once the round no longer reads the WAF's error log")
 
 
-def test_the_box_wears_the_next_origin_before_the_edge_drops_the_spent_one(frail, monkeypatch):
+def test_the_box_wears_the_next_origin_before_the_edge_drops_the_left_one(frail, browser, monkeypatch):
     done = []
     wear, spend = origins.box.wear_origin, origins.edge.spend
     monkeypatch.setattr(origins.box, "wear_origin", lambda chosen, runner: (done.append("wear"), wear(chosen, runner)))
     monkeypatch.setattr(origins.edge, "spend", lambda router, ip, settings: (done.append("drop"), spend(router, ip, settings)))
 
     denied(frail)
+    assert done == []
+    browser.post(url(frail, "origins/next/"), format="json")
 
     assert done == ["wear", "drop"], (
         "review r43 R13: round 1040's curl sent between the edge drop and the switch kept the spent source in "
@@ -190,10 +215,23 @@ def test_a_case_sent_after_its_origin_was_refused_but_before_the_box_moved_names
     origins.marked_spent(frail, RU, after_start(frail, 1), "deny")
 
     browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
-    origins.cut(frail, [origins.Origin.objects.get(round=frail, ip=RU)], origins.range_of(frail))
+    origins.switch(frail, origins.range_of(frail))
     browser.post(url(frail, "cases/"), {"case": "board-sqli-search"}, format="json")
 
     assert [action.source_ip for action in frail.actions.order_by("id")] == [RU, BR], (
         "review r53 N4: round 1067's action 5511 left from 5.188.10.10 before the box moved, was named 181.8.0.10 "
         "and lost its own GET / 403 to a separate row")
     assert cloud.worn() == [RU, BR]
+
+
+def test_the_edge_spent_set_holds_the_origins_the_box_left_not_every_spent_one(frail, browser, cloud):
+    denied(frail)
+    origins.load_edge(frail, origins.range_of(frail))
+    assert cloud.edge.matching("nft -f -")[-1].stdin.splitlines()[2:] == [f"add element ip edge pool {{ {RU}, {US}, {BR} }}"]
+
+    browser.post(url(frail, "origins/next/"), format="json")
+    denied(frail, BR)
+    origins.load_edge(frail, origins.range_of(frail))
+
+    assert cloud.edge.matching("nft -f -")[-1].stdin.splitlines()[2:] == [
+        f"add element ip edge pool {{ {RU}, {US}, {BR} }}", f"add element ip edge spent {{ {RU} }}"]

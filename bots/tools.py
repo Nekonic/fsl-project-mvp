@@ -54,8 +54,9 @@ DESCRIPTIONS = {
                    "table or a single {username, hash} object is not one of them. Write the value to call.json. "
                    "The target decides whether it matches the secret; the answer says whether an objective was lost "
                    "and never reveals the secret.",
-    "attack_next_origin": "Give up the current origin now (it is marked spent) and move to the next unspent one. "
-                          "Use it when the defence has started refusing it.",
+    "attack_next_origin": "Move to the next unspent origin; nothing moves you on its own. A current origin not yet "
+                          "spent is marked spent by you. Call it after origin.spent names the address you wear, "
+                          "or earlier when you choose to leave it.",
     "attack_terminal": "Get a short-lived shell on the attacker box: a web terminal URL and an SSH jump grant. "
                        "Traffic from the shell can spend an origin like any other: the WAF's error log is read when the next API call for the round comes in.",
     "attack_forfeit": "Give up the round as the attacker. Ends the round.",

@@ -40,7 +40,7 @@ const attackState = (id: number, matchup: string) => ({
   target: { public_url: "http://w1.range.fsl.aps.or.kr/", hosts: ["w1.range.fsl.aps.or.kr"] },
   objectives: objectiveRows,
   origins: [{ id: "ru-1", label: "RU", ip: "5.188.10.35", spent_at: null, spent_by: "" }],
-  remaining: { origin: { id: "ru-1", label: "RU", ip: "5.188.10.35" }, left: 30, total: 30, spent: [] },
+  remaining: { origin: { id: "ru-1", label: "RU", ip: "5.188.10.35" }, left: 30, total: 30, spent: [], origin_spent: false },
   takes_loot: true,
   missions: matchup === "sandbox" ? [...stepLines, ...objectiveLines] : objectiveLines,
 });

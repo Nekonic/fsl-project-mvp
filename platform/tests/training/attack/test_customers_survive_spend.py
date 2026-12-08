@@ -23,9 +23,12 @@ CUSTOMERS = (*US_CUSTOMERS, *BR_CUSTOMERS)
 def spent_round(attack_round, learner, cloud):
     rounds.playing(attack_round, "attack", learner)
     es = FakeElastic()
-    for n, ip in enumerate((RU, US, BR)):
-        es.add(f"e{n}", error_document(after_start(attack_round, n + 1), denied_line(ip)))
-    spent_from_log(es, attack_round)
+    for n in range(3):
+        worn = origins.wearing(attack_round)
+        es.add(f"e{n}", error_document(after_start(attack_round, n + 1), denied_line(worn.ip)))
+        spent_from_log(es, attack_round)
+        if origins.following_of(origins.rows(attack_round)) is not None:
+            origins.switch(attack_round, service.range_of(attack_round))
     cloud.customers.answer("cr.status=", "HTTP/1.1 200 OK\r\n\r\nwelcome\ncr.status=200\n")
     return attack_round
 
@@ -34,7 +37,7 @@ def test_every_attack_origin_is_spent_and_no_customer_address_ever_reaches_the_s
     spent_at_edge = [one.text for one in cloud.edge.matching("edge spent")]
 
     assert not Origin.objects.filter(round=spent_round, spent_at=None).exists()
-    assert len(spent_at_edge) == 3
+    assert len(spent_at_edge) == 2
     assert not any(customer in text for text in spent_at_edge for customer in CUSTOMERS)
 
 
@@ -44,7 +47,10 @@ def test_the_edge_holds_only_attack_origins_because_customers_send_from_the_infr
     loaded = cloud.edge.matching("nft -f -")[-1].stdin
     pool_line, spent_line = loaded.splitlines()[2:]
     assert all(address in pool_line for address in (RU, US, BR))
-    assert all(address in spent_line for address in (RU, US, BR))
+    left = [row.ip for row in Origin.objects.filter(round=spent_round).exclude(left_at=None)]
+    worn = origins.worn_of(origins.rows(spent_round))
+    assert len(left) == 2 and all(address in spent_line for address in left)
+    assert worn.ip not in spent_line
     assert not any(customer in loaded for customer in CUSTOMERS)
 
 

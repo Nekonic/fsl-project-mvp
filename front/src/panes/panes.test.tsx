@@ -84,6 +84,20 @@ describe("next IP", () => {
   });
 });
 
+describe("refused current IP", () => {
+  it("keeps the refused IP as the current one, marks it blocked and makes the next IP the primary button", async () => {
+    const worn = { origin: { id: "ru-1", label: "RU", ip: "5.188.10.10" }, left: 1, total: 2, spent: ["5.188.10.10"], origin_spent: true };
+    const lost = { id: "ru-1", label: "RU", ip: "5.188.10.10", spent_at: "2026-01-01T00:01:00Z", spent_by: "deny" };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const body = String(input).includes("/events/") ? { events: [], next: 0 } : { round: 10, phase: "running", objectives: [], takes_loot: false, origins: [lost], remaining: worn };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+    render(<Origins round={10} side="attack" />);
+    expect(await screen.findByText(t("origins.current_spent"))).toBeTruthy();
+    expect(screen.getByRole("button", { name: t("origins.next") }).className).toContain("btn-primary");
+  });
+});
+
 describe("lost IP list", () => {
   it("puts the latest lost IP first under a title with no count", async () => {
     const lost = (ip: string, minute: number) => ({ id: ip, label: "RU", ip, spent_at: `2026-01-01T00:0${minute}:00Z`, spent_by: "deny" });

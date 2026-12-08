@@ -36,6 +36,10 @@ function originName(remaining: Remaining): ComponentChildren {
   return remaining.origin ? <Parts items={[remaining.origin.ip, regionName(remaining.origin.label)].filter(Boolean)} /> : t("common.none");
 }
 
+export function wornOriginRefused(state: AttackState | undefined): boolean {
+  return Boolean(state?.remaining.origin && state.remaining.origin_spent);
+}
+
 const SPENT_BY_DEFENCE = new Set(["deny", "limit_req"]);
 
 function spentParts(origin: OriginLine): string[] {
@@ -82,6 +86,14 @@ type NextOriginRun = ReturnType<typeof useNextOrigin>;
 
 function CurrentOrigin({ remaining, switching }: { remaining: Remaining | undefined; switching: NextOriginRun }) {
   if (switching.next.busy) return <Text>{t("origins.switching", { seconds: switching.seconds })}</Text>;
+  if (remaining?.origin && remaining.origin_spent) {
+    return (
+      <Stack gap="sm">
+        <Text mono>{originName(remaining)}</Text>
+        <Text tone="danger" strong>{t("origins.current_spent")}</Text>
+      </Stack>
+    );
+  }
   return <Text mono>{remaining?.origin ? originName(remaining) : "\u00a0"}</Text>;
 }
 
@@ -90,7 +102,7 @@ function NextOrigin({ state, switching }: { state: AttackState | undefined; swit
   return (
     <Stack gap="sm">
       <span>
-        <ConfirmButton small busy={next.busy} disabled={!attackWritesOpen(state)} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>
+        <ConfirmButton small tone={wornOriginRefused(state) ? "primary" : "ghost"} busy={next.busy} disabled={!attackWritesOpen(state)} confirm={t("origins.next_confirm")} onConfirm={() => void giveUpOrigin()}>{t("origins.next")}</ConfirmButton>
       </span>
       {next.error && <ErrorNotice error={next.error} />}
     </Stack>

@@ -88,8 +88,8 @@ function attackStateOf(round: number, step: SequenceStep) {
     origins: filled ? ORIGINS.map((origin, index) => ({
       ...origin, spent_at: index < spent ? minutesFromNow(-3 + index) : null, spent_by: index < spent ? (index === 0 ? "deny" : "limit_req") : "",
     })) : [],
-    remaining: filled ? { origin: ORIGINS[spent]!, left: ORIGINS.length - spent, total: ORIGINS.length, spent: ORIGINS.slice(0, spent).map((one) => one.ip) }
-      : { origin: null, left: 0, total: 0, spent: [] },
+    remaining: filled ? { origin: ORIGINS[spent]!, left: ORIGINS.length - spent, total: ORIGINS.length, spent: ORIGINS.slice(0, spent).map((one) => one.ip), origin_spent: false }
+      : { origin: null, left: 0, total: 0, spent: [], origin_spent: false },
     takes_loot: true,
     missions: [],
   };

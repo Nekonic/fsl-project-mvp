@@ -40,6 +40,7 @@ class Remaining:
     left: int
     total: int
     spent: tuple[str, ...]
+    origin_spent: bool = False
 
 
 @dataclass(frozen=True)
@@ -59,11 +60,21 @@ def current_of(held: Sequence[Origin]) -> Origin | None:
     return next((row for row in held if row.spent_at is None), None)
 
 
+def worn_of(held: Sequence[Origin]) -> Origin | None:
+    return next((row for row in held if row.left_at is None), None)
+
+
+def following_of(held: Sequence[Origin]) -> Origin | None:
+    worn = worn_of(held)
+    return next((row for row in held if row.left_at is None and row.spent_at is None and row is not worn), None)
+
+
 def remaining_of(held: Sequence[Origin]) -> Remaining:
-    worn = current_of(held)
+    worn = worn_of(held)
     return Remaining(origin=Current(id=worn.origin_id, label=worn.label, ip=worn.ip) if worn else None,
                      left=sum(1 for row in held if row.spent_at is None), total=len(held),
-                     spent=tuple(row.ip for row in held if row.spent_at is not None))
+                     spent=tuple(row.ip for row in held if row.spent_at is not None),
+                     origin_spent=worn is not None and worn.spent_at is not None)
 
 
 def remaining(found: Round) -> Remaining:
@@ -91,12 +102,6 @@ def allow_writes(found: Round) -> None:
         raise errors.Conflict(code="origins_spent")
 
 
-def worn_by_the_box(found: Round, held: Sequence[Origin]) -> Origin | None:
-    switched = log.last_body(found.pk, ORIGIN_SWITCHED)
-    ip = switched.get("ip") if switched else held[0].ip
-    return next((row for row in held if row.ip == ip), None)
-
-
 def wearing(found: Round) -> Origin:
     held = rows(found)
     if not held:
@@ -104,7 +109,7 @@ def wearing(found: Round) -> Origin:
         held = rows(found)
     if current_of(held) is None:
         raise errors.Conflict(code="origins_spent")
-    return worn_by_the_box(found, held) or current_of(held)
+    return worn_of(held) or current_of(held)
 
 
 def fill_pool(found: Round) -> Remaining:
@@ -120,7 +125,7 @@ def fill_pool(found: Round) -> Remaining:
                                          defaults={"origin_id": origin["id"], "label": origin["label"]})
         AccessCursor.objects.get_or_create(allocation=found.allocation)
     load_edge(found, reached)
-    worn = current_of(rows(found))
+    worn = worn_of(rows(found))
     if worn is not None:
         box.wear_origin({"source_ip": worn.ip}, reached.runner(PROXY))
     return remaining(found)
@@ -164,7 +169,7 @@ def customer_addresses(found: Round) -> list[str]:
 def load_edge(found: Round, reached) -> None:
     held = rows(found)
     pool = [row.ip for row in held]
-    spent = [row.ip for row in held if row.spent_at is not None]
+    spent = [row.ip for row in held if row.left_at is not None]
     settings = configured()
     edge.restart(reached.runner(settings.edge.role), pool, spent, settings.edge)
 
@@ -197,25 +202,39 @@ def give_up(found: Round, worn: Origin) -> Origin | None:
     return marked_spent(found, worn.ip, timezone.now(), GIVEN_UP)
 
 
-def cut(found: Round, fallen: Sequence[Origin], reached) -> list[errors.Unavailable]:
-    settings = configured()
+def announce(found: Round, fallen: Sequence[Origin]) -> None:
     for row in fallen:
         log.append(found.pk, "origin.spent", {"ip": row.ip, "by": row.spent_by,
                                               "spent_at": row.spent_at.isoformat() if row.spent_at else None},
                    player_side="attack")
         if row.spent_by in (waf_log.DENY, waf_log.LIMIT_REQ):
             log.append(found.pk, "origin.refused", {"ip": row.ip, "by": row.spent_by}, player_side="defence")
-    following = current_of(rows(found))
+    if fallen and current_of(rows(found)) is None:
+        log.append(found.pk, "origins.spent", {}, player_side="attack")
+
+
+def left_behind(found: Round) -> tuple[list[Origin], Origin | None]:
+    with transaction.atomic():
+        held = list(Origin.objects.select_for_update().filter(round=found))
+        worn, following = worn_of(held), following_of(held)
+        if worn is None:
+            return [], following
+        end = held.index(following) if following is not None else len(held)
+        passed = [row for row in held[held.index(worn):end] if row.left_at is None]
+        Origin.objects.filter(pk__in=[row.pk for row in passed]).update(left_at=timezone.now())
+    return passed, following
+
+
+def switch(found: Round, reached) -> list[errors.Unavailable]:
+    settings = configured()
+    passed, following = left_behind(found)
     try:
         if following is not None:
             box.wear_origin({"source_ip": following.ip}, reached.runner(PROXY))
     finally:
-        refused = closed_at_the_edge(fallen, reached.runner(settings.edge.role), settings.edge)
-    if following is None:
-        log.append(found.pk, "origins.spent", {}, player_side="attack")
-    else:
-        log.append(found.pk, ORIGIN_SWITCHED, {"ip": following.ip, "by": fallen[-1].spent_by or GIVEN_UP},
-                   player_side="attack")
+        refused = closed_at_the_edge(passed, reached.runner(settings.edge.role), settings.edge)
+    if following is not None:
+        log.append(found.pk, ORIGIN_SWITCHED, {"ip": following.ip, "by": GIVEN_UP}, player_side="attack")
     return refused
 
 

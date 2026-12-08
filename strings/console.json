@@ -325,6 +325,7 @@
   "lobby.copied": "복사됨",
   "lobby.no_match_problem": "이 대전 방식으로 공개된 문제가 없습니다.",
   "origins.current": "현재 IP",
+  "origins.current_spent": "차단됨",
   "origins.left": "남은 IP",
   "origins.spent": "차단된 IP",
   "origins.next": "다음 IP로",

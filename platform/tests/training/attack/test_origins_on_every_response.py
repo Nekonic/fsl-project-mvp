@@ -7,7 +7,7 @@ from tests.training.attack.conftest import codes, url
 
 pytestmark = pytest.mark.django_db
 
-REMAINING_KEYS = {"origin", "left", "total", "spent"}
+REMAINING_KEYS = {"origin", "left", "total", "spent", "origin_spent"}
 
 
 WRONG_LOOT = {"value": [{"username": "admin", "hash": "nope"}]}
@@ -67,7 +67,7 @@ def test_a_successful_answer_carries_the_remaining_origins(answered, method, res
 
     block = answer.json()["remaining"]
     assert set(block) == REMAINING_KEYS
-    assert block == {"origin": {"id": "ru", "label": "Russia", "ip": RU}, "left": 3, "total": 3, "spent": []}
+    assert block == {"origin": {"id": "ru", "label": "Russia", "ip": RU}, "left": 3, "total": 3, "spent": [], "origin_spent": False}
 
 
 def test_an_error_carries_only_its_errors(as_attacker, attacker):

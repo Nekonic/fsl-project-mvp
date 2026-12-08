@@ -242,27 +242,22 @@ def writable(found: Round) -> None:
     origins.allow_writes(found)
 
 
-def spend(found: Round, fallen: Sequence[Origin], reached=None) -> None:
-    if not fallen:
-        return
-    reached = reached or range_of(found)
-    refused = origins.cut(found, fallen, reached)
-    stop_runs(found, "origin_spent", reached)
-    if refused:
-        raise refused[0]
-
-
 def spend_from_log(found: Round) -> int:
     fallen = origins.spent_by_log(found)
-    spend(found, fallen)
+    origins.announce(found, fallen)
     return len(fallen)
 
 
 def next_origin(found: Round, player: Player) -> origins.Remaining:
     writable(found)
+    reached = range_of(found)
     given_up = origins.give_up(found, origins.wearing(found))
     if given_up is not None:
-        spend(found, [given_up])
+        origins.announce(found, [given_up])
+    refused = origins.switch(found, reached)
+    stop_runs(found, "origin_spent", reached)
+    if refused:
+        raise refused[0]
     return origins.remaining(found)
 
 

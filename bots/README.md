@@ -101,10 +101,12 @@ rule's 403 does not spend it. A rate limit below twice the busiest benign custom
 at the reload. A zone keyed by anything but the client address spends nothing, and the defender is warned
 instead (`limit.shared_key`).
 
-Every successful attack answer carries `remaining: {origin: {id, label, ip}, left, total, spent}`, and every
-attack answer, errors included, the headers `X-Origin` and `X-Origins-Left`. A spent origin is dropped at the
-infra edge, open connections included, its tool runs stop, and the player moves to the next origin. The bot
-may leave an origin early with `attack_next_origin`. The error log is read when the next API call for the
+Every successful attack answer carries `remaining: {origin: {id, label, ip}, left, total, spent, origin_spent}`,
+and every attack answer, errors included, the headers `X-Origin` and `X-Origins-Left`. A spent origin stays
+worn: the box keeps the address and nginx answers it with its own 403 or 429, and `origin_spent` is true. Only
+`attack_next_origin` moves the player to the next unspent origin; the origin left behind is dropped at the
+infra edge, open connections included, and its tool runs stop. The bot calls it itself after `origin.spent`
+for the address it wears, and may leave an unspent origin early the same way. The error log is read when the next API call for the
 round comes in, so a spend shows a moment after the request that caused it. When `left` is 0 every attack
 write answers `409 origins_spent` and the round ends.
 

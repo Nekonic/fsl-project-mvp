@@ -16,6 +16,7 @@ class Remaining(serializers.Serializer):
     left = serializers.IntegerField()
     total = serializers.IntegerField()
     spent = serializers.ListField(child=serializers.CharField())
+    origin_spent = serializers.BooleanField()
 
 
 class OriginLine(serializers.Serializer):
