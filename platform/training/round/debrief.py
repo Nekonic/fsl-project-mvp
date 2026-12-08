@@ -751,7 +751,7 @@ def waf_access(found: Round, seen: Sequence[DetectionRecord]) -> dict[datetime, 
     addresses = sorted({one.src_ip for one in seen if access_refusal(one) and one.src_ip})
     held = {}
     for rule_set in RuleSet.objects.filter(round=found, engine=ENGINE_WAF):
-        zones = crs.limit_zones_in("\n".join(rule_set.files.values()))
+        zones = crs.limit_zones_in("\n".join(crs.nginx_texts(rule_set.files, waf)))
         held[rule_set.took_effect] = (frozenset(crs.denied_addresses(rule_set.files, addresses, waf)),
                                       bool(zones.rates or zones.shared))
     return held

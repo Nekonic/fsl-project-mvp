@@ -258,6 +258,42 @@ def test_reading_the_limit_req_lines_stays_linear_over_200_kb_of_repeated_direct
     assert found == [crs.Limit("perip", 120, 3)]
 
 
+def test_reading_the_limit_zones_stays_linear_over_a_200_kb_run_of_zone_equals_in_modsecurity_text():
+    zone = "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"
+    reviewed = "SecRule ARGS \"@rx x\" \"id:9001,phase:1,pass,msg:'note limit_req_zone $binary_remote_addr "
+    runs = {"the review's msg": zone + reviewed + "zone=" * 16_000 + ";'\"\n",
+            "200 KB unterminated": zone + "limit_req_zone $binary_remote_addr " + "zone=" * 40_000,
+            "200 KB terminated": zone + "limit_req_zone $binary_remote_addr " + "zone=" * 40_000 + ";\n",
+            "200 KB with a size": zone + "limit_req_zone $binary_remote_addr " + "zone=" * 40_000 + ":1m;\n"}
+
+    for name, text in runs.items():
+        started = time.monotonic()
+        found = crs.limit_zones_in(text)
+        assert time.monotonic() - started < 1, name
+        assert found.rates == {"perip": 120}, name
+
+
+def test_reading_the_limit_req_lines_stays_linear_over_a_200_kb_run_of_zone_equals():
+    run = "zone=" * 40_000
+    files = {HTTP: "limit_req_zone $binary_remote_addr zone=perip:10m rate=2r/s;\n"
+                   f"limit_req_zone $binary_remote_addr {run} rate=1r/s;\n",
+             SERVER: f"limit_req zone=perip burst=3;\nlimit_req {run}"}
+
+    started = time.monotonic()
+    found = crs.limits_below(files, 90, 4)
+    assert time.monotonic() - started < 1
+    assert found == [crs.Limit("perip", 120, 3)]
+
+
+def test_a_zone_name_is_read_from_its_own_quoted_or_unquoted_argument_up_to_the_first_colon():
+    text = ("limit_req_zone $binary_remote_addr \"zone=quoted:10m\" rate=2r/s;\n"
+            "limit_req_zone $binary_remote_addr zone=a=b:10m rate=30r/m;\n"
+            "limit_req_zone $binary_remote_addr zone=nosize rate=1r/s;\n"
+            "limit_req_zone $binary_remote_addr zone=:10m rate=1r/s;\n")
+
+    assert crs.limit_zones_in(text) == crs.LimitZones(rates={"quoted": 120, "a=b": 30}, shared=frozenset())
+
+
 def test_a_deny_counts_against_a_customer_address_only_where_it_reaches_the_whole_site():
     customers = ["73.0.0.11", "73.0.0.12"]
 

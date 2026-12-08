@@ -267,7 +267,8 @@ def floor_of(found: Round) -> int | None:
 
 
 def waf_versions(found: Round) -> list[tuple[datetime, crs.LimitZones]]:
-    return [(held.took_effect, crs.limit_zones_in("\n".join(held.files.values())))
+    waf = configured().waf
+    return [(held.took_effect, crs.limit_zones_in("\n".join(crs.nginx_texts(held.files, waf))))
             for held in RuleSet.objects.filter(round=found, engine=ENGINE_WAF).order_by("version")]
 
 

@@ -154,6 +154,19 @@ def test_a_defender_s_mistake_keeps_its_event_kind_and_names_the_mistake_and_its
         ("defence.mistake", "customer_refused", 2, 1)]
 
 
+def test_a_limit_zone_written_only_in_modsecurity_text_does_not_make_a_waf_version_a_rate_limiting_one():
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
+    noted = "SecRule ARGS \"@rx x\" \"id:9001,phase:1,pass,msg:'note limit_req_zone $binary_remote_addr zone=n:1m rate=1r/s;'\"\n"
+    RuleSet.objects.create(round=found, engine="waf", version=1, sha="a" * 64, source="setup",
+                           files={"/etc/nginx/modsecurity/crs/crs-setup.conf": noted},
+                           applied_at=AT - timedelta(minutes=5))
+    RuleSet.objects.create(round=found, engine="waf", version=2, sha="b" * 64, source="console",
+                           files={"/etc/nginx/defence/http.conf": "limit_req_zone $binary_remote_addr zone=n:1m rate=1r/s;\n"},
+                           applied_at=AT)
+
+    assert sorted(limiting for _, limiting in debrief.waf_access(found, []).values()) == [False, True]
+
+
 def test_a_waf_version_is_placed_when_its_reload_made_it_live_so_the_deny_it_holds_comes_after_it():
     found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30))
     reloaded = AT + timedelta(seconds=9, milliseconds=650)

@@ -302,7 +302,6 @@ def denied_addresses(files: Mapping[str, str], addresses: Sequence[str], config:
 
 
 LIMIT_ZONE = re.compile(r"(?:^|[{}\s])limit_req_zone\s")
-ZONE_NAME = re.compile(r"\bzone=([^\s:;]+):")
 ZONE_RATE = re.compile(r"\brate=(\d+)r/([sm])\b")
 PER_CLIENT_KEY = re.compile(r"\$(?:binary_)?remote_addr\b")
 
@@ -323,16 +322,25 @@ def _directive_arguments(text: str, head: re.Pattern[str]) -> list[str]:
     return found
 
 
+def _zone_name(arguments: str) -> str | None:
+    for token in (word.strip("\"'") for word in arguments.split()):
+        if token.startswith("zone="):
+            name, colon, _ = token.removeprefix("zone=").partition(":")
+            if name and colon:
+                return name
+    return None
+
+
 def limit_zones_in(text: str) -> LimitZones:
     rates, shared = {}, set()
     for arguments in _directive_arguments(text, LIMIT_ZONE):
-        name, rate = ZONE_NAME.search(arguments), ZONE_RATE.search(arguments)
+        name, rate = _zone_name(arguments), ZONE_RATE.search(arguments)
         if not name:
             continue
         if not PER_CLIENT_KEY.search(arguments.split()[0]):
-            shared.add(name.group(1))
+            shared.add(name)
         elif rate:
-            rates[name.group(1)] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
+            rates[name] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
     return LimitZones(rates=rates, shared=frozenset(shared))
 
 
@@ -351,9 +359,9 @@ def limits_in(files: Mapping[str, str], config: WafConfig = WafConfig()) -> list
     kept = "\n".join(nginx_texts(files, config))
     rates = {}
     for arguments in _directive_arguments(kept, LIMIT_ZONE):
-        name, rate = ZONE_NAME.search(arguments), ZONE_RATE.search(arguments)
+        name, rate = _zone_name(arguments), ZONE_RATE.search(arguments)
         if name and rate:
-            rates[name.group(1)] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
+            rates[name] = int(rate.group(1)) * (60 if rate.group(2) == "s" else 1)
     found = []
     for arguments in _directive_arguments(kept, LIMIT_REQ):
         zone, burst = re.search(r"\bzone=([^\s;]+)", arguments), LIMIT_BURST.search(arguments)

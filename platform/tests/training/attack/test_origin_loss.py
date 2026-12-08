@@ -46,6 +46,19 @@ def with_limit(found, rate, since=0.0):
                            applied_at=after_start(found, since))
 
 
+def test_a_limit_zone_written_in_modsecurity_text_is_not_read_as_an_nginx_zone(attack_round):
+    RuleSet.objects.create(round=attack_round, engine="waf", version=1, sha="1",
+                           files={"/etc/nginx/modsecurity/crs/crs-setup.conf":
+                                  "SecRule ARGS \"@rx x\" \"id:9001,phase:1,pass,msg:'note limit_req_zone "
+                                  "$binary_remote_addr zone=noted:1m rate=1r/s;'\"\n",
+                                  "/etc/nginx/defence/http.conf": LIMITS.format(rate="2r/s")},
+                           applied_at=after_start(attack_round))
+
+    [(_, zones)] = origins.waf_versions(attack_round)
+
+    assert zones.rates == {"perip": 120}
+
+
 def test_a_deny_rule_in_the_waf_error_log_spends_the_origin_it_names(attack_round):
     es = FakeElastic().add("e1", error_document(after_start(attack_round), denied_line(RU)))
 
