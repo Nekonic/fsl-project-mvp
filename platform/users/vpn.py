@@ -99,7 +99,7 @@ def attach(user, round_id: int, allocation, not_ended) -> bool:
     if held is None:
         return False
     if held.attached_round not in (None, round_id) and not_ended(held.attached_round):
-        raise errors.Conflict(code="playing_elsewhere")
+        raise errors.Conflict(code="playing_elsewhere", params={"username": user.username})
     reached = allocation_range(allocation)
     held.attached_round, held.attached_slot = round_id, allocation.slot
     held.attached_address = attacker.kali_address(reached)

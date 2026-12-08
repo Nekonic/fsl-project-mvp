@@ -79,20 +79,49 @@ def test_a_round_cannot_seat_an_account_still_playing_in_another_round(browser, 
     browser.force_authenticate(elsewhere.opened_by)
     asked = {"matchup": "pvp", "players": {"attack": {"username": other.username}, "defence": {"open": True}}}
 
-    refused(browser.post(f"/api/allocations/{elsewhere.pk}/rounds/", asked, format="json"),
-            409, "playing_elsewhere", path="players.attack.username")
+    named = refused(browser.post(f"/api/allocations/{elsewhere.pk}/rounds/", asked, format="json"),
+                    409, "playing_elsewhere", path="players.attack.username")
+    assert named["params"] == {"username": other.username}
     assert not Round.objects.filter(allocation=elsewhere).exists()
 
     service.end_round(first, "ended_by_operator")
     assert browser.post(f"/api/allocations/{elsewhere.pk}/rounds/", asked, format="json").status_code == 201
 
 
-def test_a_round_waiting_to_start_also_holds_its_accounts(allocation, elsewhere, learner, other):
+def test_a_round_that_never_starts_does_not_hold_its_accounts(browser, allocation, elsewhere, learner, other):
     pvp(allocation, other, learner)
 
+    service.discard_round(pvp(elsewhere, other, elsewhere.opened_by))
+    found = service.create_round(elsewhere, None, "pvp", {"attack": {"open": True},
+                                                           "defence": {"username": learner.username}}).round
+    browser.force_authenticate(other)
+    assert browser.post(url(found, "players/attack/join/")).status_code == 200
+
+
+def test_a_round_does_not_start_while_a_seated_account_plays_in_another_running_round(
+        cloud, allocation, elsewhere, learner, other, monkeypatch, tmp_path):
+    monkeypatch.setenv("CR_VPN_DIR", str(tmp_path / "vpn"))
+    profile = vpn.issue(other, "192.0.2.10").profile
+    first = pvp(allocation, other, learner)
+    second = pvp(elsewhere, other, elsewhere.opened_by)
+    service.start_round(first)
+    elsewhere_box = cloud.in_slot(elsewhere.slot).box
+
     with pytest.raises(errors.Conflict) as raised:
-        pvp(elsewhere, other, elsewhere.opened_by)
+        service.start_round(service.round_of(second.pk))
+
     assert raised.value.code == "playing_elsewhere"
+    assert raised.value.errors[0].path == "players.attack.username"
+    assert raised.value.params == {"username": other.username}
+    assert Round.objects.get(pk=second.pk).phase == "created"
+    kept = VpnProfile.objects.get(pk=profile.pk)
+    assert (kept.attached_round, kept.attached_slot) == (first.pk, allocation.slot)
+    assert elsewhere_box.matching("set-peer") == []
+
+    service.end_round(service.round_of(first.pk), "ended_by_operator")
+    assert service.start_round(service.round_of(second.pk)).phase == "running"
+    moved = VpnProfile.objects.get(pk=profile.pk)
+    assert (moved.attached_round, moved.attached_slot) == (second.pk, elsewhere.slot)
 
 
 def test_staff_test_accounts_may_play_in_several_rounds_at_once(allocation, elsewhere, learner, staff):
@@ -103,7 +132,7 @@ def test_staff_test_accounts_may_play_in_several_rounds_at_once(allocation, else
 
 def test_an_account_still_playing_in_another_round_cannot_join_an_open_seat(browser, allocation, elsewhere, learner,
                                                                           other):
-    first = pvp(allocation, other, learner)
+    first = service.start_round(pvp(allocation, other, learner))
     found = service.create_round(elsewhere, None, "pvp", {"attack": {"open": True},
                                                            "defence": {"username": elsewhere.opened_by.username}}).round
     browser.force_authenticate(other)

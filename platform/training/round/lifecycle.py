@@ -122,11 +122,23 @@ def player_of(found: Round, side: str, client: str, asked: dict, setup: dict, by
     raise errors.Invalid(code="invalid_choice", path=path)
 
 
-def refuse_playing_elsewhere(user, found: Round, path: str = "") -> None:
+PLAYING = (STARTING, RUNNING)
+
+
+def playing_elsewhere(user, found: Round) -> bool:
     if user.is_staff:
-        return
-    if Player.objects.filter(user=user, client=HUMAN).exclude(round=found).exclude(round__phase=ENDED).exists():
-        raise errors.Conflict(code="playing_elsewhere", path=path)
+        return False
+    return Player.objects.filter(user=user, client=HUMAN, round__phase__in=PLAYING).exclude(round=found).exists()
+
+
+def refuse_playing_elsewhere(user, found: Round, path: str = "") -> None:
+    if playing_elsewhere(user, found):
+        raise errors.Conflict(code="playing_elsewhere", path=path, params={"username": user.username})
+
+
+def refuse_seats_playing_elsewhere(found: Round) -> None:
+    for seat in Player.objects.filter(round=found, client=HUMAN).exclude(user=None).select_related("user").order_by("side"):
+        refuse_playing_elsewhere(seat.user, found, f"players.{seat.side}.username")
 
 
 def drafts_shown_to(by) -> bool:
@@ -305,6 +317,11 @@ def start_round(found: Round) -> Round:
     pressed = timezone.now()
     if not Round.objects.filter(pk=found.pk, phase=CREATED).update(phase=STARTING):
         raise errors.Conflict(code="round_started")
+    try:
+        refuse_seats_playing_elsewhere(found)
+    except errors.Conflict:
+        Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=CREATED)
+        raise
     log.append(found.pk, "round.starting", {"started": pressed.isoformat()})
     sandbox.connect_ahead(found.allocation)
     try:
