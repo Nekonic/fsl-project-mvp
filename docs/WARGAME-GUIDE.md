@@ -26,7 +26,7 @@
 | 인터넷 | 없음. 부팅 때 받아 오는 것이 있으면 서비스가 뜨지 않음 |
 | 서비스 주소 | 10.30.128.59. WAF가 이 주소와 워게임 포트로 요청을 넘김 |
 | 포트 | 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나. 기본 80 |
-| 준비 완료 | 부팅 뒤 600초 안에 그 주소와 포트가 TCP 연결을 받아야 함 |
+| 준비 완료 | cloud-init의 마지막 단계(`cloud-final.service`)에서 플랫폼이 그 주소와 포트를 봄. 부팅 뒤 600초 안에 2초 연달아 TCP 연결을 받으면 준비 완료. 서비스를 띄우는 유닛을 `Before=cloud-final.service`로 두면 그 유닛이 끝난 뒤에 봄 |
 | `/etc/slot.env` | cloud-init이 씀. `WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`(사이트 이름 `w<번호>.<사이트 도메인>`) |
 | 관리 접속 | 플랫폼이 관리망으로 ssh 접속. 계정과 키는 cloud-init이 만듦 |
 | 판정 파일 | 플랫폼이 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이(`ssh -n`), 120초 안에 실행 |
@@ -56,7 +56,7 @@ grep -nE '^cloud:|^  external:|^  dns:|^  base_image:|^    target:|^  target_tag
 `target:` 줄은 둘 나옵니다. `flavors` 아래 줄이 flavor이고, `images` 아래 줄은 지금 range가 쓰는 역할 이미지라 여기서는
 쓰지 않습니다.
 
-나온 값으로 변수를 정합니다. 오른쪽은 예시이고, 자기 `cloud.yaml`의 값으로 바꿉니다.
+나온 값으로 변수를 정합니다. 오른쪽은 예시이고, 자기 `cloud.yaml`의 값으로 바꿉니다. `TAG`는 `cloud.yaml`에서 바로 읽습니다.
 
 ```bash
 export OS_CLOUD=fsl-range
@@ -64,7 +64,7 @@ EXTERNAL=provider
 DNS=8.8.8.8
 BASE=ubuntu-24.04
 FLAVOR=dba.small
-TAG=cf8d735e66c5115ce3d8e06dbdef7967635532ef
+TAG=$(grep -oP '^  target_tag: \K\S+' deploy/openstack/cloud.yaml)
 KEY=~/.ssh/fsl_claude
 W=w1
 ```
@@ -179,8 +179,10 @@ ssh -i "$KEY" ubuntu@$ADDR "ls -R /tmp/$W"
 
 서비스는 부팅만으로, 인터넷 없이 떠야 합니다. 방식은 둘 중 하나입니다.
 
-- 가) docker compose. 예제 두 개가 이 방식입니다. 서비스마다 `restart: unless-stopped`로 부팅 때 다시 뜨고,
-  `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
+- 가) docker compose. 예제 두 개가 이 방식입니다. 서비스에 `restart:`를 두지 않고, 부팅 때 systemd 유닛 하나가
+  `docker compose up -d --wait`로 DB가 healthy가 된 뒤에 웹 서비스를 띄웁니다. Docker의 재시작 정책으로 띄우면
+  Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 웹 서비스가 DB를 못 찾고 죽었다가 다시 뜨기를
+  되풀이합니다(워게임 1에서 30~55초). `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
 - 나) VM에 바로 설치. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다.
 
 어느 쪽이든 서비스는 포트 하나로 받습니다. 이 아래 명령은 작업용 VM에서 실행합니다.
@@ -188,12 +190,36 @@ ssh -i "$KEY" ubuntu@$ADDR "ls -R /tmp/$W"
 ```bash
 ssh -i "$KEY" ubuntu@$ADDR
 W=w1
-TAG=cf8d735e66c5115ce3d8e06dbdef7967635532ef
+TAG=edb3fb81556b8ab2fe34eca39e99ce6c6a061cdb
 ```
 
-`W`와 `TAG`는 0.1에서 정한 값과 같게 적습니다.
+`W`와 `TAG`는 0.1에서 정한 값과 같게 적습니다. `TAG`는 `cloud.yaml`의 `compute.target_tag`입니다.
 
-### 2.1 Docker 설치
+### 2.1 부팅을 늦추는 패키지와 유닛 빼기
+
+Ubuntu 클라우드 이미지는 부팅 때 snapd, ModemManager, lxd-installer를 띄웁니다. range에서는 쓰지 않는데,
+cloud-init의 마지막 단계가 이들이 끝나기를 기다려 target이 75~81초 늦게 준비됩니다(2026-12-09 측정). range의 역할
+이미지와 같은 방법(`deploy/roles/*/install.sh`)으로 지우고 다시 깔리지 않게 막습니다. 주기 작업 타이머와
+`unattended-upgrades`도 끕니다. 인터넷이 없는 range에서 할 일이 없고, 부팅 직후 디스크와 CPU를 씁니다.
+
+```bash
+sudo apt-get -y purge snapd modemmanager lxd-installer
+sudo apt-get -y autoremove --purge
+printf 'Package: snapd modemmanager lxd-installer\nPin: release *\nPin-Priority: -1\n' | sudo tee /etc/apt/preferences.d/no-snapd-modemmanager
+sudo systemctl mask e2scrub_reap.service apt-daily.timer apt-daily.service apt-daily-upgrade.timer \
+  apt-daily-upgrade.service motd-news.timer fwupd-refresh.timer man-db.timer unattended-upgrades.service
+```
+
+확인:
+
+```bash
+dpkg -l snapd modemmanager lxd-installer 2>/dev/null | grep '^ii'
+systemctl is-enabled e2scrub_reap.service apt-daily.timer apt-daily-upgrade.timer motd-news.timer fwupd-refresh.timer man-db.timer unattended-upgrades.service
+```
+
+첫 명령은 아무것도 찍지 않고, 둘째 명령은 줄마다 `masked`를 찍으면 됩니다.
+
+### 2.2 Docker 설치
 
 ```bash
 sudo apt-get update
@@ -226,7 +252,7 @@ cat /sys/class/net/$(ip route show default | awk '{ print $5; exit }')/mtu
 `local`이 나오고 두 MTU가 같으면 됩니다. 확인에 쓴 busybox 이미지는 `sudo docker image rm busybox:1.36.1`로
 지웁니다.
 
-### 2.2 compose 파일과 컨테이너 이미지
+### 2.3 compose 파일, 컨테이너 이미지, 시작 유닛
 
 워게임 1:
 
@@ -237,7 +263,14 @@ echo "CR_IMAGE_TAG=$TAG" | sudo tee /opt/board/.env
 cd /opt/board
 sudo docker compose config --images | xargs -r -n1 sudo docker pull
 sudo docker compose up -d --wait --wait-timeout 600
+sudo install -m 0644 /tmp/$W/boot/board-up.service /etc/systemd/system/board-up.service
+sudo systemctl daemon-reload
+sudo systemctl enable board-up.service
 ```
+
+`board-up.service`는 부팅 때 `/opt/board`에서 `docker compose up -d --wait`를 한 번 돌립니다. `board-db`가
+healthy가 된 뒤에 `board`를 띄우고, `board`까지 healthy가 되면 끝납니다. `Before=cloud-final.service`라 range는
+이 유닛이 끝난 뒤에 준비 완료가 됩니다.
 
 `pull_policy: never`인 서비스는 `docker compose pull`이 건너뛰므로(`Skipped`) 이미지를 하나씩 `docker pull`로
 받습니다. 자기 서비스도 같은 방법으로 받습니다.
@@ -253,6 +286,9 @@ printf 'CR_IMAGE_TAG=%s\nSITE_NAME=%s\n' "$TAG" "$SITE" | sudo tee /opt/corp/.en
 cd /opt/corp
 sudo docker compose config --images | xargs -r -n1 sudo docker pull
 sudo docker compose up -d --wait --wait-timeout 600
+sudo install -m 0644 /tmp/$W/boot/corp-up.service /etc/systemd/system/corp-up.service
+sudo systemctl daemon-reload
+sudo systemctl enable corp-up.service
 ```
 
 확인:
@@ -260,9 +296,10 @@ sudo docker compose up -d --wait --wait-timeout 600
 ```bash
 sudo docker compose ps --format '{{.Name}} {{.Status}}'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
+systemctl is-enabled board-up.service
 ```
 
-서비스마다 `Up ... (healthy)`이고 `200`이 나오면 됩니다.
+서비스마다 `Up ... (healthy)`이고 `200`, `enabled`가 나오면 됩니다. 워게임 2는 `corp-up.service`를 봅니다.
 
 ## 3. 처음 데이터 확인
 
@@ -390,13 +427,17 @@ sudo reboot
 ```bash
 ssh -i "$KEY" ubuntu@$ADDR
 sudo cloud-init status --wait
+systemctl is-active board-up.service
 sudo docker ps --format '{{.Names}} {{.Status}}'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
+systemd-analyze critical-chain cloud-final.service | head -4
 ```
 
 ssh는 부팅이 끝나기 전에도 들어가집니다. `cloud-init status --wait`가 `status: done`을 찍을 때까지 기다린 뒤에
 봅니다. 워게임 2의 부팅 유닛은 cloud-init의 마지막 단계보다 먼저 끝나므로 `done`이면 유닛도 끝났습니다. 그 전에
-보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다. 컨테이너가 모두 `Up`이고 `200`이 나오면 됩니다. 워게임 2는 부팅 유닛도 봅니다.
+보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다. `active`(워게임 2는 `corp-up.service`를 봄), 컨테이너가 모두
+`Up ... (healthy)`, `200`이 나오면 됩니다. 마지막 명령은 cloud-init의 마지막 단계가 무엇을 기다렸는지 보여 줍니다.
+`snapd.seeded.service`나 `apt-daily-upgrade.service`가 보이면 2.1을 다시 봅니다. 워게임 2는 부팅 유닛도 봅니다.
 
 ```bash
 systemctl is-active corp-warm-up.service

@@ -21,7 +21,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 | `dev`와 VM | VM이 `origin/dev`와 같은 커밋(`bin/facts` 19:42). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform-b`, 내부 주소 http://192.168.2.247:8000 |
 | slot | w1 3개, w2 1개 |
-| 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9`, `cr-target-bake6` (12-08 19:26 slot 다시 만들기부터; WAF 리로드 스크립트가 nginx 방식으로 지시어를 읽음) |
+| 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9` (12-08 19:26 slot 다시 만들기부터; WAF 리로드 스크립트가 nginx 방식으로 지시어를 읽음). target은 워게임 이미지 `w1-board-v1`, `w2-corp-v1` |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
 | 터미널 시계 | 웹 터미널은 `TZ='<+09>-9'`로 열려 `date`가 `+09`로 찍힘(`platform/vm-terminal.sh`). 학습자 PC에서 ssh로 들어가면 kali는 UTC+9(`Asia/Seoul`), waf와 infra는 UTC로 찍힘(12-05 `date`) |
