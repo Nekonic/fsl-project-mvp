@@ -234,8 +234,11 @@ OpenStack 네트워크의 MTU는 보통 1500보다 작습니다(VXLAN이면 1450
 큰 응답이 range에서 끊깁니다. 로그는 컨테이너마다 20 MB까지만 남겨 1년을 돌아도 디스크가 차지 않게 합니다.
 
 패키지 받는 속도는 미러 상태에 따라 크게 다릅니다. 같은 날 같은 미러에서 한 VM은 88 MB를 13초에, 다른 VM은
-25분에 받았습니다. 멈춘 듯 느리면 Ctrl-C로 끊고 가까운 미러로 바꾼 뒤 위 명령을 처음부터 다시 합니다. 역할
-이미지를 굽는 `deploy/roles/target/install.sh`도 이렇게 바꿉니다.
+25분에 받았습니다. 2026-12-09에는 작업용 VM 둘 중 하나가 기본 미러(`nova.clouds.archive.ubuntu.com`)에서
+`apt-get update`에만 8분 넘게 걸리고 설치도 멈췄는데, 다른 하나는 같은 명령이 70초에 끝났습니다. 멈춘 듯 느리면
+Ctrl-C로 끊고 가까운 미러로 바꾼 뒤 위 명령을 처음부터 다시 합니다(그날 바꾼 뒤 74초). 설치 도중에 끊었으면 다시
+하기 전에 `sudo dpkg --configure -a`를 한 번 돌립니다. 역할 이미지를 굽는 `deploy/roles/target/install.sh`도
+이렇게 바꿉니다.
 
 ```bash
 sudo sed -i 's#^URIs:.*#URIs: http://mirror.kakao.com/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
@@ -437,7 +440,9 @@ ssh는 부팅이 끝나기 전에도 들어가집니다. `cloud-init status --wa
 봅니다. 워게임 2의 부팅 유닛은 cloud-init의 마지막 단계보다 먼저 끝나므로 `done`이면 유닛도 끝났습니다. 그 전에
 보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다. `active`(워게임 2는 `corp-up.service`를 봄), 컨테이너가 모두
 `Up ... (healthy)`, `200`이 나오면 됩니다. 마지막 명령은 cloud-init의 마지막 단계가 무엇을 기다렸는지 보여 줍니다.
-`snapd.seeded.service`나 `apt-daily-upgrade.service`가 보이면 2.1을 다시 봅니다. 워게임 2는 부팅 유닛도 봅니다.
+`multi-user.target` 바로 아래에 서비스를 띄우는 유닛이 나오면 됩니다. 워게임 1은 `board-up.service`, 워게임 2는
+`corp-warm-up.service`입니다(2026-12-09 작업용 VM에서 `systemd-analyze`의 userspace가 워게임 1은 72초, 워게임 2는
+63초). `snapd.seeded.service`나 `apt-daily-upgrade.service`가 보이면 2.1을 다시 봅니다. 워게임 2는 부팅 유닛도 봅니다.
 
 ```bash
 systemctl is-active corp-warm-up.service

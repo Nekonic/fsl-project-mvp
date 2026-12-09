@@ -929,7 +929,7 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
   그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
   사유로 남김. `target_image`를 적지 않은 워게임은 전과 같은 `topology.yaml` 경로로 뜨고 stack digest도
-  같음(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v1`, `w2-corp-v1`)로 뜸. 학습자 구성도는
+  같음(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v2`, `w2-corp-v2`)로 뜸. 학습자 구성도는
   `app`을 적은 워게임이어도 그 app이 range에 없으면 `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
 - 자기 판정 파일로 판정하는 워게임: `wargame.yaml`에 `objective_model` 대신 `judge_files`(`reset`, `check` 중 하나
   또는 둘)를 적으면 플랫폼이 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
