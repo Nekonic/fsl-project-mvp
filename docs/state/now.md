@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-09 22:40 (UTC+9)
+갱신: 2026-12-10 00:55 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,13 +17,13 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로 판정함(user-orders #184 P4). 2026-12-09 21:01-21:14 replace로 배포 |
-| `dev`와 VM | VM이 `origin/dev`와 같은 커밋(`bin/facts` 21:15). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
-| 플랫폼 VM | stack `cr-platform`(12-09 replace부터), 내부 주소 http://192.168.2.247:8000 |
+| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4). P5로 옛 target 역할 이미지, 워게임별 `topology.yaml`, 게시판의 `/internal/auth-users`, `compute.target_tag`가 빠지고, 포트 443, 8443 워게임은 WAF가 HTTPS로 붙음. 2026-12-10 00:06-00:18 replace로 배포 |
+| `dev`와 VM | VM이 `origin/dev`와 같은 커밋(`bin/facts` 12-10 00:53). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| 플랫폼 VM | stack `cr-platform-b`(12-10 00:18 replace부터), 내부 주소 http://192.168.2.247:8000 |
 | 미리 만든 range | 0개(`cloud.yaml`의 `compute.pool` w1 0, w2 0). `compute.max_ranges`는 비워 둬서 Nova 한도에서 읽음: 번호 1-5 |
 | 쓰는 VM | 아무도 range를 열지 않으면 `cr-platform`, `cr-dev` 두 대뿐(12-09 21:14 `openstack server list`). 열린 range마다 VM 네 대 |
 | 누른 뒤 준비까지 | w1 159초, w2 153초(혼자 누름, 12-09). acceptance가 w1 세 개를 한꺼번에 눌렀을 때 319-329초, 네 개는 437-455초. 반납 뒤 VM이 다 지워질 때까지 21초 |
-| 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9` (12-08 19:26 slot 다시 만들기부터; WAF 리로드 스크립트가 nginx 방식으로 지시어를 읽음). target은 워게임 이미지 `w1-board-v2`, `w2-corp-v2` |
+| 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake15`, `cr-infra-bake9` (12-10 00:18 replace부터; WAF가 443, 8443 사이트에 인증서 확인 없이 HTTPS로 붙고 `/internal/` 차단이 빠짐). target은 워게임 이미지 `w1-board-v3`(auth-users 경로 없는 게시판), `w2-corp-v2` |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
 | 터미널 시계 | 웹 터미널은 `TZ='<+09>-9'`로 열려 `date`가 `+09`로 찍힘(`platform/vm-terminal.sh`). 학습자 PC에서 ssh로 들어가면 kali는 UTC+9(`Asia/Seoul`), waf와 infra는 UTC로 찍힘(12-05 `date`) |
@@ -74,6 +74,7 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-09 23:42-12-10 00:53 user-orders #184 P5 배포와 라이브 확인. `w1-board-v3`를 `docs/WARGAME-GUIDE.md` 0-6단계대로 구움(작업용 VM에서 `/internal/auth-users`가 404, reset이 `3 ['admin', 'jiwoo', 'minseo']`과 서로 다른 해시 두 줄, 재부팅 뒤 `board-up.service`까지 52초, 스냅샷 2분 50초, 4,411,031,552바이트). w2 이미지는 바뀐 것이 없어 그대로 둠. `cr-waf-bake15`는 `install.sh` 12분 39초, 스냅샷 2분, 4,063,821,824바이트. `dev` push 뒤 `images`, `tests` CI 통과. replace(00:06-00:18, exit 0), 이어 `bin/cloud up`(exit 0, 지은 stack 없음), `arm.sh`로 봇 토큰을 넣고 `cr-bots`를 다시 시작. 플랫폼의 `CR_OPENSTACK_IMAGES`가 `waf=cr-waf-bake15`. acceptance를 플랫폼 VM에서 `bin/acceptance --only`로 두 번 돌림: `test_board_loot`, `test_board_exfil`, `test_objectives`, `test_judge_isolation` 14개 통과, 실패 0, 19분 15초. `test_corp_authz`, `test_bot_rounds`, `test_topology` 7개 통과, 실패 0, 13분 32초. `test_board_exfil`이 range 안팎에서 `/internal/auth-users` 404를 확인함. 끝난 뒤 `openstack server list`에 `cr-platform`, `cr-dev`만 있음.
 - 2026-12-09 21:01-22:10 user-orders #184 P4, #190 배포와 라이브 확인, `r49-newcomer`. `compute.pool`을 w1 0, w2 0으로 바꾸고 replace(21:01-21:14, exit 0), 이어 `bin/cloud up`(exit 0, "compute.pool keeps no range ready"). `openstack server list`에 `cr-slot-*` VM이 없고 `cr-platform`, `cr-dev`만 있음. w1을 누름(allocation 1320): 21:15:19 누름, `allocation_open` 201(`ready: false`, slot 1), target VM 생성 21:15:35, 21:17:58 `ready`(159초). def_vs_bot 라운드 1370(문제 17): 공격 봇 1단계가 SQL 인젝션 case 하나를 보내 WAF 알림 넷(CRS libinjection, 949110 등)과 IDS `SQLi attempt - URI` 알림이 옴, 방어 기권 뒤 판정에서 잃은 목표 없음, 실수 0. 반납 21:32:34, 21초 뒤 `cr-slot-*` VM 없음. w2를 누름(allocation 1321): 21:45:34 누름, 21:48:06 `ready`(153초), 반납 21초 뒤 VM 없음. replace 뒤 `/opt/cr/claude-oauth-token`이 0바이트여서 봇 실행이 13분 `queued`로 남음: `arm.sh`로 토큰을 넣고 `cr-bots`를 다시 시작한 뒤 바로 claim함(launcher는 시작할 때만 토큰을 읽음).
 - 같은 날 21:49-22:36 acceptance를 플랫폼 VM에서 `bin/acceptance --only`로 두 번 돌림. 미리 만든 range가 없어 모듈마다 range를 눌러 만듦. 첫 번째(`test_acceptance`, `test_objectives`, `test_board_loot`, `test_board_exfil`, `test_judge_isolation`, `test_concurrent_rounds`): 25개 통과, 실패 0, 29분. 처음 세 개를 한꺼번에 눌러 319-329초 기다렸고, 그 뒤 하나씩 누른 range는 156-202초. 두 번째(`test_corp_authz`, `test_bot_rounds`, `test_score_reveal`): 11개 통과, 실패 0, 18분. 처음 네 개(w2 둘, w1 둘)를 한꺼번에 눌러 437-455초 기다림. 끝난 뒤 `cr-slot-*` VM 없음, `bin/facts` 22:37에 번호 1-5 모두 free, refill idle.
 - 2026-12-08 18:33-19:33 시큐어 코딩 수정(user-orders #181) 라이브 확인, `r49-newcomer`. refresh 뒤 라운드 1323(w1 샌드박스, range 1273): 로그인 첫 시도 200, Kali 터미널에서 Ctrl-b `:new-window`는 bash의 `:new-window: command not found`, Ctrl-b `c`/`s`도 셸로 들어감, `TMUX` 빈 값, 호스트 kali, 새로고침 뒤 앞의 출력이 남음, WAF `sudo nginx -s reload`는 nginx 출력만. 19:07 `--replace`가 give-back의 `server add port`에서 Nova 504로 멈추고 기존 플랫폼 VM이 SHUTOFF로 남음(약 10분 접속 불가): VM 시작, 관리 포트 다시 붙임, `docker compose up -d`, 반쯤 만든 stack `cr-platform` 삭제로 복구, 계정 7개·기록 1111개 그대로. `/opt/cr/openstack.env`의 waf 이미지를 `cr-waf-bake14`로 바꾸고 `bin/cloud up`으로 slot 네 개를 다시 만듦. 라운드 1324(range 1274): `"limit_req" zone=slow;`(1r/m)와 따옴표 없는 형태 모두 하한 rate=90r/m burst=4로 거부, 남은 기회 3/3, 하한에 맞춘 limit은 적용됨. 스크린샷은 `~/.cache/fsl-work/fix-1208/secure-live/`.
