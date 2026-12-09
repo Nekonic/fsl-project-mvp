@@ -13,9 +13,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode, urlsplit
 
 MARKER = "X-Request-ID"
-TOKEN = re.compile(rb'name="csrfmiddlewaretoken" value="([^"]+)"')
-CSRF_REFUSED = b"CSRF verification failed"
-DJANGO_REFUSED = b"<span>(403)</span></h1>"
+PLACEHOLDER = re.compile(r"\{(\w+)\}")
 REDIRECTS = (301, 302, 303, 307, 308)
 TIMEOUT = 10
 BODY_KEPT = 1 << 20
@@ -41,10 +39,16 @@ class Pace:
 class Answer:
     def __init__(self, source=""):
         self.status = 0
-        self.location = ""
+        self.head = ""
         self.page = b""
-        self.cookies = []
         self.source = source
+
+    def header(self, name):
+        wanted = name.lower() + ":"
+        return [line.split(":", 1)[1].strip() for line in self.head.splitlines() if line.lower().startswith(wanted)]
+
+    def text(self):
+        return self.head + "\r\n" + self.page.decode("utf-8", "replace")
 
 
 def opened(page, encoding):
@@ -61,6 +65,37 @@ def opened(page, encoding):
 def target_path(location):
     parts = urlsplit(location)
     return (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+
+
+def filled(value, found):
+    if isinstance(value, str):
+        return PLACEHOLDER.sub(lambda named: found.get(named[1], named[0]), value)
+    if isinstance(value, dict):
+        return {key: filled(item, found) for key, item in value.items()}
+    if isinstance(value, list):
+        return [filled(item, found) for item in value]
+    return value
+
+
+def matched(pattern, answer):
+    found = re.search(pattern, answer.text())
+    if found is None:
+        return None
+    return {"nonce": found.group(1) if found.re.groups else "",
+            **{name: value for name, value in found.groupdict().items() if value is not None}}
+
+
+def request_of(step):
+    path = step["path"]
+    if step.get("params"):
+        path += ("&" if "?" in path else "?") + urlencode(step["params"], doseq=True)
+    if "form" in step:
+        return path, urlencode(step["form"], doseq=True).encode(), "application/x-www-form-urlencoded"
+    if "json" in step:
+        return path, json.dumps(step["json"]).encode(), "application/json"
+    if "body" in step:
+        return path, step["body"].encode(), None
+    return path, None, None
 
 
 class Customers:
@@ -137,21 +172,26 @@ class Customers:
                     self.perform(plan, flow)
 
     def perform(self, plan, flow):
-        answer = None
+        found = {}
         for step in flow["steps"]:
-            form = dict(step["form"]) if "form" in step else None
-            if step.get("csrf"):
-                found = TOKEN.search(answer.page) if answer else None
+            if "pattern" in step:
+                answer = self.send(plan, flow, step, step["method"], step["path"], {}, None, None)
+                found = matched(step["pattern"], answer)
                 if found is None:
                     return
-                form["csrfmiddlewaretoken"] = found.group(1).decode("ascii", "replace")
-            answer = self.send(plan, flow, step["step"], step["method"], step["path"], form)
-            if step.get("follow") and answer.status in REDIRECTS and answer.location:
-                answer = self.send(plan, flow, "redirect", "GET", target_path(answer.location), None)
+            else:
+                path, body, kind = request_of(filled(step, found))
+                given = filled(step.get("headers") or {}, found)
+                if kind and not any(name.lower() == "content-type" for name in given):
+                    given["Content-Type"] = kind
+                answer = self.send(plan, flow, step, step["method"], path, given, body, step.get("timeout"))
+                location = (answer.header("Location") or [""])[0]
+                if answer.status in REDIRECTS and location:
+                    self.send(plan, flow, {"step": "redirect"}, "GET", target_path(location), {}, None, None)
             if self.stopping.is_set():
                 return
 
-    def headers(self, plan, flow, marker, form):
+    def headers(self, plan, flow, marker, given):
         user = plan["users"][flow["user"]]
         headers = {
             "Host": user.get("host") or plan["host"],
@@ -169,16 +209,19 @@ class Customers:
             headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in jar.items())
         if flow["user"] in self.pages and browsing:
             headers["Referer"] = self.pages[flow["user"]]
-        if form is not None:
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        if browsing and any(name.lower() == "content-type" for name in given):
             headers["Origin"] = f"http://{plan['host']}"
+        for name, value in given.items():
+            for held in [held for held in headers if held.lower() == name.lower()]:
+                del headers[held]
+            headers[name] = value
         return headers
 
-    def exchange(self, user, method, path, headers, body):
+    def exchange(self, user, method, path, headers, body, timeout):
         target = urlsplit(user["target"])
         bind = user.get("bind") or ""
         connection = http.client.HTTPConnection(
-            target.hostname, target.port or 80, timeout=TIMEOUT,
+            target.hostname, target.port or 80, timeout=timeout or TIMEOUT,
             source_address=(bind, 0) if bind else None,
         )
         answer = Answer(source=bind)
@@ -188,8 +231,7 @@ class Customers:
             connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
             answer.status = response.status
-            answer.location = response.getheader("Location") or ""
-            answer.cookies = response.msg.get_all("Set-Cookie") or []
+            answer.head = "".join(f"{name}: {value}\r\n" for name, value in response.getheaders())
             answer.page = opened(response.read(BODY_KEPT), response.getheader("Content-Encoding") or "")
         except (OSError, http.client.HTTPException):
             pass
@@ -197,16 +239,15 @@ class Customers:
             connection.close()
         return answer
 
-    def send(self, plan, flow, step, method, path, form):
+    def send(self, plan, flow, step, method, path, given, body, timeout):
         self.pace.wait()
         user = plan["users"][flow["user"]]
         marker = str(uuid.uuid4())
-        body = urlencode(form).encode() if form is not None else None
         sent_at = datetime.now(timezone.utc).isoformat()
         started = time.monotonic()
-        answer = self.exchange(user, method, path, self.headers(plan, flow, marker, form), body)
+        answer = self.exchange(user, method, path, self.headers(plan, flow, marker, given), body, timeout)
         jar = self.jars.setdefault(flow["user"], {})
-        for cookie in answer.cookies:
+        for cookie in answer.header("Set-Cookie"):
             name, _, value = cookie.split(";", 1)[0].partition("=")
             jar[name.strip()] = value.strip()
         if answer.status:
@@ -214,15 +255,13 @@ class Customers:
         self.record({
             "marker": marker,
             "action": flow["action"],
-            "step": step,
+            "step": step["step"],
             "user": user["id"],
             "origin": user["origin"],
             "source_ip": answer.source,
             "method": method,
             "path": path,
             "status": answer.status,
-            "refused_by": "app" if answer.status == 403 and (CSRF_REFUSED in answer.page or DJANGO_REFUSED in answer.page)
-            else "",
             "sent_at": sent_at,
             "elapsed_ms": int((time.monotonic() - started) * 1000),
         })

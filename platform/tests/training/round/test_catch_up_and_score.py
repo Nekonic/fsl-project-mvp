@@ -217,16 +217,25 @@ def test_a_board_round_runs_its_reset_with_no_input_and_sets_no_password_itself(
     assert reset.stdin is None and not slot.target.matching("set_passwords")
 
 
-def test_a_board_round_judged_by_its_own_files_signs_its_customers_in_with_the_passwords_traffic_declares(
-        cloud, running):
+def test_a_round_s_customers_replay_its_benign_requests_and_sign_in_with_no_password(cloud, running):
     [started] = cloud.in_slot(1).customers.matching("systemctl start cr-customers.service")
     plan = json.loads(started.stdin)
-    signed = {user["account"]["username"]: user["account"]["password"] for user in plan["users"] if user["account"]}
-    logins = [step for flow in plan["flows"] for step in flow["steps"] if step["step"] == "login"]
+    people = [index for index, user in enumerate(plan["users"]) if user["kind"] == "person"]
+    replayed = {flow["action"] for flow in plan["flows"] if flow["user"] in people}
 
-    assert signed and signed.items() <= {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}.items()
-    assert logins and {step["form"]["username"] for step in logins} <= set(signed)
-    assert customers.declared_passwords(running) == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
+    assert replayed == set(running.snapshot["round"]["benign_cases"])
+    assert not [user for user in plan["users"] if "account" in user]
+    assert "profile" not in plan and "profile" not in running.traffic
+
+
+def test_a_round_whose_snapshot_has_no_benign_requests_starts_no_customers(cloud, running):
+    snapshot = running.snapshot
+    snapshot["round"]["benign_cases"] = []
+    running.snapshot = snapshot
+    cloud.in_slot(1).customers.sent.clear()
+
+    assert customers.start(running) is False
+    assert not cloud.in_slot(1).customers.matching("systemctl start cr-customers.service")
 
 
 def alerts_read(monkeypatch):

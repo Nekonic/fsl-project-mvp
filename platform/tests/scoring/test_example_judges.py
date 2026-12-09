@@ -154,12 +154,11 @@ def test_the_w1_reset_keeps_the_customers_seed_passwords_and_prints_every_accoun
     assert made[1]["argv"][:4] == ["exec", "-e", "MYSQL_PWD=board", "board-db"]
 
 
-def test_the_w1_reset_keeps_the_seed_password_of_every_account_traffic_yaml_hands_the_customers():
-    declared = yaml.safe_load((REPO / "wargames" / "w1" / "traffic.yaml").read_text())["accounts"]
+def test_the_w1_reset_keeps_the_seed_password_of_every_account_it_names():
     seed = (REPO / "apps" / "board" / "posts" / "management" / "commands" / "seed.py").read_text()
     kept = loaded(RESET).CUSTOMERS
 
-    assert declared == kept
+    assert kept == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
     assert all(f'("{name}", "{password}", False)' in seed for name, password in kept.items())
 
 

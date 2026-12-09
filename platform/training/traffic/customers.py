@@ -5,22 +5,19 @@ import logging
 import random
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
-from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
 
-import yaml
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from cr import errors
-from domain.traffic import DEFAULT_RATE, allocated, rate_of
+from domain.traffic import DEFAULT_RATE, PERSON, allocated, rate_of
 from domain.types import ACTION_CASE, CORRELATION_MARKER, ActionRecord
 from training.attack import actions as attack
 from training.attack import origins as attack_origins
+from training.content import problems as content
 from training.models import CustomerRequest, Round
 
 BENIGN_EVERY_S = 60
@@ -30,22 +27,13 @@ RATE = DEFAULT_RATE
 FLOWS = 2000
 PULL_LIMIT = 1 << 20
 KOREAN = "kr"
-KOREAN_WRITES_ENGLISH = 0.15
 LANGUAGES = {KOREAN: "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7", "": "en-US,en;q=0.9"}
-SEARCHES = ("search-korean", "search-english", "search-unusual")
-COMMENTS = {"comment": None, "comment-code": "code"}
-ACTIONS = ("home", "newest", "post", *SEARCHES, "login", *COMMENTS)
-BOT_ACTIONS = ("crawl", "monitor", "banner")
 ROBOTS = "robots"
-BOT_NEEDED = ("id", "kind", "origin", "agent", "actions")
-PERSON = "person"
-NEEDED = ("users", "origins", "accounts", "posts", "agents", "searches", "comments", "profiles", "default_profile")
+PREFETCH = "prefetch"
+REQUEST = "request"
+HOME = {"step": "crawl", "method": "GET", "path": "/"}
 
 logger = logging.getLogger(__name__)
-
-
-class TrafficRefused(ValueError):
-    pass
 
 
 def setup(found: Round) -> Mapping[str, Any]:
@@ -54,7 +42,7 @@ def setup(found: Round) -> Mapping[str, Any]:
 
 def benign_cases(found: Round) -> list[str]:
     declared = setup(found).get("benign_cases")
-    if declared:
+    if declared is not None:
         return list(declared)
     return [case["name"] for case in attack.declared_cases(found)
             if case.get("malicious") is False and "tool" not in case]
@@ -114,55 +102,6 @@ def benign_records(found: Round) -> tuple[ActionRecord, ...]:
         for row in benign_sent(found).order_by("sent_at", "id"))
 
 
-def declared_traffic(wargame_id: str) -> dict[str, Any] | None:
-    path = Path(settings.CR_SOURCE) / "wargames" / wargame_id / "traffic.yaml"
-    if not path.is_file():
-        return None
-    return checked(yaml.safe_load(path.read_text(encoding="utf-8")))
-
-
-def checked(declared: Any) -> dict[str, Any]:
-    if not isinstance(declared, dict):
-        raise TrafficRefused("the customers' traffic is a mapping")
-    missing = [key for key in NEEDED if key not in declared]
-    if missing:
-        raise TrafficRefused(f"missing {', '.join(missing)}")
-    for name, weights in declared["profiles"].items():
-        unknown = sorted(set(weights) - set(ACTIONS))
-        if unknown:
-            raise TrafficRefused(f"profile {name!r} names no action {unknown}")
-        if any(action in SEARCHES and not declared["searches"].get(action.removeprefix("search-"))
-               for action in weights):
-            raise TrafficRefused(f"profile {name!r} searches with no term declared")
-        if any(COMMENTS.get(action) and not declared["comments"].get(COMMENTS[action]) for action in weights):
-            raise TrafficRefused(f"profile {name!r} posts a comment kind with no comment declared")
-    if not isinstance(declared["accounts"], dict) or not all(
-            isinstance(password, str) and password for password in declared["accounts"].values()):
-        raise TrafficRefused("accounts maps each account to the password the site keeps for it")
-    if declared["default_profile"] not in declared["profiles"]:
-        raise TrafficRefused(f"default_profile {declared['default_profile']!r} is not a profile")
-    if not declared["posts"] or not declared["agents"]:
-        raise TrafficRefused("customers need at least one post and one browser")
-    for bot in declared.get("bots") or ():
-        missing = [key for key in BOT_NEEDED if key not in bot]
-        if missing:
-            raise TrafficRefused(f"bot {bot.get('id')!r} is missing {', '.join(missing)}")
-        unknown = sorted(set(bot["actions"]) - set(BOT_ACTIONS))
-        if unknown or not bot["actions"]:
-            raise TrafficRefused(f"bot {bot['id']!r} names no bot action {unknown}")
-        if bot["kind"] == PERSON:
-            raise TrafficRefused(f"bot {bot['id']!r} needs a bot kind")
-        if sum(key in bot for key in ("share", "per_round", "every_s")) != 1:
-            raise TrafficRefused(f"bot {bot['id']!r} comes by a share of the flows, a number per round or a fixed "
-                                 f"interval, one of them")
-        if "share" in bot and not 0 < float(bot["share"]) < 100:
-            raise TrafficRefused(f"bot {bot['id']!r} needs a share between 0 and 100")
-        for counted in ("per_round", "every_s"):
-            if counted in bot and not (isinstance(bot[counted], int) and bot[counted] > 0):
-                raise TrafficRefused(f"bot {bot['id']!r} needs a positive whole {counted}")
-    return declared
-
-
 def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]],
                 target: str) -> tuple[list[dict], set[str]]:
     offered = {origin["id"]: list(origin.get("addresses") or ()) for origin in available}
@@ -175,7 +114,7 @@ def bots_placed(declared: Mapping[str, Any], available: Sequence[Mapping[str, An
             continue
         taken.add(spare[-1])
         placed.append({"id": str(bot["id"]), "kind": str(bot["kind"]), "origin": bot["origin"], "bind": spare[-1],
-                       "target": target, "agent": bot["agent"], "language": "", "account": None,
+                       "target": target, "agent": bot["agent"], "language": "",
                        "share": float(bot.get("share") or 0), "per_round": int(bot.get("per_round") or 0),
                        "every_s": int(bot.get("every_s") or 0),
                        "actions": dict(bot["actions"]),
@@ -191,7 +130,6 @@ def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]
     weights = {origin: weight for origin, weight in declared["origins"].items() if origin in offered and weight > 0}
     if not weights:
         raise errors.Unavailable(code="range_unavailable")
-    accounts = list(declared["accounts"])
     turns: dict[str, int] = {}
     found = []
     for index, home in enumerate(allocated(weights, int(declared["users"]))):
@@ -203,50 +141,61 @@ def personas(declared: Mapping[str, Any], available: Sequence[Mapping[str, Any]]
             "id": f"u{index + 1:02d}", "kind": PERSON, "origin": home, "bind": addresses[turn % len(addresses)],
             "target": target, "agent": rng.choice(declared["agents"]),
             "language": LANGUAGES.get(home, LANGUAGES[""]),
-            "account": accounts.pop(0) if accounts and (home == KOREAN or KOREAN not in weights) else None,
         })
     return found
 
 
-def comment_of(declared: Mapping[str, Any], persona: Mapping[str, Any], rng: random.Random,
-               kind: str | None) -> dict:
-    if kind:
-        chosen = rng.choice(declared["comments"][kind])
-    else:
-        korean = persona["origin"] == KOREAN and rng.random() >= KOREAN_WRITES_ENGLISH
-        chosen = rng.choice(declared["comments"]["korean" if korean else "english"])
-    return dict(chosen) if isinstance(chosen, Mapping) else {"text": chosen}
+def visit(case: Mapping[str, Any], host: str) -> dict:
+    request = attack.on_site(dict(case), host)["request"]
+    ordered = []
+    prefetch = request.get("prefetch")
+    if prefetch:
+        ordered.append({"step": PREFETCH, "method": "GET", "path": prefetch["from"], "pattern": prefetch["pattern"]})
+    sent = {"step": REQUEST, "method": request.get("method", "GET"), "path": request["path"],
+            "headers": {name: value for name, value in (request.get("headers") or {}).items()
+                        if name.lower() != "host"}}
+    for key in ("params", "json"):
+        if request.get(key) is not None:
+            sent[key] = request[key]
+    data = request.get("data")
+    if isinstance(data, Mapping):
+        sent["form"] = dict(data)
+    elif data is not None:
+        sent["body"] = str(data)
+    if case.get("timeout"):
+        sent["timeout"] = case["timeout"]
+    ordered.append(sent)
+    return {"case": case["name"], "steps": ordered}
 
 
-def steps(declared: Mapping[str, Any], action: str, persona: Mapping[str, Any], rng: random.Random) -> list[dict]:
+def visits_of(found: Round) -> list[dict]:
+    named = benign_cases(found)
+    declared = {case["name"]: case for case in attack.declared_cases(found) if case["name"] in named}
+    host = list(found.snapshot["wargame"]["hosts"])[0]
+    return [visit(declared[name], host) for name in named if name in declared]
+
+
+def crawled_pages(visits: Sequence[Mapping[str, Any]]) -> list[dict]:
+    pages = [dict(HOME)]
+    for one in visits:
+        if len(one["steps"]) != 1 or one["steps"][0]["method"] != "GET":
+            continue
+        step = one["steps"][0]
+        page = {"step": "crawl", "method": "GET", "path": step["path"],
+                **({"params": step["params"]} if step.get("params") else {})}
+        if page not in pages:
+            pages.append(page)
+    return pages
+
+
+def steps(action: str, pages: Sequence[Mapping[str, Any]], rng: random.Random) -> list[dict]:
     if action == ROBOTS:
         return [{"step": "robots", "method": "GET", "path": "/robots.txt"}]
     if action == "monitor":
         return [{"step": action, "method": "HEAD", "path": "/"}]
     if action == "banner":
         return [{"step": action, "method": "GET", "path": "/"}]
-    if action == "crawl":
-        page = rng.choice(["/", *(f"/posts/{post}/" for post in declared["posts"])])
-        return [{"step": "crawl", "method": "GET", "path": page}]
-    if action == "home":
-        return [{"step": "home", "method": "GET", "path": "/"}]
-    if action == "newest":
-        return [{"step": "home", "method": "GET", "path": "/?" + urlencode({"sort": "-created_at"})}]
-    if action == "post":
-        return [{"step": "post", "method": "GET", "path": f"/posts/{rng.choice(declared['posts'])}/"}]
-    if action in SEARCHES:
-        term = rng.choice(declared["searches"][action.removeprefix("search-")])
-        return [{"step": "search", "method": "GET", "path": "/search/?" + urlencode({"q": term})}]
-    if action == "login":
-        account = persona["account"]
-        return [{"step": "login.form", "method": "GET", "path": "/accounts/login/"},
-                {"step": "login", "method": "POST", "path": "/accounts/login/", "csrf": True, "follow": True,
-                 "form": {"username": account["username"], "password": account["password"], "next": ""}}]
-    said = comment_of(declared, persona, rng, COMMENTS[action])
-    post = rng.choice(said.get("posts") or declared["posts"])
-    return [{"step": "post", "method": "GET", "path": f"/posts/{post}/"},
-            {"step": "comment", "method": "POST", "path": f"/posts/{post}/comments/", "csrf": True, "follow": True,
-             "form": {"body": said["text"]}}]
+    return [dict(rng.choice(pages))]
 
 
 def scheduled(bots: Sequence[tuple[int, Mapping[str, Any]]], rng: random.Random, count: int,
@@ -265,12 +214,12 @@ def scheduled(bots: Sequence[tuple[int, Mapping[str, Any]]], rng: random.Random,
     return placed
 
 
-def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str, Any]], rng: random.Random,
-          count: int = FLOWS, window: int | None = None, rate: float = RATE) -> list[dict]:
-    weights = declared["profiles"][profile]
+def flows(declared: Mapping[str, Any], visits: Sequence[Mapping[str, Any]], users: Sequence[Mapping[str, Any]],
+          rng: random.Random, count: int = FLOWS, window: int | None = None, rate: float = RATE) -> list[dict]:
     people = [index for index, user in enumerate(users) if user.get("kind", PERSON) == PERSON]
     bots = [(index, user) for index, user in enumerate(users) if user.get("kind", PERSON) != PERSON]
     placed = scheduled(bots, rng, count, window, rate)
+    pages = crawled_pages(visits)
     rendered = []
     fetched_robots: set[int] = set()
     for position in range(count):
@@ -287,21 +236,19 @@ def flows(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str
             if persona.get("robots") and index not in fetched_robots:
                 fetched_robots.add(index)
                 action = ROBOTS
+            rendered.append({"user": index, "action": action, "steps": steps(action, pages, rng)})
         else:
-            index = people[rng.randrange(len(people))]
-            persona = users[index]
-            allowed = [action for action in weights
-                       if weights[action] > 0 and (action != "login" or persona["account"])]
-            action = rng.choices(allowed, [weights[action] for action in allowed])[0]
-        rendered.append({"user": index, "action": action, "steps": steps(declared, action, persona, rng)})
+            chosen = rng.choice(visits)
+            rendered.append({"user": people[rng.randrange(len(people))], "action": chosen["case"],
+                             "steps": [dict(step) for step in chosen["steps"]]})
     return rendered
 
 
-def plan(declared: Mapping[str, Any], profile: str, users: Sequence[Mapping[str, Any]], host: str, seed: str,
-         rate: float = RATE, count: int = FLOWS, seconds: int | None = None) -> dict:
+def plan(declared: Mapping[str, Any], visits: Sequence[Mapping[str, Any]], users: Sequence[Mapping[str, Any]],
+         host: str, seed: str, rate: float = RATE, count: int = FLOWS, seconds: int | None = None) -> dict:
     window = int(seconds * rate) if seconds else None
-    return {"host": host, "rate": rate, "profile": profile, "users": list(users),
-            "flows": flows(declared, profile, users, random.Random(f"{seed}:{profile}"), count, window, rate)}
+    return {"host": host, "rate": rate, "users": list(users),
+            "flows": flows(declared, visits, users, random.Random(seed), count, window, rate)}
 
 
 def records(chunk: str) -> tuple[list[dict], int]:
@@ -347,47 +294,32 @@ def pull(found: Round) -> int:
             return taken
 
 
-def declared_passwords(found: Round) -> dict[str, str]:
-    try:
-        declared = declared_traffic(found.snapshot["wargame"]["id"])
-    except TrafficRefused:
-        return {}
-    accounts = (declared or {}).get("accounts") or {}
-    return {str(name): str(password) for name, password in accounts.items()}
-
-
-def signing_in(declared: Mapping[str, Any], passwords: Mapping[str, str]) -> dict[str, Any]:
-    return {**declared, "accounts": [{"username": str(name), "password": passwords[str(name)]}
-                                     for name in declared["accounts"] if str(name) in passwords]}
-
-
-def start(found: Round, passwords: Mapping[str, str]) -> bool:
-    declared = declared_traffic(found.snapshot["wargame"]["id"])
-    if declared is None:
+def start(found: Round) -> bool:
+    visits = visits_of(found)
+    if not visits:
         return False
-    declared = signing_in(declared, passwords)
-    profile = declared["default_profile"]
+    declared = content.customer_traffic()
     available = attack_origins.customer_origins(found)
     hosts = list(found.snapshot["wargame"]["hosts"])
     target = f"http://{hosts[0]}"
     bots, crawler_addresses = bots_placed(declared, available, target)
     users = personas(declared, available, target, random.Random(str(found.pk)), crawler_addresses) + bots
-    attack.start_customers(found, plan(declared, profile, users, hosts[0], str(found.pk), rate=rate_of(declared),
+    attack.start_customers(found, plan(declared, visits, users, hosts[0], str(found.pk), rate=rate_of(declared),
                                        seconds=setup(found).get("time_limit_s")))
-    kept(found, running=True, profile=profile, offset=0, error="", crawler_addresses=sorted(crawler_addresses))
+    kept(found, running=True, offset=0, error="", crawler_addresses=sorted(crawler_addresses))
     return True
 
 
 def guarded(found: Round, what: str, work) -> None:
     try:
         work(found)
-    except (errors.DomainError, TrafficRefused, OSError) as failed:
+    except (errors.DomainError, OSError) as failed:
         logger.warning("round %s: %s failed: %s", found.pk, what, failed)
         kept(found, error=f"{what}: {failed}"[:300])
 
 
-def begin(found: Round, passwords: Mapping[str, str]) -> None:
-    guarded(found, "starting the customers", lambda one: start(one, passwords))
+def begin(found: Round) -> None:
+    guarded(found, "starting the customers", start)
 
 
 def catch_up(found: Round, now: datetime | None = None) -> None:

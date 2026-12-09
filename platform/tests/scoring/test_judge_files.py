@@ -15,7 +15,6 @@ from tests import rounds
 from tests.training.content.conftest import copied_source
 from training.content import catalog
 from training.round import lifecycle
-from training.traffic import customers
 
 pytestmark = pytest.mark.django_db
 
@@ -87,7 +86,6 @@ def test_reset_runs_as_root_on_the_site_with_no_input_inside_120_seconds_and_its
     assert len(ran) == 1 and ran[0].stdin is None and ran[0].timeout >= 120
     assert runner.matching("stat -c %U %a /opt/range/reset")
     assert found.snapshot["wargame"]["judge_files"] == ["reset", "check"]
-    assert customers.declared_passwords(found) == {}
 
 
 def test_taken_loot_is_matched_against_the_reset_values_by_each_values_judge(judged):

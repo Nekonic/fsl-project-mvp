@@ -323,7 +323,6 @@ def start_round(found: Round) -> Round:
         found.ends_at = begun + timedelta(seconds=int(limit)) if limit else None
         found.save(update_fields=["snapshot", "started", "ends_at"])
         defence.apply_posture(found)
-        passwords = customers.declared_passwords(found)
         baselines.take_baseline(found, reach(found))
         origins.draw_addresses(found)
         origins.fill_pool(found)
@@ -333,7 +332,7 @@ def start_round(found: Round) -> Round:
         found.refresh_from_db()
         raise
     running_from(found, timezone.now())
-    customers.begin(found, passwords)
+    customers.begin(found)
     if not Round.objects.filter(pk=found.pk, phase=STARTING).update(phase=RUNNING):
         found.refresh_from_db()
         customers.stop(found)
