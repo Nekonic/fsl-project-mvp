@@ -1,16 +1,13 @@
-secret:
-  scope: auth_user
-  columns: [username, password]
-  role: board
-  read_path: /internal/auth-users
-  rotate: [python, manage.py, set_passwords]
 tiers:
   - key: board-auth-user-partial
     name: 게시판 계정 일부 탈취
+    judge: values_any
     min_matched: 1
   - key: board-auth-user-admin
     name: 게시판 관리자 계정 탈취
+    judge: values_account
     account: admin
   - key: board-auth-user-full
     name: 게시판 전체 계정 탈취
+    judge: values_all
     coverage: 1.0

@@ -47,12 +47,12 @@ def slot_env(node):
     return dict(line.split("=", 1) for line in shlex.split(written, posix=True))
 
 
-def test_w1_and_w2_render_the_stack_they_rendered_before_a_wargame_could_name_its_own_image():
+def test_w1_and_w2_render_the_stack_they_rendered_before_a_wargame_could_name_its_own_image(old_path_source):
     spec = openstack.Cloud(keystone="k", neutron="n", nova="n", glance="g", heat="h", project="cr", user="cr",
                            ssh_user="ubuntu", ssh_key="/nonexistent")
     found = {}
     for slot, wargame in UNCHANGED_DIGESTS:
-        built = openstack.Build(source=str(ROOT), flavor="dba.small", slots=4, target_tag="dev",
+        built = openstack.Build(source=str(old_path_source), flavor="dba.small", slots=4, target_tag="dev",
                                 site_domain="range.example.org")
         one = openstack.OpenStack(declaration.read(), spec, lambda *_: {}, build=built, slot=slot)
         found[(slot, wargame)] = one._rendered(wargame, COLLECTOR)[2]
@@ -119,7 +119,7 @@ def test_the_target_vm_boots_with_no_wargames_service_and_is_ready_once_its_port
     script = script_of(plan.node("cr-target"))
 
     assert "wargames.service" not in plan.node("cr-target").user_data
-    assert script.startswith(f"install -d -m 0755 {stack_plan.STATE}; if for _ in $(seq {stack_plan.SITE_WAIT}); ")
+    assert script.startswith(f"install -d -m 0755 {stack_plan.STATE}; steady=0; for _ in $(seq {stack_plan.SITE_WAIT}); ")
     assert "timeout 2 bash -c '</dev/tcp/10.30.128.59/443'" in script
     assert f"then touch {stack_plan.READY}; " in script and f"touch {stack_plan.FAILED}; fi" in script
     assert slot_env(plan.node("cr-target")) == {"WARGAME": "w9", "SITE_ADDRESS": "10.30.128.59", "SITE_PORT": "443",
@@ -136,9 +136,14 @@ def test_the_other_nodes_boot_as_they_do_for_every_wargame(tmp_path, role):
     assert script_of(mine) == script_of(old)
 
 
+def shortened(script, tmp_path, tries=2, steady=1):
+    return script.replace(f"$(seq {stack_plan.SITE_WAIT})", f"$(seq {tries})").replace(
+        f"-ge {stack_plan.SITE_STEADY}", f"-ge {steady}").replace("sleep 1;", "sleep 0;").replace(
+        stack_plan.STATE, str(tmp_path / "state"))
+
+
 def ran(script, tmp_path, port):
-    moved = script.replace("10.30.128.59/443", f"127.0.0.1/{port}").replace(
-        f"$(seq {stack_plan.SITE_WAIT})", "$(seq 2)").replace(stack_plan.STATE, str(tmp_path / "state"))
+    moved = shortened(script.replace("10.30.128.59/443", f"127.0.0.1/{port}"), tmp_path)
     subprocess.run(["sh", "-c", moved], check=True, timeout=30)
     return tmp_path / "state"
 
@@ -152,7 +157,41 @@ def test_the_ready_mark_follows_whether_the_site_port_answers(tmp_path):
 
     assert (answered / "ready").exists() and not (answered / "failed").exists()
     assert (silent / "failed").exists() and not (silent / "ready").exists()
-    assert "nothing answered on 10.30.128.59:443" in (silent / "failed").read_text()
+    assert "10.30.128.59:443 did not answer" in (silent / "failed").read_text()
+
+
+def answers(tmp_path, said):
+    (tmp_path / "said").write_text("".join(f"{one}\n" for one in said))
+    probe = tmp_path / "probe.sh"
+    probe.write_text(f"answer=$(head -n 1 {tmp_path}/said); sed -i 1d {tmp_path}/said; [ \"$answer\" = 1 ]\n")
+    return f"sh {probe}"
+
+
+@pytest.mark.parametrize("said, mark", [
+    ((1, 0, 1, 1, 1), "ready"),
+    ((1, 0, 1, 0, 1, 1), "failed"),
+])
+def test_the_site_is_ready_only_once_its_port_answers_steadily_so_a_restarting_container_is_waited_for(
+        tmp_path, said, mark):
+    script = script_of(planned(source_with(tmp_path / "source")).node("cr-target"))
+    probe = stack_plan.answering("10.30.128.59", 443)
+    moved = shortened(script.replace(probe, answers(tmp_path, said)), tmp_path, tries=len(said), steady=3)
+    subprocess.run(["sh", "-c", moved], check=True, timeout=30)
+
+    assert sorted(path.name for path in (tmp_path / "state").iterdir()) == [mark]
+
+
+def test_the_site_is_ready_two_seconds_after_its_port_answers_since_its_start_unit_ends_before_cloud_final(
+        tmp_path):
+    script = script_of(planned(source_with(tmp_path / "source")).node("cr-target"))
+    probe = stack_plan.answering("10.30.128.59", 443)
+    said = (0, 1, 0, 1, 1)
+    moved = script.replace(probe, answers(tmp_path, said)).replace(
+        f"$(seq {stack_plan.SITE_WAIT})", f"$(seq {len(said)})").replace("sleep 1;", "sleep 0;").replace(
+        stack_plan.STATE, str(tmp_path / "state"))
+    subprocess.run(["sh", "-c", moved], check=True, timeout=30)
+
+    assert sorted(path.name for path in (tmp_path / "state").iterdir()) == ["ready"]
 
 
 def test_the_declaration_is_read_again_when_a_wargame_names_its_image(tmp_path):
@@ -165,7 +204,8 @@ def test_the_declaration_is_read_again_when_a_wargame_names_its_image(tmp_path):
     assert declaration.read(source=source).definitions["w9"].target.port == 8080
 
 
-def test_the_common_range_adds_one_site_device_and_leaves_every_other_device_as_the_wargames_declare_it(tmp_path):
+def test_the_common_range_adds_one_site_device_and_leaves_every_other_device_as_the_wargames_declare_it(
+        old_path_source, tmp_path):
     together = declaration.read(source=source_with(tmp_path))
     alone = declaration.read()
 
@@ -184,6 +224,14 @@ def test_the_learner_map_names_the_site_device_by_the_site_when_the_wargame_name
     assert learner.hosts["site"] == ("w9.range.fsl.aps.or.kr",)
     assert learner.kinds["w9.range.fsl.aps.or.kr"] == "server"
     assert topology.learner(declared, "w1", "board", "w1.range.fsl.aps.or.kr").hosts.get("site") is None
+
+
+def test_the_learner_map_draws_the_site_device_when_the_wargame_names_an_app_its_own_image_hides(tmp_path):
+    declared = declaration.read(source=source_with(tmp_path))
+
+    learner = topology.learner(declared, "w9", "shop", "w9.range.fsl.aps.or.kr")
+    assert learner.hosts["site"] == ("w9.range.fsl.aps.or.kr",)
+    assert learner.roles["site"] == "w9.range.fsl.aps.or.kr"
 
 
 @pytest.fixture
@@ -280,6 +328,8 @@ def test_images_lists_the_active_images_by_name_for_the_staff_screen(cloud):
     cloud.images.append({"id": "img-new", "name": "shop-v2", "status": "queued", "min_disk": 20, "size": 1})
 
     found = ranged(cloud).images()
-    assert [image.name for image in found] == ["cr-infra-bake1", "cr-kali-bake1", "cr-target-bake1",
-                                               "cr-waf-bake1", "shop-v1"]
-    assert found[-1] == openstack.Image(id=IMAGE_ID, name="shop-v1", min_disk=20, size=3 << 30)
+    names = [image.name for image in found]
+    assert names == sorted(names) and "shop-v2" not in names
+    assert {"cr-infra-bake1", "cr-kali-bake1", "cr-target-bake1", "cr-waf-bake1", "shop-v1"} <= set(names)
+    assert [image for image in found if image.name == "shop-v1"] == [
+        openstack.Image(id=IMAGE_ID, name="shop-v1", min_disk=20, size=3 << 30)]

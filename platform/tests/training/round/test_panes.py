@@ -3,6 +3,7 @@ import json
 import pytest
 
 from sandbox.runner import Ran
+from testing.fakes import JUDGE_RESET
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.content import probes
@@ -148,7 +149,7 @@ def test_recording_probes_writes_redacted_recordings_and_a_manifest_then_release
     node = slot.defence.node_runner("sensor")
     monkeypatch.setattr(type(node), "__call__", recording_node(type(node).__call__))
     monkeypatch.setattr(probes, "threaded", lambda work: work())
-    slot.target.answer("/internal/auth-users", json.dumps({"admin": "pbkdf2_sha256$placeholder"}))
+    slot.target.answer(JUDGE_RESET, json.dumps({"values": {"admin": "pbkdf2_sha256$placeholder"}}))
 
     started = as_staff.post("/api/staff/wargames/w1/probes/record/")
     allocation_id = started.json()["allocation"]

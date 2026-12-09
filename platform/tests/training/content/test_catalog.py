@@ -23,10 +23,10 @@ def test_each_wargame_names_an_app_of_apps_and_writes_no_site_name():
 def test_the_catalog_reads_board_and_corp_from_the_repo():
     board, corp = catalog.wargames(REPO)
 
-    assert (board.id, board.objective_model, board.case_file, board.default_traffic) == (
-        "w1", "loot_verified", "board.yaml", "community")
-    assert (corp.id, corp.objective_model, corp.case_file, corp.default_traffic) == (
-        "w2", "effect_observed", "corp.yaml", None)
+    assert (board.id, board.judge_files, board.case_file, board.default_traffic) == (
+        "w1", ("reset",), "board.yaml", "community")
+    assert (corp.id, corp.judge_files, corp.case_file, corp.default_traffic) == ("w2", ("check",), "corp.yaml", None)
+    assert board.objective_model == corp.objective_model == "judge_files"
     assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
     assert (board.public_url, corp.public_url) == ("http://w1.range.fsl.aps.or.kr", "http://w2.range.fsl.aps.or.kr")
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
@@ -125,7 +125,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
             if key not in ("probes", "cases", "missions")} == {
                          "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
-                         "objective_model": "loot_verified", "case_file": "board.yaml",
+                         "objective_model": "judge_files", "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
                          "objectives": [{"key": tier.key, "name": tier.name}
                                         for tier in catalog.read(source, "w1").objectives]}
@@ -152,8 +152,19 @@ def test_an_objective_tier_without_a_key_is_refused_by_name(source):
         catalog.read(source, "w1")
 
 
-def test_each_tier_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_its_role(source):
+def test_each_tier_keeps_the_judge_it_names_and_the_rule_that_judge_reads(source):
     board, corp = catalog.read(source, "w1"), catalog.read(source, "w2")
+
+    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {
+        "judge": "values_account", "account": "admin"}
+    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {
+        "judge": "check", "check": "rogue_admin", "cases": ["corp-rogue-admin"]}
+    assert board.secret == corp.secret == {}
+
+
+def test_each_tier_of_the_old_path_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_its_role(
+        old_path_source):
+    board, corp = catalog.read(old_path_source, "w1"), catalog.read(old_path_source, "w2")
 
     assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {"account": "admin"}
     assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {"effect": "rogue_admin", "cases": ["corp-rogue-admin"]}
@@ -161,7 +172,8 @@ def test_each_tier_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_i
     assert corp.secret["role"] == "corp-db"
 
 
-def test_a_secret_without_the_role_that_holds_it_is_refused(source):
+def test_a_secret_without_the_role_that_holds_it_is_refused(old_path_source):
+    source = old_path_source
     path = source / "wargames" / "w1" / "objectives.yaml"
     declared = yaml.safe_load(path.read_text())
     del declared["secret"]["role"]
@@ -215,9 +227,14 @@ def test_a_broken_step_is_named_with_its_file(source):
         catalog.read(source, "w2")
 
 
-def test_a_wargame_that_names_no_target_image_keeps_the_old_path():
-    for wargame in catalog.wargames(REPO):
+def test_a_wargame_that_names_no_target_image_keeps_the_old_path(old_path_source):
+    for wargame in catalog.wargames(old_path_source):
         assert (wargame.target_image, wargame.port, wargame.ids_rules) == ("", 80, "")
+
+
+def test_the_example_wargames_name_their_own_target_image_port_80_and_their_starting_ids_rules():
+    for wargame in catalog.wargames(REPO):
+        assert wargame.target_image and wargame.port == 80 and "alert http" in wargame.ids_rules, wargame.id
 
 
 def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(source):

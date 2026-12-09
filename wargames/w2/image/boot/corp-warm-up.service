@@ -1,0 +1,16 @@
+[Unit]
+Description=Warm the corp site with one registration and take the check's baseline before the slot reports ready
+Requires=docker.service corp-up.service
+After=docker.service corp-up.service cloud-init.service cloud-init-network.service
+Before=cloud-final.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/bin/rm -f /var/lib/range/corp-baseline.json
+ExecStart=/usr/local/sbin/corp-warm-up
+ExecStart=/bin/sh -c '/opt/range/check >/dev/null'
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

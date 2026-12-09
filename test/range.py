@@ -15,9 +15,12 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DECLARATION = REPO_ROOT / "platform" / "sandbox" / "declaration.yaml"
 TOPOLOGIES = "wargames/*/topology.yaml"
+RANGE_TEMPLATE = "deploy/range/topology.yaml"
 
 ATTACKER = "attacker"
 BOARD = "board"
+SITE = "site"
+TARGET_CONTAINERS = ("board", "board-db", "corp-wp", "corp-db")
 SENSOR = "sensor"
 SCORER = "scorer"
 LOG_SERVER = "log-server"
@@ -68,7 +71,7 @@ def declared(key: str) -> dict[str, str]:
     return dict(document.get(key) or {})
 
 def topology_devices() -> dict[str, dict]:
-    return {name: entry or {} for path in sorted(REPO_ROOT.glob(TOPOLOGIES))
+    return {name: entry or {} for path in [*sorted(REPO_ROOT.glob(TOPOLOGIES)), REPO_ROOT / RANGE_TEMPLATE]
             for name, entry in (yaml.safe_load(path.read_text()) or {}).get("devices", {}).items()}
 
 def declared_roles() -> dict[str, str]:
@@ -121,6 +124,11 @@ def split_output(output: str) -> tuple[str, str]:
 def as_the_terminal(argv: list[str]) -> list[str]:
     return ["bash", "-lc", shlex.join(argv)]
 
+def on_the_target(role: str, argv: list[str]) -> tuple[str, list[str]]:
+    if role in TARGET_CONTAINERS:
+        return SITE, ["docker", "exec", role, *argv]
+    return role, argv
+
 class ThroughPlatform:
     in_the_terminal = {ATTACKER}
 
@@ -135,6 +143,7 @@ class ThroughPlatform:
         if allocation is None and slot is None:
             allocation = _default_allocation()
         argv = as_the_terminal(list(argv)) if role in self.in_the_terminal else list(argv)
+        role, argv = on_the_target(role, argv)
         done = self.platform.dispatch(
             ["docker", "exec", self.platform.node,
              "python", "manage.py", "run_on_role", role,
@@ -157,8 +166,9 @@ class ThroughPlatform:
         return Ran(exit_code=ran["exit_code"], stdout=stdout, stderr=stderr)
 
     def missing(self, *roles: str) -> list[str]:
-        return [f"{role} ({self.roles.get(role, 'no host')})" for role in roles
-                if self.roles.get(role) not in self.hosts]
+        placed = {role: on_the_target(role, [])[0] for role in roles}
+        return [f"{role} ({self.roles.get(placed[role], 'no host')})" for role in roles
+                if self.roles.get(placed[role]) not in self.hosts]
 
 RANGE = ThroughPlatform()
 _default_allocation: Callable[[], int | None] = lambda: None

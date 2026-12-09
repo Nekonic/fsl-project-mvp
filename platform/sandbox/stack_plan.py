@@ -26,6 +26,7 @@ BOOTS = {"kali": ("slot-boot.service",), "waf": ("slot-boot.service", "nginx.ser
          "infra": ("slot-boot.service", "sensor.service"), "target": ("wargames.service",)}
 ANSWER_WAIT = 300
 SITE_WAIT = 600
+SITE_STEADY = 2
 SITE_ROLE = "site"
 WARGAME_COMPOSE = "/opt/wargames/*/compose.yaml"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
@@ -388,9 +389,12 @@ def answering(address: str, port: int) -> str:
 
 def site_booted(address: str, port: int) -> str:
     probe = answering(address, port)
-    return (f"install -d -m 0755 {STATE}; if for _ in $(seq {SITE_WAIT}); do {probe} >/dev/null 2>&1 && break; "
-            f"sleep 1; done && {probe} >/dev/null 2>&1; then touch {READY}; "
-            f"else echo 'nothing answered on {address}:{port} within {SITE_WAIT} s' > {FAILED}; touch {FAILED}; fi")
+    return (f"install -d -m 0755 {STATE}; steady=0; for _ in $(seq {SITE_WAIT}); do "
+            f"if {probe} >/dev/null 2>&1; then steady=$((steady + 1)); else steady=0; fi; "
+            f"[ $steady -ge {SITE_STEADY} ] && break; sleep 1; done; "
+            f"if [ $steady -ge {SITE_STEADY} ]; then touch {READY}; "
+            f"else echo '{address}:{port} did not answer {SITE_STEADY} s in a row within {SITE_WAIT} s' > {FAILED}; "
+            f"touch {FAILED}; fi")
 
 
 def managed_by(user: str, key: str) -> list:

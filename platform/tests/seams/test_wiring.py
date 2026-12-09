@@ -8,8 +8,9 @@ from sandbox import openstack, stack_plan, topology, wiring
 from testing import fakecloud
 from tests import docker_networks
 
+pytestmark = pytest.mark.usefixtures("old_path_source")
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-DECLARED = declaration.read()
 PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control_group": "g-cr-mgmt",
               "senders_group": "g-cr-senders",
               **{f"{kind}_{role}": f"{kind}-{role}" for kind in ("image", "flavor") for role in stack_plan.ROLES},
@@ -18,7 +19,7 @@ PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control
 
 def neutron(wargame="w1", slot=1):
     cloud = fakecloud.Cloud()
-    plan = stack_plan.plan(stack_plan.read(ROOT, wargame), slot, DECLARED.origins, DECLARED.default_origin, "10.31.0.2")
+    plan = stack_plan.plan(stack_plan.read(ROOT, wargame), slot, declaration.read().origins, declaration.read().default_origin, "10.31.0.2")
     cloud.create_stack(openstack.stack_body(plan, openstack.template(plan), PARAMETERS, "digest", 30))
     tag = f"cr.slot={slot}"
     return ([one for one in cloud.networks if tag in one["tags"]], cloud.subnets,
@@ -28,7 +29,7 @@ def neutron(wargame="w1", slot=1):
 def wired(wargame="w1", slot=1, without=()):
     networks, subnets, ports = neutron(wargame, slot)
     kept = [port for port in ports if not {f"cr.device={device}" for device in without} & set(port["tags"])]
-    placed = stack_plan.addressed(stack_plan.read(ROOT, wargame).ports, DECLARED.origins, DECLARED.default_origin)
+    placed = stack_plan.addressed(stack_plan.read(ROOT, wargame).ports, declaration.read().origins, declaration.read().default_origin)
     return wiring.from_neutron(networks, subnets, kept, {port.device: port.extra for port in placed if port.extra})
 
 
@@ -40,7 +41,7 @@ APPS = {"w1": "board", "w2": "corp"}
 
 
 def learner(wargame="w1"):
-    return topology.learner(DECLARED, wargame, APPS[wargame], f"{wargame}.range.fsl.aps.or.kr")
+    return topology.learner(declaration.read(), wargame, APPS[wargame], f"{wargame}.range.fsl.aps.or.kr")
 
 
 def drawn_map(wargame="w1", slot=1, without=()):
@@ -116,7 +117,7 @@ def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
 
 def test_the_database_zone_is_the_target_s_internal_docker_network_and_its_front_bridge_is_not_drawn():
     networks, subnets, ports = neutron()
-    containers = {host.container: name for name, host in DECLARED.hosts.items() if host.container}
+    containers = {host.container: name for name, host in declaration.read().hosts.items() if host.container}
     wires = wiring.from_neutron(networks, subnets, ports, {}, wiring.from_docker(docker_networks.inspected(), containers))
     drawn = topology.graph(learner(), wires)
 
@@ -205,7 +206,7 @@ def test_each_interface_s_full_address_stands_beside_its_device_inside_the_devic
 
 def test_an_interface_with_more_addresses_than_the_one_drawn_says_how_many_more():
     labels = {node["id"]: node for node in drawn_map()["nodes"] if node["kind"] == "address"}
-    origins = len([origin for origin in DECLARED.origins if origin.attacker])
+    origins = len([origin for origin in declaration.read().origins if origin.attacker])
 
     assert (labels["address:kali:switch:internet"]["text"], labels["address:kali:switch:internet"]["more"]) == (
         "5.188.10.10", origins - 1), "Kali speaks from one address per origin; the map names its default and counts the rest"
@@ -224,7 +225,7 @@ def test_the_map_draws_kali_s_link_with_the_address_and_count_it_is_given():
 
 
 def test_customer_addresses_are_not_drawn_as_a_device_or_a_label():
-    customers = {address for held in stack_plan.customer_addresses(DECLARED.origins, DECLARED.default_origin).values()
+    customers = {address for held in stack_plan.customer_addresses(declaration.read().origins, declaration.read().default_origin).values()
                  for address in held}
     drawn = repr(drawn_map())
 

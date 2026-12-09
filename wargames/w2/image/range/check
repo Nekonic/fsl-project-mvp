@@ -1,0 +1,253 @@
+#!/usr/bin/python3
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+DATABASE = "corp-db"
+STATE = Path("/var/lib/range/corp-baseline.json")
+MYSQL = ["env", "MYSQL_PWD=wordpress", "mysql", "-N", "-uwordpress", "wordpress", "-e"]
+CLIENT_WARNING = "mysql: [Warning]"
+STEP_SECONDS = 50
+
+ADMIN_IDS = (
+    "SELECT user_id FROM wp_usermeta WHERE meta_key='wp_capabilities' "
+    "AND meta_value LIKE '%administrator%';"
+)
+WATCHED_OPTIONS = (
+    "SELECT option_name,option_value FROM wp_options "
+    "WHERE option_name IN ('users_can_register','default_role');"
+)
+PUBLISHED_POSTS = (
+    "SELECT ID FROM wp_posts WHERE post_status='publish' AND post_type='post';"
+)
+
+ROGUE_ADMIN, OPTION_FLIP, CONTENT_WRITE = "rogue_admin", "option_flip", "content_write"
+
+COLUMNS = {
+    "wp_users": {"ID": 1, "user_login": 2},
+    "wp_usermeta": {"user_id": 2, "meta_key": 3, "meta_value": 4},
+    "wp_options": {"option_name": 2, "option_value": 3},
+    "wp_posts": {"ID": 1, "post_author": 2, "post_content": 5, "post_title": 6, "post_status": 8},
+}
+
+TIMESTAMP = re.compile(r"^SET TIMESTAMP=(\d+(?:\.\d+)?)")
+COMMITTED = re.compile(r"SET @@session\.original_commit_timestamp=(\d+)")
+ROW = re.compile(r"^### (INSERT INTO|UPDATE|DELETE FROM) `[^`]+`\.`([A-Za-z0-9_]+)`")
+SECTION = re.compile(r"^### (SET|WHERE)$")
+COLUMN = re.compile(r"^###\s+@(\d+)=(.*)$")
+KIND = {"INSERT INTO": "insert", "UPDATE": "update", "DELETE FROM": "delete"}
+KEPT_SECTION = {"insert": "SET", "update": "SET", "delete": "WHERE"}
+CONTENT_STATUSES = frozenset({"publish", "draft", "pending", "private", "future"})
+
+BINLOG = (
+    "TZ=UTC mysqlbinlog --base64-output=DECODE-ROWS --verbose --start-datetime='{start}' "
+    "/var/lib/mysql/binlog.* 2>/dev/null"
+)
+BINLOG_LEAD = timedelta(minutes=1)
+
+
+class Unreadable(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class Change:
+    table: str
+    kind: str
+    at: datetime
+    columns: dict
+
+
+@dataclass(frozen=True)
+class Lost:
+    objective: str
+    at: datetime
+    evidence: str
+
+
+def inside(argv: list[str], exit_ignored: bool = False) -> str:
+    done = subprocess.run(["docker", "exec", DATABASE, *argv], capture_output=True, text=True,
+                          timeout=STEP_SECONDS)
+    if done.returncode != 0 and not (exit_ignored and done.stdout):
+        raise Unreadable(f"{DATABASE} {argv[0]} exited {done.returncode}: {done.stdout[-300:]}{done.stderr[-300:]}")
+    return done.stdout
+
+
+def rows(run, sql: str) -> list[list[str]]:
+    return [line.split("\t") for line in run(MYSQL + [sql]).splitlines()
+            if line.strip() and not line.startswith(CLIENT_WARNING)]
+
+
+def snapshot(run) -> dict:
+    try:
+        admins = [int(row[0]) for row in rows(run, ADMIN_IDS)]
+        options = {row[0]: row[1] for row in rows(run, WATCHED_OPTIONS)}
+        posts = [int(row[0]) for row in rows(run, PUBLISHED_POSTS)]
+    except (ValueError, IndexError) as exc:
+        raise Unreadable(f"{DATABASE} returned an unreadable row: {exc}") from exc
+    return {"admins": admins, "options": options, "posts": posts}
+
+
+def value_of(raw: str) -> str:
+    raw = raw.strip()
+    if raw.endswith("/* ... */"):
+        raw = raw[: -len("/* ... */")].strip()
+    if len(raw) >= 2 and raw[0] == "'" and raw[-1] == "'":
+        return raw[1:-1]
+    return raw
+
+
+def binlog_command(since: datetime) -> str:
+    return BINLOG.format(start=(since - BINLOG_LEAD).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def parse_binlog(text: str, since: datetime | None = None) -> list[Change]:
+    changes: list[Change] = []
+    clock = committed = at = None
+    table = kind = section = None
+    columns: dict[int, str] = {}
+
+    def flush():
+        if table and kind and at is not None and columns:
+            changes.append(Change(table=table, kind=kind, at=at, columns=dict(columns)))
+
+    for line in text.splitlines():
+        commit = COMMITTED.search(line)
+        if commit:
+            seconds, micros = divmod(int(commit.group(1)), 1_000_000)
+            committed = datetime.fromtimestamp(seconds, tz=timezone.utc) + timedelta(microseconds=micros)
+            continue
+        stamp = TIMESTAMP.match(line)
+        if stamp:
+            clock = datetime.fromtimestamp(float(stamp.group(1)), tz=timezone.utc)
+            continue
+        head = ROW.match(line)
+        if head:
+            flush()
+            kind = KIND[head.group(1)]
+            table = head.group(2)
+            at = committed or clock
+            section = None
+            columns = {}
+            continue
+        part = SECTION.match(line)
+        if part and table:
+            section = part.group(1)
+            continue
+        cell = COLUMN.match(line)
+        if cell and table and section == KEPT_SECTION[kind]:
+            columns[int(cell.group(1))] = value_of(cell.group(2))
+    flush()
+    if since is not None:
+        changes = [change for change in changes if change.at >= since]
+    return changes
+
+
+def admin_granted(change: Change):
+    named = COLUMNS["wp_usermeta"]
+    if change.table != "wp_usermeta":
+        return None
+    if change.columns.get(named["meta_key"]) != "wp_capabilities":
+        return None
+    if "administrator" not in (change.columns.get(named["meta_value"]) or ""):
+        return None
+    try:
+        return int(change.columns.get(named["user_id"]))
+    except (TypeError, ValueError):
+        return None
+
+
+def option_flipped(change: Change) -> bool:
+    named = COLUMNS["wp_options"]
+    if change.table != "wp_options":
+        return False
+    name = change.columns.get(named["option_name"])
+    value = change.columns.get(named["option_value"])
+    return (name == "users_can_register" and value == "1") or (name == "default_role" and value == "administrator")
+
+
+def content_written(change: Change, baseline_posts: set) -> bool:
+    named = COLUMNS["wp_posts"]
+    if change.table != "wp_posts":
+        return False
+    try:
+        post_id = int(change.columns.get(named["ID"]))
+    except (TypeError, ValueError):
+        return False
+    if change.columns.get(named["post_status"]) not in CONTENT_STATUSES:
+        return False
+    if change.kind == "insert":
+        return True
+    return post_id in baseline_posts
+
+
+def credited(baseline: dict, changes: list[Change]) -> list[Lost]:
+    admins = set(baseline.get("admins") or [])
+    options = baseline.get("options") or {}
+    posts = set(baseline.get("posts") or [])
+    found = []
+    for change in sorted(changes, key=lambda one: one.at):
+        granted = admin_granted(change)
+        if granted is not None and granted not in admins:
+            found.append(Lost(ROGUE_ADMIN, change.at, f"wp_usermeta: user {granted} became administrator"))
+            continue
+        if option_flipped(change):
+            named = COLUMNS["wp_options"]
+            name = change.columns.get(named["option_name"])
+            value = change.columns.get(named["option_value"])
+            if options.get(name) != value:
+                found.append(Lost(OPTION_FLIP, change.at, f"wp_options: {name} became {value}"))
+                continue
+        if content_written(change, posts):
+            post_id = change.columns.get(COLUMNS["wp_posts"]["ID"])
+            found.append(Lost(CONTENT_WRITE, change.at, f"wp_posts: post {post_id} {change.kind}"))
+    return found
+
+
+def first_each(found: list[Lost]) -> list[Lost]:
+    first: dict[str, Lost] = {}
+    for one in found:
+        if one.objective not in first or one.at < first[one.objective].at:
+            first[one.objective] = one
+    return sorted(first.values(), key=lambda one: one.at)
+
+
+def baseline_kept(run, state: Path, now: datetime) -> dict:
+    if state.is_file():
+        return json.loads(state.read_text())
+    taken = {"since": now.isoformat(), **snapshot(run)}
+    state.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    written = state.with_suffix(".new")
+    written.write_text(json.dumps(taken))
+    os.replace(written, state)
+    return taken
+
+
+def lost(run, state: Path, now: datetime) -> list[Lost]:
+    baseline = baseline_kept(run, state, now)
+    since = datetime.fromisoformat(baseline["since"])
+    changes = parse_binlog(run(["sh", "-c", binlog_command(since)], exit_ignored=True), since)
+    return first_each(credited(baseline, changes))
+
+
+def printed(found: list[Lost]) -> str:
+    return json.dumps({"lost": [{"objective": one.objective, "at": one.at.isoformat(), "evidence": one.evidence}
+                                for one in found]})
+
+
+def main() -> None:
+    try:
+        found = lost(inside, STATE, datetime.now(timezone.utc))
+    except (Unreadable, subprocess.TimeoutExpired, OSError, ValueError, KeyError) as exc:
+        sys.stderr.write(f"{exc}\n")
+        sys.exit(1)
+    print(printed(found))
+
+
+if __name__ == "__main__":
+    main()

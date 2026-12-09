@@ -137,6 +137,9 @@ def checked(declared: Any) -> dict[str, Any]:
             raise TrafficRefused(f"profile {name!r} searches with no term declared")
         if any(COMMENTS.get(action) and not declared["comments"].get(COMMENTS[action]) for action in weights):
             raise TrafficRefused(f"profile {name!r} posts a comment kind with no comment declared")
+    if not isinstance(declared["accounts"], dict) or not all(
+            isinstance(password, str) and password for password in declared["accounts"].values()):
+        raise TrafficRefused("accounts maps each account to the password the site keeps for it")
     if declared["default_profile"] not in declared["profiles"]:
         raise TrafficRefused(f"default_profile {declared['default_profile']!r} is not a profile")
     if not declared["posts"] or not declared["agents"]:
@@ -346,13 +349,14 @@ def pull(found: Round) -> int:
 
 
 def fresh_passwords(found: Round) -> dict[str, str]:
-    if found.snapshot["wargame"].get("judge_files"):
-        return {}
     try:
         declared = declared_traffic(found.snapshot["wargame"]["id"])
     except TrafficRefused:
         return {}
-    return {str(name): secrets.token_urlsafe(18) for name in (declared or {}).get("accounts") or ()}
+    accounts = (declared or {}).get("accounts") or {}
+    if found.snapshot["wargame"].get("judge_files"):
+        return {str(name): str(password) for name, password in accounts.items()}
+    return {str(name): secrets.token_urlsafe(18) for name in accounts}
 
 
 def signing_in(declared: Mapping[str, Any], passwords: Mapping[str, str]) -> dict[str, Any]:

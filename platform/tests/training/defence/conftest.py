@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from cr.config import RANGE_TEMPLATE
 from testing import fakerange
 from testing.fakes import FakeElastic, Sensor
 from tests import rounds
@@ -53,6 +54,8 @@ def copied_source(into: Path) -> Path:
     (into / "platform" / "sandbox").mkdir(parents=True)
     shutil.copy(REPO / "platform" / "sandbox" / "declaration.yaml", into / "platform" / "sandbox" / "declaration.yaml")
     shutil.copytree(REPO / "deploy" / "kibana", into / "deploy" / "kibana")
+    (into / RANGE_TEMPLATE).parent.mkdir(parents=True)
+    shutil.copy(REPO / RANGE_TEMPLATE, into / RANGE_TEMPLATE)
     return into
 
 
@@ -71,7 +74,7 @@ def recorded(source: Path) -> None:
 
 
 def with_second_sensor(source: Path) -> None:
-    for path in sorted(source.glob("wargames/*/topology.yaml")):
+    for path in [*sorted(source.glob("wargames/*/topology.yaml")), source / RANGE_TEMPLATE]:
         document = yaml.safe_load(path.read_text())
         document["devices"]["cr-ids2"] = dict(SECOND_SENSOR)
         document["watches"]["sensor2"] = "waf"

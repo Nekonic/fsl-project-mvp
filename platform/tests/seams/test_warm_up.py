@@ -7,6 +7,8 @@ from testing import fakecloud
 from testing.fakes import FakeRunner
 from training.attack import cases as firing
 
+pytestmark = pytest.mark.usefixtures("old_path_source")
+
 ROOT = fakecloud.ROOT
 SITE = "w2.range.fsl.aps.or.kr"
 FORM = 'name="_wpnonce" value="ab12"'

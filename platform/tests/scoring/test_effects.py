@@ -11,7 +11,7 @@ from testing.fakes import FakeTarget
 from tests import rounds
 from tests.scoring.targets import FIXTURES, ROGUE_ADMIN_AT, corp_state_runner
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("old_path_source")]
 
 
 def started(corp_target):

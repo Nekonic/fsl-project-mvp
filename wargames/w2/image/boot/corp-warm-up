@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+SLOT_ENV = Path("/etc/slot.env")
+SITE = "http://127.0.0.1"
+FORM = "/register/"
+NONCE = re.compile(r'name="_wpnonce" value="([a-f0-9]+)"')
+WITHIN = 5.0
+REQUEST_SECONDS = 60
+DEADLINE_SECONDS = 600
+PAUSE_SECONDS = 3
+REGISTERED = (301, 302, 303)
+
+
+class Unredirected(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *given, **named):
+        return None
+
+
+OPENER = urllib.request.build_opener(Unredirected)
+
+
+def site_name() -> str:
+    if SLOT_ENV.is_file():
+        for line in SLOT_ENV.read_text().splitlines():
+            name, _, value = line.partition("=")
+            if name.strip() == "SITE_NAME" and value.strip().strip("'\""):
+                return value.strip().strip("'\"")
+    return "localhost"
+
+
+def answered(request: urllib.request.Request) -> tuple[int, str]:
+    try:
+        with OPENER.open(request, timeout=REQUEST_SECONDS) as response:
+            return response.status, response.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as refused:
+        return refused.code, ""
+
+
+def strong_password() -> str:
+    return f"Warm-{secrets.token_hex(4)}-Up{secrets.randbelow(10)}"
+
+
+def registration(host: str) -> tuple[int, float]:
+    status, page = answered(urllib.request.Request(f"{SITE}{FORM}", headers={"Host": host}))
+    nonce = NONCE.search(page)
+    if status >= 400 or nonce is None:
+        return status, 0.0
+    login = f"sitecheck-{secrets.token_hex(4)}"
+    password = strong_password()
+    form = {"form_id": "5", "_wpnonce": nonce.group(1), "um_request": "", "_wp_http_referer": FORM,
+            "user_login-5": login, "first_name-5": "Site", "last_name-5": "Check",
+            "user_email-5": f"{login}@example.com", "user_password-5": password,
+            "confirm_user_password-5": password}
+    sent = urllib.request.Request(f"{SITE}{FORM}", data=urllib.parse.urlencode(form).encode(),
+                                  headers={"Host": host, "Content-Type": "application/x-www-form-urlencoded"})
+    started = time.monotonic()
+    status, _ = answered(sent)
+    return status, time.monotonic() - started
+
+
+def main() -> None:
+    host = site_name()
+    deadline = time.monotonic() + DEADLINE_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            status, took = registration(host)
+        except (OSError, urllib.error.URLError) as exc:
+            status, took = 0, 0.0
+            print(f"{FORM} did not answer: {exc}", flush=True)
+        if status in REGISTERED and took <= WITHIN:
+            print(f"{FORM} answered a registration with {status} in {took:.1f} s", flush=True)
+            return
+        print(f"{FORM} answered {status or 'nothing'} in {took:.1f} s; trying again", flush=True)
+        time.sleep(PAUSE_SECONDS)
+    print(f"{FORM} did not answer a registration within {WITHIN:g} s in {DEADLINE_SECONDS} s", file=sys.stderr)
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

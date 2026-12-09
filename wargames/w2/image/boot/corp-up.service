@@ -1,0 +1,15 @@
+[Unit]
+Description=Start the corp site once corp-db answers healthy, before the slot reports ready
+Requires=docker.service
+After=docker.service
+Before=cloud-final.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/corp
+ExecStart=/usr/bin/docker compose up -d --wait --wait-timeout 600
+TimeoutStartSec=660
+
+[Install]
+WantedBy=multi-user.target

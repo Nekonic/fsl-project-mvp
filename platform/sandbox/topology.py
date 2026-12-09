@@ -95,7 +95,8 @@ def learner(declared, wargame: str, app: str, site: str) -> Learner:
     put(roles.get("attacker", ""), ATTACKER)
     put(roles.get("edge", ""), ROUTER)
     put(roles.get("waf", ""), WAF)
-    for real in ((compose.get(app, ""), roles.get(app, "")) if app else (roles.get(SITE_ROLE, ""),)):
+    serving = [real for real in ((compose.get(app, ""), roles.get(app, "")) if app else ()) if real]
+    for real in serving or (roles.get(SITE_ROLE, ""),):
         put(real, site)
     for real in (compose.get(database, ""), roles.get(database, "")):
         if real not in hosts:

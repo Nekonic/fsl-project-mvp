@@ -382,8 +382,19 @@ class Gateway(Recorded):
 BOARD_TRUTH = {"admin": "pbkdf2_sha256$placeholder-admin", "jiwoo": "pbkdf2_sha256$placeholder-jiwoo"}
 
 
+JUDGE_RESET = "timeout 120 /opt/range/reset"
+JUDGE_CHECK = "timeout 120 /opt/range/check"
+NOTHING_LOST = json.dumps({"lost": []})
+
+
 def board_runner(truth: dict) -> FakeRunner:
-    return FakeRunner().answer("/internal/auth-users", json.dumps(truth))
+    return (FakeRunner().answer("/internal/auth-users", json.dumps(truth))
+            .answer(JUDGE_RESET, json.dumps({"values": truth})).answer(JUDGE_CHECK, NOTHING_LOST)
+            .answer("stat -c", "root 700"))
+
+
+def check_runner(*lost: dict) -> FakeRunner:
+    return FakeRunner().answer(JUDGE_CHECK, json.dumps({"lost": list(lost)})).answer("stat -c", "root 700")
 
 
 def corp_runner(state: dict[str, str], binlog: str = "") -> FakeRunner:

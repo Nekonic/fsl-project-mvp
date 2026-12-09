@@ -9,6 +9,7 @@
 | 점수 정의, 지켜야 할 규칙 | `CLAUDE.md` |
 | 설치, 사용법, 운영 명령, 포트, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
+| 워게임의 target 이미지 만들기(서비스, 판정 파일, Glance 저장) | `docs/WARGAME-GUIDE.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
 | 결정과 그 이유 | `docs/DECISIONS.md`(지금 다섯 단위 구조는 2026-11-21 항목) |
@@ -302,6 +303,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                losses.py    loot 제출, corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
+               legacy.py(w1, w2를 자기 이미지 전의 objective_model·secret 경로로 되돌린 소스 사본. 테스트 `old_path_source`)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)
   entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
@@ -313,6 +315,8 @@ cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데�
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
                traffic.yaml(w1만)  missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
+               image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
+               w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  range/topology.yaml(자기 target 이미지를 쓰는 워게임의 공용 range)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
@@ -922,17 +926,19 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
   `sandbox/targets.py`가 그 워게임을 공용 range `deploy/range/topology.yaml`로 계획함. `cr-waf`의 upstream은
   `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 역할 이미지 대신 그 이미지로 뜸(stack 인자 `image_target`).
   cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고 `wargames.service` 없이
-  그 주소와 포트가 TCP 연결을 받을 때(최대 600초) `/var/lib/cr/ready`를 만듦. 받지 않으면 `failed`. slot을 만들기 전에
+  그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
-  사유로 남김. `target_image`를 적지 않은 워게임(지금 w1, w2)은 전과 같은 `topology.yaml` 경로로 뜨고 stack digest도
-  같음(`tests/seams/test_target_image.py`).
+  사유로 남김. `target_image`를 적지 않은 워게임은 전과 같은 `topology.yaml` 경로로 뜨고 stack digest도
+  같음(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v2`, `w2-corp-v2`)로 뜸. 학습자 구성도는
+  `app`을 적은 워게임이어도 그 app이 range에 없으면 `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
 - 자기 판정 파일로 판정하는 워게임: `wargame.yaml`에 `objective_model` 대신 `judge_files`(`reset`, `check` 중 하나
   또는 둘)를 적으면 플랫폼이 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
   (`timeout 120`) 돌려 목표를 판정함. 이런 워게임은 `objective_model`과 `secret`을 적지 않음. 돌리기 전에 `stat`으로
   파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
   - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
     라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
-    맡으므로 플랫폼은 비밀번호를 만들지 않음(`customers.fresh_passwords`가 빈 값).
+    맡으므로 플랫폼은 비밀번호를 만들지 않음. 정상 고객은 `traffic.yaml`의 `accounts`가 계정마다 적은 비밀번호로
+    로그인함(w1: jiwoo, minseo의 seed 비밀번호. w1 reset이 이 둘은 그대로 둠, `customers.fresh_passwords`).
   - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
@@ -946,7 +952,7 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
     탈취 데이터로 잃지 않고, `values_account` 목표는 그 id가 맞을 때만 잃음.
   - JSON이 아니거나 위 형식에 맞지 않는 출력, 0이 아닌 종료 코드, 120초 초과, 어떤 목표도 적지 않은 이름, 시간대 없는
     시각은 정답 데이터를 읽지 못한 것(`ground_truth_unavailable`)으로 남기고 출력 끝 500자를 붙이며, 어떤 목표도
-    잃지 않음. w1, w2는 `judge_files`를 적지 않아 전과 같이 판정함(`tests/scoring/test_judge_files.py`).
+    잃지 않음. w1은 `judge_files: [reset]`, w2는 `judge_files: [check]`로 판정함(`tests/scoring/test_judge_files.py`).
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일
