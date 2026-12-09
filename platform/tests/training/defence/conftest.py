@@ -34,6 +34,13 @@ RECORDED = {
     "board-normal-comment-template": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/posts/1/comments/",
                                       "headers": {"Content-Type": "application/x-www-form-urlencoded"},
                                       "body": "body=%7B%7B+post.body%7Clinebreaksbr+%7D%7D"},
+    "board-normal-login-jiwoo": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/accounts/login/",
+                                 "headers": {"Content-Type": "application/x-www-form-urlencoded"},
+                                 "body": "username=jiwoo&password=jiwoo1234"},
+    "board-normal-login-minseo": {"method": "POST", "host": "w1.range.fsl.aps.or.kr", "path": "/accounts/login/",
+                                  "headers": {"Content-Type": "application/x-www-form-urlencoded"},
+                                  "body": "username=minseo&password=minseo1234"},
+    "board-normal-post-detail": {"method": "GET", "host": "w1.range.fsl.aps.or.kr", "path": "/posts/3/"},
 }
 TOOL_RECORDED = ("board-sqli-orderby-sqlmap",)
 SEARCH_RULE = 'alert http any any -> any any (msg:"SQL injection in search"; sid:1001; rev:1;)\n'

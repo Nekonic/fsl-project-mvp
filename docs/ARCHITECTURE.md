@@ -941,8 +941,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
   - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
     라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
-    맡으므로 플랫폼은 비밀번호를 만들지 않음. 정상 고객은 로그인하지 않음(w1의 정상 요청에 로그인이 없음). w1 reset은
-    jiwoo, minseo의 seed 비밀번호를 그대로 둠.
+    맡으므로 플랫폼은 비밀번호를 만들지 않음. w1 reset은 jiwoo, minseo의 seed 비밀번호를 그대로 두고, w1의 정상 요청
+    `board-normal-login-jiwoo`, `board-normal-login-minseo`가 그 비밀번호로 로그인함(`cases/board.yaml`).
   - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면

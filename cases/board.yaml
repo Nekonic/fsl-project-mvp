@@ -318,3 +318,56 @@
     data:
       csrfmiddlewaretoken: "{token}"
       body: "본문 줄바꿈은 템플릿에서 {{ post.body|linebreaksbr }} 쓰면 됩니다."
+
+# Members sign in through the board's own form, as jiwoo and minseo, with the
+# passwords wargames/w1/image/range/reset sets at every round start: the login
+# page's csrftoken cookie and the form's csrfmiddlewaretoken, then the POST,
+# which Django answers 302 to / with a session cookie. The customers' program
+# follows the redirect with that cookie. A defence on /accounts/login/ (a
+# limit_req, a deny or a CRS rule) meets these customers.
+- name: board-normal-login-jiwoo
+  title: "jiwoo 계정 로그인"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /accounts/login/
+    prefetch:
+      from: /accounts/login/
+      pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
+    headers:
+      Cookie: "csrftoken={cookie}"
+      Origin: "http://{site}"
+      Referer: "http://{site}/accounts/login/"
+    data:
+      csrfmiddlewaretoken: "{token}"
+      username: "jiwoo"
+      password: "jiwoo1234"
+
+- name: board-normal-login-minseo
+  title: "minseo 계정 로그인"
+  malicious: false
+  correlation: marker
+  request:
+    method: POST
+    path: /accounts/login/
+    prefetch:
+      from: /accounts/login/
+      pattern: 'csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"'
+    headers:
+      Cookie: "csrftoken={cookie}"
+      Origin: "http://{site}"
+      Referer: "http://{site}/accounts/login/"
+    data:
+      csrfmiddlewaretoken: "{token}"
+      username: "minseo"
+      password: "minseo1234"
+
+# A reader opens a post nobody comments on here: post 3, a study group call.
+- name: board-normal-post-detail
+  title: "게시글 읽기"
+  malicious: false
+  correlation: marker
+  request:
+    method: GET
+    path: /posts/3/

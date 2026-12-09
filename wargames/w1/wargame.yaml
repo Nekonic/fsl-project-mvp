@@ -13,6 +13,9 @@ benign_requests:
   - board-normal-comment-orm-order
   - board-normal-comment-sql-join
   - board-normal-comment-template
+  - board-normal-login-jiwoo
+  - board-normal-login-minseo
+  - board-normal-post-detail
 target_image: 5323c2dc-dae9-4278-8110-af3c6d99d919
 port: 80
 judge_files: [reset]

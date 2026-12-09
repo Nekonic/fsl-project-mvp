@@ -96,7 +96,8 @@ def test_the_burst_floor_counts_the_flows_the_customers_program_keeps_going():
 
 KEPT_BENIGN = {
     "w1": {"board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
-              "board-normal-sort", "board-normal-search-korean", "board-normal-comment"},
+              "board-normal-sort", "board-normal-search-korean", "board-normal-comment", "board-normal-login-jiwoo",
+              "board-normal-login-minseo", "board-normal-post-detail"},
     "w2": {"corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration"},
 }
 

@@ -10,7 +10,8 @@ SETUP = "/etc/nginx/modsecurity/crs/crs-setup.conf"
 HTTP = "/etc/nginx/defence/http.conf"
 BENIGN = ("board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list", "board-normal-sort",
           "board-normal-search-korean", "board-normal-comment", "board-normal-comment-orm-order",
-          "board-normal-comment-sql-join", "board-normal-comment-template")
+          "board-normal-comment-sql-join", "board-normal-comment-template", "board-normal-login-jiwoo",
+          "board-normal-login-minseo", "board-normal-post-detail")
 
 
 def ids_test(found, text, cases=None):
@@ -35,7 +36,8 @@ def test_an_ids_test_replays_the_probe_set_offline_and_says_per_case_whether_it_
         "board-normal-search": False, "board-normal-search-with-apostrophe": True, "board-normal-post-list": False,
         "board-normal-sort": False, "board-normal-search-korean": False, "board-normal-comment": False,
         "board-normal-comment-orm-order": False, "board-normal-comment-sql-join": False,
-        "board-normal-comment-template": False}
+        "board-normal-comment-template": False, "board-normal-login-jiwoo": False, "board-normal-login-minseo": False,
+        "board-normal-post-detail": False}
     assert {row["refused"] for row in result["cases"]} == {None}
     assert "totals" not in result and not result["passed"]
     assert result["failed_benign"] == ["board-normal-search-with-apostrophe"]

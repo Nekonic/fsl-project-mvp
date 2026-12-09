@@ -109,7 +109,8 @@ BENIGN_KEPT = {
     "board.yaml": {
         "board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
         "board-normal-sort", "board-normal-search-korean", "board-normal-comment", "board-normal-comment-orm-order",
-        "board-normal-comment-sql-join", "board-normal-comment-template",
+        "board-normal-comment-sql-join", "board-normal-comment-template", "board-normal-login-jiwoo",
+        "board-normal-login-minseo", "board-normal-post-detail",
     },
     "corp.yaml": {
         "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
@@ -246,3 +247,20 @@ def test_corp_s_registration_cases_wait_out_a_registration_the_site_measured():
 
     assert "corp-rogue-admin" in registering and "corp-normal-registration" in registering
     assert {name: harness.request_timeout(cases[name]) for name in registering} == {name: 30.0 for name in registering}
+
+
+def test_the_sign_in_cases_post_the_login_form_with_the_cookie_the_token_and_the_customer_s_account():
+    page = ("HTTP/1.1 200 OK\r\nSet-Cookie: csrftoken=Cookie64; Path=/; SameSite=Lax\r\n\r\n"
+            '<form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="Masked64"></form>')
+    cases = {case["name"]: case for case in harness.load_cases(DEFAULT_CASES)}
+    for name, account in (("board-normal-login-jiwoo", "jiwoo"), ("board-normal-login-minseo", "minseo")):
+        launch, launched = _launcher(output=page)
+        harness.fire(dict(cases[name], case_id="c"), launch, "http://w1.range.fsl.aps.or.kr")
+
+        fetched, posted = launched
+        assert fetched[-1] == "http://w1.range.fsl.aps.or.kr/accounts/login/"
+        assert posted[-1] == "http://w1.range.fsl.aps.or.kr/accounts/login/" and "POST" in posted
+        assert "Cookie: csrftoken=Cookie64" in posted
+        body = posted[posted.index("--data-binary") + 1]
+        assert body == f"csrfmiddlewaretoken=Masked64&username={account}&password={account}1234"
+        assert cases[name]["malicious"] is False and "expect" not in cases[name]

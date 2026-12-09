@@ -97,8 +97,64 @@ def test_people_and_crawlers_read_the_pages_the_benign_requests_fetch_first():
             if flow["action"] == customers.READ and users[flow["user"]]["kind"] == customers.PERSON}
     crawled = {step["path"] for flow in rendered if flow["action"] == "crawl" for step in flow["steps"]}
 
-    assert read == {"/posts/7/", "/posts/16/"}
-    assert {"/posts/7/", "/posts/16/"} <= crawled
+    assert read == {"/posts/7/", "/posts/16/", "/accounts/login/"}
+    assert {"/posts/7/", "/posts/16/", "/accounts/login/", "/posts/3/"} <= crawled
+
+
+def test_w1_s_people_read_posts_beyond_the_ones_they_comment_on():
+    visits = benign_visits("board.yaml")
+    declared = common()
+    users = users_of(declared)
+
+    rendered = customers.flows(declared, visits, users, random.Random(3), count=4000)
+    read = {step["path"] for flow in rendered if users[flow["user"]]["kind"] == customers.PERSON
+            and all(step["method"] == "GET" for step in flow["steps"]) for step in flow["steps"]}
+
+    assert {"/posts/3/", "/posts/7/", "/posts/16/"} <= read
+
+
+def reset_customers() -> dict:
+    import ast
+
+    source = (REPO / "wargames" / "w1" / "image" / "range" / "reset").read_text()
+    [assigned] = [node for node in ast.parse(source).body if isinstance(node, ast.Assign)
+                  and any(getattr(target, "id", "") == "CUSTOMERS" for target in node.targets)]
+    return ast.literal_eval(assigned.value)
+
+
+def test_w1_s_people_sign_in_as_each_account_the_reset_keeps_with_the_password_it_sets():
+    visits = {visit["case"]: visit for visit in benign_visits("board.yaml")}
+    accounts = reset_customers()
+
+    signed = {}
+    for name, visit in visits.items():
+        posted = [step for step in visit["steps"] if step["method"] == "POST" and step["path"] == "/accounts/login/"]
+        for step in posted:
+            signed[step["form"]["username"]] = step["form"]["password"]
+            assert step["form"]["csrfmiddlewaretoken"] == "{token}" and step["headers"]["Cookie"] == "csrftoken={cookie}"
+            assert visit["steps"][0] == {"step": "prefetch", "method": "GET", "path": "/accounts/login/",
+                                         "pattern": load_pattern("board.yaml", name)}
+
+    assert signed == accounts == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
+
+
+def test_the_customers_program_signs_in_and_follows_the_redirect_with_the_session_it_was_given():
+    [visit] = [visit for visit in benign_visits("board.yaml") if visit["case"] == "board-normal-login-jiwoo"]
+    page = b'<form><input type="hidden" name="csrfmiddlewaretoken" value="Tok3n"></form>'
+
+    sent = performed({"action": visit["case"], "steps": visit["steps"]},
+                     [(200, "Set-Cookie: csrftoken=C00kie; Path=/\r\n", page),
+                      (302, "Location: /\r\nSet-Cookie: csrftoken=R0tated; Path=/\r\n"
+                            "Set-Cookie: sessionid=Se55ion; HttpOnly; Path=/\r\n", b""),
+                      (200, "", b"")])
+
+    assert [(one["method"], one["path"]) for one in sent.sent] == [
+        ("GET", "/accounts/login/"), ("POST", "/accounts/login/"), ("GET", "/")]
+    posted = sent.sent[1]
+    assert posted["headers"]["Cookie"] == "csrftoken=C00kie"
+    assert posted["body"] == b"csrfmiddlewaretoken=Tok3n&username=jiwoo&password=jiwoo1234"
+    assert posted["headers"]["Content-Type"] == "application/x-www-form-urlencoded"
+    assert sent.sent[2]["headers"]["Cookie"] == "csrftoken=R0tated; sessionid=Se55ion"
 
 
 def test_a_benign_request_with_a_prefetch_fetches_its_page_first_and_fills_the_request_from_it():
