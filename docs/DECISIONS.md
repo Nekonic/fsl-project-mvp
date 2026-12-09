@@ -15664,7 +15664,8 @@ wargame with none has no customers and counts no mistakes.
 - The customers' program builds its visits from those requests instead of the board's own flows (home, newest,
   post, searches, login, comments). Who sends them is common to every wargame: people, origins, browsers and bots
   come from `platform/training/traffic/customers.yaml`. A person sends one benign request a flow, chosen at random;
-  a crawler reads `/` and the pages the benign requests GET. `wargames/w1/traffic.yaml` is deleted, and with it the
+  a crawler reads `/` and the pages the benign requests GET. A customer record names the case as its action
+  (`CustomerRequest.action` holds 100 characters, migration `training/0027`). `wargames/w1/traffic.yaml` is deleted, and with it the
   traffic profiles and `default_traffic` (`Wargame.default_traffic`, migration `training/0026`, and the staff
   wargame API field).
 - The infra program (`deploy/roles/infra/customers.py`) carries no board code: a request that names a prefetch page
