@@ -4,7 +4,7 @@ from pathlib import Path
 
 import yaml
 
-from cr.config import RANGE_TEMPLATE, SITE_PORT, in_number_order
+from cr.config import RANGE_TEMPLATE, in_number_order, site_port
 from sandbox import stack_plan
 
 DECLARED = "wargames/{wargame}/wargame.yaml"
@@ -13,10 +13,10 @@ DECLARED = "wargames/{wargame}/wargame.yaml"
 def target_of(document: dict) -> stack_plan.Target | None:
     if not isinstance(document, dict) or not document.get("target_image"):
         return None
-    port = document.get("port")
-    port = SITE_PORT if port is None else port
-    if isinstance(port, bool) or not isinstance(port, int):
-        raise ValueError(f"{document.get('id')}: port {port!r} is no port number")
+    try:
+        port = site_port(document.get("port"))
+    except ValueError as refused:
+        raise ValueError(f"{document.get('id')}: {refused}") from None
     return stack_plan.Target(image_id=str(document["target_image"]).strip(), port=port,
                              ids_rules=str(document.get("ids_rules") or ""))
 

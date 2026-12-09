@@ -43,6 +43,16 @@ def site_domain(environ: Mapping[str, str] = os.environ) -> str:
     return environ.get("CR_SITE_DOMAIN", "").strip().strip(".") or SITE_DOMAIN
 
 
+def site_port(declared) -> int:
+    if declared is None:
+        return SITE_PORT
+    if isinstance(declared, bool) or not isinstance(declared, int):
+        raise ValueError(f"port {declared!r} is no port number")
+    if declared not in SITE_PORTS:
+        raise ValueError(f"port {declared} is none of {list(SITE_PORTS)}")
+    return declared
+
+
 def site_name(wargame: str, domain: str = "") -> str:
     return f"{wargame}.{domain or site_domain()}"
 

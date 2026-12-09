@@ -145,9 +145,7 @@ def ran(script, tmp_path, port):
 
 def test_the_ready_mark_follows_whether_the_site_port_answers(tmp_path):
     script = script_of(planned(source_with(tmp_path / "source")).node("cr-target"))
-    with socket.socket() as listening:
-        listening.bind(("127.0.0.1", 0))
-        listening.listen()
+    with socket.create_server(("127.0.0.1", 0)) as listening:
         port = listening.getsockname()[1]
         answered = ran(script, tmp_path / "up", port)
     silent = ran(script, tmp_path / "down", port)

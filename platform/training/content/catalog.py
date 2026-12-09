@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from cr.config import SITE_PORT, SITE_PORTS, WARGAME_ID, in_number_order, site_name
+from cr.config import SITE_PORT, WARGAME_ID, in_number_order, site_name, site_port
 from cr.errors import ServerError
 from domain.missions import step_errors
 from domain.problems import CatalogCase, WargameCatalog
@@ -174,10 +174,10 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
     if declared["default_traffic"] is not None and declared["default_traffic"] not in profiles:
         raise CatalogBroken(f"{folder / DECLARED} default_traffic {declared['default_traffic']!r} is not a profile")
     cases = read_cases(root / CASES / declared["case_file"])
-    port = declared.get("port")
-    port = SITE_PORT if port is None else port
-    if isinstance(port, bool) or port not in SITE_PORTS:
-        raise CatalogBroken(f"{folder / DECLARED} port {port!r} is none of {list(SITE_PORTS)}")
+    try:
+        port = site_port(declared.get("port"))
+    except ValueError as refused:
+        raise CatalogBroken(f"{folder / DECLARED} {refused}") from None
     return Wargame(
         id=wargame_id, app=str(declared.get("app") or ""), title=str(declared["title"]), image=str(declared["image"]),
         host=site_name(wargame_id), objective_model=declared["objective_model"],

@@ -232,11 +232,19 @@ def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(source
     assert (corp.target_image, corp.port, corp.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
 
 
-@pytest.mark.parametrize("port", [22, "80", True, 0])
+@pytest.mark.parametrize("port", [22, 0, 65535])
 def test_a_port_outside_the_allow_list_is_refused_by_name(source, port):
     rewritten(source, "w2", port=port)
 
-    with pytest.raises(catalog.CatalogBroken, match="port .* is none of"):
+    with pytest.raises(catalog.CatalogBroken, match=f"port {port} is none of"):
+        catalog.read(source, "w2")
+
+
+@pytest.mark.parametrize("port", ["80", True, 443.0, 80.0])
+def test_a_port_that_is_no_whole_number_is_refused_as_the_range_plan_refuses_it(source, port):
+    rewritten(source, "w2", port=port)
+
+    with pytest.raises(catalog.CatalogBroken, match=f"port {port!r} is no port number"):
         catalog.read(source, "w2")
 
 
