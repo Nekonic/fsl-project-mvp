@@ -5,10 +5,10 @@ import yaml
 
 from cr.config import OpenStackConfig
 from sandbox import fabric
-from sandbox import openstack, pool, stack_plan
+from sandbox import openstack, pool, stack_plan, targets
 from testing import fakecloud
 
-BASELINE = (fakecloud.ROOT / stack_plan.read(fakecloud.ROOT, "w1").filling("sensor").baseline).read_text()
+BASELINE = targets.declared(fakecloud.ROOT)["w1"].ids_rules
 
 
 @pytest.fixture
@@ -139,18 +139,15 @@ def test_a_command_for_the_site_runs_on_the_target_vm_itself(cloud):
     assert "docker exec corp-db mysql -e" in cloud.runner.sent_to(target)[-1]
 
 
-def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker_exec(old_path_source, cloud):
+def test_commands_reach_each_role_on_its_own_node(cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(2, "w2")
     slot.ensure_slot()
 
     slot.runner("attacker")(["curl", "http://w2.range.fsl.aps.or.kr/"])
-    slot.runner("corp-db")(["mysql", "-e", "select 1"])
     slot.runner("waf")(["nginx", "-t"])
-    kali, target, waf = (cloud.control_address(2, node) for node in ("cr-kali", "cr-target", "cr-waf"))
+    kali, waf = (cloud.control_address(2, node) for node in ("cr-kali", "cr-waf"))
 
     assert cloud.runner.sent_to(kali)[-1].startswith("sudo sh -c ") and "curl http://w2.range.fsl.aps.or.kr/" in cloud.runner.sent_to(kali)[-1]
-    assert cloud.runner.sent_to(target)[-1].startswith("sudo docker exec corp-db sh -c "), (
-        "api/effect.py reads corp's database with the commands it ran in the container")
     assert cloud.runner.sent_to(waf)[-1].endswith("sh nginx -t")
     assert slot.address("attacker") == kali
     assert slot.terminal("cr-waf")[0] == waf and slot.terminal("cr-waf")[2] == "cr-waf"
@@ -180,12 +177,12 @@ def test_what_earlier_ranges_left_and_slots_beyond_the_pool_are_listed_and_remov
     assert set(stacks(cloud)) == {"cr-slot-1"}
 
 
-def test_a_slot_whose_role_image_glance_does_not_hold_is_blocked_naming_it(old_path_source, cloud):
-    cloud.images = [image for image in cloud.images if image["name"] != "cr-target-bake1"]
+def test_a_slot_whose_role_image_glance_does_not_hold_is_blocked_naming_it(cloud):
+    cloud.images = [image for image in cloud.images if image["name"] != "cr-waf-bake1"]
 
     assert fakecloud.adapter(cloud, slots=1).plan_slot().blocked == (
-        "no active image cr-target-bake1 in Glance for the slot's target; bake it from deploy/roles/target/ "
-        "or name another in compute.images.target",)
+        "no active image cr-waf-bake1 in Glance for the slot's waf; bake it from deploy/roles/waf/ "
+        "or name another in compute.images.waf",)
     assert not [stack for stack in cloud.stacks], "Heat is asked for nothing it would fail on"
 
 
@@ -355,9 +352,9 @@ def test_a_slot_runs_the_wargame_its_stack_was_built_for_whatever_its_number(clo
 
 def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
     adapter = fakecloud.adapter(cloud, slots=2)
-    rules = fakecloud.ROOT / "deploy/suricata/rules"
+    declared = targets.declared(fakecloud.ROOT)
 
     started = {one.wargame: one.baseline_rules("sensor") for one in fakecloud.every_slot(adapter)}
 
-    assert started == {"w1": (rules / "board.rules").read_text(), "w2": (rules / "corp.rules").read_text()}
+    assert started == {"w1": declared["w1"].ids_rules, "w2": declared["w2"].ids_rules}
     assert started["w1"] != started["w2"], "a corp round would start on the board's signatures"

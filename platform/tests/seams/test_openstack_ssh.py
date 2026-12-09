@@ -15,10 +15,9 @@ from sandbox import fabric
 from sandbox import openstack
 from sandbox.runner import RangeUnavailable, Segment
 
-pytestmark = pytest.mark.usefixtures("old_path_source")
 
 SSHD = shutil.which("sshd") or "/usr/sbin/sshd"
-TARGET = "wargames"
+TARGET = "site"
 
 
 def free_port() -> int:

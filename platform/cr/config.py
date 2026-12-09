@@ -11,7 +11,6 @@ import yaml
 from django.conf import settings
 
 SOURCE = Path(__file__).resolve().parents[2]
-TOPOLOGIES = "wargames/*/topology.yaml"
 RANGE_TEMPLATE = "deploy/range/topology.yaml"
 SITE_PORTS = (80, 443, 3000, 5000, 8000, 8080, 8443)
 SITE_PORT = 80
@@ -167,11 +166,6 @@ class KibanaConfig:
 
 
 @dataclass(frozen=True)
-class GroundTruthConfig:
-    board_port: int = 8000
-
-
-@dataclass(frozen=True)
 class OpenStackConfig:
     keystone: str = ""
     user: str = ""
@@ -189,7 +183,6 @@ class OpenStackConfig:
     platform: str = ""
     pool: str = ""
     max_ranges: str = ""
-    target_tag: str = ""
     images: str = ""
     flavors: str = ""
     site_domain: str = SITE_DOMAIN
@@ -220,7 +213,6 @@ class Config:
     jump: JumpConfig = JumpConfig()
     vpn: VpnConfig = VpnConfig()
     kibana: KibanaConfig = KibanaConfig()
-    ground_truth: GroundTruthConfig = GroundTruthConfig()
     refill: RefillConfig = RefillConfig()
 
 
@@ -238,7 +230,6 @@ OPENSTACK_VARIABLES = {
     "platform": "CR_OPENSTACK_PLATFORM",
     "pool": "CR_OPENSTACK_POOL",
     "max_ranges": "CR_OPENSTACK_MAX_RANGES",
-    "target_tag": "CR_OPENSTACK_TARGET_TAG",
     "images": "CR_OPENSTACK_IMAGES",
     "flavors": "CR_OPENSTACK_FLAVORS",
 }
@@ -248,11 +239,12 @@ def devices(source: Path) -> tuple[dict[str, dict], dict[str, str]]:
     found: dict[str, dict] = {}
     watches: dict[str, str] = {}
     template = Path(source) / RANGE_TEMPLATE
-    for path in [*sorted(Path(source).glob(TOPOLOGIES)), *([template] if template.is_file() else [])]:
-        document = yaml.safe_load(path.read_text()) or {}
-        for name, entry in (document.get("devices") or {}).items():
-            found.setdefault(name, dict(entry or {}))
-        watches.update(document.get("watches") or {})
+    if not template.is_file():
+        return found, watches
+    document = yaml.safe_load(template.read_text()) or {}
+    for name, entry in (document.get("devices") or {}).items():
+        found.setdefault(name, dict(entry or {}))
+    watches.update(document.get("watches") or {})
     return found, watches
 
 
@@ -314,7 +306,6 @@ def build(environ: Mapping[str, str] = os.environ, source: Path | str | None = N
                         host=environ.get("CR_JUMP_HOST", "")),
         vpn=VpnConfig(directory=environ.get("CR_VPN_DIR") or VpnConfig.directory, host=environ.get("CR_JUMP_HOST", "")),
         kibana=KibanaConfig(url=environ.get("KIBANA_URL", ""), objects=str(root / "deploy/kibana/objects.ndjson")),
-        ground_truth=GroundTruthConfig(board_port=int(environ.get("BOARD_PORT") or GroundTruthConfig.board_port)),
         refill=RefillConfig(directory=environ.get("CR_REFILL_DIR") or RefillConfig.directory),
     )
 
@@ -354,7 +345,7 @@ def stamps(paths) -> tuple:
 
 
 def read_from(root: Path, environ: Mapping[str, str]) -> tuple:
-    return (*sorted(root.glob(TOPOLOGIES)), root / RANGE_TEMPLATE, root / DECLARATION, DECLARATION_BESIDE_THE_CODE,
+    return (root / RANGE_TEMPLATE, root / DECLARATION, DECLARATION_BESIDE_THE_CODE,
             Path(environ.get("CR_OPENSTACK_PASSWORD_FILE") or "/run/secrets/openstack_password"))
 
 

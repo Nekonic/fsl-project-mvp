@@ -31,13 +31,9 @@ def declared(source: Path) -> dict[str, stack_plan.Target]:
 
 
 def sources(source: Path) -> list[Path]:
-    return [*sorted(Path(source).glob(stack_plan.DEFINITION.format(wargame="*"))),
-            *sorted(Path(source).glob(DECLARED.format(wargame="*"))), Path(source) / RANGE_TEMPLATE]
+    return [*sorted(Path(source).glob(DECLARED.format(wargame="*"))), Path(source) / RANGE_TEMPLATE]
 
 
 def definitions(source: Path) -> dict[str, stack_plan.Definition]:
     targets = declared(source)
-    found = {wargame: stack_plan.read(source, wargame) for wargame in stack_plan.wargames(source)
-             if wargame not in targets}
-    found.update({wargame: stack_plan.from_template(source, wargame, target) for wargame, target in targets.items()})
-    return {wargame: found[wargame] for wargame in in_number_order(found)}
+    return {wargame: stack_plan.from_template(source, wargame, targets[wargame]) for wargame in in_number_order(targets)}

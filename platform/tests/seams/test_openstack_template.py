@@ -12,8 +12,8 @@ DECLARED = declaration.read()
 
 
 def planned(wargame="w1", slot=3):
-    return stack_plan.plan(stack_plan.read(ROOT, wargame), slot, DECLARED.origins, DECLARED.default_origin,
-                        "10.31.0.2")
+    return stack_plan.plan(DECLARED.definitions[wargame], slot, DECLARED.origins, DECLARED.default_origin,
+                           "10.31.0.2")
 
 
 def rendered(wargame="w1", slot=3, zone=""):

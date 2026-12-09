@@ -152,8 +152,8 @@ def test_a_build_context_narrowed_by_sources_holds_everything_its_dockerfile_cop
             f"an image built from them")
 
 
-def test_the_rebuild_checks_every_image_ci_publishes():
-    assert set(rebuild().IMAGES) == {entry["name"] for entry in matrix()}
+def test_the_rebuild_checks_every_image_ci_publishes_for_the_platform_and_none_of_the_example_wargames():
+    assert set(rebuild().IMAGES) == {entry["name"] for entry in matrix() if not entry["context"].startswith("apps/")}
 
 
 def platform_vm_config():
@@ -279,9 +279,9 @@ def test_the_openstack_cli_and_the_stack_take_the_identity_from_the_clouds_yaml_
 
 def test_the_rebuild_refuses_while_an_image_cannot_be_pulled():
     module = rebuild()
-    missing = {"corp-db": "ghcr.io/nekonic/cr-corp-db is not public, or was never pushed"}
+    missing = {"bots": "ghcr.io/nekonic/cr-bots is not public, or was never pushed"}
 
-    with pytest.raises(module.Refused, match="cr-corp-db is not public"):
+    with pytest.raises(module.Refused, match="cr-bots is not public"):
         module.refuse_unless_published("abc", lambda name, tag: missing.get(name))
     module.refuse_unless_published("abc", lambda name, tag: None)
 
@@ -552,33 +552,33 @@ def saved(tmp_path, name, *tags):
 
 def test_a_sideloaded_image_is_not_looked_for_on_ghcr_and_the_others_are(tmp_path):
     module = rebuild()
-    tarball = saved(tmp_path, "corp-db.tar", f"ghcr.io/nekonic/cr-corp-db:{HEAD}")
+    tarball = saved(tmp_path, "bots.tar", f"ghcr.io/nekonic/cr-bots:{HEAD}")
     asked = []
 
-    tarballs = module.sideloaded([f"corp-db={tarball}"])
+    tarballs = module.sideloaded([f"bots={tarball}"])
     module.refuse_unless_published(BASE, lambda name, tag: asked.append((name, tag)), sideloaded=tarballs)
 
-    assert tarballs == {"corp-db": module.Tarball(tarball, HEAD)}
-    assert asked == [(name, BASE) for name in module.IMAGES if name != "corp-db"]
+    assert tarballs == {"bots": module.Tarball(tarball, HEAD)}
+    assert asked == [(name, BASE) for name in module.IMAGES if name != "bots"]
 
 
 @pytest.mark.parametrize("pair, said", [
-    ("corp-db={missing}", "does not exist, so nothing was deleted"),
+    ("bots={missing}", "does not exist, so nothing was deleted"),
     ("opnsense={tarball}", "NAME one of"),
-    ("corp-db", "NAME one of"),
-    ("corp-db={wrong}", "holds no single ghcr.io/nekonic/cr-corp-db:<commit>"),
-    ("corp-db={two}", "holds no single ghcr.io/nekonic/cr-corp-db:<commit>"),
-    ("corp-db={unreadable}", "not a docker save tarball"),
+    ("bots", "NAME one of"),
+    ("bots={wrong}", "holds no single ghcr.io/nekonic/cr-bots:<commit>"),
+    ("bots={two}", "holds no single ghcr.io/nekonic/cr-bots:<commit>"),
+    ("bots={unreadable}", "not a docker save tarball"),
 ])
 def test_the_rebuild_refuses_a_sideload_it_cannot_run_before_deleting_anything(tmp_path, pair, said):
     module = rebuild()
     paths = {
         "missing": tmp_path / "absent.tar",
-        "tarball": saved(tmp_path, "corp-db.tar", f"ghcr.io/nekonic/cr-corp-db:{HEAD}"),
+        "tarball": saved(tmp_path, "bots.tar", f"ghcr.io/nekonic/cr-bots:{HEAD}"),
         "wrong": saved(tmp_path, "platform.tar", f"ghcr.io/nekonic/cr-platform:{HEAD}",
-                       "ghcr.io/nekonic/cr-corp-db:dev"),
-        "two": saved(tmp_path, "both.tar", f"ghcr.io/nekonic/cr-corp-db:{HEAD}",
-                     f"ghcr.io/nekonic/cr-corp-db:{BASE}"),
+                       "ghcr.io/nekonic/cr-bots:dev"),
+        "two": saved(tmp_path, "both.tar", f"ghcr.io/nekonic/cr-bots:{HEAD}",
+                     f"ghcr.io/nekonic/cr-bots:{BASE}"),
         "unreadable": tmp_path / "plain.tar",
     }
     paths["unreadable"].write_text("not a tar")
@@ -602,14 +602,15 @@ def test_every_image_must_be_built_from_what_head_holds():
     module = rebuild()
     built = "3" * 40
     platform_sources = "platform front strings openapi pyproject.toml uv.lock"
-    git = ChangedContexts({(BASE, platform_sources), (BASE, "apps/corp/db")})
+    git = ChangedContexts({(BASE, platform_sources), (BASE, "bots openapi")})
     platform = {"platform": module.Tarball(Path("p.tar"), built)}
 
-    with pytest.raises(module.Refused, match=rf"sideload them:\n  corp-db: apps/corp/db differs between {BASE} and HEAD$"):
+    with pytest.raises(module.Refused, match=rf"sideload them:\n  bots: bots openapi differs between {BASE} and HEAD$"):
         module.refuse_unless_unchanged(BASE, HEAD, platform, git)
-    assert (built, platform_sources) in git.compared and (BASE, "apps/corp/db") in git.compared
+    assert (built, platform_sources) in git.compared and (BASE, "bots openapi") in git.compared
+    assert not [context for _, context in git.compared if context.startswith("apps/")]
     module.refuse_unless_unchanged(
-        BASE, HEAD, {**platform, "corp-db": module.Tarball(Path("g.tar"), built)}, git)
+        BASE, HEAD, {**platform, "bots": module.Tarball(Path("g.tar"), built)}, git)
     with pytest.raises(module.Refused, match=f"platform: {platform_sources} differs between {built} and HEAD"):
         module.refuse_unless_unchanged(BASE, HEAD, platform, ChangedContexts({(built, platform_sources)}))
     assert set(module.build_contexts()) == set(module.IMAGES)
@@ -630,7 +631,7 @@ def test_a_sideloaded_rebuild_checks_head_out_and_loads_only_the_named_images(tm
     key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
     bundle = tmp_path / f"cr-{HEAD}.bundle"
     built = "3" * 40
-    sideload = module.Sideload(HEAD, bundle, {"corp-db": module.Tarball(tmp_path / "corp-db.tar", built)})
+    sideload = module.Sideload(HEAD, bundle, {"bots": module.Tarball(tmp_path / "bots.tar", built)})
     platform = NewPlatform()
 
     module.hand_over(platform, "secret", key, store, sideload)
@@ -643,8 +644,8 @@ def test_a_sideloaded_rebuild_checks_head_out_and_loads_only_the_named_images(tm
         "a sideload checkout can change uv.lock, and the sync must not hold up the hand-over"
     )
     [load] = [command for command in ran if "docker load" in command]
-    assert f"/tmp/corp-db.tar" in load
-    assert (f"docker tag ghcr.io/nekonic/cr-corp-db:{built} ghcr.io/nekonic/cr-corp-db:"
+    assert f"/tmp/bots.tar" in load
+    assert (f"docker tag ghcr.io/nekonic/cr-bots:{built} ghcr.io/nekonic/cr-bots:"
             "$(sed -n 's/^CR_IMAGE_TAG=//p' /opt/cr/.env)") in load
     restore = ran.index(restoring(ran))
     assert checkout < ran.index(load) < restore
@@ -654,9 +655,8 @@ def test_a_sideloaded_rebuild_checks_head_out_and_loads_only_the_named_images(tm
         "collector ran the old filebeat.yml until each service was recreated"
     )
     assert platform.password_fed() == b"secret"
-    assert platform.settings_fed() == b"CR_SIDELOADED=corp-db\n", (
-        "the platform ships a sideloaded wargame image to the wargame host's builder instead of GHCR's copy "
-        "at the same tag, so it has to know which images were sideloaded"
+    assert platform.settings_fed() == b"CR_SIDELOADED=bots\n", (
+        "the VM keeps the names of the images it loaded from a tarball instead of GHCR's copy at the same tag"
     )
 
 
@@ -800,7 +800,7 @@ def test_a_vm_whose_first_boot_did_not_finish_stops_the_hand_over_and_says_how_t
     assert len(platform.ran) == 1
 
 
-HANDED_OVER = "CR_OPENSTACK_USER=cr\nCR_OPENSTACK_PASSWORD=old\nCR_SIDELOADED=board,platform\nCR_OPENSTACK_PLATFORM=srv\n"
+HANDED_OVER = "CR_OPENSTACK_USER=cr\nCR_OPENSTACK_PASSWORD=old\nCR_SIDELOADED=bots,platform\nCR_OPENSTACK_PLATFORM=srv\n"
 
 
 def rewritten_settings(monkeypatch, tmp_path, sideload):
@@ -826,21 +826,20 @@ def test_a_second_hand_over_leaves_one_password_line_and_keeps_every_line_it_doe
     _, settings = rewritten_settings(monkeypatch, tmp_path, None)
 
     assert settings == (
-        "CR_OPENSTACK_USER=cr\nCR_SIDELOADED=board,platform\nCR_OPENSTACK_PLATFORM=srv\n"
+        "CR_OPENSTACK_USER=cr\nCR_SIDELOADED=bots,platform\nCR_OPENSTACK_PLATFORM=srv\n"
     ), (
-        "plain up redoes the hand-over on a VM that was sideloaded; dropping CR_SIDELOADED made the "
-        "platform pull GHCR's wargame images over the sideloaded ones and rebuild the wargame host"
+        "plain up redoes the hand-over on a VM that was sideloaded and keeps the names of the images it loaded"
     )
 
 
 def test_a_sideloading_hand_over_rewrites_the_sideloaded_line_too(monkeypatch, tmp_path):
     module = rebuild()
     sideload = module.Sideload(HEAD, tmp_path / "head.bundle",
-                               {"corp-db": module.Tarball(tmp_path / "corp-db.tar", "3" * 40)})
+                               {"bots": module.Tarball(tmp_path / "bots.tar", "3" * 40)})
 
     _, settings = rewritten_settings(monkeypatch, tmp_path, sideload)
 
-    assert settings == "CR_OPENSTACK_USER=cr\nCR_OPENSTACK_PLATFORM=srv\nCR_SIDELOADED=corp-db\n", (
+    assert settings == "CR_OPENSTACK_USER=cr\nCR_OPENSTACK_PLATFORM=srv\nCR_SIDELOADED=bots\n", (
         "the password leaves the environment file for its own file"
     )
 
@@ -1054,9 +1053,8 @@ class PlatformShell:
 
 
 STANDING_SETTINGS = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_POOL={pool}\nCR_OPENSTACK_MAX_RANGES={max_ranges}\n"
-                     "CR_OPENSTACK_TARGET_TAG={target_tag}\n"
                      "CR_OPENSTACK_IMAGES={images}\nCR_OPENSTACK_FLAVORS={flavors}\nCR_OPENSTACK_PLATFORM=srv\n")
-BAKED_FIRST = "kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1 target=cr-target-bake1"
+BAKED_FIRST = "kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1"
 
 
 def standing_settings(monkeypatch, tmp_path, images):
@@ -1073,14 +1071,14 @@ def standing_settings(monkeypatch, tmp_path, images):
 
 
 def test_a_plain_up_carries_a_new_role_image_from_cloud_yaml_to_the_standing_platform(monkeypatch, tmp_path, capsys):
-    images = {"kali": "cr-kali-bake1", "waf": "cr-waf-bake13", "infra": "cr-infra-bake1", "target": "cr-target-bake1"}
+    images = {"kali": "cr-kali-bake1", "waf": "cr-waf-bake13", "infra": "cr-infra-bake1"}
     module, cloud, settings = standing_settings(monkeypatch, tmp_path, images)
     platform = PlatformShell()
 
     assert module.carry_range_settings(platform, cloud) is True
 
     lines = settings.read_text().splitlines()
-    assert "CR_OPENSTACK_IMAGES=kali=cr-kali-bake1 waf=cr-waf-bake13 infra=cr-infra-bake1 target=cr-target-bake1" in lines
+    assert "CR_OPENSTACK_IMAGES=kali=cr-kali-bake1 waf=cr-waf-bake13 infra=cr-infra-bake1" in lines
     assert lines[0] == "CR_OPENSTACK_USER=cr" and "CR_OPENSTACK_PLATFORM=srv" in lines, "every other line is kept"
     assert sum(line.startswith("CR_OPENSTACK_IMAGES=") for line in lines) == 1
     assert stat.S_IMODE(settings.stat().st_mode) == 0o600 and not (settings.parent / "openstack.env.kept").exists()
@@ -1090,7 +1088,7 @@ def test_a_plain_up_carries_a_new_role_image_from_cloud_yaml_to_the_standing_pla
 
 
 def test_a_plain_up_whose_cloud_yaml_matches_the_platform_recreates_nothing(monkeypatch, tmp_path):
-    images = {"kali": "cr-kali-bake1", "waf": "cr-waf-bake1", "infra": "cr-infra-bake1", "target": "cr-target-bake1"}
+    images = {"kali": "cr-kali-bake1", "waf": "cr-waf-bake1", "infra": "cr-infra-bake1"}
     module, cloud, settings = standing_settings(monkeypatch, tmp_path, images)
     before = settings.read_text()
     platform = PlatformShell()

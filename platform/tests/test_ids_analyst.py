@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from sandbox import stack_plan
+from sandbox import declaration
 from training.defence import terminal as service
 
 ROOT = Path(__file__).resolve().parents[2]
 INFRA = ROOT / "deploy/roles/infra"
 SCRIPT = INFRA / "analyst.sh"
-WARGAMES = sorted(path.parent.name for path in (ROOT / "wargames").glob("*/topology.yaml"))
+WARGAMES = sorted(declaration.read().definitions)
 
 
 def text() -> str:
@@ -55,7 +55,7 @@ def test_the_analyst_s_home_belongs_to_the_account_even_when_the_bake_found_it_a
 @pytest.mark.parametrize("wargame", WARGAMES)
 def test_its_root_commands_are_the_rule_test_the_offline_replay_the_capture_and_the_reload_the_topology_names(
         wargame):
-    sensor = stack_plan.read(ROOT, wargame).filling("sensor")
+    sensor = declaration.read().definitions[wargame].filling("sensor")
 
     assert printed("sensor_checks_allowed") == (
         "analyst ALL=(root) NOPASSWD: /usr/local/bin/suricata -T, /usr/local/bin/suricata -r *, "
@@ -112,7 +112,7 @@ def test_a_capture_writes_the_sensor_s_interface_to_a_file_in_the_home_and_a_bar
 
 @pytest.mark.parametrize("wargame", WARGAMES)
 def test_it_writes_the_rule_file_the_topology_names_and_nothing_of_the_sensor_s_configuration_or_logs(wargame):
-    sensor = stack_plan.read(ROOT, wargame).filling("sensor")
+    sensor = declaration.read().definitions[wargame].filling("sensor")
     written = body_of("rule_file_writable")
 
     assert assigned()["RULE_FILE"] == sensor.rules

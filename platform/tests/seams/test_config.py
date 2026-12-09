@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from cr import config, errors
+from cr.config import RANGE_TEMPLATE
 from sandbox.crs import WafRefused
 from sandbox.runner import Drifted, RangeUnavailable
 from sandbox.suricata import RuleApplyError, RulesUnreadable, RuleSyntax
@@ -22,13 +23,12 @@ def test_every_seam_config_is_a_frozen_dataclass(kind):
     assert kind.__dataclass_params__.frozen
 
 
-def test_the_config_is_built_from_the_topologies_and_the_environment():
+def test_the_config_is_built_from_the_common_range_and_the_environment():
     built = config.build({"ELASTIC_URL": "http://es.test:9200", "KIBANA_URL": "http://kb.test/kibana",
-                          "BOARD_PORT": "8001", "CR_JUMP_PORT": "2200", "CR_SITE_DOMAIN": "range.example.org."}, ROOT)
+                          "CR_JUMP_PORT": "2200", "CR_SITE_DOMAIN": "range.example.org."}, ROOT)
 
     assert built.elastic.url == "http://es.test:9200" and built.elastic.index_of(3) == "logs-3-*"
     assert built.kibana.url == "http://kb.test/kibana" and Path(built.kibana.objects).is_file()
-    assert built.ground_truth.board_port == 8001
     assert built.jump.port == 2200
     assert (built.box.attacker, built.box.proxy, built.box.way_in) == ("cr-kali", "cr-kali", "cr-edge")
     assert built.box.default_origin == "ru"
@@ -40,12 +40,12 @@ def test_the_config_is_built_from_the_topologies_and_the_environment():
     assert Path(built.range.declaration).is_file()
 
 
-def test_the_config_is_read_once_and_again_only_when_a_topology_or_the_environment_changes(tmp_path, settings,
-                                                                                          monkeypatch):
+def test_the_config_is_read_once_and_again_only_when_the_common_range_or_the_environment_changes(
+        tmp_path, settings, monkeypatch):
     source = tmp_path / "source"
-    (source / "wargames" / "w1").mkdir(parents=True)
-    topology = source / "wargames" / "w1" / "topology.yaml"
-    topology.write_text((ROOT / "wargames" / "w1" / "topology.yaml").read_text())
+    topology = source / RANGE_TEMPLATE
+    topology.parent.mkdir(parents=True)
+    topology.write_text((ROOT / RANGE_TEMPLATE).read_text())
     settings.CR_SOURCE = str(source)
     built = []
     real = config.build

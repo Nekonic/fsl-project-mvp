@@ -70,7 +70,7 @@ REGISTRY = "ghcr.io"
 OWNER = "nekonic"
 BUILDER = "cr-build-"
 BUILDS = "cr_image"
-IMAGES = ("platform", "board", "corp", "corp-db", "bots")
+IMAGES = ("platform", "bots")
 MANIFESTS = ", ".join((
     "application/vnd.oci.image.index.v1+json",
     "application/vnd.oci.image.manifest.v1+json",
@@ -244,7 +244,8 @@ def head_commit(run=run) -> str:
 def build_contexts() -> dict[str, list[str]]:
     import yaml
     matrix = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["image"]["strategy"]["matrix"]["include"]
-    return {entry["name"]: entry["sources"].split() if "sources" in entry else [entry["context"]] for entry in matrix}
+    return {entry["name"]: entry["sources"].split() if "sources" in entry else [entry["context"]] for entry in matrix
+            if entry["name"] in IMAGES}
 
 
 def refuse_unless_unchanged(base: str, commit: str, tarballs: dict[str, Tarball], run=run) -> None:
@@ -911,7 +912,6 @@ def hand_over_done(host: Host) -> bool:
 RANGE_SETTINGS = {
     "CR_OPENSTACK_POOL": "pool",
     "CR_OPENSTACK_MAX_RANGES": "max_ranges",
-    "CR_OPENSTACK_TARGET_TAG": "target_tag",
     "CR_OPENSTACK_IMAGES": "images",
     "CR_OPENSTACK_FLAVORS": "flavors",
 }

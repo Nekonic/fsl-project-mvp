@@ -15,13 +15,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 COLLECTOR = "10.31.0.2"
 IMAGE_ID = "5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11"
 RULES = 'alert http any any -> any any (msg:"shop sqli"; content:"UNION"; sid:9100001; rev:1;)\n'
-UNCHANGED_DIGESTS = {(1, "w1"): "7dd4415aee72ee31", (1, "w2"): "2913ff39ceee5a75",
-                     (3, "w1"): "ab794a15e53ca547", (3, "w2"): "fe19eac4012036b1"}
 
 
 def source_with(tmp_path, wargame="w9", **declared):
-    for name in ("wargames/w1/topology.yaml", "wargames/w2/topology.yaml", "deploy/suricata/rules/board.rules",
-                 "deploy/suricata/rules/corp.rules", RANGE_TEMPLATE):
+    for name in ("wargames/w1/wargame.yaml", "wargames/w2/wargame.yaml", RANGE_TEMPLATE):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
     (tmp_path / "wargames" / wargame).mkdir(parents=True)
@@ -47,30 +44,14 @@ def slot_env(node):
     return dict(line.split("=", 1) for line in shlex.split(written, posix=True))
 
 
-def test_w1_and_w2_render_the_stack_they_rendered_before_a_wargame_could_name_its_own_image(old_path_source):
-    spec = openstack.Cloud(keystone="k", neutron="n", nova="n", glance="g", heat="h", project="cr", user="cr",
-                           ssh_user="ubuntu", ssh_key="/nonexistent")
-    found = {}
-    for slot, wargame in UNCHANGED_DIGESTS:
-        built = openstack.Build(source=str(old_path_source), flavor="dba.small", slots=4, target_tag="dev",
-                                site_domain="range.example.org")
-        one = openstack.OpenStack(declaration.read(), spec, lambda *_: {}, build=built, slot=slot)
-        found[(slot, wargame)] = one._rendered(wargame, COLLECTOR)[2]
-
-    assert found == UNCHANGED_DIGESTS, (
-        "a standing w1 or w2 slot whose digest changes is stale and is deleted and built again; the old path "
-        "stays as it was until its wargame names an image")
-
-
-def test_only_a_wargame_that_names_a_target_image_runs_on_the_common_range(tmp_path):
+def test_only_a_wargame_that_names_a_target_image_has_a_range(tmp_path):
     source = source_with(tmp_path)
     (source / "wargames/w8").mkdir()
     (source / "wargames/w8/wargame.yaml").write_text(yaml.safe_dump({"id": "w8", "title": "no image"}))
 
-    assert list(targets.declared(source)) == ["w9"]
+    assert list(targets.declared(source)) == ["w1", "w2", "w9"]
     definitions = targets.definitions(source)
     assert list(definitions) == ["w1", "w2", "w9"]
-    assert definitions["w1"].target is None and definitions["w1"] == stack_plan.read(source, "w1")
     assert definitions["w9"].target == stack_plan.Target(image_id=IMAGE_ID, port=443, ids_rules=RULES)
 
 
@@ -79,8 +60,6 @@ def test_the_common_range_fills_the_waf_upstream_with_the_site_address_and_the_w
 
     assert definition.site_address == "10.30.128.59"
     assert definition.filling("waf").upstream == "10.30.128.59:443"
-    assert definition.filling("sensor").baseline == ""
-    assert definition.warm_up is None
 
 
 def test_a_wargame_that_names_no_port_is_served_on_80(tmp_path):
@@ -128,7 +107,7 @@ def test_the_target_vm_boots_with_no_wargames_service_and_is_ready_once_its_port
 
 
 @pytest.mark.parametrize("role", ["kali", "waf", "infra"])
-def test_the_other_nodes_boot_as_they_do_for_every_wargame(tmp_path, role):
+def test_the_other_nodes_boot_alike_for_every_wargame(tmp_path, role):
     source = source_with(tmp_path)
     [mine] = [node for node in planned(source).nodes if node.role == role]
     [old] = [node for node in planned(source, "w1").nodes if node.role == role]
@@ -204,15 +183,6 @@ def test_the_declaration_is_read_again_when_a_wargame_names_its_image(tmp_path):
     assert declaration.read(source=source).definitions["w9"].target.port == 8080
 
 
-def test_the_common_range_adds_one_site_device_and_leaves_every_other_device_as_the_wargames_declare_it(
-        old_path_source, tmp_path):
-    together = declaration.read(source=source_with(tmp_path))
-    alone = declaration.read()
-
-    assert together.roles == {**alone.roles, "site": "site"}
-    assert together.hosts == {**alone.hosts, "site": declaration.Host(node="cr-target")}
-
-
 def test_the_vpn_profile_reaches_the_common_range_s_router_too(tmp_path):
     assert vpn.wargame_targets(source_with(tmp_path))["w9"] == ("121.134.88.42",)
 
@@ -223,7 +193,6 @@ def test_the_learner_map_names_the_site_device_by_the_site_when_the_wargame_name
     learner = topology.learner(declared, "w9", "", "w9.range.fsl.aps.or.kr")
     assert learner.hosts["site"] == ("w9.range.fsl.aps.or.kr",)
     assert learner.kinds["w9.range.fsl.aps.or.kr"] == "server"
-    assert topology.learner(declared, "w1", "board", "w1.range.fsl.aps.or.kr").hosts.get("site") is None
 
 
 def test_the_learner_map_draws_the_site_device_when_the_wargame_names_an_app_its_own_image_hides(tmp_path):
@@ -275,11 +244,9 @@ def test_a_slot_of_the_wargame_boots_its_target_from_the_wargame_s_glance_image(
     assert slot.plan_slot().stale == ()
 
 
-def test_the_wargame_s_slot_does_not_need_the_baked_target_role_image(cloud):
-    cloud.images = [image for image in cloud.images if image["name"] != "cr-target-bake1"]
-
+def test_no_slot_needs_a_baked_target_role_image(cloud):
+    assert "cr-target-bake1" not in {image["name"] for image in cloud.images}
     assert ranged(cloud).plan_slot().blocked == ()
-    assert ranged(cloud, "w1").plan_slot().blocked != ()
 
 
 def test_a_target_image_glance_does_not_hold_blocks_the_slot_naming_it(cloud):
@@ -330,6 +297,6 @@ def test_images_lists_the_active_images_by_name_for_the_staff_screen(cloud):
     found = ranged(cloud).images()
     names = [image.name for image in found]
     assert names == sorted(names) and "shop-v2" not in names
-    assert {"cr-infra-bake1", "cr-kali-bake1", "cr-target-bake1", "cr-waf-bake1", "shop-v1"} <= set(names)
+    assert {"cr-infra-bake1", "cr-kali-bake1", "cr-waf-bake1", "shop-v1"} <= set(names)
     assert [image for image in found if image.name == "shop-v1"] == [
         openstack.Image(id=IMAGE_ID, name="shop-v1", min_disk=20, size=3 << 30)]

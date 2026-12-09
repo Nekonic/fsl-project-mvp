@@ -17,7 +17,7 @@ ssh ubuntu@<address> 'cd /opt/cr && CR_FINAL_CHECK=1 CR_PLATFORM_URL=http://<add
 `bin/verify` regenerates the clients, runs the unit suite, and then the
 acceptance suite through `bin/acceptance`, which runs `python -m pytest test/`.
 Before the acceptance suite it opens one allocation, starts a round on it, has that
-round's sensors check `deploy/suricata/rules/board.rules`, and closes the
+round's sensors check the starting rules of `wargames/w1/wargame.yaml`, and closes the
 allocation.
 
 `CR_PLATFORM_URL` is the platform's address (default `http://localhost:8000`).
@@ -32,8 +32,8 @@ acceptance check reads as "passed".
 
 1. It keeps one staff problem per wargame, `Acceptance <wargame>`, written
    through the staff API on first use: a round problem whose posture is the
-   wargame's starting rules (the sensor's `baseline:` in `wargames/<id>/topology.yaml`:
-   `board.rules`, `corp.rules`) and a CRS exclusion file that detects without blocking
+   wargame's starting rules (`ids_rules` in `wargames/<id>/wargame.yaml`) and a CRS
+   exclusion file that detects without blocking
    `/search/`, and every objective of the wargame.
 2. `plays.play(wargame)` opens an allocation (`POST /api/allocations/`), creates a
    `def_vs_bot` round on it and starts it. The attack player is a bot whose token

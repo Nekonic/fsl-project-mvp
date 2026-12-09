@@ -1,4 +1,3 @@
-import json
 import pathlib
 
 import pytest
@@ -6,9 +5,7 @@ import pytest
 from sandbox import declaration
 from sandbox import openstack, stack_plan, topology, wiring
 from testing import fakecloud
-from tests import docker_networks
 
-pytestmark = pytest.mark.usefixtures("old_path_source")
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control_group": "g-cr-mgmt",
@@ -19,7 +16,7 @@ PARAMETERS = {"key_name": "cr-platform", "control_network": "net-mgmt", "control
 
 def neutron(wargame="w1", slot=1):
     cloud = fakecloud.Cloud()
-    plan = stack_plan.plan(stack_plan.read(ROOT, wargame), slot, declaration.read().origins, declaration.read().default_origin, "10.31.0.2")
+    plan = stack_plan.plan(declaration.read().definitions[wargame], slot, declaration.read().origins, declaration.read().default_origin, "10.31.0.2")
     cloud.create_stack(openstack.stack_body(plan, openstack.template(plan), PARAMETERS, "digest", 30))
     tag = f"cr.slot={slot}"
     return ([one for one in cloud.networks if tag in one["tags"]], cloud.subnets,
@@ -29,7 +26,7 @@ def neutron(wargame="w1", slot=1):
 def wired(wargame="w1", slot=1, without=()):
     networks, subnets, ports = neutron(wargame, slot)
     kept = [port for port in ports if not {f"cr.device={device}" for device in without} & set(port["tags"])]
-    placed = stack_plan.addressed(stack_plan.read(ROOT, wargame).ports, declaration.read().origins, declaration.read().default_origin)
+    placed = stack_plan.addressed(declaration.read().definitions[wargame].ports, declaration.read().origins, declaration.read().default_origin)
     return wiring.from_neutron(networks, subnets, kept, {port.device: port.extra for port in placed if port.extra})
 
 
@@ -79,7 +76,7 @@ def test_neutron_s_ports_give_every_device_its_lans_and_addresses_and_leave_out_
     assert {("cr-kali", "internet", "5.188.10.10/24", "internet"), ("cr-kali", "internet", "73.0.0.10/24", "internet"),
             ("cr-edge", "internet", "121.134.88.42/29", "internet"), ("cr-edge", "dmz", "10.30.0.1/24", "dmz"),
             ("cr-waf", "dmz", "10.30.0.247/24", "dmz"), ("cr-waf", "web-outer", "10.30.128.247/24", "web-outer"),
-            ("cr-waf", "mgmt", "172.29.0.12/24", "mgmt"), ("board", "web-inner", "10.30.128.59/24", "web-inner"),
+            ("cr-waf", "mgmt", "172.29.0.12/24", "mgmt"), ("site", "web-inner", "10.30.128.59/24", "web-inner"),
             ("log-server", "mgmt", "172.29.0.10/24", "mgmt")} <= found
     assert not [one for one in found if one[2].startswith("10.31.")], "the platform's control network is not drawn"
 
@@ -115,39 +112,6 @@ def test_a_slot_s_wiring_is_read_from_neutron_over_http(monkeypatch):
     openstack.forget()
 
 
-def test_the_database_zone_is_the_target_s_internal_docker_network_and_its_front_bridge_is_not_drawn():
-    networks, subnets, ports = neutron()
-    containers = {host.container: name for name, host in declaration.read().hosts.items() if host.container}
-    wires = wiring.from_neutron(networks, subnets, ports, {}, wiring.from_docker(docker_networks.inspected(), containers))
-    drawn = topology.graph(learner(), wires)
-
-    assert [(zone["id"], zone["caption"], zone["subnet"], zone.get("owner")) for zone in drawn["zones"]
-            if zone["caption"] == "database"] == [("w1-backend", "database", "172.18.0.0/16", "w1")]
-    shown = links(drawn)
-    assert shown[("w1-db", "switch:w1-backend")] == "172.18.0.2"
-    assert shown[("w1.range.fsl.aps.or.kr", "switch:w1-backend")] == "172.18.0.3"
-    assert shown[("w1.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.59"
-    assert "172.19.0.2" not in repr(drawn) and "172.17.0.0" not in repr(drawn), (
-        "the publish bridge and docker0 carry no traffic the WAF sends; the WAF reaches the Neutron port")
-
-
-def test_the_target_s_docker_networks_are_read_once_per_stack_over_ssh(monkeypatch):
-    cloud = fakecloud.Cloud()
-    fakecloud.serving(cloud)
-    runner = fakecloud.Runner()
-    monkeypatch.setattr(openstack, "execute", runner)
-    runner.answer(stack_plan.READY, "ready\n")
-    runner.answer("docker network inspect", json.dumps(docker_networks.inspected()))
-    adapter = fakecloud.adapter(cloud, slots=1)
-    adapter.ensure_slot()
-
-    for _ in range(3):
-        drawn = topology.graph(learner(), fakecloud.adapter(cloud, slots=1).wiring())
-    assert links(drawn)[("w1-db", "switch:w1-backend")] == "172.18.0.2"
-    read = [sent for _, sent in runner.ran if "docker network inspect" in sent]
-    assert len(read) == 1 and runner.sent_to(cloud.control_address(1, "cr-target"))[-1] == read[0]
-
-
 def test_the_ids_stands_inline_between_the_waf_and_the_web_servers_switch():
     drawn = drawn_map()
     shown = links(drawn)
@@ -174,7 +138,7 @@ def test_each_network_is_one_switch_and_each_interface_on_it_is_one_link_to_it()
 def test_a_corp_slot_draws_corp_and_no_board():
     drawn = drawn_map("w2", slot=2)
 
-    assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.60"
+    assert links(drawn)[("w2.range.fsl.aps.or.kr", "switch:web-inner")] == "10.30.128.59"
     assert not {"w1.range.fsl.aps.or.kr", "w1-db"} & {node["id"] for node in drawn["nodes"]}
 
 

@@ -14,7 +14,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DECLARATION = REPO_ROOT / "platform" / "sandbox" / "declaration.yaml"
-TOPOLOGIES = "wargames/*/topology.yaml"
 RANGE_TEMPLATE = "deploy/range/topology.yaml"
 
 ATTACKER = "attacker"
@@ -71,8 +70,8 @@ def declared(key: str) -> dict[str, str]:
     return dict(document.get(key) or {})
 
 def topology_devices() -> dict[str, dict]:
-    return {name: entry or {} for path in [*sorted(REPO_ROOT.glob(TOPOLOGIES)), REPO_ROOT / RANGE_TEMPLATE]
-            for name, entry in (yaml.safe_load(path.read_text()) or {}).get("devices", {}).items()}
+    return {name: entry or {} for name, entry in
+            (yaml.safe_load((REPO_ROOT / RANGE_TEMPLATE).read_text()) or {}).get("devices", {}).items()}
 
 def declared_roles() -> dict[str, str]:
     return {**{role: name for name, entry in topology_devices().items() for role in entry.get("roles") or ()},

@@ -133,14 +133,8 @@ def declared_cases(wargame: str) -> list[dict]:
     return yaml.safe_load((CASES / case_file(wargame)).read_text(encoding="utf-8")) or []
 
 
-def starting_rules_path(wargame: str) -> str:
-    topology = yaml.safe_load((WARGAMES / wargame / "topology.yaml").read_text(encoding="utf-8"))
-    return next(device["baseline"] for device in topology["devices"].values()
-                if isinstance(device, dict) and "sensor" in device.get("roles", ()))
-
-
 def declared_rules(wargame: str) -> str:
-    return (REPO_ROOT / starting_rules_path(wargame)).read_text()
+    return yaml.safe_load((WARGAMES / wargame / "wargame.yaml").read_text(encoding="utf-8")).get("ids_rules") or ""
 
 
 @dataclass(frozen=True)
@@ -468,7 +462,7 @@ def version_number(played: Played, engine: str) -> int:
 
 
 def sensor_device(wargame: str) -> dict:
-    devices = yaml.safe_load((WARGAMES / wargame / "topology.yaml").read_text())["devices"]
+    devices = yaml.safe_load((REPO_ROOT / "deploy/range/topology.yaml").read_text())["devices"]
     return next(device for device in devices.values() if "sensor" in (device.get("roles") or []))
 
 
@@ -554,7 +548,7 @@ def benign_alerts(listed: list[dict], attack_markers: set[str]) -> set[str]:
 def sensor_runs_the_declared_rules(played: Played) -> str:
     live = ids_rules(played)
     if live != declared_rules(played.wargame):
-        return f"the sensor's live rules are not {starting_rules_path(played.wargame)}: {live[:300]!r}"
+        return f"the sensor's live rules are not {played.wargame}'s ids_rules: {live[:300]!r}"
     checked = in_shell(played, "ids", "sudo suricata -T")
     return "ok" if checked.get("ok") else json.dumps(checked)[:2000]
 

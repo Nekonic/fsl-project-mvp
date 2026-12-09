@@ -9,10 +9,9 @@ from pathlib import Path
 
 import yaml
 
-from cr.config import RANGE_TEMPLATE, SITE_PORTS, in_number_order, site_name, site_scheme
+from cr.config import RANGE_TEMPLATE, SITE_PORTS, site_name, site_scheme
 from sandbox.runner import RangeUnavailable
 
-DEFINITION = "wargames/{wargame}/topology.yaml"
 ROLES = ("kali", "infra", "waf", "target")
 EVERYWHERE = "0.0.0.0/0"
 SKIPPED_HOSTS = 9
@@ -23,12 +22,11 @@ FAILED = f"{STATE}/failed"
 SHIPPED_PORT = 514
 USER_DATA_LIMIT = 65535
 BOOTS = {"kali": ("slot-boot.service",), "waf": ("slot-boot.service", "nginx.service"),
-         "infra": ("slot-boot.service", "sensor.service"), "target": ("wargames.service",)}
+         "infra": ("slot-boot.service", "sensor.service")}
 ANSWER_WAIT = 300
 SITE_WAIT = 600
 SITE_STEADY = 2
 SITE_ROLE = "site"
-WARGAME_COMPOSE = "/opt/wargames/*/compose.yaml"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"
 TIMESYNCD = "/etc/systemd/timesyncd.conf.d/60-cr.conf"
 SSHD_PAM = "/etc/pam.d/sshd"
@@ -64,22 +62,11 @@ class Device:
     roles: tuple[str, ...] = ()
     container: str = ""
     rules: str = ""
-    baseline: str = ""
     files: tuple[str, ...] = ()
     reload: str = ""
     pid: str = ""
     upstream: str = ""
     forwards: dict[int, str] = field(default_factory=dict)
-
-
-@dataclass(frozen=True)
-class WarmUp:
-    role: str
-    cases: str
-    case: str
-    within: float
-    timeout: float
-    fields: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -104,7 +91,6 @@ class Definition:
     devices: dict[str, Device]
     watches: dict[str, str] = field(default_factory=dict)
     answers: dict[str, str] = field(default_factory=dict)
-    warm_up: WarmUp | None = None
     target: Target | None = None
 
     @property
@@ -149,9 +135,6 @@ class Definition:
         if self.target is not None and SITE_ROLE not in roles:
             raise ValueError(f"{self.wargame}: a wargame with its own target image needs a device in the role "
                              f"{SITE_ROLE!r} for the WAF to reach")
-        if self.warm_up is not None and self.warm_up.role not in roles:
-            raise ValueError(f"{self.wargame}: the warm-up runs on the role {self.warm_up.role!r}, "
-                             f"which no device fills")
 
 
     def check_upstream(self) -> None:
@@ -207,32 +190,10 @@ def _device(name: str, entry: dict) -> Device:
     return Device(
         name=name, node=entry["node"], roles=tuple(entry.get("roles") or ()),
         container=str(entry.get("container") or ""), rules=str(entry.get("rules") or ""),
-        baseline=str(entry.get("baseline") or ""),
         files=tuple(str(path) for path in entry.get("files") or ()), reload=str(entry.get("reload") or ""), pid=str(entry.get("pid") or ""),
         upstream=str(entry.get("upstream") or ""),
         forwards={int(port): str(device) for port, device in (entry.get("forwards") or {}).items()},
     )
-
-
-def _warm_up(entry: dict | None) -> WarmUp | None:
-    if not entry:
-        return None
-    return WarmUp(role=str(entry["role"]), cases=str(entry["cases"]), case=str(entry["case"]),
-                  within=float(entry["within"]), timeout=float(entry["timeout"]),
-                  fields={str(key): str(value) for key, value in (entry.get("fields") or {}).items()})
-
-
-def wargames(source: Path) -> tuple[str, ...]:
-    return tuple(in_number_order(path.parent.name for path in Path(source).glob(DEFINITION.format(wargame="*"))))
-
-
-def read(source: Path, wargame: str) -> Definition:
-    path = Path(source) / DEFINITION.format(wargame=wargame)
-    if not path.is_file():
-        raise RangeUnavailable(f"the wargame {wargame!r} has no topology at {path}")
-    found = _definition(wargame, yaml.safe_load(path.read_text()) or {})
-    found.check()
-    return found
 
 
 def from_template(source: Path, wargame: str, target: Target) -> Definition:
@@ -259,7 +220,6 @@ def _definition(wargame: str, document: dict) -> Definition:
         watches=dict(document.get("watches") or {}),
         answers={name: str(entry["answers"]) for name, entry in (document.get("nodes") or {}).items()
                  if entry.get("answers")},
-        warm_up=_warm_up(document.get("warm_up")),
     )
 
 
@@ -343,11 +303,8 @@ def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot
                 "IDS_LEGS": " ".join(port.address for port in ports if port.ids),
                 "LOG_SERVER": wired.of("log-server")[0].address, "COLLECTOR": collector,
                 "SITES": site, "CUSTOMERS": " ".join(customers)}
-    if definition.target is not None:
-        return {"WARGAME": definition.wargame, "SITE_ADDRESS": definition.site_address,
-                "SITE_PORT": str(definition.target.port), "SITE_NAME": site}
-    return {"WARGAMES": definition.wargame, "SITE_ADDRESS": wired.site_upstream().rpartition(":")[0],
-            "SITE_NAME": site}
+    return {"WARGAME": definition.wargame, "SITE_ADDRESS": definition.site_address,
+            "SITE_PORT": str(definition.target.port), "SITE_NAME": site}
 
 
 def sed_literal(text: str) -> str:
@@ -372,16 +329,12 @@ def slot_env(values: dict[str, str]) -> str:
     return "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
 
 
-def booted(role: str, tag: str = "", answers: str = "") -> str:
+def booted(role: str, answers: str = "") -> str:
     units = " ".join(BOOTS[role])
     answered = (f" && for _ in $(seq {ANSWER_WAIT}); do {answers} >/dev/null 2>&1 && break; sleep 1; done"
                 f" && {answers}" if answers else "")
-    images = f"grep -h ' image: ' {WARGAME_COMPOSE}"
-    tagged = (f"{images} >/dev/null && ! {images} | grep -v -e ':{tag}$' -e '@sha256:[0-9a-f]*$' && "
-              if role == "target" and tag else "")
-    shown = f"echo 'the slot asks for wargame images at {tag}:'; {images}; " if tagged else ""
-    return (f"install -d -m 0755 {STATE}; if {tagged}systemctl start {units}{answered}; then touch {READY}; "
-            f"else {{ {shown}systemctl --no-pager --lines=20 status {units}; }} > {FAILED} 2>&1; touch {FAILED}; fi")
+    return (f"install -d -m 0755 {STATE}; if systemctl start {units}{answered}; then touch {READY}; "
+            f"else {{ systemctl --no-pager --lines=20 status {units}; }} > {FAILED} 2>&1; touch {FAILED}; fi")
 
 
 def answering(address: str, port: int) -> str:
@@ -404,7 +357,7 @@ def managed_by(user: str, key: str) -> list:
 
 
 def user_data(node: str, role: str, env: dict[str, str], collector: str, manager: tuple[str, str] = ("", ""),
-              tag: str = "", answers: str = "", named: list[str] | tuple[str, ...] = (), boot: str = "") -> str:
+              answers: str = "", named: list[str] | tuple[str, ...] = (), boot: str = "") -> str:
     document = {"users": managed_by(*manager)} if all(manager) else {}
     document["hostname"] = node.removeprefix("cr-")
     document["bootcmd"] = [["sed", "-i", r"/pam_motd\.so/d", SSHD_PAM], *(["sh", "-c", line] for line in named)]
@@ -413,7 +366,7 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
         {"path": TIMESYNCD, "permissions": "0644", "content": timesyncd(collector)},
     ]
     document["runcmd"] = [["systemctl", "restart", "systemd-timesyncd"],
-                          ["sh", "-c", boot or booted(role, tag, answers)]]
+                          ["sh", "-c", boot or booted(role, answers)]]
     text = "#cloud-config\n" + yaml.safe_dump(document, sort_keys=False, width=1 << 16)
     encoded = len(base64.b64encode(text.encode()))
     if encoded > USER_DATA_LIMIT:
@@ -422,13 +375,13 @@ def user_data(node: str, role: str, env: dict[str, str], collector: str, manager
 
 
 def boot_of(definition: Definition, role: str) -> str:
-    if role != "target" or definition.target is None:
+    if role != "target":
         return ""
     return site_booted(definition.site_address, definition.target.port)
 
 
 def plan(definition: Definition, slot: int, origins, chosen_origin: str, collector: str,
-         manager: tuple[str, str] = ("", ""), tag: str = "", site: str = "") -> Plan:
+         manager: tuple[str, str] = ("", ""), site: str = "") -> Plan:
     site = site or site_name(definition.wargame)
     if not attacker_origins(origins):
         raise RangeUnavailable("the declaration names no origin, so Kali would stand on no Internet address")
@@ -443,7 +396,7 @@ def plan(definition: Definition, slot: int, origins, chosen_origin: str, collect
     for name, role in definition.nodes.items():
         env = environment(definition, ports, role, slot, upstream, collector, customers, site)
         nodes.append(Node(name=name, role=role, ports=tuple(port for port in ports if port.node == name),
-                          user_data=user_data(name, role, env, collector, manager, tag,
+                          user_data=user_data(name, role, env, collector, manager,
                                               definition.answers.get(name, ""),
                                               named_on_boot(definition, ports, role, site),
                                               boot_of(definition, role)), env=env))

@@ -17,10 +17,10 @@ def test_the_profile_text_names_the_accounts_port_address_and_every_wargames_tar
     assert f"PrivateKey = {pc.private}\n" in text and f"PublicKey = {server.public}\n" in text
     assert "Address = 10.99.0.5/32\n" in text and "Endpoint = 192.0.2.10:51823\n" in text
     assert "AllowedIPs = 121.134.88.42/32, 10.99.0.1/32\n" in text
-    for topology in ROOT.glob("wargames/*/topology.yaml"):
-        wan = [port["address"] for node in yaml.safe_load(topology.read_text())["nodes"].values()
-               for port in node["ports"] if port["lan"] == "internet" and port.get("address")]
-        assert wan and all(f"{address}/32" in text for address in wan), topology
+    topology = yaml.safe_load((ROOT / "deploy/range/topology.yaml").read_text())
+    wan = [port["address"] for node in topology["nodes"].values()
+           for port in node["ports"] if port["lan"] == "internet" and port.get("address")]
+    assert wan and all(f"{address}/32" in text for address in wan)
 
 
 def test_the_relay_keeps_answering_the_learners_pc_while_it_is_heard_from_and_moves_only_once_it_falls_silent():

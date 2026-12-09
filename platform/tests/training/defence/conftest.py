@@ -47,7 +47,7 @@ def copied_source(into: Path) -> Path:
     for folder in sorted((REPO / "wargames").iterdir()):
         if (folder / "wargame.yaml").is_file():
             (into / "wargames" / folder.name).mkdir(parents=True)
-            for name in ("wargame.yaml", "topology.yaml", "objectives.yaml", "traffic.yaml"):
+            for name in ("wargame.yaml", "objectives.yaml", "traffic.yaml"):
                 if (folder / name).is_file():
                     shutil.copy(folder / name, into / "wargames" / folder.name / name)
     shutil.copytree(REPO / "cases", into / "cases")
@@ -74,11 +74,11 @@ def recorded(source: Path) -> None:
 
 
 def with_second_sensor(source: Path) -> None:
-    for path in [*sorted(source.glob("wargames/*/topology.yaml")), source / RANGE_TEMPLATE]:
-        document = yaml.safe_load(path.read_text())
-        document["devices"]["cr-ids2"] = dict(SECOND_SENSOR)
-        document["watches"]["sensor2"] = "waf"
-        path.write_text(yaml.safe_dump(document, sort_keys=False))
+    path = source / RANGE_TEMPLATE
+    document = yaml.safe_load(path.read_text())
+    document["devices"]["cr-ids2"] = dict(SECOND_SENSOR)
+    document["watches"]["sensor2"] = "waf"
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
 
 
 @pytest.fixture

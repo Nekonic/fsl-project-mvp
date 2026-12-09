@@ -140,7 +140,7 @@ def test_networks_that_overlap_each_other_docker_or_compose_are_refused(network,
 def test_a_flavor_or_image_for_a_role_no_slot_has_is_refused():
     assert "compute.flavors: names edge, which is none of platform, kali, waf, infra, target" in refusal(
         changed(compute__flavors={"platform": "m1.large", "edge": "m1.medium"}))
-    assert "compute.images: names platform, which is none of kali, waf, infra, target" in refusal(
+    assert "compute.images: names platform, which is none of kali, waf, infra" in refusal(
         changed(compute__images={"platform": "ubuntu-24.04"}))
     assert "compute.pool: has w1 not mapped to a whole number of ranges" in refusal(changed(compute__pool={"w1": -1}))
     assert "compute.max_ranges: must be a whole number" in refusal(changed(compute__max_ranges=-1))
@@ -163,7 +163,7 @@ def test_a_cloud_yaml_of_the_range_host_still_parses_and_gets_the_default_pool_i
 
     assert found.pool == {} and found.kept_ready == 0
     assert found.flavors == {"platform": "m1.large", **{role: "dba.small" for role in cloud.ROLES}}
-    assert found.images == {role: f"cr-{role}-bake1" for role in cloud.ROLES}
+    assert found.images == {role: f"cr-{role}-bake1" for role in cloud.IMAGE_ROLES}
 
 
 def test_the_settings_survive_the_trip_through_heat_and_the_environment(tmp_path):
@@ -175,7 +175,7 @@ def test_the_settings_survive_the_trip_through_heat_and_the_environment(tmp_path
     assert openstack.pairs(carried["subnets"]) == found.inside == {"mgmt": "10.31.0.0/24"}
     assert openstack.pairs(carried["pool"]) == {"w1": "2", "w2": "1"}
     assert carried["max_ranges"] == str(found.max_ranges)
-    assert openstack.pairs(carried["images"]) == {role: f"cr-{role}-bake1" for role in cloud.ROLES}
+    assert openstack.pairs(carried["images"]) == {role: f"cr-{role}-bake1" for role in cloud.IMAGE_ROLES}
     assert openstack.pairs(carried["flavors"]) == {role: "dba.small" for role in cloud.ROLES}, (
         "the platform's own flavor is the stack's, not a slot role's")
 
@@ -207,13 +207,16 @@ def test_an_allowed_list_that_is_not_ipv4_networks_is_refused(allowed):
     assert "network.allowed" in refusal(changed(network__allowed=allowed))
 
 
-def test_the_wargame_tag_the_target_image_was_baked_at_is_explicit_and_reaches_the_platform(tmp_path):
+def test_a_cloud_yaml_that_still_names_the_target_tag_and_the_target_role_image_parses_and_drops_both(tmp_path):
     entry = cloud.signed_in("fsl-range", written_clouds(tmp_path, **{"fsl-range": ENTRY}))
+    older = changed(compute__target_tag="cf8d735e66c5115ce3d8e06dbdef7967635532ef",
+                    compute__images={"kali": "cr-kali-bake11", "target": "cr-target-bake6"})
 
-    assert DOCUMENT["compute"]["target_tag"] == cloud.TARGET_TAG
-    older = dataclasses.replace(cloud.parse(changed(compute__target_tag=None)), signed_in=entry)
-    assert older.heat_parameters()["target_tag"] == cloud.TARGET_TAG
-    assert "compute.target_tag: must be the full commit" in refusal(changed(compute__target_tag="cf8d735e"))
+    found = dataclasses.replace(cloud.parse(older), signed_in=entry)
+
+    assert "target_tag" not in DOCUMENT["compute"] and "target" not in DOCUMENT["compute"]["images"]
+    assert found.images == {"kali": "cr-kali-bake11", "waf": "cr-waf-bake1", "infra": "cr-infra-bake1"}
+    assert "target_tag" not in found.heat_parameters()
 
 
 def test_the_public_address_is_optional_and_reaches_the_stack_without_its_trailing_slash(tmp_path):

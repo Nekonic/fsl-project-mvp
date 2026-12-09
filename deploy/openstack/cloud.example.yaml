@@ -26,12 +26,10 @@ compute:
     waf: dba.small
     infra: dba.small
     target: dba.small
-  images:                               # each slot role's Glance image, baked from deploy/roles/<role>/; cr-<role>-bake1 when left out
+  images:                               # kali, waf and infra's Glance images, baked from deploy/roles/<role>/; cr-<role>-bake1 when left out; the target boots the wargame's own image (target_image in its wargame.yaml)
     kali: cr-kali-bake1
     waf: cr-waf-bake1
     infra: cr-infra-bake1
-    target: cr-target-bake1
-  target_tag: cf8d735e66c5115ce3d8e06dbdef7967635532ef   # CR_IMAGE_TAG the target image pulled the wargame images at; a slot has no egress, so it runs only these
 
 keys:
   key_name: fsl-claude                  # the Nova keypair the platform VM boots with (Nova's key_name)

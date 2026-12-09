@@ -38,11 +38,11 @@ def test_the_port_variable_names_every_port_the_waf_proxies_to():
 
     ports = str(yaml.safe_load(SENSOR.read_text())["vars"]["port-groups"]["HTTP_PORTS"])
     declared = {int(port) for port in re.findall(r"\d+", ports)}
-    upstream = {int(device["upstream"].rpartition(":")[2])
-                for path in sorted(ROOT.glob("wargames/*/topology.yaml"))
-                for device in yaml.safe_load(path.read_text())["devices"].values() if "waf" in device.get("roles", ())}
+    from sandbox import declaration
 
-    assert upstream, "no topology names the WAF's upstream port"
+    upstream = {definition.target.port for definition in declaration.read().definitions.values()}
+
+    assert upstream, "no wargame names the port the WAF proxies to"
     assert upstream <= declared, (
         f"the WAF proxies to {sorted(upstream)} but HTTP_PORTS is {ports}; a rule "
         f"written $HOME_NET $HTTP_PORTS would miss the traffic on the ports left out"

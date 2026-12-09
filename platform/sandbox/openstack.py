@@ -12,7 +12,7 @@ import threading
 import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,7 +20,7 @@ import requests
 
 from cr.config import SITE_DOMAIN, OpenStackConfig, SensorConfig, site_name
 from sandbox import fabric
-from sandbox import pool, stack_plan, suricata, warm_up, wiring
+from sandbox import pool, stack_plan, suricata, wiring
 from sandbox.declaration import Declaration, Host
 from sandbox.runner import Drifted, Node, Ran, RangeUnavailable, Segment, Sensor, Shape, execute, reported, reporting
 
@@ -68,6 +68,7 @@ DELETES = {
 }
 
 FIXED = "OS-EXT-IPS:type"
+TARGET_ROLE = "target"
 LAUNCHED = "OS-SRV-USG:launched_at"
 PAGE_LIMIT = 50
 BUILDS = "cr_image"
@@ -97,8 +98,6 @@ GONE_POLL = 3
 ELEVATED = ("sudo",)
 SET_UP = ["sh", "-c", f"if [ -f {stack_plan.READY} ]; then echo ready; elif [ -f {stack_plan.FAILED} ]; then echo failed; "
                       f"else echo setting-up; fi"]
-DOCKER_NETWORKS = ["sh", "-c", "docker network inspect $(docker network ls -q --filter driver=bridge)"]
-WARGAMES_ROLE = "wargames"
 MANAGER = "ubuntu"
 
 SETTINGS = {
@@ -117,7 +116,6 @@ SETTINGS = {
     "platform": "CR_OPENSTACK_PLATFORM",
     "pool": "CR_OPENSTACK_POOL",
     "max_ranges": "CR_OPENSTACK_MAX_RANGES",
-    "target_tag": "CR_OPENSTACK_TARGET_TAG",
     "images": "CR_OPENSTACK_IMAGES",
     "flavors": "CR_OPENSTACK_FLAVORS",
 }
@@ -281,7 +279,7 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
         build = Build(
             source=config.source, flavor=config.flavor, availability_zone=config.availability_zone,
             inside=pairs(config.subnets), platform=config.platform, slots=_max_ranges(config.max_ranges),
-            pool=_counts(config.pool), target_tag=config.target_tag, images=pairs(config.images), flavors=pairs(config.flavors),
+            pool=_counts(config.pool), images=pairs(config.images), flavors=pairs(config.flavors),
             site_domain=config.site_domain,
         )
     except ValueError as error:
@@ -556,7 +554,6 @@ class Held:
     stack: str
     addresses: dict[str, str]
     generations: dict[str, str]
-    docker: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -568,7 +565,6 @@ class Build:
     platform: str = ""
     slots: int = 0
     pool: tuple[tuple[str, int], ...] = ()
-    target_tag: str = ""
     images: dict = field(default_factory=dict)
     flavors: dict = field(default_factory=dict)
     site_domain: str = SITE_DOMAIN
@@ -674,7 +670,7 @@ class OpenStack:
     def _definition(self, wargame: str) -> stack_plan.Definition:
         definition = self.declared.definitions.get(wargame)
         if definition is None:
-            raise RangeUnavailable(f"slot {self.slot} is asked to run {wargame!r}, which has no topology.yaml")
+            raise RangeUnavailable(f"slot {self.slot} is asked to run {wargame!r}, which names no target image")
         return definition
 
     def describe(self) -> Shape:
@@ -863,24 +859,7 @@ class OpenStack:
         extra = {port.device: port.extra for port in kali if port.extra}
         return wiring.from_neutron(self._all(SLOT_NETWORKS, "networks", tags=tags),
                                    self._all(PROJECT_SUBNETS, "subnets"),
-                                   self._all(SLOT_PORTS, "ports", tags=tags), extra, self._docker())
-
-    def _docker(self) -> tuple:
-        held = self._current_held()
-        if held is not None and held.docker is not None:
-            return held.docker
-        found = self._docker_read()
-        if held is not None and found and _held.get(self._key) is held:
-            _held[self._key] = Held(held.stack, held.addresses, held.generations, found)
-        return found
-
-    def _docker_read(self) -> tuple:
-        containers = {host.container: name for name, host in self.declared.hosts.items() if host.container}
-        try:
-            said = self.runner(WARGAMES_ROLE)(DOCKER_NETWORKS, timeout=30)
-            return wiring.from_docker(json.loads(said.output) if said.ok else [], containers)
-        except (RangeUnavailable, ValueError):
-            return ()
+                                   self._all(SLOT_PORTS, "ports", tags=tags), extra)
 
     def _ssh(self, address: str, reads_input: bool, log: Path, config: Path) -> list[str]:
         command = ["ssh", "-F", str(config)]
@@ -1111,12 +1090,12 @@ class OpenStack:
     def _sandbox(self, wargame: str, collector: str) -> stack_plan.Plan:
         return stack_plan.plan(self._definition(wargame), self.slot, self.declared.origins,
                             self.declared.default_origin, collector, (self._reaching().ssh_user, self._public_key()),
-                            self.build.target_tag, site_name(wargame, self.build.site_domain))
+                            site_name(wargame, self.build.site_domain))
 
     def _chosen(self, plan: stack_plan.Plan) -> dict[str, str]:
         roles = sorted({node.role for node in plan.nodes})
         target = self._target_of(plan.wargame)
-        return {**{f"image_{role}": self.build.image(role) for role in roles},
+        return {**{f"image_{role}": self.build.image(role) for role in roles if role != TARGET_ROLE},
                 **({"image_target": target.image_id} if target is not None else {}),
                 **{f"flavor_{role}": self.build.flavor_of(role) for role in roles}}
 
@@ -1159,13 +1138,12 @@ class OpenStack:
             reasons.append(f"the platform stands on no {fabric.network_name(fabric.MANAGEMENT)} address, so a "
                            f"slot's logs and clock would reach nothing; build the fabric first")
         if not self.declared.wargames:
-            reasons.append("no wargame has a topology.yaml, so a slot has nothing to run")
+            reasons.append("no wargame names a target image, so a slot has nothing to run")
         target = self._target_of(wargame)
         held = {image.get("name") for image in self._all(IMAGES, "images") if image.get("status") == "active"}
         reasons += [f"no active image {self.build.image(role)} in Glance for the slot's {role}; bake it from "
                     f"deploy/roles/{role}/ or name another in compute.images.{role}"
-                    for role in stack_plan.ROLES
-                    if (role != "target" or target is None) and self.build.image(role) not in held]
+                    for role in stack_plan.ROLES if role != TARGET_ROLE and self.build.image(role) not in held]
         if target is not None:
             reasons += self._target_unbootable(wargame, target)
         return reasons
@@ -1235,9 +1213,6 @@ class OpenStack:
                      for entry in (server.get("addresses") or {}).get(network, [])
                      if entry.get(FIXED) == "fixed" and entry.get("version", 4) == 4}
         _held[self._key] = Held(stack, addresses, _generations(servers))
-        docker = self._docker_read()
-        if docker:
-            _held[self._key] = replace(_held[self._key], docker=docker)
 
     def plan_slot(self) -> pool.Plan:
         servers = self._all(SERVERS, "servers")
@@ -1339,21 +1314,10 @@ class OpenStack:
             except suricata.RuleApplyError as exc:
                 raise Drifted(f"slot {self.slot}'s {role} did not load the baseline rules: {exc}")
             done.append((self.declared.host(role), (f"loaded {entry.rules}",)))
-        warming = self._definition(self.wargame).warm_up
-        if warming is not None:
-            took = warm_up.warm(self.runner(warming.role), warming, Path(self.build.source),
-                                site_name(self.wargame, self.build.site_domain))
-            done.append((self.declared.host(warming.role), (f"answered {warming.case} in {took:g} s",)))
         return done
 
     def baseline_rules(self, role: str) -> str:
-        definition = self._definition(self.wargame)
-        if definition.target is not None:
-            return definition.target.ids_rules
-        named = definition.filling(role).baseline
-        if not named:
-            raise Drifted(f"{self.wargame}'s topology names no baseline: rule file for its {role}")
-        return (Path(self.build.source) / named).read_text()
+        return self._definition(self.wargame).target.ids_rules
 
     def plan_leftovers(self) -> list[tuple[str, str, str]]:
         found = [("stack", str(stack["id"]), f"{stack.get('stack_name')}: a slot beyond the {self.build.slots} the "

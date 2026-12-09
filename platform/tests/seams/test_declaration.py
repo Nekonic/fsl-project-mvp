@@ -4,6 +4,8 @@ import pathlib
 import pytest
 import yaml
 
+from cr.config import RANGE_TEMPLATE
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 DECLARATION = ROOT / "platform" / "sandbox" / "declaration.yaml"
 
@@ -35,8 +37,7 @@ def test_each_origin_is_its_own_slash_24_away_from_every_network_the_platform_ne
     compose = yaml.safe_load((ROOT / "compose.yaml").read_text())
     slot_lans = [
         cidr
-        for path in sorted((ROOT / "wargames").glob("*/topology.yaml"))
-        for cidrs in yaml.safe_load(path.read_text())["lans"].values() for cidr in cidrs
+        for cidrs in yaml.safe_load((ROOT / RANGE_TEMPLATE).read_text())["lans"].values() for cidr in cidrs
     ]
     inside = [ipaddress.ip_network(n) for n in (
         *slot_lans, example.platform_cidr, example.inside["mgmt"],
@@ -77,13 +78,13 @@ def test_a_crawler_operator_s_origin_lies_in_its_published_range_and_is_no_attac
         declaration.Declaration(segments=declared.segments, default_origin="google").check()
 
 
-def test_the_declaration_is_parsed_once_and_again_after_a_topology_changes(tmp_path, monkeypatch):
+def test_the_declaration_is_parsed_once_and_again_after_the_common_range_changes(tmp_path, monkeypatch):
     from sandbox import declaration
 
     source = tmp_path / "source"
-    (source / "wargames" / "w1").mkdir(parents=True)
-    topology = source / "wargames" / "w1" / "topology.yaml"
-    topology.write_text((ROOT / "wargames" / "w1" / "topology.yaml").read_text())
+    topology = source / RANGE_TEMPLATE
+    topology.parent.mkdir(parents=True)
+    topology.write_text((ROOT / RANGE_TEMPLATE).read_text())
     parsed = []
     real = declaration.parsed
     monkeypatch.setattr(declaration, "parsed", lambda *given: parsed.append(1) or real(*given))

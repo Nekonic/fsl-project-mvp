@@ -176,7 +176,7 @@ def test_the_stub_takes_the_arguments_the_crs_seam_passes():
 def test_the_infra_runs_the_offline_replay_with_the_live_sensor_s_image_and_settings_outside_the_live_logs():
     script = (INFRA / "install.sh").read_text()
     sensor = SensorConfig(name="cr-ids")
-    live = yaml.safe_load((ROOT / "wargames/w1/topology.yaml").read_text())["devices"]["cr-ids"]
+    live = yaml.safe_load((ROOT / "deploy/range/topology.yaml").read_text())["devices"]["cr-ids"]
 
     assert assigned(INFRA / "install.sh")["SENSOR_IMAGE"] == sensor.image == settings.SURICATA_IMAGE
     assert "install -m 0644 suricata.yaml /etc/suricata/suricata.yaml" in script

@@ -1,4 +1,3 @@
-import importlib.util
 import ipaddress
 import json
 import re
@@ -13,14 +12,13 @@ from sandbox import declaration
 from sandbox import fabric
 from sandbox import stack_plan
 
-WARGAMES = sorted(path.parent.name for path in (Path(__file__).resolve().parents[2] / "wargames").glob("*/compose.yaml"))
-
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ROOT / "deploy/roles"
 SCRIPTS = ("kali/install.sh", "kali/slot-boot", "waf/install.sh", "waf/slot-boot", "waf/analyst.sh", "infra/install.sh",
-           "infra/slot-boot", "infra/suricatasc", "infra/suricata", "infra/tcpdump", "infra/analyst.sh", "target/install.sh", "target/wargames")
+           "infra/slot-boot", "infra/suricatasc", "infra/suricata", "infra/tcpdump", "infra/analyst.sh")
 FILEBEAT = ROOT / "deploy/filebeat/filebeat.yml"
 DECLARED = declaration.read()
+WARGAMES = sorted(DECLARED.definitions)
 YAML_HEADER = "%YAML 1.1\n---\n"
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -35,7 +33,7 @@ def assigned(role_file: str) -> dict[str, str]:
 
 
 def definition(wargame: str = "w1") -> stack_plan.Definition:
-    return stack_plan.read(ROOT, wargame)
+    return DECLARED.definitions[wargame]
 
 
 def planned(wargame: str = "w1") -> stack_plan.Plan:
@@ -77,21 +75,6 @@ def filled(role_file: str, **values) -> str:
     return rendered
 
 
-def render_module():
-    spec = importlib.util.spec_from_file_location("role_render", ROLES / "target/render.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def rendered_wargames(tag="abc", mtu=1442) -> dict[str, dict]:
-    render = render_module()
-    settings = yaml.safe_load(text("target/wargames.yaml"))
-    return {wargame: render.rendered(wargame, yaml.safe_load((ROLES / f"target/{wargame}.yaml").read_text()),
-                                     settings, tag, mtu)
-            for wargame in sorted(WARGAMES)}
-
-
 def filebeat_slot(hostname: str) -> str:
     pattern = re.search(r"var slot = /(.+?)/\.exec", FILEBEAT.read_text())[1]
     found = re.match(pattern, hostname)
@@ -107,7 +90,7 @@ def test_every_role_script_is_posix_sh_that_parses(script):
     assert subprocess.run(["sh", "-n", str(path)], capture_output=True).returncode == 0
 
 
-@pytest.mark.parametrize("role", ("kali", "waf", "infra", "target"))
+@pytest.mark.parametrize("role", ("kali", "waf", "infra"))
 def test_each_install_script_stops_at_the_first_failure_and_installs_only_files_of_its_own_directory(role):
     script = text(f"{role}/install.sh")
 
@@ -118,7 +101,7 @@ def test_each_install_script_stops_at_the_first_failure_and_installs_only_files_
         assert (ROLES / role / source).is_file(), f"{role}/install.sh installs {source}, which is not in its directory"
 
 
-@pytest.mark.parametrize("role", ("kali", "waf", "infra", "target"))
+@pytest.mark.parametrize("role", ("kali", "waf", "infra"))
 def test_each_image_leaves_cloud_init_to_run_again_for_every_slot_booted_from_it(role):
     script = text(f"{role}/install.sh").rstrip().splitlines()
 
@@ -127,7 +110,7 @@ def test_each_image_leaves_cloud_init_to_run_again_for_every_slot_booted_from_it
     assert ": > /etc/machine-id" in text(f"{role}/install.sh")
 
 
-@pytest.mark.parametrize("role", stack_plan.ROLES)
+@pytest.mark.parametrize("role", sorted(stack_plan.BOOTS))
 def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_installs_and_enables(role):
     script = text(f"{role}/install.sh")
 
@@ -143,7 +126,6 @@ def test_every_unit_a_node_waits_on_before_it_reports_ready_is_one_its_image_ins
 @pytest.mark.parametrize("carried, source", [
     ("infra/suricata.yaml", "deploy/suricata/suricata.yaml"),
     ("infra/local.rules", "deploy/suricata/rules/board.rules"),
-    *((f"target/{wargame}.yaml", f"wargames/{wargame}/compose.yaml") for wargame in WARGAMES),
 ])
 def test_a_role_carries_the_file_the_platform_and_its_tests_read_not_a_copy_that_could_drift(carried, source):
     assert (ROLES / carried).resolve() == (ROOT / source).resolve()
@@ -365,11 +347,9 @@ def test_the_waf_validates_its_configuration_and_reloads_as_the_platform_asks(wa
 
 
 def test_the_waf_and_the_target_take_the_site_s_address_from_the_same_device():
-    render = render_module()
-
     for wargame in sorted(WARGAMES):
         nodes = {node.role: node.env for node in planned(wargame).nodes}
-        assert nodes["waf"]["SITE_UPSTREAM"].rpartition(":")[0] == nodes["target"][render.SITE_ADDRESS]
+        assert nodes["waf"]["SITE_UPSTREAM"] == f"{nodes['target']['SITE_ADDRESS']}:{nodes['target']['SITE_PORT']}"
         assert nodes["waf"]["SITE"] == nodes["target"]["SITE_NAME"] == nodes["infra"]["SITES"]
 
 
@@ -497,64 +477,3 @@ def test_docker_on_the_infra_leaves_the_edge_s_forwarding_alone():
     daemon = json.loads(text("infra/daemon.json"))
 
     assert daemon["iptables"] is False and daemon["bridge"] == "none"
-
-
-def test_the_target_runs_every_wargame_by_the_images_ci_builds_at_the_baked_tag():
-    tag = "abc"
-    rendered = rendered_wargames(tag)
-    images = sorted({service["image"] for document in rendered.values() for service in document["services"].values()})
-    declared_images = sorted({re.sub(r"\$\{CR_IMAGE_TAG(?::-[^}]*)?\}", tag, service["image"])
-                              for wargame in WARGAMES
-                              for service in yaml.safe_load((ROOT / f"wargames/{wargame}/compose.yaml").read_text())[
-                                  "services"].values()})
-
-    assert images == declared_images
-    for document in rendered.values():
-        for name, service in document["services"].items():
-            assert "build" not in service
-            assert service["container_name"] == name
-
-
-def test_the_target_publishes_its_front_on_the_port_the_waf_proxies_to_and_keeps_the_databases_inside():
-    render = render_module()
-    fronts = yaml.safe_load(text("target/wargames.yaml"))["fronts"]
-
-    for wargame, document in rendered_wargames().items():
-        port = definition(wargame).filling("waf").upstream.rpartition(":")[2]
-        assert document["networks"][render.BACKEND]["internal"] is True
-        for name, service in document["services"].items():
-            if name in fronts:
-                assert str(fronts[name]) == port, f"{wargame}: the WAF proxies to {port}, {name} listens on {fronts[name]}"
-                assert service["ports"] == [f"${{{render.SITE_ADDRESS}:?the slot names the site address}}:{port}:{port}"]
-                assert set(service["networks"]) == {render.BACKEND, render.FRONT}
-            else:
-                assert "ports" not in service and set(service["networks"]) == {render.BACKEND}
-
-
-def test_the_target_limits_every_wargame_container_and_drops_its_capabilities():
-    for wargame, document in rendered_wargames().items():
-        for name, service in document["services"].items():
-            assert service["cap_drop"] == ["ALL"] and "no-new-privileges:true" in service["security_opt"], name
-            assert service["mem_limit"] and service["pids_limit"] == 256, name
-            assert service["restart"] == "no", "a fresh stack is the pristine state; nothing restarts on its own"
-
-
-def test_the_target_keeps_pristine_data_and_restores_it_into_empty_volumes_only():
-    install = text("target/install.sh")
-    boot = text("target/wargames")
-
-    assert 'cp -a "$source/." "$KEPT/$service$path/"' in install
-    assert 'compose "$1" down -v --timeout 1' in install
-    assert '[ -z "$(ls -A "$source")" ] || continue' in boot
-    assert 'cp -a "$KEPT/$service$path/." "$source/"' in boot
-    assert boot.index("up --no-start --pull never") < boot.index("restored ") < boot.index("up -d --wait")
-
-
-
-
-def test_the_target_bakes_every_wargame_whose_compose_it_carries_and_carries_no_other():
-    script = text("target/install.sh")
-    carried = sorted(path.stem for path in (ROLES / "target").glob("w[0-9]*.yaml"))
-
-    assert carried == WARGAMES
-    assert 'WARGAMES=$(for carried in w[0-9]*.yaml; do printf "%s " "${carried%.yaml}"; done)' in script

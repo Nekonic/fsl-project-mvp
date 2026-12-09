@@ -17,12 +17,13 @@ DECLARATION = Path(__file__).resolve().parent / "declaration.yaml"
 INSIDE = ("mgmt",)
 OPTIONAL_SECTIONS = ("backups",)
 ROLES = ("kali", "waf", "infra", "target")
+IMAGE_ROLES = ("kali", "waf", "infra")
 SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
 POOL: dict[str, int] = {}
-TARGET_TAG = "cf8d735e66c5115ce3d8e06dbdef7967635532ef"
 BOT_RUNS = 2
-RETIRED = {"network": ("estate", "mtu"), "compute": ("slots",), "flavors": ("range",)}
+RETIRED = {"network": ("estate", "mtu"), "compute": ("slots", "target_tag"), "flavors": ("range",),
+           "images": ("target",)}
 DOCKER_DEFAULT_POOLS = ("172.17.0.0/16", "172.18.0.0/16", "172.19.0.0/16", "172.20.0.0/14",
                         "172.24.0.0/14", "172.28.0.0/14", "192.168.0.0/16")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
@@ -224,7 +225,6 @@ class Cloud:
     images: dict[str, str] = field(default_factory=dict)
     pool: dict[str, int] = field(default_factory=lambda: dict(POOL))
     max_ranges: int = 0
-    target_tag: str = TARGET_TAG
     allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
     public_url: str = ""
     trusted_proxies: tuple[str, ...] = ()
@@ -246,7 +246,7 @@ class Cloud:
             "cidr": self.platform_cidr, "dns": ",".join(self.dns),
             "repository": self.repository, "ref": self.ref,
             "subnets": joined(self.inside), "management": self.inside["mgmt"],
-            "pool": joined(self.pool), "max_ranges": str(self.max_ranges), "images": joined(self.images), "target_tag": self.target_tag,
+            "pool": joined(self.pool), "max_ranges": str(self.max_ranges), "images": joined(self.images),
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
             "allowed": ",".join(self.allowed), "public_url": self.public_url,
             "trusted_proxies": ",".join(self.trusted_proxies), "bot_runs": str(self.bot_runs),
@@ -346,13 +346,14 @@ def _address(value) -> str | None:
     return None
 
 
-def _named_per(value, keys: tuple[str, ...], what: str, required: tuple[str, ...] = ()) -> str | None:
+def _named_per(value, keys: tuple[str, ...], what: str, required: tuple[str, ...] = (),
+               retired: tuple[str, ...] = ()) -> str | None:
     if not isinstance(value, dict):
         return f"must map {', '.join(keys)} to {what} names"
     missing = [key for key in required if key not in value]
     if missing:
         return f"lacks {', '.join(missing)}"
-    extra = [key for key in value if key not in keys and key not in RETIRED["flavors"]]
+    extra = [key for key in value if key not in keys and key not in retired]
     if extra:
         return f"names {', '.join(map(str, extra))}, which is none of {', '.join(keys)}"
     wrong = [key for key, name in value.items() if key in keys and _name(name)]
@@ -360,16 +361,11 @@ def _named_per(value, keys: tuple[str, ...], what: str, required: tuple[str, ...
 
 
 def _flavors(value) -> str | None:
-    return _named_per(value, ("platform", *ROLES), "flavor", ("platform",))
+    return _named_per(value, ("platform", *ROLES), "flavor", ("platform",), RETIRED["flavors"])
 
 
 def _images(value) -> str | None:
-    return _named_per(value, ROLES, "image")
-
-
-def _tag(value) -> str | None:
-    return None if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) else (
-        "must be the full commit the target image's wargame images were pulled at (CR_IMAGE_TAG of its bake)")
+    return _named_per(value, IMAGE_ROLES, "image", retired=RETIRED["images"])
 
 
 def _pool(value) -> str | None:
@@ -408,7 +404,7 @@ SCHEMA = {
     "compute": {
         "base_image": (_name, True), "availability_zone": (_optional_name, False),
         "flavors": (_flavors, True), "images": (_images, False), "pool": (_pool, False),
-        "max_ranges": (_max_ranges, False), "target_tag": (_tag, False),
+        "max_ranges": (_max_ranges, False),
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
     "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
@@ -516,10 +512,11 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         base_image=compute["base_image"],
         availability_zone=compute.get("availability_zone") or "",
         flavors={**{role: SLOT_FLAVOR for role in ROLES}, **flavors},
-        images={**{role: SLOT_IMAGE.format(role=role) for role in ROLES}, **(compute.get("images") or {})},
+        images={**{role: SLOT_IMAGE.format(role=role) for role in IMAGE_ROLES},
+                **{str(role): name for role, name in (compute.get("images") or {}).items()
+                   if role not in RETIRED["images"]}},
         pool={str(wargame): count for wargame, count in (compute.get("pool") or POOL).items()},
         max_ranges=compute.get("max_ranges") or 0,
-        target_tag=compute.get("target_tag") or TARGET_TAG,
         allowed=tuple(map(str, network.get("allowed") or OPEN_TO_ALL)),
         key_name=keys["key_name"], key_file=keys["key_file"],
         range_key=keys["range"],

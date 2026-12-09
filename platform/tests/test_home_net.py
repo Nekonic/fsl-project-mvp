@@ -22,15 +22,14 @@ def origins():
 
 def lans_by_holding_origins():
     held, estate = [], []
-    for path in sorted((ROOT / "wargames").glob("*/topology.yaml")):
-        topology = yaml.safe_load(path.read_text())
-        origin_lans = {
-            port["lan"] for node in topology["nodes"].values()
-            for port in node.get("ports") or [] if port.get("origins")
-        }
-        for lan, cidrs in topology["lans"].items():
-            side = held if lan in origin_lans else estate
-            side.extend((path.parent.name, lan, ipaddress.ip_network(cidr)) for cidr in cidrs)
+    topology = yaml.safe_load((ROOT / "deploy/range/topology.yaml").read_text())
+    origin_lans = {
+        port["lan"] for node in topology["nodes"].values()
+        for port in node.get("ports") or [] if port.get("origins")
+    }
+    for lan, cidrs in topology["lans"].items():
+        side = held if lan in origin_lans else estate
+        side.extend(("range", lan, ipaddress.ip_network(cidr)) for cidr in cidrs)
     return held, estate
 
 

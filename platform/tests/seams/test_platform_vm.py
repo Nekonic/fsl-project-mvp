@@ -123,11 +123,10 @@ def test_the_platform_reads_the_image_sources_it_bundles():
     mounted = {
         volume.split(":")[1] for volume in service["volumes"] if volume.startswith("./")
     }
-    from sandbox import stack_plan
+    from cr.config import RANGE_TEMPLATE
+    from sandbox import targets
 
-    wargames = stack_plan.wargames(ROOT)
-    for path in (*(stack_plan.read(ROOT, wargame).filling("sensor").baseline for wargame in wargames),
-                 *(stack_plan.DEFINITION.format(wargame=wargame) for wargame in wargames)):
+    for path in (RANGE_TEMPLATE, *(targets.DECLARED.format(wargame=wargame) for wargame in targets.declared(ROOT))):
         assert any(f"{source}/{path}".startswith(f"{m}/") or f"{source}/{path}" == m
                    for m in mounted), path
 
