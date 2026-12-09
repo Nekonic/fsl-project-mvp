@@ -131,8 +131,6 @@ def chosen_cases(found: Round, declared, cases: Sequence[str] | None) -> list[st
     setup = found.snapshot.get("round") or {}
     if cases:
         malicious = [case for case in dict.fromkeys(cases) if declared.case(case).malicious]
-    elif setup.get("probe_cases"):
-        malicious = list(setup["probe_cases"])
     else:
         malicious = [case.name for case in declared.cases if case.malicious]
     benign = list(setup.get("benign_cases") or declared.benign_cases)

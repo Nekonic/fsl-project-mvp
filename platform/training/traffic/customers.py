@@ -61,10 +61,6 @@ def benign_cases(found: Round) -> list[str]:
             if case.get("malicious") is False and "tool" not in case]
 
 
-def every(found: Round) -> timedelta:
-    return timedelta(seconds=int(setup(found).get("benign_every_s") or BENIGN_EVERY_S))
-
-
 def benign_sent(found: Round):
     return CustomerRequest.objects.filter(round=found).exclude(benign_case=None)
 
@@ -79,7 +75,7 @@ def passes(found: Round) -> int:
 
 def due(found: Round, now: datetime) -> bool:
     last = benign_sent(found).order_by("-sent_at").values_list("sent_at", flat=True).first()
-    return last is None or now - last >= every(found)
+    return last is None or now - last >= timedelta(seconds=BENIGN_EVERY_S)
 
 
 def origin_of(origins: Sequence[Mapping[str, Any]]) -> dict[str, str]:
@@ -349,11 +345,6 @@ def pull(found: Round) -> int:
             return taken
 
 
-def profile_of(found: Round, declared: Mapping[str, Any]) -> str:
-    chosen = setup(found).get("traffic") or declared["default_profile"]
-    return chosen if chosen in declared["profiles"] else declared["default_profile"]
-
-
 def fresh_passwords(found: Round) -> dict[str, str]:
     try:
         declared = declared_traffic(found.snapshot["wargame"]["id"])
@@ -372,7 +363,7 @@ def start(found: Round, passwords: Mapping[str, str]) -> bool:
     if declared is None:
         return False
     declared = signing_in(declared, passwords)
-    profile = profile_of(found, declared)
+    profile = declared["default_profile"]
     available = attack_origins.customer_origins(found)
     hosts = list(found.snapshot["wargame"]["hosts"])
     target = f"http://{hosts[0]}"

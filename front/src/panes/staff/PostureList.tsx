@@ -1,7 +1,8 @@
 import { Card, ErrorNotice, Link, Loading, Table, type Column } from "../../ui";
 import { navigate } from "../../router";
-import { grouped, usePostures, useWargames, wargameLabel } from "./catalog";
-import { ruleCount } from "./document";
+import { useResource } from "../../api/hooks";
+import { wargameName } from "../../wargame";
+import { grouped, ruleCount } from "./document";
 import { t } from "../../strings";
 import type { Schemas } from "../../api/client";
 
@@ -32,17 +33,17 @@ export interface PostureListProps {
 }
 
 export function PostureList({ hrefOf }: PostureListProps) {
-  const postures = usePostures();
-  const { wargames, loading: wargamesLoading } = useWargames();
+  const postures = useResource("/api/staff/postures/", {});
+  const wargames = useResource("/api/staff/wargames/", {});
   if (postures.loading && !postures.data) return <Loading>{t("common.loading")}</Loading>;
   if (postures.error) return <ErrorNotice error={postures.error} />;
   const kept = (postures.data ?? []).filter((posture) => !leftByAcceptance(posture));
-  if (kept.length && wargamesLoading) return <Loading>{t("common.loading")}</Loading>;
-  const rows = grouped(kept, (posture) => posture.wargame, wargames)
+  if (kept.length && wargames.loading && !wargames.data) return <Loading>{t("common.loading")}</Loading>;
+  const rows = grouped(kept, (posture) => posture.wargame, wargames.data ?? [])
     .flatMap((group) => [...group.items].sort((one, two) => one.name.localeCompare(two.name)));
   const columns: Column<Posture>[] = [
     { key: "name", label: t("staff.posture.name"), kind: "strong", width: "26%", cell: (posture) => <Link href={hrefOf(posture.id)}>{posture.name}</Link> },
-    { key: "wargame", label: t("col.wargame"), kind: "nowrap", width: "16%", cell: (posture) => wargameLabel(posture.wargame) },
+    { key: "wargame", label: t("col.wargame"), kind: "nowrap", width: "16%", cell: (posture) => wargameName(posture.wargame) },
     { key: "ids", label: t("pane.ids_rules"), kind: "nowrap", width: "14%", cell: (posture) => idsCell(posture.suricata_rules ?? "") },
     { key: "waf", label: t("staff.posture.waf_files"), kind: "break", cell: (posture) => wafCell(posture.waf_files) },
   ];

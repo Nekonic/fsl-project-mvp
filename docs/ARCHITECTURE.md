@@ -124,7 +124,11 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 
 ### 문제(스태프)
 
-봇 매치업용 문제는 매치업과 시간 제한, 라운드를 시작할 때의 방어 설정인 posture를 정합니다. 룰 테스트에 쓸 케이스와 목표, 고객 트래픽도 문제에 들어갑니다.
+문제는 워게임, 학습자 자리(방어, 공격, 둘 다), 봇 단계 하나, 시작 방어 설정(posture), 제한 시간(화면은 분, 문서는
+`time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 자리에 공격이 있을 때만 넣습니다. 학습자 자리에서 대전
+방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 둘 다는 둘 모두), 문제는 워게임의
+목표를 모두 씁니다. 룰 테스트는 워게임의 공격 케이스를 모두 다시 보내고, 고객 트래픽은 워게임의 기본 프로필로 1분마다
+돕니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
@@ -134,7 +138,7 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 | 스태프 API | 용도 |
 |---|---|
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
-| `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.matchups[0]`)로 옴 |
+| `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.bot_steps[0]`)로 옴 |
 | `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
 | `POST /api/staff/wargames/<id>/probes/record/` | 룰 테스트용 probes 만들기 |
 
@@ -325,9 +329,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
                staff/  ProblemList  ProblemEditor  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
-                       RoundSetupEditor(봇 난이도)  MissionsEditor(문제의 미션 단계, 비우면 워게임 기본)
-                       WargameCatalog(워게임의 목표와 케이스 목록)
-                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정)
+                       MissionsEditor(문제의 미션 단계, 학습자 자리에 공격이 있을 때만)
+                       document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 자리에 맞춘 봇 단계 이름, 워게임별 묶기)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
                RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)

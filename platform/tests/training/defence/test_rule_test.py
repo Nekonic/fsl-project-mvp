@@ -39,7 +39,8 @@ def test_an_ids_test_replays_the_probe_set_offline_and_says_per_case_whether_it_
     assert {row["refused"] for row in result["cases"]} == {None}
     assert "totals" not in result and not result["passed"]
     assert result["failed_benign"] == ["board-normal-search-with-apostrophe"]
-    assert result["untested"] == []
+    assert {row["reason"] for row in result["untested"]} == {"not_recorded"}
+    assert not {row["case"] for row in result["untested"]} & set(RECORDED)
     search = next(row for row in result["cases"] if row["case"] == "board-sqli-search")
     assert search["alerts"] == [{"rule": "1001", "signature": "SQL injection in search"}]
     assert search["corroborated"] is False and search["recorded_run"] is False

@@ -8,7 +8,7 @@ CANDIDATE = (
     'flow:established,to_server; http.uri; content:"1=1"; sid:9009982; rev:1;)\n'
 )
 NOT_NGINX = "not_a_directive on;\n"
-SETUP = plays.Setup(wargame="w1", title="Acceptance terminal reload board", probe_cases=(CONTROL,))
+SETUP = plays.Setup(wargame="w1", title="Acceptance terminal reload board")
 
 
 @pytest.fixture(scope="module")

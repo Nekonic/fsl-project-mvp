@@ -162,7 +162,7 @@ def test_an_attacker_s_refused_request_counts_nothing(board_round, defender, cyb
 
 
 def test_a_wargame_without_customers_counts_no_refused_request_as_a_mistake(source, cyber_range, learner, es):
-    problem = content.save_document(factories.round_problem(problem={"wargame": "w2"}, objectives=["corp-rogue-admin"]))
+    problem = content.save_document(factories.round_problem(problem={"wargame": "w2"}))
     corp_round = rounds.opened(problem, opened_by=learner)
     rounds.playing(corp_round, "defence", user=learner)
     service.record_live_waf(corp_round, service.SETUP)

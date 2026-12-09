@@ -129,6 +129,5 @@ class Wargames(APIView):
         return Response(serializers.Wargame(service.wargames(), many=True,
                                             context={"waf_files": service.waf_files(),
                                                      "objective_names": service.objective_names,
-                                                     "probe_cases": service.probe_case_choices,
                                                      "cases_of": service.cases_of,
                                                      "probes_of": service.probes_of}).data)

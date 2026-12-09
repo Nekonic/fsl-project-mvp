@@ -61,11 +61,10 @@ def test_validator_errors_come_back_by_path_and_nothing_is_saved(source, as_staf
 
 @pytest.mark.parametrize("setup, path, code", [
     ({"posture": "nowhere"}, "round.posture", "unknown_posture"),
-    ({"traffic": "crowd"}, "round.traffic", "unknown_profile"),
-    ({"matchups": ["atk_vs_bot"]}, "round.matchups[0]", "matchup_not_allowed"),
-    ({"objectives": ["corp-rogue-admin"]}, "round.objectives[0]", "unknown_objective"),
-    ({"probe_cases": ["board-sqli-union-search"]}, "round.probe_cases[0]", "not_recorded"),
-    ({"probe_cases": ["board-normal-post-list"]}, "round.probe_cases[0]", "not_malicious"),
+    ({"matchups": ["def_vs_bot"]}, "round.matchups", "unknown_field"),
+    ({"objectives": ["board-auth-user-admin"]}, "round.objectives", "unknown_field"),
+    ({"bot_steps": ["9"]}, "round.bot_steps[0]", "unknown_step"),
+    ({"missions": [{"key": "a", "name": "a", "check": "request /"}]}, "round.missions", "missions_need_attack_seat"),
     ({"time_limit": 600}, "round.time_limit", "unknown_field"),
     ({"hp": {"budget": 100}}, "round.hp", "unknown_field"),
 ])
@@ -73,13 +72,18 @@ def test_round_setup_errors_come_back_by_path(source, as_staff, setup, path, cod
     refused(as_staff.post("/api/staff/problems/", factories.round_problem(**setup), format="json"), 400, code, path)
 
 
-def test_a_round_problem_probes_recorded_attack_cases_and_names_its_posture(source, as_staff):
-    answer = as_staff.post("/api/staff/problems/", factories.round_problem(probe_cases=["board-sqli-search"],
-                                                                           traffic="plain"), format="json")
+def test_a_round_problem_stores_its_seat_step_posture_and_time_limit(source, as_staff):
+    answer = as_staff.post("/api/staff/problems/", factories.round_problem({"side": "both"}, bot_steps=["2"],
+                                                                           time_limit_s=1200), format="json")
 
     assert answer.status_code == 201, answer.content
-    assert answer.json()["round"] == {**factories.ROUND["round"], "probe_cases": ["board-sqli-search"],
-                                           "traffic": "plain"}
+    assert answer.json()["problem"]["side"] == "both"
+    assert answer.json()["round"] == {**factories.ROUND["round"], "bot_steps": ["2"], "time_limit_s": 1200}
+
+
+def test_a_published_problem_names_exactly_one_bot_step(source, as_staff):
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem({"published": True}, bot_steps=["1", "2"]),
+                          format="json"), 400, "one_bot_step", "round.bot_steps")
 
 
 def test_validate_reports_errors_by_path_without_saving(source, as_staff):
@@ -132,10 +136,10 @@ def test_a_put_without_a_base_revision_is_refused(saved, as_staff):
 
 def test_an_invalid_put_leaves_the_stored_document_and_revision_alone(saved, as_staff):
     problem_id = saved["problem"]["id"]
-    document = factories.round_problem(objectives=["board-nothing"])
+    document = factories.round_problem(bot_steps=["9"])
 
     refused(as_staff.put(f"/api/staff/problems/{problem_id}/", {**document, "base_revision": 1}, format="json"),
-            400, "unknown_objective", "round.objectives[0]")
+            400, "unknown_step", "round.bot_steps[0]")
 
     assert as_staff.get(f"/api/staff/problems/{problem_id}/").json() == saved
 
@@ -186,6 +190,51 @@ def test_an_import_of_a_document_exported_with_the_old_attack_cards_loads_withou
     assert "cards" not in as_staff.get(f"/api/staff/problems/{imported.json()['problem']['id']}/export/").json()["round"]
 
 
+def test_an_import_of_a_document_exported_before_the_learner_seat_loads_without_the_removed_round_keys(saved, as_staff):
+    exported = as_staff.get(f"/api/staff/problems/{saved['problem']['id']}/export/").json()
+    removed = {"matchups": ["def_vs_bot"], "objectives": ["board-auth-user-admin"], "traffic": None,
+               "probe_cases": ["board-sqli-search"], "benign_every_s": 30}
+    exported["round"].update(removed)
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert imported.json()["round"] == factories.ROUND["round"]
+
+
+OLD_STEPS = [{"key": "visit", "name": "Visit", "check": "request /"}]
+
+
+def test_an_old_export_of_a_defence_problem_with_mission_steps_imports_without_them(source, as_staff):
+    exported = factories.round_problem({"side": "defence"}, missions=OLD_STEPS, matchups=["def_vs_bot"],
+                                       objectives=[], probe_cases=[], traffic=None, benign_every_s=30)
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert imported.json()["problem"]["side"] == "defence" and imported.json()["round"]["missions"] is None
+
+
+@pytest.mark.parametrize("matchups, side, missions", [
+    (["def_vs_bot"], "defence", None),
+    (["atk_vs_bot"], "attack", OLD_STEPS),
+    (["def_vs_bot", "atk_vs_bot"], "both", OLD_STEPS),
+])
+def test_an_old_export_of_a_both_problem_takes_the_seat_migration_0023_gives_the_stored_row(
+        source, as_staff, matchups, side, missions):
+    exported = factories.round_problem({"side": "both"}, missions=OLD_STEPS, matchups=matchups)
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert (imported.json()["problem"]["side"], imported.json()["round"]["missions"]) == (side, missions)
+
+
+def test_a_current_document_of_a_defence_problem_with_mission_steps_is_still_refused_on_import(source, as_staff):
+    refused(as_staff.post("/api/staff/problems/import/", factories.round_problem(missions=OLD_STEPS), format="json"),
+            400, "missions_need_attack_seat", "round.missions")
+
+
 def test_an_import_is_validated_like_any_save(source, as_staff):
     refused(as_staff.post("/api/staff/problems/import/", broken(lambda doc: doc["problem"].update(side="red")),
                           format="json"), 400, "not_a_choice", "problem.side")
@@ -195,7 +244,7 @@ def test_an_import_error_on_a_closed_set_names_the_values_it_allows(source, as_s
     def edit(doc):
         doc["colour"] = "red"
         doc["start_posture"]["owner"] = "x"
-        doc["round"].update(posture="nowhere", traffic="nowhere")
+        doc["round"].update(posture="nowhere", bot_steps=["9"])
 
     answer = as_staff.post("/api/staff/problems/import/", broken(edit), format="json")
 
@@ -203,7 +252,7 @@ def test_an_import_error_on_a_closed_set_names_the_values_it_allows(source, as_s
     allowed = {error["path"]: error.get("params", {}).get("choices") for error in answer.json()["errors"]}
     assert allowed["colour"] == ["problem", "round", "start_posture"]
     assert allowed["start_posture.owner"] == ["name", "suricata_rules", "waf_files"]
-    assert allowed["round.traffic"] == sorted(catalog.read(problems.source(), "w1").traffic_profiles)
+    assert allowed["round.bot_steps[0]"] == ["1", "2", "3"]
     assert "placeholder start" in allowed["round.posture"]
 
 
@@ -244,15 +293,6 @@ def test_a_learner_is_refused_every_staff_problem_route(saved, as_learner):
     refused(as_learner.post("/api/staff/problems/validate/", factories.round_problem(), format="json"), 403, "not_staff")
 
 
-def test_the_staff_wargame_list_offers_the_recorded_attack_cases_a_round_may_test_with(source, as_staff):
-    listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
-
-    assert sorted(case["name"] for case in listed["w1"]["probe_cases"]) == sorted(
-        ("board-sqli-search", "board-sqli-login-bypass"))
-    assert all(case["title"] for case in listed["w1"]["probe_cases"])
-    assert listed["w2"]["probe_cases"] == []
-
-
 def test_the_staff_wargame_list_carries_every_case_of_the_wargame_for_the_editor_s_catalog(source, as_staff):
     listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
 
@@ -272,7 +312,7 @@ def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_h
 
 def test_the_check_of_an_empty_draft_names_what_publishing_it_still_needs_while_saving_the_draft_succeeds(
         source, as_staff):
-    draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[], objectives=[])
+    draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[])
 
     found = as_staff.post("/api/staff/problems/validate/", draft, format="json").json()
 
@@ -293,11 +333,12 @@ def test_a_problem_still_names_its_author_after_the_author_s_account_is_deleted(
     assert as_staff.get(f"/api/staff/problems/{written['problem']['id']}/").json()["problem"]["author"] == "writer"
 
 
+ATTACKER = {"side": "attack"}
 STEPS = [{"key": "probe", "name": "probe the admin page", "check": "request /admin/"}]
 
 
 def test_a_problem_s_own_steps_are_stored_exported_and_frozen(source, as_staff):
-    answer = as_staff.post("/api/staff/problems/", factories.round_problem(missions=STEPS), format="json")
+    answer = as_staff.post("/api/staff/problems/", factories.round_problem(ATTACKER, missions=STEPS), format="json")
     problem_id = answer.json()["problem"]["id"]
 
     assert answer.status_code == 201 and answer.json()["round"]["missions"] == STEPS
@@ -306,7 +347,7 @@ def test_a_problem_s_own_steps_are_stored_exported_and_frozen(source, as_staff):
 
 
 def test_an_empty_step_list_is_kept_apart_from_none_given(source, as_staff):
-    empty = as_staff.post("/api/staff/problems/", factories.round_problem(missions=[]), format="json").json()
+    empty = as_staff.post("/api/staff/problems/", factories.round_problem(ATTACKER, missions=[]), format="json").json()
     default = as_staff.post("/api/staff/problems/", factories.round_problem(), format="json").json()
 
     assert empty["round"]["missions"] == [] and default["round"]["missions"] is None
@@ -322,14 +363,13 @@ def test_an_empty_step_list_is_kept_apart_from_none_given(source, as_staff):
     ({"key": "a"}, "round.missions", "not_a_list"),
 ])
 def test_broken_steps_are_refused_by_path(source, as_staff, steps, path, code):
-    refused(as_staff.post("/api/staff/problems/", factories.round_problem(missions=steps), format="json"), 400, code,
-            path)
+    refused(as_staff.post("/api/staff/problems/", factories.round_problem(ATTACKER, missions=steps), format="json"), 400,
+            code, path)
 
 
 def test_a_loot_step_is_refused_where_the_wargame_takes_no_loot(source, as_staff):
-    document = factories.round_problem(missions=[{"key": "a", "name": "a", "check": "loot"}])
-    document["problem"]["wargame"] = "w2"
-    document["round"]["objectives"] = []
+    document = factories.round_problem({"wargame": "w2", "side": "attack"},
+                                       missions=[{"key": "a", "name": "a", "check": "loot"}])
 
     refused(as_staff.post("/api/staff/problems/", document, format="json"), 400, "loot_not_taken",
             "round.missions[0].check")

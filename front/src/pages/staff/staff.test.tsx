@@ -289,7 +289,7 @@ describe("Range", () => {
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
         return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
-          waf_files: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
+          waf_files: [], objectives: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
       }
       return new Promise<Response>(() => undefined);
     }));
@@ -308,7 +308,7 @@ describe("Range", () => {
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
         return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], objective_model: "", case_file: "", default_traffic: null,
-          waf_files: [], objectives: [], probe_cases: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
+          waf_files: [], objectives: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
       }
       return new Promise<Response>(() => undefined);
     }));

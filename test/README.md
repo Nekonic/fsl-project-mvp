@@ -43,7 +43,7 @@ acceptance check reads as "passed".
    requests through `POST requests/` and runs tools through `POST tools/`.
    Every answer carries the action's marker, and `plays.marked` ties the alerts
    in `GET defence/alerts/` to it by `request_id`.
-4. The platform fires the benign cases itself, every `benign_every_s`, so benign
+4. The platform fires the benign cases itself, once a minute, so benign
    traffic comes from the customers, never from the attack player. A reload in
    the terminal is the rule test: a WAF reload that can refuse waits while the
    platform replays every benign case and is refused when one is refused
@@ -58,7 +58,7 @@ acceptance check reads as "passed".
    stack and builds it again.
 
 A test that needs another problem passes a `plays.Setup` (its own title,
-posture, probe cases, side and matchups) to `plays.play` or
+posture and learner seat `side`) to `plays.play` or
 `plays.Round`, with `matchup="atk_vs_bot"` when the defence player is the bot.
 `played.attack` and `played.defence` are the clients of the two players: a bot's
 player token, or the signed-in operator. A `pvp` round passes `humans=`, a

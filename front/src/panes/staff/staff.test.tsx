@@ -2,11 +2,9 @@ import { cleanup, fireEvent, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { navigate } from "../../router";
 import { errorLine, t } from "../../strings";
-import { LineList } from "../../ui";
-import { fieldName } from "./document";
+import { botStepLabel, built, draftOf, fieldName, minutesOf, secondsOf } from "./document";
 import { ProblemEditor } from "./ProblemEditor";
 import { importRefusal, ImportErrors } from "./ProblemImport";
-import { WargameCatalog } from "./WargameCatalog";
 import { leftByAcceptance, leftByTests } from "./PostureList";
 
 function json(body: unknown): Response {
@@ -15,7 +13,7 @@ function json(body: unknown): Response {
 
 const STORED = {
   problem: { id: 12, revision: 3, wargame: "w1", side: "defence", title: "Placeholder round", summary: "", body: "", published: false },
-  round: { matchups: ["def_vs_bot"], posture: null, probe_cases: [], objectives: [], benign_every_s: 60, time_limit_s: 900, bot_steps: [] },
+  round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null },
   start_posture: null,
 };
 
@@ -25,6 +23,7 @@ function editorServer(validated: Array<Record<string, unknown>> = []) {
     if (url.startsWith("/api/staff/problems/validate/")) return json({ ok: validated.length === 0, errors: validated });
     if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
     if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+    if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }, { id: "3" }]);
     return json([]);
   }));
 }
@@ -50,8 +49,38 @@ afterEach(() => {
 describe("problem editor field names", () => {
   it("names a field in Korean rather than by its document path", () => {
     expect(fieldName("problem.title")).toBe(t("staff.problem.title"));
-    expect(fieldName("round.probe_cases[1]")).toBe(t("staff.field.nth", { field: t("staff.round.probe_cases"), n: 2 }));
+    expect(fieldName("round.bot_steps[1]")).toBe(t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 2 }));
     expect(fieldName("round.posture")).toBe(t("staff.problem.start_posture"));
+  });
+});
+
+describe("problem draft", () => {
+  it("writes the time limit in minutes and stores it in seconds", () => {
+    expect(minutesOf(900)).toBe("15");
+    expect(minutesOf(null)).toBe("");
+    expect(secondsOf("20")).toBe(1200);
+    expect(secondsOf(" ")).toBeNull();
+  });
+
+  it("shows a stored limit that is not whole minutes as it is and keeps it when saved back", () => {
+    expect(minutesOf(90)).toBe("1.5");
+    expect(secondsOf(minutesOf(90))).toBe(90);
+    expect(secondsOf(minutesOf(100))).toBe(100);
+    expect(secondsOf("2.5")).toBe(150);
+  });
+
+  it("names the bot step after the seat the bot takes", () => {
+    expect([botStepLabel("defence"), botStepLabel("attack"), botStepLabel("both")]).toEqual(
+      ["staff.round.bot_step.attack", "staff.round.bot_step.defence", "staff.round.bot_steps"]);
+  });
+
+  it("keeps one bot step and sends mission steps only with an attack seat", () => {
+    const steps = [{ key: "a", name: "Find the login", check: "request /accounts/login/" }];
+    const draft = draftOf({ ...STORED, round: { ...STORED.round, bot_steps: ["1", "2"], missions: steps } } as Parameters<typeof draftOf>[0]);
+    expect(draft.round.bot_steps).toEqual(["1"]);
+    expect(built(draft).round?.missions).toBeNull();
+    expect(built({ ...draft, problem: { ...draft.problem, side: "attack" } }).round?.missions).toEqual(steps);
+    expect(built({ ...draft, problem: { ...draft.problem, side: "both" }, round: { ...draft.round, missions: [] } }).round?.missions).toBeNull();
   });
 });
 
@@ -66,14 +95,8 @@ describe("every path a problem import can refuse", () => {
     ["problem.summary", t("staff.problem.summary")],
     ["problem.body", t("staff.problem.body")],
     ["problem.published", t("staff.publish")],
-    ["round.matchups", t("staff.round.matchups")],
-    ["round.matchups[0]", t("staff.field.nth", { field: t("staff.round.matchups"), n: 1 })],
     ["round.posture", t("staff.problem.start_posture")],
-    ["round.probe_cases", t("staff.round.probe_cases")],
-    ["round.probe_cases[2]", t("staff.field.nth", { field: t("staff.round.probe_cases"), n: 3 })],
-    ["round.objectives[0]", t("staff.field.nth", { field: t("staff.round.objectives"), n: 1 })],
-    ["round.traffic", t("staff.round.traffic")],
-    ["round.benign_every_s", t("staff.round.benign_every")],
+    ["round.missions", t("staff.round.missions")],
     ["round.time_limit_s", t("staff.round.time_limit")],
     ["round.bot_steps", t("staff.round.bot_steps")],
     ["round.bot_steps[0]", t("staff.field.nth", { field: t("staff.round.bot_steps"), n: 1 })],
@@ -94,10 +117,7 @@ describe("every path a problem import can refuse", () => {
     const repeated: Array<[string, string, string]> = [
       ["problem.wargame", "unknown_wargame", "워게임"],
       ["round.posture", "unknown_posture", "방어 설정"],
-      ["round.traffic", "unknown_profile", "프로필"],
-      ["round.objectives[0]", "unknown_objective", "목표"],
-      ["round.probe_cases[0]", "unknown_case", "케이스"],
-      ["round.matchups[0]", "matchup_not_allowed", "대전 방식"],
+      ["round.bot_steps[0]", "unknown_step", "봇 단계"],
     ];
     for (const [path, code, noun] of repeated) {
       expect(fieldName(path)).toContain(noun);
@@ -140,45 +160,6 @@ describe("problem import errors", () => {
   });
 });
 
-describe("LineList", () => {
-  it("disables the add button while the input is empty", () => {
-    const page = render(<LineList lines={[]} removeLabel="x" onRemove={() => undefined} addLabel="add" placeholder="id" onAdd={() => undefined} />);
-    expect(buttonNamed(page.container, "add").disabled).toBe(true);
-    fireEvent.input(page.getByLabelText("id"), { target: { value: "case-one" } });
-    expect(buttonNamed(page.container, "add").disabled).toBe(false);
-  });
-
-  it("shows the refusal and keeps the typed text when the add is refused", async () => {
-    const added: string[] = [];
-    const page = render(<LineList lines={[]} removeLabel="x" onRemove={() => undefined} addLabel="add" placeholder="id"
-      onAdd={async (text) => { added.push(text); return "refused"; }} />);
-    fireEvent.input(page.getByLabelText("id"), { target: { value: "no-such-case" } });
-    fireEvent.click(buttonNamed(page.container, "add"));
-    await vi.waitFor(() => expect(page.container.textContent).toContain("refused"));
-    expect(added).toEqual(["no-such-case"]);
-    expect((page.getByLabelText("id") as HTMLInputElement).value).toBe("no-such-case");
-  });
-});
-
-describe("WargameCatalog", () => {
-  it("lists the wargame's objectives and cases with their kind, probes and match string", () => {
-    const wargame = {
-      id: "w1", objectives: [{ key: "board-auth-user-admin", name: "Admin taken" }],
-      cases: [
-        { name: "board-sqli-search", title: "Search SQLi", malicious: true, tool_case: false, recorded: true, expect: "SQL" },
-        { name: "board-normal-search", title: "Search", malicious: false, tool_case: false, recorded: false, expect: null },
-      ],
-    } as unknown as Parameters<typeof WargameCatalog>[0]["wargame"];
-    const page = render(<WargameCatalog wargame={wargame} />);
-    const text = page.container.textContent ?? "";
-    expect(text).toContain("Admin taken");
-    expect(text).toContain(t("case_kind.benign"));
-    expect(text).toContain(t("staff.catalog.recorded_no"));
-    expect(page.container.querySelector(".badge")).toBeNull();
-    expect(text).toContain("SQL");
-  });
-});
-
 describe("ProblemEditor", () => {
   it("titles a refused save as a save that failed and offers no separate check", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -205,28 +186,75 @@ describe("ProblemEditor", () => {
     expect(labels.length).toBe(1);
   });
 
-  it("explains nothing under an empty attack case list and names each chosen case by its title", async () => {
+  it("labels the bot step by the seat the bot takes and offers mission steps only with an attack seat", async () => {
     editorServer();
-    const empty = await editor();
-    expect(empty.container.textContent).not.toContain("비워 두면");
-    cleanup();
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith("/api/staff/problems/12/")) return json({ ...STORED, round: { ...STORED.round, probe_cases: ["board-sqli-search"] } });
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [], probe_cases: [{ name: "board-sqli-search", title: "Search SQLi" }] }]);
-      return json([]);
-    }));
-    const chosen = await editor();
-    await vi.waitFor(() => expect(chosen.container.textContent).toContain("Search SQLi · board-sqli-search"));
+    const page = await editor();
+    const labels = () => [...page.container.querySelectorAll(".field-label, .label")].map((node) => node.textContent?.trim());
+    expect(labels()).toContain(t("staff.round.bot_step.attack"));
+    expect(labels()).not.toContain(t("staff.round.missions"));
+    fireEvent.click(buttonNamed(page.container, t("side.attack")));
+    expect(labels()).toContain(t("staff.round.bot_step.defence"));
+    expect(labels()).toContain(t("staff.round.missions"));
+    fireEvent.click(buttonNamed(page.container, t("staff.problem.seat_both")));
+    expect(labels()).toContain(t("staff.round.bot_steps"));
+    expect(page.getByDisplayValue("15")).toBeTruthy();
   });
 
-  it("refuses an unknown case at add time with the server's message", async () => {
-    editorServer([{ path: "round.probe_cases[0]", code: "unknown_case" }]);
+  it("keeps the time limit as typed, so 2 . 5 minutes saves 150 seconds", async () => {
+    const sent: Array<Record<string, any>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        sent.push(body);
+        return json({ ...STORED, round: body.round });
+      }
+      if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
+      return json([]);
+    }));
     const page = await editor();
-    fireEvent.input(page.getByLabelText(t("staff.round.case_placeholder")), { target: { value: "no-such-case" } });
-    fireEvent.click(buttonNamed(page.container, t("staff.round.case_add")));
-    await vi.waitFor(() => expect(page.container.textContent).toContain(t("error.unknown_case")));
-    expect(page.container.querySelector(".case-line")).toBeNull();
+    const field = page.getByDisplayValue("15") as HTMLInputElement;
+    for (const typed of ["2", "2.", "2.5"]) {
+      fireEvent.input(field, { target: { value: typed } });
+      expect(field.value).toBe(typed);
+    }
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent.length).toBe(1));
+    expect(sent.map((body) => body.round.time_limit_s)).toEqual([150]);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.saved")));
+    expect(field.value).toBe("2.5");
+  });
+
+  it("shows a stored 90 seconds as 1.5 minutes and saves it back untouched as 90", async () => {
+    const sent: Array<Record<string, any>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const stored = { ...STORED, round: { ...STORED.round, time_limit_s: 90 } };
+      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
+        sent.push(JSON.parse(String(init.body)));
+        return json(stored);
+      }
+      if (url.startsWith("/api/staff/problems/12/")) return json(stored);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
+      return json([]);
+    }));
+    const page = await editor();
+    expect(page.getByDisplayValue("1.5")).toBeTruthy();
+    fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Changed" } });
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent.length).toBe(1));
+    expect(sent.map((body) => body.round.time_limit_s)).toEqual([90]);
+  });
+
+  it("has no wargame default steps, no objective picker and no attack case picker", async () => {
+    editorServer();
+    const page = await editor();
+    fireEvent.click(buttonNamed(page.container, t("side.attack")));
+    expect(page.container.querySelector("input[type=checkbox]")).toBeNull();
+    expect(page.container.querySelector("details")).toBeNull();
   });
 
   it("asks before leaving with unsaved edits and stays when the user declines", async () => {

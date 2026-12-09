@@ -25,7 +25,7 @@ def cloud(monkeypatch, tmp_path):
 
 @pytest.fixture
 def problem(db):
-    return content.save_document(factories.round_problem(objectives=["board-auth-user-admin"]))
+    return content.save_document(factories.round_problem())
 
 
 @pytest.fixture
@@ -59,8 +59,7 @@ def driven(allocation, problem, defender):
 
 @pytest.fixture
 def bot_problem(db):
-    return published(content.save_document(factories.round_problem(objectives=["board-auth-user-admin"],
-                                                                   bot_steps=["1", "2"])))
+    return published(content.save_document(factories.round_problem(bot_steps=["1", "2"])))
 
 
 def published(problem):

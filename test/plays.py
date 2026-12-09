@@ -62,7 +62,7 @@ def paranoia(level: int, inbound: int | None = None) -> str:
     return lines
 
 
-BENIGN_EVERY_S = 30
+BENIGN_EVERY_S = 60
 ROOM_WAIT = 3600
 POLL = 2
 SCORE_WAIT = 150.0
@@ -147,10 +147,8 @@ class Setup:
     wargame: str
     title: str
     side: str = "defence"
-    matchups: tuple[str, ...] = ("def_vs_bot",)
     suricata_rules: str = ""
     waf_files: dict = field(default_factory=lambda: dict(DETECT_WITHOUT_BLOCKING_SEARCH))
-    probe_cases: tuple[str, ...] = ()
 
 
 def round_document(setup: Setup) -> dict:
@@ -159,9 +157,7 @@ def round_document(setup: Setup) -> dict:
         "problem": {"wargame": setup.wargame, "side": setup.side, "title": setup.title,
                     "summary": "Live acceptance round", "body": "Driven by test/ through the schema",
                     "published": False},
-        "round": {"matchups": list(setup.matchups), "posture": posture, "probe_cases": list(setup.probe_cases),
-                  "objectives": objective_keys(setup.wargame), "traffic": None,
-                  "benign_every_s": BENIGN_EVERY_S, "time_limit_s": None},
+        "round": {"posture": posture, "time_limit_s": None},
         "start_posture": {"name": posture, "suricata_rules": setup.suricata_rules or declared_rules(setup.wargame),
                           "waf_files": setup.waf_files},
     }

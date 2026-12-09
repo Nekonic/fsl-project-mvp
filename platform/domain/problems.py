@@ -1,29 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from domain.missions import step_errors
-from domain.round_rules import ALLOWED_MATCHUPS, Matchup, Side, bot_sides
+from domain.missions import own_steps, step_errors
+from domain.round_rules import ALLOWED_MATCHUPS, Matchup, Side
 from domain.types import FieldError
 
 PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
-ROUND_FIELDS = ("matchups", "posture", "probe_cases", "objectives", "traffic", "benign_every_s",
-                "time_limit_s", "bot_steps", "missions")
-
-
-@dataclass(frozen=True)
-class CatalogCase:
-    malicious: bool
-    recorded: bool = False
-    tool_case: bool = False
+ROUND_FIELDS = ("posture", "time_limit_s", "bot_steps", "missions")
+ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
+SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
 
 
 @dataclass(frozen=True)
 class WargameCatalog:
-    cases: Mapping[str, CatalogCase] = field(default_factory=dict)
-    objectives: frozenset[str] = frozenset()
     steps: frozenset[str] = frozenset()
     takes_loot: bool = False
 
@@ -37,7 +29,6 @@ def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog]) -> list
 
     errors = _problem(problem, catalog)
     wargame = catalog.get(problem["wargame"]) if _named_in(problem.get("wargame"), catalog) else None
-    side = problem.get("side")
 
     setup = doc.get("round")
     if setup is None:
@@ -45,7 +36,7 @@ def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog]) -> list
     elif not isinstance(setup, Mapping):
         errors.append(FieldError("round", "not_an_object"))
     else:
-        errors.extend(_round(setup, wargame, side, problem.get("published") is True))
+        errors.extend(_round(setup, wargame, problem.get("side"), problem.get("published") is True))
     return errors
 
 
@@ -62,6 +53,19 @@ def matchups_for(side: object) -> tuple[str, ...]:
     sides = (side,) if side in tuple(Side) else tuple(Side)
     offered = set().union(*(ALLOWED_MATCHUPS[Side(one)] for one in sides))
     return tuple(matchup.value for matchup in Matchup if matchup in offered)
+
+
+def seat_before_matchups_removed(side: object, matchups: object, missions: object) -> tuple[object, object]:
+    played = matchups if isinstance(matchups, list) else []
+    if side == Side.BOTH and len(played) == 1 and played[0] in SEAT_OF_ONE_MATCHUP:
+        side = SEAT_OF_ONE_MATCHUP[played[0]]
+    if side == Side.DEFENCE and missions:
+        missions = None
+    return side, missions
+
+
+def seats_attack(side: object) -> bool:
+    return side in tuple(Side) and Side(side) in ATTACK_SEATS
 
 
 def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[FieldError]:
@@ -84,77 +88,28 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[Fi
 
 def _round(setup: Mapping, wargame: WargameCatalog | None, side: object, published: bool) -> list[FieldError]:
     errors = unknown_fields(setup, ROUND_FIELDS, "round")
-    matchups = setup.get("matchups")
-    offered = matchups_for(side)
-    if not isinstance(matchups, list) or not matchups:
-        errors.append(FieldError("round.matchups", "required", (("choices", offered),)))
-    else:
-        for index, matchup in enumerate(matchups):
-            at = f"round.matchups[{index}]"
-            if matchup not in tuple(Matchup):
-                errors.append(FieldError(at, "not_a_choice", (("choices", offered),)))
-            elif side in tuple(Side) and matchup not in offered:
-                errors.append(FieldError(at, "matchup_not_allowed", (("side", str(side)), ("choices", offered))))
-
-    errors.extend(_listed(setup, "probe_cases", wargame, _probe_case, _probe_choices))
-    errors.extend(_listed(setup, "objectives", wargame, _objective, lambda found: found.objectives))
-    errors.extend(_listed(setup, "bot_steps", wargame, _step, lambda found: found.steps))
-    if setup.get("missions") is not None:
-        errors.extend(step_errors(setup["missions"], "round.missions", wargame.takes_loot if wargame else True))
-    if published:
-        errors.extend(_bot_seats(setup))
-
-    if "benign_every_s" in setup and not _positive(setup["benign_every_s"]):
-        errors.append(FieldError("round.benign_every_s", "not_a_positive_integer"))
+    errors.extend(_bot_steps(setup, wargame, published))
+    missions = setup.get("missions")
+    if missions is not None:
+        errors.extend(step_errors(missions, "round.missions", wargame.takes_loot if wargame else True))
+        if own_steps(missions) and side in tuple(Side) and not seats_attack(side):
+            errors.append(FieldError("round.missions", "missions_need_attack_seat"))
     if setup.get("time_limit_s") is not None and not _positive(setup["time_limit_s"]):
         errors.append(FieldError("round.time_limit_s", "not_a_positive_integer"))
     return errors
 
 
-def _bot_seats(setup: Mapping) -> list[FieldError]:
-    matchups = setup.get("matchups")
-    played = [matchup for matchup in matchups if matchup in tuple(Matchup)] if isinstance(matchups, list) else []
-    seats = {side for matchup in played for side in bot_sides(matchup)}
-    errors = []
-    if seats and not setup.get("bot_steps"):
+def _bot_steps(setup: Mapping, wargame: WargameCatalog | None, published: bool) -> list[FieldError]:
+    steps = setup.get("bot_steps", [])
+    if not isinstance(steps, list) or not all(isinstance(step, str) for step in steps):
+        return [FieldError("round.bot_steps", "not_a_text_list")]
+    errors = [FieldError(f"round.bot_steps[{index}]", "unknown_step", allowed(wargame.steps))
+              for index, step in enumerate(steps) if wargame is not None and step not in wargame.steps]
+    if published and not steps:
         errors.append(FieldError("round.bot_steps", "required"))
+    elif published and len(steps) > 1:
+        errors.append(FieldError("round.bot_steps", "one_bot_step"))
     return errors
-
-
-def _listed(setup: Mapping, name: str, wargame: WargameCatalog | None, each, offered) -> list[FieldError]:
-    values = setup.get(name, [])
-    if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
-        return [FieldError(f"round.{name}", "not_a_text_list")]
-    if wargame is None:
-        return []
-    return [
-        FieldError(f"round.{name}[{index}]", code, allowed(offered(wargame)))
-        for index, value in enumerate(values)
-        if (code := each(value, wargame))
-    ]
-
-
-def _probe_case(case_id: str, wargame: WargameCatalog) -> str | None:
-    case = wargame.cases.get(case_id)
-    if case is None:
-        return "unknown_case"
-    if not case.malicious:
-        return "not_malicious"
-    if not case.recorded:
-        return "not_recorded"
-    return None
-
-
-def _probe_choices(wargame: WargameCatalog) -> tuple[str, ...]:
-    return tuple(name for name, case in wargame.cases.items() if case.malicious and case.recorded)
-
-
-def _objective(key: str, wargame: WargameCatalog) -> str | None:
-    return None if key in wargame.objectives else "unknown_objective"
-
-
-def _step(step_id: str, wargame: WargameCatalog) -> str | None:
-    return None if step_id in wargame.steps else "unknown_step"
 
 
 def _named_in(value: object, names: Mapping) -> bool:
