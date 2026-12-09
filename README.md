@@ -88,7 +88,11 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
 
 quota는 인스턴스 1 + 4 × 동시에 서는 range 수, floating IP 1개가 필요합니다. 동시에 서는 range 수는 `compute.max_ranges`이고,
-0이면 quota에서 계산하며 `bin/cloud init`은 `max_ranges`, `pool` 합계, 1 중 가장 큰 수로 quota를 확인합니다. vCPU와 RAM은
+0이면 quota에서 계산하며 `bin/cloud init`은 `max_ranges`, `pool` 합계, 1 중 가장 큰 수로 quota를 확인합니다. Nova의 quota는
+compute 노드에 남은 vCPU, RAM, 디스크를 보지 않고, 프로젝트 계정(member)은 그 값을 읽을 수 없습니다(`openstack hypervisor list`와
+placement가 403). 노드가 quota보다 적은 range를 올릴 수 있으면 올라가는 수를 `max_ranges`에 적습니다. 그 수를 넘는 range 요청은
+만들다 `No valid host was found`로 실패하지 않고 바로 `range_quota_full`로 거절됩니다. 지금 클라우드는 4입니다(2026-12-10, 다섯 개를
+한꺼번에 만들 때 다섯 번째가 실패). vCPU와 RAM은
 플랫폼 flavor에 range마다 역할 flavor 네 개를 더한 만큼입니다. range 하나를 `m1.large`와 `dba.small`로 띄우면
 인스턴스 5개, vCPU 6개, RAM 16384 MB입니다. 보안 그룹은 stack 수와 상관없이 9개입니다. 계산 방법과 target VM의 메모리 측정값은
 [Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와

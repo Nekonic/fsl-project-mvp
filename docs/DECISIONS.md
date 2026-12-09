@@ -15678,8 +15678,8 @@ wargame with none has no customers and counts no mistakes.
   leaves the request unsent. A request keeps its case's `timeout`. The infra image must be baked again for it; until
   it is, the old program sends each request's path without its query and a form with its placeholders unfilled, which
   the site refuses itself.
-- The customers no longer sign in: no benign request of w1 signs in, so the platform no longer hands them passwords
-  (`declared_passwords` is gone). The w1 reset still keeps jiwoo's and minseo's seed passwords.
+- The platform hands the customers no passwords (`declared_passwords` is gone): an account a customer signs in with
+  is written in the benign request itself. The w1 reset keeps jiwoo's and minseo's seed passwords (2026-12-10 below).
 - `mistakes.counted_for` is true exactly when the round's snapshot has benign requests (and the round's matchup
   counts mistakes), replacing `has_customers`, which asked whether the wargame had a `traffic.yaml`.
 - The `limit_req` floor comes from the common file for every wargame with benign requests (90 r/m, burst 4); a
@@ -15691,3 +15691,22 @@ wargame with none has no customers and counts no mistakes.
 
 Replaces: `corp has no customers|고객이 없으므로|has_customers|declared_passwords|default_traffic` except `platform/tests/test_wargame_numbers_migration.py`
 Replaces: `traffic\.yaml`
+
+## 2026-12-10 — w1's customers sign in again and read post 3; max_ranges holds what the compute node places
+
+User-orders #184 P6 follow-up. Two defects the P6 ship left.
+
+- w1's customers no longer signed in after P6, so a defence on `/accounts/login/` (a `limit_req`, a `deny` or a CRS
+  rule) met no customer and counted no mistake, as it had before. w1 lists three more benign requests:
+  `board-normal-login-jiwoo` and `board-normal-login-minseo` (the login page fetched first for its `csrftoken` cookie
+  and form token, then the form POST with the account the w1 reset keeps, which Django answers 302 to `/` with a
+  session cookie) and `board-normal-post-detail` (`GET /posts/3/`). The infra program `cr-infra-bake10` sends them
+  unchanged: it already fetches a prefetch page, fills the named groups, keeps the cookies per person and follows a
+  redirect with them. A sign-in is a write, so people send each once a plan and the benign pass once a minute; people
+  read the login page among the pages a benign request fetches first. The probes of the three requests are recorded
+  with `bin/record-probes w1`; until they are, a w1 WAF version earns no response.
+- Five ranges pressed at once failed the fifth with Nova's `No valid host was found` (allocation 1354), while the
+  project's limits hold five (24 instances, 2 others standing). Nova's limits do not count the compute node's free
+  vCPU, RAM and disk, and the project's member account cannot read them (`os-hypervisors` and placement answer 403),
+  so the platform cannot derive the count. This cloud sets `compute.max_ranges: 4` in `cloud.yaml`, the number that
+  built at once (2026-12-09 and P6); a press beyond it answers `range_quota_full` (503) and builds nothing.

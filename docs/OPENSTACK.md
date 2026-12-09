@@ -1362,7 +1362,7 @@ in a container's environment.
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
 | `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** `kali: cr-kali-bake11`, `waf: cr-waf-bake15`, `infra: cr-infra-bake10`) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
 | `compute.pool` | `{w1: 0, w2: 0}` | optional; how many range stacks stand ready for each wargame before anyone presses, each one Heat stack of four VMs; 0 or left out: built when pressed (§6.4); `CR_OPENSTACK_POOL` |
-| `compute.max_ranges` | `0` | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); `CR_OPENSTACK_MAX_RANGES` |
+| `compute.max_ranges` | `0` (**(this cloud)** `4`) | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); set it when the compute nodes place fewer ranges than the limits hold; `CR_OPENSTACK_MAX_RANGES` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
 | `platform.stack`, `.repository`, `.ref` | `cr-platform`, this repo, `dev` | the stack, and the checkout it clones |
@@ -2553,7 +2553,15 @@ platform as `CR_OPENSTACK_MAX_RANGES`. Left at 0, the platform reads it from
 Nova's limits: the instances left after the platform and every other server
 of the project that is no slot VM, divided by 4 (read again every 5 minutes;
 24 instances with the platform and cr-dev standing give 5). `bin/cloud init`
-prints the count the quota holds. The count limits only new builds: a stack
+prints the count the quota holds. Nova's limits do not count the compute
+nodes' free vCPU, RAM and disk, and a member account cannot read them
+(`openstack hypervisor list` and placement's `resource_providers` answer 403),
+so a cloud whose nodes place fewer ranges than the limits hold sets
+`max_ranges` to the number that fits: a press beyond it answers
+`range_quota_full` at once instead of opening a range Nova fails with `No
+valid host was found`. **(this cloud)** 4: five ranges built at once failed
+the fifth's infra VM with `No valid host was found` (P6 acceptance,
+2026-12-10) while four at once had built (2026-12-09). The count limits only new builds: a stack
 already standing on a higher number, after an image builder or a second
 platform VM lowered the count, is still listed, still handed back by its
 allocation, and still deleted when it is closed.

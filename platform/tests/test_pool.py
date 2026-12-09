@@ -276,6 +276,18 @@ def test_with_no_max_ranges_the_quota_left_after_the_other_servers_sets_how_many
     openstack._ranges_read.clear()
 
 
+def test_max_ranges_caps_the_ranges_below_what_nova_s_limits_would_hold(cloud):
+    openstack._ranges_read.clear()
+    others = len([server for server in cloud.servers if not (server.get("metadata") or {}).get(openstack.SLOT_KEY)])
+    cloud.limits = {"maxTotalInstances": others + 20}
+
+    capped = fakecloud.adapter(cloud, slots=4)
+
+    assert capped.slots == 4, "the hypervisor places fewer ranges than the project's quota holds"
+    assert [plan.slot for plan in capped.plan_slots()] == [1, 2, 3, 4]
+    openstack._ranges_read.clear()
+
+
 def test_a_range_is_built_only_while_nova_has_room_for_its_four_vms(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
     cloud.limits = {"maxTotalInstances": len(cloud.servers) + 4}

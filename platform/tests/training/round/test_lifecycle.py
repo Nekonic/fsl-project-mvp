@@ -175,6 +175,18 @@ def test_with_no_room_in_the_quota_a_press_is_refused_at_once_and_opens_nothing(
     assert not Allocation.objects.exists() and on_demand.in_slot(1).ensured == []
 
 
+def test_a_press_beyond_max_ranges_answers_range_quota_full_while_nova_s_limits_still_have_room(
+        as_learner, on_demand, make_user):
+    on_demand.slots, on_demand.room = 4, True
+    for one in range(4):
+        allocations.open_allocation(make_user(f"pressed{one}"), "w1" if one % 2 else "w2")
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert sorted(Allocation.objects.values_list("slot", flat=True)) == [1, 2, 3, 4]
+    assert on_demand.in_slot(5).ensured == [], (
+        "P6 acceptance: Nova's limits held five ranges but com01 placed four, and the fifth failed No valid host")
+
+
 def test_a_number_whose_stack_is_still_deleting_is_not_taken_again(as_learner, on_demand, make_user):
     first = allocations.open_allocation(make_user("first"), "w1")
     on_demand.in_slot(1).deletes_at_once = False
