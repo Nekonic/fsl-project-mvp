@@ -151,6 +151,14 @@ def quota_full() -> errors.Unavailable:
     return errors.Unavailable(code="range_quota_full")
 
 
+def build_wait() -> float:
+    return configured().refill.wait
+
+
+def retire(number: int) -> bool:
+    return refill.retire(store(), clock, number)
+
+
 def hold_for_refill(slot: int | None) -> bool:
     return bool(slot) and refill.hold_for_refill(store(), slot, clock)
 
@@ -280,23 +288,30 @@ def read_pool_standing() -> list[SlotStanding]:
             for number, plan in zip(numbers(whole), whole.plan_slots())]
 
 
-def fill_pool(held: set[int]) -> None:
+def fill_pool(held: set[int], retire_free: Callable[[int], bool] = retire) -> None:
     whole, kept = cloud_range(), store()
     wait, wanted = configured().refill.wait, shares(whole)
     stacks = standing_stacks(whole)
     free = [number for number in numbers(whole) if number not in held]
     states = {number: refill.standing(kept, number) for number in free}
     standing = [number for number in free if states[number].state == refill.IDLE and number in stacks]
-    have: Counter = Counter(states[number].wargame for number in free if states[number].running)
+    have: Counter = Counter()
+    broken = []
     for number, plan in zip(standing, whole.plan_slots(standing)):
         wargame = plan.wargame or stacks[number][0]
-        if plan.active:
+        if not plan.active:
+            broken.append((number, wargame))
+        elif have[wargame] < wanted.get(wargame, 0):
             have[wargame] += 1
-        elif wanted.get(wargame):
+        else:
+            retire_free(number)
+    have.update(states[number].wargame for number in free if states[number].running)
+    for number, wargame in broken:
+        if have[wargame] < wanted.get(wargame, 0):
             refill.claim(kept, clock, number, wargame, wait=wait)
             have[wargame] += 1
         else:
-            refill.deleting(kept, clock, number)
+            retire_free(number)
     for number in free:
         failed = states[number]
         if failed.state != refill.FAILED:

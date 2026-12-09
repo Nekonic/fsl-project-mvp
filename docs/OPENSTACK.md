@@ -146,7 +146,8 @@ prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 
 The cloud therefore holds the platform VM `cr-platform` and four VMs per
 range stack standing: none while nobody plays and every `compute.pool` count
-is 0, at most 4 × `compute.max_ranges`.
+is 0 (`bin/cloud up` deletes the free ready stacks above each count), at most
+4 × `compute.max_ranges`.
 
 The platform calls these APIs (`platform/sandbox/openstack.py`, the only file
 that knows them):
@@ -488,8 +489,8 @@ the compute node's instance storage must have, at a disk allocation ratio of
   four VMs standing; with the platform VM that was 17 instances
   (`docs/DECISIONS.md`, 2026-11-18), 18 with the development VM `cr-dev`. Since
   then no stack stands until a learner presses, and 24 instances less the
-  platform and `cr-dev` hold five ranges at once. The four stacks of `dba.small` VMs stand
-  on com01 (2026-11-18); how much memory headroom that leaves, and whether
+  platform and `cr-dev` hold five ranges at once. The range stacks' `dba.small` VMs stand
+  on com01 (2026-11-18); how much memory headroom five ranges leave, and whether
   `dba.small` is enough for the target's Docker and MySQL under load, are
   **[unverified]**.
 - The fabric holds 1 network (`cr-mgmt`) with 1 subnet, and the groups
@@ -2192,8 +2193,10 @@ staff session calls it (`training/round/views.py`, tag `staff`).
   it and its refill state; `GET pool/` each slot stack's servers, what
   blocks it and its failures.
 - `POST` makes the cloud match the plan: `fabric/` at once, `pool/` by
-  owing a refill to each wargame short of its `compute.pool` count, which the
-  `refill` service carries out (none when every count is 0).
+  owing a refill to each wargame short of its `compute.pool` count and a
+  delete to each free ready stack above it, which the `refill` service carries
+  out; a stack an allocation holds or one being built is left as it is. With
+  every count at 0 it builds nothing and deletes every free ready stack.
 - `DELETE` tears down. A range not built through OpenStack answers
   `409 range_not_cloud`.
 
@@ -2206,7 +2209,8 @@ curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/fabric/      # cr-mgmt (DHCP on, 
                                   # groups cr-reach/cr-mgmt/cr-egress/cr-senders, platform port cr-platform.mgmt
 curl -s -b jar -H "X-CSRFToken: $T" -X DELETE $P/leftovers/ # what the ranges before this one left (§5.5)
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/        # a wargame short of its compute.pool count gets a free number built for it;
-                                  # a stale or failed free stack is built again for a wargame with a count, deleted otherwise
+                                  # a free ready stack above its count is deleted; a stale or failed free stack
+                                  # is built again for a wargame short of its count, deleted otherwise
 curl -s -b jar $P/                # slots[].refill.state running, then idle, or failed with its reason
 curl -s -b jar $P/pool/           # slots[].servers, blocked, failures
 ```
@@ -2520,8 +2524,11 @@ when pressed. A count above 0 trades VMs standing idle for no wait.
 To keep ranges ready, raise a count in `compute.pool` and run `uv run bin/cloud
 up`, which writes the new count into the standing VM's `openstack.env` (§5.2,
 step 4) and calls `POST pool/`: a wargame short of its count gets the lowest
-free numbers built for it, and `up` waits for them. With every count at 0, `up`
-waits for no build. To lower `max_ranges`, lower it and run `up`;
+free numbers built for it, and `up` waits for them. To lower a count, lower it
+and run `up`: `POST pool/` deletes the free ready stacks above it, the lowest
+numbers kept, and never one an allocation holds or one being built. With every
+count at 0, `up` waits for no build and every free stack is deleted. To lower
+`max_ranges`, lower it and run `up`;
 `DELETE leftovers/` deletes the stacks numbered beyond it. By hand on a
 standing platform:
 

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 import uuid
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
@@ -118,6 +120,23 @@ def heartbeat(held: Allocation) -> Allocation:
     return held
 
 
+def wait_until_ready(held: Allocation, pause: Callable[[float], None], every: float = 5.0,
+                     clock: Callable[[], float] = time.monotonic) -> None:
+    deadline = clock() + sandbox.build_wait()
+    while True:
+        held.refresh_from_db()
+        if close_if_failed(held):
+            raise errors.Unavailable(code="range_unavailable", message=f"the range did not build: {held.closed_reason}")
+        if held.closed is not None:
+            raise errors.Conflict(code="allocation_closed")
+        heartbeat(held)
+        if ready(held):
+            return
+        if clock() >= deadline:
+            raise errors.Unavailable(code="range_unavailable", message="the range was not ready in time")
+        pause(every)
+
+
 @contextmanager
 def keeping_open(held: Allocation):
     kept_open.add(held.pk)
@@ -131,9 +150,10 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
                      closed_reason: str = "") -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.close_round(found, reason, by)
-    holding = sandbox.hold_for_refill(held.slot)
-    closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
-        closed=timezone.now(), closed_reason=closed_reason or reason))
+    with choosing:
+        closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
+            closed=timezone.now(), closed_reason=closed_reason or reason))
+        holding = closed and sandbox.hold_for_refill(held.slot)
     held.refresh_from_db()
     if behind and settings.READ_IN_BACKGROUND:
         threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding), daemon=True).start()
@@ -198,6 +218,11 @@ def slots() -> list[sandbox.SlotLine]:
     return sandbox.slots(holders())
 
 
+def retire_unless_held(number: int) -> bool:
+    with choosing:
+        return number not in held_slots() and sandbox.retire(number)
+
+
 def fill_pool() -> list[sandbox.SlotLine]:
-    sandbox.fill_pool(held_slots())
+    sandbox.fill_pool(held_slots(), retire_unless_held)
     return slots()

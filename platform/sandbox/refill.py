@@ -137,7 +137,7 @@ def deleting(store: Store, clock: Clock, slot: int, wait: float = DELETE_WAIT) -
 def hold_for_refill(store: Store, slot: int, clock: Clock = time.time) -> bool:
     with _claiming:
         held = standing(store, slot)
-        if held.state != IDLE:
+        if held.state not in (IDLE, FAILED) and not held.running:
             return False
         store.put(Refill(slot=slot, state=REFILLING, wargame=held.wargame, deadline=clock() + CLOSING_HOLD))
         return True
@@ -153,6 +153,14 @@ def let_go_of_refill(store: Store, slot: int) -> None:
         held = standing(store, slot)
         if held.state == REFILLING:
             store.put(Refill(slot=slot, wargame=held.wargame))
+
+
+def retire(store: Store, clock: Clock, slot: int, wait: float = DELETE_WAIT) -> bool:
+    with _claiming:
+        if standing(store, slot).state != IDLE:
+            return False
+        store.put(Refill(slot=slot, state=DELETING, deadline=clock() + wait))
+        return True
 
 
 def release(store: Store, slot: int) -> None:

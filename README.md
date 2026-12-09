@@ -241,8 +241,9 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
   [ARCHITECTURE.md](docs/ARCHITECTURE.md) "DB"에 있습니다.
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
-- 미리 띄울 stack 수(`compute.pool`)를 바꾸면 `uv run bin/cloud up --replace`를 실행합니다. 쓰고 있지 않은 stack은
-  새 수에 맞는 워게임으로 다시 만듭니다.
+- 워게임마다 미리 띄워 둘 range 수(`compute.pool`, 기본 0)를 바꾸면 `uv run bin/cloud up`을 실행합니다. 모자란 만큼
+  새로 만들고, 넘는 만큼 아무도 쓰지 않는 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
+  학습자가 워게임을 누를 때 range를 만듭니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
 

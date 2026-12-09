@@ -15553,6 +15553,15 @@ always the last ready, and deleting a closed stack takes about 30 s.
 - A close (by the operator, by expiry, or for a failed build) deletes the stack in the background and marks the refill
   `deleting` until Heat no longer lists it, so the number is not taken while it deletes and no press waits for it.
   Only a wargame short of its `compute.pool` count gets the stack built again. Leaving mid-build is the same close.
+  The close marks the number held (`refilling`) in the same lock a press chooses under, before the allocation reads
+  closed, whether its stack stands ready, is still being built or failed, so no press takes a number whose stack is
+  about to be deleted (review r190: a press during the gap took the number, then read ready with no stack).
+- `POST pool/` (what `bin/cloud up` calls) also deletes the free ready stacks above each wargame's count, the lowest
+  numbers kept, re-checking under the same lock that no allocation took the number meanwhile; a stack an allocation
+  holds or one being built is left. Moving `compute.pool` to 0 and running `up` brings the standing ranges to 0.
+- Recording probes opens its allocation like a press, so it may open not ready: the recording waits, sending
+  heartbeats, until the range is ready, and fails with the allocation closed as `range_build_failed` when the build
+  fails, before it touches the WAF or fires a case.
 - An allocation not yet ready expires after `CR_BUILDING_IDLE_MINUTES` (5) without a heartbeat, so a range nobody
   waits for is given up; once ready the 30 minutes apply again.
 - A failed build (the refill reads `failed`) closes its allocation with `closed_reason: range_build_failed`
@@ -15567,8 +15576,7 @@ always the last ready, and deleting a closed stack takes about 30 s.
 
 Left for later: setting several builds up side by side (the `refill` service advances one slot at a time, so presses
 at the same moment all wait for the slowest), and the target image's own speed (after the r184-p4 branch, which
-changes the target's ready check). `CLAUDE.md`'s Gotchas still say the stacks are kept ready in a pool per wargame;
-that file is the orchestrator's to change.
+changes the target's ready check).
 
 Replaces: `\bfree_slot\(|\brefill_slot\(|pool\.assigned\(` in `platform/`
 Replaces: `waiting_range` in `front/src/`, `strings/`

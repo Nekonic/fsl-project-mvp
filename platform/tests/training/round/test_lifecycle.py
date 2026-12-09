@@ -211,6 +211,31 @@ def test_leaving_a_range_while_it_builds_deletes_its_stack(on_demand, make_user)
     assert refill.standing(sandbox.store(), 1).state == refill.IDLE
 
 
+def test_a_press_while_a_building_range_is_left_does_not_take_the_number_whose_stack_is_being_deleted(
+        on_demand, make_user, monkeypatch):
+    first = allocations.open_allocation(make_user("first"), "w1")
+    assert refill.standing(sandbox.store(), 1).state == refill.BUILDING
+    deleting = type(on_demand.in_slot(1)).reset_slot
+    pressed = []
+
+    def pressed_meanwhile(slot):
+        pressed.append(allocations.open_allocation(make_user("second"), "w1"))
+        return deleting(slot)
+
+    monkeypatch.setattr(type(on_demand.in_slot(1)), "reset_slot", pressed_meanwhile)
+    allocations.close_allocation(first)
+    monkeypatch.setattr(type(on_demand.in_slot(1)), "reset_slot", deleting)
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    [second] = pressed
+    second.refresh_from_db()
+
+    assert second.slot == 2 and second.closed is None, (
+        "review r190: the press took slot 1 while its build was being left, and then read ready with no stack")
+    assert on_demand.in_slot(1).stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+    assert allocations.ready(second) and on_demand.in_slot(2).stood == "w1"
+
+
 def test_a_range_that_did_not_build_closes_its_allocation_with_the_reason_and_deletes_its_stack(
         as_learner, on_demand, learner):
     opened = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()

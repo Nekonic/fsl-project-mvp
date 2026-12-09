@@ -2,12 +2,15 @@ import json
 
 import pytest
 
+from sandbox import refill
+from sandbox import service as sandbox
 from sandbox.runner import Ran
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.content import probes
 from training.models import Action, Allocation
 from training.attack import actions as attack
+from training.round import allocation as allocations
 from training.round import lifecycle as service
 from training.round import site as pane
 
@@ -223,6 +226,44 @@ def test_a_case_running_past_the_idle_time_keeps_its_allocation(as_staff, cloud,
 
     assert still_open and all(still_open)
     assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "done"
+
+
+def recording_on_demand(cloud, settings, tmp_path, monkeypatch, between_reads):
+    settings.CR_PROBES_OUT = tmp_path / "wargames"
+    cloud.shares = {}
+    cloud.standing_from_the_start = False
+    switched = []
+    monkeypatch.setattr(probes, "threaded", lambda work: work())
+    monkeypatch.setattr(probes, "truth_of", lambda allocation, declared: {})
+    monkeypatch.setattr(probes, "one_case", lambda allocation, declared, case, truth, folder: {"marker": "m"})
+    monkeypatch.setattr(probes.defence, "detection_only",
+                        lambda allocation: switched.append(allocations.ready(allocation)))
+    monkeypatch.setattr(probes, "pause", lambda seconds: between_reads())
+    return switched
+
+
+def test_a_recording_on_a_range_still_being_built_waits_until_it_is_ready(as_staff, cloud, settings, tmp_path,
+                                                                         monkeypatch):
+    switched = recording_on_demand(cloud, settings, tmp_path, monkeypatch, sandbox.advance_refills)
+
+    allocation_id = as_staff.post("/api/staff/wargames/w1/probes/record/").json()["allocation"]
+
+    assert switched == [True], "review r190: the recording set DetectionOnly on a range whose stack was still building"
+    assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "done"
+    assert cloud.in_slot(1).configured == 1
+
+
+def test_a_recording_whose_range_did_not_build_fails_and_closes_the_allocation_with_the_build_s_reason(
+        as_staff, cloud, settings, tmp_path, monkeypatch):
+    switched = recording_on_demand(cloud, settings, tmp_path, monkeypatch,
+                                   lambda: refill.failed(sandbox.store(), 1, "no active image cr-kali-bake1 in Glance"))
+
+    allocation_id = as_staff.post("/api/staff/wargames/w1/probes/record/").json()["allocation"]
+
+    assert switched == []
+    assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "failed"
+    assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
+    assert cloud.in_slot(1).stood is None
 
 
 def test_a_second_recording_of_one_wargame_is_refused_while_the_first_holds_an_allocation(as_staff, cloud, monkeypatch):
