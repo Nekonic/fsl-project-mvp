@@ -1,4 +1,3 @@
-import json
 import os
 import re
 import time
@@ -10,7 +9,7 @@ import pytest
 
 import plays
 from conftest import STANDING, TARGET_PUBLIC, from_attacker, runs_the_declared_rules
-from range import ATTACKER, BOARD, log_collector, missing, platform_addresses, run, run_side_by_side
+from range import ATTACKER, log_collector, missing, platform_addresses, run, run_side_by_side
 
 CONTROL = "board-sqli-search"
 SECOND_SHAPE = "board-sqli-union-search"
@@ -45,9 +44,10 @@ CATCH_ALL_ATTACKS = ("board-sqli-search", "board-xss-script-tag-in-search", "boa
 SHELL_ATTACK = "/search/?q=%27%20OR%201%3D1--%20{token}"
 WINDOW_GAP_SECONDS = 6
 
-CORP = "corp"
+CORP = "corp-wp"
 CORP_WARGAME = "w2"
 CORP_DB = "corp-db"
+BOARD_DB = "board-db"
 CORP_HOST = plays.site_name(CORP_WARGAME)
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 ROGUE_KEY = "wp_c%C3%A0pabilities%5Badministrator%5D=1"
@@ -74,13 +74,12 @@ def benign_names(wargame: str = "w1") -> set[str]:
 
 
 def auth_users_of(allocation: int) -> dict:
-    body = run(BOARD, [
-        "python3", "-c",
-        "import urllib.request,sys; "
-        "sys.stdout.write(urllib.request.urlopen("
-        "'http://127.0.0.1:8000/internal/auth-users', timeout=20).read().decode())",
+    printed = run(BOARD_DB, [
+        "env", "MYSQL_PWD=board", "mysql", "-N", "-B", "-uboard", "board",
+        "-e", "SELECT username, password FROM auth_user ORDER BY username",
     ], allocation=allocation).stdout
-    return json.loads(body)
+    rows = [line.split("\t") for line in printed.splitlines() if line.strip()]
+    return {row[0]: row[1] for row in rows if len(row) == 2 and row[0] and row[1]}
 
 
 def loot_of(truth: dict) -> list[dict]:
@@ -303,7 +302,7 @@ def terminal_windows(stack_is_up):
 
 
 def wordpress_db(sql):
-    return ["mysql", "-uwordpress", "-pwordpress", "wordpress", "-N", "-e", sql]
+    return ["env", "MYSQL_PWD=wordpress", "mysql", "-uwordpress", "wordpress", "-N", "-e", sql]
 
 
 ADMINS = wordpress_db(

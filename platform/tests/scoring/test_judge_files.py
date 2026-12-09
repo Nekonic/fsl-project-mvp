@@ -36,7 +36,7 @@ OBJECTIVES = [
 def judged_wargame(source, judge_files=("reset", "check"), tiers=OBJECTIVES):
     folder = source / "wargames" / "w2"
     declared = yaml.safe_load((folder / "wargame.yaml").read_text())
-    del declared["objective_model"]
+    declared.pop("objective_model", None)
     declared["judge_files"] = list(judge_files)
     (folder / "wargame.yaml").write_text(yaml.safe_dump(declared))
     (folder / "objectives.yaml").write_text(yaml.safe_dump({"tiers": list(tiers)}))
@@ -340,7 +340,8 @@ def test_a_wargame_with_judge_files_names_no_objective_model(source):
         catalog.read(source, "w2")
 
 
-def test_a_judge_in_a_wargame_without_judge_files_is_refused(source):
+def test_a_judge_in_a_wargame_without_judge_files_is_refused(old_path_source):
+    source = old_path_source
     path = source / "wargames" / "w1" / "objectives.yaml"
     declared = yaml.safe_load(path.read_text())
     declared["tiers"][0]["judge"] = "values_any"
@@ -350,7 +351,8 @@ def test_a_judge_in_a_wargame_without_judge_files_is_refused(source):
         catalog.read(source, "w1")
 
 
-def test_w1_and_w2_keep_their_judging_and_never_reach_the_judge_files(source):
+def test_the_old_w1_and_w2_keep_their_judging_and_never_reach_the_judge_files(old_path_source):
+    source = old_path_source
     board_runner = targets.board_target()
     board = rounds.opened(rounds.problem("w1"))
     baselines.take_baseline(board, board_runner)

@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from sandbox import declaration
 from sandbox import fabric
 from sandbox import openstack
+from sandbox import targets
 from sandbox.runner import EXIT_MARK
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +28,8 @@ class Cloud:
         self.servers, self.keypairs, self.stacks = [], [], []
         self.images = [{"id": f"img-{role}", "name": f"cr-{role}-bake1", "status": "active"}
                        for role in ("kali", "waf", "infra", "target")]
+        self.images += [{"id": target.image_id, "name": f"{wargame}-target", "status": "active"}
+                        for wargame, target in targets.declared(ROOT).items()]
         self.flavors = [{"id": "flavor-small", "name": "dba.small", "disk": 20}]
         self.calls = []
         self.fail_next_stack = ""

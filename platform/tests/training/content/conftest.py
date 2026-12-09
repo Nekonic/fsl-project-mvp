@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from cr.config import RANGE_TEMPLATE
+
 REPO = Path(__file__).resolve().parents[4]
 RECORDED = ("board-sqli-search", "board-sqli-login-bypass")
 IMAGE = "ghcr.io/nekonic/cr-board"
@@ -17,6 +19,8 @@ def copied_source(into: Path) -> Path:
                 if (folder / name).is_file():
                     shutil.copy(folder / name, into / "wargames" / folder.name / name)
     shutil.copytree(REPO / "cases", into / "cases")
+    (into / RANGE_TEMPLATE).parent.mkdir(parents=True)
+    shutil.copy(REPO / RANGE_TEMPLATE, into / RANGE_TEMPLATE)
     return into
 
 

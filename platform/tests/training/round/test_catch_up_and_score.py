@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from sandbox import service as sandbox
 from telemetry.models import Event
+from testing.fakes import JUDGE_RESET
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
 from training.attack import actions as attack
@@ -209,7 +210,16 @@ def test_the_customers_program_starts_with_the_round_and_its_records_land_as_cus
     assert CustomerRequest.objects.filter(round=running, marker="m1", benign_case=None).exists()
 
 
-def test_a_round_sets_fresh_board_passwords_and_its_customers_sign_in_with_them(cloud, running):
+def test_a_board_round_runs_its_reset_with_no_input_and_sets_no_password_itself(cloud, running):
+    slot = cloud.in_slot(1)
+    [reset] = slot.target.matching(JUDGE_RESET)
+
+    assert reset.stdin is None and not slot.target.matching("set_passwords")
+    assert customers.fresh_passwords(running) == {}
+
+
+def test_an_old_path_round_sets_fresh_board_passwords_and_its_customers_sign_in_with_them(
+        old_path_source, cloud, running):
     slot = cloud.in_slot(1)
     [rotated] = slot.target.matching("set_passwords")
     given = json.loads(rotated.stdin)

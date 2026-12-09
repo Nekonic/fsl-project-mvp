@@ -137,7 +137,7 @@ class FakeSlot(AttackRange):
             return self.customers
         if role in ("attacker", "proxy"):
             return self.box
-        if role == "board":
+        if role in ("site", "board"):
             return self.target
         return self.defence.runner(role)
 

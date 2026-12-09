@@ -2,6 +2,16 @@ id: w1
 app: board
 title: Community board
 image: ghcr.io/nekonic/cr-board
-objective_model: loot_verified
 case_file: board.yaml
 default_traffic: community
+target_image: 7b0f22fa-0943-4239-8827-689b91b5c10e
+port: 80
+judge_files: [reset]
+ids_rules: |
+  alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"SQLi attempt - URI"; flow:established,to_server; http.uri; pcre:"/(\x27[\s+]*(or|and)[\s+]*[\x27\d]|union[\s+]+select|--[\s+]|\x27[\s+]*--|\x27[\s+]*\x29)/i"; classtype:web-application-attack; sid:9000001; rev:2;)
+
+  alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"SQLi attempt - request body"; flow:established,to_server; http.request_body; pcre:"/(\x27[\s+]*(or|and)[\s+]*[\x27\d]|union[\s+]+select|--[\s+]|\x27[\s+]*--)/i"; classtype:web-application-attack; sid:9000002; rev:2;)
+
+  alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"XSS attempt - script tag or event handler"; flow:established,to_server; http.uri; pcre:"/(<script|%3cscript|javascript:|onerror[\s+]*%?3?d?[\s+]*=)/i"; classtype:web-application-attack; sid:9000003; rev:2;)
+
+  alert http $EXTERNAL_NET any -> $HOME_NET any (msg:"path traversal attempt"; flow:established,to_server; http.uri.raw; pcre:"/(\.\.(%2f|%5c|[\/\\])|%2e%2e)/i"; classtype:web-application-attack; sid:9000004; rev:3;)

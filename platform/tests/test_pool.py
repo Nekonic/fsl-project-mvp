@@ -128,7 +128,18 @@ def test_a_stack_built_for_a_wargame_no_topology_declares_any_more_is_stale_and_
     assert adapter.ensure_slot().active and "cr.wargame=w1" in stacks(cloud)["cr-slot-1"]["tags"]
 
 
-def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker_exec(cloud):
+def test_a_command_for_the_site_runs_on_the_target_vm_itself(cloud):
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(2)
+    slot.ensure_slot()
+
+    slot.runner("site")(["docker", "exec", "corp-db", "mysql", "-e", "select 1"])
+    target = cloud.control_address(2, "cr-target")
+
+    assert cloud.runner.sent_to(target)[-1].startswith("sudo sh -c ")
+    assert "docker exec corp-db mysql -e" in cloud.runner.sent_to(target)[-1]
+
+
+def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker_exec(old_path_source, cloud):
     slot = fakecloud.adapter(cloud, slots=2).in_slot(2)
     slot.ensure_slot()
 
@@ -169,7 +180,7 @@ def test_what_earlier_ranges_left_and_slots_beyond_the_pool_are_listed_and_remov
     assert set(stacks(cloud)) == {"cr-slot-1"}
 
 
-def test_a_slot_whose_role_image_glance_does_not_hold_is_blocked_naming_it(cloud):
+def test_a_slot_whose_role_image_glance_does_not_hold_is_blocked_naming_it(old_path_source, cloud):
     cloud.images = [image for image in cloud.images if image["name"] != "cr-target-bake1"]
 
     assert fakecloud.adapter(cloud, slots=1).plan_slot().blocked == (

@@ -47,12 +47,12 @@ def slot_env(node):
     return dict(line.split("=", 1) for line in shlex.split(written, posix=True))
 
 
-def test_w1_and_w2_render_the_stack_they_rendered_before_a_wargame_could_name_its_own_image():
+def test_w1_and_w2_render_the_stack_they_rendered_before_a_wargame_could_name_its_own_image(old_path_source):
     spec = openstack.Cloud(keystone="k", neutron="n", nova="n", glance="g", heat="h", project="cr", user="cr",
                            ssh_user="ubuntu", ssh_key="/nonexistent")
     found = {}
     for slot, wargame in UNCHANGED_DIGESTS:
-        built = openstack.Build(source=str(ROOT), flavor="dba.small", slots=4, target_tag="dev",
+        built = openstack.Build(source=str(old_path_source), flavor="dba.small", slots=4, target_tag="dev",
                                 site_domain="range.example.org")
         one = openstack.OpenStack(declaration.read(), spec, lambda *_: {}, build=built, slot=slot)
         found[(slot, wargame)] = one._rendered(wargame, COLLECTOR)[2]
@@ -165,7 +165,8 @@ def test_the_declaration_is_read_again_when_a_wargame_names_its_image(tmp_path):
     assert declaration.read(source=source).definitions["w9"].target.port == 8080
 
 
-def test_the_common_range_adds_one_site_device_and_leaves_every_other_device_as_the_wargames_declare_it(tmp_path):
+def test_the_common_range_adds_one_site_device_and_leaves_every_other_device_as_the_wargames_declare_it(
+        old_path_source, tmp_path):
     together = declaration.read(source=source_with(tmp_path))
     alone = declaration.read()
 
@@ -280,6 +281,8 @@ def test_images_lists_the_active_images_by_name_for_the_staff_screen(cloud):
     cloud.images.append({"id": "img-new", "name": "shop-v2", "status": "queued", "min_disk": 20, "size": 1})
 
     found = ranged(cloud).images()
-    assert [image.name for image in found] == ["cr-infra-bake1", "cr-kali-bake1", "cr-target-bake1",
-                                               "cr-waf-bake1", "shop-v1"]
-    assert found[-1] == openstack.Image(id=IMAGE_ID, name="shop-v1", min_disk=20, size=3 << 30)
+    names = [image.name for image in found]
+    assert names == sorted(names) and "shop-v2" not in names
+    assert {"cr-infra-bake1", "cr-kali-bake1", "cr-target-bake1", "cr-waf-bake1", "shop-v1"} <= set(names)
+    assert [image for image in found if image.name == "shop-v1"] == [
+        openstack.Image(id=IMAGE_ID, name="shop-v1", min_disk=20, size=3 << 30)]

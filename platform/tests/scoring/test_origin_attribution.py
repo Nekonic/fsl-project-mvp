@@ -10,6 +10,7 @@ from scoring import score as service
 from scoring.models import ObjectiveLoss
 from telemetry.waf_log import OriginRequest
 from tests import rounds
+from tests.scoring import targets
 from tests.scoring.targets import ROGUE_ADMIN_AT, TRUTH
 from training.attack.actions import origin_record
 
@@ -96,7 +97,7 @@ def test_a_corp_effect_without_an_action_at_its_moment_takes_the_attacking_origi
                         source_ip="181.8.0.10")
     spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
-    losses.observe_effects(found, corp_target, [earlier, other])
+    losses.observe_effects(found, targets.rogue_admin_lost(corp_target), [earlier, other])
     [lost] = service.score(found, [earlier, other], [], responses=spent).shown()["objectives"]["lost"]
 
     stored = ObjectiveLoss.objects.get(round=found)
@@ -119,7 +120,7 @@ def test_a_corp_loss_is_marked_by_the_attack_that_took_it_in_the_same_second(cor
                                signature="CR corp user registration admin role", src_ip="181.8.0.10")]
     spent = [ResponseRecord(at=ROGUE_ADMIN_AT - timedelta(seconds=30), kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
 
-    losses.observe_effects(found, corp_target, [earlier, taker])
+    losses.observe_effects(found, targets.rogue_admin_lost(corp_target), [earlier, taker])
     lost = service.score(found, [earlier, taker], alerts, responses=spent).shown()["objectives"]["lost"]
 
     assert [(one["key"], one["detected"], one["responded"], one["attributed_marker"]) for one in lost] == [

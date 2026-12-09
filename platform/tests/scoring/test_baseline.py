@@ -8,7 +8,7 @@ from testing.fakes import FakeRunner, FakeTarget
 from tests import rounds
 from tests.scoring.targets import TRUTH
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("old_path_source")]
 
 
 def test_the_board_baseline_sets_fresh_passwords_then_reads_inside_the_board_through_its_read_path(board_target):

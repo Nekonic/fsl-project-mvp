@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from testing.fakes import FakeRunner, FakeTarget, board_runner, corp_runner
+from testing.fakes import JUDGE_CHECK, FakeRunner, FakeTarget, board_runner, check_runner, corp_runner
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 TRUTH = json.loads((FIXTURES / "board-auth-users.json").read_text())
@@ -16,8 +16,15 @@ def corp_state_runner(binlog: str = "") -> FakeRunner:
 
 
 def board_target(truth: dict = TRUTH) -> FakeTarget:
-    return FakeTarget({"board": board_runner(truth)})
+    runner = board_runner(truth)
+    return FakeTarget({"site": runner, "board": runner})
 
 
 def corp_target(binlog: str = "corp-rogue-admin.binlog") -> FakeTarget:
-    return FakeTarget({"corp-db": corp_state_runner((FIXTURES / binlog).read_text())})
+    return FakeTarget({"site": check_runner(), "corp-db": corp_state_runner((FIXTURES / binlog).read_text())})
+
+
+def rogue_admin_lost(target: FakeTarget, at: datetime = ROGUE_ADMIN_AT) -> FakeTarget:
+    target.runners["site"].answer(JUDGE_CHECK, json.dumps({"lost": [
+        {"objective": "rogue_admin", "at": at.isoformat(), "evidence": "user 2 became administrator"}]}))
+    return target
