@@ -363,6 +363,14 @@ class StaffRange(MatchView):
         return Response(serializers.Range({"slots": [asdict(one) for one in allocations.slots()]}).data)
 
 
+class StaffImages(MatchView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF_TAGS, responses=serializers.Image(many=True), operation_id="staff_images")
+    def get(self, request):
+        return Response(serializers.Image([asdict(one) for one in sandbox.images()], many=True).data)
+
+
 def shown_removed(found) -> Response:
     return Response(serializers.RemovedList({"removed": [asdict(one) for one in found]}).data)
 

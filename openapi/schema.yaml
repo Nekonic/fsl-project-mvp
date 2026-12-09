@@ -1813,6 +1813,29 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/images/:
+    get:
+      operationId: staff_images
+      tags:
+      - staff
+      security:
+      - player_token: []
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Image'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/postures/:
     get:
       operationId: staff_postures
@@ -2457,7 +2480,136 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/Wargame'
+                  $ref: '#/components/schemas/StaffWargameLine'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+    post:
+      operationId: staff_wargame_create
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WargameExportRequest'
+        required: true
+      security:
+      - cr_session: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredWargame'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/:
+    get:
+      operationId: staff_wargame
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredWargame'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+    put:
+      operationId: staff_wargame_update
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevisedWargameRequest'
+        required: true
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredWargame'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+    delete:
+      operationId: staff_wargame_delete
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '204':
+          description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/export/:
+    get:
+      operationId: staff_wargame_export
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WargameExport'
           description: ''
         default:
           description: refused
@@ -2512,6 +2664,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProbeAllocation'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/import/:
+    post:
+      operationId: staff_wargame_import
+      parameters:
+      - in: query
+        name: into
+        schema:
+          type: string
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WargameExportRequest'
+        required: true
+      security:
+      - cr_session: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoredWargame'
           description: ''
         default:
           description: refused
@@ -3063,29 +3246,16 @@ components:
       description: |-
         * `http` - http
         * `tool` - tool
-    CaseLine:
-      type: object
-      properties:
-        name:
-          type: string
-        title:
-          type: string
-        malicious:
-          type: boolean
-        tool_case:
-          type: boolean
-        recorded:
-          type: boolean
-        expect:
-          type: string
-          nullable: true
-      required:
-      - expect
-      - malicious
-      - name
-      - recorded
-      - title
-      - tool_case
+    CheckStateEnum:
+      enum:
+      - unchecked
+      - passed
+      - failed
+      type: string
+      description: |-
+        * `unchecked` - unchecked
+        * `passed` - passed
+        * `failed` - failed
     ChooseOriginRequest:
       type: object
       properties:
@@ -3551,6 +3721,22 @@ components:
       description: |-
         * `step` - step
         * `objective` - objective
+    Image:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        min_disk:
+          type: integer
+        size:
+          type: integer
+      required:
+      - id
+      - min_disk
+      - name
+      - size
     InlinePosture:
       type: object
       properties:
@@ -3720,14 +3906,20 @@ components:
       properties:
         id:
           type: string
-        title:
+        name:
+          type: string
+        lead:
+          type: string
+        about:
           type: string
         host:
           type: string
       required:
+      - about
       - host
       - id
-      - title
+      - lead
+      - name
     LootRequest:
       type: object
       properties:
@@ -4108,16 +4300,6 @@ components:
       - name
       - penalty
       - state
-    ObjectiveName:
-      type: object
-      properties:
-        key:
-          type: string
-        name:
-          type: string
-      required:
-      - key
-      - name
     ObjectiveState:
       type: object
       properties:
@@ -4790,6 +4972,20 @@ components:
       required:
       - base_revision
       - problem
+    RevisedWargameRequest:
+      type: object
+      properties:
+        wargame:
+          $ref: '#/components/schemas/WargameFieldsRequest'
+        document:
+          type: object
+          additionalProperties: {}
+        base_revision:
+          type: integer
+      required:
+      - base_revision
+      - document
+      - wargame
     RoundLine:
       type: object
       properties:
@@ -5319,6 +5515,44 @@ components:
       - title
       - updated
       - wargame
+    StaffWargameLine:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        lead:
+          type: string
+        about:
+          type: string
+        revision:
+          type: integer
+        version:
+          allOf:
+          - $ref: '#/components/schemas/WargameVersion'
+          nullable: true
+        passed_version:
+          type: integer
+          nullable: true
+        waf_files:
+          type: array
+          items:
+            type: string
+        probes:
+          allOf:
+          - $ref: '#/components/schemas/RecordedProbes'
+          nullable: true
+      required:
+      - about
+      - id
+      - lead
+      - name
+      - passed_version
+      - probes
+      - revision
+      - version
+      - waf_files
     StartToolRequest:
       type: object
       properties:
@@ -5435,6 +5669,39 @@ components:
       - title
       - updated
       - wargame
+    StoredWargame:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        lead:
+          type: string
+        about:
+          type: string
+        revision:
+          type: integer
+        version:
+          allOf:
+          - $ref: '#/components/schemas/WargameVersion'
+          nullable: true
+        passed_version:
+          type: integer
+          nullable: true
+        document:
+          type: object
+          additionalProperties: {}
+          nullable: true
+      required:
+      - about
+      - document
+      - id
+      - lead
+      - name
+      - passed_version
+      - revision
+      - version
     ToolSpec:
       type: object
       properties:
@@ -5706,63 +5973,78 @@ components:
       required:
       - path
       - text
-    Wargame:
+    WargameExport:
       type: object
       properties:
-        id:
-          type: string
-        app:
-          type: string
-        title:
-          type: string
-        image:
-          type: string
-        public_url:
-          type: string
-        hosts:
-          type: array
-          items:
-            type: string
-        case_file:
-          type: string
-        waf_files:
-          type: array
-          items:
-            type: string
-          readOnly: true
-        objectives:
-          type: array
-          items:
-            $ref: '#/components/schemas/ObjectiveName'
-          readOnly: true
-        cases:
-          type: array
-          items:
-            $ref: '#/components/schemas/CaseLine'
-          readOnly: true
-        probes:
-          allOf:
-          - $ref: '#/components/schemas/RecordedProbes'
-          nullable: true
-          readOnly: true
-        missions:
-          type: array
-          items:
-            $ref: '#/components/schemas/MissionStep'
-          readOnly: true
+        wargame:
+          $ref: '#/components/schemas/WargameFields'
+        document:
+          type: object
+          additionalProperties: {}
       required:
-      - app
-      - case_file
-      - cases
-      - hosts
-      - id
-      - image
-      - missions
-      - objectives
-      - probes
-      - public_url
-      - title
-      - waf_files
+      - document
+      - wargame
+    WargameExportRequest:
+      type: object
+      properties:
+        wargame:
+          $ref: '#/components/schemas/WargameFieldsRequest'
+        document:
+          type: object
+          additionalProperties: {}
+      required:
+      - document
+      - wargame
+    WargameFields:
+      type: object
+      properties:
+        name:
+          type: string
+        lead:
+          type: string
+          default: ''
+        about:
+          type: string
+          default: ''
+      required:
+      - name
+    WargameFieldsRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        lead:
+          type: string
+          default: ''
+        about:
+          type: string
+          default: ''
+      required:
+      - name
+    WargameVersion:
+      type: object
+      properties:
+        number:
+          type: integer
+        saved:
+          type: string
+          format: date-time
+        author:
+          type: string
+          nullable: true
+        check_state:
+          $ref: '#/components/schemas/CheckStateEnum'
+        check_result:
+          type: object
+          additionalProperties: {}
+          nullable: true
+      required:
+      - author
+      - check_result
+      - check_state
+      - number
+      - saved
     ErrorCodeEnum:
       type: string
       enum:

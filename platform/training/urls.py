@@ -22,6 +22,9 @@ content_urls = [
     path("staff/postures/", content.Postures.as_view()),
     path("staff/postures/<int:posture_id>/", content.OnePosture.as_view()),
     path("staff/wargames/", content.Wargames.as_view()),
+    path("staff/wargames/import/", content.WargameImport.as_view()),
+    path("staff/wargames/<str:wargame_id>/", content.OneWargame.as_view()),
+    path("staff/wargames/<str:wargame_id>/export/", content.WargameExport.as_view()),
 ]
 
 defence_urls = [
@@ -76,6 +79,7 @@ round_urls = [
     path(f"{ROUND}attack/forfeit/", rounds.AttackForfeit.as_view()),
     path(f"{ROUND}defence/forfeit/", rounds.DefenceForfeit.as_view()),
     path("staff/range/", rounds.StaffRange.as_view()),
+    path("staff/images/", rounds.StaffImages.as_view()),
     path("staff/range/fabric/", rounds.StaffFabric.as_view()),
     path("staff/range/leftovers/", rounds.StaffLeftovers.as_view()),
     path("staff/range/pool/", rounds.StaffPool.as_view()),

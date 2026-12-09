@@ -1,10 +1,10 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from training.content import problems as service
-from training.content import serializers
+from training.content import serializers, wargames
 from users import permissions
 
 CATALOG = ["catalog"]
@@ -121,13 +121,62 @@ class OnePosture(APIView):
         return Response(serializers.Posture(service.save_posture(request.data, posture_id)).data)
 
 
+def stored_wargame(found) -> dict:
+    return serializers.StoredWargame(wargames.document(found)).data
+
+
 class Wargames(APIView):
     permission_classes = [permissions.IsStaff]
 
-    @extend_schema(tags=STAFF, responses=serializers.Wargame(many=True), operation_id="staff_wargames")
+    @extend_schema(tags=STAFF, responses=serializers.StaffWargameLine(many=True), operation_id="staff_wargames")
     def get(self, request):
-        return Response(serializers.Wargame(service.wargames(), many=True,
-                                            context={"waf_files": service.waf_files(),
-                                                     "objective_names": service.objective_names,
-                                                     "cases_of": service.cases_of,
-                                                     "probes_of": service.probes_of}).data)
+        files = service.waf_files()
+        return Response(serializers.StaffWargameLine(
+            [{**wargames.summary(found), "waf_files": files, "probes": service.probes_of(found.pk)}
+             for found in wargames.listed()], many=True).data)
+
+    @extend_schema(tags=STAFF, request=serializers.WargameExport, responses={201: serializers.StoredWargame},
+                   operation_id="staff_wargame_create")
+    def post(self, request):
+        return Response(stored_wargame(wargames.create(request.data, author=request.user)),
+                        status=status.HTTP_201_CREATED)
+
+
+class OneWargame(APIView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF, responses=serializers.StoredWargame, operation_id="staff_wargame")
+    def get(self, request, wargame_id: str):
+        return Response(stored_wargame(wargames.stored_wargame(wargame_id)))
+
+    @extend_schema(tags=STAFF, request=serializers.RevisedWargame, responses=serializers.StoredWargame,
+                   operation_id="staff_wargame_update")
+    def put(self, request, wargame_id: str):
+        given = request.data if isinstance(request.data, dict) else {}
+        found = wargames.update(wargame_id, request.data, given.get("base_revision"), author=request.user)
+        return Response(stored_wargame(found))
+
+    @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_wargame_delete")
+    def delete(self, request, wargame_id: str):
+        wargames.delete(wargame_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WargameExport(APIView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF, responses=serializers.WargameExport, operation_id="staff_wargame_export")
+    def get(self, request, wargame_id: str):
+        return Response(serializers.WargameExport(wargames.export(wargame_id)).data)
+
+
+class WargameImport(APIView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF, request=serializers.WargameExport, responses={201: serializers.StoredWargame},
+                   parameters=[OpenApiParameter("into", str, required=False)],
+                   operation_id="staff_wargame_import")
+    def post(self, request):
+        found = wargames.import_document(request.data, author=request.user,
+                                         into=request.query_params.get("into") or None)
+        return Response(stored_wargame(found), status=status.HTTP_201_CREATED)

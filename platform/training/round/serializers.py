@@ -327,6 +327,13 @@ class Range(serializers.Serializer):
     slots = SlotLine(many=True)
 
 
+class Image(serializers.Serializer):
+    id = serializers.CharField()
+    name = serializers.CharField()
+    min_disk = serializers.IntegerField()
+    size = serializers.IntegerField()
+
+
 class Removed(serializers.Serializer):
     kind = serializers.CharField()
     id = serializers.CharField()

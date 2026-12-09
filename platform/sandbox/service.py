@@ -290,6 +290,10 @@ def cloud_range():
     return whole
 
 
+def images() -> list:
+    return list(cloud_range().images())
+
+
 def removed(pairs) -> list[Removed]:
     return [Removed(kind=kind, id=str(ident)) for kind, ident in pairs]
 

@@ -77,64 +77,59 @@ class Posture(serializers.Serializer):
     waf_files = serializers.DictField(child=serializers.CharField(allow_blank=True, trim_whitespace=False))
 
 
-class ObjectiveName(serializers.Serializer):
-    key = serializers.CharField()
-    name = serializers.CharField()
-
-
-class CaseLine(serializers.Serializer):
-    name = serializers.CharField()
-    title = serializers.CharField()
-    malicious = serializers.BooleanField()
-    tool_case = serializers.BooleanField()
-    recorded = serializers.BooleanField()
-    expect = serializers.CharField(allow_null=True)
-
-
 class RecordedProbes(serializers.Serializer):
     recorded_at = serializers.DateTimeField()
     recorded = serializers.IntegerField()
     total = serializers.IntegerField()
 
 
-class Wargame(serializers.Serializer):
+class WargameFields(serializers.Serializer):
+    name = serializers.CharField()
+    lead = serializers.CharField(allow_blank=True, required=False, default="")
+    about = serializers.CharField(allow_blank=True, required=False, default="")
+
+
+class WargameExport(serializers.Serializer):
+    wargame = WargameFields()
+    document = serializers.DictField()
+
+
+class RevisedWargame(WargameExport):
+    base_revision = serializers.IntegerField()
+
+
+class WargameVersion(serializers.Serializer):
+    number = serializers.IntegerField()
+    saved = serializers.DateTimeField()
+    author = serializers.CharField(allow_null=True)
+    check_state = serializers.ChoiceField(choices=["unchecked", "passed", "failed"])
+    check_result = serializers.DictField(allow_null=True)
+
+
+class StaffWargame(serializers.Serializer):
     id = serializers.CharField()
-    app = serializers.CharField()
-    title = serializers.CharField()
-    image = serializers.CharField()
-    public_url = serializers.CharField()
-    hosts = serializers.ListField(child=serializers.CharField())
-    case_file = serializers.CharField()
-    waf_files = serializers.SerializerMethodField()
-    objectives = serializers.SerializerMethodField()
-    cases = serializers.SerializerMethodField()
-    probes = serializers.SerializerMethodField()
-    missions = serializers.SerializerMethodField()
+    name = serializers.CharField(allow_blank=True)
+    lead = serializers.CharField(allow_blank=True)
+    about = serializers.CharField(allow_blank=True)
+    revision = serializers.IntegerField()
+    version = WargameVersion(allow_null=True)
+    passed_version = serializers.IntegerField(allow_null=True)
 
-    @extend_schema_field(MissionStep(many=True))
-    def get_missions(self, wargame) -> list[dict]:
-        return [dict(step) for step in wargame.missions]
 
-    @extend_schema_field(CaseLine(many=True))
-    def get_cases(self, wargame) -> list[dict]:
-        return self.context["cases_of"](wargame.id)
+class StaffWargameLine(StaffWargame):
+    waf_files = serializers.ListField(child=serializers.CharField())
+    probes = RecordedProbes(allow_null=True)
 
-    @extend_schema_field(RecordedProbes(allow_null=True))
-    def get_probes(self, wargame) -> dict | None:
-        return self.context["probes_of"](wargame.id)
 
-    @extend_schema_field(ObjectiveName(many=True))
-    def get_objectives(self, wargame) -> list[dict]:
-        return self.context["objective_names"](wargame.id)
-
-    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
-    def get_waf_files(self, wargame) -> list[str]:
-        return list(self.context.get("waf_files", ()))
+class StoredWargame(StaffWargame):
+    document = serializers.DictField(allow_null=True)
 
 
 class LearnerWargame(serializers.Serializer):
     id = serializers.CharField()
-    title = serializers.CharField()
+    name = serializers.CharField()
+    lead = serializers.CharField()
+    about = serializers.CharField()
     host = serializers.CharField()
 
 
