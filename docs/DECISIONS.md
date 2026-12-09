@@ -15710,3 +15710,7 @@ User-orders #184 P6 follow-up. Two defects the P6 ship left.
   vCPU, RAM and disk, and the project's member account cannot read them (`os-hypervisors` and placement answer 403),
   so the platform cannot derive the count. This cloud sets `compute.max_ranges: 4` in `cloud.yaml`, the number that
   built at once (2026-12-09 and P6); a press beyond it answers `range_quota_full` (503) and builds nothing.
+- The count is of stacks, not of numbers: a stack standing on a number above it (left from before `max_ranges` or
+  the quota lowered it) counts, as does a number being built or deleted, so neither a press nor a pool fill builds
+  a new stack while that many stand. Before, a press built on a free number below the count beside the stack above
+  it, and the stacks standing exceeded what the compute node places.

@@ -2563,8 +2563,11 @@ valid host was found`. **(this cloud)** 4: five ranges built at once failed
 the fifth's infra VM with `No valid host was found` (P6 acceptance,
 2026-12-10) while four at once had built (2026-12-09). The count limits only new builds: a stack
 already standing on a higher number, after an image builder or a second
-platform VM lowered the count, is still listed, still handed back by its
-allocation, and still deleted when it is closed.
+platform VM lowered the count or `max_ranges` was set lower, is still listed,
+still handed back by its allocation, and still deleted when it is closed. It
+counts toward the count: a press or a pool fill builds a new stack only while
+fewer stacks stand, or are being built or deleted, than the count, so a
+standing slot 5 under `max_ranges: 4` leaves room for three more, not four.
 
 `compute.pool` sets how many ranges stand ready for each wargame before anyone
 presses; it reaches the platform as `CR_OPENSTACK_POOL` (`w1=1 w2=0`). Every

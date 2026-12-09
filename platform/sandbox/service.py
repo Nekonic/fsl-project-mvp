@@ -40,6 +40,7 @@ class Seen:
     stacks: dict[int, tuple[str, str]]
     shares: dict[str, int]
     room: bool | None = None
+    most: int = 0
 
 
 @dataclass(frozen=True)
@@ -117,7 +118,7 @@ def has_room(whole) -> bool:
 
 def seen(whole, wargame: str, held: set[int]) -> Seen:
     stacks = standing_stacks(whole)
-    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(whole))
+    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(whole), most=most_ranges(whole))
     try:
         likely = opening(replace(looked, room=True), wargame, held)
     except errors.Unavailable:
@@ -125,11 +126,21 @@ def seen(whole, wargame: str, held: set[int]) -> Seen:
     return replace(looked, room=has_room(whole)) if likely.build and not likely.replacing else looked
 
 
+def most_ranges(whole) -> int:
+    return whole.slots if hasattr(whole, "in_slot") else 0
+
+
+def at_most(most: int, stacks: dict[int, tuple[str, str]], kept, listed) -> bool:
+    owed = {number for number in listed if refill.standing(kept, number).state in refill.OWED}
+    return bool(most) and len(set(stacks) | owed) >= most
+
+
 def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
     kept = store()
     free = [number for number in looked.numbers if number not in held]
     states = {number: refill.standing(kept, number) for number in free}
     stacks = looked.stacks
+    full = at_most(looked.most, stacks, kept, looked.numbers)
     idle = [number for number in free if states[number].state == refill.IDLE]
     ready = [number for number in idle if stacks.get(number) == (wargame, pool.READY)]
     if ready:
@@ -138,9 +149,10 @@ def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
     if coming:
         return Opening(coming[0], build=False)
     empty = [number for number in idle if number not in stacks]
-    if empty and looked.room:
+    if empty and looked.room and not full:
         return Opening(empty[0], build=True)
-    spare = [number for number in free if states[number].state == refill.FAILED or (
+    spare = [number for number in free if (states[number].state == refill.FAILED and (
+        number in stacks or not full)) or (
         states[number].state == refill.IDLE and number in stacks and stacks[number][0] != wargame
         and not looked.shares.get(stacks[number][0]))]
     if spare:
@@ -381,6 +393,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
         return swapped(number, refill.removing(clock, number))
 
     standing = [number for number in free if states[number].state == refill.IDLE and number in stacks]
+    listed, most = numbers(whole, stacks), most_ranges(whole)
     have: Counter = Counter()
     broken = []
     for number, plan in zip(standing, whole.plan_slots(standing)):
@@ -403,13 +416,13 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
             continue
         if have[failed.wargame] >= wanted.get(failed.wargame, 0):
             removed(number)
-        elif built(number, failed.wargame):
+        elif (number in stacks or not at_most(most, stacks, kept, listed)) and built(number, failed.wargame):
             have[failed.wargame] += 1
     empty = iter([number for number in free if states[number].state == refill.IDLE and number not in stacks])
     for wargame, count in wanted.items():
         while have[wargame] < count:
             number = next(empty, None)
-            if number is None:
+            if number is None or at_most(most, stacks, kept, listed):
                 return
             if built(number, wargame):
                 have[wargame] += 1

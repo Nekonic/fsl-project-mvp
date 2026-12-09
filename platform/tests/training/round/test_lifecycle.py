@@ -187,6 +187,30 @@ def test_a_press_beyond_max_ranges_answers_range_quota_full_while_nova_s_limits_
         "P6 acceptance: Nova's limits held five ranges but com01 placed four, and the fifth failed No valid host")
 
 
+def test_a_stack_standing_above_a_lowered_max_ranges_counts_toward_it(as_learner, on_demand, make_user):
+    on_demand.slots = 5
+    opened = [allocations.open_allocation(make_user(f"held{one}"), "w2") for one in range(5)]
+    allocations.close_allocation(opened[3])
+    sandbox.advance_refills()
+    on_demand.slots = 4
+    assert sorted(on_demand.standing_stacks()) == [1, 2, 3, 5]
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert on_demand.in_slot(4).ensured == ["w2"], "four stacks already stand, one of them on slot 5 above the cap"
+
+
+def test_filling_the_pool_builds_no_range_past_a_lowered_max_ranges(on_demand, make_user):
+    on_demand.slots = 5
+    opened = [allocations.open_allocation(make_user(f"held{one}"), "w2") for one in range(5)]
+    allocations.close_allocation(opened[3])
+    sandbox.advance_refills()
+    on_demand.slots, on_demand.shares = 4, {"w1": 1}
+
+    allocations.fill_pool()
+
+    assert on_demand.in_slot(4).ensured == ["w2"] and refill.standing(sandbox.store(), 4).state == refill.IDLE
+
+
 def test_a_number_whose_stack_is_still_deleting_is_not_taken_again(as_learner, on_demand, make_user):
     first = allocations.open_allocation(make_user("first"), "w1")
     on_demand.in_slot(1).deletes_at_once = False

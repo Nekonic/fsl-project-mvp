@@ -1076,7 +1076,8 @@ flowchart TB
    누르기 전에 띄워 둘 수는 `compute.pool`(워게임별, 기본 0).
 2. 학습자가 range를 열면(`POST /api/allocations/`) 그 워게임의 준비된 stack을 받음. 없으면 stack도 할당도 없고
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
-   번호가 없거나 Nova limits에 VM 네 대 자리가 없으면 바로 `503 range_quota_full`.
+   번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,
+   Nova limits에 VM 네 대 자리가 없으면 바로 `503 range_quota_full`. pool을 채울 때도 같은 수를 넘겨 만들지 않음.
    - 학습자는 라운드 없는 할당을 하나만 잡음. 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 `409 range_held`를 받음. 스태프는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
