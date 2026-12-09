@@ -58,16 +58,6 @@ class Plan:
         return not self.wargame or not wargame or self.wargame == wargame
 
 
-def assigned(number: int, wargames: tuple[str, ...], counts: tuple[tuple[str, int], ...] = ()) -> str:
-    for wargame, count in counts:
-        if number <= count:
-            return wargame
-        number -= count
-    if counts:
-        return ""
-    return wargames[(number - 1) % len(wargames)] if wargames else ""
-
-
 def stack_state(status: str) -> str:
     if status.endswith("_FAILED"):
         return FAILED

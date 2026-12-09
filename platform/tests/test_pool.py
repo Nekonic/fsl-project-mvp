@@ -32,7 +32,7 @@ def stacks(cloud):
     return {stack["stack_name"]: stack for stack in cloud.stacks}
 
 
-def test_each_slot_is_one_stack_and_the_pool_spreads_the_wargames_over_the_slots(cloud):
+def test_each_slot_is_one_stack_tagged_with_the_wargame_it_was_built_for(cloud):
     adapter = fakecloud.adapter(cloud, slots=3)
 
     for one in fakecloud.every_slot(adapter):
@@ -129,7 +129,7 @@ def test_a_stack_built_for_a_wargame_no_topology_declares_any_more_is_stale_and_
 
 
 def test_commands_reach_each_role_on_its_own_node_and_the_targets_through_docker_exec(cloud):
-    slot = fakecloud.adapter(cloud, slots=2).in_slot(2)
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(2, "w2")
     slot.ensure_slot()
 
     slot.runner("attacker")(["curl", "http://w2.range.fsl.aps.or.kr/"])
@@ -241,17 +241,53 @@ def test_every_node_of_a_stack_takes_the_platform_s_own_public_key_for_its_manag
         assert user["name"] == "ubuntu" and user["ssh_authorized_keys"] == ["ssh-ed25519 AAAA cr-platform"]
 
 
-def test_the_pool_holds_as_many_slots_of_each_wargame_as_the_cloud_settings_ask_for(cloud):
+def test_every_wargame_may_keep_no_ready_range_and_max_ranges_caps_the_slots(cloud):
     declared = fakecloud.adapter(cloud).declared
     signed = OpenStackConfig(keystone="http://127.0.0.1:1", user="u", password="p", project="cr",
                              ssh_key="/nonexistent", region="RegionOne", interface="public", domain="Default")
-    adapter = openstack.connect(dataclasses.replace(signed, pool="w1=3 w2=1"), declared)
+    adapter = openstack.connect(dataclasses.replace(signed, pool="w1=0 w2=0", max_ranges="3"), declared)
+    kept = openstack.connect(dataclasses.replace(signed, pool="w1=2 w2=0", max_ranges="5"), declared)
 
-    assert adapter.slots == 4 and adapter.reach.ssh_user == "ubuntu"
-    assert [one.wargame for one in fakecloud.every_slot(adapter)] == ["w1", "w1", "w1", "w2"]
-    assert pool.assigned(5, ("w1", "w2"), (("w1", 3), ("w2", 1))) == ""
+    assert adapter.slots == 3 and adapter.shares == {} and adapter.reach.ssh_user == "ubuntu"
+    assert kept.slots == 5 and kept.shares == {"w1": 2}
     with pytest.raises(openstack.RangeUnavailable, match="CR_OPENSTACK_POOL"):
-        openstack.connect(dataclasses.replace(signed, pool="w1=0"), declared)
+        openstack.connect(dataclasses.replace(signed, pool="w1=-1"), declared)
+    with pytest.raises(openstack.RangeUnavailable, match="CR_OPENSTACK_MAX_RANGES"):
+        openstack.connect(dataclasses.replace(signed, max_ranges="-2"), declared)
+
+
+def test_with_no_max_ranges_the_quota_left_after_the_other_servers_sets_how_many_ranges_stand(cloud):
+    openstack._ranges_read.clear()
+    others = len([server for server in cloud.servers if not (server.get("metadata") or {}).get(openstack.SLOT_KEY)])
+    cloud.limits = {"maxTotalInstances": others + 9}
+
+    assert fakecloud.adapter(cloud, slots=0).slots == 2, "nine instances left hold two ranges of four VMs"
+    openstack._ranges_read.clear()
+    cloud.limits = {"maxTotalInstances": -1}
+    assert fakecloud.adapter(cloud, slots=0).slots == openstack.UNLIMITED_RANGES
+    openstack._ranges_read.clear()
+
+
+def test_a_range_is_built_only_while_nova_has_room_for_its_four_vms(cloud):
+    adapter = fakecloud.adapter(cloud, slots=3)
+    cloud.limits = {"maxTotalInstances": len(cloud.servers) + 4}
+    assert adapter.has_room()
+
+    cloud.limits = {"maxTotalInstances": len(cloud.servers) + 3}
+    assert not adapter.has_room()
+    cloud.limits = {"maxTotalInstances": 50, "maxTotalCores": 3, "totalCoresUsed": 0}
+    cloud.flavors = [{"id": "flavor-small", "name": "dba.small", "disk": 20, "vcpus": 1, "ram": 2048}]
+    assert not adapter.has_room(), "four VMs of one vCPU do not fit in three cores"
+
+
+def test_a_slot_runs_the_wargame_its_stack_was_built_for_whatever_its_number(cloud):
+    fakecloud.adapter(cloud, slots=3).in_slot(2, "w1").ensure_slot()
+
+    reached = fakecloud.adapter(cloud, slots=3, wargame="").in_slot(2)
+    assert reached.wargame == "w1", "the wargame comes from the stack's tag, not from the slot number"
+    assert fakecloud.adapter(cloud, slots=3).standing_stacks() == {2: ("w1", pool.READY)}
+    with pytest.raises(openstack.Drifted, match="no wargame"):
+        fakecloud.adapter(cloud, slots=3, wargame="").in_slot(3).ensure_slot()
 
 
 def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):

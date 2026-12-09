@@ -86,6 +86,8 @@ class Allocation(MatchView):
 
     @extend_schema(tags=TAGS, responses=serializers.AllocationDetail, operation_id="allocation_read")
     def get(self, request, allocation_id: int):
+        if allocations.close_if_failed(request.allocation):
+            request.allocation.refresh_from_db()
         request.allocation.objectives = service.wargame_objectives(request.allocation)
         return Response(shown_allocation(request.allocation, serializers.AllocationDetail))
 

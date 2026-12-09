@@ -148,7 +148,7 @@ def test_an_adapter_with_nowhere_else_to_look_names_the_cloud_it_could_not_reach
     cloudspec = openstack.Cloud(keystone=far, neutron=far, nova=far, project="cr",
                                 user="cr", ssh_user="cr", ssh_key="/k")
     adapter = openstack.OpenStack(
-        declaration.read(), cloudspec, get=openstack.http_reader(cloudspec, "secret")
+        declaration.read(), cloudspec, get=openstack.http_reader(cloudspec, "secret"), wargame="w1"
     )
 
     with pytest.raises(RangeUnavailable, match=f"could not reach {far}"):
@@ -206,7 +206,7 @@ def test_describe_runs_end_to_end_over_http_against_reference_shapes(cloud):
         cloudspec = openstack.Cloud(keystone=base, neutron=base, nova=base,
                                     project="cr", user="cr", ssh_user="cr", ssh_key="/k")
         shape = openstack.OpenStack(
-            only_management, cloudspec, get=openstack.http_reader(cloudspec, "secret")
+            only_management, cloudspec, get=openstack.http_reader(cloudspec, "secret"), wargame="w1"
         ).describe()
     finally:
         server.shutdown()

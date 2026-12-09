@@ -76,6 +76,37 @@ def test_a_drifted_fabric_stops_up_before_any_slot_boots():
     assert platform.calls == [("POST", "/fabric/")]
 
 
+def test_with_no_range_kept_ready_up_fills_nothing_and_waits_for_no_build(capsys):
+    platform = Platform(refills=[slots("running", "idle")])
+
+    filled = command().converge(platform, 0, sleep=lambda seconds: None, clock=itertools.count().__next__)
+
+    assert ("POST", "/pool/") in platform.calls and ("GET", "/") not in platform.calls, (
+        "a learner's range still building is not waited for when compute.pool keeps none ready")
+    assert [slot["slot"] for slot in filled] == [1, 2]
+    assert "a range is built when a learner presses" in capsys.readouterr().out
+
+
+def test_init_checks_the_quota_for_max_ranges_or_reads_the_ranges_it_holds(capsys):
+    module = command()
+    small = {"name": "dba.small", "ram": 2048, "vcpus": 1, "disk": 20, "id": "s", "public": True}
+    platform = {"name": "m1.large", "ram": 8192, "vcpus": 4, "disk": 80, "id": "p", "public": True}
+    chosen = {"platform": platform, **{role: small for role in module.settings.ROLES}}
+    held = type("Quota", (), {"instances": 24, "cores": 40, "ram": 65536, "floating_ips": 2})()
+
+    class Admin:
+        compute = type("Compute", (), {"get_quota_set": staticmethod(lambda project: held)})()
+        network = type("Network", (), {"get_quota": staticmethod(lambda project: held)})()
+
+    project = type("Project", (), {"id": "p", "name": "fsl-range"})()
+
+    assert module.quota(Admin(), project, chosen, 0, 0) == 5, "23 instances left over the platform hold five ranges"
+    assert "5 ranges at once (read from the quota" in capsys.readouterr().out
+    assert module.quota(Admin(), project, chosen, 3, 0) == 3
+    with pytest.raises(module.Refused, match="cannot hold the platform and 6 ranges"):
+        module.quota(Admin(), project, chosen, 6, 0)
+
+
 def test_a_slot_that_failed_to_build_stops_up_with_its_reason():
     with pytest.raises(SystemExit, match="slot 2: the stack failed"):
         converge(Platform(refills=[slots("idle", "failed")]))
@@ -335,9 +366,9 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     monkeypatch.setattr(rebuild, "resume", lambda cloud, environment, address, sideload: calls.append("resume"))
     monkeypatch.setattr(rebuild, "rebuild", lambda cloud, environment, sideload: calls.append("rebuild")
                         or "203.0.113.8")
-    monkeypatch.setattr(module, "converge", lambda call: calls.append("converge"))
+    monkeypatch.setattr(module, "converge", lambda call, kept_ready: calls.append("converge"))
     monkeypatch.setattr(module.os, "environ", {})
-    cloud = type("Cloud", (), {"stack": "cr-platform"})()
+    cloud = type("Cloud", (), {"stack": "cr-platform", "kept_ready": 0})()
     monkeypatch.setattr(rebuild, "load", lambda args: (cloud, {}))
 
     module.up(module.arguments(["up"]))

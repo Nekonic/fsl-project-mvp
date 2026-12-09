@@ -168,13 +168,16 @@ def _refilled(call):
     return slots if all(slot["refill"]["state"] == "idle" for slot in slots) else None
 
 
-def converge(call, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
+def converge(call, kept_ready: int = 1, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
     _done(call, "POST", "/fabric/")
     removed = _done(call, "DELETE", "/leftovers/")["removed"]
     if removed:
         print("removed what an earlier range left: " + ", ".join(f"{r['kind']} {r['id']}" for r in removed),
               flush=True)
-    _done(call, "POST", "/pool/")
+    filled = _done(call, "POST", "/pool/")["slots"]
+    if not kept_ready:
+        print("compute.pool keeps no range ready; a range is built when a learner presses", flush=True)
+        return filled
     return _until("every slot built and set up", SLOT_WAIT, sleep, clock, lambda: _refilled(call))
 
 
@@ -197,7 +200,7 @@ def up(args: argparse.Namespace) -> str:
         address = rebuild.rebuild(cloud, environment, args.sideload)
     else:
         rebuild.resume(cloud, environment, address, args.sideload)
-    converge(Platform(address))
+    converge(Platform(address), cloud.kept_ready)
     return address
 
 
@@ -408,19 +411,23 @@ def flavor_access(admin, chosen: dict[str, dict], project) -> None:
             print(f"flavor {flavor['name']}: private; access given to {project.name}")
 
 
-def quota(admin, project, chosen: dict[str, dict], slots: int) -> None:
+def quota(admin, project, chosen: dict[str, dict], max_ranges: int, kept_ready: int) -> int | None:
     compute = admin.compute.get_quota_set(project.id)
     network = admin.network.get_quota(project.id)
     limits = {"instances": compute.instances, "cores": compute.cores, "ram": compute.ram,
               "floating_ips": network.floating_ips}
     roles = {role: chosen[role] for role in settings.ROLES}
-    short = settings.quota_shortfall(limits, chosen["platform"], roles, slots)
+    needed = max(max_ranges, kept_ready, 1)
+    short = settings.quota_shortfall(limits, chosen["platform"], roles, needed)
     if short:
-        raise Refused(f"cloud: the quota of {project.name} cannot hold the platform and the pool; "
-                      f"an admin raises it (openstack quota set), or compute.pool asks for fewer slots:\n  "
-                      + "\n  ".join(short))
-    print(f"quota of {project.name}: holds the platform and {slots} slots "
-          f"({', '.join(f'{k} {v}' for k, v in limits.items())})")
+        raise Refused(f"cloud: the quota of {project.name} cannot hold the platform and {needed} ranges; "
+                      f"an admin raises it (openstack quota set), or compute.max_ranges and compute.pool ask "
+                      f"for fewer ranges:\n  " + "\n  ".join(short))
+    held = max_ranges or settings.ranges_in_quota(limits, chosen["platform"], roles)
+    said = "compute.max_ranges" if max_ranges else "read from the quota; compute.max_ranges sets fewer"
+    print(f"quota of {project.name}: holds the platform and {held if held is not None else 'any number of'} "
+          f"ranges at once ({said}; {', '.join(f'{k} {v}' for k, v in limits.items())})")
+    return held
 
 
 def download_image(scratch: Path) -> Path:
@@ -520,7 +527,7 @@ def init(args: argparse.Namespace) -> None:
     credentials(admin, name, held, project, user, project_domain, user_domain, password, args.reset_password)
     member_role(admin, project, user)
     flavor_access(admin, chosen, project)
-    quota(admin, project, chosen, sum((compute.get("pool") or settings.POOL).values()))
+    quota(admin, project, chosen, compute.get("max_ranges") or 0, sum((compute.get("pool") or settings.POOL).values()))
     base_image(admin, image, project)
     key_pair_file(Path(keys.get("key_file") or "~/.ssh/fsl_claude").expanduser())
     write_cloud_yaml(path, text, {

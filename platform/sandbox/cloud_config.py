@@ -19,7 +19,7 @@ OPTIONAL_SECTIONS = ("backups",)
 ROLES = ("kali", "waf", "infra", "target")
 SLOT_FLAVOR = "dba.small"
 SLOT_IMAGE = "cr-{role}-bake1"
-POOL = {"w1": 3, "w2": 1}
+POOL: dict[str, int] = {}
 TARGET_TAG = "cf8d735e66c5115ce3d8e06dbdef7967635532ef"
 BOT_RUNS = 2
 RETIRED = {"network": ("estate", "mtu"), "compute": ("slots",), "flavors": ("range",)}
@@ -146,15 +146,23 @@ def fitting_flavor(flavors: list[dict], role: str, named: str = "") -> dict:
     return fitting[0]
 
 
-def quota_shortfall(limits: dict, platform: dict, roles: dict[str, dict], slots: int) -> list[str]:
+def quota_shortfall(limits: dict, platform: dict, roles: dict[str, dict], ranges: int) -> list[str]:
     needed = {
-        "instances": 1 + slots * len(roles),
-        "cores": platform["vcpus"] + slots * sum(flavor["vcpus"] for flavor in roles.values()),
-        "ram": platform["ram"] + slots * sum(flavor["ram"] for flavor in roles.values()), "floating_ips": 1,
+        "instances": 1 + ranges * len(roles),
+        "cores": platform["vcpus"] + ranges * sum(flavor["vcpus"] for flavor in roles.values()),
+        "ram": platform["ram"] + ranges * sum(flavor["ram"] for flavor in roles.values()), "floating_ips": 1,
     }
-    return [f"{name}: the quota is {limits.get(name)}, the platform and {slots} slots of {len(roles)} VMs need {need}"
+    return [f"{name}: the quota is {limits.get(name)}, the platform and {ranges} ranges of {len(roles)} VMs need {need}"
             for name, need in needed.items()
             if limits.get(name) is not None and 0 <= limits[name] < need]
+
+
+def ranges_in_quota(limits: dict, platform: dict, roles: dict[str, dict]) -> int | None:
+    each = {"instances": (1, len(roles)), "cores": (platform["vcpus"], sum(flavor["vcpus"] for flavor in roles.values())),
+            "ram": (platform["ram"], sum(flavor["ram"] for flavor in roles.values()))}
+    fits = [max(0, (limits[name] - held) // per_range) for name, (held, per_range) in each.items()
+            if limits.get(name) is not None and limits[name] >= 0 and per_range]
+    return min(fits) if fits else None
 
 
 def _scalar(value) -> str:
@@ -215,6 +223,7 @@ class Cloud:
     flavors: dict[str, str] = field(default_factory=dict)
     images: dict[str, str] = field(default_factory=dict)
     pool: dict[str, int] = field(default_factory=lambda: dict(POOL))
+    max_ranges: int = 0
     target_tag: str = TARGET_TAG
     allowed: tuple[str, ...] = tuple(OPEN_TO_ALL)
     public_url: str = ""
@@ -237,14 +246,14 @@ class Cloud:
             "cidr": self.platform_cidr, "dns": ",".join(self.dns),
             "repository": self.repository, "ref": self.ref,
             "subnets": joined(self.inside), "management": self.inside["mgmt"],
-            "pool": joined(self.pool), "images": joined(self.images), "target_tag": self.target_tag,
+            "pool": joined(self.pool), "max_ranges": str(self.max_ranges), "images": joined(self.images), "target_tag": self.target_tag,
             "flavors": joined({role: name for role, name in self.flavors.items() if role in ROLES}),
             "allowed": ",".join(self.allowed), "public_url": self.public_url,
             "trusted_proxies": ",".join(self.trusted_proxies), "bot_runs": str(self.bot_runs),
         }
 
     @property
-    def slots(self) -> int:
+    def kept_ready(self) -> int:
         return sum(self.pool.values())
 
 
@@ -364,13 +373,19 @@ def _tag(value) -> str | None:
 
 
 def _pool(value) -> str | None:
-    if not isinstance(value, dict) or not value:
-        return "must map each wargame to its number of ready slots, such as {w1: 3, w2: 1}"
+    if not isinstance(value, dict):
+        return "must map each wargame to the ranges kept ready for it, such as {w1: 1, w2: 0}"
     wrong = [str(key) for key, count in value.items()
              if _name(str(key)) or isinstance(count, bool) or not isinstance(count, int) or count < 0]
     if wrong:
-        return f"has {', '.join(wrong)} not mapped to a whole number of slots, 0 or more"
-    return None if sum(value.values()) else "holds no slot"
+        return f"has {', '.join(wrong)} not mapped to a whole number of ranges, 0 or more"
+    return None
+
+
+def _max_ranges(value) -> str | None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return "must be a whole number of ranges standing at once, or 0 to read it from the project quota"
+    return None
 
 
 def _bot_runs(value) -> str | None:
@@ -393,7 +408,7 @@ SCHEMA = {
     "compute": {
         "base_image": (_name, True), "availability_zone": (_optional_name, False),
         "flavors": (_flavors, True), "images": (_images, False), "pool": (_pool, False),
-        "target_tag": (_tag, False),
+        "max_ranges": (_max_ranges, False), "target_tag": (_tag, False),
     },
     "keys": {"key_name": (_name, True), "key_file": (_text, True), "range": (_text, True)},
     "platform": {"stack": (_name, True), "repository": (_url, True), "ref": (_name, True),
@@ -503,6 +518,7 @@ def parse(document, source: str = "cloud.yaml") -> Cloud:
         flavors={**{role: SLOT_FLAVOR for role in ROLES}, **flavors},
         images={**{role: SLOT_IMAGE.format(role=role) for role in ROLES}, **(compute.get("images") or {})},
         pool={str(wargame): count for wargame, count in (compute.get("pool") or POOL).items()},
+        max_ranges=compute.get("max_ranges") or 0,
         target_tag=compute.get("target_tag") or TARGET_TAG,
         allowed=tuple(map(str, network.get("allowed") or OPEN_TO_ALL)),
         key_name=keys["key_name"], key_file=keys["key_file"],

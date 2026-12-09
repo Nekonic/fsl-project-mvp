@@ -1,4 +1,4 @@
-import { ApiError } from "../api/client";
+import { ApiError, BUILD_WAIT_EVERY_MS } from "../api/client";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
@@ -58,13 +58,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-
-function freeRangeFirst(answer: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
-  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).includes("/api/allocations/free/")) return new Response(JSON.stringify({ free: true, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
-    return answer(input, init);
-  });
-}
 
 describe("RoundLobby", () => {
   it("holds an open allocation from load until it leaves the page", async () => {
@@ -203,7 +196,7 @@ describe("RoundLobby rounds", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       if (url.endsWith("/start/") && init?.method === "POST") return json({ round: 76, phase: "running" });
-      return json({ allocation: 64, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null,
+      return json({ allocation: 64, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null,
         rounds: [{ round: 76, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "created", players: [human("attack", "learner-two"), human("defence", "learner-one")] }] });
     }));
     render(
@@ -322,7 +315,7 @@ describe("result next round", () => {
           { side: "defence", client: "human", username: "blue-one", bot_name: "", step: "", bot_run: null, left_of_round_s: null },
         ], started: null, ends_at: null, ended: null, end_reason: "ended_by_operator", operated: true });
       }
-      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
+      if (url === "/api/allocations/9/") return json({ allocation: 9, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [] });
       if (url.startsWith("/api/rounds/83/events/")) return json({ events: [], next: 0 });
       return new Response(JSON.stringify({ errors: [{ path: "", code: "round_running" }] }), { status: 409, headers: { "Content-Type": "application/json" } });
     }));
@@ -572,45 +565,59 @@ describe("RoundLobby start", () => {
   });
 });
 
-describe("Home range wait", () => {
-  it("says it is waiting for a free range while the platform has none, reading whether one is free without asking to open", async () => {
+describe("Home range open with every range taken", () => {
+  it("says at once that every range is taken and asks for nothing more", async () => {
+    history.replaceState(null, "", "/");
     const asked: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       asked.push(`${init?.method ?? "GET"} ${String(input)}`);
-      return new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ errors: [{ path: "", code: "range_quota_full" }] }), { status: 503, headers: { "Content-Type": "application/json" } });
     }));
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w2", rounds: [] }] }} />);
     fireEvent.click(screen.getByText(t("home.open_range")));
-    await settle();
-    expect(screen.getByText(t("home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
-    expect(asked.filter((line) => line.startsWith("POST"))).toEqual([]);
-    expect(asked.some((line) => line.includes("/api/allocations/free/?wargame=w2"))).toBe(true);
-    fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-    await vi.waitFor(() => expect(screen.queryByText((text) => text.startsWith(t("home.waiting_range_elapsed", { seconds: 0 }).replace(/ 0초$/, "")))).toBeNull());
+    await vi.waitFor(() => expect(screen.getByText(t("error.range_quota_full"))).toBeTruthy());
+    expect(asked).toEqual(["POST /api/allocations/"]);
+    expect(location.pathname).toBe("/");
   });
 });
 
-describe("Home range wait counter", () => {
-  it("counts from when this wait began, so a wait shown and closed before its effects ran leaves nothing for the next one", async () => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ free: false, retry_after: 5 }), { status: 200, headers: { "Content-Type": "application/json" } })));
-    for (let wait = 0; wait < 2; wait += 1) {
-      const page = render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w2", rounds: [] }] }} />);
-      fireEvent.click(screen.getByText(t("home.open_range")));
-      await settle();
-      expect(screen.getByText(t("home.waiting_range_elapsed", { seconds: 0 }))).toBeTruthy();
-      vi.setSystemTime(Date.now() + 3_000);
-      fireEvent.click(screen.getByText(t("home.waiting_range.stop")));
-      await vi.waitFor(() => expect(screen.queryByText(t("home.waiting_range.stop"))).toBeNull());
-      page.unmount();
-    }
+describe("RoundLobby while its range is built", () => {
+  const building = (closed: string | null, closedReason: string) => {
+    const reads: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/heartbeat/") && init?.method === "POST") return json({ expires_at: "2026-01-01T00:05:00Z" });
+      if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
+      reads.push(url);
+      return json({ allocation: 70, wargame: "w1", slot: 1, ready: false, opened: "2026-01-01T00:00:00Z", expires_at: "2026-01-01T00:05:00Z",
+        closed, closed_reason: closedReason, rounds: [] });
+    }));
+    return reads;
+  };
+
+  it("shows the time since the press beside 준비 중 and reads the range again every two seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    vi.setSystemTime(Date.parse("2026-01-01T00:03:12Z"));
+    const reads = building(null, "");
+    render(<RoundLobby params={{ allocation: "70" }} />);
+    await vi.waitFor(() => expect(screen.getByText(t("lobby.preparing_elapsed", { elapsed: "03:12" }))).toBeTruthy());
+    const before = reads.length;
+    await vi.advanceTimersByTimeAsync(BUILD_WAIT_EVERY_MS);
+    expect(reads.length).toBeGreaterThan(before);
+  });
+
+  it("says the range was not built once its allocation closed for that", async () => {
+    building("2026-01-01T00:04:00Z", "range_build_failed");
+    render(<RoundLobby params={{ allocation: "70" }} />);
+    await vi.waitFor(() => expect(screen.getByText(t("lobby.build_failed"))).toBeTruthy());
+    expect(screen.queryByText((text) => text.startsWith(t("lobby.preparing_elapsed", { elapsed: "" }).trim()))).toBeNull();
   });
 });
 
 describe("Home range open", () => {
   it("sends one open however fast the button is pressed twice", async () => {
     const posts: string[] = [];
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await new Promise((resolve) => setTimeout(resolve, 20));
       return new Response(JSON.stringify({ allocation: 626, wargame: "w2", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
@@ -629,7 +636,7 @@ describe("Home range open", () => {
     const posts: string[] = [];
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") posts.push(String(input));
       await answered;
       return new Response(JSON.stringify({ allocation: 627, wargame: "w2", slot: 4, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
@@ -656,7 +663,7 @@ describe("Home range open across a page shown again", () => {
     history.replaceState(null, "", "/");
     let answer: () => void = () => undefined;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
-    vi.stubGlobal("fetch", freeRangeFirst(async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
       await answered;
       return new Response(JSON.stringify({ allocation: 888, wargame: "w1", slot: 2, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null }),
         { status: 201, headers: { "Content-Type": "application/json" } });
@@ -678,9 +685,9 @@ describe("Home range open across a page shown again", () => {
 describe("Home range open with a lost answer", () => {
   it("moves to the range the platform made though the answer to the open never arrived", async () => {
     history.replaceState(null, "", "/");
-    vi.stubGlobal("fetch", freeRangeFirst(async (input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") return new Response("<html>502 Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
-      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "w1", slot: 2, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null }]);
+      if (String(input) === "/api/allocations/") return json([{ allocation: 889, wargame: "w1", slot: 2, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null }]);
       return json([]);
     }));
     render(<ProblemTiles catalogue={{ wargames: [{ wargame: "w1", rounds: [] }] }} />);
@@ -1920,7 +1927,7 @@ describe("r25 range page, debrief rows and polling", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.endsWith("/discard/")) return new Response(null, { status: 204 });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
-      return json({ allocation: 66, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
+      return json({ allocation: 66, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [created] });
     }));
     render(<RoundLobby params={{ allocation: "66" }} />);
     expect(await screen.findByText(t("home.join_side", { side: tFor("side", "defence"), ro: "로" }))).toBeTruthy();
@@ -1994,7 +2001,7 @@ describe("r26 range page", () => {
       if (url.endsWith("/heartbeat/")) return json({ expires_at: "2026-01-01T00:30:00Z" });
       if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
       reads.push(url);
-      return json({ allocation: 70, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [], ...allocation });
+      return json({ allocation: 70, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null, rounds: [], ...allocation });
     }));
     return reads;
   }
@@ -2076,7 +2083,7 @@ describe("r32 debrief and home", () => {
   it("points a range refusal at the range the learner holds", () => {
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_held", params: { allocation: 957 } }]))).toBe(957);
     expect(heldRangeOf(new ApiError(409, [{ path: "", code: "range_unavailable" }]))).toBeNull();
-    expect(heldRangeLine({ allocation: 957, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, starting_since: null, players: [] }] }))
+    expect(heldRangeLine({ allocation: 957, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "", closed: null, ended_rounds: 0, rounds: [{ round: 12, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running", ending: false, starting_since: null, players: [] }] }))
       .toBe("");
   });
 });

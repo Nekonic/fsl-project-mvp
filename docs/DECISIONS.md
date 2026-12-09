@@ -78,7 +78,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images, kept ready in a pool, deleted and built again when it closes. (2026-11-18)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; with no number left under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) or no room in Nova's limits it is refused at once with `range_quota_full`. A close deletes the stack in the background and builds it again only for a wargame short of its `compute.pool` count (0 by default); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for any change of a role image, flavor or the stack template: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. (2026-12-01)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
@@ -98,7 +98,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. (2026-12-04)
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
-- A slot is refilled by the `refill` service, which also reads every running or unjudged round on each pass. (2026-11-30)
+- The `refill` service carries on every build a press started, deletes returned stacks, builds the `compute.pool` counts, closes allocations whose range did not build, and reads every running or unjudged round on each pass. (2026-11-30, 2026-12-09)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
@@ -15523,3 +15523,54 @@ and `secret`) ships two programs on its target, and the platform only runs them 
 w1 and w2 name no `judge_files` and keep their judging, snapshots and probes unchanged; they move to their own reset and
 check when their example images are baked by the guide (P4), and the old judging is deleted after that (P5), so this
 entry replaces no wording yet.
+
+## 2026-12-09 — Ranges are built when a learner presses
+
+User-orders #190. The user: "슬롯 지금 너무 큰데 정리좀 하자 리소스 너무 많이 먹는다"; of the options they chose
+"누를 때 만들기 추가", then asked "더 빠르게 안돼?" and set the order of work: "일단 혼자 봇전 한다는거를 먼저 우선적으로
+생각하자" (one learner against a bot first). The number of ranges kept ready per wargame stays in the install's
+settings file (they chose "설치 설정 파일"), `compute.pool`, and defaults to 0. This replaces the 2026-11-18 rule that
+kept a pool of stacks standing per wargame: four stacks of four VMs stood all day for one learner at a time.
+
+Measured before the change (gate-1 plan): one range builds in about 4 minutes alone and about 7 when three build
+together, Nova reports the VMs running 15 to 30 s after create and the rest is set-up inside them, the target VM is
+always the last ready, and deleting a closed stack takes about 30 s.
+
+- A slot number is a place, not a wargame's: the wargame comes from the allocation that asked for the stack and, after
+  that, from the stack's `cr.wargame` tag (`OpenStack.wargame`), never from the number. `pool.assigned` is gone.
+- A press takes, in order: a free ready stack of its wargame; a free number already being rebuilt for it (opens not
+  ready); the lowest number with no stack (none deleting), no allocation and no refill running, when Nova's `/limits`
+  still hold four VMs, their cores and their RAM; a number whose build failed or a free stack of a wargame with no
+  `compute.pool` count, deleted and built again. Otherwise `503 range_quota_full` at once; `range_unavailable` stays
+  for a short failure. The press marks the refill `starting` (the `refill` service leaves it for 120 s), asks Heat for
+  the stack inside the request, then hands it to the `refill` service as `building`, so two processes never create the
+  same stack. A build Heat refuses at the press closes the allocation it opened and answers the error.
+- `compute.max_ranges` (`CR_OPENSTACK_MAX_RANGES`) caps the numbers; 0 reads the cap from Nova's limits every 5 minutes:
+  `maxTotalInstances` less the project's servers that are no slot VM, divided by the four roles (24 instances less the
+  platform and cr-dev give 5). `plan_leftovers` deletes the stacks numbered above it. `compute.pool` may be all zeros
+  or absent; `bin/cloud up` then fills nothing and waits for no build, and `bin/cloud init` checks the quota for
+  `max_ranges` (or the pool's sum, or 1) and prints how many ranges the limits hold.
+- A close (by the operator, by expiry, or for a failed build) deletes the stack in the background and marks the refill
+  `deleting` until Heat no longer lists it, so the number is not taken while it deletes and no press waits for it.
+  Only a wargame short of its `compute.pool` count gets the stack built again. Leaving mid-build is the same close.
+- An allocation not yet ready expires after `CR_BUILDING_IDLE_MINUTES` (5) without a heartbeat, so a range nobody
+  waits for is given up; once ready the 30 minutes apply again.
+- A failed build (the refill reads `failed`) closes its allocation with `closed_reason: range_build_failed`
+  (`Allocation.closed_reason`, migration `training/0024`; every close now records its reason there) and deletes the
+  stack; the allocation read and the `refill` service's pass both do it.
+- The range page's 준비 중 badge carries the time since the press (`준비 중 03:12`, from `Allocation.opened` on the
+  server's clock) and reads the allocation every 2 s while it builds; a failed build shows "range를 만들지 못했습니다.
+  다시 열어 주세요."; Home shows `range_quota_full` at once ("동시에 열 수 있는 range가 다 찼습니다. 다른 사람이
+  반납하면 다시 열어 주세요.") and its 빈 range 기다리기 loop is gone, since no refusal is worth waiting on any more.
+- Acceptance (`test/plays.py`) waits for `ready` after a `201`, sending heartbeats, and takes `range_quota_full` as a
+  refusal for want of room like `range_unavailable`.
+
+Left for later: setting several builds up side by side (the `refill` service advances one slot at a time, so presses
+at the same moment all wait for the slowest), and the target image's own speed (after the r184-p4 branch, which
+changes the target's ready check). `CLAUDE.md`'s Gotchas still say the stacks are kept ready in a pool per wargame;
+that file is the orchestrator's to change.
+
+Replaces: `\bfree_slot\(|\brefill_slot\(|pool\.assigned\(` in `platform/`
+Replaces: `waiting_range` in `front/src/`, `strings/`
+Replaces: `미리 띄워 둔` in `README.md`, `docs/ARCHITECTURE.md`, `docs/OPENSTACK.md`
+Replaces: `kept ready in a pool, deleted and built again` in `README.md`, `docs/ARCHITECTURE.md`, `docs/OPENSTACK.md`

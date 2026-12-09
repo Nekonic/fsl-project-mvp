@@ -94,6 +94,7 @@ class Allocation(models.Model):
     opened = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     closed = models.DateTimeField(null=True, blank=True)
+    closed_reason = models.CharField(max_length=24, blank=True, default="")
     browse_marker = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:

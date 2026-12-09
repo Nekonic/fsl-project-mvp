@@ -148,11 +148,16 @@ def serving(cloud) -> HTTPServer:
     return server
 
 
+def playing(adapter, wargame: str = "w1"):
+    adapter.chosen = wargame
+    return adapter
+
+
 @pytest.mark.parametrize("left_behind", ["closed", "answering 404"])
 def test_services_the_cloud_moved_are_found_again(cloud, left_behind):
     before = serving(cloud)
     try:
-        openstack.connect(options(cloud), declaration.read()).describe()
+        playing(openstack.connect(options(cloud), declaration.read())).describe()
         after = serving(cloud)
         if left_behind == "closed":
             before.shutdown()
@@ -160,7 +165,7 @@ def test_services_the_cloud_moved_are_found_again(cloud, left_behind):
         else:
             cloud.gone.add(before.server_port)
         try:
-            shape = openstack.connect(options(cloud), declaration.read()).describe()
+            shape = playing(openstack.connect(options(cloud), declaration.read())).describe()
         finally:
             after.shutdown()
             after.server_close()
@@ -183,14 +188,14 @@ def test_the_substrate_is_built_from_the_range_config_it_is_handed(cloud):
     adapter = substrate.substrate(config)
 
     assert isinstance(adapter, openstack.OpenStack)
-    assert {s.id for s in adapter.describe().segments} == {s.id for s in declaration.read().segments}
+    assert {s.id for s in playing(adapter).describe().segments} == {s.id for s in declaration.read().segments}
 
 
 def test_each_origin_holds_one_kali_address_and_the_rest_stand_on_the_customers_box(cloud):
     serving(cloud)
     declared = declaration.read()
 
-    shape = openstack.connect(options(cloud), declared).describe()
+    shape = playing(openstack.connect(options(cloud), declared)).describe()
 
     us = next(segment for segment in shape.segments if segment.id == "us")
     ru = next(segment for segment in shape.segments if segment.id == declared.default_origin)

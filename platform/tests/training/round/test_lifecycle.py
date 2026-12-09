@@ -128,14 +128,116 @@ def test_my_held_allocations_say_how_many_of_their_rounds_have_ended(as_learner,
         "review r29 A5: home named a range whose round had ended 라운드 없이 열어 둔 range")
 
 
-def test_a_full_range_answers_range_unavailable_with_a_retry_hint(as_learner, cloud, make_user):
+def test_a_press_with_every_range_taken_answers_range_quota_full_at_once(as_learner, cloud, make_user):
     allocations.open_allocation(make_user("first"), "w1")
 
     second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
     corp = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
 
-    assert refused(second, 503, "range_unavailable")["params"]["retry_after"] > 0
+    refused(second, 503, "range_quota_full")
     assert corp.status_code == 201 and corp.json()["slot"] == 2
+
+
+@pytest.fixture
+def on_demand(cloud):
+    cloud.shares = {}
+    cloud.standing_from_the_start = False
+    return cloud
+
+
+def test_with_no_ready_range_a_press_builds_one_on_the_lowest_free_number_and_opens_it_not_ready(
+        as_learner, on_demand, learner):
+    answer = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
+
+    assert answer.status_code == 201, answer.content
+    shown = answer.json()
+    assert shown["slot"] == 1 and shown["ready"] is False and shown["closed_reason"] == ""
+    assert on_demand.in_slot(1).ensured == ["w2"], "the build starts inside the press, not at the next refill pass"
+    assert refill.standing(sandbox.store(), 1).state == refill.BUILDING
+    expires = datetime.fromisoformat(shown["expires_at"].replace("Z", "+00:00"))
+    assert expires < timezone.now() + timedelta(minutes=6), "a range nobody waits for is given up within minutes"
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    read = as_learner.get(f"/api/allocations/{shown['allocation']}/").json()
+    assert read["ready"] is True and on_demand.in_slot(1).configured == 1
+    beat = as_learner.post(f"/api/allocations/{shown['allocation']}/heartbeat/").json()["expires_at"]
+    assert datetime.fromisoformat(beat.replace("Z", "+00:00")) > timezone.now() + timedelta(minutes=20)
+
+
+def test_with_no_room_in_the_quota_a_press_is_refused_at_once_and_opens_nothing(as_learner, on_demand):
+    on_demand.room = False
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert not Allocation.objects.exists() and on_demand.in_slot(1).ensured == []
+
+
+def test_a_number_whose_stack_is_still_deleting_is_not_taken_again(as_learner, on_demand, make_user):
+    first = allocations.open_allocation(make_user("first"), "w1")
+    on_demand.in_slot(1).deletes_at_once = False
+    allocations.close_allocation(first)
+
+    second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()
+
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING
+    assert second["slot"] == 2
+    sandbox.advance_refills()
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING
+    on_demand.in_slot(1).stood = None
+    sandbox.advance_refills()
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE
+    assert allocations.open_allocation(make_user("third"), "w2").slot == 1
+
+
+def test_closing_a_range_whose_wargame_keeps_no_ready_range_deletes_it_without_a_rebuild(cloud, make_user):
+    cloud.shares = {}
+    held = allocations.open_allocation(make_user("first"), "w1")
+
+    allocations.close_allocation(held)
+    sandbox.advance_refills()
+
+    assert held.slot == 1 and cloud.in_slot(1).stood is None
+    assert cloud.in_slot(1).ensured == [] and refill.standing(sandbox.store(), 1).state == refill.IDLE
+    assert Allocation.objects.get(pk=held.pk).closed_reason == "ended_by_operator"
+
+
+def test_leaving_a_range_while_it_builds_deletes_its_stack(on_demand, make_user):
+    held = allocations.open_allocation(make_user("first"), "w1")
+    assert on_demand.in_slot(1).stood == "w1"
+
+    allocations.close_allocation(held)
+    sandbox.advance_refills()
+
+    assert on_demand.in_slot(1).stood is None and on_demand.in_slot(1).configured == 0
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_range_that_did_not_build_closes_its_allocation_with_the_reason_and_deletes_its_stack(
+        as_learner, on_demand, learner):
+    opened = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()
+    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+
+    read = as_learner.get(f"/api/allocations/{opened['allocation']}/").json()
+
+    assert read["closed"] is not None and read["closed_reason"] == "range_build_failed"
+    assert on_demand.in_slot(1).stood is None
+
+
+def test_the_refill_service_closes_an_allocation_whose_range_did_not_build(on_demand, make_user):
+    held = allocations.open_allocation(make_user("first"), "w1")
+    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+
+    assert allocations.close_failed_builds() == [held.pk]
+    assert Allocation.objects.get(pk=held.pk).closed_reason == "range_build_failed"
+
+
+def test_a_build_the_cloud_refuses_at_the_press_is_answered_at_once_and_leaves_no_allocation_open(
+        as_learner, on_demand):
+    on_demand.in_slot(1).fails_to_build = "no active image cr-kali-bake1 in Glance"
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_drifted")
+
+    [held] = Allocation.objects.all()
+    assert held.closed is not None and held.closed_reason == "range_build_failed"
 
 
 def test_waiting_for_a_free_range_reads_200_with_a_waiting_state_and_no_error(as_learner, cloud, make_user):
@@ -156,12 +258,14 @@ def test_an_unknown_wargame_is_refused_by_path(as_learner, cloud):
             path="wargame")
 
 
-def test_a_slot_still_refilling_is_not_offered(as_learner, cloud, settings):
+def test_a_press_takes_a_range_rebuilt_for_its_wargame_and_opens_it_not_ready(as_learner, cloud, settings):
     allocation = allocations.open_allocation(None, "w1")
     allocations.close_allocation(allocation)
 
-    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_unavailable")
-    assert cloud.in_slot(1).resets == 1
+    answer = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
+
+    assert answer.status_code == 201 and answer.json()["slot"] == 1 and answer.json()["ready"] is False
+    assert cloud.in_slot(1).resets == 1 and cloud.in_slot(1).ensured == [], "the rebuild already running is not started twice"
 
 
 def test_a_slot_is_not_offered_while_its_stack_is_being_torn_down(db, cloud, monkeypatch):

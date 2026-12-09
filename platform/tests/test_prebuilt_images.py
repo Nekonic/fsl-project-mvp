@@ -1053,7 +1053,8 @@ class PlatformShell:
         return subprocess.run(["/bin/sh", "-c", command], input=stdin, capture_output=True, check=check)
 
 
-STANDING_SETTINGS = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_POOL={pool}\nCR_OPENSTACK_TARGET_TAG={target_tag}\n"
+STANDING_SETTINGS = ("CR_OPENSTACK_USER=cr\nCR_OPENSTACK_POOL={pool}\nCR_OPENSTACK_MAX_RANGES={max_ranges}\n"
+                     "CR_OPENSTACK_TARGET_TAG={target_tag}\n"
                      "CR_OPENSTACK_IMAGES={images}\nCR_OPENSTACK_FLAVORS={flavors}\nCR_OPENSTACK_PLATFORM=srv\n")
 BAKED_FIRST = "kali=cr-kali-bake1 waf=cr-waf-bake1 infra=cr-infra-bake1 target=cr-target-bake1"
 

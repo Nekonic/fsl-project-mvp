@@ -152,6 +152,7 @@ def test_the_worker_count_is_the_number_of_slots_the_range_has(monkeypatch):
 
 def test_a_refusal_for_want_of_room_is_told_apart_from_any_other():
     assert opening.refused_for_room(503, ["range_unavailable"])
+    assert opening.refused_for_room(503, ["range_quota_full"])
     assert not opening.refused_for_room(503, ["sensor_unavailable"])
     assert not opening.refused_for_room(409, ["range_unavailable"])
     assert not opening.refused_for_room(409, ["allocation_closed"])

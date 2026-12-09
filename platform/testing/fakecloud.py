@@ -16,6 +16,7 @@ from sandbox.runner import EXIT_MARK
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORM = "srv-platform"
 MANAGEMENT_CIDR = "10.31.0.0/24"
+WARGAMES = ("w1", "w2")
 COMPLETE, BUILDING, FAILED = "CREATE_COMPLETE", "CREATE_IN_PROGRESS", "CREATE_FAILED"
 DELETING = "DELETE_IN_PROGRESS"
 
@@ -29,6 +30,7 @@ class Cloud:
                        for role in ("kali", "waf", "infra", "target")]
         self.flavors = [{"id": "flavor-small", "name": "dba.small", "disk": 20}]
         self.calls = []
+        self.limits = {"maxTotalInstances": 24}
         self.fail_next_stack = ""
         self.steps_to_complete = 1
         self.lock = threading.RLock()
@@ -180,6 +182,8 @@ class Cloud:
                                     if "status" not in query or image.get("status") == query["status"][0]]}
         if path.startswith("/flavors/detail"):
             return 200, {"flavors": self.flavors}
+        if path.startswith("/limits"):
+            return 200, {"limits": {"absolute": {**self.limits, "totalInstancesUsed": len(self.servers)}}}
         return 404, {"error": path}
 
     def post(self, path: str, body: dict):
@@ -302,17 +306,19 @@ def serving(cloud: Cloud):
     return server
 
 
-def adapter(cloud: Cloud, slots: int = 2, **build) -> openstack.OpenStack:
+def adapter(cloud: Cloud, slots: int = 2, wargame: str = "w1", **build) -> openstack.OpenStack:
     here = f"http://127.0.0.1:{cloud.port}"
     spec = openstack.Cloud(keystone=here, neutron=here, nova=here, glance=here, heat=here, project="cr",
                            user="cr", ssh_user="ubuntu", ssh_key="/nonexistent")
     built = openstack.Build(source=str(ROOT), flavor="dba.small", inside={"mgmt": MANAGEMENT_CIDR},
                             platform=PLATFORM, slots=slots, **build)
-    return openstack.OpenStack(declaration.read(), spec, openstack.http_reader(spec, "secret"), build=built)
+    return openstack.OpenStack(declaration.read(), spec, openstack.http_reader(spec, "secret"), build=built,
+                               wargame=wargame)
 
 
 def every_slot(adapter: openstack.OpenStack) -> list[openstack.OpenStack]:
-    return [adapter.in_slot(number) for number in range(1, adapter.slots + 1)]
+    return [adapter.in_slot(number, WARGAMES[(number - 1) % len(WARGAMES)])
+            for number in range(1, adapter.slots + 1)]
 
 
 class Runner:

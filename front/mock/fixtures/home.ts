@@ -30,14 +30,14 @@ export const fixtures = [
   }),
   reply("get", "/api/rounds/", [], { variant: "empty-home" }),
   reply("get", "/api/rounds/", (asked) => (asked.query.get("state") === "joinable" ? [] : [{ ...mine[0]!, phase: "starting" as const }]), { variant: "r36-waiting" }),
-  reply("get", "/api/allocations/", [{ allocation: 6, wargame: "w2", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 2, rounds: [] }], { variant: "held-range" }),
+  reply("get", "/api/allocations/", [{ allocation: 6, wargame: "w2", slot: 4, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: minutesFromNow(40), closed: null, ended_rounds: 2, rounds: [] }], { variant: "held-range" }),
   reply("get", "/api/allocations/", [{
-    allocation: 957, wargame: "w1", slot: 4, ready: true, objective_fallen: false, expires_at: minutesFromNow(40), closed: null, ended_rounds: 1,
+    allocation: 957, wargame: "w1", slot: 4, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: minutesFromNow(40), closed: null, ended_rounds: 1,
     rounds: [{ round: 995, wargame: "w1", problem: null, problem_title: null, matchup: "pvp", phase: "running" as const, ending: false, starting_since: null, players: [] }],
   }], { variant: "r32-held" }),
   refuse("post", "/api/allocations/", 409, [{ path: "", code: "range_held", params: { allocation: 957 } }], { variant: "r32-held" }),
   reply("post", "/api/allocations/", (asked) => ({
-    allocation: 7, wargame: asked.body?.wargame ?? "w1", slot: 2, ready: false, objective_fallen: false, expires_at: minutesFromNow(120), closed: null, ended_rounds: 0, rounds: [],
+    allocation: 7, wargame: asked.body?.wargame ?? "w1", slot: 2, ready: false, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: minutesFromNow(120), closed: null, ended_rounds: 0, rounds: [],
   }), { status: 201 }),
   refuse("post", "/api/allocations/", 400, [{ path: "wargame", code: "unknown_wargame" }], { variant: "allocation-refused" }),
   reply("post", "/api/rounds/{round_id}/players/{side}/join/", (asked) => ({ player: 90, side: asked.params.side === "attack" ? "attack" as const : "defence" as const })),

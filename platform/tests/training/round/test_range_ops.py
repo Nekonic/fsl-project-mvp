@@ -39,6 +39,7 @@ def test_staff_remove_what_an_earlier_range_left(as_staff, cloud):
 def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(
         as_staff, cloud, allocation):
     cloud.missing = {1, 2}
+    cloud.shares = {"w2": 1}
 
     shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
 

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetServerClock } from "../api/serverClock";
+import { minutesSeconds } from "../format";
 import { forgetRounds } from "../roundMemory";
 import { t } from "../strings";
 import { Tile } from "../ui";
@@ -39,8 +40,8 @@ describe("the home tiles", () => {
   });
 });
 
-describe("waiting for a free range", () => {
-  it("counts the seconds while it waits for a free range", () => {
-    expect(t("home.waiting_range_elapsed", { seconds: 12 })).toBe("빈 range를 기다리는 중 12초");
+describe("a range being built", () => {
+  it("shows the time since the press as minutes and seconds", () => {
+    expect(t("lobby.preparing_elapsed", { elapsed: minutesSeconds(192) })).toBe("준비 중 03:12");
   });
 });

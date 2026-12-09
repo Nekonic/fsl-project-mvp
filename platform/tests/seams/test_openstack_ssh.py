@@ -145,7 +145,7 @@ def adapter(host, server_id="target-1", launched_at=FIRST_BOOT, **cloud) -> open
         "ssh_config": str(host["home"] / "ssh_config"),
         **cloud,
     })
-    return openstack.OpenStack(declared, reaching, get=get)
+    return openstack.OpenStack(declared, reaching, get=get, wargame="w1")
 
 
 def attacker(host):

@@ -74,8 +74,10 @@ class AllocationShown(serializers.Serializer):
     slot = serializers.IntegerField(allow_null=True)
     ready = serializers.BooleanField()
     objective_fallen = serializers.BooleanField()
+    opened = serializers.DateTimeField()
     expires_at = serializers.DateTimeField()
     closed = serializers.DateTimeField(allow_null=True)
+    closed_reason = serializers.CharField()
     ended_rounds = serializers.SerializerMethodField()
     rounds = RoundLine(many=True, source="rounds.all")
 

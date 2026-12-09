@@ -2718,6 +2718,9 @@ components:
           type: boolean
         objective_fallen:
           type: boolean
+        opened:
+          type: string
+          format: date-time
         expires_at:
           type: string
           format: date-time
@@ -2725,6 +2728,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        closed_reason:
+          type: string
         ended_rounds:
           type: integer
           readOnly: true
@@ -2739,10 +2744,12 @@ components:
       required:
       - allocation
       - closed
+      - closed_reason
       - ended_rounds
       - expires_at
       - objective_fallen
       - objectives
+      - opened
       - ready
       - rounds
       - slot
@@ -2761,6 +2768,9 @@ components:
           type: boolean
         objective_fallen:
           type: boolean
+        opened:
+          type: string
+          format: date-time
         expires_at:
           type: string
           format: date-time
@@ -2768,6 +2778,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        closed_reason:
+          type: string
         ended_rounds:
           type: integer
           readOnly: true
@@ -2778,9 +2790,11 @@ components:
       required:
       - allocation
       - closed
+      - closed_reason
       - ended_rounds
       - expires_at
       - objective_fallen
+      - opened
       - ready
       - rounds
       - slot
@@ -5828,6 +5842,7 @@ components:
       - range_drifted
       - range_held
       - range_not_cloud
+      - range_quota_full
       - range_unavailable
       - required
       - round_closed

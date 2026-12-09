@@ -107,11 +107,13 @@ def test_the_quota_holds_the_platform_and_every_slot_s_four_vms_or_init_says_wha
 
     assert cloud.quota_shortfall(limits, FLAVORS[2], roles, 4) == []
     assert cloud.quota_shortfall(limits, FLAVORS[2], roles, 5) == [
-        "instances: the quota is 17, the platform and 5 slots of 4 VMs need 21"]
+        "instances: the quota is 17, the platform and 5 ranges of 4 VMs need 21"]
+    assert cloud.ranges_in_quota(limits, FLAVORS[2], roles) == 4
+    assert cloud.ranges_in_quota({"instances": -1}, FLAVORS[2], roles) is None
 
 
 def test_init_sets_only_its_own_keys_in_cloud_yaml_and_keeps_the_comments():
-    text = cloud.EXAMPLE.read_text().replace("cloud: fsl-range", "").replace("    w1: 3", "    w1: 2")
+    text = cloud.EXAMPLE.read_text().replace("cloud: fsl-range", "").replace("    w1: 0", "    w1: 2")
 
     written = cloud.with_settings(text, {("cloud",): "fsl-range", ("network", "external"): "public",
                                          ("compute", "flavors", "platform"): "m1.xlarge"})
@@ -119,7 +121,7 @@ def test_init_sets_only_its_own_keys_in_cloud_yaml_and_keeps_the_comments():
     document = yaml.safe_load(written)
     assert document["cloud"] == "fsl-range" and document["network"]["external"] == "public"
     assert document["compute"]["flavors"] == {"platform": "m1.xlarge", **{role: "dba.small" for role in cloud.ROLES}}
-    assert document["compute"]["pool"] == {"w1": 2, "w2": 1}
+    assert document["compute"]["pool"] == {"w1": 2, "w2": 0}
     assert "public                      # the external network floating IPs come from" in written
     assert cloud.with_settings(written, {("network", "external"): "public"}) == written
 
@@ -140,7 +142,16 @@ def test_a_flavor_or_image_for_a_role_no_slot_has_is_refused():
         changed(compute__flavors={"platform": "m1.large", "edge": "m1.medium"}))
     assert "compute.images: names platform, which is none of kali, waf, infra, target" in refusal(
         changed(compute__images={"platform": "ubuntu-24.04"}))
-    assert "compute.pool: holds no slot" in refusal(changed(compute__pool={"w1": 0, "w2": 0}))
+    assert "compute.pool: has w1 not mapped to a whole number of ranges" in refusal(changed(compute__pool={"w1": -1}))
+    assert "compute.max_ranges: must be a whole number" in refusal(changed(compute__max_ranges=-1))
+
+
+def test_every_wargame_may_keep_no_range_ready_and_max_ranges_reads_the_quota_by_default():
+    found = cloud.parse(changed(compute__pool={"w1": 0, "w2": 0}, compute__max_ranges=None))
+
+    assert found.pool == {"w1": 0, "w2": 0} and found.kept_ready == 0 and found.max_ranges == 0
+    assert cloud.parse(changed(compute__pool=None)).pool == {}
+    assert cloud.parse(changed(compute__max_ranges=3)).max_ranges == 3
 
 
 def test_a_cloud_yaml_of_the_range_host_still_parses_and_gets_the_default_pool_images_and_flavors():
@@ -150,7 +161,7 @@ def test_a_cloud_yaml_of_the_range_host_still_parses_and_gets_the_default_pool_i
 
     found = cloud.parse(older)
 
-    assert found.pool == {"w1": 3, "w2": 1} and found.slots == 4
+    assert found.pool == {} and found.kept_ready == 0
     assert found.flavors == {"platform": "m1.large", **{role: "dba.small" for role in cloud.ROLES}}
     assert found.images == {role: f"cr-{role}-bake1" for role in cloud.ROLES}
 
@@ -163,6 +174,7 @@ def test_the_settings_survive_the_trip_through_heat_and_the_environment(tmp_path
 
     assert openstack.pairs(carried["subnets"]) == found.inside == {"mgmt": "10.31.0.0/24"}
     assert openstack.pairs(carried["pool"]) == {"w1": "2", "w2": "1"}
+    assert carried["max_ranges"] == str(found.max_ranges)
     assert openstack.pairs(carried["images"]) == {role: f"cr-{role}-bake1" for role in cloud.ROLES}
     assert openstack.pairs(carried["flavors"]) == {role: "dba.small" for role in cloud.ROLES}, (
         "the platform's own flavor is the stack's, not a slot role's")

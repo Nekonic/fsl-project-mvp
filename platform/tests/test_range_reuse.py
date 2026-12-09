@@ -13,7 +13,7 @@ class Counted:
     def __init__(self, slot: int = 0):
         self.slot = slot
 
-    def in_slot(self, number: int) -> "Counted":
+    def in_slot(self, number: int, wargame: str = "") -> "Counted":
         built.append(number)
         return Counted(number)
 

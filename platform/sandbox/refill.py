@@ -12,13 +12,18 @@ from typing import Protocol
 from sandbox.runner import Drifted, RangeUnavailable
 
 IDLE = "idle"
+STARTING = "starting"
 BUILDING = "building"
 CONFIGURING = "configuring"
 FAILED = "failed"
 REFILLING = "refilling"
-RUNNING = (BUILDING, CONFIGURING)
+DELETING = "deleting"
+RUNNING = (STARTING, BUILDING, CONFIGURING)
+OWED = RUNNING + (DELETING,)
 WAIT = 1800.0
 CLOSING_HOLD = 600.0
+START_HOLD = 120.0
+DELETE_WAIT = 600.0
 
 Clock = Callable[[], float]
 
@@ -37,7 +42,8 @@ class Refill:
         return self.state in RUNNING
 
     def shown(self) -> dict:
-        return {"state": "running" if self.running or self.state == REFILLING else self.state, "reason": self.reason}
+        busy = self.running or self.state in (REFILLING, DELETING)
+        return {"state": "running" if busy else self.state, "reason": self.reason}
 
 
 class Store(Protocol):
@@ -85,25 +91,55 @@ def standing(store: Store, slot: int) -> Refill:
     return store.get(slot) or Refill(slot=slot)
 
 
-def owed(store: Store) -> list[Refill]:
-    return [refill for slot in store.slots() if (refill := standing(store, slot)).running]
+def owed(store: Store, clock: Clock = time.time) -> list[Refill]:
+    return [refill for slot in store.slots() if (refill := standing(store, slot)).state in OWED
+            and not (refill.state == STARTING and refill.deadline > clock())]
 
 
 def claim(store: Store, clock: Clock, slot: int, wargame: str = "", replaced: tuple[str, ...] = (),
           wait: float = WAIT) -> bool:
     with _claiming:
-        if standing(store, slot).running:
+        if standing(store, slot).state in OWED:
             return False
         store.put(Refill(slot=slot, state=BUILDING, wargame=wargame, replaced=tuple(replaced),
                          deadline=clock() + wait))
         return True
 
 
+def start(store: Store, clock: Clock, slot: int, wargame: str, replaced: tuple[str, ...] = ()) -> bool:
+    with _claiming:
+        if standing(store, slot).state not in (IDLE, FAILED):
+            return False
+        store.put(Refill(slot=slot, state=STARTING, wargame=wargame, replaced=tuple(replaced),
+                         deadline=clock() + START_HOLD))
+        return True
+
+
+def started(store: Store, clock: Clock, slot: int, wait: float = WAIT) -> None:
+    with _claiming:
+        held = standing(store, slot)
+        if held.state == STARTING:
+            store.put(replace(held, state=BUILDING, deadline=clock() + wait))
+
+
+def rebuild(store: Store, clock: Clock, slot: int, wargame: str, replaced: tuple[str, ...] = (),
+            wait: float = WAIT) -> None:
+    with _claiming:
+        store.put(Refill(slot=slot, state=BUILDING, wargame=wargame, replaced=tuple(replaced),
+                         deadline=clock() + wait))
+
+
+def deleting(store: Store, clock: Clock, slot: int, wait: float = DELETE_WAIT) -> None:
+    with _claiming:
+        store.put(Refill(slot=slot, state=DELETING, deadline=clock() + wait))
+
+
 def hold_for_refill(store: Store, slot: int, clock: Clock = time.time) -> bool:
     with _claiming:
-        if standing(store, slot).state != IDLE:
+        held = standing(store, slot)
+        if held.state != IDLE:
             return False
-        store.put(Refill(slot=slot, state=REFILLING, deadline=clock() + CLOSING_HOLD))
+        store.put(Refill(slot=slot, state=REFILLING, wargame=held.wargame, deadline=clock() + CLOSING_HOLD))
         return True
 
 
@@ -114,8 +150,9 @@ def held_while_closing(store: Store, slot: int, clock: Clock = time.time) -> boo
 
 def let_go_of_refill(store: Store, slot: int) -> None:
     with _claiming:
-        if standing(store, slot).state == REFILLING:
-            store.put(Refill(slot=slot))
+        held = standing(store, slot)
+        if held.state == REFILLING:
+            store.put(Refill(slot=slot, wargame=held.wargame))
 
 
 def release(store: Store, slot: int) -> None:
@@ -128,10 +165,12 @@ def failed(store: Store, slot: int, reason: str) -> None:
 
 def advance(store: Store, clock: Clock, adapter) -> Refill:
     started = standing(store, adapter.slot)
-    if not started.running:
+    if started.state not in OWED:
         return started
     try:
-        refill = _stepped(started, clock, adapter)
+        refill = _deleted(started, clock, adapter) if started.state == DELETING else _stepped(
+            replace(started, state=BUILDING, deadline=clock() + WAIT) if started.state == STARTING else started,
+            clock, adapter)
     except Exception as exc:
         refill = replace(started, state=FAILED, reason=str(exc) or type(exc).__name__)
     with _claiming:
@@ -151,7 +190,14 @@ def _stepped(refill: Refill, clock: Clock, adapter) -> Refill:
         adapter.configure_slot()
     except RangeUnavailable as exc:
         return _waiting(refill, clock, f"slot {refill.slot} was not set up in time: {exc}")
-    return Refill(slot=refill.slot)
+    return Refill(slot=refill.slot, wargame=refill.wargame)
+
+
+def _deleted(refill: Refill, clock: Clock, adapter) -> Refill:
+    adapter.teardown_slot()
+    if not adapter.has_stack():
+        return Refill(slot=refill.slot)
+    return _waiting(refill, clock, f"slot {refill.slot}'s stack was not deleted in time")
 
 
 def _built(refill: Refill, adapter) -> bool:
