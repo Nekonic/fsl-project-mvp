@@ -26,14 +26,33 @@ def null_once_closed(collector, field, sub_objs, using) -> None:
 
 class Wargame(models.Model):
     id = models.CharField(max_length=32, primary_key=True)
-    title = models.CharField(max_length=200)
-    image = models.CharField(max_length=200)
-    public_url = models.CharField(max_length=200)
-    hosts = models.JSONField(default=list)
-    case_file = models.CharField(max_length=100)
+    name = models.CharField(max_length=200, blank=True, default="")
+    lead = models.CharField(max_length=200, blank=True, default="")
+    about = models.TextField(blank=True, default="")
+    revision = models.PositiveIntegerField(default=1)
+    deleted = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["id"]
+
+
+CHECK_STATES = [(state, state) for state in ("unchecked", "passed", "failed")]
+
+
+class WargameVersion(models.Model):
+    wargame = models.ForeignKey(Wargame, on_delete=models.CASCADE, related_name="versions")
+    number = models.PositiveIntegerField()
+    document = models.JSONField()
+    saved = models.DateTimeField(auto_now_add=True)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name="+")
+    author_name = models.CharField(max_length=150, blank=True, default="")
+    check_state = models.CharField(max_length=10, choices=CHECK_STATES, default="unchecked")
+    check_result = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["wargame_id", "number"]
+        constraints = [models.UniqueConstraint(fields=["wargame", "number"], name="one_version_number_per_wargame")]
 
 
 class Posture(models.Model):
