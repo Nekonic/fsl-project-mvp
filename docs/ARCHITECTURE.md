@@ -296,8 +296,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
-               loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate)
-               effect.py    경계: corp 정답 데이터(MySQL 바이너리 로그)
+               loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate), 판정 파일 /opt/range/reset 실행
+               effect.py    경계: corp 정답 데이터(MySQL 바이너리 로그), 판정 파일 /opt/range/check 실행
                baseline.py  라운드 시작 baseline, 비밀값 가리기
                losses.py    loot 제출, corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
@@ -392,7 +392,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
 | WireGuard(키, 프로필, 중계) | `sandbox/vpn.py` | 없음. kali 쪽 `deploy/roles/kali/set-peer`는 `sandbox/attacker.py`만 부름 |
 | 고객 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
-| 대상의 정답 데이터 | `scoring/loot.py`(board), `scoring/effect.py`(corp) | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py`, `test/test_board_exfil.py` |
+| 대상의 정답 데이터 | `scoring/loot.py`(board와 판정 파일 `/opt/range/reset`), `scoring/effect.py`(corp와 판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py`, `test/test_board_exfil.py` |
 
 - 바깥 장치를 아는 파일은 모두 `sandbox/`에 있고 `telemetry/elastic.py`, `scoring/loot.py`, `scoring/effect.py`만
   예외임. 공격 쪽(Kali)과 방어 쪽(WAF와 센서 호스트의 `analyst`) 터미널이 같은 점프 권한(`sandbox/jump.py`)을 쓰고,
@@ -435,7 +435,7 @@ sequenceDiagram
 
 - 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
   잃은 적 없는 할당이어야 함(`objective_fallen`). 라운드마다 비밀번호를 새로 정하는 board(`objectives.yaml`의
-  `secret.rotate`)는 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
+  `secret.rotate`)와 `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을 새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
   케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
@@ -926,6 +926,27 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
   사유로 남김. `target_image`를 적지 않은 워게임(지금 w1, w2)은 전과 같은 `topology.yaml` 경로로 뜨고 stack digest도
   같음(`tests/seams/test_target_image.py`).
+- 자기 판정 파일로 판정하는 워게임: `wargame.yaml`에 `objective_model` 대신 `judge_files`(`reset`, `check` 중 하나
+  또는 둘)를 적으면 플랫폼이 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
+  (`timeout 120`) 돌려 목표를 판정함. 이런 워게임은 `objective_model`과 `secret`을 적지 않음. 돌리기 전에 `stat`으로
+  파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
+  - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
+    라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
+    맡으므로 플랫폼은 비밀번호를 만들지 않음(`customers.fresh_passwords`가 빈 값).
+  - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
+    붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
+    (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
+    잃지 않음. 잃은 목표는 corp처럼 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
+    `ObjectiveLoss.evidence`에 4000자까지 저장함(migration `scoring/0007`). 아직 화면에는 보이지 않음.
+  - 목표마다 `objectives.yaml`에 `judge`를 하나 적음: `values_any`(`min_matched`, 기본 1. 맞은 값이 그 수 이상),
+    `values_account`(`account`. 그 id의 값이 맞음. reset이 그 id를 찍지 않으면 정답 데이터를 읽지 못한 것으로 봄),
+    `values_all`(`coverage`, 기본 1.0. 찍힌 값 가운데 맞은 비율), `check`(`check`. check가 찍는 이름). 앞의 셋은
+    `judge_files`에 `reset`이, `check`는 `check`가 있어야 함. 다른 판정의 칸(예: `check` 목표의 `min_matched`)을 적으면
+    카탈로그가 거부하고, 탈취 데이터를 맞춰 볼 때도 `judge`가 정한 규칙만 씀(`loot.JUDGED_BY`). 그래서 `check` 목표는
+    탈취 데이터로 잃지 않고, `values_account` 목표는 그 id가 맞을 때만 잃음.
+  - JSON이 아니거나 위 형식에 맞지 않는 출력, 0이 아닌 종료 코드, 120초 초과, 어떤 목표도 적지 않은 이름, 시간대 없는
+    시각은 정답 데이터를 읽지 못한 것(`ground_truth_unavailable`)으로 남기고 출력 끝 500자를 붙이며, 어떤 목표도
+    잃지 않음. w1, w2는 `judge_files`를 적지 않아 전과 같이 판정함(`tests/scoring/test_judge_files.py`).
 - `deploy/roles/waf/probe.conf`, `probe-upstream.py`: CRS 임시 인스턴스의 설정 틀과 loopback 스텁.
   `/usr/local/share/cr/`에 설치되고 임시 prefix는 `/var/lib/cr-crstest` 아래임.
 - `deploy/roles/waf/analyst.sh`: 방어 쪽 계정 `analyst`. nginx와 CRS 설정과 로그(`adm` 그룹)를 읽고, 방어 파일
@@ -1099,7 +1120,7 @@ sudo docker compose start platform refill
 1. 앱이 새것이면 `apps/<앱>/`에 Dockerfile과 소스를 둠. 버전이나 취약한 설정은 Dockerfile `ARG`로 받고, 기본값이
    지금 이미지의 값임. 새 이미지는 `.github/workflows/images.yml`의 matrix와 `bin/platform-rebuild`의 `IMAGES`에 넣음
    (`test_prebuilt_images.py`가 둘이 같은지 확인). 이미 있는 앱을 다른 설정으로 쓰면 이미지 이름을 따로 줌.
-2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 목표 판정 방식, 케이스 파일, 기본 고객 트래픽),
+2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 목표 판정 방식 `objective_model` 또는 그 대신 자기 판정 파일 `judge_files`, 케이스 파일, 기본 고객 트래픽),
    `compose.yaml`(`build:`의 context는 `../../apps/<앱>`, args에 앱 설정), `objectives.yaml`,
    `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할, `cr-waf`의 `upstream:`에 대상 주소)을 둠. 필요하면
    `traffic.yaml`과 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`, `loot`)도 둠. 사이트 이름은 id로 계산하므로 적지 않음.

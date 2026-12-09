@@ -527,7 +527,8 @@ def marker_rows(found: Round, requests: Sequence[ActionRecord],
 def submissions(found: Round) -> dict[str, datetime]:
     if not losses.takes_loot(found):
         return {}
-    return {key: lost.achieved_at for key, lost in losses.losses(found).items() if not lost.penalty}
+    taken = losses.loot_keys(found)
+    return {key: lost.achieved_at for key, lost in losses.losses(found).items() if not lost.penalty and key in taken}
 
 
 def submission_rows(submitted: Mapping[str, datetime]) -> list[dict]:

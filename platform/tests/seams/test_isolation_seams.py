@@ -72,7 +72,7 @@ SEAMS = {
         r"|\bwireguard\b"),
     GROUND_TRUTH: (
         {"platform/scoring/loot.py", "platform/scoring/effect.py"},
-        r"\bread_path\b|binlog|/internal/auth-users|\bwp_(?:usermeta|options|posts)\b|\bMYSQL_PWD\b"),
+        r"\bread_path\b|binlog|/internal/auth-users|\bwp_(?:usermeta|options|posts)\b|\bMYSQL_PWD\b|/opt/range\b"),
 }
 
 EXCEPTIONS = {
@@ -173,6 +173,13 @@ def test_the_suricata_pattern_finds_a_config_test_in_a_shell_string_as_well_as_i
     pattern = SEAMS[SURICATA][1]
 
     assert re.search(pattern, 'f"suricata -T -c {settings} -S {rules}"') and re.search(pattern, '["suricata", "-T"]')
+
+
+def test_the_ground_truth_pattern_finds_the_judge_files_by_their_folder():
+    pattern = SEAMS[GROUND_TRUTH][1]
+
+    assert re.search(pattern, 'JUDGES = "/opt/range"') and re.search(pattern, '["timeout", "120", "/opt/range/check"]')
+    assert not re.search(pattern, '"/opt/ranger/check"')
 
 
 def test_the_scan_reaches_every_client_and_skips_the_generated_types(files):

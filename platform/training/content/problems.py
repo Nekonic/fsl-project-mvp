@@ -318,7 +318,7 @@ def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
     return {"id": declared.id, "app": declared.app, "title": declared.title, "image": declared.image,
             "public_url": declared.public_url, "hosts": list(declared.hosts),
             "objective_model": declared.objective_model, "case_file": declared.case_file,
-            "secret": declared.secret}
+            "secret": declared.secret, **({"judge_files": list(declared.judge_files)} if declared.judge_files else {})}
 
 
 def objectives_part(declared: catalog.Wargame) -> list[dict[str, Any]]:

@@ -20,9 +20,15 @@ from training.attack.cases import load_cases
 WARGAMES = "wargames"
 CASES = "cases"
 DECLARED = "wargame.yaml"
-FIELDS = ("id", "title", "image", "objective_model", "case_file", "default_traffic")
+FIELDS = ("id", "title", "image", "case_file", "default_traffic")
 LOOT_VERIFIED = "loot_verified"
 OBJECTIVE_MODELS = (LOOT_VERIFIED, "effect_observed")
+JUDGE_FILES = "judge_files"
+RESET, CHECK = "reset", "check"
+VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL = "values_any", "values_account", "values_all"
+JUDGES = {VALUES_ANY: RESET, VALUES_ACCOUNT: RESET, VALUES_ALL: RESET, CHECK: CHECK}
+JUDGE_PARAMETERS = {VALUES_ANY: "min_matched", VALUES_ACCOUNT: "account", VALUES_ALL: "coverage", CHECK: "check"}
+OLD_JUDGE_PARAMETERS = ("effect",)
 TIER_FIELDS = ("key", "name")
 MISSIONS = "missions.yaml"
 SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
@@ -80,6 +86,13 @@ class Wargame:
     target_image: str = ""
     port: int = SITE_PORT
     ids_rules: str = ""
+    judge_files: tuple[str, ...] = ()
+
+    @property
+    def takes_loot(self) -> bool:
+        if self.judge_files:
+            return RESET in self.judge_files
+        return self.objective_model == LOOT_VERIFIED
 
     @property
     def public_url(self) -> str:
@@ -95,6 +108,8 @@ class Wargame:
 
     @property
     def secret_rotates(self) -> bool:
+        if self.judge_files:
+            return RESET in self.judge_files
         return bool(self.secret.get("rotate"))
 
     @property
@@ -105,7 +120,7 @@ class Wargame:
         return next((case for case in self.cases if case.name == name), None)
 
     def for_validation(self) -> WargameCatalog:
-        return WargameCatalog(takes_loot=self.objective_model == LOOT_VERIFIED)
+        return WargameCatalog(takes_loot=self.takes_loot)
 
 
 RECHECK_SECONDS = 5.0
@@ -163,8 +178,13 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         raise CatalogBroken(f"{folder / DECLARED} names id {declared['id']!r} in folder {wargame_id!r}")
     if not WARGAME_ID.fullmatch(wargame_id):
         raise CatalogBroken(f"{folder / DECLARED} names id {wargame_id!r}; a wargame is numbered w1 to w50")
-    if declared["objective_model"] not in OBJECTIVE_MODELS:
+    judged = read_judge_files(folder / DECLARED, declared)
+    if judged and "objective_model" in declared:
+        raise CatalogBroken(f"{folder / DECLARED} names judge_files, so it names no objective_model")
+    if not judged and declared.get("objective_model") not in OBJECTIVE_MODELS:
         raise CatalogBroken(f"{folder / DECLARED} objective_model must be one of {OBJECTIVE_MODELS}")
+    objective_model = JUDGE_FILES if judged else declared["objective_model"]
+    objectives = read_objectives(folder, judged)
     profiles = traffic_profiles(folder)
     if declared["default_traffic"] is not None and declared["default_traffic"] not in profiles:
         raise CatalogBroken(f"{folder / DECLARED} default_traffic {declared['default_traffic']!r} is not a profile")
@@ -175,13 +195,14 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         raise CatalogBroken(f"{folder / DECLARED} {refused}") from None
     return Wargame(
         id=wargame_id, app=str(declared.get("app") or ""), title=str(declared["title"]), image=str(declared["image"]),
-        host=site_name(wargame_id), objective_model=declared["objective_model"],
+        host=site_name(wargame_id), objective_model=objective_model,
         case_file=declared["case_file"], default_traffic=declared["default_traffic"], cases=cases,
-        objectives=read_objectives(folder), secret=read_secret(folder), traffic_profiles=profiles, probes=read_probes(folder),
+        objectives=objectives, secret={} if judged else read_secret(folder), traffic_profiles=profiles,
+        probes=read_probes(folder),
         limit_floor_rpm=read_limit_floor(folder), limit_floor_burst=read_limit_burst_floor(folder),
-        missions=read_missions(folder, declared["objective_model"] == LOOT_VERIFIED),
+        missions=read_missions(folder, RESET in judged if judged else objective_model == LOOT_VERIFIED),
         target_image=str(declared.get("target_image") or "").strip(), port=port,
-        ids_rules=str(declared.get("ids_rules") or ""),
+        ids_rules=str(declared.get("ids_rules") or ""), judge_files=judged,
     )
 
 
@@ -213,14 +234,63 @@ def read_limit_burst_floor(folder: Path) -> int | None:
     return limit_burst_floor(loaded(folder / "traffic.yaml") or {})
 
 
-def read_objectives(folder: Path) -> tuple[Objective, ...]:
-    tiers = (loaded(folder / "objectives.yaml") or {}).get("tiers") or []
+def read_judge_files(path: Path, declared: dict) -> tuple[str, ...]:
+    given = declared.get("judge_files")
+    if given is None:
+        return ()
+    if not isinstance(given, list) or not given or len(set(given)) != len(given) \
+            or not all(one in (RESET, CHECK) for one in given):
+        raise CatalogBroken(f"{path} judge_files must list reset, check or both, each once")
+    return tuple(one for one in (RESET, CHECK) if one in given)
+
+
+def read_objectives(folder: Path, judged: tuple[str, ...] = ()) -> tuple[Objective, ...]:
+    path = folder / "objectives.yaml"
+    tiers = (loaded(path) or {}).get("tiers") or []
     try:
-        return tuple(Objective(key=tier["key"], name=tier["name"],
-                               rule={name: value for name, value in tier.items() if name not in TIER_FIELDS})
-                     for tier in tiers)
+        found = tuple(Objective(key=tier["key"], name=tier["name"],
+                                rule={name: value for name, value in tier.items() if name not in TIER_FIELDS})
+                      for tier in tiers)
     except (KeyError, TypeError, ValueError) as broken:
-        raise CatalogBroken(f"{folder / 'objectives.yaml'} has a malformed tier: {broken!r}") from broken
+        raise CatalogBroken(f"{path} has a malformed tier: {broken!r}") from broken
+    if not judged:
+        if any("judge" in objective.rule for objective in found):
+            raise CatalogBroken(f"{path} names a judge, which only a wargame with judge_files reads")
+        return found
+    judged_objectives = tuple(judged_objective(path, objective, judged) for objective in found)
+    names = [objective.rule["check"] for objective in judged_objectives if objective.rule["judge"] == CHECK]
+    if len(set(names)) != len(names):
+        raise CatalogBroken(f"{path} names one check name for two objectives")
+    return judged_objectives
+
+
+def judged_objective(path: Path, objective: Objective, judged: tuple[str, ...]) -> Objective:
+    judge = objective.rule.get("judge")
+    if judge not in JUDGES:
+        raise CatalogBroken(f"{path} {objective.key} judge must be one of {list(JUDGES)}")
+    if JUDGES[judge] not in judged:
+        raise CatalogBroken(f"{path} {objective.key} judge {judge} needs {JUDGES[judge]} in judge_files")
+    foreign = [name for name in (*JUDGE_PARAMETERS.values(), *OLD_JUDGE_PARAMETERS)
+               if name in objective.rule and name != JUDGE_PARAMETERS[judge]]
+    if foreign:
+        raise CatalogBroken(f"{path} {objective.key} names {', '.join(foreign)}, which judge {judge} does not read")
+    rule = dict(objective.rule)
+    if judge == VALUES_ANY:
+        rule["min_matched"] = rule.get("min_matched", 1)
+        if isinstance(rule["min_matched"], bool) or not isinstance(rule["min_matched"], int) \
+                or rule["min_matched"] < 1:
+            raise CatalogBroken(f"{path} {objective.key} min_matched must be a whole number from 1")
+    elif judge == VALUES_ACCOUNT:
+        if not isinstance(rule.get("account"), str) or not rule["account"]:
+            raise CatalogBroken(f"{path} {objective.key} names no account")
+    elif judge == VALUES_ALL:
+        rule["coverage"] = rule.get("coverage", 1.0)
+        if isinstance(rule["coverage"], bool) or not isinstance(rule["coverage"], (int, float)) \
+                or not 0 < rule["coverage"] <= 1:
+            raise CatalogBroken(f"{path} {objective.key} coverage must be above 0 and at most 1")
+    elif not isinstance(rule.get("check"), str) or not rule["check"]:
+        raise CatalogBroken(f"{path} {objective.key} names no check name")
+    return Objective(key=objective.key, name=objective.name, rule=rule)
 
 
 def read_missions(folder: Path, takes_loot: bool) -> tuple[dict[str, Any], ...]:

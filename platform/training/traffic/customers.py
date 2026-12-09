@@ -346,6 +346,8 @@ def pull(found: Round) -> int:
 
 
 def fresh_passwords(found: Round) -> dict[str, str]:
+    if found.snapshot["wargame"].get("judge_files"):
+        return {}
     try:
         declared = declared_traffic(found.snapshot["wargame"]["id"])
     except TrafficRefused:

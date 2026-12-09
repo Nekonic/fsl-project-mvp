@@ -26,6 +26,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The final judge runs on the first read once `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is pending. (2026-11-22)
 - A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. (2026-12-03)
 - The board's secret is set at random at every round start, so a board allocation can start another scored round after a loss; corp refuses one. (2026-11-30)
+- A wargame may name `judge_files` instead of `objective_model`: the platform runs `/opt/range/reset` (the values taken loot is matched against, set again every round) and `/opt/range/check` (the objectives lost, each with its time and evidence) on the target as root, with no input, inside 120 s, only when root owns the file and no one else may write it; each objective names one judge (`values_any`, `values_account`, `values_all`, `check`) and falls by that judge only; output outside the contract leaves the ground truth unavailable and loses nothing; a wargame with `reset` may start again on an allocation that lost an objective. (2026-12-09)
 
 ### Defence
 
@@ -15488,3 +15489,37 @@ named one matchup takes that matchup's seat, and a problem that is then defence 
 is refused as an unknown field.
 
 Replaces: `probe_cases|benign_every_s|staff\.catalog\.|staff\.round\.(?:matchups|probe_cases|traffic|objectives|benign_every|missions_default)` in `platform/`, `front/src/`, `front/mock/`, `strings/`, `openapi/`, `test/` except `platform/tests/training/content/test_staff_problems.py`
+
+## 2026-12-09 — A wargame may be judged by its own reset and check files
+
+User-orders #184: another club or company installs the platform and writes problems on its own servers and services, so
+the platform cannot keep knowing each target's database the way `scoring/loot.py` knows the board's `auth_user` and
+`scoring/effect.py` knows WordPress's tables. The target still decides whether it was beaten (2026-11-19); what changes
+is who writes the reading. A wargame that names `judge_files` (`reset`, `check` or both, in place of `objective_model`
+and `secret`) ships two programs on its target, and the platform only runs them and reads their JSON.
+
+- `/opt/range/reset` runs once at round start and prints `{"values": {id: value}}`, every value non-empty text. It sets
+  the values itself (the platform generates no passwords for such a wargame), and the printed values are what taken loot
+  is matched against. Because each round gets new values, a wargame with `reset` may start again on an allocation that
+  lost an objective, like the board.
+- `/opt/range/check` runs at round start and at every read and prints `{"lost": [{objective, at, evidence}]}`, `at` an
+  ISO 8601 time with its zone. A name it already prints at round start is never lost in that round. `at` is clamped into
+  the round (no earlier than the start, no later than now or the end) because the target's clock is its own; a time past
+  the end loses nothing. The loss keeps the window attribution corp losses have, and `evidence` is stored on
+  `ObjectiveLoss` (up to 4000 characters, migration `scoring/0007`) for the debrief; no screen shows it yet.
+- Both run as root through the target's runner, with no input and inside 120 s, and only after `stat` shows root owns
+  the file and neither group nor others may write it: a judge file the site's own user could rewrite would let an
+  attack through the site write its own verdict, and then the loss would no longer be the target's data.
+- Output that is no such JSON, a non-zero exit, a timeout, a name no objective declares or a time without its zone
+  leaves the ground truth unavailable with the end of the output in the message, and loses nothing.
+- Each objective names one judge: `values_any` (`min_matched`, default 1), `values_account` (`account`; a reset that
+  prints no value for it leaves the ground truth unavailable), `values_all` (`coverage`, default 1.0) or `check` (the
+  name check prints). A judge reads only its own parameter: the catalog refuses an objective that also names another
+  judge's (`min_matched` on a `check` objective, for one), and loot matching picks the rule from `judge`, never from
+  whichever parameter is present, so a `check` objective never falls by loot and a `values_account` objective only when
+  its own account matched. Found in review of this change: an objective with an extra `min_matched` fell to any one
+  matched value whatever its judge said.
+
+w1 and w2 name no `judge_files` and keep their judging, snapshots and probes unchanged; they move to their own reset and
+check when their example images are baked by the guide (P4), and the old judging is deleted after that (P5), so this
+entry replaces no wording yet.
