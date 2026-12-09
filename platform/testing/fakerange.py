@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from sandbox.fabric import Plan as FabricPlan
-from sandbox.pool import Plan
-from sandbox.runner import Node, Segment, Shape
+from sandbox.pool import DELETING, READY, Plan
+from sandbox.runner import Drifted, Node, Segment, Shape
 from sandbox.wiring import Wiring
 from testing.fakes import BOARD_TRUTH, FakeEdge, FakeRunner, Gateway, Sensor, SensorNode, board_runner
 
@@ -57,7 +57,7 @@ class DefenceRange:
     def address(self, role: str) -> str:
         return {"waf": WAF_MANAGEMENT, "sensor": SENSOR_MANAGEMENT}.get(role, "")
 
-    def in_slot(self, number: int) -> "DefenceRange":
+    def in_slot(self, number: int, wargame: str = "") -> "DefenceRange":
         self.slots.append(number)
         return self
 
@@ -116,6 +116,10 @@ class FakeSlot(AttackRange):
     resets: int = 0
     ensured: list[str] = field(default_factory=list)
     configured: int = 0
+    stood: str | None = None
+    stack_state: str = READY
+    deletes_at_once: bool = True
+    fails_to_build: str = ""
 
     def __post_init__(self):
         super().__post_init__()
@@ -128,7 +132,7 @@ class FakeSlot(AttackRange):
 
     @property
     def wargame(self) -> str:
-        return ASSIGNED.get(self.slot, "")
+        return self.stood or ASSIGNED.get(self.slot, "")
 
     def runner(self, role: str, segment_id: str = ""):
         if role == "edge":
@@ -152,10 +156,14 @@ class FakeSlot(AttackRange):
 
     def reset_slot(self):
         self.resets += 1
+        self.teardown_slot()
         return [(f"cr-slot-{self.slot}", f"stack-{self.slot}-{self.resets}")]
 
     def ensure_slot(self, renew: bool = True, wargame: str = ""):
         self.ensured.append(wargame)
+        if self.fails_to_build:
+            raise Drifted(self.fails_to_build)
+        self.stood, self.stack_state = wargame or self.stood or ASSIGNED.get(self.slot, ""), READY
         return Plan(standing=((f"cr-slot-{self.slot}-kali", "server", "ACTIVE"),), stack_id=f"fresh-{self.slot}")
 
     def configure_slot(self):
@@ -163,7 +171,16 @@ class FakeSlot(AttackRange):
         return []
 
     def teardown_slot(self):
+        if self.stood is None:
+            return []
+        if self.deletes_at_once:
+            self.stood = None
+        else:
+            self.stack_state = DELETING
         return [("stack", f"stack-{self.slot}")]
+
+    def has_stack(self) -> bool:
+        return self.stood is not None
 
     def wiring(self):
         return Wiring()
@@ -173,14 +190,27 @@ class FakeSlot(AttackRange):
 class FakeCloud:
     slots: int = 2
     held: dict[int, FakeSlot] = field(default_factory=dict)
+    shares: dict[str, int] = field(default_factory=lambda: {"w1": 1, "w2": 1})
+    room: bool = True
+    standing_from_the_start: bool = True
     fabric: FabricPlan = field(default_factory=lambda: FabricPlan(present=("cr-attack", "cr-dmz")))
     leftovers: list[tuple[str, str]] = field(default_factory=list)
     fabric_removed: bool = False
     missing: set[int] = field(default_factory=set)
     planned: list[tuple[int, ...]] = field(default_factory=list)
 
-    def in_slot(self, number: int) -> FakeSlot:
-        return self.held.setdefault(number, FakeSlot(slot=number))
+    def in_slot(self, number: int, wargame: str = "") -> FakeSlot:
+        if number not in self.held:
+            standing = self.standing_from_the_start and number not in self.missing
+            self.held[number] = FakeSlot(slot=number, stood=ASSIGNED.get(number) if standing else None)
+        return self.held[number]
+
+    def standing_stacks(self) -> dict[int, tuple[str, str]]:
+        return {number: (slot.stood, slot.stack_state) for number in sorted(set(range(1, self.slots + 1)) | set(self.held))
+                if (slot := self.in_slot(number)).stood is not None and number not in self.missing}
+
+    def has_room(self) -> bool:
+        return self.room
 
     def plan_fabric(self) -> FabricPlan:
         return self.fabric
@@ -198,8 +228,8 @@ class FakeCloud:
     def plan_slots(self, numbers=None) -> list[Plan]:
         wanted = list(range(1, self.slots + 1)) if numbers is None else list(numbers)
         self.planned.append(tuple(wanted))
-        return [Plan(slot=number, wargame=ASSIGNED.get(number, ""), boot=("kali",)) if number in self.missing
-                else Plan(slot=number, wargame=ASSIGNED.get(number, ""), standing=(
+        return [Plan(slot=number, boot=("kali",)) if self.in_slot(number).stood is None or number in self.missing
+                else Plan(slot=number, wargame=self.in_slot(number).stood, standing=(
                     (f"cr-slot-{number}-kali", f"server-{number}", "ACTIVE"),)) for number in wanted]
 
 

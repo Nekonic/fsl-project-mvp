@@ -11,20 +11,21 @@ works.
 Words used in this file:
 
 - **Range**: what the platform builds for training: one Heat stack per
-  allocation on OpenStack, from a pool of stacks built ahead.
+  allocation on OpenStack, built when a learner presses a wargame (§6.1).
 - **Allocation**: one ready range stack given to an operator (`POST /api/allocations/`)
   for one or more rounds, or to the probe recorder; see the
   glossary in `docs/ARCHITECTURE.md`.
 - **Range stack**: the Heat stack `cr-slot-<n>` one allocation uses: four VMs,
   `kali`, `waf`, `infra` and `target`, on five Neutron networks of the stack's
   own (`internet`, `dmz`, `web-outer`, `web-inner`, `mgmt`), with no router.
-  An allocation is given a ready stack when it opens; when it closes or expires, the
-  stack is deleted and created again. The number `<n>` (N) is the stack
+  An allocation is given a ready stack of its wargame, or a stack built for it
+  when none stands; when it closes or expires, the stack is deleted (and built
+  again only for a `compute.pool` count). The number `<n>` (N) is the stack
   number; see the glossary in `docs/ARCHITECTURE.md`. The code calls it the
   slot (`Allocation.slot`, `/api/staff/range/pool/`).
-- **Pool**: the stacks that stand ready ahead of allocations, so many per
-  wargame (`compute.pool`). A close replaces the used stack off the
-  learner's path.
+- **Pool**: the stacks kept ready ahead of a press, so many per wargame
+  (`compute.pool`, 0 by default). A close rebuilds the used stack off the
+  learner's path only while its wargame is short of that count.
 - **Role image**: a Glance image a range VM boots from, baked once from
   `deploy/roles/<role>/` (`cr-<role>-bake1` by default).
 - **Range VM**: one of a range stack's four VMs.
@@ -100,11 +101,12 @@ user's password, flavor access, the base image and `cloud.yaml` (§4).
 2. The script gives the VM the password and the range ssh key over ssh.
 3. The script then drives the platform's staff range API in this order:
    `POST fabric/`; `DELETE leftovers/`, which removes what the ranges before
-   this one left (§5.5); `POST pool/`, which owes every slot no allocation holds a
-   refill that the `refill` service carries out (create the stack if it is
-   missing, stale or failed, wait for its nodes, seed its sensor with the
-   baseline rules). Then it waits until `GET /api/staff/range/` shows every
-   slot's refill `idle`, and stops on one that `failed`.
+   this one left (§5.5); `POST pool/`, which owes a refill to each wargame
+   short of its `compute.pool` count (create the stack, wait for its nodes,
+   seed its sensor with the baseline rules) and builds again or deletes a free
+   stale or failed one. When a count is above 0 it then waits until
+   `GET /api/staff/range/` shows every slot's refill `idle`, and stops on one
+   that `failed`; with every count at 0 it waits for nothing.
 
 | Piece | Status | Where |
 |---|---|---|
@@ -143,7 +145,13 @@ prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 "OpenStack work, not MVP"); the one skip is by design (§7).
 
 The cloud therefore holds the platform VM `cr-platform` and four VMs per
-stack of the pool: with the default pool `{w1: 3, w2: 1}`, 16 range VMs.
+range stack standing. None stand while nobody plays only once every
+`compute.pool` count in `deploy/openstack/cloud.yaml` is 0 and `bin/cloud up`
+has run after it: `up` deletes the free ready stacks above each count, and
+until then the stacks an older count built keep standing. New builds stop at
+`compute.max_ranges` stacks; a stack already standing above that count, or above
+the count Nova's limits give when `max_ranges` is 0 (§6.4), stays reachable
+until it is deleted.
 
 The platform calls these APIs (`platform/sandbox/openstack.py`, the only file
 that knows them):
@@ -452,13 +460,16 @@ of it. The platform signs in as this member user, never as admin.
 
 `init` reads the project's limits (`instances`, `cores`, `ram`,
 `floating_ips`) and stops, naming each one short, unless they hold the
-platform VM and the pool: 1 + 4 × stacks instances, the platform flavor's vCPU
+platform VM and the ranges: 1 + 4 × stacks instances, the platform flavor's vCPU
 and RAM plus, per stack, the four role flavors' (`compute.flavors.<role>`), and
-1 floating IP; stacks is the sum of `compute.pool` (`quota_shortfall` in
-`platform/sandbox/cloud_config.py`). It compares limits, not usage, and never raises a
+1 floating IP; stacks is `compute.max_ranges`, or the sum of `compute.pool`
+when that is more, or 1 (`quota_shortfall` in `platform/sandbox/cloud_config.py`).
+With `max_ranges` at 0 it prints how many ranges the limits hold
+(`ranges_in_quota`); the platform reads its own count from Nova's limits at run
+time (§6.4). It compares limits, not usage, and never raises a
 quota. It does not read `security_groups`: the range takes the same number of
-groups for any pool size (below). A shortfall names the remedy: an admin raises the quota, or
-`compute.pool` asks for fewer stacks.
+groups for any number of stacks (below). A shortfall names the remedy: an admin raises the quota, or
+`compute.max_ranges` and `compute.pool` ask for fewer stacks.
 
 - The platform VM is 2 vCPU, 8 GB RAM and 60 GB disk (`m1.large`).
 - Each range stack is four VMs, `kali`, `waf`, `infra` and `target`, on their
@@ -478,10 +489,14 @@ the compute node's instance storage must have, at a disk allocation ratio of
   exceeded for instances: Requested 1, but already used 18 of 18`). It was
   24 / 57344 / 17 from 2026-11-13, and Nova's default, 20 / 51200 / 10,
   until 2026-10-24.
-- The default pool `{w1: 3, w2: 1}` is four stacks of four VMs; with the
-  platform VM that is 17 instances (`docs/DECISIONS.md`, 2026-11-18), 18 with
-  the development VM `cr-dev`, which leaves six for builders. The four stacks of `dba.small` VMs stand
-  on com01 (2026-11-18); how much memory headroom that leaves, and whether
+- Until 2026-12-09 the default pool `{w1: 3, w2: 1}` kept four stacks of
+  four VMs standing; with the platform VM that was 17 instances
+  (`docs/DECISIONS.md`, 2026-11-18), 18 with the development VM `cr-dev`. The
+  default counts are now 0, but this cloud's stacks go only when its
+  `cloud.yaml` counts are set to 0 and `bin/cloud up` runs; after that no stack
+  stands until a learner presses, and 24 instances less the platform and
+  `cr-dev` hold five ranges at once. The range stacks' `dba.small` VMs stand
+  on com01 (2026-11-18); how much memory headroom five ranges leave, and whether
   `dba.small` is enough for the target's Docker and MySQL under load, are
   **[unverified]**.
 - The fabric holds 1 network (`cr-mgmt`) with 1 subnet, and the groups
@@ -1324,7 +1339,8 @@ in a container's environment.
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
 | `compute.images` | `cr-<role>-bake1` per role (**(this cloud)** `kali: cr-kali-bake11`, `waf: cr-waf-bake12`, `infra: cr-infra-bake9`, `target: cr-target-bake6`) | optional; each range VM role's Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; `CR_OPENSTACK_IMAGES` |
-| `compute.pool` | `{w1: 3, w2: 1}` | optional; how many range stacks stand ready for each wargame, each one Heat stack of four VMs, so how many allocations can be open at once (§6.4); `CR_OPENSTACK_POOL` |
+| `compute.pool` | `{w1: 0, w2: 0}` | optional; how many range stacks stand ready for each wargame before anyone presses, each one Heat stack of four VMs; 0 or left out: built when pressed (§6.4); `CR_OPENSTACK_POOL` |
+| `compute.max_ranges` | `0` | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); `CR_OPENSTACK_MAX_RANGES` |
 | `compute.target_tag` | the commit the target image was baked at | optional; the full 40-hex commit whose board and corp images the target image pulled (its bake's `CR_IMAGE_TAG`, §3.6); a range stack has no egress, so it runs only those. Without it, the commit `cr-target-bake1` was baked at; `CR_OPENSTACK_TARGET_TAG` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
@@ -2183,7 +2199,13 @@ staff session calls it (`training/round/views.py`, tag `staff`).
   it and its refill state; `GET pool/` each slot stack's servers, what
   blocks it and its failures.
 - `POST` makes the cloud match the plan: `fabric/` at once, `pool/` by
-  owing each free slot a refill the `refill` service carries out.
+  owing a refill to each wargame short of its `compute.pool` count and a
+  delete to each free ready stack above it, which the `refill` service carries
+  out; a stack an allocation holds or one being built is left as it is, and a
+  number a press takes while `pool/` runs keeps the press's build (each write
+  is made only if the number's refill state is still the one `pool/` read and
+  no allocation holds it). With every count at 0 it builds nothing and deletes
+  every free ready stack.
 - `DELETE` tears down. A range not built through OpenStack answers
   `409 range_not_cloud`.
 
@@ -2195,8 +2217,9 @@ P=http://$ADDRESS:8000/api/staff/range
 curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/fabric/      # cr-mgmt (DHCP on, no gateway), keypair cr-platform,
                                   # groups cr-reach/cr-mgmt/cr-egress/cr-senders, platform port cr-platform.mgmt
 curl -s -b jar -H "X-CSRFToken: $T" -X DELETE $P/leftovers/ # what the ranges before this one left (§5.5)
-curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/        # every slot no allocation holds owes a refill: create a missing stack,
-                                  # delete and create again a stale or failed one, wait for its nodes, seed its sensor
+curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/        # a wargame short of its compute.pool count gets a free number built for it;
+                                  # a free ready stack above its count is deleted; a stale or failed free stack
+                                  # is built again for a wargame short of its count, deleted otherwise
 curl -s -b jar $P/                # slots[].refill.state running, then idle, or failed with its reason
 curl -s -b jar $P/pool/           # slots[].servers, blocked, failures
 ```
@@ -2212,10 +2235,12 @@ Notes:
   `docs/ARCHITECTURE.md`); `cr.wargame=<w>` says which wargame a stack runs and
   `cr.digest=<d>` what it was rendered from (the template and the role images'
   and flavors' names, and `compute.target_tag`). A stack whose digest differs
-  from what the platform renders now is stale. A stack beyond the pool's count
-  is a leftover. Which wargame a stack runs comes from the pool's assignment
-  of its number (§6.4), not from the tag: a free stack that runs another
-  wargame is replaced.
+  from what the platform renders now is stale. A stack numbered beyond a
+  `compute.max_ranges` above 0 is a leftover; with `max_ranges` at 0 no range
+  stack is, because the count Nova's limits give moves with every other server
+  in the project. A number belongs to no wargame: which
+  wargame a stack runs comes from its `cr.wargame` tag, written when it was
+  built for the allocation or the `compute.pool` count that asked for it.
 - A slot with no stack is blocked, before Heat is asked, when Glance holds no
   active image of a role's `compute.images` name ("no active image ... in
   Glance"), when the platform has no `cr-mgmt` address, or when no wargame has
@@ -2394,29 +2419,77 @@ the attack player is root there all the same.
 
 ### 6.1 Slot refill
 
-An allocation (`POST /api/allocations/`) is given a slot that no open allocation holds, that
-the pool assigns to its wargame and whose refill is `idle`; the choice runs
-under one lock. When there is none it answers `503 range_unavailable` with
-`retry_after`; a console waiting for one reads `GET /api/allocations/free/?wargame=`
-instead, which answers `200` with `free` and `retry_after`, and opens once it says free. No slot of another wargame is retargeted. A learner holds at most one
-open range, a round under way or not: opening the same wargame again answers `200` with
-that allocation, another wargame `409 range_held` naming it; the check runs under
-the same lock, before and after the OpenStack read. `GET /api/allocations/` lists every
-open range the learner holds, with its rounds. Staff may hold several
-(`docs/DECISIONS.md` 2026-11-30 "One idle range per learner", 2026-12-04 "Review r31").
+A range is built when a learner presses a wargame (`POST /api/allocations/`,
+user-orders #190, `docs/DECISIONS.md` 2026-12-09). Under one lock the platform
+takes, in this order:
+
+1. a free stack of that wargame that stands ready (a `compute.pool` count, or
+   one left over);
+2. a free number already being rebuilt for that wargame: the allocation opens
+   with `ready: false`;
+3. the lowest number with no stack (none being deleted), no allocation and no
+   refill running, when Nova's limits (`GET /limits`) still hold the four VMs,
+   their cores and their RAM: the request itself asks Heat for the stack and
+   the allocation opens with `ready: false`;
+4. a number whose last build failed, or a free stack of a wargame with no
+   `compute.pool` count: it is deleted and built for the pressed wargame.
+
+When none is left it answers `503 range_quota_full` at once; `range_unavailable`
+stays for a short failure (the cloud not answering). The `refill` service
+carries the build on (stack ready, sensor seeded, warm-up) and the allocation
+turns `ready`; the range page shows 준비 중 with the time since the press and
+reads the allocation every 2 s. A build measured alone takes about 4 minutes;
+three at once about 7 (the target VM is always last).
+
+A learner holds at most one open range, a round under way or not: opening the
+same wargame again answers `200` with that allocation, another wargame
+`409 range_held` naming it; the check runs under the same lock, before and
+after the OpenStack read. `GET /api/allocations/` lists every open range the
+learner holds, with its rounds. Staff may hold several (`docs/DECISIONS.md`
+2026-11-30 "One idle range per learner", 2026-12-04 "Review r31").
+`GET /api/allocations/free/?wargame=` says whether a press would open now.
 
 Closing an allocation, by its operator or because no heartbeat came for
-`CR_ALLOCATION_IDLE_MINUTES` (30), ends its open rounds, deletes its stack and
-owes the slot a refill: the `refill` service creates the stack again for the same
-wargame, off the learner's path, and seeds its sensor. Every VM of the next
-allocation is new, booted from the baked images, with the target's pristine data;
-what a round disabled or applied went with the old stack. Acceptance checks
-that after a close the stack's WAF has another boot id and lacks the file the
-last learner wrote.
+`CR_ALLOCATION_IDLE_MINUTES` (30; `CR_BUILDING_IDLE_MINUTES`, 5, while it is
+not ready), ends its open rounds and deletes its stack in the background;
+the press of the next learner never waits for a delete, and a number whose
+stack is still deleting is not taken. Only when the wargame is short of its
+`compute.pool` count is the stack built again for it, off the learner's path.
+Leaving while the range builds deletes it the same way. A build that fails
+(the refill reads `failed`) closes its allocation with
+`closed_reason: range_build_failed`, which the range page shows, and deletes
+the stack; the `refill` service and the allocation read both close it. Every
+VM of a new allocation is new, booted from the baked images, with the
+target's pristine data: it gets a stack built for its press, or a ready one a
+`compute.pool` count built that nobody has held, and a press that takes a
+number whose build failed, or one standing for another wargame, deletes the
+stack there and builds a fresh one. What a round disabled or applied went with
+the old stack.
+
+A delete that does not finish stays owed: the number reads `deleting` until Heat
+lists no stack for it. A delete call Heat refused or did not answer, a
+`DELETE_FAILED` stack included, is asked again by the `refill` service after
+30 s, then after twice as long each time, at most every 10 minutes; while Heat
+reports the delete still running it is only watched. A number whose delete
+fails is never taken by a press and never reads `failed`. Acceptance checks that after a close the stack's WAF has another boot
+id and lacks the file the last learner wrote.
 
 A restart of the platform or the `refill` service does not lose a refill: its state
-is a file per slot under `CR_REFILL_DIR` (`/data/refill`, `slot-N.json`),
-and the `refill` service picks every running one up on its next pass. A refill whose
+(`starting` while the press asks Heat, `building`, `configuring`, `deleting`,
+`idle` with the wargame it built, `failed`) is a file per slot under
+`CR_REFILL_DIR` (`/data/refill`, `slot-N.json`), and the `refill` service picks
+every running one up on its next pass; a `starting` one only after 120 s, when
+the press that claimed it is gone. A close holds its number `refilling` from
+the moment it is decided until its stack is deleted or rebuilt; if the process
+closing it stops in between, the `refill` service's next pass and `POST pool/`
+take the number over once the hold is 10 minutes old and no open allocation
+holds it, and delete the stack or build it again as the close would have. Only
+one of them returns the number: a return acts only while the number still holds
+the very hold it was given, so a slow closer that finishes after a takeover does
+nothing. A
+press whose build fails after its range was left keeps the delete the close
+asked for; it reads `failed` only if nothing else changed the number meanwhile.
+A refill whose
 stack is not created and set up within 30 minutes reads `failed` with the
 reason in `GET /api/staff/range/`; `POST pool/` owes it again.
 
@@ -2459,36 +2532,46 @@ new key makes every stack stale.
 
 ### 6.4 The pool
 
-`compute.pool` sets how many range stacks stand ready for each wargame; it
-reaches the platform as `CR_OPENSTACK_POOL` (`board=3 corp=1`). Stacks are
-numbered in the mapping's order: with the default, stacks 1 to 3 are built for
-board and stack 4 for corp.
+`compute.max_ranges` is the most range stacks standing at once; it reaches the
+platform as `CR_OPENSTACK_MAX_RANGES`. Left at 0, the platform reads it from
+Nova's limits: the instances left after the platform and every other server
+of the project that is no slot VM, divided by 4 (read again every 5 minutes;
+24 instances with the platform and cr-dev standing give 5). `bin/cloud init`
+prints the count the quota holds. The count limits only new builds: a stack
+already standing on a higher number, after an image builder or a second
+platform VM lowered the count, is still listed, still handed back by its
+allocation, and still deleted when it is closed.
 
-- Stack N is `cr-slot-<n>`: four VMs and five networks of its own. How many
-  stacks run at once is the cloud's capacity (§3.2), not a limit in the
-  design.
-- The platform gives each allocation a free ready stack of its wargame and keeps
-  it for the life of the allocation (`Allocation.slot` holds its number). The close
-  replaces only that stack.
+`compute.pool` sets how many ranges stand ready for each wargame before anyone
+presses; it reaches the platform as `CR_OPENSTACK_POOL` (`w1=1 w2=0`). Every
+count defaults to 0, a wargame made on screen included: its ranges are built
+when pressed. A count above 0 trades VMs standing idle for no wait.
+
+- Stack N is `cr-slot-<n>`: four VMs and five networks of its own, N from 1 to
+  `max_ranges`. A number is a place, not a wargame's.
+- The platform keeps a stack for the life of its allocation (`Allocation.slot`
+  holds its number).
 - The collector writes each stack's syslog to `logs-N-*`. It tells the stacks
   apart by the sender's name (`waf-2`, `infra-2`). An allocation's rounds read their
   own stack's index.
 
-To grow the pool, raise a count in `compute.pool` and run `uv run bin/cloud up
---replace`, or plain `uv run bin/cloud up`, which writes the new count into the
-standing VM's `openstack.env` (§5.2, step 4): `POST pool/` owes the new slots a
-refill, which creates their stacks. To shrink it, lower a count; `DELETE leftovers/` deletes the stacks
-numbered beyond the new total. The pool's assignment decides which wargame
-each number runs: when a count moves, the refill `POST pool/` owes each free
-slot deletes a stack that runs another wargame and builds it for the
-assigned one; a stack an allocation holds follows after its close. By hand on a
+To keep ranges ready, raise a count in `compute.pool` and run `uv run bin/cloud
+up`, which writes the new count into the standing VM's `openstack.env` (§5.2,
+step 4) and calls `POST pool/`: a wargame short of its count gets the lowest
+free numbers built for it, and `up` waits for them. To lower a count, lower it
+and run `up`: `POST pool/` deletes the free ready stacks above it, the lowest
+numbers kept, and never one an allocation holds or one being built, including
+one a learner presses while `up` runs. With every
+count at 0, `up` waits for no build and every free stack is deleted. To lower
+`max_ranges`, lower it and run `up`;
+`DELETE leftovers/` deletes the stacks numbered beyond it. By hand on a
 standing platform:
 
 ```bash
-sed -i 's/^CR_OPENSTACK_POOL=.*/CR_OPENSTACK_POOL=board=3 corp=2/' /opt/cr/openstack.env
+sed -i 's/^CR_OPENSTACK_POOL=.*/CR_OPENSTACK_POOL=w1=1 w2=0/' /opt/cr/openstack.env
 docker compose up -d --force-recreate platform refill
-curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/   # owes every free slot a refill; slot 5 is built for corp
-curl -s -b jar $P/                                     # slots[].refill.state idle
+curl -s -b jar -H "X-CSRFToken: $T" -X POST $P/pool/   # one free number is built for w1
+curl -s -b jar $P/                                     # slots[].refill.state running, then idle
 ```
 
 On the VM range of 2026-10-12, two sessions of the old tree opened at once

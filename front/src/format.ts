@@ -12,6 +12,11 @@ export function clockSeconds(at: string | null | undefined): string {
   return at ? TIME_SECONDS.format(new Date(at)) : "";
 }
 
+export function minutesSeconds(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 export function day(at: string | null | undefined): string {
   return at ? DATE.format(new Date(at)) : "";
 }

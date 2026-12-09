@@ -252,14 +252,14 @@ def cloud(monkeypatch, tmp_path):
     server.server_close()
 
 
-def ranged(cloud, pool="w9=1"):
+def ranged(cloud, wargame="w9"):
     here = f"http://127.0.0.1:{cloud.port}"
     spec = openstack.Cloud(keystone=here, neutron=here, nova=here, glance=here, heat=here, project="cr",
                            user="cr", ssh_user="ubuntu", ssh_key="/nonexistent")
     built = openstack.Build(source=str(cloud.source), flavor="dba.small", inside={"mgmt": fakecloud.MANAGEMENT_CIDR},
-                            platform=fakecloud.PLATFORM, slots=1, pool=openstack._counts(pool))
+                            platform=fakecloud.PLATFORM, slots=1)
     return openstack.OpenStack(declaration.read(source=cloud.source), spec, openstack.http_reader(spec, "secret"),
-                               build=built)
+                               build=built, wargame=wargame)
 
 
 def test_a_slot_of_the_wargame_boots_its_target_from_the_wargame_s_glance_image(cloud):
@@ -279,7 +279,7 @@ def test_the_wargame_s_slot_does_not_need_the_baked_target_role_image(cloud):
     cloud.images = [image for image in cloud.images if image["name"] != "cr-target-bake1"]
 
     assert ranged(cloud).plan_slot().blocked == ()
-    assert ranged(cloud, "w1=1").plan_slot().blocked != ()
+    assert ranged(cloud, "w1").plan_slot().blocked != ()
 
 
 def test_a_target_image_glance_does_not_hold_blocks_the_slot_naming_it(cloud):

@@ -144,10 +144,88 @@ def test_a_slot_held_while_its_range_is_returned_is_held_only_until_the_hold_run
     assert not refill.held_while_closing(store, 2, clock)
 
 
+def test_a_hold_taken_over_is_let_go_only_by_its_new_holder(store):
+    clock = Clock()
+    first = refill.hold_for_refill(store, 1, clock)
+    taken = refill.renewed(clock, first)
+    assert refill.swap(store, first, taken) and taken.hold != first.hold
+
+    assert refill.let_go_of_refill(store, first) is False and refill.standing(store, 1) == taken
+    assert refill.let_go_of_refill(store, taken) and refill.standing(store, 1).state == refill.IDLE
+
+
 def test_a_slot_held_for_its_reset_is_not_ready_not_rebuilt_and_shown_running(store):
     assert refill.hold_for_refill(store, 1)
-    assert refill.hold_for_refill(store, 1) is False
+    assert refill.hold_for_refill(store, 1) is None
 
     assert refill.standing(store, 1).state == refill.REFILLING and refill.owed(store) == []
     assert refill.standing(store, 1).shown()["state"] == "running"
     assert refill.claim(store, Clock(), 1, "w1", replaced=("old",))
+
+
+class Deleting:
+    def __init__(self, deletes=()):
+        self.slot = 1
+        self.deletes = list(deletes)
+        self.stands = True
+
+    def teardown_slot(self):
+        step = self.deletes.pop(0) if self.deletes else []
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    def has_stack(self):
+        return self.stands
+
+
+ASKED = [("stack", "s1")]
+
+
+def test_a_delete_that_does_not_finish_is_asked_again_with_a_growing_wait_until_heat_shows_no_stack(store):
+    clock, slot = Clock(), Deleting(deletes=[ASKED, RangeUnavailable("heat timed out"), ASKED])
+    store.put(refill.removing(clock, 1))
+
+    first = refill.advance(store, clock, slot)
+    assert first.state == refill.DELETING and first.deadline == clock.now + refill.DELETE_RETRY_FIRST
+    clock.now += refill.DELETE_RETRY_FIRST - 1
+    assert refill.advance(store, clock, slot) == first and len(slot.deletes) == 2
+    clock.now += 1
+    unanswered = refill.advance(store, clock, slot)
+    assert unanswered.state == refill.DELETING and unanswered.reason == "heat timed out"
+    assert unanswered.deadline == clock.now + 2 * refill.DELETE_RETRY_FIRST
+    clock.now = unanswered.deadline
+    again = refill.advance(store, clock, slot)
+    assert again.state == refill.DELETING and again.deadline == clock.now + 4 * refill.DELETE_RETRY_FIRST
+    assert [one.slot for one in refill.owed(store, clock)] == [1]
+
+    slot.stands = False
+    assert refill.advance(store, clock, slot) == refill.Refill(slot=1)
+
+
+def test_a_delete_heat_is_still_running_is_watched_every_pass_without_asking_again(store):
+    clock, slot = Clock(), Deleting(deletes=[[], []])
+    store.put(refill.removing(clock, 1))
+
+    watched = refill.advance(store, clock, slot)
+
+    assert watched == refill.removing(clock, 1) and watched.tries == 0
+    slot.stands = False
+    assert refill.advance(store, clock, slot).state == refill.IDLE
+
+
+def test_the_wait_between_delete_retries_stops_growing_at_its_ceiling():
+    assert [refill.retry_after(tries) for tries in (1, 2, 3)] == [
+        refill.DELETE_RETRY_FIRST, 2 * refill.DELETE_RETRY_FIRST, 4 * refill.DELETE_RETRY_FIRST]
+    assert refill.retry_after(40) == refill.DELETE_RETRY_MOST
+
+
+def test_a_start_whose_allocation_was_not_saved_is_undone_to_what_stood_before(store):
+    clock = Clock()
+    refill.failed(store, 1, "slot 1 was not set up in time")
+    before = refill.standing(store, 1)
+
+    begun = refill.start(store, clock, 1, "w1")
+    assert refill.standing(store, 1).state == refill.STARTING
+
+    assert refill.unstart(store, begun) and refill.standing(store, 1) == before

@@ -116,7 +116,7 @@ const three = [made("2026-12-02T18:50:00Z", "73.0.0.11"), made("2026-12-02T18:51
 describe("result right after a forfeit", () => {
   it("shows the end reason, the wait, the tables and both buttons at the first paint, before any read answers", () => {
     rememberRound(roundDetail(107) as never);
-    rememberAllocation({ allocation: 1007, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
+    rememberAllocation({ allocation: 1007, wargame: "w1", slot: 1, ready: true, objective_fallen: false, opened: "2026-01-01T00:00:00Z", closed_reason: "", expires_at: "2026-01-01T00:30:00Z", closed: null, ended_rounds: 0, rounds: [] });
     rememberEndReason(107, "forfeit_attack");
     rememberScore(107, {
       pending: true,

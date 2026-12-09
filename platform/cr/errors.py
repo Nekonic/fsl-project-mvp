@@ -129,7 +129,7 @@ class Unavailable(DomainError):
     code = "unavailable"
     status = 503
     codes = frozenset({
-        "unavailable", "range_unavailable", "range_drifted", "attacker_unavailable", "sensor_unavailable",
+        "unavailable", "range_unavailable", "range_quota_full", "range_drifted", "attacker_unavailable", "sensor_unavailable",
         "waf_unavailable", "elastic_unavailable", "kibana_unavailable", "ground_truth_unavailable",
         "tool_unavailable", "sign_ups_closed", "turnstile_unavailable",
     })

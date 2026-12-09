@@ -29,22 +29,25 @@ def whole_range(cfg: Config | None = None):
     return substrate((cfg or configured()).range)
 
 
-def slot_range(number: int | None, cfg: Config | None = None):
+def slot_range(number: int | None, cfg: Config | None = None, wargame: str = ""):
     whole = whole_range(cfg)
-    return whole.in_slot(number) if hasattr(whole, "in_slot") and number else whole
+    if not hasattr(whole, "in_slot") or not number:
+        return whole
+    return whole.in_slot(number, wargame) if wargame else whole.in_slot(number)
 
 
 def allocation_range(allocation, cfg: Config | None = None):
     config = cfg or configured()
+    wargame = getattr(allocation, "wargame_id", "") or ""
     if not allocation.slot or allocation.pk is None:
-        return slot_range(allocation.slot, config)
+        return slot_range(allocation.slot, config, wargame)
     key = (config.range, allocation.pk, allocation.slot)
     now = clock()
     with keeping:
         held = kept.get(key)
     if held is not None and now - held[0] < KEPT_FOR:
         return held[1]
-    reached = slot_range(allocation.slot, config)
+    reached = slot_range(allocation.slot, config, wargame)
     with keeping:
         for stale in [old for old, (since, _) in kept.items() if now - since >= KEPT_FOR]:
             del kept[stale]

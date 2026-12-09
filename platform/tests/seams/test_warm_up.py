@@ -85,7 +85,7 @@ def cloud(monkeypatch):
 
 
 def test_a_corp_slot_is_set_up_only_once_its_site_answered_a_registration_quickly(cloud):
-    corp, board = fakecloud.adapter(cloud, slots=2).in_slot(2), fakecloud.adapter(cloud, slots=2).in_slot(1)
+    corp, board = fakecloud.adapter(cloud, slots=2).in_slot(2, "w2"), fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
     for one in (corp, board):
         one.ensure_slot()
 
@@ -103,7 +103,7 @@ def test_a_corp_slot_is_set_up_only_once_its_site_answered_a_registration_quickl
 
 
 def test_a_round_start_opens_one_connection_to_every_vm_of_its_slot_at_once(cloud, monkeypatch):
-    slot = fakecloud.adapter(cloud, slots=2).in_slot(1)
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
     slot.ensure_slot()
     together = threading.Barrier(4, timeout=5)
 

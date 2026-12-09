@@ -910,6 +910,7 @@ def hand_over_done(host: Host) -> bool:
 
 RANGE_SETTINGS = {
     "CR_OPENSTACK_POOL": "pool",
+    "CR_OPENSTACK_MAX_RANGES": "max_ranges",
     "CR_OPENSTACK_TARGET_TAG": "target_tag",
     "CR_OPENSTACK_IMAGES": "images",
     "CR_OPENSTACK_FLAVORS": "flavors",

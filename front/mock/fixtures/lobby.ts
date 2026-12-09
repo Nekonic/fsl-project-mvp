@@ -14,12 +14,13 @@ const finished = { round: 40, wargame: "w1", problem: null as number | null, pro
 interface AllocationShape {
   ready?: boolean;
   closed?: string | null;
+  closedReason?: string;
   rounds?: Array<typeof waiting | typeof finished | typeof running | typeof sandboxCreated | typeof sandboxRunning>;
 }
 
 const allocation = (id: string | undefined, shape: AllocationShape = {}) => ({
-  allocation: Number(id ?? 7), wargame: "w1", slot: 2, ready: shape.ready ?? true, objective_fallen: false, expires_at: minutesFromNow(110),
-  closed: shape.closed ?? null, rounds: shape.rounds ?? [waiting, finished],
+  allocation: Number(id ?? 7), wargame: "w1", slot: 2, ready: shape.ready ?? true, objective_fallen: false, opened: minutesFromNow(-3),
+  expires_at: minutesFromNow(110), closed: shape.closed ?? null, closed_reason: shape.closedReason ?? "", rounds: shape.rounds ?? [waiting, finished],
   ended_rounds: (shape.rounds ?? [waiting, finished]).filter((line) => line.phase === "ended").length,
   objectives: [
     { key: "board-auth-user-partial", name: "게시판 계정 일부 탈취" },
@@ -35,6 +36,7 @@ export const fixtures = [
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { ready: false, rounds: [] }), { variant: "allocation-starting" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [running, finished] }), { variant: "allocation-running" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { closed: minutesFromNow(-1) }), { variant: "allocation-closed" }),
+  reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { ready: false, rounds: [], closed: minutesFromNow(-1), closedReason: "range_build_failed" }), { variant: "allocation-build-failed" }),
   refuse("get", "/api/allocations/{allocation_id}/", 403, [{ path: "", code: "not_operator" }], { variant: "not-operator" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [finished] }), { variant: "sandbox" }),
   reply("get", "/api/allocations/{allocation_id}/", (asked) => allocation(asked.params.allocation_id, { rounds: [sandboxCreated, finished] }), { variant: "sandbox-created" }),

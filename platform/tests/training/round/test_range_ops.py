@@ -39,6 +39,7 @@ def test_staff_remove_what_an_earlier_range_left(as_staff, cloud):
 def test_filling_the_pool_owes_a_refill_to_every_slot_no_allocation_holds_and_no_ready_stack_stands_in(
         as_staff, cloud, allocation):
     cloud.missing = {1, 2}
+    cloud.shares = {"w2": 1}
 
     shown = as_staff.post("/api/staff/range/pool/").json()["slots"]
 
@@ -59,6 +60,30 @@ def test_filling_the_pool_reads_only_the_free_slots_that_stand_idle_from_the_clo
 
     assert cloud.planned == [()], (
         "review r19: the fill took 27 s reading every slot, including one held and one already being rebuilt")
+
+
+def test_filling_the_pool_deletes_the_free_ready_ranges_above_each_wargame_s_count(as_staff, cloud):
+    cloud.slots = 3
+    cloud.shares = {"w1": 1}
+
+    as_staff.post("/api/staff/range/pool/")
+    service.advance_refills()
+
+    assert [cloud.in_slot(number).stood for number in (1, 2, 3)] == ["w1", None, None], (
+        "review r190: moving compute.pool to 0 left every standing range")
+    assert [refill_state(number) for number in (1, 2, 3)] == [refill.IDLE] * 3
+
+
+def test_filling_a_pool_of_none_keeps_a_range_an_allocation_holds_and_one_being_built(as_staff, cloud, allocation):
+    cloud.slots = 3
+    cloud.shares = {}
+    refill.claim(service.store(), service.clock, 3, "w1")
+
+    as_staff.post("/api/staff/range/pool/")
+
+    assert [refill_state(number) for number in (1, 2, 3)] == [refill.IDLE, refill.DELETING, refill.BUILDING]
+    service.advance_refills()
+    assert [cloud.in_slot(number).stood for number in (1, 2, 3)] == ["w1", None, "w1"]
 
 
 def test_the_rebuild_job_builds_and_configures_a_slot_the_pool_owes(as_staff, cloud):

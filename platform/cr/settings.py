@@ -6,6 +6,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 CR_SOURCE = Path(os.environ.get("CR_SOURCE") or BASE_DIR.parent)
 CR_PROBES_OUT = Path(os.environ.get("CR_PROBES_OUT") or CR_SOURCE / "wargames")
 ALLOCATION_IDLE_MINUTES = int(os.environ.get("CR_ALLOCATION_IDLE_MINUTES") or 30)
+BUILDING_IDLE_MINUTES = int(os.environ.get("CR_BUILDING_IDLE_MINUTES") or 5)
 RETAIN_CLOSED_MINUTES = int(os.environ.get("CR_RETAIN_CLOSED_MINUTES") or 60)
 READ_EVERY_SECONDS = 5.0
 READ_IN_BACKGROUND = os.environ.get("CR_READ_IN_BACKGROUND", "") == "1"

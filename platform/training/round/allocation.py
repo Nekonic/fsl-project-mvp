@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 import uuid
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
@@ -20,14 +22,15 @@ from training.round import lifecycle
 
 ROUND = "round"
 ENDED = Phase.ENDED.value
+BUILD_FAILED = "range_build_failed"
 
 logger = logging.getLogger(__name__)
-choosing = threading.Lock()
+choosing = sandbox.Choosing()
 kept_open: set[int] = set()
 
 
-def idle() -> timedelta:
-    return timedelta(minutes=settings.ALLOCATION_IDLE_MINUTES)
+def idle(ready_now: bool = True) -> timedelta:
+    return timedelta(minutes=settings.ALLOCATION_IDLE_MINUTES if ready_now else settings.BUILDING_IDLE_MINUTES)
 
 
 def held_slots() -> set[int]:
@@ -57,16 +60,27 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False
-    whole = substrate.whole_range()
+    looked = sandbox.seen(substrate.whole_range(), wargame_id, held_slots())
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False
-        number = sandbox.free_slot(whole, wargame_id, held_slots())
-        if number is None:
-            raise sandbox.unavailable()
-        return Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=number,
-                                         opened_by=user if getattr(user, "pk", None) else None,
-                                         expires_at=timezone.now() + idle(), browse_marker=uuid.uuid4().hex), True
+        chosen = sandbox.opening(looked, wargame_id, held_slots())
+        begun = sandbox.begin_build(chosen.slot, wargame_id) if chosen.build else None
+        try:
+            made = Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=chosen.slot,
+                                             opened_by=user if getattr(user, "pk", None) else None,
+                                             expires_at=timezone.now() + idle(sandbox.slot_ready(chosen.slot)),
+                                             browse_marker=uuid.uuid4().hex)
+        except BaseException:
+            sandbox.unbegin_build(begun)
+            raise
+    if chosen.build:
+        try:
+            sandbox.build(chosen, wargame_id)
+        except errors.DomainError:
+            close_allocation(made, "allocation_expired", closed_reason=BUILD_FAILED)
+            raise
+    return made, True
 
 
 def range_free(user, wargame_id: str) -> bool:
@@ -75,9 +89,13 @@ def range_free(user, wargame_id: str) -> bool:
     expire()
     if any(one.wargame_id == wargame_id for one in held_open(user)) and not getattr(user, "is_staff", False):
         return True
-    whole = substrate.whole_range()
+    looked = sandbox.seen(substrate.whole_range(), wargame_id, held_slots())
     with choosing:
-        return sandbox.free_slot(whole, wargame_id, held_slots()) is not None
+        try:
+            sandbox.opening(looked, wargame_id, held_slots())
+        except errors.Unavailable:
+            return False
+        return True
 
 
 def held_open(user) -> list[Allocation]:
@@ -100,9 +118,26 @@ def ready(held: Allocation) -> bool:
 def heartbeat(held: Allocation) -> Allocation:
     if held.closed is not None:
         raise errors.Conflict(code="allocation_closed")
-    held.expires_at = max(held.expires_at, timezone.now() + idle())
+    held.expires_at = max(held.expires_at, timezone.now() + idle(ready(held)))
     held.save(update_fields=["expires_at"])
     return held
+
+
+def wait_until_ready(held: Allocation, pause: Callable[[float], None], every: float = 5.0,
+                     clock: Callable[[], float] = time.monotonic) -> None:
+    deadline = clock() + sandbox.build_wait()
+    while True:
+        held.refresh_from_db()
+        if close_if_failed(held):
+            raise errors.Unavailable(code="range_unavailable", message=f"the range did not build: {held.closed_reason}")
+        if held.closed is not None:
+            raise errors.Conflict(code="allocation_closed")
+        heartbeat(held)
+        if ready(held):
+            return
+        if clock() >= deadline:
+            raise errors.Unavailable(code="range_unavailable", message="the range was not ready in time")
+        pause(every)
 
 
 @contextmanager
@@ -114,11 +149,14 @@ def keeping_open(held: Allocation):
         kept_open.discard(held.pk)
 
 
-def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None, behind: bool = False) -> Allocation:
+def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=None, behind: bool = False,
+                     closed_reason: str = "") -> Allocation:
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.close_round(found, reason, by)
-    holding = sandbox.hold_for_refill(held.slot)
-    closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(closed=timezone.now()))
+    with choosing:
+        holding = sandbox.hold_for_refill(held.slot) if Allocation.objects.filter(pk=held.pk, closed=None).exists() else None
+        closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
+            closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
     if behind and settings.READ_IN_BACKGROUND:
         threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding), daemon=True).start()
@@ -127,19 +165,19 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
     return held
 
 
-def finish_closing(held: Allocation, closed: bool, holding: bool) -> None:
+def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None) -> None:
     try:
         for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
             lifecycle.timed(found, "reading the round before its range is returned",
                             lambda one: lifecycle.end_reads(one, wait=True))
     finally:
         if closed:
-            sandbox.refill_slot(held.slot, held.wargame_id)
-        elif holding:
-            sandbox.let_go_of_refill(held.slot)
+            sandbox.return_slot(holding, held.wargame_id, held_slots(), written_unless_held)
+        elif holding is not None:
+            sandbox.let_go_of_refill(holding)
 
 
-def finish_closing_behind(allocation_id: int, closed: bool, holding: bool) -> None:
+def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None) -> None:
     try:
         finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding)
     except Exception:
@@ -152,7 +190,20 @@ def expire(at: datetime | None = None) -> list[int]:
     due = list(Allocation.objects.filter(closed=None, expires_at__lt=at or timezone.now()).exclude(pk__in=kept_open))
     for held in due:
         close_allocation(held, "allocation_expired")
-    return [held.pk for held in due]
+    return [held.pk for held in due] + close_failed_builds()
+
+
+def close_if_failed(held: Allocation) -> bool:
+    if held.closed is not None or sandbox.build_failure(held.slot) is None:
+        return False
+    logger.warning("allocation %s: the range of slot %s did not build: %s", held.pk, held.slot,
+                   sandbox.build_failure(held.slot))
+    close_allocation(held, "allocation_expired", closed_reason=BUILD_FAILED)
+    return True
+
+
+def close_failed_builds() -> list[int]:
+    return [held.pk for held in Allocation.objects.filter(closed=None).exclude(slot=None) if close_if_failed(held)]
 
 
 def close_if_expired(held: Allocation) -> bool:
@@ -170,6 +221,15 @@ def slots() -> list[sandbox.SlotLine]:
     return sandbox.slots(holders())
 
 
+def written_unless_held(number: int, write: Callable[[], bool]) -> bool:
+    with choosing:
+        return number not in held_slots() and write()
+
+
+def take_over_closes() -> list[int]:
+    return sandbox.take_over_closes(held_slots(), written_unless_held)
+
+
 def fill_pool() -> list[sandbox.SlotLine]:
-    sandbox.fill_pool(held_slots())
+    sandbox.fill_pool(held_slots(), written_unless_held)
     return slots()

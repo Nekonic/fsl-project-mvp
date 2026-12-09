@@ -47,6 +47,7 @@ IMAGES = "GET {glance}/v2/images?limit=100"
 ACTIVE_IMAGES = "GET {glance}/v2/images?status=active&limit=100"
 IMAGE_OF = "GET {glance}/v2/images/{image}"
 FLAVORS = "GET {nova}/flavors/detail"
+LIMITS = "GET {nova}/limits"
 DELETE_IMAGE = "DELETE {glance}/v2/images/{image}"
 DELETE_SERVER = "DELETE {nova}/servers/{server}"
 SECURITY_GROUPS = "GET {neutron}/v2.0/security-groups?project_id={project}"
@@ -76,6 +77,8 @@ SLOT_KEY = "cr_slot"
 NODE_KEY = "cr_node"
 IMAGE = "cr-{role}-bake1"
 STACK_TIMEOUT_MINUTES = 30
+QUOTA_READ_FOR = 300.0
+UNLIMITED_RANGES = 10
 
 CONNECT_TIMEOUT = 10
 SERVER_ALIVE_INTERVAL = 15
@@ -113,6 +116,7 @@ SETTINGS = {
     "subnets": "CR_OPENSTACK_SUBNETS",
     "platform": "CR_OPENSTACK_PLATFORM",
     "pool": "CR_OPENSTACK_POOL",
+    "max_ranges": "CR_OPENSTACK_MAX_RANGES",
     "target_tag": "CR_OPENSTACK_TARGET_TAG",
     "images": "CR_OPENSTACK_IMAGES",
     "flavors": "CR_OPENSTACK_FLAVORS",
@@ -124,6 +128,7 @@ _set_up: set[str] = set()
 _lan_groups_made = threading.Lock()
 _held: dict[tuple[str, int], "Held"] = {}
 _booting = threading.Lock()
+_ranges_read: dict[str, tuple[float, int]] = {}
 
 
 class EndpointGone(RangeUnavailable):
@@ -273,16 +278,15 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
         return _connected[known]
 
     try:
-        counts = _counts(config.pool)
         build = Build(
             source=config.source, flavor=config.flavor, availability_zone=config.availability_zone,
-            inside=pairs(config.subnets), platform=config.platform, slots=sum(count for _, count in counts) or 1,
-            pool=counts, target_tag=config.target_tag, images=pairs(config.images), flavors=pairs(config.flavors),
+            inside=pairs(config.subnets), platform=config.platform, slots=_max_ranges(config.max_ranges),
+            pool=_counts(config.pool), target_tag=config.target_tag, images=pairs(config.images), flavors=pairs(config.flavors),
             site_domain=config.site_domain,
         )
     except ValueError as error:
         raise RangeUnavailable(
-            f"the cloud settings ({', '.join(SETTINGS[n] for n in ('subnets', 'pool', 'images', 'flavors'))}) "
+            f"the cloud settings ({', '.join(SETTINGS[n] for n in ('subnets', 'pool', 'max_ranges', 'images', 'flavors'))}) "
             f"do not parse: {error}; they come from cloud.yaml through the Heat stack"
         ) from error
     cloud, reader = _connected.get(known) or (None, None)
@@ -293,9 +297,38 @@ def connect(config: OpenStackConfig, declared: Declaration) -> "OpenStack":
 
 def _counts(text: str) -> tuple[tuple[str, int], ...]:
     counts = tuple((wargame, int(count)) for wargame, count in pairs(text).items())
-    if any(count < 0 for _, count in counts) or (counts and not sum(count for _, count in counts)):
-        raise ValueError(f"{SETTINGS['pool']} is {text!r}; a pool holds one slot or more")
+    if any(count < 0 for _, count in counts):
+        raise ValueError(f"{SETTINGS['pool']} is {text!r}; each wargame keeps 0 ready ranges or more")
     return counts
+
+
+def _max_ranges(text: str) -> int:
+    given = int(text or 0)
+    if given < 0:
+        raise ValueError(f"{SETTINGS['max_ranges']} is {text!r}; 0 reads it from the quota, more caps the ranges")
+    return given
+
+
+def ranges_held(limits: dict, others: int, nodes: int) -> int:
+    instances = int(limits.get("maxTotalInstances", -1))
+    if instances < 0:
+        return UNLIMITED_RANGES
+    return max(0, (instances - others) // nodes)
+
+
+def _deleting(status: str) -> bool:
+    return pool.stack_state(status) == pool.DELETING
+
+
+def room_for_one(limits: dict, flavors: list[dict]) -> bool:
+    asked = {"Instances": len(flavors), "Cores": sum(int(flavor.get("vcpus") or 0) for flavor in flavors),
+             "RAM": sum(int(flavor.get("ram") or 0) for flavor in flavors)}
+    for name, need in asked.items():
+        most = int(limits.get(f"maxTotal{name}", -1) if name != "RAM" else limits.get("maxTotalRAMSize", -1))
+        used = int(limits.get(f"total{name}Used", 0))
+        if most >= 0 and most - used < need:
+            return False
+    return True
 
 
 def known_hosts(ssh_key: str) -> Path:
@@ -533,7 +566,7 @@ class Build:
     availability_zone: str = ""
     inside: dict = field(default_factory=dict)
     platform: str = ""
-    slots: int = 1
+    slots: int = 0
     pool: tuple[tuple[str, int], ...] = ()
     target_tag: str = ""
     images: dict = field(default_factory=dict)
@@ -550,9 +583,11 @@ class Build:
 class OpenStack:
     def __init__(
         self, declared: Declaration, cloud: Cloud | None, get, rediscover=None,
-        build: Build = Build(), slot: int = 1, reach: Cloud | None = None,
+        build: Build = Build(), slot: int = 1, reach: Cloud | None = None, wargame: str = "",
     ):
         self.declared = declared
+        self.chosen = wargame
+        self._running: str | None = None
         self._cloud = cloud
         self.build = build
         self._get = get
@@ -588,19 +623,49 @@ class OpenStack:
 
     @property
     def slots(self) -> int:
-        return max(1, self.build.slots)
+        return max(1, self.build.slots or self._quota_ranges())
 
-    def in_slot(self, number: int) -> "OpenStack":
-        if not 1 <= number <= self.slots:
-            raise RangeUnavailable(
-                f"slot {number} is not one of the {self.slots} slot(s) the cloud settings ask for"
-            )
+    @property
+    def shares(self) -> dict[str, int]:
+        return {wargame: count for wargame, count in self.build.pool if count}
+
+    def _quota_ranges(self) -> int:
+        key = self._reaching().project
+        held = _ranges_read.get(key)
+        if held is not None and time.monotonic() - held[0] < QUOTA_READ_FOR:
+            return held[1]
+        limits = (self.get(self._call(LIMITS)).get("limits") or {}).get("absolute") or {}
+        others = sum(1 for server in self._all(SERVERS, "servers") if not _metadata(server, SLOT_KEY))
+        found = ranges_held(limits, others, len(stack_plan.ROLES))
+        _ranges_read[key] = (time.monotonic(), found)
+        return found
+
+    def has_room(self) -> bool:
+        limits = (self.get(self._call(LIMITS)).get("limits") or {}).get("absolute") or {}
+        named = {flavor.get("name"): flavor for flavor in self._all(FLAVORS, "flavors")}
+        return room_for_one(limits, [named.get(self.build.flavor_of(role)) or {} for role in stack_plan.ROLES])
+
+    def standing_stacks(self) -> dict[int, tuple[str, str]]:
+        return {number: (_tag(stack, WARGAME_TAG), pool.stack_state(str(stack.get("stack_status") or "")))
+                for number, stack in self._stacks().items() if number}
+
+    def has_stack(self) -> bool:
+        return self.slot in self._stacks()
+
+    def in_slot(self, number: int, wargame: str = "") -> "OpenStack":
+        if number < 1:
+            raise RangeUnavailable(f"slot {number} is not a slot number; slots are numbered from 1")
         return OpenStack(self.declared, self._cloud, self._get, self.rediscover, self.build,
-                         slot=number, reach=self.reach)
+                         slot=number, reach=self.reach, wargame=wargame)
 
     @property
     def wargame(self) -> str:
-        return pool.assigned(self.slot, self.declared.wargames, self.build.pool)
+        if self.chosen:
+            return self.chosen
+        if self._running is None:
+            stack = self._stacks().get(self.slot)
+            self._running = _tag(stack, WARGAME_TAG) if stack else ""
+        return self._running
 
     @property
     def _key(self) -> tuple[str, int]:
@@ -1088,21 +1153,21 @@ class OpenStack:
             return pool.ACTIVE
         return pool.SETUP_FAILED if said.startswith("failed") else pool.SETTING_UP
 
-    def _unbootable(self, collector: str) -> list[str]:
+    def _unbootable(self, collector: str, wargame: str) -> list[str]:
         reasons = []
         if not collector:
             reasons.append(f"the platform stands on no {fabric.network_name(fabric.MANAGEMENT)} address, so a "
                            f"slot's logs and clock would reach nothing; build the fabric first")
         if not self.declared.wargames:
             reasons.append("no wargame has a topology.yaml, so a slot has nothing to run")
-        target = self._target_of(self.wargame)
+        target = self._target_of(wargame)
         held = {image.get("name") for image in self._all(IMAGES, "images") if image.get("status") == "active"}
         reasons += [f"no active image {self.build.image(role)} in Glance for the slot's {role}; bake it from "
                     f"deploy/roles/{role}/ or name another in compute.images.{role}"
                     for role in stack_plan.ROLES
                     if (role != "target" or target is None) and self.build.image(role) not in held]
         if target is not None:
-            reasons += self._target_unbootable(self.wargame, target)
+            reasons += self._target_unbootable(wargame, target)
         return reasons
 
     def _target_unbootable(self, wargame: str, target: stack_plan.Target) -> list[str]:
@@ -1134,9 +1199,11 @@ class OpenStack:
     def _plan(self, stack: dict | None, servers: list[dict], collector: str) -> pool.Plan:
         name = stack_name(self.slot)
         if stack is None:
-            return pool.Plan(boot=(name,), blocked=tuple(self._unbootable(collector)), slot=self.slot,
-                             wargame=self.wargame)
-        wargame = _tag(stack, WARGAME_TAG) or self.wargame
+            self._running = ""
+            return pool.Plan(boot=(name,), blocked=tuple(self._unbootable(collector, self.chosen)), slot=self.slot,
+                             wargame=self.chosen)
+        wargame = _tag(stack, WARGAME_TAG) or self.chosen
+        self._running = wargame
         status = str(stack.get("stack_status") or "")
         mine = sorted((server for server in servers if _metadata(server, SLOT_KEY) == str(self.slot)),
                       key=known_as)
@@ -1189,14 +1256,17 @@ class OpenStack:
                                      wanted))
 
     def ensure_slot(self, renew: bool = True, wargame: str = "") -> pool.Plan:
+        self.chosen = wargame or self.chosen
         with _booting:
             plan = self.plan_slot()
             if plan.blocked:
                 raise Drifted("; ".join(plan.blocked))
-            wanted = wargame or self.wargame or plan.wargame
+            wanted = wargame or self.chosen or plan.wargame
+            if plan.boot and not wanted:
+                raise Drifted(f"slot {self.slot} has no stack and no wargame was asked for it")
             if plan.boot:
                 self._create(wanted)
-            elif renew and not plan.stack.startswith("DELETE") and (
+            elif renew and not _deleting(plan.stack) and (
                     plan.failures or plan.stale or not plan.serves(wanted)):
                 self._delete(plan.stack_id)
         self._shape = None
@@ -1240,7 +1310,7 @@ class OpenStack:
 
     def teardown_slot(self) -> list[tuple[str, str]]:
         stack = self._stacks().get(self.slot)
-        if stack is None or str(stack.get("stack_status") or "").startswith("DELETE"):
+        if stack is None or _deleting(str(stack.get("stack_status") or "")):
             return []
         self._delete(stack["id"])
         return [("stack", str(stack["id"]))]
@@ -1286,9 +1356,10 @@ class OpenStack:
         return (Path(self.build.source) / named).read_text()
 
     def plan_leftovers(self) -> list[tuple[str, str, str]]:
-        found = [("stack", str(stack["id"]), f"{stack.get('stack_name')}: a slot beyond the {self.slots} the "
+        found = [("stack", str(stack["id"]), f"{stack.get('stack_name')}: a slot beyond the {self.build.slots} the "
                                               f"cloud settings ask for")
-                 for number, stack in sorted(self._stacks().items()) if not 1 <= number <= self.slots]
+                 for number, stack in sorted(self._stacks().items())
+                 if self.build.slots and not 1 <= number <= self.build.slots]
         servers = self._all(SERVERS, "servers")
         found += [("server", server["id"], f"{server['name']}: the range host or a VM of the range before it")
                   for server in servers if _metadata(server, OLD_HOST)]

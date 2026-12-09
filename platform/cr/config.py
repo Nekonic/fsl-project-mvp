@@ -183,6 +183,7 @@ class OpenStackConfig:
     subnets: str = ""
     platform: str = ""
     pool: str = ""
+    max_ranges: str = ""
     target_tag: str = ""
     images: str = ""
     flavors: str = ""
@@ -231,6 +232,7 @@ OPENSTACK_VARIABLES = {
     "subnets": "CR_OPENSTACK_SUBNETS",
     "platform": "CR_OPENSTACK_PLATFORM",
     "pool": "CR_OPENSTACK_POOL",
+    "max_ranges": "CR_OPENSTACK_MAX_RANGES",
     "target_tag": "CR_OPENSTACK_TARGET_TAG",
     "images": "CR_OPENSTACK_IMAGES",
     "flavors": "CR_OPENSTACK_FLAVORS",

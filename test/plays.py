@@ -64,6 +64,7 @@ def paranoia(level: int, inbound: int | None = None) -> str:
 
 BENIGN_EVERY_S = 60
 ROOM_WAIT = 3600
+BUILD_WAIT = 1800
 POLL = 2
 SCORE_WAIT = 150.0
 TOOL_WAIT = 900.0
@@ -228,12 +229,25 @@ OPENED: list[Played] = []
 LISTENERS: list[Callable[[Played], None]] = []
 
 
+def built(opened: dict, wait: float = BUILD_WAIT) -> dict:
+    deadline = time.monotonic() + wait
+    shown = opened
+    while not shown["ready"]:
+        assert shown["closed"] is None, (
+            f"allocation {shown['allocation']} closed before its range was ready: {shown.get('closed_reason')}")
+        assert time.monotonic() < deadline, f"allocation {shown['allocation']}'s range was not ready within {wait:.0f}s"
+        time.sleep(POLL)
+        ask("allocation_heartbeat", operator(), allocation_id=shown["allocation"])
+        shown = ask("allocation_read", operator(), allocation_id=shown["allocation"]).body
+    return shown
+
+
 def opened_allocation(wargame: str, wait: float = ROOM_WAIT) -> dict:
     deadline = time.monotonic() + wait
     while True:
         answer = ask("allocation_open", operator(), {"wargame": wargame})
         if answer.status == 201:
-            return answer.body
+            return built(answer.body)
         assert refused_for_room(answer.status, answer.codes) and time.monotonic() < deadline, (
             f"could not open an allocation on {wargame}: {answer.status} {answer.text}")
         time.sleep(min(retry_after(answer), 30.0))

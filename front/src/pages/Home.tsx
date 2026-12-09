@@ -8,12 +8,11 @@ import { ro } from "../format";
 import { AppPage } from "../shell/AppPage";
 import { t, tFor } from "../strings";
 import {
-  Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, Notice, PageBody, Section, Stack, Table, TargetHead, Text,
+  Badge, Button, Card, ErrorNotice, Group, Hero, InView, ListRow, Loading, PageBody, Section, Stack, Table, TargetHead, Text,
   Tile, Tiles, phaseWordTone, pvpTileLook, sideTileLook, type Column,
 } from "../ui";
 import { rememberRoundLine } from "../roundMemory";
 import { readRoundAhead } from "../console/RoundHeader";
-import { localNow, useSecondsSince } from "../elapsed";
 import { rangeAskOf } from "./rangeAsk";
 import { botRoundProblems, endReasonText, problemOrNone, roundTitle } from "./roundText";
 import { rememberWargames, wargameHost, wargameLead, wargameName } from "../wargame";
@@ -118,8 +117,6 @@ function Joinable({ rounds }: { rounds: RoundLine[] }) {
 interface RangeOpening {
   key: string;
   wargame: string;
-  waiting: boolean;
-  waitingSince: number;
   stop: AbortController;
 }
 
@@ -149,7 +146,7 @@ function useRangeOpening(): RangeOpening | null {
 }
 
 function answerLost(failed: unknown): boolean {
-  return !(failed instanceof ApiError) || failed.status === 0 || failed.status >= 500;
+  return !(failed instanceof ApiError) || failed.status === 0 || (failed.status >= 500 && !failed.has("range_quota_full"));
 }
 
 async function rangeMadeFor(wargame: string): Promise<number | null> {
@@ -164,22 +161,15 @@ async function rangeMadeFor(wargame: string): Promise<number | null> {
 export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
   const under = useRangeOpening();
   const opening = under?.key ?? null;
-  const waiting = under?.waiting ? under.wargame : null;
   const [openError, setOpenError] = useState<{ wargame: string; error: ApiError } | undefined>(undefined);
   const openRange = async (wargame: string, problem?: number) => {
     if (rangeOpening !== null) return;
     const stop = new AbortController();
-    const mine: RangeOpening = { key: problem ? String(problem) : wargame, wargame, waiting: false, waitingSince: 0, stop };
+    const mine: RangeOpening = { key: problem ? String(problem) : wargame, wargame, stop };
     setRangeOpening(mine);
     setOpenError(undefined);
     try {
-      const allocation = await openAllocation(wargame, {
-        signal: stop.signal,
-        onWaiting: () => {
-          const now = currentOpening();
-          if (now?.stop === stop && !now.waiting) setRangeOpening({ ...now, waiting: true, waitingSince: localNow() });
-        },
-      });
+      const allocation = await openAllocation(wargame, { signal: stop.signal });
       navigate(to.allocation(allocation.allocation, { problem }));
     } catch (failed) {
       if (stop.signal.aborted) return;
@@ -219,21 +209,11 @@ export function ProblemTiles({ catalogue }: { catalogue: Catalogue }) {
                     action={heldRangeOf(openError.error) !== null ? <Button small href={to.allocation(heldRangeOf(openError.error) ?? 0, rangeAskOf(heldRangeOf(openError.error) ?? 0))}>{t("home.range_held.go")}</Button> : undefined} />
                 </InView>
               )}
-              {waiting === group.wargame && (
-                <InView when={waiting}>
-                  <WaitingRange since={under?.waitingSince ?? localNow()} onStop={() => under?.stop.abort()} />
-                </InView>
-              )}
             </Group>
           </Group>
         ))}
     </Stack>
   );
-}
-
-function WaitingRange({ since, onStop }: { since: number; onStop: () => void }) {
-  const seconds = useSecondsSince(since);
-  return <Notice tone="info" title={t("home.waiting_range_elapsed", { seconds })} action={<Button small onClick={onStop}>{t("home.waiting_range.stop")}</Button>} />;
 }
 
 function problemLabel(problem: Problem): string {

@@ -1,12 +1,16 @@
+import dataclasses
 import ipaddress
+import threading
 from datetime import datetime, timedelta
 
 import pytest
+from django.core.management import call_command
 from django.utils import timezone
 
 from cr import errors
 from sandbox import refill
 from sandbox import service as sandbox
+from sandbox.runner import RangeUnavailable
 from telemetry import events as log
 from testing import factories, fakerange
 from tests.shape import refused
@@ -128,14 +132,403 @@ def test_my_held_allocations_say_how_many_of_their_rounds_have_ended(as_learner,
         "review r29 A5: home named a range whose round had ended 라운드 없이 열어 둔 range")
 
 
-def test_a_full_range_answers_range_unavailable_with_a_retry_hint(as_learner, cloud, make_user):
+def test_a_press_with_every_range_taken_answers_range_quota_full_at_once(as_learner, cloud, make_user):
     allocations.open_allocation(make_user("first"), "w1")
 
     second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
     corp = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
 
-    assert refused(second, 503, "range_unavailable")["params"]["retry_after"] > 0
+    refused(second, 503, "range_quota_full")
     assert corp.status_code == 201 and corp.json()["slot"] == 2
+
+
+@pytest.fixture
+def on_demand(cloud):
+    cloud.shares = {}
+    cloud.standing_from_the_start = False
+    return cloud
+
+
+def test_with_no_ready_range_a_press_builds_one_on_the_lowest_free_number_and_opens_it_not_ready(
+        as_learner, on_demand, learner):
+    answer = as_learner.post("/api/allocations/", {"wargame": "w2"}, format="json")
+
+    assert answer.status_code == 201, answer.content
+    shown = answer.json()
+    assert shown["slot"] == 1 and shown["ready"] is False and shown["closed_reason"] == ""
+    assert on_demand.in_slot(1).ensured == ["w2"], "the build starts inside the press, not at the next refill pass"
+    assert refill.standing(sandbox.store(), 1).state == refill.BUILDING
+    expires = datetime.fromisoformat(shown["expires_at"].replace("Z", "+00:00"))
+    assert expires < timezone.now() + timedelta(minutes=6), "a range nobody waits for is given up within minutes"
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    read = as_learner.get(f"/api/allocations/{shown['allocation']}/").json()
+    assert read["ready"] is True and on_demand.in_slot(1).configured == 1
+    beat = as_learner.post(f"/api/allocations/{shown['allocation']}/heartbeat/").json()["expires_at"]
+    assert datetime.fromisoformat(beat.replace("Z", "+00:00")) > timezone.now() + timedelta(minutes=20)
+
+
+def test_with_no_room_in_the_quota_a_press_is_refused_at_once_and_opens_nothing(as_learner, on_demand):
+    on_demand.room = False
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_quota_full")
+    assert not Allocation.objects.exists() and on_demand.in_slot(1).ensured == []
+
+
+def test_a_number_whose_stack_is_still_deleting_is_not_taken_again(as_learner, on_demand, make_user):
+    first = allocations.open_allocation(make_user("first"), "w1")
+    on_demand.in_slot(1).deletes_at_once = False
+    allocations.close_allocation(first)
+
+    second = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()
+
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING
+    assert second["slot"] == 2
+    sandbox.advance_refills()
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING
+    on_demand.in_slot(1).stood = None
+    sandbox.advance_refills()
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE
+    assert allocations.open_allocation(make_user("third"), "w2").slot == 1
+
+
+def test_closing_a_range_whose_wargame_keeps_no_ready_range_deletes_it_without_a_rebuild(cloud, make_user):
+    cloud.shares = {}
+    held = allocations.open_allocation(make_user("first"), "w1")
+
+    allocations.close_allocation(held)
+    sandbox.advance_refills()
+
+    assert held.slot == 1 and cloud.in_slot(1).stood is None
+    assert cloud.in_slot(1).ensured == [] and refill.standing(sandbox.store(), 1).state == refill.IDLE
+    assert Allocation.objects.get(pk=held.pk).closed_reason == "ended_by_operator"
+
+
+def test_leaving_a_range_while_it_builds_deletes_its_stack(on_demand, make_user):
+    held = allocations.open_allocation(make_user("first"), "w1")
+    assert on_demand.in_slot(1).stood == "w1"
+
+    allocations.close_allocation(held)
+    sandbox.advance_refills()
+
+    assert on_demand.in_slot(1).stood is None and on_demand.in_slot(1).configured == 0
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_press_while_a_building_range_is_left_does_not_take_the_number_whose_stack_is_being_deleted(
+        on_demand, make_user, monkeypatch):
+    first = allocations.open_allocation(make_user("first"), "w1")
+    assert refill.standing(sandbox.store(), 1).state == refill.BUILDING
+    deleting = type(on_demand.in_slot(1)).reset_slot
+    pressed = []
+
+    def pressed_meanwhile(slot):
+        pressed.append(allocations.open_allocation(make_user("second"), "w1"))
+        return deleting(slot)
+
+    monkeypatch.setattr(type(on_demand.in_slot(1)), "reset_slot", pressed_meanwhile)
+    allocations.close_allocation(first)
+    monkeypatch.setattr(type(on_demand.in_slot(1)), "reset_slot", deleting)
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    [second] = pressed
+    second.refresh_from_db()
+
+    assert second.slot == 2 and second.closed is None, (
+        "review r190: the press took slot 1 while its build was being left, and then read ready with no stack")
+    assert on_demand.in_slot(1).stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+    assert allocations.ready(second) and on_demand.in_slot(2).stood == "w1"
+
+
+def test_a_press_while_the_pool_is_filled_keeps_the_build_it_started_on_a_failed_number(
+        on_demand, make_user, monkeypatch):
+    on_demand.slots = 1
+    on_demand.room = False
+    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+    reading_plans = type(on_demand).plan_slots
+    pressed = []
+
+    def pressed_meanwhile(self, numbers=None):
+        if not pressed:
+            pressed.append(allocations.open_allocation(make_user("second"), "w1"))
+        return reading_plans(self, numbers)
+
+    monkeypatch.setattr(type(on_demand), "plan_slots", pressed_meanwhile)
+    allocations.fill_pool()
+    monkeypatch.setattr(type(on_demand), "plan_slots", reading_plans)
+    after_filling = refill.standing(sandbox.store(), 1).state
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    [second] = pressed
+    second.refresh_from_db()
+
+    assert after_filling != refill.DELETING, (
+        "review r190: filling the pool wrote deleting over the build the press had started on slot 1")
+    assert second.closed is None and allocations.ready(second) and on_demand.in_slot(1).stood == "w1"
+
+
+def left_by_a_closer_that_died(make_user, monkeypatch, run_out: bool = True, stalled: list | None = None) -> Allocation:
+    held = allocations.open_allocation(make_user("first"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    assert held.slot == 1 and allocations.ready(held)
+    finishing = allocations.finish_closing
+    monkeypatch.setattr(allocations, "finish_closing", lambda *given: (stalled if stalled is not None else []).append(given))
+    allocations.close_allocation(held)
+    monkeypatch.setattr(allocations, "finish_closing", finishing)
+    kept = sandbox.store()
+    assert refill.standing(kept, 1).state == refill.REFILLING
+    if run_out:
+        kept.put(dataclasses.replace(refill.standing(kept, 1), deadline=0.0))
+    return held
+
+
+def test_a_close_whose_closer_died_after_its_hold_is_finished_by_filling_the_pool_once_the_hold_runs_out(
+        on_demand, make_user, monkeypatch):
+    left_by_a_closer_that_died(make_user, monkeypatch)
+
+    allocations.fill_pool()
+    sandbox.advance_refills()
+    second = allocations.open_allocation(make_user("second"), "w1")
+
+    assert on_demand.in_slot(1).resets == 1, (
+        "third review r190: a platform restart between the hold and the return left slot 1 refilling for good")
+    assert second.slot == 1 and on_demand.in_slot(1).ensured == ["w1", "w1", "w1"]
+
+
+def test_a_slow_closer_that_finishes_after_its_close_was_taken_over_leaves_the_next_press_s_stack_standing(
+        on_demand, make_user, monkeypatch):
+    stalled = []
+    left_by_a_closer_that_died(make_user, monkeypatch, stalled=stalled)
+    allocations.fill_pool()
+    sandbox.advance_refills()
+    second = allocations.open_allocation(make_user("second"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    assert second.slot == 1 and allocations.ready(second) and on_demand.in_slot(1).resets == 1
+
+    [(held, closed, holding)] = stalled
+    allocations.finish_closing(held, closed, holding)
+
+    assert on_demand.in_slot(1).resets == 1 and on_demand.in_slot(1).stood == "w1", (
+        "r190: a closer whose last reads ran past its hold returned slot 1 again and deleted the next press's stack")
+    assert allocations.ready(second) and refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_close_whose_closer_died_is_finished_by_the_refill_service_and_rebuilt_for_a_short_pool_count(
+        on_demand, make_user, monkeypatch):
+    left_by_a_closer_that_died(make_user, monkeypatch)
+    on_demand.shares = {"w1": 1}
+
+    call_command("refill_slots", every=0, rounds=1)
+    assert on_demand.in_slot(1).resets == 1 and refill.standing(sandbox.store(), 1).state == refill.BUILDING
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE and on_demand.in_slot(1).stood == "w1"
+    assert on_demand.in_slot(1).ensured == ["w1", "w1", "w1"]
+
+
+def test_a_close_still_within_its_hold_is_left_to_its_closer(on_demand, make_user, monkeypatch):
+    left_by_a_closer_that_died(make_user, monkeypatch, run_out=False)
+
+    allocations.fill_pool()
+    call_command("refill_slots", every=0, rounds=1)
+
+    assert refill.standing(sandbox.store(), 1).state == refill.REFILLING
+    assert on_demand.in_slot(1).resets == 0 and on_demand.in_slot(1).stood == "w1"
+
+
+def test_a_press_build_that_fails_after_its_allocation_was_left_keeps_the_delete_the_close_wrote(
+        on_demand, make_user, monkeypatch):
+    slot = on_demand.in_slot(1)
+    real = type(slot).ensure_slot
+
+    def created_then_read_failed(self, renew=True, wargame=""):
+        real(self, renew, wargame)
+        allocations.close_allocation(Allocation.objects.get(slot=1, closed=None))
+        self.stood = "w1"
+        raise RangeUnavailable("the read after the create timed out")
+
+    slot.deletes_at_once = False
+    monkeypatch.setattr(type(slot), "ensure_slot", created_then_read_failed)
+    with pytest.raises(errors.Unavailable):
+        allocations.open_allocation(make_user("first"), "w1")
+    monkeypatch.setattr(type(slot), "ensure_slot", real)
+
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING, (
+        "third review r190: the failed press wrote failed over the close's delete, and the stack stood with nothing owed")
+    slot.deletes_at_once = True
+    sandbox.advance_refills()
+    assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_press_in_another_process_while_a_range_is_left_never_reads_ready_with_no_stack(
+        cloud, make_user, monkeypatch):
+    cloud.shares = {}
+    first = allocations.open_allocation(make_user("first"), "w1")
+    assert first.slot == 1 and allocations.ready(first)
+    holding = sandbox.hold_for_refill
+    own_choosing = allocations.choosing
+    pressed = []
+
+    def pressed_in_another_process(slot):
+        if not pressed:
+            monkeypatch.setattr(allocations, "choosing", threading.Lock())
+            pressed.append(allocations.open_allocation(make_user("second"), "w1"))
+            monkeypatch.setattr(allocations, "choosing", own_choosing)
+        return holding(slot)
+
+    monkeypatch.setattr(sandbox, "hold_for_refill", pressed_in_another_process)
+    allocations.close_allocation(first)
+    monkeypatch.setattr(sandbox, "hold_for_refill", holding)
+    sandbox.advance_refills()
+    [second] = pressed
+    second.refresh_from_db()
+
+    assert second.slot != 1, "review r190: the press took slot 1 between its close and its hold"
+    assert not (allocations.ready(second) and cloud.in_slot(second.slot).stood is None)
+
+
+def test_a_range_that_did_not_build_closes_its_allocation_with_the_reason_and_deletes_its_stack(
+        as_learner, on_demand, learner):
+    opened = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json").json()
+    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+
+    read = as_learner.get(f"/api/allocations/{opened['allocation']}/").json()
+
+    assert read["closed"] is not None and read["closed_reason"] == "range_build_failed"
+    assert on_demand.in_slot(1).stood is None
+
+
+def test_the_refill_service_closes_an_allocation_whose_range_did_not_build(on_demand, make_user):
+    held = allocations.open_allocation(make_user("first"), "w1")
+    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+
+    assert allocations.close_failed_builds() == [held.pk]
+    assert Allocation.objects.get(pk=held.pk).closed_reason == "range_build_failed"
+
+
+def test_a_build_the_cloud_refuses_at_the_press_is_answered_at_once_and_leaves_no_allocation_open(
+        as_learner, on_demand):
+    on_demand.in_slot(1).fails_to_build = "no active image cr-kali-bake1 in Glance"
+
+    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_drifted")
+
+    [held] = Allocation.objects.all()
+    assert held.closed is not None and held.closed_reason == "range_build_failed"
+
+
+def a_range_left_ready_on_slot_1(on_demand, make_user) -> Allocation:
+    held = allocations.open_allocation(make_user("first"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    assert held.slot == 1 and allocations.ready(held)
+    return held
+
+
+def unreachable(*given, **named):
+    raise RangeUnavailable("could not reach heat: read timed out")
+
+
+def seconds_later(monkeypatch, seconds: float) -> None:
+    later = sandbox.clock() + seconds
+    monkeypatch.setattr(sandbox, "clock", lambda: later)
+
+
+def test_a_delete_heat_did_not_answer_stays_owed_and_is_asked_again_after_its_retry_time(
+        on_demand, make_user, monkeypatch):
+    held = a_range_left_ready_on_slot_1(on_demand, make_user)
+    slot = on_demand.in_slot(1)
+    resetting, deleting = type(slot).reset_slot, type(slot).teardown_slot
+    monkeypatch.setattr(type(slot), "reset_slot", lambda self: [])
+    allocations.close_allocation(held)
+    monkeypatch.setattr(type(slot), "reset_slot", resetting)
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING and slot.stood == "w1"
+
+    monkeypatch.setattr(type(slot), "teardown_slot", unreachable)
+    sandbox.advance_refills()
+    monkeypatch.setattr(type(slot), "teardown_slot", deleting)
+    owed = refill.standing(sandbox.store(), 1)
+    assert owed.state == refill.DELETING and "timed out" in owed.reason, (
+        "fourth review r190: one unanswered stack listing while deleting wrote failed, and no loop owed the delete")
+    call_command("refill_slots", every=0, rounds=1)
+    assert slot.stood == "w1", "the delete is asked again only once its retry time has passed"
+
+    seconds_later(monkeypatch, refill.DELETE_RETRY_FIRST + 1)
+    call_command("refill_slots", every=0, rounds=1)
+
+    assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_refill_service(
+        on_demand, make_user, monkeypatch):
+    held = a_range_left_ready_on_slot_1(on_demand, make_user)
+    slot = on_demand.in_slot(1)
+    resetting = type(slot).reset_slot
+    monkeypatch.setattr(type(slot), "reset_slot", unreachable)
+    allocations.close_allocation(held)
+    monkeypatch.setattr(type(slot), "reset_slot", resetting)
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING, (
+        "fourth review r190: a return whose delete call failed wrote failed and left the stack standing for good")
+
+    call_command("refill_slots", every=0, rounds=1)
+
+    assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_press_on_a_number_whose_build_failed_deletes_the_stack_left_there_and_builds_a_fresh_one(
+        cloud, make_user):
+    cloud.shares = {}
+    refill.failed(sandbox.store(), 1, "slot 1 was not set up in time: ssh refused")
+    assert cloud.in_slot(1).stood == "w1"
+
+    held = allocations.open_allocation(make_user("second"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+
+    assert held.slot == 1 and cloud.in_slot(1).resets == 1, (
+        "fourth review r190: the press was handed the stack a previous learner had used on slot 1")
+    assert allocations.ready(held) and cloud.in_slot(1).stood == "w1"
+
+
+def test_a_press_reads_the_cloud_before_it_takes_the_press_lock(on_demand, make_user, monkeypatch):
+    seen = []
+    reading_stacks, reading_room = type(on_demand).standing_stacks, type(on_demand).has_room
+
+    def stacks(self):
+        seen.append(("standing_stacks", allocations.choosing.within.locked()))
+        return reading_stacks(self)
+
+    def room(self):
+        seen.append(("has_room", allocations.choosing.within.locked()))
+        return reading_room(self)
+
+    monkeypatch.setattr(type(on_demand), "standing_stacks", stacks)
+    monkeypatch.setattr(type(on_demand), "has_room", room)
+    allocations.open_allocation(make_user("first"), "w1")
+
+    assert {name for name, _ in seen} == {"standing_stacks", "has_room"}
+    assert not any(locked for _, locked in seen), (
+        "fourth review r190: a slow Heat or Nova read held the lock every close and the refill service wait on")
+
+
+def test_a_press_whose_allocation_is_not_saved_leaves_no_build_behind(on_demand, make_user, monkeypatch):
+    def lost(**given):
+        raise RuntimeError("server closed the connection unexpectedly")
+
+    creating = Allocation.objects.create
+    monkeypatch.setattr(Allocation.objects, "create", lost)
+    with pytest.raises(RuntimeError):
+        allocations.open_allocation(make_user("first"), "w1")
+    monkeypatch.setattr(Allocation.objects, "create", creating)
+    seconds_later(monkeypatch, refill.START_HOLD + 80)
+    for _ in range(3):
+        call_command("refill_slots", every=0, rounds=1)
+
+    assert on_demand.in_slot(1).stood is None and on_demand.in_slot(1).ensured == [], (
+        "fourth review r190: the refill service built a range for an allocation that was never saved")
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE and not Allocation.objects.exists()
 
 
 def test_waiting_for_a_free_range_reads_200_with_a_waiting_state_and_no_error(as_learner, cloud, make_user):
@@ -156,12 +549,14 @@ def test_an_unknown_wargame_is_refused_by_path(as_learner, cloud):
             path="wargame")
 
 
-def test_a_slot_still_refilling_is_not_offered(as_learner, cloud, settings):
+def test_a_press_takes_a_range_rebuilt_for_its_wargame_and_opens_it_not_ready(as_learner, cloud, settings):
     allocation = allocations.open_allocation(None, "w1")
     allocations.close_allocation(allocation)
 
-    refused(as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json"), 503, "range_unavailable")
-    assert cloud.in_slot(1).resets == 1
+    answer = as_learner.post("/api/allocations/", {"wargame": "w1"}, format="json")
+
+    assert answer.status_code == 201 and answer.json()["slot"] == 1 and answer.json()["ready"] is False
+    assert cloud.in_slot(1).resets == 1 and cloud.in_slot(1).ensured == [], "the rebuild already running is not started twice"
 
 
 def test_a_slot_is_not_offered_while_its_stack_is_being_torn_down(db, cloud, monkeypatch):
@@ -522,8 +917,6 @@ def test_both_seats_count_the_start_from_the_press_which_the_running_clock_never
 
 def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(settings, cloud, allocation, problem,
                                                                                  learner):
-    from django.core.management import call_command
-
     settings.READ_IN_BACKGROUND = False
     found = driven(allocation, problem, learner)
     service.start_round(found)

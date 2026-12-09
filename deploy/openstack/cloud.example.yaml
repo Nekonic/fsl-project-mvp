@@ -16,9 +16,10 @@ network:
 compute:
   base_image: ubuntu-24.04              # the stock noble-server-cloudimg-amd64.img, uploaded as is
   availability_zone: ""                 # empty: Nova chooses
-  pool:                                 # ready slots per wargame; each slot is one Heat stack of four VMs (kali, waf, infra, target)
-    w1: 3
-    w2: 1
+  pool:                                 # ranges kept ready per wargame before anyone presses; 0, or a wargame left out: built when a learner presses (about 4 min); each range is one Heat stack of four VMs (kali, waf, infra, target)
+    w1: 0
+    w2: 0
+  max_ranges: 0                         # most ranges standing at once; 0: the quota's instances left after the platform and other servers, divided by 4
   flavors:
     platform: m1.large                  # 8 GB or more
     kali: dba.small                     # each slot role's flavor; dba.small when left out

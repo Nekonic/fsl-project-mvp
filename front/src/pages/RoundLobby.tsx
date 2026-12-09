@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { ApiError, discardRound, waitForAllocation, type Schemas } from "../api/client";
+import { ApiError, BUILD_WAIT_EVERY_MS, discardRound, waitForAllocation, type Schemas } from "../api/client";
 import { followUntilStarted, holdAllocation } from "../api/follow";
 import { useServerNow } from "../api/serverClock";
 import { useAction, useResource, useSession } from "../api/hooks";
@@ -8,14 +8,14 @@ import type { PageProps } from "../routes";
 import { navigate, setSearch, usePlace } from "../router";
 import { AppPage } from "../shell/AppPage";
 import { botRunText } from "../botRun";
-import { ro } from "../format";
+import { minutesSeconds, ro } from "../format";
 import { fieldErrors, t, tFor } from "../strings";
 import {
   Badge, Button, Card, Choices, ConfirmButton, Code, Columns, ErrorNotice, Field, Form, Hero, Input, Label, Loading, Notice, PageBody,
   InView, Parts, Row, Select, Stack, Table, Task, Text, phaseWordTone, type Column, type Option,
 } from "../ui";
 import { ProblemText } from "../panes/Brief";
-import { useSecondsWhile } from "../elapsed";
+import { ELAPSED_TICK_MS, useSecondsWhile } from "../elapsed";
 import { rememberAllocation, rememberRoundLine } from "../roundMemory";
 import { rangeAskOf, rememberRangeAsk } from "./rangeAsk";
 import { forgetPressed, notePressed, readRoundAhead, StartingFor } from "../console/RoundHeader";
@@ -550,6 +550,7 @@ function CreateRound({ allocation, asked, askedMatchup, askedStep, askedPlayers,
 const ASKED_AGAIN_KEYS = ["problem", "matchup", "step", "attack", "defence"];
 
 export const EXPIRY_TICK_MS = 15_000;
+const BUILD_FAILED = "range_build_failed";
 export const RETURN_REREAD_MS = 3_000;
 
 export function minutesUntil(at: string, now: number): number {
@@ -606,7 +607,7 @@ export function RoundLobby({ params }: PageProps) {
   useEffect(() => {
     if (!shown || shown.ready || shown.closed !== null) return undefined;
     const abort = new AbortController();
-    waitForAllocation(allocationId, { signal: abort.signal, onRead: allocation.setData }).catch(() => undefined);
+    waitForAllocation(allocationId, { every: BUILD_WAIT_EVERY_MS, signal: abort.signal, onRead: allocation.setData }).catch(() => undefined);
     return () => abort.abort();
   }, [allocationId, shown?.ready, shown?.closed]);
 
@@ -631,7 +632,11 @@ export function RoundLobby({ params }: PageProps) {
   const name = t("allocation.name", { allocation: allocationId });
   const closing = close.busy && shown?.closed === null;
   const closingFor = useSecondsWhile(closing);
-  const state = shown && shown.closed === null && !shown.ready ? <Badge tone="warn">{t("lobby.preparing")}</Badge> : null;
+  const building = shown !== undefined && shown.closed === null && !shown.ready;
+  const buildNow = useServerNow(building, ELAPSED_TICK_MS);
+  const buildingFor = building ? Math.max(0, Math.floor((buildNow - Date.parse(shown.opened)) / 1000)) : 0;
+  const state = building ? <Badge tone="warn">{t("lobby.preparing_elapsed", { elapsed: minutesSeconds(buildingFor) })}</Badge> : null;
+  const buildFailed = shown?.closed_reason === BUILD_FAILED;
   const closedWord = shown && shown.closed !== null ? t("lobby.closed") : "";
   const host = useWargameHost(shown?.wargame);
   const facts = shown
@@ -652,6 +657,7 @@ export function RoundLobby({ params }: PageProps) {
       <PageBody>
         <Stack>
           <ErrorNotice error={allocation.error ?? close.error} />
+          {buildFailed && <Notice tone="danger" title={t("lobby.build_failed")} />}
           {!shown && allocation.loading && <Loading>{t("common.loading")}</Loading>}
           {shown && (
             <>

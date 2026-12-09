@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ RECORDING, DONE, FAILED = "recording", "done", "failed"
 
 logger = logging.getLogger(__name__)
 guard = threading.Lock()
+pause = time.sleep
 
 
 @dataclass
@@ -137,6 +139,7 @@ def truth_of(allocation: Allocation, declared) -> dict:
 def recorded(allocation: Allocation, declared) -> None:
     with allocations.keeping_open(allocation):
         try:
+            allocations.wait_until_ready(allocation, pause)
             cases = attack.cases_of({"case_file": declared.case_file})
             moved(allocation.pk, total=len(cases))
             folder = Path(settings.CR_PROBES_OUT) / declared.id / "probes"

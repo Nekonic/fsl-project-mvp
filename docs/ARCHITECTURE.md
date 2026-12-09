@@ -30,7 +30,8 @@
 
 ### 한 라운드의 흐름
 
-1. 운영자가 할당을 열고(`POST /api/allocations/`) 워게임별 pool에 미리 띄워 둔 range 하나를 받음.
+1. 운영자가 워게임을 눌러 할당을 열고(`POST /api/allocations/`) range 하나를 받음. 준비된 range가 없으면 그때
+   만들기 시작하고 할당은 `ready: false`로 열림(약 4분, `docs/DECISIONS.md` 2026-12-09).
 2. 운영자가 그 할당 위에 라운드를 만듦. 매치업과 플레이어를 정하고, 봇 매치업이면 문제를 고름.
 3. 운영자가 라운드를 시작함. 플랫폼이 문제(`pvp`는 워게임)를 고정하고 posture를 적용함. WAF는
    posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.
@@ -44,7 +45,7 @@
    고객 트래픽을 멈춘 뒤 마지막으로 한 번 더 읽음.
 7. 종료 뒤 `CR_JUDGE_AFTER_SECONDS`(기본 30초)가 지나면 처음 오는 읽기가 판정함. 그 전까지 점수는
    `pending`임.
-8. 할당이 닫히거나 만료되면 그 range의 stack을 지우고 다시 만들어 pool에 돌려놓음.
+8. 할당이 닫히거나 만료되면 그 range의 stack을 뒤에서 지움. 워게임이 `compute.pool` 수보다 모자랄 때만 다시 만듦.
 
 자세한 순서와 조건은 "라운드 흐름" 절에 있습니다.
 
@@ -54,8 +55,8 @@
 |---|---|
 | range | 할당 하나에 주는 VM 묶음. `pvp`면 두 플레이어가 함께 씀. VM 네 개(kali, waf, infra, target)와 LAN 다섯 개로 된 Heat stack `cr-slot-N` 하나 |
 | slot | `cr-slot-N`의 N. range를 다시 만들어도 다시 쓰는 번호. Kibana space `soc-logs-N`, 로그 인덱스 `logs-N-*`도 이 번호를 씀 |
-| pool | 워게임별로 미리 띄워 둔 range 묶음. 할당을 열 때 여기서 하나를 줌 |
-| 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`, `probe`. 닫히거나 만료되면 stack을 지우고 새로 만듦 |
+| pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
+| 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`, `probe`. 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 스태프 |
 | 워게임 | 앱 하나 위에 목표, 케이스, 트래픽, 구성을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트). `wargames/<id>/wargame.yaml`이 정의하고 `app:`이 `apps/<앱>/`을 가리킴 |
 | 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. `wargames/<id>/objectives.yaml`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
@@ -263,7 +264,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                warm_up.py(slot을 내주기 전에 사이트가 topology.yaml의 warm_up 요청에 제때 답했는지 확인)
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
-               management/commands/  refill_slots(refill 서비스: slot 다시 만들기와 라운드 읽기)  run_on_role
+               management/commands/  refill_slots(refill 서비스: slot 만들기·지우기와 라운드 읽기)  run_on_role
   telemetry/   Event, Detection, AlertCursor, AccessCursor, KeptRequests(판정한 라운드의 WAF 접근 로그 요청: 출발지 요청과 행동 마커가 붙은 요청)
                events.py    종류별 스키마와 보는 쪽, append, after
                elastic.py   경계: 커서 읽기(늦게 색인된 문서를 30초까지 되돌아 읽음, 트래픽은 15초 전까지만), 접근 로그와 오류 로그, 정규화, ingest 파이프라인 등록
@@ -470,8 +471,9 @@ sequenceDiagram
   바로 `judged_at`을 적음. 다른 요청이 읽는 중이면
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 요청은 할당 만료를 보기 전에
   라운드부터 읽으므로, 제한 시간이 지난 라운드는 할당이 만료됐어도 `time_limit`으로 끝남.
-- 만료된 할당은 다음 할당 요청, 그 할당에 들어온 요청이나 `refill` 서비스가 닫음. 반납된 slot의 stack은 `refill` 서비스
-  (`manage.py refill_slots`, `sandbox.service.keep_refilling`)가 다시 만듦.
+- 만료된 할당과 range를 만들지 못한 할당은 다음 할당 요청, 그 할당에 들어온 요청이나 `refill` 서비스가 닫음. 누를 때
+  시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(10분 뒤), `compute.pool` 수만큼
+  다시 만들기는 `refill` 서비스(`manage.py refill_slots`, `sandbox.service.keep_refilling`)가 이어서 함.
 
 ## API
 
@@ -485,7 +487,7 @@ sequenceDiagram
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
 | `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/probes/`(내려받기), `/api/staff/wargames/<id>/probes/record/`, `/api/staff/probes/<a>/` | pool 운영, probes 만들기와 내려받기(`training/round`, `training/content`) |
-| `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/free/`(빈 range가 있는지, 기다리는 동안 읽음), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
+| `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/free/`(지금 누르면 열리는지), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
 | `defence` | `/api/rounds/<r>/defence/{state,alerts,traffic,ids/rules/versions,ids/rules/versions/<n>,ids/terminal,waf/versions,waf/versions/<n>,waf/terminal,kibana}/` | 방어 API. 룰을 읽고 검사하고 테스트하고 쓰는 경로는 없음(룰은 터미널에서 바꿈). `alerts`, `traffic`은 `telemetry/views.py`, 나머지는 `training/defence`. `alerts`는 `after`면 오래된 것부터 커서 뒤를, `before`(0이면 맨 앞)면 최신부터 그 id 앞을 돌려주고, 둘 다 필터에 맞는 전체 수 `total`과 남은 것이 있는지 `more`를 붙임 |
@@ -892,8 +894,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ## range
 
-할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 다섯 개)를 쓰고, 워게임별
-pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
+할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 다섯 개)를 쓰고, 워게임을
+누를 때 만듭니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
 `docs/OPENSTACK.md` §3.6에, 그동안 다시 구운 이미지마다 바뀐 파일과 그 점검은 §3.7~§3.10에 있습니다. 아래는 역할 이미지의 파일 가운데 플랫폼
 동작과 맞물리는 것입니다.
 
@@ -988,7 +990,8 @@ pool에 미리 띄워 둡니다. 네트워크 구성, 주소, 로그 경로는 �
 ### 구성
 
 플랫폼 VM 한 대가 API, 채점, 로그 수집을 맡습니다. range 하나는 OpenStack Heat stack 하나(`cr-slot-<n>`, VM 4대)이고,
-워게임별로 미리 띄워 둔 pool에서 꺼내 줍니다. `<n>`은 stack을 다시 만들어도 다시 쓰는 번호이고, 이 번호를 slot이라고 부릅니다.
+워게임을 누를 때 만들어 줍니다. `<n>`은 stack을 다시 만들어도 다시 쓰는 번호이고, 이 번호를 slot이라고 부릅니다.
+번호는 워게임에 묶이지 않고, stack이 돌리는 워게임은 stack의 `cr.wargame` 태그가 말함.
 
 ```mermaid
 flowchart TB
@@ -1057,7 +1060,7 @@ flowchart TB
 | 서비스(컨테이너) | 하는 일 |
 |---|---|
 | `platform`(`cr-platform`) | 콘솔, API, 채점, SSH 점프, WireGuard 중계 |
-| `refill`(`cr-refill`) | 반납된 range의 stack을 다시 만들고, 진행 중이거나 판정 전인 라운드를 읽고, 만료된 할당을 닫음(`manage.py refill_slots`) |
+| `refill`(`cr-refill`) | 누를 때 시작한 stack을 마저 만들고, 반납된 stack을 지우고(`compute.pool` 수가 모자라면 다시 만듦), 만들지 못한 할당을 닫고, 진행 중이거나 판정 전인 라운드를 읽음(`manage.py refill_slots`) |
 | `bots`(`cr-bots`) | 대기 중인 봇 실행을 REST API로 가져가 실행마다 Claude Code를 하나 띄움 |
 | `postgres`(`cr-postgres`) | DB |
 | `elasticsearch`, `kibana`, `collector` | 로그 저장, 방어 쪽 Kibana, syslog 수집 |
@@ -1068,12 +1071,17 @@ flowchart TB
 
 #### pool과 할당
 
-1. stack은 워게임별 pool에 미리 띄워 둠(`cloud.yaml`의 `compute.pool`, 기본 w1 3개, w2 1개).
-2. 학습자가 range를 열면(`POST /api/allocations/`) 준비된 stack 하나를 할당받음.
+1. 동시에 서는 stack은 `compute.max_ranges`개까지(0이면 Nova limits에서 플랫폼과 다른 서버를 뺀 instance 수 ÷ 4).
+   누르기 전에 띄워 둘 수는 `compute.pool`(워게임별, 기본 0).
+2. 학습자가 range를 열면(`POST /api/allocations/`) 그 워게임의 준비된 stack을 받음. 없으면 stack도 할당도 없고
+   지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
+   번호가 없거나 Nova limits에 VM 네 대 자리가 없으면 바로 `503 range_quota_full`.
    - 학습자는 라운드 없는 할당을 하나만 잡음. 같은 워게임을 다시 열면 `200`과 잡고 있는 할당을, 다른 워게임은 `409 range_held`를 받음. 스태프는 제한이 없음.
 3. 할당 하나에서 라운드를 여러 번 열 수 있음.
    - corp는 목표를 하나라도 잃은 할당에서 새 라운드를 시작하지 않음(`409 objective_fallen`). board는 라운드마다 비밀번호를 새로 정하므로 이 제한이 없음.
-4. 할당을 닫거나 하트비트 없이 만료되면 그 stack을 지우고 새로 만듦.
+4. 할당을 닫거나 하트비트 없이 만료되면(준비 전에는 5분, 준비 뒤에는 30분) 그 stack을 뒤에서 지움. 다시 만드는 것은
+   그 워게임이 `compute.pool` 수보다 모자랄 때뿐임. 만들다 실패하면 할당을 `closed_reason: range_build_failed`로
+   닫고 stack을 지움.
 
 ## DB
 
@@ -1136,7 +1144,7 @@ sudo docker compose start platform refill
    `topology.yaml`의 `cr-ids` 장비 `baseline:`에 그 경로를 적음. 없으면 slot 재생성이 실패함.
 5. `deploy/roles/target/`에 compose 파일 링크 `w<번호>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`에 넣음.
    `install.sh`의 `WARGAMES`는 그 링크(`w[0-9]*.yaml`)에서 정해지므로 고치지 않음.
-6. target 이미지를 다시 굽고 `cloud.yaml`의 `compute.images.target`, `target_tag`, `compute.pool`에 stack 수를 적음.
+6. target 이미지를 다시 굽고 `cloud.yaml`의 `compute.images.target`, `target_tag`를 적음. 미리 띄워 둘 range가 있으면 `compute.pool`에 수를 적음.
    WAF와 kali, DNS는 바꾸지 않음.
 7. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.
 

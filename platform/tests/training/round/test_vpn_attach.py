@@ -58,7 +58,7 @@ def test_a_pvp_start_reads_the_slot_through_one_range_for_the_allocation(cloud, 
     substrate.forget()
     reached = []
     in_slot = cloud.in_slot
-    monkeypatch.setattr(cloud, "in_slot", lambda number: reached.append(number) or in_slot(number))
+    monkeypatch.setattr(cloud, "in_slot", lambda number, wargame="": reached.append(number) or in_slot(number, wargame))
 
     service.start_round(found)
 

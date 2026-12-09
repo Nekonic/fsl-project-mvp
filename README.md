@@ -47,7 +47,8 @@ compose build args로 넘깁니다. 게시판 워게임을 하나 더 만들면 
 ## 구성
 
 플랫폼 VM 한 대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 네 대로 된 OpenStack Heat stack이고, 워게임마다 정한 수만큼 미리 띄워 둡니다(`compute.pool`).
+VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(약 4분). 미리 띄워 둘 수는 워게임마다
+`compute.pool`로 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
 |---|---|
@@ -157,7 +158,8 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
    `bin/acceptance` 같은 스크립트를 실행할 때 `CR_ADMIN_PASSWORD`에 새 비밀번호를 넣습니다.
 2. 부원은 `/signup`에서 가입합니다. 스태프가 "계정 관리"(`/staff/users`)에서 승인해야 로그인할 수 있습니다.
 3. 봇과 붙는 문제는 스태프가 "문제 관리"(`/staff/problems`)에서 만듭니다.
-4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 미리 띄워 둔 range 하나를 받습니다.
+4. 메인 화면의 "문제"에서 워게임이나 문제를 고르고 "range 열기"를 누르면 range 하나를 받습니다. 준비된 range가
+   없으면 그때 만들고, range 화면에 "준비 중"과 누른 뒤 지난 시간이 보입니다.
 5. 대전 방식과 플레이어를 정해 라운드를 만들고 시작합니다. 공격 봇과 붙을 때는 봇 단계도 고릅니다.
 6. 방어 콘솔의 왼쪽 메뉴에는 Kibana, 구성도, 터미널이 있습니다. WAF 파일은 WAF 터미널에서 고친 뒤
    `sudo nginx -t`와 `sudo nginx -s reload`로 반영하고, IDS 룰은 IDS 터미널에서 고친 뒤 `sudo suricata -T`와
@@ -239,8 +241,9 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
   [ARCHITECTURE.md](docs/ARCHITECTURE.md) "DB"에 있습니다.
 - push하지 않은 이미지를 올릴 때는 `--sideload NAME=TARBALL`을 씁니다. 절차는
   [재구축과 삭제](docs/OPENSTACK.md#53-rebuild-and-delete--lossless)에 있습니다.
-- 미리 띄울 stack 수(`compute.pool`)를 바꾸면 `uv run bin/cloud up --replace`를 실행합니다. 쓰고 있지 않은 stack은
-  새 수에 맞는 워게임으로 다시 만듭니다.
+- 워게임마다 미리 띄워 둘 range 수(`compute.pool`, 기본 0)를 바꾸면 `uv run bin/cloud up`을 실행합니다. 모자란 만큼
+  새로 만들고, 넘는 만큼 아무도 쓰지 않는 range를 지웁니다. 쓰는 중이거나 만드는 중인 range는 지우지 않습니다. 0이면
+  학습자가 워게임을 누를 때 range를 만듭니다.
 - `bin/cloud`가 쓰는 range API(`/api/staff/range/fabric/`, `/leftovers/`, `/pool/`)는
   [range](docs/OPENSTACK.md#6-the-range-substrate-openstack)에 있습니다.
 
