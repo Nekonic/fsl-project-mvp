@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from cr.config import VpnConfig, configured, site_name
-from sandbox import stack_plan
+from sandbox import targets
 
 KALI_PORT = 51820
 MTU = 1360
@@ -102,8 +102,7 @@ def kali_interface(config: VpnConfig) -> str:
 
 def wargame_targets(source: Path) -> dict[str, tuple[str, ...]]:
     found: dict[str, tuple[str, ...]] = {}
-    for wargame in stack_plan.wargames(source):
-        definition = stack_plan.read(source, wargame)
+    for wargame, definition in targets.definitions(source).items():
         outside = {port.lan for port in definition.ports if port.origins}
         way_in = definition.filling("edge").name
         found[wargame] = tuple(port.address for port in definition.ports

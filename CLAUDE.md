@@ -267,7 +267,8 @@ debrief say so. An AI defender is never counted.
   `test/test_waf_geolocation.py`, read Elasticsearch directly; the
   acceptance checks of the objectives, `test/shared_rounds.py` and
   `test/test_board_exfil.py`, read the target's ground truth to hold the
-  score against it; in each `wargames/<id>/topology.yaml` the sensor device
+  score against it; in each `wargames/<id>/topology.yaml` and in the common
+  range `deploy/range/topology.yaml` the sensor device
   `cr-ids` names the rule file and reload command `sandbox/suricata.py` is
   handed, and the WAF device `cr-waf` the `files:` and nginx reload
   `sandbox/crs.py` is handed; `platform/nginx.conf` names the Kibana API

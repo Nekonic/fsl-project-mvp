@@ -88,7 +88,7 @@ EXCEPTIONS = {
     "test/test_origin_placement.py": {ELASTICSEARCH},
     "test/test_waf_geolocation.py": {ELASTICSEARCH},
 }
-OUTSIDE_THE_SCAN = {"wargames/<id>/topology.yaml", "deploy/roles/infra/edge.nft"}
+OUTSIDE_THE_SCAN = {"wargames/<id>/topology.yaml", "deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
 NOT_WRITTEN_YET: set[str] = set()
 
 CLAUDE_MD = REPO / "CLAUDE.md"
@@ -161,6 +161,7 @@ def test_every_listed_exception_exists_or_is_named_as_not_written_yet():
     assert set(EXCEPTIONS) - present == NOT_WRITTEN_YET
     assert all(is_scanned(name, REPO / name) for name in present)
     assert (REPO / "deploy/roles/infra/edge.nft").is_file()
+    assert (REPO / "deploy/range/topology.yaml").is_file()
     assert list(REPO.glob("wargames/*/topology.yaml"))
 
 
