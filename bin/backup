@@ -28,6 +28,7 @@ UTC9 = timezone(timedelta(hours=9))
 ROWS_SAID = "rows "
 
 FIRST_ACCOUNTS = 1
+SET_UP_BY_THE_DEPLOY = ("auth_user", "training_wargame", "training_wargameversion")
 TABLES = (
     ("users", "auth_user"),
     ("allocations", "training_allocation"),
@@ -41,6 +42,8 @@ TABLES = (
     ("rule sets", "training_ruleset"),
     ("rule tests", "training_ruletest"),
     ("events", "telemetry_event"),
+    ("wargames", "training_wargame"),
+    ("wargame versions", "training_wargameversion"),
     ("problems", "training_problem"),
     ("postures", "training_posture"),
 )
@@ -221,7 +224,7 @@ def stamped(directory):
 
 def worth_keeping(rows):
     accounts = rows.get("auth_user") or 0
-    return accounts > FIRST_ACCOUNTS or any(count for table, count in rows.items() if table != "auth_user")
+    return accounts > FIRST_ACCOUNTS or any(count for table, count in rows.items() if table not in SET_UP_BY_THE_DEPLOY)
 
 
 def kept_as(name, take):

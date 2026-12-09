@@ -367,6 +367,7 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     monkeypatch.setattr(rebuild, "rebuild", lambda cloud, environment, sideload: calls.append("rebuild")
                         or "203.0.113.8")
     monkeypatch.setattr(module, "converge", lambda call, kept_ready: calls.append("converge"))
+    monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import"))
     monkeypatch.setattr(module.os, "environ", {})
     cloud = type("Cloud", (), {"stack": "cr-platform", "kept_ready": 0})()
     monkeypatch.setattr(rebuild, "load", lambda args: (cloud, {}))
@@ -374,7 +375,7 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     module.up(module.arguments(["up"]))
     module.up(module.arguments(["up", "--replace"]))
 
-    assert calls == ["resume", "converge", "rebuild", "converge"]
+    assert calls == ["resume", "import", "converge", "rebuild", "import", "converge"]
 
 
 def test_every_line_up_prints_starts_with_the_time_it_was_printed():
@@ -446,11 +447,12 @@ def test_up_refresh_refreshes_the_standing_vm_in_place_and_builds_nothing(monkey
     for name in ("rebuild", "resume"):
         monkeypatch.setattr(rebuild, name, lambda *args, name=name: calls.append(name))
     monkeypatch.setattr(module, "converge", lambda call: calls.append("converge"))
+    monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import"))
     monkeypatch.setattr(module, "before_a_replace", lambda: calls.append("replace counted"))
 
     module.main(["up", "--refresh"])
 
-    assert calls == [("refresh", "203.0.113.7")]
+    assert calls == [("refresh", "203.0.113.7"), "import"]
     assert "to dev in 42s" in capsys.readouterr().out
 
 
@@ -469,3 +471,58 @@ def test_up_refresh_refuses_with_no_standing_vm_and_goes_with_neither_replace_no
                   ["down", "--refresh"]):
         with pytest.raises(SystemExit):
             module.arguments(wrong)
+
+
+class Store:
+    def __init__(self, listed):
+        self.listed = listed
+        self.calls = []
+
+    def operation(self, operation_id, body=None, **named):
+        self.calls.append((operation_id, named))
+        if operation_id == "staff_wargames":
+            return 200, self.listed
+        made = named.get("into") or f"w{len([one for one in self.calls if one[0] == 'staff_wargame_import'])}"
+        return 201, {"id": made}
+
+
+def test_up_imports_the_example_wargames_into_a_store_that_holds_none():
+    store = Store([])
+
+    assert command().import_examples(store) == ["w1", "w2"]
+    assert store.calls == [("staff_wargames", {}), ("staff_wargame_import", {"into": None}),
+                           ("staff_wargame_import", {"into": None})]
+
+
+def test_up_gives_the_wargames_a_store_kept_from_before_their_versions_their_example_documents():
+    store = Store([{"id": "w1", "version": None}, {"id": "w2", "version": None}])
+
+    assert command().import_examples(store) == ["w1", "w2"]
+    assert [named for name, named in store.calls if name == "staff_wargame_import"] == [{"into": "w1"}, {"into": "w2"}]
+
+
+def test_up_imports_nothing_into_a_store_that_already_holds_a_wargame_version():
+    store = Store([{"id": "w1", "version": {"number": 3}}, {"id": "w2", "version": None}])
+
+    assert command().import_examples(store) == []
+    assert store.calls == [("staff_wargames", {})]
+
+
+def test_an_example_stored_under_another_number_stops_up():
+    class Numbered(Store):
+        def operation(self, operation_id, body=None, **named):
+            status, body = super().operation(operation_id, body, **named)
+            return (status, {"id": "w3"}) if named.get("into") is None and operation_id != "staff_wargames" else (
+                status, body)
+
+    with pytest.raises(SystemExit, match="wargames/w2/wargame.json was stored as w3"):
+        command().import_examples(Numbered([{"id": "w1", "version": None}]))
+
+
+def test_up_calls_only_wargame_operations_the_schema_has():
+    from bots import tools
+
+    entries = tools.operation_entries(tools.contract())
+
+    assert {"staff_wargames", "staff_wargame_import"} <= set(entries)
+    assert ("into", "query") in {(one["name"], one["in"]) for one in entries["staff_wargame_import"][2]["parameters"]}

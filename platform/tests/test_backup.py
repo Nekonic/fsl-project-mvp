@@ -361,6 +361,8 @@ def test_a_store_with_a_second_account_or_any_round_record_is_kept():
     assert module.worth_keeping({**tables, "auth_user": 2})
     assert module.worth_keeping({**tables, "auth_user": 1, "training_round": 1})
     assert module.worth_keeping({**tables, "training_problem": 3})
+    assert not module.worth_keeping({**tables, "auth_user": 1, "training_wargame": 2, "training_wargameversion": 2}), (
+        "bin/cloud up imports the example wargames into a new store; that alone holds nothing to keep")
     assert not module.worth_keeping({table: None for table in tables})
 
 
@@ -404,3 +406,11 @@ def test_a_new_backup_is_stamped_in_utc9_and_sorts_by_its_instant_beside_the_old
     assert stamp == "20261128T053345+0900"
     assert [path.name for path in backup.module.stamped(backups)] == [
         "store-20261127T200000Z.pgdump", "store-20261128T053345+0900.pgdump", "store-20261127T210000Z.pgdump"]
+
+
+def test_a_backup_counts_the_wargames_and_every_version_they_hold():
+    tables = {table for _, table in load_backup().TABLES}
+
+    assert {"training_wargame", "training_wargameversion"} <= tables, (
+        "a wargame lives only in the store since its versions left the repo; a backup that never counts them "
+        "cannot show they were kept")

@@ -123,9 +123,12 @@ class Platform:
         self.client = None
 
     def __call__(self, verb: str, path: str) -> tuple[int, dict]:
+        return self.operation(RANGE_CALLS[(verb, path)])
+
+    def operation(self, operation_id: str, body=None, **named) -> tuple[int, dict]:
         try:
             self.client = self.client or signin.signed_in(self.url, CALL_TIMEOUT)
-            answer = rest.request(self.client, RANGE_CALLS[(verb, path)])
+            answer = rest.request(self.client, operation_id, body, **named)
         except (requests.RequestException, signin.Refused) as gone:
             self.client = None
             return 0, {"errors": [{"code": "unreachable", "detail": f"could not reach {self.url}: {gone}"}]}
@@ -181,6 +184,31 @@ def converge(call, kept_ready: int = 1, sleep=time.sleep, clock=time.monotonic) 
     return _until("every slot built and set up", SLOT_WAIT, sleep, clock, lambda: _refilled(call))
 
 
+def example_wargames(root: Path = ROOT) -> list[tuple[str, dict]]:
+    found = sorted(root.glob("wargames/w*/wargame.json"), key=lambda path: int(path.parent.name[1:]))
+    return [(path.parent.name, json.loads(path.read_text(encoding="utf-8"))) for path in found]
+
+
+def import_examples(platform, root: Path = ROOT) -> list[str]:
+    status, listed = platform.operation("staff_wargames")
+    if status != 200:
+        raise Refused(f"cloud: listing the stored wargames answered {status}: {said(listed)}")
+    if any(one.get("version") for one in listed):
+        return []
+    held = {one["id"] for one in listed}
+    imported = []
+    for wargame, document in example_wargames(root):
+        status, body = platform.operation("staff_wargame_import", document, into=wargame if wargame in held else None)
+        if status != 201:
+            raise Refused(f"cloud: importing {wargame} answered {status}: {said(body)}")
+        if body.get("id") != wargame:
+            raise Refused(f"cloud: wargames/{wargame}/wargame.json was stored as {body.get('id')}, not {wargame}")
+        imported.append(wargame)
+    if imported:
+        print("imported the example wargames into a store that held none: " + ", ".join(imported), flush=True)
+    return imported
+
+
 def refresh(args: argparse.Namespace) -> str:
     cloud, environment = rebuild.load(args)
     rebuild.sign_in(environment)
@@ -189,6 +217,7 @@ def refresh(args: argparse.Namespace) -> str:
         raise Refused(f"cloud: no platform VM stands in {cloud.stack} to refresh; run up")
     elapsed = rebuild.refresh(cloud, address)
     print(f"refreshed the platform at http://{address}:8000/ to {cloud.ref} in {elapsed:.0f}s")
+    import_examples(Platform(address))
     return address
 
 
@@ -200,7 +229,9 @@ def up(args: argparse.Namespace) -> str:
         address = rebuild.rebuild(cloud, environment, args.sideload)
     else:
         rebuild.resume(cloud, environment, address, args.sideload)
-    converge(Platform(address), cloud.kept_ready)
+    platform = Platform(address)
+    import_examples(platform)
+    converge(platform, cloud.kept_ready)
     return address
 
 
