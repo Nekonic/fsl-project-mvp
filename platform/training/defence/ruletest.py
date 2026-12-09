@@ -280,7 +280,7 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         requests = {recording.case: refused_request(recording) for recording in tested
                     if recording.marker in refused and recording.request.is_file()}
     table = verdicts.table([recording.probe(engine) for recording in recordings], alerts, engine, refused)
-    return {"ok": True, "passed": bool(benign) and not failed_benign and not untested_benign,
+    return {"ok": True, "passed": not failed_benign and not untested_benign,
             "failed_benign": failed_benign, "untested_benign": untested_benign, "actions": actions, "errors": [],
             **shown(table, requests)}
 

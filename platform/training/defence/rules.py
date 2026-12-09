@@ -133,7 +133,7 @@ def chosen_cases(found: Round, declared, cases: Sequence[str] | None) -> list[st
         malicious = [case for case in dict.fromkeys(cases) if declared.case(case).malicious]
     else:
         malicious = [case.name for case in declared.cases if case.malicious]
-    benign = list(setup.get("benign_cases") or declared.benign_cases)
+    benign = list(setup["benign_cases"] if "benign_cases" in setup else declared.benign_cases)
     return malicious + [case for case in benign if case not in malicious]
 
 

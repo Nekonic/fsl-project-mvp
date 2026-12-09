@@ -58,6 +58,19 @@ def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(board_round, cy
     assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == []
 
 
+def test_a_waf_test_on_a_round_with_no_benign_requests_passes_with_none_to_refuse(board_round, cyber_range):
+    snapshot = board_round.snapshot
+    snapshot["round"]["benign_cases"] = []
+    board_round.snapshot = snapshot
+    board_round.save(update_fields=["snapshot"])
+
+    result = waf_test(board_round, {HTTP: DENY})
+
+    assert not [row for row in result["cases"] if not row.get("malicious", True)]
+    assert result["ok"] is True and result["passed"] is True
+    assert result["failed_benign"] == [] and result["untested_benign"] == []
+
+
 def test_a_passing_test_lists_nothing_so_the_next_reload_of_the_same_files_is_checked_again(board_round,
                                                                                               cyber_range):
     waf = waf_test(board_round, {HTTP: DENY})

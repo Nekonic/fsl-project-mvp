@@ -53,6 +53,11 @@ def test_spent_origins_end_the_round_only_after_one_full_benign_pass():
     assert ended(state(origins_left=0, benign_passes=1)) == "origins_spent"
 
 
+def test_spent_origins_end_a_round_with_no_benign_requests_at_once():
+    assert may_end(state(benign_passes=0, benign_listed=False)) is True
+    assert ended(state(origins_left=0, benign_passes=0, benign_listed=False)) == "origins_spent"
+
+
 def test_a_round_without_origins_never_ends_on_origins():
     assert ended(state(origins_total=0, origins_left=0, benign_passes=5)) is None
 

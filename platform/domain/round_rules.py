@@ -75,6 +75,7 @@ class RoundState:
     origins_total: int = 0
     origins_left: int = 0
     benign_passes: int = 0
+    benign_listed: bool = True
     defender_mistakes: int = 0
     defender_counted: bool = False
 
@@ -86,7 +87,7 @@ class AllocationState:
 
 
 def may_end(state: RoundState) -> bool:
-    return state.benign_passes >= 1
+    return not state.benign_listed or state.benign_passes >= 1
 
 
 def ended(state: RoundState) -> str | None:

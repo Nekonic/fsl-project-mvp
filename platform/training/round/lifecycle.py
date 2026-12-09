@@ -654,7 +654,7 @@ def state_of(found: Round, at: datetime) -> RoundState:
         time_limit_s=(found.snapshot.get("round") or {}).get("time_limit_s"),
         objectives_total=len(shown), objectives_lost=sum(1 for one in shown if one.state == losses.LOST),
         origins_total=left.total, origins_left=left.left,
-        benign_passes=customers.passes(found),
+        benign_passes=customers.passes(found), benign_listed=bool(customers.benign_cases(found)),
         defender_mistakes=Mistake.objects.filter(round=found, side="defence").count(),
         defender_counted=bool(found.matchup) and round_rules.mistakes_counted(found.matchup))
 

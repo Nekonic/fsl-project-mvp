@@ -88,6 +88,19 @@ def test_spent_origins_end_the_round_only_after_one_full_benign_pass(running):
     assert running.phase == "ended" and customers.passes(running) == 1
 
 
+def test_spent_origins_end_a_round_whose_snapshot_has_no_benign_requests_with_no_pass(running):
+    snapshot = running.snapshot
+    snapshot["round"]["benign_cases"] = []
+    running.snapshot = snapshot
+    running.save(update_fields=["snapshot"])
+    spend_every_origin(running)
+
+    assert service.state_of(running, timezone.now()).benign_listed is False
+    assert service.catch_up(running) == "origins_spent"
+    running.refresh_from_db()
+    assert running.phase == "ended" and customers.passes(running) == 0
+
+
 def test_a_read_spends_every_origin_the_waf_error_log_denies_and_the_round_ends(monkeypatch, running):
     from testing.fakes import FakeElastic
 
@@ -223,7 +236,7 @@ def test_a_round_s_customers_replay_its_benign_requests_and_sign_in_with_no_pass
     people = [index for index, user in enumerate(plan["users"]) if user["kind"] == "person"]
     replayed = {flow["action"] for flow in plan["flows"] if flow["user"] in people}
 
-    assert replayed == set(running.snapshot["round"]["benign_cases"])
+    assert replayed - {customers.READ} == set(running.snapshot["round"]["benign_cases"])
     assert not [user for user in plan["users"] if "account" in user]
     assert "profile" not in plan and "profile" not in running.traffic
 

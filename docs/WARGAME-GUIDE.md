@@ -549,5 +549,5 @@ openstack image show "$NAME" -c id -f value
 지금은 `wargames/<번호>/wargame.yaml`의 `target_image`에 적고, 같은 파일에 `port`(서비스 포트), `judge_files`
 (`reset`, `check` 중 넣은 것), `ids_rules`(센서 시작 룰), `benign_requests`(정상 요청으로 쓸 케이스 파일의 정상
 케이스 이름)를 적습니다. 고객은 라운드 동안 이 정상 요청을 되풀이해 보냅니다. 적지 않으면 고객이 오지 않고 방어자의
-실수도 세지 않습니다. 목표마다 판정은 `objectives.yaml`의 `judge`로
+실수도 세지 않습니다. 그러면 WAF가 막으면 안 되는 요청도 없어서, 모든 요청을 막는 WAF도 대응으로 셉니다. 목표마다 판정은 `objectives.yaml`의 `judge`로
 정합니다(`docs/ARCHITECTURE.md` 「자기 판정 파일로 판정하는 워게임」).
