@@ -15,8 +15,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 COLLECTOR = "10.31.0.2"
 IMAGE_ID = "5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11"
 RULES = 'alert http any any -> any any (msg:"shop sqli"; content:"UNION"; sid:9100001; rev:1;)\n'
-UNCHANGED_DIGESTS = {(1, "w1"): "c70cfcfd1d228b54", (1, "w2"): "91e93488b56822c0",
-                     (3, "w1"): "ef7901b299847a0a", (3, "w2"): "b8d64ba48356aac1"}
+UNCHANGED_DIGESTS = {(1, "w1"): "7dd4415aee72ee31", (1, "w2"): "2913ff39ceee5a75",
+                     (3, "w1"): "ab794a15e53ca547", (3, "w2"): "fe19eac4012036b1"}
 
 
 def source_with(tmp_path, wargame="w9", **declared):

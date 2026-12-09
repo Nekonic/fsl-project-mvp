@@ -10,6 +10,11 @@ ip route replace default via "$GATEWAY"
 install -d -m 0755 "$SLOT_NGINX"
 printf 'upstream site {\n    server %s;\n}\n' "$SITE_UPSTREAM" > "$SLOT_NGINX/upstream.conf"
 printf 'server_name %s;\n' "$SITE" > "$SLOT_NGINX/server_name.conf"
+if [ "${SITE_SCHEME:-http}" = https ]; then
+  printf 'proxy_pass https://site;\nproxy_ssl_verify off;\nproxy_ssl_server_name on;\nproxy_ssl_name $host;\n' > "$SLOT_NGINX/proxy.conf"
+else
+  printf 'proxy_pass http://site;\n' > "$SLOT_NGINX/proxy.conf"
+fi
 
 sed -e "s/@log_server@/$LOG_SERVER/g" "$SHARE/log-shipper.conf" > /etc/rsyslog.d/60-waf-logs.conf
 rsyslogd -N1 -f /etc/rsyslog.conf

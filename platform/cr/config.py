@@ -15,6 +15,7 @@ TOPOLOGIES = "wargames/*/topology.yaml"
 RANGE_TEMPLATE = "deploy/range/topology.yaml"
 SITE_PORTS = (80, 443, 3000, 5000, 8000, 8080, 8443)
 SITE_PORT = 80
+HTTPS_SITE_PORTS = (443, 8443)
 DECLARATION = "platform/sandbox/declaration.yaml"
 DECLARATION_BESIDE_THE_CODE = Path(__file__).resolve().parents[1] / "sandbox" / "declaration.yaml"
 SURICATA_RULES = "/var/lib/suricata/rules/local.rules"
@@ -51,6 +52,10 @@ def site_port(declared) -> int:
     if declared not in SITE_PORTS:
         raise ValueError(f"port {declared} is none of {list(SITE_PORTS)}")
     return declared
+
+
+def site_scheme(port: int) -> str:
+    return "https" if port in HTTPS_SITE_PORTS else "http"
 
 
 def site_name(wargame: str, domain: str = "") -> str:

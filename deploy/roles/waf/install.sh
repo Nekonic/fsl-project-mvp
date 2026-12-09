@@ -87,6 +87,7 @@ slot_placeholders() {
   install -d -m 0755 "$SLOT_NGINX"
   printf 'upstream site {\n    server 127.0.0.1:9;\n}\n' > "$SLOT_NGINX/upstream.conf"
   printf 'server_name _;\n' > "$SLOT_NGINX/server_name.conf"
+  printf 'proxy_pass http://site;\n' > "$SLOT_NGINX/proxy.conf"
 }
 
 rsyslog_may_read_the_waf_logs() {

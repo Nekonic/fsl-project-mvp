@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from cr.config import RANGE_TEMPLATE, SITE_PORTS, in_number_order, site_name
+from cr.config import RANGE_TEMPLATE, SITE_PORTS, in_number_order, site_name, site_scheme
 from sandbox.runner import RangeUnavailable
 
 DEFINITION = "wargames/{wargame}/topology.yaml"
@@ -334,7 +334,8 @@ def environment(definition: Definition, ports: tuple[Port, ...], role: str, slot
         return {"INTERNET_ADDRESS": internet.address, "ORIGINS": " ".join(internet.extra)}
     if role == "waf":
         return {"GATEWAY": wired.facing("waf", "edge"), "LOG_SERVER": wired.of("log-server")[0].address,
-                "WARGAME": definition.wargame, "SITE": site, "SITE_UPSTREAM": wired.site_upstream()}
+                "WARGAME": definition.wargame, "SITE": site, "SITE_UPSTREAM": wired.site_upstream(),
+                "SITE_SCHEME": site_scheme(int(wired.site_upstream().rpartition(":")[2]))}
     if role == "infra":
         edge = definition.filling("edge")
         [front] = [wired.facing("edge", definition.devices[device].roles[0]) for device in edge.forwards.values()]

@@ -103,7 +103,7 @@ def test_the_waf_routes_through_the_router_and_serves_its_one_site_from_its_one_
 
     assert slot_env(planned(wargame).node("cr-waf")) == {
         "GATEWAY": "10.30.0.1", "LOG_SERVER": "172.29.0.10", "WARGAME": wargame,
-        "SITE": f"{wargame}.range.fsl.aps.or.kr", "SITE_UPSTREAM": upstream}
+        "SITE": f"{wargame}.range.fsl.aps.or.kr", "SITE_UPSTREAM": upstream, "SITE_SCHEME": "http"}
 
 
 @pytest.mark.parametrize("wargame", ["w1", "w2"])
