@@ -38,7 +38,7 @@
 
 - 플랫폼이 설치된 OpenStack 프로젝트의 계정. 플랫폼 설치 때 쓴 `~/.config/openstack/clouds.yaml` 항목을
   그대로 씁니다.
-- 이 저장소를 받아 둔 PC와 `openstack` 명령(python-openstackclient), ssh 키 `~/.ssh/id_ed25519`
+- 이 저장소를 받아 둔 PC와 `openstack` 명령(python-openstackclient), `cloud.yaml`의 `keys.key_file`에 적힌 ssh 키
 - 올릴 서비스. 컨테이너 이미지가 있으면 가장 쉽습니다.
 
 이미지는 플랫폼과 같은 프로젝트에서 만듭니다. 그러면 이미지가 처음부터 그 프로젝트의 것이라 다른 프로젝트에
@@ -50,8 +50,11 @@
 
 ```bash
 cd fsl-project-mvp
-grep -nE '^cloud:|^  external:|^  dns:|^  base_image:|^    target:|^  target_tag:' deploy/openstack/cloud.yaml
+grep -nE '^cloud:|^  external:|^  dns:|^  base_image:|^    target:|^  target_tag:|^  key_file:' deploy/openstack/cloud.yaml
 ```
+
+`target:` 줄은 둘 나옵니다. `flavors` 아래 줄이 flavor이고, `images` 아래 줄은 지금 range가 쓰는 역할 이미지라 여기서는
+쓰지 않습니다.
 
 나온 값으로 변수를 정합니다. 오른쪽은 예시이고, 자기 `cloud.yaml`의 값으로 바꿉니다.
 
@@ -62,6 +65,7 @@ DNS=8.8.8.8
 BASE=ubuntu-24.04
 FLAVOR=dba.small
 TAG=cf8d735e66c5115ce3d8e06dbdef7967635532ef
+KEY=~/.ssh/fsl_claude
 W=w1
 ```
 
@@ -73,20 +77,19 @@ W=w1
 | `BASE` | `compute.base_image` | 작업용 VM의 처음 이미지 |
 | `FLAVOR` | `compute.flavors.target`, 없으면 `dba.small` | 작업용 VM 크기. range의 target과 같아야 디스크가 맞음 |
 | `TAG` | `compute.target_tag` | 예제의 컨테이너 이미지 태그. 자기 서비스면 필요 없음 |
+| `KEY` | `keys.key_file` | 플랫폼 VM과 작업용 VM에 ssh로 들어가는 키 |
 | `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2` |
 
 사이트 이름은 `w<번호>.<사이트 도메인>`입니다. 워게임 2처럼 서비스가 자기 이름을 알아야 하면 2단계에서 씁니다.
 
 ```bash
-KEY=~/.ssh/fsl_claude
 PLATFORM=$(openstack server show cr-platform -f json -c addresses | python3 -c 'import json,sys; print(json.load(sys.stdin)["addresses"]["cr-platform"][-1])')
-DOMAIN=$(ssh -i $KEY ubuntu@$PLATFORM 'sudo grep -h "^CR_SITE_DOMAIN=" /opt/cr/openstack.env' | cut -d= -f2)
+DOMAIN=$(ssh -i "$KEY" ubuntu@$PLATFORM 'sudo grep -h "^CR_SITE_DOMAIN=" /opt/cr/openstack.env' | cut -d= -f2)
 DOMAIN=${DOMAIN:-$(grep -oP '^SITE_DOMAIN = "\K[^"]+' platform/cr/config.py)}
 SITE=$W.$DOMAIN
 ```
 
-`KEY`는 `cloud.yaml`의 `keys.key_file`, `cr-platform`은 플랫폼 VM의 이름과 그 네트워크입니다. 플랫폼은
-`/opt/cr/openstack.env`에서 `CR_SITE_DOMAIN`을 읽고, 거기 없으면 `platform/cr/config.py`의 기본값을 씁니다.
+`cr-platform`은 플랫폼 VM의 이름과 그 네트워크입니다. 플랫폼은 `/opt/cr/openstack.env`에서 `CR_SITE_DOMAIN`을 읽고, 거기 없으면 `platform/cr/config.py`의 기본값을 씁니다.
 
 확인:
 
@@ -106,6 +109,19 @@ project id 한 줄, `active`, 디스크 크기(GB), 사이트 이름이 나오�
 네트워크(`cr-slot-*`)는 쓰지 않습니다. 플랫폼을 다시 만들 때 그 네트워크가 지워집니다.
 
 ```bash
+openstack router list --long -c Name -c "External gateway info" -f value
+openstack port list --router <라우터 이름> --device-owner network:router_interface -c "Fixed IP Addresses" -f value
+openstack subnet show <subnet_id> -c name -c network_id -f value
+```
+
+첫 명령에서 `network_id`가 찍힌 라우터가 외부로 나가는 라우터이고, 둘째와 셋째 명령이 그 라우터에 붙은
+네트워크를 알려 줍니다. 그 네트워크를 쓰면 `NET=<네트워크 이름>`을 적고 1단계로 갑니다. 인터넷으로 나가는지는 1단계 확인의
+`curl`이 봅니다.
+
+없으면 아래처럼 만듭니다.
+
+```bash
+NET=build-net
 openstack network create build-net
 openstack subnet create --network build-net --subnet-range 10.99.0.0/24 --dns-nameserver "$DNS" build-subnet
 openstack router create build-router
@@ -124,28 +140,30 @@ openstack subnet show build-subnet -c cidr -c dns_nameservers -f value
 
 ## 1. 작업용 VM 띄우기
 
-서비스를 설치할 빈 Ubuntu VM입니다. 다 만든 뒤 이미지로 저장하고 지웁니다. ssh는 내 PC의 공인 주소에서만
-받습니다.
+서비스를 설치할 빈 Ubuntu VM입니다. 다 만든 뒤 이미지로 저장하고 지웁니다. ssh는 내 PC 주소에서만 받습니다.
 
 ```bash
 MYIP=$(curl -s https://checkip.amazonaws.com)
-openstack keypair create --public-key ~/.ssh/id_ed25519.pub build-key
+openstack keypair create --public-key "$KEY.pub" build-key
 openstack security group create build-ssh
 openstack security group rule create --proto tcp --dst-port 22 --remote-ip "$MYIP/32" build-ssh
-openstack server create --image "$BASE" --flavor "$FLAVOR" --network build-net --key-name build-key \
+openstack server create --image "$BASE" --flavor "$FLAVOR" --network "$NET" --key-name build-key \
   --security-group build-ssh --wait "$W-build"
 ADDR=$(openstack floating ip create -f value -c floating_ip_address "$EXTERNAL")
 openstack server add floating ip "$W-build" "$ADDR"
 ```
 
-`MYIP`는 ssh가 나가는 주소여야 합니다. 같은 클라우드 안의 VM에서 작업하면 그 VM의 floating IP를 적습니다.
+`MYIP`는 작업용 VM이 보는 내 ssh 주소여야 합니다. `checkip`은 인터넷에서 보이는 주소라, floating IP가 사설 대역
+(예: 192.168.2.0/24)이라 인터넷을 거치지 않고 닿을 때는 맞지 않습니다. 내 PC가 그 대역에 바로 붙어 있으면
+`ip -4 route get <그 대역의 주소>`가 찍는 `src` 주소를, 같은 클라우드 안의 VM에서 작업하면 그 VM의 floating IP를
+적습니다.
 keypair나 보안 그룹이 이미 있으면 만드는 줄은 건너뜁니다.
 
 확인:
 
 ```bash
 openstack server show "$W-build" -c status -f value
-ssh -o StrictHostKeyChecking=accept-new ubuntu@$ADDR 'lsb_release -ds; curl -sI https://ghcr.io | head -1'
+ssh -i "$KEY" -o StrictHostKeyChecking=accept-new ubuntu@$ADDR 'lsb_release -ds; curl -sI https://ghcr.io | head -1'
 ```
 
 `ACTIVE`, `Ubuntu 24.04...`, `HTTP/2 ...`가 나오면 인터넷까지 됩니다. ssh가 바로 안 되면 1분쯤 뒤 다시 합니다.
@@ -153,8 +171,8 @@ ssh -o StrictHostKeyChecking=accept-new ubuntu@$ADDR 'lsb_release -ds; curl -sI 
 예제 파일을 작업용 VM에 올립니다.
 
 ```bash
-scp -r wargames/$W/image ubuntu@$ADDR:/tmp/$W
-ssh ubuntu@$ADDR "ls -R /tmp/$W"
+scp -i "$KEY" -r wargames/$W/image ubuntu@$ADDR:/tmp/$W
+ssh -i "$KEY" ubuntu@$ADDR "ls -R /tmp/$W"
 ```
 
 ## 2. 서비스 올리기
@@ -168,7 +186,7 @@ ssh ubuntu@$ADDR "ls -R /tmp/$W"
 어느 쪽이든 서비스는 포트 하나로 받습니다. 이 아래 명령은 작업용 VM에서 실행합니다.
 
 ```bash
-ssh ubuntu@$ADDR
+ssh -i "$KEY" ubuntu@$ADDR
 W=w1
 TAG=cf8d735e66c5115ce3d8e06dbdef7967635532ef
 ```
@@ -188,6 +206,14 @@ sudo systemctl restart docker
 
 OpenStack 네트워크의 MTU는 보통 1500보다 작습니다(VXLAN이면 1450). Docker 네트워크를 같은 MTU로 맞추지 않으면
 큰 응답이 range에서 끊깁니다. 로그는 컨테이너마다 20 MB까지만 남겨 1년을 돌아도 디스크가 차지 않게 합니다.
+
+패키지 받는 속도는 미러 상태에 따라 크게 다릅니다. 같은 날 같은 미러에서 한 VM은 88 MB를 13초에, 다른 VM은
+25분에 받았습니다. 멈춘 듯 느리면 Ctrl-C로 끊고 가까운 미러로 바꾼 뒤 위 명령을 처음부터 다시 합니다. 역할
+이미지를 굽는 `deploy/roles/target/install.sh`도 이렇게 바꿉니다.
+
+```bash
+sudo sed -i 's#^URIs:.*#URIs: http://mirror.kakao.com/ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
+```
 
 확인:
 
@@ -265,7 +291,7 @@ sudo docker exec corp-wp wp option get users_can_register --allow-root
 브라우저로 사이트를 열어 글 읽기, 검색, 로그인, 회원가입이 되는지 직접 눌러 봅니다. 내 PC에서 터널을 엽니다.
 
 ```bash
-ssh -L 8080:127.0.0.1:80 ubuntu@$ADDR
+ssh -i "$KEY" -L 8080:127.0.0.1:80 ubuntu@$ADDR
 ```
 
 내 PC 브라우저에서 `http://127.0.0.1:8080`을 엽니다. 여기서 눌러 본 흐름이 워게임의 정상 요청이 됩니다.
@@ -347,7 +373,9 @@ sudo docker exec corp-wp wp option update users_can_register 0 --allow-root
 ```
 
 `root 700`, `{"lost": []}`, 그리고 `option_flip`이 든 줄이 나오면 됩니다. 설정을 되돌려도 check는 그 변경을 계속
-찍습니다. 5단계 재부팅 때 기준 상태를 새로 남기므로 그대로 둡니다.
+찍습니다. 5단계 재부팅 때 기준 상태를 새로 남기므로 그대로 둡니다. 이 확인을 처음부터 다시 하려면 먼저
+`sudo rm -f /var/lib/range/corp-baseline.json`으로 기준 상태를 지웁니다. 지우지 않으면 첫 check부터 앞의 변경이
+찍힙니다.
 
 ## 5. 재부팅 확인과 정리
 
@@ -360,12 +388,15 @@ sudo reboot
 다시 들어가서 확인:
 
 ```bash
-ssh ubuntu@$ADDR
+ssh -i "$KEY" ubuntu@$ADDR
+sudo cloud-init status --wait
 sudo docker ps --format '{{.Names}} {{.Status}}'
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
 ```
 
-컨테이너가 모두 `Up`이고 `200`이 나오면 됩니다. 워게임 2는 부팅 유닛도 봅니다.
+ssh는 부팅이 끝나기 전에도 들어가집니다. `cloud-init status --wait`가 `status: done`을 찍을 때까지 기다린 뒤에
+봅니다. 워게임 2의 부팅 유닛은 cloud-init의 마지막 단계보다 먼저 끝나므로 `done`이면 유닛도 끝났습니다. 그 전에
+보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다. 컨테이너가 모두 `Up`이고 `200`이 나오면 됩니다. 워게임 2는 부팅 유닛도 봅니다.
 
 ```bash
 systemctl is-active corp-warm-up.service
@@ -401,6 +432,9 @@ ls ~/.ssh
 sudo poweroff
 ```
 
+`authorized_keys`를 지운 뒤에는 새로 ssh로 들어갈 수 없습니다. 그 전에 연결이 끊겼으면 내 PC에서
+`openstack server stop "$W-build"`로 끕니다.
+
 ## 6. 이미지로 저장
 
 여기부터는 내 PC에서 합니다. 이미지 이름은 `<번호>-<서비스>-v<판>`으로 짓고, 서비스를 고쳐 다시 만들 때 판을
@@ -420,12 +454,12 @@ openstack server image create --name "$NAME" --wait "$W-build"
 확인:
 
 ```bash
-openstack image show "$NAME" -c id -c status -c min_disk -c size -c visibility -c owner -f value
+openstack image show "$NAME" -c id -c status -c min_disk -c size -c visibility -c owner -f yaml
 openstack flavor show "$FLAVOR" -c disk -f value
 openstack token issue -c project_id -f value
 ```
 
-| 줄 | 맞는 값 |
+| 키 | 맞는 값 |
 |---|---|
 | status | `active` |
 | min_disk | `FLAVOR`의 disk 이하 |
