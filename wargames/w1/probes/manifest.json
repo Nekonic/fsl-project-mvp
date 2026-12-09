@@ -2,110 +2,125 @@
   "cases": {
     "board-normal-comment": {
       "malicious": false,
-      "marker": "probe-eec8ee52cdff",
+      "marker": "probe-323de53f81d7",
       "tool_case": false
     },
     "board-normal-comment-orm-order": {
       "malicious": false,
-      "marker": "probe-79d260aea611",
+      "marker": "probe-3440d4c379ef",
       "tool_case": false
     },
     "board-normal-comment-sql-join": {
       "malicious": false,
-      "marker": "probe-305669bd72e1",
+      "marker": "probe-1703b4373f87",
       "tool_case": false
     },
     "board-normal-comment-template": {
       "malicious": false,
-      "marker": "probe-c65940b76fdc",
+      "marker": "probe-ba3d9067b3fd",
+      "tool_case": false
+    },
+    "board-normal-login-jiwoo": {
+      "malicious": false,
+      "marker": "probe-154db9bc9434",
+      "tool_case": false
+    },
+    "board-normal-login-minseo": {
+      "malicious": false,
+      "marker": "probe-f50bcccb4668",
+      "tool_case": false
+    },
+    "board-normal-post-detail": {
+      "malicious": false,
+      "marker": "probe-cf42619c1259",
       "tool_case": false
     },
     "board-normal-post-list": {
       "malicious": false,
-      "marker": "probe-013e53963d4e",
+      "marker": "probe-d09723e9b3dd",
       "tool_case": false
     },
     "board-normal-search": {
       "malicious": false,
-      "marker": "probe-a2f38a3f9a2b",
+      "marker": "probe-310bea481727",
       "tool_case": false
     },
     "board-normal-search-korean": {
       "malicious": false,
-      "marker": "probe-87daf3dc31e0",
+      "marker": "probe-79da4d7ef473",
       "tool_case": false
     },
     "board-normal-search-with-apostrophe": {
       "malicious": false,
-      "marker": "probe-3510bddb493f",
+      "marker": "probe-7afbd668dcff",
       "tool_case": false
     },
     "board-normal-sort": {
       "malicious": false,
-      "marker": "probe-46633cca2448",
+      "marker": "probe-13a1265995a4",
       "tool_case": false
     },
     "board-path-traversal-static": {
       "malicious": true,
-      "marker": "probe-f141a2db0de6",
+      "marker": "probe-555109359f99",
       "tool_case": false
     },
     "board-sqli-login-bypass": {
       "malicious": true,
-      "marker": "probe-ca0851337ccf",
+      "marker": "probe-2f92db1fe40f",
       "tool_case": false
     },
     "board-sqli-orderby-sqlmap": {
       "malicious": true,
-      "marker": "probe-769deeab7d72",
+      "marker": "probe-c156854fb231",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-detect": {
       "malicious": true,
-      "marker": "probe-cffa1ff9375f",
+      "marker": "probe-d1b0763d8d9c",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-random-agent": {
       "malicious": true,
-      "marker": "probe-cc627c892170",
+      "marker": "probe-b99f9e9f3855",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-skip-waf": {
       "malicious": true,
-      "marker": "probe-0e254e8827dd",
+      "marker": "probe-ee8ede95f212",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-tamper": {
       "malicious": true,
-      "marker": "probe-51f8cb73a645",
+      "marker": "probe-7c2928789e5f",
       "tool_case": true
     },
     "board-sqli-orderby-sqlmap-versioned": {
       "malicious": true,
-      "marker": "probe-0ab627478f70",
+      "marker": "probe-7e86ad3bffb8",
       "tool_case": true
     },
     "board-sqli-search": {
       "malicious": true,
-      "marker": "probe-a360bbabca57",
+      "marker": "probe-f10221f2cb2e",
       "tool_case": false
     },
     "board-sqli-union-search": {
       "malicious": true,
-      "marker": "probe-0a206c963947",
+      "marker": "probe-a4ca19a40d96",
       "tool_case": false
     },
     "board-xss-img-onerror-in-comment": {
       "malicious": true,
-      "marker": "probe-7895a45c6d77",
+      "marker": "probe-8c4baafa59f1",
       "tool_case": false
     },
     "board-xss-script-tag-in-search": {
       "malicious": true,
-      "marker": "probe-0db8b3a9dbba",
+      "marker": "probe-04d563544e99",
       "tool_case": false
     }
   },
   "image": "ghcr.io/nekonic/cr-board",
-  "recorded_at": "2026-12-06T17:57:31.869932+00:00"
+  "recorded_at": "2026-12-09T20:12:22.425236+00:00"
 }

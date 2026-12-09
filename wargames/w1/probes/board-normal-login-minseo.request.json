@@ -1,0 +1,12 @@
+{
+  "body": "csrfmiddlewaretoken=zNgA94cilRgmOP85DhPCYx1FO4rtjOb4WNmRFggeCgJAdGSlcoAdDAHSeu8zFA4s&username=minseo&password=minseo1234",
+  "headers": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "csrftoken=W1lgz0575a4cRnsy3LfMOGBMS9KqVNMwj1rx5c93mzxqgecOCS0ntJhZizrwhzFU",
+    "Origin": "http://w1.range.fsl.aps.or.kr",
+    "Referer": "http://w1.range.fsl.aps.or.kr/accounts/login/"
+  },
+  "host": "w1.range.fsl.aps.or.kr",
+  "method": "POST",
+  "path": "/accounts/login/"
+}

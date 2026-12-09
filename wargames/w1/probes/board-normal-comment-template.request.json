@@ -1,8 +1,8 @@
 {
-  "body": "csrfmiddlewaretoken=t1cGeak8FEZ95aSI9MgCGlBwaibuUllAnR1fOKUcz6WQZ36pBhqbixR12HWteo9m&body=%EB%B3%B8%EB%AC%B8+%EC%A4%84%EB%B0%94%EA%BF%88%EC%9D%80+%ED%85%9C%ED%94%8C%EB%A6%BF%EC%97%90%EC%84%9C+%7B%7B+post.body%7Clinebreaksbr+%7D%7D+%EC%93%B0%EB%A9%B4+%EB%90%A9%EB%8B%88%EB%8B%A4.",
+  "body": "csrfmiddlewaretoken=Ajp8zVqAMZBuhf7bkufEHWDRyJaJ7rxzwx3MPshCZ6UtEkqCOKoEBSfxt0ZwNsKE&body=%EB%B3%B8%EB%AC%B8+%EC%A4%84%EB%B0%94%EA%BF%88%EC%9D%80+%ED%85%9C%ED%94%8C%EB%A6%BF%EC%97%90%EC%84%9C+%7B%7B+post.body%7Clinebreaksbr+%7D%7D+%EC%93%B0%EB%A9%B4+%EB%90%A9%EB%8B%88%EB%8B%A4.",
   "headers": {
     "Content-Type": "application/x-www-form-urlencoded",
-    "Cookie": "csrftoken=R9ugRWxTpgxlM4NSn5p2qT1B3biM5O1zLZjPrw7XjIu2GX1zPAzB25h6VA3LpRPl",
+    "Cookie": "csrftoken=P6fFfQ02YTLwyZwvxOA5OKZt0zPdoWyiLkTjvnR4b04vV4PW14J5IGB9VQE04XLn",
     "Origin": "http://w1.range.fsl.aps.or.kr",
     "Referer": "http://w1.range.fsl.aps.or.kr/posts/16/"
   },

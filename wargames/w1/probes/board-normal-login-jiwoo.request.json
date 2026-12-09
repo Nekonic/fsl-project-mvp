@@ -1,0 +1,12 @@
+{
+  "body": "csrfmiddlewaretoken=VfEstM9bY3bRYiekV1DzLv1F3jSpoosh7kBCArXYA1a1CJi8NM8IPtkeKFXlAbdg&username=jiwoo&password=jiwoo1234",
+  "headers": {
+    "Content-Type": "application/x-www-form-urlencoded",
+    "Cookie": "csrftoken=IgNBsvuTJItQw5tInA18gBbsZtgGAHnhUlKLzaiGlGs0awxwflwhkzu1GPlCMu8g",
+    "Origin": "http://w1.range.fsl.aps.or.kr",
+    "Referer": "http://w1.range.fsl.aps.or.kr/accounts/login/"
+  },
+  "host": "w1.range.fsl.aps.or.kr",
+  "method": "POST",
+  "path": "/accounts/login/"
+}
