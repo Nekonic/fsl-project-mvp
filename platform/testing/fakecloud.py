@@ -30,7 +30,7 @@ class Cloud:
         self.images = [{"id": f"img-{role}", "name": f"cr-{role}-bake1", "status": "active"}
                        for role in ("kali", "waf", "infra")]
         self.images += [{"id": target.image_id, "name": f"{wargame}-target", "status": "active"}
-                        for wargame, target in targets.declared(ROOT).items()]
+                        for wargame, target in targets.declared().items()]
         self.flavors = [{"id": "flavor-small", "name": "dba.small", "disk": 20}]
         self.calls = []
         self.limits = {"maxTotalInstances": 24}

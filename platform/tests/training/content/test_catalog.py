@@ -1,76 +1,68 @@
+import copy
+
 import pytest
-import yaml
 
-from cr.config import WafConfig
+from cr.config import SITE_PORTS, WafConfig
+from domain.wargames import export_errors
 from tests.shape import refused
-from tests.training.content.conftest import RECORDED, REPO
+from tests.training.content.conftest import RECORDED, REPO, example
 from training.content import catalog
+from training.content import wargames as stored
+from training.models import WargameVersion
+
+DUMPS = ["board-sqli-orderby-sqlmap", "board-sqli-orderby-sqlmap-skip-waf", "board-sqli-orderby-sqlmap-tamper",
+         "board-sqli-orderby-sqlmap-versioned"]
 
 
-def test_every_wargame_folder_declares_its_wargame_yaml():
+def test_every_example_wargame_is_one_export_document_the_checks_pass():
     folders = sorted(path.name for path in (REPO / "wargames").iterdir() if path.is_dir())
 
-    assert catalog.wargame_ids(REPO) == folders == ["w1", "w2"]
+    assert folders == ["w1", "w2"]
+    for wargame in folders:
+        assert not (REPO / "wargames" / wargame / "wargame.yaml").exists()
+        assert export_errors(example(wargame), SITE_PORTS) == [], wargame
+    assert not (REPO / "cases").exists(), "the requests live in each wargame's own document"
 
 
-def test_each_wargame_names_an_app_of_apps_and_writes_no_site_name():
-    for wargame in catalog.wargames(REPO):
-        declared = yaml.safe_load((REPO / "wargames" / wargame.id / "wargame.yaml").read_text())
-        assert (REPO / "apps" / wargame.app / "Dockerfile").is_file(), wargame.id
-        assert not {"hosts", "public_url"} & set(declared), "the site name is computed from the id"
+def test_the_store_holds_the_example_wargames_by_number(db):
+    board, corp = stored.usable()
 
-
-def test_the_catalog_reads_board_and_corp_from_the_repo():
-    board, corp = catalog.wargames(REPO)
-
-    assert (board.id, board.judge_files, board.case_file) == ("w1", ("reset",), "board.yaml")
-    assert (corp.id, corp.judge_files, corp.case_file) == ("w2", ("check",), "corp.yaml")
+    assert (board.id, board.judge_files, board.version) == ("w1", ("reset",), 1)
+    assert (corp.id, corp.judge_files) == ("w2", ("check",))
     assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
     assert (board.public_url, corp.public_url) == ("http://w1.range.fsl.aps.or.kr", "http://w2.range.fsl.aps.or.kr")
+    assert board.name == example("w1")["wargame"]["name"] and board.lead == example("w1")["wargame"]["lead"]
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
         objective.key for objective in board.objectives}
     assert board.case("board-sqli-orderby-sqlmap").kind == "tool"
     assert board.case("board-sqli-search").malicious is True
 
 
-def test_the_limit_req_floor_comes_from_the_common_customers_file_for_every_wargame_with_benign_requests():
-    board, corp = catalog.wargames(REPO)
+def test_the_limit_req_floor_comes_from_the_common_customers_file_for_every_wargame_with_benign_requests(db):
+    board, corp = stored.usable()
 
     assert (board.limit_floor_rpm, corp.limit_floor_rpm) == (90, 90), (
         "nine of the twelve customers come from kr at one request a second between them, on every wargame")
     assert (board.limit_floor_burst, corp.limit_floor_burst) == (4, 4)
 
 
-def test_a_wargame_with_no_benign_requests_has_no_customers_and_no_floor(source):
-    rewritten(source, "w2", benign_requests=[])
+def test_a_wargame_with_no_benign_requests_has_no_customers_and_no_floor(tmp_path):
+    document = {**example("w2")["document"], "benign_requests": []}
 
-    corp = catalog.read(source, "w2")
+    corp = catalog.built("w2", 1, document, tmp_path)
 
     assert corp.benign_cases == ()
     assert (corp.limit_floor_rpm, corp.limit_floor_burst) == (None, None)
 
 
-def test_the_example_wargames_list_their_benign_requests_in_their_own_data():
-    board, corp = catalog.wargames(REPO)
+def test_the_example_wargames_list_their_benign_requests_in_their_own_data(db):
+    board, corp = stored.usable()
 
     assert corp.benign_cases == (
         "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
         "corp-normal-search-careers", "corp-normal-registration-korean-name",
         "corp-normal-registration-strong-password"), "user-orders #189: customers visit w2"
     assert board.benign_cases == tuple(case.name for case in board.cases if not case.malicious and not case.tool_case)
-
-
-@pytest.mark.parametrize("named, said", [
-    (["corp-normal-home", "corp-rogue-admin"], "corp-rogue-admin is no benign request"),
-    (["corp-normal-nowhere"], "corp-normal-nowhere is no benign request"),
-    (["corp-normal-home", "corp-normal-home"], "names corp-normal-home twice"),
-    ("corp-normal-home", "benign_requests must list"),
-])
-def test_a_benign_request_that_is_no_benign_case_of_the_case_file_is_refused_by_name(source, named, said):
-    rewritten(source, "w2", benign_requests=named)
-
-    with pytest.raises(catalog.CatalogBroken, match=said):
-        catalog.read(source, "w2")
 
 
 def test_the_common_customers_file_is_read_and_checked():
@@ -96,185 +88,111 @@ def test_the_burst_floor_counts_the_flows_the_customers_program_keeps_going():
 
 KEPT_BENIGN = {
     "w1": {"board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
-              "board-normal-sort", "board-normal-search-korean", "board-normal-comment", "board-normal-login-jiwoo",
-              "board-normal-login-minseo", "board-normal-post-detail"},
+           "board-normal-sort", "board-normal-search-korean", "board-normal-comment", "board-normal-login-jiwoo",
+           "board-normal-login-minseo", "board-normal-post-detail"},
     "w2": {"corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration"},
 }
 
 
 @pytest.mark.parametrize("wargame_id", sorted(KEPT_BENIGN))
-def test_every_wargame_keeps_its_named_benign_cases(wargame_id):
-    wargame = catalog.read(REPO, wargame_id)
+def test_every_wargame_keeps_its_named_benign_cases(db, wargame_id):
+    wargame = stored.read(wargame_id)
 
     assert KEPT_BENIGN[wargame_id] <= set(wargame.benign_cases), (
         "the benign cases are what the rule test replays; deleting one lets a rule that blocks everything go live")
 
 
-def test_the_probe_manifest_marks_its_cases_recorded(source):
-    board = catalog.read(source, "w1")
-    assert board.recorded == frozenset(RECORDED)
-    assert catalog.read(source, "w2").recorded == frozenset()
+def test_the_probe_manifest_marks_its_cases_recorded(source, db):
+    assert stored.read("w1").recorded == frozenset(RECORDED)
+    assert stored.read("w2").recorded == frozenset()
 
 
-def rewritten(source, wargame_id, **fields):
-    path = source / "wargames" / wargame_id / "wargame.yaml"
-    declared = yaml.safe_load(path.read_text())
-    declared.update(fields)
-    path.write_text(yaml.safe_dump(declared))
+def test_each_objective_keeps_the_judge_it_names_the_rule_that_judge_reads_and_the_attacks_aimed_at_it(db):
+    board, corp = stored.read("w1"), stored.read("w2")
+
+    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {
+        "judge": "values_account", "account": "admin", "cases": DUMPS}
+    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-partial"] == {
+        "judge": "values_any", "min_matched": 1, "cases": DUMPS}
+    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {
+        "judge": "check", "check": "rogue_admin", "cases": ["corp-rogue-admin"]}
 
 
-@pytest.mark.parametrize("fields, said", [
-    ({"id": "other"}, "names id"),
-    ({"judge_files": None}, "judge_files must list"),
-    ({"case_file": "missing.yaml"}, "missing"),
-])
-def test_a_broken_wargame_yaml_is_refused_by_name(source, fields, said):
-    rewritten(source, "w1", **fields)
+def test_an_objective_no_attack_aims_at_carries_no_cases(tmp_path):
+    document = copy.deepcopy(example("w1")["document"])
+    for entry in document["attack_requests"]:
+        entry["objectives"] = []
 
-    with pytest.raises(catalog.CatalogBroken, match=said):
-        catalog.read(source, "w1")
+    board = catalog.built("w1", 1, document, tmp_path)
 
-
-def test_a_case_file_without_a_benign_case_is_refused(source):
-    path = source / "cases" / "corp.yaml"
-    path.write_text(yaml.safe_dump([case for case in yaml.safe_load(path.read_text()) if case["malicious"]]))
-
-    with pytest.raises(catalog.CatalogBroken, match="no benign case"):
-        catalog.read(source, "w2")
+    assert [tier.rule for tier in board.objectives] == [
+        {"judge": "values_any", "min_matched": 1}, {"judge": "values_account", "account": "admin"},
+        {"judge": "values_all", "coverage": 1.0}]
 
 
-def test_a_missing_field_is_named(source):
-    path = source / "wargames" / "w2" / "wargame.yaml"
-    declared = yaml.safe_load(path.read_text())
-    del declared["image"]
-    path.write_text(yaml.safe_dump(declared))
+def test_an_unchanged_version_is_built_once(db, monkeypatch):
+    first = stored.read("w1")
 
-    with pytest.raises(catalog.CatalogBroken, match="lacks image"):
-        catalog.read(source, "w2")
+    assert stored.read("w1") is first, (
+        "defence_state reads the catalog on every call; checking the document each time costs every read")
+    monkeypatch.setattr(stored, "RECHECK_SECONDS", 0)
+    assert stored.read("w1") is not first and stored.read("w1") == first
 
 
-def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
+def test_the_wargame_steps_come_from_its_document(db):
+    steps = stored.read("w1").missions
+
+    assert steps[0] == {"key": "visit", "name": steps[0]["name"], "check": "request /"}
+    assert {step["check"].split(" ")[0] for step in steps} == {"request", "command", "loot"}
+
+
+def test_a_wargame_without_steps_has_none(tmp_path):
+    assert catalog.built("w2", 1, {**example("w2")["document"], "missions": []}, tmp_path).missions == ()
+
+
+def test_a_stored_version_the_checks_refuse_is_a_server_fault(db, as_staff):
+    version = WargameVersion.objects.get(wargame_id="w2")
+    version.document = {**version.document, "missions": [{"key": "loot", "name": "hand in", "check": "loot"}]}
+    version.save()
+    stored.forget()
+
+    with pytest.raises(catalog.CatalogBroken, match=r"w2 version 1: missions\[0\].check loot_not_taken"):
+        stored.read("w2")
+
+
+def test_the_example_wargames_name_their_own_target_image_port_80_and_their_starting_ids_rules(db):
+    for wargame in stored.usable():
+        assert wargame.target_image and wargame.port == 80 and "alert http" in wargame.ids_rules, wargame.id
+
+
+def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(tmp_path):
+    rules = 'alert http any any -> any any (msg:"x"; sid:9100001; rev:1;)\n'
+    document = {**example("w2")["document"], "image": "5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", "port": 8443,
+                "ids_rules": rules}
+
+    corp = catalog.built("w2", 1, document, tmp_path)
+    assert (corp.target_image, corp.port, corp.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
+
+
+def test_staff_list_the_stored_wargames_with_their_versions(source, as_staff):
     listed = as_staff.get("/api/staff/wargames/").json()
 
     assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
-    assert [step["key"] for step in listed[0]["missions"]] == ["visit", "scan", "search", "sqlmap", "loot"]
-    assert {key: value for key, value in listed[0].items()
-            if key not in ("probes", "cases", "missions")} == {
-                         "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
-                         "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
-                         "case_file": "board.yaml",
-                         "waf_files": list(WafConfig().files),
-                         "objectives": [{"key": tier.key, "name": tier.name}
-                                        for tier in catalog.read(source, "w1").objectives]}
-    assert listed[0]["objectives"]
+    board = listed[0]
+    assert {key: value for key, value in board.items() if key not in ("version", "probes")} == {
+        "id": "w1", **example("w1")["wargame"], "revision": 1, "passed_version": 1,
+        "waf_files": list(WafConfig().files)}
+    assert {key: value for key, value in board["version"].items() if key != "saved"} == {
+        "number": 1, "author": None, "check_state": "passed", "check_result": {"passed_by": "import"}}
+    assert board["probes"]["recorded"] == len(RECORDED)
 
 
 def test_a_learner_is_refused_the_wargame_list(source, as_learner):
     refused(as_learner.get("/api/staff/wargames/"), 403, "not_staff")
 
 
-def test_a_broken_catalog_is_a_server_fault_not_the_staff_member_s(source, as_staff):
+def test_a_broken_probe_manifest_is_a_server_fault_not_the_staff_member_s(source, as_staff):
     (source / "wargames" / "w1" / "probes" / "manifest.json").write_text("{}")
+    stored.forget()
 
     refused(as_staff.get("/api/staff/wargames/"), 500, "server_error")
-
-
-def test_an_objective_tier_without_a_key_is_refused_by_name(source):
-    path = source / "wargames" / "w1" / "objectives.yaml"
-    declared = yaml.safe_load(path.read_text())
-    del declared["tiers"][0]["key"]
-    path.write_text(yaml.safe_dump(declared, allow_unicode=True))
-
-    with pytest.raises(catalog.CatalogBroken, match="malformed tier"):
-        catalog.read(source, "w1")
-
-
-def test_each_tier_keeps_the_judge_it_names_and_the_rule_that_judge_reads(source):
-    board, corp = catalog.read(source, "w1"), catalog.read(source, "w2")
-
-    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {
-        "judge": "values_account", "account": "admin"}
-    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {
-        "judge": "check", "check": "rogue_admin", "cases": ["corp-rogue-admin"]}
-
-
-def test_an_unchanged_wargame_is_parsed_once_and_a_changed_file_is_read_again(source, monkeypatch):
-    parsed = []
-    parse = yaml.safe_load
-    monkeypatch.setattr(catalog.yaml, "safe_load", lambda text: parsed.append(1) or parse(text))
-    first = catalog.read(source, "w1")
-    once = len(parsed)
-
-    digested = []
-    digest = catalog.sources_digest
-    monkeypatch.setattr(catalog, "sources_digest", lambda *given: digested.append(1) or digest(*given))
-
-    assert catalog.read(source, "w1") is first and len(parsed) == once and not digested, (
-        "defence_state reads the catalog on every call; parsing its YAML each time took 0.19 s of a 0.19 s read, "
-        "and every file read waits for the interpreter lock behind the rounds' background readers")
-
-    monkeypatch.setattr(catalog, "RECHECK_SECONDS", 0)
-    assert catalog.read(source, "w1") is first and len(parsed) == once and digested
-
-    rewritten(source, "w1", title="changed")
-
-    assert catalog.read(source, "w1").title == "changed"
-
-
-def test_the_wargame_steps_are_read_from_its_missions_file(source):
-    steps = catalog.read(source, "w1").missions
-
-    assert steps[0] == {"key": "visit", "name": steps[0]["name"], "check": "request /"}
-    assert {step["check"].split(" ")[0] for step in steps} == {"request", "command", "loot"}
-
-
-def test_a_wargame_without_a_missions_file_has_no_steps(source):
-    (source / "wargames" / "w2" / "missions.yaml").unlink()
-
-    assert catalog.read(source, "w2").missions == ()
-
-
-def test_a_broken_step_is_named_with_its_file(source):
-    (source / "wargames" / "w2" / "missions.yaml").write_text(
-        yaml.safe_dump({"steps": [{"key": "loot", "name": "hand in", "check": "loot"}]}))
-
-    with pytest.raises(catalog.CatalogBroken, match=r"missions.yaml: steps\[0\].check loot_not_taken"):
-        catalog.read(source, "w2")
-
-
-def test_the_example_wargames_name_their_own_target_image_port_80_and_their_starting_ids_rules():
-    for wargame in catalog.wargames(REPO):
-        assert wargame.target_image and wargame.port == 80 and "alert http" in wargame.ids_rules, wargame.id
-
-
-def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(source):
-    rules = 'alert http any any -> any any (msg:"x"; sid:9100001; rev:1;)\n'
-    rewritten(source, "w2", target_image="5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", port=8443, ids_rules=rules)
-
-    corp = catalog.read(source, "w2")
-    assert (corp.target_image, corp.port, corp.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
-
-
-@pytest.mark.parametrize("port", [22, 0, 65535])
-def test_a_port_outside_the_allow_list_is_refused_by_name(source, port):
-    rewritten(source, "w2", port=port)
-
-    with pytest.raises(catalog.CatalogBroken, match=f"port {port} is none of"):
-        catalog.read(source, "w2")
-
-
-@pytest.mark.parametrize("port", ["80", True, 443.0, 80.0])
-def test_a_port_that_is_no_whole_number_is_refused_as_the_range_plan_refuses_it(source, port):
-    rewritten(source, "w2", port=port)
-
-    with pytest.raises(catalog.CatalogBroken, match=f"port {port!r} is no port number"):
-        catalog.read(source, "w2")
-
-
-def test_a_wargame_may_name_no_app(source):
-    path = source / "wargames" / "w2" / "wargame.yaml"
-    declared = yaml.safe_load(path.read_text())
-    del declared["app"]
-    path.write_text(yaml.safe_dump(declared))
-
-    assert catalog.read(source, "w2").app == ""

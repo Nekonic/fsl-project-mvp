@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from domain.traffic import TrafficRefused, checked
-from training.attack.cases import load_cases
+from tests import examples
 from training.content import catalog
 from training.traffic import customers
 
@@ -35,9 +35,9 @@ def common() -> dict:
 
 
 def benign_visits(case_file: str, host: str = HOST) -> list[dict]:
-    declared = {case["name"]: case for case in load_cases(REPO / "cases" / case_file)}
     wargame = "w1" if case_file == "board.yaml" else "w2"
-    return [customers.visit(declared[name], host) for name in catalog.read(REPO, wargame).benign_cases]
+    declared = {case["name"]: case for case in examples.cases(wargame)}
+    return [customers.visit(declared[name], host) for name in examples.benign_names(wargame)]
 
 
 def program():
@@ -60,7 +60,7 @@ def test_people_replay_only_the_wargame_s_benign_requests():
     rendered = customers.flows(declared, visits, users, random.Random(3), count=4000)
     people = [flow for flow in rendered if users[flow["user"]]["kind"] == customers.PERSON]
 
-    assert {flow["action"] for flow in people} == set(catalog.read(REPO, "w2").benign_cases) | {customers.READ}
+    assert {flow["action"] for flow in people} == set(examples.benign_names("w2")) | {customers.READ}
     by_case = {visit["case"]: visit["steps"] for visit in visits}
     assert all(flow["steps"] == by_case[flow["action"]] for flow in people if flow["action"] != customers.READ)
 
@@ -180,7 +180,8 @@ def test_a_benign_request_keeps_its_query_parameters_and_its_own_timeout():
 
 
 def load_pattern(case_file: str, name: str) -> str:
-    return next(case for case in load_cases(REPO / "cases" / case_file)
+    wargame = "w1" if case_file == "board.yaml" else "w2"
+    return next(case for case in examples.cases(wargame)
                 if case["name"] == name)["request"]["prefetch"]["pattern"]
 
 
@@ -425,7 +426,7 @@ def test_the_customers_program_sends_query_parameters_as_a_browser_encodes_them(
 def test_a_customer_record_keeps_the_whole_name_of_the_benign_request_it_sent():
     from training.models import CustomerRequest, Round
 
-    longest = max(catalog.read(REPO, "w2").benign_cases, key=len)
+    longest = max(examples.benign_names("w2"), key=len)
     row = customers.row_of(Round(), {"marker": "m1", "action": longest, "status": 200})
 
     assert row.action == longest and len(longest) > 32

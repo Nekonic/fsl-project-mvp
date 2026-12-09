@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests import examples
+
 from sandbox import declaration
 from sandbox import fabric
 from sandbox import stack_plan
@@ -136,8 +138,7 @@ def test_kali_installs_the_headless_set_the_tools_the_cases_run_and_sshd():
     installed = re.search(r"^installed (.+)$", text("kali/install.sh"), re.M)[1].split()
     packages = {word for word in installed if not word.startswith("$")}
     packages |= {package for word in installed if word.startswith("$") for package in named[word[1:]].split()}
-    tools = {case["tool"] for path in (ROOT / "cases").glob("*.yaml")
-             for case in yaml.safe_load(path.read_text()) or () if isinstance(case, dict) and case.get("tool")}
+    tools = {case["tool"] for case in examples.every_case() if case.get("tool")}
 
     assert {"kali-linux-headless", "iputils-ping", "traceroute", "openssh-server", "sudo"} <= packages
     assert tools and tools <= packages, "every tool a case runs is installed on the attacker"

@@ -15,7 +15,6 @@ from telemetry import events as log
 from testing import factories, fakerange
 from tests.shape import refused
 from tests.training.round.conftest import driven, published, pvp, url
-from training.content import catalog
 from training.content import problems as content
 from training.defence import rules
 from training.attack import origins
@@ -1237,7 +1236,7 @@ def test_a_request_on_an_expired_allocation_closes_it_and_ends_its_round(as_oper
 def test_a_pvp_round_opens_from_the_wargame_with_its_objectives_and_cases(cloud, allocation, learner, other, settings):
     settings.PVP_TIME_LIMIT_SECONDS = 1800
     found = service.start_round(pvp(allocation, other, learner))
-    declared = catalog.read(content.source(), "w1")
+    declared = content.read_wargame("w1")
 
     assert found.problem is None and found.snapshot["problem"] is None
     assert [one["key"] for one in found.snapshot["objectives"]] == [tier.key for tier in declared.objectives]

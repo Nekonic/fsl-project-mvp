@@ -30,7 +30,7 @@ class Refused(RuntimeError):
 
 
 def wargames() -> list[str]:
-    return sorted(path.parent.name for path in (ROOT / "wargames").glob("*/wargame.yaml"))
+    return sorted(path.parent.name for path in (ROOT / "wargames").glob("*/wargame.json"))
 
 
 def arguments(argv: list[str]) -> argparse.Namespace:

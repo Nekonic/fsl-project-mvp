@@ -2,7 +2,6 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
-import yaml
 
 from cr import errors
 from scoring import baseline as baselines
@@ -11,9 +10,10 @@ from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from telemetry.events import Viewer
 from testing.fakes import FakeRunner, FakeTarget
-from tests import rounds
+from tests import examples, rounds
 from tests.training.content.conftest import copied_source
 from training.content import catalog
+from training.content import wargames as stored
 from training.round import lifecycle
 
 pytestmark = pytest.mark.django_db
@@ -31,12 +31,7 @@ OBJECTIVES = [
 
 
 def judged_wargame(source, judge_files=("reset", "check"), tiers=OBJECTIVES):
-    folder = source / "wargames" / "w2"
-    declared = yaml.safe_load((folder / "wargame.yaml").read_text())
-    declared.pop("judge_files", None)
-    declared.update({} if judge_files is None else {"judge_files": list(judge_files)})
-    (folder / "wargame.yaml").write_text(yaml.safe_dump(declared))
-    (folder / "objectives.yaml").write_text(yaml.safe_dump({"tiers": list(tiers)}))
+    examples.stored_as("w2", judge_files=list(judge_files), objectives=list(tiers), missions=[])
 
 
 @pytest.fixture
@@ -271,7 +266,7 @@ def test_a_wargame_with_reset_may_start_again_on_an_allocation_that_lost_an_obje
 
     lifecycle.refuse_fallen(found.allocation)
 
-    assert catalog.read(judged, "w2").secret_rotates is True
+    assert stored.read("w2").secret_rotates is True
 
 
 def test_a_wargame_with_only_check_may_not_start_again_on_an_allocation_that_lost_an_objective(source):
@@ -281,11 +276,11 @@ def test_a_wargame_with_only_check_may_not_start_again_on_an_allocation_that_los
     with pytest.raises(errors.Conflict) as refused:
         lifecycle.refuse_fallen(found.allocation)
 
-    assert refused.value.code == "objective_fallen" and catalog.read(source, "w2").secret_rotates is False
+    assert refused.value.code == "objective_fallen" and stored.read("w2").secret_rotates is False
 
 
 def test_the_catalog_reads_each_judge_with_its_defaults(judged):
-    wargame = catalog.read(judged, "w2")
+    wargame = stored.read("w2")
 
     assert (wargame.judge_files, wargame.takes_loot) == (("reset", "check"), True)
     assert {one.key: one.rule for one in wargame.objectives} == {
@@ -297,33 +292,32 @@ def test_the_catalog_reads_each_judge_with_its_defaults(judged):
 
 
 @pytest.mark.parametrize("judge_files, tiers, said", [
-    (None, OBJECTIVES, "each once"),
-    (["reset", "reset"], OBJECTIVES, "each once"),
-    ([], OBJECTIVES, "each once"),
-    (["ready"], OBJECTIVES, "each once"),
-    (["check"], OBJECTIVES, "needs reset in judge_files"),
-    (["reset"], OBJECTIVES, "needs check in judge_files"),
-    (["reset", "check"], [{"key": "x", "name": "x", "judge": "guessed"}], "judge must be one of"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_account"}], "names no account"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "min_matched": 0}], "min_matched"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_all", "coverage": 1.5}], "coverage"),
-    (["check"], [{"key": "x", "name": "x", "judge": "check"}], "names no check name"),
+    (None, OBJECTIVES, "judge_files required"),
+    (["reset", "reset"], OBJECTIVES, "judge_files duplicate_key"),
+    ([], OBJECTIVES, "judge_files required"),
+    (["ready"], OBJECTIVES, r"judge_files\[0\] invalid_choice"),
+    (["check"], OBJECTIVES, r"objectives\[0\].judge invalid_choice"),
+    (["reset"], OBJECTIVES, r"objectives\[3\].judge invalid_choice"),
+    (["reset", "check"], [{"key": "x", "name": "x", "judge": "guessed"}], "judge invalid_choice"),
+    (["reset"], [{"key": "x", "name": "x", "judge": "values_account"}], "account required"),
+    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "min_matched": 0}], "min_matched min_value"),
+    (["reset"], [{"key": "x", "name": "x", "judge": "values_all", "coverage": 1.5}], "coverage max_value"),
+    (["check"], [{"key": "x", "name": "x", "judge": "check"}], "check required"),
     (["check"], [{"key": "x", "name": "x", "judge": "check", "check": "same"},
-                 {"key": "y", "name": "y", "judge": "check", "check": "same"}], "one check name for two"),
+                 {"key": "y", "name": "y", "judge": "check", "check": "same"}], r"objectives\[1\].check duplicate_key"),
     (["reset", "check"], [{"key": "x", "name": "x", "judge": "check", "check": "rogue-admin", "min_matched": 1}],
-     "x names min_matched, which judge check does not read"),
+     "min_matched unknown_field"),
     (["reset"], [{"key": "x", "name": "x", "judge": "values_account", "account": "admin", "min_matched": 1}],
-     "x names min_matched, which judge values_account does not read"),
-    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "coverage": 0.5}],
-     "x names coverage, which judge values_any does not read"),
+     "min_matched unknown_field"),
+    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "coverage": 0.5}], "coverage unknown_field"),
     (["reset", "check"], [{"key": "x", "name": "x", "judge": "values_all", "check": "rogue-admin"}],
-     "x names check, which judge values_all does not read"),
+     "check unknown_field"),
 ])
-def test_a_judge_the_contract_does_not_allow_is_refused_by_name(source, judge_files, tiers, said):
-    judged_wargame(source, judge_files=judge_files, tiers=tiers)
+def test_a_judge_the_contract_does_not_allow_is_refused_by_name(tmp_path, judge_files, tiers, said):
+    document = examples.changed("w2", judge_files=judge_files, objectives=tiers, missions=[])
 
     with pytest.raises(catalog.CatalogBroken, match=said):
-        catalog.read(source, "w2")
+        catalog.built("w2", 2, document, tmp_path)
 
 
 def test_without_a_way_into_the_target_there_is_no_baseline(judged):

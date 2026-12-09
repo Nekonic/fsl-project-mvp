@@ -8,17 +8,10 @@ from cr.config import RANGE_TEMPLATE
 
 REPO = Path(__file__).resolve().parents[4]
 RECORDED = ("board-sqli-search", "board-sqli-login-bypass")
-IMAGE = "ghcr.io/nekonic/cr-board"
+IMAGE = "5323c2dc-dae9-4278-8110-af3c6d99d919"
 
 
 def copied_source(into: Path) -> Path:
-    for folder in sorted((REPO / "wargames").iterdir()):
-        if (folder / "wargame.yaml").is_file():
-            (into / "wargames" / folder.name).mkdir(parents=True)
-            for name in ("wargame.yaml", "objectives.yaml", "missions.yaml"):
-                if (folder / name).is_file():
-                    shutil.copy(folder / name, into / "wargames" / folder.name / name)
-    shutil.copytree(REPO / "cases", into / "cases")
     (into / RANGE_TEMPLATE).parent.mkdir(parents=True)
     shutil.copy(REPO / RANGE_TEMPLATE, into / RANGE_TEMPLATE)
     return into
@@ -26,10 +19,14 @@ def copied_source(into: Path) -> Path:
 
 def recorded(source: Path, wargame: str, cases: tuple[str, ...], image: str = IMAGE) -> None:
     probes = source / "wargames" / wargame / "probes"
-    probes.mkdir(exist_ok=True)
+    probes.mkdir(parents=True, exist_ok=True)
     (probes / "manifest.json").write_text(json.dumps({
         "image": image, "recorded_at": "2026-11-20T00:00:00+00:00",
         "cases": {case: {"marker": case} for case in cases}}))
+
+
+def example(wargame: str) -> dict:
+    return json.loads((REPO / "wargames" / wargame / "wargame.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture

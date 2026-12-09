@@ -29,7 +29,7 @@ compute:
     waf: dba.small
     infra: dba.small
     target: dba.small
-  images:                               # kali, waf and infra's Glance images, baked from deploy/roles/<role>/; cr-<role>-bake1 when left out; the target boots the wargame's own image (target_image in its wargame.yaml)
+  images:                               # kali, waf and infra's Glance images, baked from deploy/roles/<role>/; cr-<role>-bake1 when left out; the target boots the wargame's own image (image in its stored document)
     kali: cr-kali-bake1
     waf: cr-waf-bake1
     infra: cr-infra-bake1

@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from training.attack import cases as harness
-from training.attack.cases import build_request, load_cases
+from tests import examples
+from training.attack.cases import build_request
 from training.attack.tools import status
 
 
@@ -18,7 +19,6 @@ def _launcher(exit_code=0, output="200"):
     return launch, calls
 
 BASE = "http://localhost:8080"
-DEFAULT_CASES = Path(__file__).resolve().parents[3] / "cases/board.yaml"
 
 def test_build_request_omits_marker_for_window_cases():
     case = {
@@ -32,7 +32,7 @@ def test_build_request_omits_marker_for_window_cases():
     assert "X-Request-ID" not in prepared.headers
 
 def test_default_cases_file_has_both_labels_known_correlations_and_unique_names():
-    cases = load_cases(DEFAULT_CASES)
+    cases = examples.cases("w1")
     names = [c["name"] for c in cases]
 
     assert any(c["malicious"] for c in cases), "no attack cases"
@@ -46,7 +46,7 @@ def test_default_cases_survive_request_preparation():
     from training.attack.cases import check_path_preserved
     from training.attack.tools import is_tool_case
 
-    for case in load_cases(DEFAULT_CASES):
+    for case in examples.cases("w1"):
         if is_tool_case(case):
             continue
         case = dict(case, case_id="probe")
@@ -106,35 +106,33 @@ def test_fire_raises_when_the_request_never_reaches_the_target_as_the_case_built
 
 
 BENIGN_KEPT = {
-    "board.yaml": {
+    "w1": {
         "board-normal-search", "board-normal-search-with-apostrophe", "board-normal-post-list",
         "board-normal-sort", "board-normal-search-korean", "board-normal-comment", "board-normal-comment-orm-order",
         "board-normal-comment-sql-join", "board-normal-comment-template", "board-normal-login-jiwoo",
         "board-normal-login-minseo", "board-normal-post-detail",
     },
-    "corp.yaml": {
+    "w2": {
         "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
         "corp-normal-search-careers", "corp-normal-registration-korean-name", "corp-normal-registration-strong-password",
     },
 }
 
-def test_every_case_file_keeps_its_benign_cases():
-    files = sorted(DEFAULT_CASES.parent.glob("*.yaml"))
-
-    assert sorted(path.name for path in files) == sorted(BENIGN_KEPT), (
-        "a case file without a committed list of its benign cases can lose them unseen")
-    for path in files:
-        benign = {case["name"] for case in load_cases(path) if not case["malicious"]}
-        assert benign, f"{path.name} has no benign case, so a rule set that blocks everything scores perfectly"
-        assert BENIGN_KEPT[path.name] <= benign, (
-            f"{path.name} lost the benign cases {sorted(BENIGN_KEPT[path.name] - benign)}; "
+def test_every_example_wargame_keeps_its_benign_cases():
+    assert sorted(BENIGN_KEPT) == list(examples.EXAMPLES), (
+        "a wargame without a committed list of its benign requests can lose them unseen")
+    for wargame in examples.EXAMPLES:
+        benign = {case["name"] for case in examples.cases(wargame) if not case["malicious"]}
+        assert benign, f"{wargame} has no benign request, so a rule set that blocks everything scores perfectly"
+        assert BENIGN_KEPT[wargame] <= benign, (
+            f"{wargame} lost the benign requests {sorted(BENIGN_KEPT[wargame] - benign)}; "
             f"removing one makes the score look better and the platform pointless")
 
 
 def test_the_comment_cases_post_the_form_with_the_cookie_and_the_token_the_form_page_gave():
     page = ("HTTP/1.1 200 OK\r\nSet-Cookie: csrftoken=Cookie64; Path=/; SameSite=Lax\r\n\r\n"
             '<form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="Masked64"></form>')
-    cases = {case["name"]: case for case in harness.load_cases(DEFAULT_CASES)}
+    cases = {case["name"]: case for case in examples.cases("w1")}
     for name in ("board-xss-img-onerror-in-comment", "board-normal-comment"):
         launch, launched = _launcher(output=page)
         harness.fire(dict(cases[name], case_id="c"), launch, "http://w1.range.fsl.aps.or.kr")
@@ -240,7 +238,7 @@ def test_a_case_s_own_time_limit_reaches_curl_on_the_form_page_and_on_the_reques
 
 
 def test_corp_s_registration_cases_wait_out_a_registration_the_site_measured():
-    cases = {case["name"]: case for case in load_cases(DEFAULT_CASES.parent / "corp.yaml")}
+    cases = {case["name"]: case for case in examples.cases("w2")}
     registering = sorted(name for name, case in cases.items()
                          if case.get("request", {}).get("method") == "POST"
                          and case["request"]["path"] == "/register/")
@@ -252,7 +250,7 @@ def test_corp_s_registration_cases_wait_out_a_registration_the_site_measured():
 def test_the_sign_in_cases_post_the_login_form_with_the_cookie_the_token_and_the_customer_s_account():
     page = ("HTTP/1.1 200 OK\r\nSet-Cookie: csrftoken=Cookie64; Path=/; SameSite=Lax\r\n\r\n"
             '<form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="Masked64"></form>')
-    cases = {case["name"]: case for case in harness.load_cases(DEFAULT_CASES)}
+    cases = {case["name"]: case for case in examples.cases("w1")}
     for name, account in (("board-normal-login-jiwoo", "jiwoo"), ("board-normal-login-minseo", "minseo")):
         launch, launched = _launcher(output=page)
         harness.fire(dict(cases[name], case_id="c"), launch, "http://w1.range.fsl.aps.or.kr")

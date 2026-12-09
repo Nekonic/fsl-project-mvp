@@ -837,7 +837,7 @@ def test_the_allocation_names_its_wargame_s_objectives_by_key_and_name(as_operat
 
     shown = as_operator.get(f"/api/allocations/{running.allocation_id}/").json()
 
-    declared = problems.catalog.read(problems.source(), running.allocation.wargame_id).objectives
+    declared = problems.read_wargame(running.allocation.wargame_id).objectives
     assert shown["objectives"] == [{"key": tier.key, "name": tier.name} for tier in declared] != []
 
 

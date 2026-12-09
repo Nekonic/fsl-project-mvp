@@ -45,7 +45,7 @@ def benign_cases(found: Round) -> list[str]:
     declared = setup(found).get("benign_cases")
     if declared is not None:
         return list(declared)
-    return [case["name"] for case in attack.declared_cases(found)
+    return [case["name"] for case in content.snapshot_cases(found.snapshot)
             if case.get("malicious") is False and "tool" not in case]
 
 
@@ -171,7 +171,7 @@ def visit(case: Mapping[str, Any], host: str) -> dict:
 
 def visits_of(found: Round) -> list[dict]:
     named = benign_cases(found)
-    declared = {case["name"]: case for case in attack.declared_cases(found) if case["name"] in named}
+    declared = {case["name"]: case for case in content.snapshot_cases(found.snapshot) if case["name"] in named}
     host = list(found.snapshot["wargame"]["hosts"])[0]
     return [visit(declared[name], host) for name in named if name in declared]
 

@@ -1,3 +1,5 @@
+import functools
+import json
 import sys
 from pathlib import Path
 
@@ -10,6 +12,57 @@ if str(REPO_ROOT) not in sys.path:
 PASSWORD = "plain-placeholder-41"
 CALLER = "203.0.113.7"
 INSIDE_CALLER = "10.20.0.7"
+
+
+@functools.cache
+def example_documents() -> tuple[tuple[str, dict], ...]:
+    folders = sorted((REPO_ROOT / "wargames").glob("w*/wargame.json"), key=lambda path: int(path.parent.name[1:]))
+    return tuple((path.parent.name, json.loads(path.read_text(encoding="utf-8"))) for path in folders)
+
+
+def example_targets() -> dict[str, dict]:
+    return {wargame: document["document"] for wargame, document in example_documents()}
+
+
+def pytest_sessionstart(session):
+    from sandbox import targets
+
+    targets.provide(example_targets)
+
+
+@pytest.fixture(autouse=True)
+def targets_from_the_example_documents():
+    from sandbox import targets
+
+    before = targets.provide(example_targets)
+    yield
+    targets.provide(before)
+
+
+def uses_the_store(request) -> str | None:
+    names = set(request.fixturenames)
+    marker = request.node.get_closest_marker("django_db")
+    if "transactional_db" in names or (marker and marker.kwargs.get("transaction")):
+        return "transactional_db"
+    if "db" in names or marker:
+        return "db"
+    return None
+
+
+@pytest.fixture(autouse=True)
+def example_wargames(request):
+    store = uses_the_store(request)
+    if store is None or request.node.get_closest_marker("no_example_wargames"):
+        yield
+        return
+    request.getfixturevalue(store)
+    from training.content import wargames
+
+    wargames.forget()
+    for _, document in example_documents():
+        wargames.import_document(document)
+    yield
+    wargames.forget()
 
 
 @pytest.fixture(autouse=True)

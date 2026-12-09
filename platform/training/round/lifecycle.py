@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from cr import errors
-from cr.config import configured
+from cr.config import configured, site_name
 from domain import round_rules
 from domain.scoring.objectives import MISSED_REASONS
 from domain.round_rules import BOT, HUMAN, AllocationState, Matchup, Phase, RoundState
@@ -819,7 +819,7 @@ def wargame_objectives(held: Allocation) -> list[dict[str, str]]:
 
 
 def case_titles(found: Round) -> dict[str, str]:
-    return content.case_titles(found.snapshot["wargame"]["id"])
+    return content.case_titles(found.snapshot)
 
 
 def shown_score(found: Round, scored: referee.RoundScore) -> dict:
@@ -884,8 +884,7 @@ def map_of(found: Round, side: str) -> dict:
     cfg = configured().range
     declared = read_declaration(Path(cfg.declaration), Path(cfg.source))
     wargame = found.allocation.wargame_id
-    held = content.read_catalog()[wargame]
-    learner = topology.learner(declared, wargame, held.app, held.host)
+    learner = topology.learner(declared, wargame, "", site_name(wargame))
     drawn = topology.graph(learner, slot_range(found.allocation.slot).wiring(), attacker_label(found, side))
     return topology.for_side(drawn, side)
 

@@ -40,6 +40,5 @@ def test_a_stranger_cannot_read_the_catalog(stored):
 
 
 def test_a_learner_lists_the_wargames_in_number_order_each_with_the_site_name_of_its_range(source, as_learner):
-    assert as_learner.get("/api/wargames/").json() == [
-        {"id": "w1", "title": "Community board", "host": "w1.range.fsl.aps.or.kr"},
-        {"id": "w2", "title": "Corporate site", "host": "w2.range.fsl.aps.or.kr"}]
+    assert [(one["id"], one["host"]) for one in as_learner.get("/api/wargames/").json()] == [
+        ("w1", "w1.range.fsl.aps.or.kr"), ("w2", "w2.range.fsl.aps.or.kr")]

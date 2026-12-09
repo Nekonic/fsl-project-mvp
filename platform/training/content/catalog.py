@@ -1,34 +1,30 @@
 from __future__ import annotations
 
-import hashlib
 import json
-import threading
-import time
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from cr.config import SITE_PORT, WARGAME_ID, in_number_order, site_name, site_port
+from cr.config import SITE_PORT, SITE_PORTS, site_name
 from cr.errors import ServerError
-from domain.missions import step_errors
 from domain.problems import WargameCatalog
 from domain.traffic import TrafficRefused, checked, limit_burst_floor, limit_floor
-from training.attack.cases import load_cases
+from domain.wargames import (
+    JUDGE_PARAMETERS,
+    RESET,
+    aimed_at,
+    benign_names,
+    document_errors,
+    judge_files_of,
+    round_cases,
+)
 
-WARGAMES = "wargames"
-CASES = "cases"
-DECLARED = "wargame.yaml"
-FIELDS = ("id", "title", "image", "case_file")
-RESET, CHECK = "reset", "check"
-VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL = "values_any", "values_account", "values_all"
-JUDGES = {VALUES_ANY: RESET, VALUES_ACCOUNT: RESET, VALUES_ALL: RESET, CHECK: CHECK}
-JUDGE_PARAMETERS = {VALUES_ANY: "min_matched", VALUES_ACCOUNT: "account", VALUES_ALL: "coverage", CHECK: "check"}
-TIER_FIELDS = ("key", "name")
-MISSIONS = "missions.yaml"
-SOURCES = ("wargame.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
+PROBES = Path("wargames") / "{wargame}" / "probes" / "manifest.json"
 CUSTOMER_TRAFFIC = Path(__file__).resolve().parents[1] / "traffic" / "customers.yaml"
+OBJECTIVE_DEFAULTS = {"values_any": {"min_matched": 1}, "values_all": {"coverage": 1.0}}
 
 
 class CatalogBroken(ServerError):
@@ -65,11 +61,9 @@ class Probes:
 @dataclass(frozen=True)
 class Wargame:
     id: str
-    app: str
-    title: str
-    image: str
-    host: str
-    case_file: str
+    name: str
+    version: int
+    document: Mapping[str, Any]
     cases: tuple[Case, ...]
     objectives: tuple[Objective, ...]
     probes: Probes | None
@@ -81,6 +75,12 @@ class Wargame:
     port: int = SITE_PORT
     ids_rules: str = ""
     judge_files: tuple[str, ...] = ()
+    lead: str = ""
+    about: str = ""
+
+    @property
+    def host(self) -> str:
+        return site_name(self.id)
 
     @property
     def takes_loot(self) -> bool:
@@ -106,6 +106,10 @@ class Wargame:
     def benign_cases(self) -> tuple[str, ...]:
         return self.benign_requests
 
+    @property
+    def round_cases(self) -> list[dict[str, Any]]:
+        return round_cases(self.document)
+
     def case(self, name: str) -> Case | None:
         return next((case for case in self.cases if case.name == name), None)
 
@@ -113,81 +117,44 @@ class Wargame:
         return WargameCatalog(takes_loot=self.takes_loot)
 
 
-RECHECK_SECONDS = 5.0
-_parsed: dict[tuple[str, str], tuple[float, str, Wargame]] = {}
-_listed: dict[str, tuple[float, tuple[str, ...]]] = {}
-_parsed_lock = threading.Lock()
-
-
-def wargame_ids(root: Path) -> list[str]:
-    with _parsed_lock:
-        held = _listed.get(str(root))
-    if held is not None and time.monotonic() - held[0] < RECHECK_SECONDS:
-        return list(held[1])
-    found = in_number_order(path.parent.name for path in (root / WARGAMES).glob(f"*/{DECLARED}"))
-    with _parsed_lock:
-        _listed[str(root)] = (time.monotonic(), tuple(found))
-    return found
-
-
-def wargames(root: Path) -> list[Wargame]:
-    return [read(root, wargame_id) for wargame_id in wargame_ids(root)]
-
-
-def sources_digest(root: Path, wargame_id: str) -> str:
-    folder = root / WARGAMES / wargame_id
-    digest = hashlib.sha256()
-    for path in [folder / name for name in SOURCES] + sorted((root / CASES).glob("*.yaml")) + [CUSTOMER_TRAFFIC]:
-        digest.update(str(path).encode())
-        digest.update(path.read_bytes() if path.is_file() else b"\0missing")
-    return digest.hexdigest()
-
-
-def read(root: Path, wargame_id: str) -> Wargame:
-    key = (str(root), wargame_id)
-    with _parsed_lock:
-        held = _parsed.get(key)
-    if held is not None and time.monotonic() - held[0] < RECHECK_SECONDS:
-        return held[2]
-    digest = sources_digest(root, wargame_id)
-    wargame = held[2] if held is not None and held[1] == digest else parsed(root, wargame_id)
-    with _parsed_lock:
-        _parsed[key] = (time.monotonic(), digest, wargame)
-    return wargame
-
-
-def parsed(root: Path, wargame_id: str) -> Wargame:
-    folder = root / WARGAMES / wargame_id
-    declared = loaded(folder / DECLARED)
-    if not isinstance(declared, dict):
-        raise CatalogBroken(f"{folder / DECLARED} is not a mapping")
-    missing = [name for name in FIELDS if name not in declared]
-    if missing:
-        raise CatalogBroken(f"{folder / DECLARED} lacks {', '.join(missing)}")
-    if declared["id"] != wargame_id:
-        raise CatalogBroken(f"{folder / DECLARED} names id {declared['id']!r} in folder {wargame_id!r}")
-    if not WARGAME_ID.fullmatch(wargame_id):
-        raise CatalogBroken(f"{folder / DECLARED} names id {wargame_id!r}; a wargame is numbered w1 to w50")
-    judged = read_judge_files(folder / DECLARED, declared)
-    objectives = read_objectives(folder, judged)
-    cases = read_cases(root / CASES / declared["case_file"])
-    benign = read_benign_requests(folder / DECLARED, declared, cases)
+def built(wargame_id: str, version: int, document: Mapping[str, Any], source: Path, name: str = "",
+          lead: str = "", about: str = "") -> Wargame:
+    broken = document_errors(document, SITE_PORTS)
+    if broken:
+        raise CatalogBroken(f"{wargame_id} version {version}: "
+                            + ", ".join(f"{error.path} {error.code}" for error in broken))
+    benign = benign_names(document)
     floor = customer_traffic() if benign else None
-    try:
-        port = site_port(declared.get("port"))
-    except ValueError as refused:
-        raise CatalogBroken(f"{folder / DECLARED} {refused}") from None
     return Wargame(
-        id=wargame_id, app=str(declared.get("app") or ""), title=str(declared["title"]), image=str(declared["image"]),
-        host=site_name(wargame_id),
-        case_file=declared["case_file"], cases=cases, objectives=objectives, probes=read_probes(folder),
+        id=wargame_id, name=name, lead=lead, about=about, version=version, document=document,
+        cases=tuple(case_of(entry) for entry in round_cases(document)),
+        objectives=objectives_of(document), probes=read_probes(Path(source) / str(PROBES).format(wargame=wargame_id)),
         benign_requests=benign,
         limit_floor_rpm=limit_floor(floor) if floor else None,
         limit_floor_burst=limit_burst_floor(floor) if floor else None,
-        missions=read_missions(folder, RESET in judged),
-        target_image=str(declared.get("target_image") or "").strip(), port=port,
-        ids_rules=str(declared.get("ids_rules") or ""), judge_files=judged,
+        missions=tuple({"key": step["key"], "name": step["name"], "check": step["check"]}
+                       for step in document.get("missions") or ()),
+        target_image=str(document["image"]).strip(), port=int(document.get("port", SITE_PORT)),
+        ids_rules=str(document.get("ids_rules") or ""), judge_files=judge_files_of(document),
     )
+
+
+def case_of(entry: Mapping[str, Any]) -> Case:
+    return Case(name=entry["name"], malicious=bool(entry["malicious"]), tool_case="tool" in entry,
+                expect=entry.get("expect"), title=str(entry.get("title") or entry["name"]))
+
+
+def objectives_of(document: Mapping[str, Any]) -> tuple[Objective, ...]:
+    aimed = aimed_at(document)
+    found = []
+    for objective in document["objectives"]:
+        judge = objective["judge"]
+        rule = {"judge": judge, **OBJECTIVE_DEFAULTS.get(judge, {}),
+                **{name: objective[name] for name in JUDGE_PARAMETERS.values() if name in objective}}
+        if aimed[objective["key"]]:
+            rule["cases"] = list(aimed[objective["key"]])
+        found.append(Objective(key=objective["key"], name=objective["name"], rule=rule))
+    return tuple(found)
 
 
 def loaded(path: Path) -> Any:
@@ -203,100 +170,7 @@ def customer_traffic(path: Path = CUSTOMER_TRAFFIC) -> dict[str, Any]:
         raise CatalogBroken(f"{path}: {refused}") from None
 
 
-def read_benign_requests(path: Path, declared: dict, cases: tuple[Case, ...]) -> tuple[str, ...]:
-    given = declared.get("benign_requests")
-    if given is None:
-        return ()
-    if not isinstance(given, list) or not all(isinstance(name, str) for name in given):
-        raise CatalogBroken(f"{path} benign_requests must list benign case names")
-    benign = {case.name for case in cases if not case.malicious and not case.tool_case}
-    for name in given:
-        if name not in benign:
-            raise CatalogBroken(f"{path} benign_requests: {name} is no benign request of {declared['case_file']}")
-        if given.count(name) > 1:
-            raise CatalogBroken(f"{path} benign_requests names {name} twice")
-    return tuple(given)
-
-
-def read_judge_files(path: Path, declared: dict) -> tuple[str, ...]:
-    given = declared.get("judge_files")
-    if not isinstance(given, list) or not given or len(set(given)) != len(given) \
-            or not all(one in (RESET, CHECK) for one in given):
-        raise CatalogBroken(f"{path} judge_files must list reset, check or both, each once")
-    return tuple(one for one in (RESET, CHECK) if one in given)
-
-
-def read_objectives(folder: Path, judged: tuple[str, ...]) -> tuple[Objective, ...]:
-    path = folder / "objectives.yaml"
-    tiers = (loaded(path) or {}).get("tiers") or []
-    try:
-        found = tuple(Objective(key=tier["key"], name=tier["name"],
-                                rule={name: value for name, value in tier.items() if name not in TIER_FIELDS})
-                      for tier in tiers)
-    except (KeyError, TypeError, ValueError) as broken:
-        raise CatalogBroken(f"{path} has a malformed tier: {broken!r}") from broken
-    judged_objectives = tuple(judged_objective(path, objective, judged) for objective in found)
-    names = [objective.rule["check"] for objective in judged_objectives if objective.rule["judge"] == CHECK]
-    if len(set(names)) != len(names):
-        raise CatalogBroken(f"{path} names one check name for two objectives")
-    return judged_objectives
-
-
-def judged_objective(path: Path, objective: Objective, judged: tuple[str, ...]) -> Objective:
-    judge = objective.rule.get("judge")
-    if judge not in JUDGES:
-        raise CatalogBroken(f"{path} {objective.key} judge must be one of {list(JUDGES)}")
-    if JUDGES[judge] not in judged:
-        raise CatalogBroken(f"{path} {objective.key} judge {judge} needs {JUDGES[judge]} in judge_files")
-    foreign = [name for name in JUDGE_PARAMETERS.values()
-               if name in objective.rule and name != JUDGE_PARAMETERS[judge]]
-    if foreign:
-        raise CatalogBroken(f"{path} {objective.key} names {', '.join(foreign)}, which judge {judge} does not read")
-    rule = dict(objective.rule)
-    if judge == VALUES_ANY:
-        rule["min_matched"] = rule.get("min_matched", 1)
-        if isinstance(rule["min_matched"], bool) or not isinstance(rule["min_matched"], int) \
-                or rule["min_matched"] < 1:
-            raise CatalogBroken(f"{path} {objective.key} min_matched must be a whole number from 1")
-    elif judge == VALUES_ACCOUNT:
-        if not isinstance(rule.get("account"), str) or not rule["account"]:
-            raise CatalogBroken(f"{path} {objective.key} names no account")
-    elif judge == VALUES_ALL:
-        rule["coverage"] = rule.get("coverage", 1.0)
-        if isinstance(rule["coverage"], bool) or not isinstance(rule["coverage"], (int, float)) \
-                or not 0 < rule["coverage"] <= 1:
-            raise CatalogBroken(f"{path} {objective.key} coverage must be above 0 and at most 1")
-    elif not isinstance(rule.get("check"), str) or not rule["check"]:
-        raise CatalogBroken(f"{path} {objective.key} names no check name")
-    return Objective(key=objective.key, name=objective.name, rule=rule)
-
-
-def read_missions(folder: Path, takes_loot: bool) -> tuple[dict[str, Any], ...]:
-    if not (folder / MISSIONS).is_file():
-        return ()
-    steps = (loaded(folder / MISSIONS) or {}).get("steps") or []
-    broken = step_errors(steps, "steps", takes_loot)
-    if broken:
-        raise CatalogBroken(f"{folder / MISSIONS}: " + ", ".join(f"{error.path} {error.code}" for error in broken))
-    return tuple({"key": step["key"], "name": step["name"], "check": step["check"]} for step in steps)
-
-
-def read_cases(path: Path) -> tuple[Case, ...]:
-    if not path.is_file():
-        raise CatalogBroken(f"{path} is missing")
-    cases = tuple(Case(name=case["name"], malicious=bool(case["malicious"]), tool_case=bool(case.get("tool")),
-                       expect=case.get("expect"), title=str(case.get("title") or case["name"]))
-                  for case in load_cases(path))
-    names = [case.name for case in cases]
-    if len(set(names)) != len(names):
-        raise CatalogBroken(f"{path} names a case twice")
-    if not any(not case.malicious for case in cases):
-        raise CatalogBroken(f"{path} has no benign case")
-    return cases
-
-
-def read_probes(folder: Path) -> Probes | None:
-    manifest = folder / "probes" / "manifest.json"
+def read_probes(manifest: Path) -> Probes | None:
     if not manifest.is_file():
         return None
     try:

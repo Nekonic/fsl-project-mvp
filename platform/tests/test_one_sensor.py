@@ -17,5 +17,5 @@ def test_the_sensor_starts_on_the_rules_each_wargame_names():
     assert entry.rules == "/var/lib/suricata/rules/local.rules"
     for wargame, definition in stack.definitions.items():
         assert definition.target.ids_rules.strip(), (
-            f"a slot's configure seeds {wargame}'s sensor from the ids_rules of its wargame.yaml; "
+            f"a slot's configure seeds {wargame}'s sensor from the ids_rules of its document; "
             "the ready check reads the sensor's rules against them")

@@ -9,6 +9,7 @@ import yaml
 
 from cr.config import RANGE_TEMPLATE
 from sandbox import declaration, stack_plan
+from tests import examples
 
 ROOT = Path(__file__).resolve().parents[2]
 WAF_ROLE = ROOT / "deploy/roles/waf"
@@ -22,9 +23,7 @@ HTTP_PROXY = "proxy_pass http://site;\n"
 def waf_env(tmp_path, port: int) -> dict[str, str]:
     (tmp_path / RANGE_TEMPLATE).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / RANGE_TEMPLATE, tmp_path / RANGE_TEMPLATE)
-    (tmp_path / "wargames/w9").mkdir(parents=True)
-    (tmp_path / "wargames/w9/wargame.yaml").write_text(yaml.safe_dump(
-        {"id": "w9", "target_image": IMAGE_ID, "port": port}))
+    examples.with_target("w9", {"image": IMAGE_ID, "port": port})
     declared = declaration.read(source=tmp_path)
     plan = stack_plan.plan(declared.definitions["w9"], 1, declared.origins, declared.default_origin, "10.31.0.2")
     written = next(entry["content"] for entry in yaml.safe_load(plan.node("cr-waf").user_data)["write_files"]

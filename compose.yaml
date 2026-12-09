@@ -153,7 +153,6 @@ services:
       - ./platform:/app
       - ./deploy:/src/deploy:ro
       - ./wargames:/src/wargames:ro
-      - ./cases:/src/cases:ro
       - platformdata:/data
 
   refill:

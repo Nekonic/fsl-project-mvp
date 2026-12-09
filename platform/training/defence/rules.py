@@ -69,7 +69,7 @@ def version_of(found: Round, engine: str) -> int:
 
 def state(found: Round) -> dict:
     wargame = found.snapshot.get("wargame") or {}
-    problem = found.snapshot.get("problem") or {"title": wargame.get("title", "")}
+    problem = found.snapshot.get("problem") or {"title": wargame.get("name", "")}
     return {
         "round": found.pk, "matchup": found.matchup, "phase": found.phase, "started": found.started,
         "ends_at": found.ends_at, "end_reason": found.end_reason,
@@ -88,8 +88,7 @@ def mistakes_made(found: Round) -> list[dict]:
 
 
 def case_titles(found: Round) -> dict[str, str]:
-    wargame = (found.snapshot.get("wargame") or {}).get("id")
-    return content.case_titles(wargame) if wargame else {}
+    return content.case_titles(found.snapshot)
 
 
 _customers_of: dict[tuple[int, str], tuple[str, ...]] = {}
@@ -110,40 +109,42 @@ def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[
     return tuple(address for address in held if address not in crawlers)
 
 
-def wargame_of(found: Round):
+def probes_of(found: Round):
     declared = content.read_catalog().get(found.snapshot["wargame"]["id"])
     if declared is None:
         raise errors.ServerError()
-    return declared
+    return declared.probes
 
 
-def manifest_marker(declared, case: str) -> str | None:
-    entry = (declared.probes.cases if declared.probes else {}).get(case)
+def manifest_marker(probes, case: str) -> str | None:
+    entry = (probes.cases if probes else {}).get(case)
     if entry is None:
         return None
     return str(entry.get("marker") or case) if isinstance(entry, Mapping) else case
 
 
-def chosen_cases(found: Round, declared, cases: Sequence[str] | None) -> list[str]:
+def chosen_cases(found: Round, listed: Mapping, cases: Sequence[str] | None) -> list[str]:
     for case in cases or ():
-        if declared.case(case) is None:
+        if case not in listed:
             raise errors.NotFound(code="unknown_case", path="cases")
     setup = found.snapshot.get("round") or {}
     if cases:
-        malicious = [case for case in dict.fromkeys(cases) if declared.case(case).malicious]
+        malicious = [case for case in dict.fromkeys(cases) if listed[case].malicious]
     else:
-        malicious = [case.name for case in declared.cases if case.malicious]
-    benign = list(setup["benign_cases"] if "benign_cases" in setup else declared.benign_cases)
+        malicious = [case.name for case in listed.values() if case.malicious]
+    benign = list(setup["benign_cases"] if "benign_cases" in setup else [
+        case.name for case in listed.values() if not case.malicious and not case.tool_case])
     return malicious + [case for case in benign if case not in malicious]
 
 
 def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletest.Recording]:
-    declared = wargame_of(found)
-    folder = Path(settings.CR_SOURCE) / "wargames" / declared.id / "probes"
+    listed = {case.name: case for case in content.snapshot_case_rows(found.snapshot)}
+    probes = probes_of(found)
+    folder = Path(settings.CR_SOURCE) / "wargames" / found.snapshot["wargame"]["id"] / "probes"
     made = []
-    for name in chosen_cases(found, declared, cases):
-        case = declared.case(name)
-        marker = manifest_marker(declared, name)
+    for name in chosen_cases(found, listed, cases):
+        case = listed[name]
+        marker = manifest_marker(probes, name)
         made.append(ruletest.Recording(case=name, malicious=case.malicious, tool_case=case.tool_case,
                                        expect=case.expect, marker=marker or name, in_manifest=marker is not None,
                                        folder=folder))

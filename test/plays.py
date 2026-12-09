@@ -21,7 +21,6 @@ from opening import refused_for_room
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLATFORM_URL = os.environ.get("CR_PLATFORM_URL", "http://localhost:8000").rstrip("/")
-CASES = REPO_ROOT / "cases"
 WARGAMES = REPO_ROOT / "wargames"
 TITLE = "Acceptance {wargame}"
 BOT = "acceptance"
@@ -120,21 +119,23 @@ def operator_username() -> str:
     return user
 
 
+def example(wargame: str) -> dict:
+    return json.loads((WARGAMES / wargame / "wargame.json").read_text(encoding="utf-8"))["document"]
+
+
 def objective_keys(wargame: str) -> list[str]:
-    declared = yaml.safe_load((WARGAMES / wargame / "objectives.yaml").read_text(encoding="utf-8")) or {}
-    return [tier["key"] for tier in declared.get("tiers") or []]
-
-
-def case_file(wargame: str) -> str:
-    return yaml.safe_load((WARGAMES / wargame / "wargame.yaml").read_text(encoding="utf-8"))["case_file"]
+    return [objective["key"] for objective in example(wargame)["objectives"]]
 
 
 def declared_cases(wargame: str) -> list[dict]:
-    return yaml.safe_load((CASES / case_file(wargame)).read_text(encoding="utf-8")) or []
+    document = example(wargame)
+    attacks = [{**{name: value for name, value in entry.items() if name != "objectives"}, "malicious": True}
+               for entry in document["attack_requests"]]
+    return attacks + [{**entry, "malicious": False} for entry in document["benign_requests"]]
 
 
 def declared_rules(wargame: str) -> str:
-    return yaml.safe_load((WARGAMES / wargame / "wargame.yaml").read_text(encoding="utf-8")).get("ids_rules") or ""
+    return example(wargame).get("ids_rules") or ""
 
 
 @dataclass(frozen=True)

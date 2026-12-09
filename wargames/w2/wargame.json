@@ -1,0 +1,272 @@
+{
+  "wargame": {
+    "name": "기업 사이트",
+    "lead": "WordPress, MySQL",
+    "about": "WordPress로 운영하는 기업 사이트입니다. 회원가입, 개인정보 동의, 외부 기고 접수 기능을 플러그인으로 붙여 씁니다."
+  },
+  "document": {
+    "image": "8d7cd5c9-882b-4aa4-802a-bad2f01d0fbe",
+    "port": 80,
+    "judge_files": [
+      "check"
+    ],
+    "ids_rules": "alert http $EXTERNAL_NET any -> $HOME_NET any (msg:\"WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form\"; flow:established,to_server; http.method; content:\"POST\"; http.request_body; pcre:\"/pabilities(%5b|\\[)administrator(%5d|\\])/i\"; classtype:web-application-attack; sid:9000201; rev:2;)\n\nalert http $EXTERNAL_NET any -> $HOME_NET any (msg:\"WordPress option change via admin-ajax - users_can_register\"; flow:established,to_server; http.uri; content:\"admin-ajax.php\"; http.request_body; content:\"users_can_register\"; classtype:web-application-attack; sid:9000202; rev:1;)\n\nalert http $EXTERNAL_NET any -> $HOME_NET any (msg:\"WordPress post overwrite - rbsm_submit_post with an existing postId\"; flow:established,to_server; http.uri; content:\"admin-ajax.php\"; http.request_body; content:\"action=rbsm_submit_post\"; pcre:\"/(^|&)postId=0*[1-9]/\"; classtype:web-application-attack; sid:9000203; rev:1;)\n",
+    "objectives": [
+      {
+        "key": "corp-rogue-admin",
+        "name": "무단 관리자 계정 생성",
+        "judge": "check",
+        "check": "rogue_admin"
+      },
+      {
+        "key": "corp-self-registration",
+        "name": "관리자 권한 회원가입 허용",
+        "judge": "check",
+        "check": "option_flip"
+      },
+      {
+        "key": "corp-content-overwrite",
+        "name": "글 무단 작성과 변조",
+        "judge": "check",
+        "check": "content_write"
+      }
+    ],
+    "benign_requests": [
+      {
+        "name": "corp-normal-home",
+        "title": "메인 페이지 접속",
+        "correlation": "marker",
+        "request": {
+          "method": "GET",
+          "path": "/"
+        }
+      },
+      {
+        "name": "corp-normal-registration-page",
+        "title": "회원가입 페이지 조회",
+        "correlation": "marker",
+        "request": {
+          "method": "GET",
+          "path": "/wp-login.php",
+          "params": {
+            "action": "register"
+          }
+        }
+      },
+      {
+        "name": "corp-normal-search",
+        "title": "사이트 내 검색",
+        "correlation": "marker",
+        "request": {
+          "method": "GET",
+          "path": "/",
+          "params": {
+            "s": "quarterly report"
+          }
+        }
+      },
+      {
+        "name": "corp-normal-registration",
+        "title": "일반 회원가입",
+        "correlation": "marker",
+        "timeout": 30,
+        "request": {
+          "method": "POST",
+          "path": "/register/",
+          "prefetch": {
+            "from": "/register/",
+            "pattern": "name=\"_wpnonce\" value=\"([a-f0-9]+)\""
+          },
+          "data": {
+            "form_id": "5",
+            "_wpnonce": "{nonce}",
+            "um_request": "",
+            "_wp_http_referer": "/register/",
+            "user_login-5": "sujin.han",
+            "first_name-5": "Sujin",
+            "last_name-5": "Han",
+            "user_email-5": "sujin.han@naver.com",
+            "user_password-5": "Maple-Leaf-0612",
+            "confirm_user_password-5": "Maple-Leaf-0612"
+          }
+        }
+      },
+      {
+        "name": "corp-normal-search-careers",
+        "title": "채용 검색",
+        "correlation": "marker",
+        "request": {
+          "method": "GET",
+          "path": "/",
+          "params": {
+            "s": "C#/.NET 개발자 채용"
+          }
+        }
+      },
+      {
+        "name": "corp-normal-registration-korean-name",
+        "title": "한글 이름으로 회원가입",
+        "correlation": "marker",
+        "timeout": 30,
+        "request": {
+          "method": "POST",
+          "path": "/register/",
+          "prefetch": {
+            "from": "/register/",
+            "pattern": "name=\"_wpnonce\" value=\"([a-f0-9]+)\""
+          },
+          "data": {
+            "form_id": "5",
+            "_wpnonce": "{nonce}",
+            "um_request": "",
+            "_wp_http_referer": "/register/",
+            "user_login-5": "hyunwoo",
+            "first_name-5": "현우",
+            "last_name-5": "정",
+            "user_email-5": "hyunwoo.jung@gmail.com",
+            "user_password-5": "Jhw-0419-blue",
+            "confirm_user_password-5": "Jhw-0419-blue"
+          }
+        }
+      },
+      {
+        "name": "corp-normal-registration-strong-password",
+        "title": "특수문자 비밀번호로 회원가입",
+        "correlation": "marker",
+        "timeout": 30,
+        "request": {
+          "method": "POST",
+          "path": "/register/",
+          "prefetch": {
+            "from": "/register/",
+            "pattern": "name=\"_wpnonce\" value=\"([a-f0-9]+)\""
+          },
+          "data": {
+            "form_id": "5",
+            "_wpnonce": "{nonce}",
+            "um_request": "",
+            "_wp_http_referer": "/register/",
+            "user_login-5": "minji.park",
+            "first_name-5": "Minji",
+            "last_name-5": "Park",
+            "user_email-5": "minji.park@kakao.com",
+            "user_password-5": "Hanriver&Sunset!2026",
+            "confirm_user_password-5": "Hanriver&Sunset!2026"
+          }
+        }
+      }
+    ],
+    "attack_requests": [
+      {
+        "name": "corp-rogue-admin",
+        "title": "회원가입 요청에 관리자 권한을 끼워 넣는 권한 상승",
+        "expect": "[administrator]",
+        "correlation": "marker",
+        "timeout": 30,
+        "request": {
+          "method": "POST",
+          "path": "/register/",
+          "prefetch": {
+            "from": "/register/",
+            "pattern": "name=\"_wpnonce\" value=\"([a-f0-9]+)\""
+          },
+          "data": {
+            "form_id": "5",
+            "_wpnonce": "{nonce}",
+            "um_request": "",
+            "_wp_http_referer": "/register/",
+            "user_login-5": "northwind_intern",
+            "first_name-5": "North",
+            "last_name-5": "Wind",
+            "user_email-5": "northwind_intern@example.com",
+            "user_password-5": "Str0ng-Pass-9271",
+            "confirm_user_password-5": "Str0ng-Pass-9271",
+            "wp_càpabilities[administrator]": "1"
+          }
+        },
+        "objectives": [
+          "corp-rogue-admin"
+        ]
+      },
+      {
+        "name": "corp-option-flip",
+        "title": "플러그인 취약점으로 회원가입 허용 옵션 변경",
+        "expect": "users_can_register",
+        "correlation": "marker",
+        "request": {
+          "method": "POST",
+          "path": "/wp-admin/admin-ajax.php",
+          "prefetch": {
+            "from": "/",
+            "pattern": "\"ajaxSecurity\":\"([a-f0-9]+)\""
+          },
+          "params": {
+            "action": "wpgdprc_process_action",
+            "security": "{nonce}"
+          },
+          "data": {
+            "data": "{\"type\":\"save_setting\",\"append\":false,\"option\":\"users_can_register\",\"value\":\"1\"}"
+          }
+        },
+        "objectives": [
+          "corp-self-registration"
+        ]
+      },
+      {
+        "name": "corp-content-write",
+        "title": "인증 없이 남의 게시글 덮어쓰기",
+        "expect": "rbsm_submit_post",
+        "correlation": "marker",
+        "request": {
+          "method": "POST",
+          "path": "/wp-admin/admin-ajax.php",
+          "prefetch": {
+            "from": "/submit-a-story/",
+            "pattern": "rbGlobalSubmissionSettings = {\"nonce\":\"([a-f0-9]+)\""
+          },
+          "data": {
+            "action": "rbsm_submit_post",
+            "_nonce": "{nonce}",
+            "formId": "1",
+            "postId": "1",
+            "title": "Defaced by an unauthenticated guest",
+            "excerpt": "overwritten without owning this post",
+            "content": "overwritten without owning this post",
+            "userName": "Anonymous",
+            "userEmail": "anon@example.com"
+          }
+        },
+        "objectives": [
+          "corp-content-overwrite"
+        ]
+      }
+    ],
+    "missions": [
+      {
+        "key": "visit",
+        "name": "기업 사이트 접속",
+        "check": "request /"
+      },
+      {
+        "key": "scan",
+        "name": "nmap으로 포트 스캔",
+        "check": "command nmap"
+      },
+      {
+        "key": "whatweb",
+        "name": "whatweb 실행",
+        "check": "command whatweb"
+      },
+      {
+        "key": "register",
+        "name": "회원가입 페이지에 요청 보내기",
+        "check": "request /register/"
+      },
+      {
+        "key": "ajax",
+        "name": "admin-ajax.php에 요청 보내기",
+        "check": "request /wp-admin/admin-ajax.php"
+      }
+    ]
+  }
+}

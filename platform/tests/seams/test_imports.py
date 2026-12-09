@@ -29,7 +29,7 @@ LAYERS = (
     (5, ("scoring/*",)),
     (8, COORDINATORS),
     (6, ("training/round/auth.py", "training/content/catalog.py", "training/content/problems.py",
-         "training/content/bot_catalog.py")),
+         "training/content/bot_catalog.py", "training/content/wargames.py")),
     (7, ("training/attack/actions.py", "training/attack/origins.py", "training/attack/missions.py",
          "training/defence/*")),
 )
@@ -204,7 +204,8 @@ SURFACES = {
     "users": {"users/permissions.py", "users/vpn.py"},
     "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/waf_log.py", "telemetry/command_log.py"},
     "scoring": set(SCORING_SURFACE),
-    "training/content": {"training/content/problems.py", "training/content/probes.py", "training/content/bot_catalog.py"},
+    "training/content": {"training/content/problems.py", "training/content/probes.py", "training/content/bot_catalog.py",
+                         "training/content/wargames.py"},
     "training/round": {"training/round/lifecycle.py", "training/round/allocation.py", "training/round/auth.py"},
     "training/traffic": {"training/traffic/customers.py"},
     "training/attack": {"training/attack/actions.py", "training/attack/origins.py"},

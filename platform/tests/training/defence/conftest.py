@@ -51,13 +51,8 @@ SECOND_SENSOR = {"node": "cr-infra", "container": "sensor2", "roles": ["sensor2"
 
 
 def copied_source(into: Path) -> Path:
-    for folder in sorted((REPO / "wargames").iterdir()):
-        if (folder / "wargame.yaml").is_file():
-            (into / "wargames" / folder.name).mkdir(parents=True)
-            for name in ("wargame.yaml", "objectives.yaml"):
-                if (folder / name).is_file():
-                    shutil.copy(folder / name, into / "wargames" / folder.name / name)
-    shutil.copytree(REPO / "cases", into / "cases")
+    for wargame in ("w1", "w2"):
+        (into / "wargames" / wargame).mkdir(parents=True)
     (into / "platform" / "sandbox").mkdir(parents=True)
     shutil.copy(REPO / "platform" / "sandbox" / "declaration.yaml", into / "platform" / "sandbox" / "declaration.yaml")
     shutil.copytree(REPO / "deploy" / "kibana", into / "deploy" / "kibana")

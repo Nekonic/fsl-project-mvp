@@ -137,7 +137,7 @@ def recorded(allocation: Allocation, declared) -> None:
     with allocations.keeping_open(allocation):
         try:
             allocations.wait_until_ready(allocation, pause)
-            cases = attack.cases_of({"case_file": declared.case_file})
+            cases = declared.round_cases
             moved(allocation.pk, total=len(cases))
             folder = Path(settings.CR_PROBES_OUT) / declared.id / "probes"
             folder.mkdir(parents=True, exist_ok=True)
@@ -155,7 +155,7 @@ def recorded(allocation: Allocation, declared) -> None:
                     continue
                 with guard:
                     held[allocation.pk].done.append(case["name"])
-            written(folder, "manifest.json", {"image": declared.image, "cases": listed,
+            written(folder, "manifest.json", {"image": declared.target_image, "cases": listed,
                                               "recorded_at": timezone.now().isoformat()})
             moved(allocation.pk, state=DONE)
         except (errors.DomainError, OSError) as failed:

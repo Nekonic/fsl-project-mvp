@@ -126,7 +126,7 @@ def test_the_platform_reads_the_image_sources_it_bundles():
     from cr.config import RANGE_TEMPLATE
     from sandbox import targets
 
-    for path in (RANGE_TEMPLATE, *(targets.DECLARED.format(wargame=wargame) for wargame in targets.declared(ROOT))):
+    for path in (RANGE_TEMPLATE, *(f"wargames/{wargame}/probes" for wargame in targets.declared())):
         assert any(f"{source}/{path}".startswith(f"{m}/") or f"{source}/{path}" == m
                    for m in mounted), path
 

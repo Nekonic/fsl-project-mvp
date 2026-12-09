@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import F
+from django.utils import timezone
+
+from cr import errors
+from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered
+from domain.wargames import export_errors
+from training.content import catalog
+from training.models import Allocation, Problem, Wargame, WargameVersion
+
+UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
+PASSED_BY_IMPORT = {"passed_by": "import"}
+RECHECK_SECONDS = 5.0
+_built: dict[tuple[str, int], tuple[float, catalog.Wargame]] = {}
+_building = threading.Lock()
+
+
+def source() -> Path:
+    return Path(settings.CR_SOURCE)
+
+
+def stored():
+    return Wargame.objects.filter(deleted=None)
+
+
+def stored_wargame(wargame_id: str) -> Wargame:
+    found = stored().filter(pk=wargame_id).first()
+    if found is None:
+        raise errors.NotFound(code="not_found", path="wargame")
+    return found
+
+
+def latest(found: Wargame) -> WargameVersion | None:
+    return found.versions.order_by("-number").first()
+
+
+def latest_passed(found: Wargame) -> WargameVersion | None:
+    return found.versions.filter(check_state=PASSED).order_by("-number").first()
+
+
+def built(found: Wargame, version: WargameVersion) -> catalog.Wargame:
+    key = (found.pk, version.pk)
+    now = time.monotonic()
+    with _building:
+        held = _built.get(key)
+    if held is not None and now - held[0] < RECHECK_SECONDS and (held[1].name, held[1].lead, held[1].about) == (
+            found.name, found.lead, found.about):
+        return held[1]
+    made = catalog.built(found.pk, version.number, version.document, source(), name=found.name, lead=found.lead,
+                         about=found.about)
+    with _building:
+        _built[key] = (now, made)
+    return made
+
+
+def passed_versions() -> list[tuple[Wargame, WargameVersion]]:
+    held = {}
+    for version in (WargameVersion.objects.filter(check_state=PASSED, wargame__deleted=None)
+                    .select_related("wargame").order_by("wargame_id", "number")):
+        held[version.wargame_id] = (version.wargame, version)
+    return [held[wargame_id] for wargame_id in in_number_order(held)]
+
+
+def usable() -> list[catalog.Wargame]:
+    return [built(found, version) for found, version in passed_versions()]
+
+
+def usable_ids() -> set[str]:
+    return {found.pk for found, _ in passed_versions()}
+
+
+def read(wargame_id: str) -> catalog.Wargame:
+    found = stored().filter(pk=wargame_id).first()
+    version = latest_passed(found) if found is not None else None
+    if version is None:
+        raise errors.Invalid(code="unknown_wargame", path="wargame")
+    return built(found, version)
+
+
+_targets_held: list = []
+
+
+def forget() -> None:
+    with _building:
+        _targets_held.clear()
+        _built.clear()
+
+
+def targets() -> dict[str, Mapping[str, Any]]:
+    now = time.monotonic()
+    with _building:
+        held = list(_targets_held)
+    if held and now - held[0] < RECHECK_SECONDS:
+        return held[1]
+    found = {wargame.pk: version.document for wargame, version in passed_versions()}
+    with _building:
+        _targets_held[:] = [now, found]
+    return found
+
+
+def shown_errors(found) -> tuple[errors.FieldError, ...]:
+    return tuple(errors.FieldError(path=error.path, code=error.code,
+                                   params={name: list(value) if isinstance(value, tuple) else value
+                                           for name, value in error.params}) for error in found)
+
+
+def checked(doc: object) -> Mapping[str, Any]:
+    found = shown_errors(export_errors(doc, SITE_PORTS))
+    if found:
+        raise errors.Invalid(errors=found)
+    return doc
+
+
+def wargame_part(found: Wargame) -> dict[str, str]:
+    return {"name": found.name, "lead": found.lead, "about": found.about}
+
+
+def exported(found: Wargame) -> dict[str, Any]:
+    version = latest(found)
+    if version is None:
+        raise errors.NotFound(code="not_found", path="wargame")
+    return {"wargame": wargame_part(found), "document": version.document}
+
+
+def export(wargame_id: str) -> dict[str, Any]:
+    return exported(stored_wargame(wargame_id))
+
+
+def in_use(found: Wargame) -> bool:
+    return Problem.objects.filter(wargame=found).exists() or Allocation.objects.filter(
+        wargame=found, closed=None).exists()
+
+
+def next_id() -> str:
+    taken = [numbered(wargame_id)[0] for wargame_id in Wargame.objects.values_list("pk", flat=True)
+             if WARGAME_ID.fullmatch(wargame_id)]
+    made = f"w{max(taken, default=0) + 1}"
+    if not WARGAME_ID.fullmatch(made):
+        raise errors.Conflict(code="conflict", path="wargame")
+    return made
+
+
+def named(found: Wargame, given: Mapping[str, Any]) -> None:
+    found.name = given["name"].strip()
+    found.lead = (given.get("lead") or "").strip()
+    found.about = given.get("about") or ""
+
+
+def versioned(found: Wargame, document: Mapping[str, Any], author, state: str = UNCHECKED,
+              result: Mapping | None = None) -> WargameVersion:
+    held = latest(found)
+    return WargameVersion.objects.create(
+        wargame=found, number=(held.number if held else 0) + 1, document=dict(document),
+        author=author if getattr(author, "pk", None) else None,
+        author_name=getattr(author, "username", "") or "", check_state=state, check_result=result)
+
+
+def created(doc: Mapping[str, Any], author, state: str = UNCHECKED, result: Mapping | None = None) -> Wargame:
+    for _ in range(3):
+        try:
+            with transaction.atomic():
+                found = Wargame(pk=next_id())
+                named(found, doc["wargame"])
+                found.save(force_insert=True)
+                versioned(found, doc["document"], author, state, result)
+                return found
+        except IntegrityError:
+            continue
+    raise errors.Conflict(code="conflict", path="wargame")
+
+
+def create(doc: object, author=None) -> Wargame:
+    return created(checked(doc), author)
+
+
+def revision_given(base_revision: object) -> int:
+    if type(base_revision) is not int:
+        raise errors.Invalid(code="required", path="base_revision")
+    return base_revision
+
+
+def update(wargame_id: str, doc: object, base_revision: object, author=None) -> Wargame:
+    given = {key: value for key, value in doc.items() if key != "base_revision"} if isinstance(doc, Mapping) else doc
+    expected = revision_given(base_revision)
+    given = checked(given)
+    with transaction.atomic():
+        moved = stored().filter(pk=wargame_id, revision=expected).update(revision=F("revision") + 1)
+        found = stored().filter(pk=wargame_id).first()
+        if found is None:
+            raise errors.NotFound(code="not_found", path="wargame")
+        if not moved:
+            raise errors.Conflict(code="stale_revision", params={"current_revision": found.revision})
+        named(found, given["wargame"])
+        found.save(update_fields=["name", "lead", "about"])
+        held = latest(found)
+        if held is None or held.document != given["document"]:
+            versioned(found, given["document"], author)
+    return found
+
+
+def delete(wargame_id: str) -> None:
+    found = stored_wargame(wargame_id)
+    if in_use(found):
+        raise errors.Conflict(code="in_use")
+    Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())
+    forget()
+
+
+def import_document(doc: object, author=None, into: str | None = None) -> Wargame:
+    found = imported(checked(doc), author, into)
+    forget()
+    return found
+
+
+def imported(given: Mapping[str, Any], author, into: str | None) -> Wargame:
+    if not into:
+        return created(given, author, PASSED, PASSED_BY_IMPORT)
+    with transaction.atomic():
+        found = stored().select_for_update().filter(pk=into).first()
+        if found is None:
+            raise errors.NotFound(code="not_found", path="into")
+        if found.versions.exists():
+            raise errors.Conflict(code="conflict", path="into")
+        named(found, given["wargame"])
+        found.save(update_fields=["name", "lead", "about"])
+        versioned(found, given["document"], author, PASSED, PASSED_BY_IMPORT)
+    return found
+
+
+def version_part(version: WargameVersion | None) -> dict[str, Any] | None:
+    if version is None:
+        return None
+    return {"number": version.number, "saved": version.saved,
+            "author": version.author.username if version.author else (version.author_name or None),
+            "check_state": version.check_state, "check_result": version.check_result}
+
+
+def summary(found: Wargame) -> dict[str, Any]:
+    passed = latest_passed(found)
+    return {"id": found.pk, **wargame_part(found), "revision": found.revision, "version": version_part(latest(found)),
+            "passed_version": passed.number if passed else None}
+
+
+def document(found: Wargame) -> dict[str, Any]:
+    version = latest(found)
+    return {**summary(found), "document": version.document if version else None}
+
+
+def listed() -> list[Wargame]:
+    held = {found.pk: found for found in stored()}
+    return [held[wargame_id] for wargame_id in in_number_order(held)]
+

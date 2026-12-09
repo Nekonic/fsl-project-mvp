@@ -167,12 +167,13 @@ reading = threading.Lock()
 
 def read(path: Path = DECLARATION, source: Path | None = None) -> Declaration:
     source = Path(source or SOURCE)
-    key = (str(path), str(source), stamped(path, source))
+    held_targets = targets.declared()
+    key = (str(path), str(source), stamped(path, source), tuple(held_targets.items()))
     with reading:
         held = read_before.get(key)
     if held is not None:
         return held
-    found = parsed(path, source)
+    found = parsed(path, source, held_targets)
     with reading:
         if len(read_before) >= KEPT_DECLARATIONS:
             read_before.clear()
@@ -180,11 +181,11 @@ def read(path: Path = DECLARATION, source: Path | None = None) -> Declaration:
     return found
 
 
-def parsed(path: Path, source: Path) -> Declaration:
+def parsed(path: Path, source: Path, held_targets=None) -> Declaration:
     document = yaml.safe_load(Path(path).read_text()) or {}
     entries = document.get("segments") or []
     origins = {entry["id"]: _origins(entry) for entry in entries}
-    definitions = targets.definitions(source)
+    definitions = targets.definitions(source, held_targets)
     roles, compose, hosts, watches = _merged(definitions)
     found = Declaration(
         segments=tuple(

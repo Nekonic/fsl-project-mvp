@@ -3,7 +3,7 @@ import pytest
 from testing import factories
 from tests import rounds
 from tests.shape import refused
-from training.content import catalog, problems
+from training.content import problems
 from training.models import Problem
 
 
@@ -291,16 +291,6 @@ def test_a_learner_is_refused_every_staff_problem_route(saved, as_learner):
     refused(as_learner.post("/api/staff/problems/", factories.round_problem(), format="json"), 403, "not_staff")
     refused(as_learner.get(f"/api/staff/problems/{problem_id}/export/"), 403, "not_staff")
     refused(as_learner.post("/api/staff/problems/validate/", factories.round_problem(), format="json"), 403, "not_staff")
-
-
-def test_the_staff_wargame_list_carries_every_case_of_the_wargame_for_the_editor_s_catalog(source, as_staff):
-    listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
-
-    cases = {case["name"]: case for case in listed["w1"]["cases"]}
-    assert set(cases) == {case.name for case in catalog.read(source, "w1").cases}
-    assert cases["board-normal-search"]["malicious"] is False
-    assert cases["board-sqli-orderby-sqlmap"]["tool_case"] is True
-    assert cases["board-sqli-search"]["recorded"] is True and cases["board-sqli-search"]["title"]
 
 
 def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_how_many_cases_they_hold(source, as_staff):

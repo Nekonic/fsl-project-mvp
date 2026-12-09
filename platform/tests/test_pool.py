@@ -8,7 +8,7 @@ from sandbox import fabric
 from sandbox import openstack, pool, stack_plan, targets
 from testing import fakecloud
 
-BASELINE = targets.declared(fakecloud.ROOT)["w1"].ids_rules
+BASELINE = targets.declared()["w1"].ids_rules
 
 
 @pytest.fixture
@@ -364,7 +364,7 @@ def test_a_slot_runs_the_wargame_its_stack_was_built_for_whatever_its_number(clo
 
 def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
     adapter = fakecloud.adapter(cloud, slots=2)
-    declared = targets.declared(fakecloud.ROOT)
+    declared = targets.declared()
 
     started = {one.wargame: one.baseline_rules("sensor") for one in fakecloud.every_slot(adapter)}
 

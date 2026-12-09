@@ -2,7 +2,7 @@
 # people who replay the wargame's benign requests for as long as a round runs,
 # and the bots that read the site beside them. Every wargame gets the same
 # people, origins, browsers and bots; what they send is the wargame's own
-# benign requests (benign_requests in its wargame.yaml). A wargame with none
+# benign requests (benign_requests in its stored document). A wargame with none
 # has no customers.
 #
 # A person reads in a flow: one benign request that only GETs a page, or one

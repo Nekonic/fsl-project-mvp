@@ -15,7 +15,8 @@ from domain.problems import ROUND_FIELDS, matchups_for, seat_before_matchups_rem
 from domain.round_rules import WARGAME_MATCHUPS
 from sandbox.crs import editable, refusals
 from training.content import bot_catalog, catalog
-from training.models import Posture, Problem, RoundSetup, Wargame
+from training.content import wargames as stored_wargames
+from training.models import Posture, Problem, RoundSetup
 
 DOCUMENT_KEYS = ("problem", "round", "start_posture")
 PROBLEM_DEFAULTS = {"summary": "", "body": "", "published": False}
@@ -27,34 +28,43 @@ def source() -> Path:
 
 
 def read_catalog() -> dict[str, catalog.Wargame]:
-    return {wargame.id: wargame for wargame in catalog.wargames(source())}
+    return {wargame.id: wargame for wargame in stored_wargames.usable()}
+
+
+def read_wargame(wargame_id: str) -> catalog.Wargame:
+    return stored_wargames.read(wargame_id)
 
 
 def customer_traffic() -> dict[str, Any]:
     return catalog.customer_traffic()
 
 
-def sync_wargames() -> dict[str, catalog.Wargame]:
-    declared = read_catalog()
-    for wargame in declared.values():
-        Wargame.objects.update_or_create(id=wargame.id, defaults={
-            "title": wargame.title, "image": wargame.image, "public_url": wargame.public_url,
-            "hosts": list(wargame.hosts),
-            "case_file": wargame.case_file,
-        })
-    return declared
-
-
 def wargames() -> list[catalog.Wargame]:
-    return list(sync_wargames().values())
+    return stored_wargames.usable()
 
 
-def case_titles(wargame_id: str) -> dict[str, str]:
-    return {case.name: case.title or case.name for case in catalog.read(source(), wargame_id).cases}
+def wargame_ids() -> set[str]:
+    return stored_wargames.usable_ids()
+
+
+def snapshot_cases(snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
+    if "cases" in snapshot:
+        return [dict(case) for case in snapshot["cases"] or ()]
+    wargame_id = (snapshot.get("wargame") or {}).get("id")
+    held = read_catalog().get(wargame_id) if wargame_id else None
+    return held.round_cases if held is not None else []
+
+
+def snapshot_case_rows(snapshot: Mapping[str, Any]) -> tuple[catalog.Case, ...]:
+    return tuple(catalog.case_of(case) for case in snapshot_cases(snapshot))
+
+
+def case_titles(snapshot: Mapping[str, Any]) -> dict[str, str]:
+    return {case["name"]: str(case.get("title") or case["name"]) for case in snapshot_cases(snapshot)}
 
 
 def wargame_objectives(wargame_id: str) -> list[dict[str, str]]:
-    return [{"key": tier.key, "name": tier.name} for tier in catalog.read(source(), wargame_id).objectives]
+    return [{"key": tier.key, "name": tier.name} for tier in read_wargame(wargame_id).objectives]
 
 
 def titled(rows, titles: Mapping[str, str]) -> list[dict]:
@@ -66,26 +76,14 @@ def with_expect(rows, expects: Mapping[str, str | None]) -> list[dict]:
 
 
 def probes_of(wargame_id: str) -> dict | None:
-    read = catalog.read(source(), wargame_id)
-    if read.probes is None:
+    held = read_catalog().get(wargame_id)
+    if held is None or held.probes is None:
         return None
-    return {"recorded_at": read.probes.recorded_at, "recorded": len(read.recorded), "total": len(read.cases)}
+    return {"recorded_at": held.probes.recorded_at, "recorded": len(held.recorded), "total": len(held.cases)}
 
 
 def secret_rotates(wargame_id: str) -> bool:
-    return catalog.read(source(), wargame_id).secret_rotates
-
-
-def objective_names(wargame_id: str) -> list[dict[str, Any]]:
-    return [{"key": tier.key, "name": tier.name}
-            for tier in catalog.read(source(), wargame_id).objectives]
-
-
-def cases_of(wargame_id: str) -> list[dict[str, Any]]:
-    read = catalog.read(source(), wargame_id)
-    return [{"name": case.name, "title": case.title or case.name, "malicious": case.malicious,
-             "tool_case": case.tool_case, "recorded": case.name in read.recorded, "expect": case.expect}
-            for case in read.cases]
+    return read_wargame(wargame_id).secret_rotates
 
 
 def waf_files() -> list[str]:
@@ -165,7 +163,7 @@ def shown_errors(found) -> tuple[errors.FieldError, ...]:
 def validate(doc: object) -> list[errors.FieldError]:
     if not isinstance(doc, Mapping):
         return [errors.FieldError(path="", code="not_an_object")]
-    declared = sync_wargames()
+    declared = read_catalog()
     found = list(shown_errors(validate_problem(doc, {
         key: replace(value.for_validation(), steps=bot_catalog.step_ids())
         for key, value in declared.items()})))
@@ -315,9 +313,9 @@ def delete_problem(problem_id: int) -> None:
 
 
 def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
-    return {"id": declared.id, "app": declared.app, "title": declared.title, "image": declared.image,
-            "public_url": declared.public_url, "hosts": list(declared.hosts),
-            "case_file": declared.case_file, "judge_files": list(declared.judge_files)}
+    return {"id": declared.id, "name": declared.name, "version": declared.version, "image": declared.target_image,
+            "port": declared.port, "public_url": declared.public_url, "hosts": list(declared.hosts),
+            "judge_files": list(declared.judge_files)}
 
 
 def objectives_part(declared: catalog.Wargame) -> list[dict[str, Any]]:
@@ -331,7 +329,7 @@ def missions_part(declared: catalog.Wargame, setup: RoundSetup | None) -> list[d
 
 
 def default_missions(wargame_id: str) -> list[dict[str, Any]]:
-    return [dict(step) for step in catalog.read(source(), wargame_id).missions]
+    return [dict(step) for step in read_wargame(wargame_id).missions]
 
 
 def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
@@ -340,7 +338,7 @@ def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
 
 
 def snapshot(found: Problem) -> dict[str, Any]:
-    declared = catalog.read(source(), found.wargame_id)
+    declared = read_wargame(found.wargame_id)
     setup = setup_of(found)
     frozen = {
         "problem": {"id": found.pk, "side": found.side, "title": found.title,
@@ -348,6 +346,7 @@ def snapshot(found: Problem) -> dict[str, Any]:
         "wargame": wargame_part(declared),
         "start_posture": posture_document(found.start_posture),
         "objectives": objectives_part(declared),
+        "cases": declared.round_cases,
         "missions": missions_part(declared, setup),
         "round": None,
     }
@@ -362,12 +361,13 @@ def snapshot(found: Problem) -> dict[str, Any]:
 
 
 def wargame_snapshot(wargame_id: str) -> dict[str, Any]:
-    declared = catalog.read(source(), wargame_id)
+    declared = read_wargame(wargame_id)
     frozen = {
         "problem": None,
         "wargame": wargame_part(declared),
         "start_posture": None,
         "objectives": objectives_part(declared),
+        "cases": declared.round_cases,
         "missions": missions_part(declared, None),
         "round": {"matchups": [matchup.value for matchup in WARGAME_MATCHUPS], "posture": None,
                   "time_limit_s": settings.PVP_TIME_LIMIT_SECONDS, "bot_steps": [],
@@ -394,10 +394,9 @@ def posture(posture_id: int) -> Posture:
 def save_posture(given: object, posture_id: int | None = None) -> Posture:
     if not isinstance(given, Mapping):
         raise errors.Invalid(code="not_an_object")
-    declared = sync_wargames()
     found = [errors.FieldError(path=key, code="unknown_field") for key in given
              if key not in (*POSTURE_KEYS, "wargame")]
-    if given.get("wargame") not in declared:
+    if not stored_wargames.stored().filter(pk=str(given.get("wargame"))).exists():
         found.append(errors.FieldError(path="wargame", code="unknown_wargame"))
     found += posture_errors(given, "")
     if not found and Posture.objects.filter(wargame_id=given["wargame"], name=given["name"]).exclude(

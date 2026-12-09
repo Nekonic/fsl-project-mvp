@@ -8,7 +8,6 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -44,7 +43,6 @@ from training.models import Action, Allocation, Origin, Player, Round, ToolRun
 ATTACKER = box.ATTACKER_ROLE
 CUSTOMERS = customers.CUSTOMERS_ROLE
 PROXY = "proxy"
-CASES = "cases"
 REQUEST_TIMEOUT = 30
 BODY_LIMIT = 262144
 SELF_MARKING_TOOLS = ("curl", "sqlmap")
@@ -374,15 +372,10 @@ def send_as_customer(found: Round, source_ip: str, method: str, path: str, host:
                 started=started, ended=ended)
 
 
-def case_file(found: Round) -> Path:
-    wargame = found.snapshot.get("wargame")
-    if not wargame:
-        raise errors.Conflict(code="round_not_started")
-    return Path(configured().range.source) / CASES / wargame["case_file"]
-
-
 def declared_cases(found: Round) -> list[dict[str, Any]]:
-    return firing.load_cases(case_file(found))
+    if not found.snapshot.get("wargame"):
+        raise errors.Conflict(code="round_not_started")
+    return [dict(case) for case in found.snapshot.get("cases") or ()]
 
 
 def last_fired(found: Round) -> dict[str, LastFired]:
@@ -733,7 +726,7 @@ def read_commands(found: Round) -> int:
 def state(found: Round) -> State:
     held = origins.rows(found)
     wargame = found.snapshot.get("wargame") or {}
-    problem = found.snapshot.get("problem") or {"title": wargame.get("title", "")}
+    problem = found.snapshot.get("problem") or {"title": wargame.get("name", "")}
     return State(
         round=found.pk, matchup=found.matchup, phase=found.phase, started=found.started, ends_at=found.ends_at,
         end_reason=found.end_reason,
@@ -773,10 +766,6 @@ def stop_customers(found: Round) -> None:
 
 def customer_records(found: Round, offset: int, limit: int) -> str:
     return customers.records(range_of(found).runner(CUSTOMERS), offset, limit)
-
-
-def cases_of(wargame: Mapping[str, Any]) -> list[dict[str, Any]]:
-    return firing.load_cases(Path(configured().range.source) / CASES / wargame["case_file"])
 
 
 def probe_request(prepared, host: str) -> dict:

@@ -140,7 +140,7 @@ def test_a_recording_that_outlasts_the_wait_stops_following_and_names_the_route_
 
 
 def test_only_a_wargame_of_the_repository_can_be_recorded():
-    assert command().wargames() == sorted(path.parent.name for path in (ROOT / "wargames").glob("*/wargame.yaml"))
+    assert command().wargames() == sorted(path.parent.name for path in (ROOT / "wargames").glob("*/wargame.json"))
     with pytest.raises(SystemExit):
         command().arguments(["nowhere"])
 

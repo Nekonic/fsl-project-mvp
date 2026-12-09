@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-import copy
 import re
-import threading
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
-import yaml
 from requests.utils import requote_uri
 
 from training.attack.tools import (
@@ -35,22 +31,6 @@ Launch = Callable[..., Any]
 
 class CaseRequestAltered(ValueError):
     pass
-
-
-loaded_before: dict[str, tuple[tuple, list[dict[str, Any]]]] = {}
-loading = threading.Lock()
-
-
-def load_cases(path: str | Path) -> list[dict[str, Any]]:
-    held = Path(path).stat()
-    stamp = (held.st_mtime_ns, held.st_size)
-    with loading:
-        kept = loaded_before.get(str(path))
-    if kept is None or kept[0] != stamp:
-        kept = (stamp, yaml.safe_load(Path(path).read_text(encoding="utf-8")) or [])
-        with loading:
-            loaded_before[str(path)] = kept
-    return copy.deepcopy(kept[1])
 
 
 def build_request(case: dict[str, Any], base_url: str, marker: str | None = None) -> requests.PreparedRequest:

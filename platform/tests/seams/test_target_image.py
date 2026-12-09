@@ -10,6 +10,7 @@ import yaml
 from cr.config import RANGE_TEMPLATE, SITE_PORTS
 from sandbox import declaration, openstack, stack_plan, targets, topology, vpn
 from testing import fakecloud
+from tests import examples
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 COLLECTOR = "10.31.0.2"
@@ -18,12 +19,9 @@ RULES = 'alert http any any -> any any (msg:"shop sqli"; content:"UNION"; sid:91
 
 
 def source_with(tmp_path, wargame="w9", **declared):
-    for name in ("wargames/w1/wargame.yaml", "wargames/w2/wargame.yaml", RANGE_TEMPLATE):
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / name, tmp_path / name)
-    (tmp_path / "wargames" / wargame).mkdir(parents=True)
-    (tmp_path / "wargames" / wargame / "wargame.yaml").write_text(yaml.safe_dump(
-        {"id": wargame, "target_image": IMAGE_ID, "port": 443, "ids_rules": RULES, **declared}))
+    (tmp_path / RANGE_TEMPLATE).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / RANGE_TEMPLATE, tmp_path / RANGE_TEMPLATE)
+    examples.with_target(wargame, {"image": IMAGE_ID, "port": 443, "ids_rules": RULES, **declared})
     return tmp_path
 
 
@@ -46,10 +44,9 @@ def slot_env(node):
 
 def test_only_a_wargame_that_names_a_target_image_has_a_range(tmp_path):
     source = source_with(tmp_path)
-    (source / "wargames/w8").mkdir()
-    (source / "wargames/w8/wargame.yaml").write_text(yaml.safe_dump({"id": "w8", "title": "no image"}))
+    examples.with_target("w8", {"name": "no image"})
 
-    assert list(targets.declared(source)) == ["w1", "w2", "w9"]
+    assert list(targets.declared()) == ["w1", "w2", "w9"]
     definitions = targets.definitions(source)
     assert list(definitions) == ["w1", "w2", "w9"]
     assert definitions["w9"].target == stack_plan.Target(image_id=IMAGE_ID, port=443, ids_rules=RULES)
@@ -64,7 +61,7 @@ def test_the_common_range_fills_the_waf_upstream_with_the_site_address_and_the_w
 
 def test_a_wargame_that_names_no_port_is_served_on_80(tmp_path):
     source = source_with(tmp_path)
-    (source / "wargames/w9/wargame.yaml").write_text(yaml.safe_dump({"id": "w9", "target_image": IMAGE_ID}))
+    examples.with_target("w9", {"image": IMAGE_ID})
 
     definition = targets.definitions(source)["w9"]
     assert definition.target.port == 80 and definition.filling("waf").upstream == "10.30.128.59:80"
@@ -173,11 +170,10 @@ def test_the_site_is_ready_two_seconds_after_its_port_answers_since_its_start_un
     assert sorted(path.name for path in (tmp_path / "state").iterdir()) == ["ready"]
 
 
-def test_the_declaration_is_read_again_when_a_wargame_names_its_image(tmp_path):
+def test_the_declaration_is_read_again_when_a_stored_wargame_changes_its_target(tmp_path):
     source = source_with(tmp_path)
     first = declaration.read(source=source)
-    (source / "wargames/w9/wargame.yaml").write_text(yaml.safe_dump({"id": "w9", "target_image": IMAGE_ID,
-                                                                     "port": 8080, "ids_rules": RULES + "\n"}))
+    examples.with_target("w9", {"image": IMAGE_ID, "port": 8080, "ids_rules": RULES + "\n"})
 
     assert first.definitions["w9"].target.port == 443
     assert declaration.read(source=source).definitions["w9"].target.port == 8080

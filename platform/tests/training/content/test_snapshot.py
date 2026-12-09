@@ -25,8 +25,11 @@ def test_a_snapshot_freezes_the_problem_with_its_revision_posture_and_benign_cas
                                     "limit_floor_rpm", "limit_floor_burst"}
     assert "board-normal-search-with-apostrophe" in frozen["round"]["benign_cases"]
     assert not any(name.startswith("board-sqli") for name in frozen["round"]["benign_cases"])
-    assert [tier["key"] for tier in frozen["objectives"]] == [
-        tier.key for tier in service.catalog.read(service.source(), "w1").objectives]
+    assert [tier["key"] for tier in frozen["objectives"]] == [tier.key for tier in service.read_wargame("w1").objectives]
+    assert {key: value for key, value in frozen["wargame"].items() if key != "name"} == {
+        "id": "w1", "version": 1, "image": service.read_wargame("w1").target_image, "port": 80,
+        "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"], "judge_files": ["reset"]}
+    assert [case["name"] for case in frozen["cases"]] == [case.name for case in service.read_wargame("w1").cases]
     assert json.loads(json.dumps(frozen)) == frozen
 
 

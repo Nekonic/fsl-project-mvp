@@ -1,18 +1,16 @@
 import re
-from pathlib import Path
 
-import yaml
+from tests import examples
 
 ALLOWED_REQUEST_KEYS = {"method", "path", "headers", "json", "data", "params", "prefetch"}
-CASES_DIR = Path(__file__).resolve().parents[2] / "cases"
 
 
 def _request_specs():
-    for path in sorted(CASES_DIR.glob("*.yaml")):
-        for case in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
+    for wargame in examples.EXAMPLES:
+        for case in examples.cases(wargame):
             spec = case.get("request")
             if spec:
-                yield path.name, case.get("name"), spec
+                yield wargame, case.get("name"), spec
 
 
 def test_every_request_case_is_one_the_harness_can_send_as_written():
@@ -34,9 +32,8 @@ def test_every_request_case_is_one_the_harness_can_send_as_written():
         )
 
 
-def test_every_attack_case_names_what_its_alert_must_mention_and_every_case_name_is_unique_across_files():
-    cases = [case for path in sorted(CASES_DIR.glob("*.yaml"))
-             for case in yaml.safe_load(path.read_text(encoding="utf-8")) or []]
+def test_every_attack_case_names_what_its_alert_must_mention_and_every_case_name_is_unique_across_wargames():
+    cases = examples.every_case()
     names = [case["name"] for case in cases]
 
     assert [case["name"] for case in cases if case["malicious"] and not case.get("expect")] == [], (
@@ -46,8 +43,7 @@ def test_every_attack_case_names_what_its_alert_must_mention_and_every_case_name
 
 
 def test_every_case_carries_a_korean_title_for_the_learner():
-    cases = [case for path in sorted(CASES_DIR.glob("*.yaml"))
-             for case in yaml.safe_load(path.read_text(encoding="utf-8")) or []]
+    cases = examples.every_case()
 
     assert [case["name"] for case in cases
             if not re.search("[가-힣]", str(case.get("title") or ""))] == []
