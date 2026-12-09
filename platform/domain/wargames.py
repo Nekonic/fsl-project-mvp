@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+
+from domain.missions import KEY, step_errors
+from domain.types import FieldError
+
+WARGAME_KEYS = ("name", "lead", "about")
+EXPORT_KEYS = ("wargame", "document")
+DOCUMENT_KEYS = ("image", "port", "judge_files", "ids_rules", "objectives", "benign_requests", "attack_requests",
+                 "missions")
+DEFAULT_PORT = 80
+RESET, CHECK = "reset", "check"
+JUDGE_FILES = (RESET, CHECK)
+VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL = "values_any", "values_account", "values_all"
+JUDGES = {VALUES_ANY: RESET, VALUES_ACCOUNT: RESET, VALUES_ALL: RESET, CHECK: CHECK}
+JUDGE_PARAMETERS = {VALUES_ANY: "min_matched", VALUES_ACCOUNT: "account", VALUES_ALL: "coverage", CHECK: "check"}
+OBJECTIVE_KEYS = ("key", "name", "judge", *JUDGE_PARAMETERS.values())
+METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+HTTP_KEYS = ("method", "path", "params", "data", "json", "headers", "prefetch")
+SHARED_REQUEST_KEYS = ("name", "title", "correlation", "request", "timeout")
+BENIGN_KEYS = SHARED_REQUEST_KEYS
+ATTACK_KEYS = (*SHARED_REQUEST_KEYS, "expect", "tool", "args", "objectives")
+CORRELATIONS = ("marker", "window")
+CASE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}")
+RULE_ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectboth")
+
+
+def text_errors(given: Mapping, name: str, at: str, required: bool = False) -> list[FieldError]:
+    value = given.get(name)
+    if value is None and not required:
+        return []
+    if not isinstance(value, str):
+        return [FieldError(f"{at}{name}", "required" if required and value is None else "not_a_text")]
+    if required and not value.strip():
+        return [FieldError(f"{at}{name}", "required")]
+    return []
+
+
+def unknown(given: Mapping, known: Sequence[str], at: str) -> list[FieldError]:
+    return [FieldError(f"{at}{name}", "unknown_field", (("choices", tuple(known)),)) for name in given
+            if name not in known]
+
+
+def wargame_errors(given: object) -> list[FieldError]:
+    if not isinstance(given, Mapping):
+        return [FieldError("wargame", "required" if given is None else "not_an_object")]
+    return (unknown(given, WARGAME_KEYS, "wargame.") + text_errors(given, "name", "wargame.", required=True)
+            + text_errors(given, "lead", "wargame.") + text_errors(given, "about", "wargame."))
+
+
+def export_errors(given: object, ports: Sequence[int]) -> list[FieldError]:
+    if not isinstance(given, Mapping):
+        return [FieldError("", "not_an_object")]
+    return (wargame_errors(given.get("wargame")) + document_errors(given.get("document"), ports, "document.")
+            + unknown(given, EXPORT_KEYS, ""))
+
+
+def document_errors(doc: object, ports: Sequence[int], at: str = "") -> list[FieldError]:
+    if not isinstance(doc, Mapping):
+        return [FieldError(at.rstrip("."), "required" if doc is None else "not_an_object")]
+    judged = judge_files_of(doc)
+    judge_files_hold = not judge_file_errors(doc.get("judge_files"), at)
+    errors = unknown(doc, DOCUMENT_KEYS, at)
+    errors += text_errors(doc, "image", at, required=True)
+    errors += port_errors(doc.get("port", DEFAULT_PORT), ports, at)
+    errors += judge_file_errors(doc.get("judge_files"), at)
+    errors += ids_rule_errors(doc.get("ids_rules", ""), at)
+    errors += objective_errors(doc.get("objectives"), judged if judge_files_hold else JUDGE_FILES, at)
+    names: set[str] = set()
+    errors += request_errors(doc.get("benign_requests", []), f"{at}benign_requests", names, BENIGN_KEYS, set())
+    errors += request_errors(doc.get("attack_requests", []), f"{at}attack_requests", names, ATTACK_KEYS,
+                             objective_keys(doc))
+    errors += step_errors(doc.get("missions", []), f"{at}missions", RESET in judged)
+    return errors
+
+
+def judge_files_of(doc: Mapping) -> tuple[str, ...]:
+    given = doc.get("judge_files")
+    listed = given if isinstance(given, list) else []
+    return tuple(one for one in JUDGE_FILES if one in listed)
+
+
+def port_errors(port: object, ports: Sequence[int], at: str) -> list[FieldError]:
+    if isinstance(port, bool) or not isinstance(port, int) or port not in ports:
+        return [FieldError(f"{at}port", "invalid_choice", (("choices", tuple(ports)),))]
+    return []
+
+
+def judge_file_errors(given: object, at: str) -> list[FieldError]:
+    if not isinstance(given, list) or not given:
+        return [FieldError(f"{at}judge_files", "required", (("choices", JUDGE_FILES),))]
+    errors = [FieldError(f"{at}judge_files[{index}]", "invalid_choice", (("choices", JUDGE_FILES),))
+              for index, one in enumerate(given) if one not in JUDGE_FILES]
+    if not errors and len(set(given)) != len(given):
+        errors.append(FieldError(f"{at}judge_files", "duplicate_key"))
+    return errors
+
+
+def ids_rule_errors(given: object, at: str) -> list[FieldError]:
+    if not isinstance(given, str):
+        return [FieldError(f"{at}ids_rules", "not_a_text")]
+    for number, line in enumerate(given.splitlines(), start=1):
+        kept = line.strip()
+        if kept and not kept.startswith("#") and kept.split(None, 1)[0] not in RULE_ACTIONS:
+            return [FieldError(f"{at}ids_rules", "invalid", (("line", number),))]
+    return []
+
+
+def objective_keys(doc: Mapping) -> set[str]:
+    listed = doc.get("objectives")
+    return {one["key"] for one in listed if isinstance(one, Mapping) and isinstance(one.get("key"), str)} \
+        if isinstance(listed, list) else set()
+
+
+def objective_errors(given: object, judged: tuple[str, ...], at: str) -> list[FieldError]:
+    if not isinstance(given, list) or not given:
+        return [FieldError(f"{at}objectives", "required" if not given else "not_a_list")]
+    errors: list[FieldError] = []
+    keys: set[str] = set()
+    checks: set[str] = set()
+    for index, objective in enumerate(given):
+        here = f"{at}objectives[{index}]."
+        if not isinstance(objective, Mapping):
+            errors.append(FieldError(here.rstrip("."), "not_an_object"))
+            continue
+        errors += unknown(objective, OBJECTIVE_KEYS, here)
+        key = objective.get("key")
+        if not isinstance(key, str) or not KEY.fullmatch(key):
+            errors.append(FieldError(f"{here}key", "not_a_key"))
+        elif key in keys:
+            errors.append(FieldError(f"{here}key", "duplicate_key"))
+        else:
+            keys.add(key)
+        errors += text_errors(objective, "name", here, required=True)
+        errors += judged_errors(objective, judged, here, checks)
+    return errors
+
+
+def judged_errors(objective: Mapping, judged: tuple[str, ...], here: str, checks: set[str]) -> list[FieldError]:
+    judge = objective.get("judge")
+    if judge not in JUDGES:
+        return [FieldError(f"{here}judge", "invalid_choice", (("choices", tuple(JUDGES)),))]
+    errors = [FieldError(f"{here}{name}", "unknown_field") for name in JUDGE_PARAMETERS.values()
+              if name in objective and name != JUDGE_PARAMETERS[judge]]
+    if JUDGES[judge] not in judged:
+        errors.append(FieldError(f"{here}judge", "invalid_choice",
+                                 (("choices", tuple(one for one, file in JUDGES.items() if file in judged)),)))
+    value = objective.get(JUDGE_PARAMETERS[judge])
+    if judge == VALUES_ANY:
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
+            errors.append(FieldError(f"{here}min_matched", "min_value", (("min", 1),)))
+    elif judge == VALUES_ALL:
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            errors.append(FieldError(f"{here}coverage", "invalid"))
+        elif value is not None and value <= 0:
+            errors.append(FieldError(f"{here}coverage", "min_value"))
+        elif value is not None and value > 1:
+            errors.append(FieldError(f"{here}coverage", "max_value", (("max", 1),)))
+    elif not isinstance(value, str) or not value.strip():
+        errors.append(FieldError(f"{here}{JUDGE_PARAMETERS[judge]}", "required"))
+    elif judge == CHECK:
+        if value in checks:
+            errors.append(FieldError(f"{here}check", "duplicate_key"))
+        checks.add(value)
+    return errors
+
+
+def request_errors(given: object, at: str, names: set[str], known: Sequence[str],
+                   objectives: set[str]) -> list[FieldError]:
+    if not isinstance(given, list):
+        return [FieldError(at, "not_a_list")]
+    errors: list[FieldError] = []
+    for index, entry in enumerate(given):
+        here = f"{at}[{index}]"
+        if not isinstance(entry, Mapping):
+            errors.append(FieldError(here, "not_an_object"))
+            continue
+        errors += unknown(entry, known, f"{here}.")
+        name = entry.get("name")
+        if not isinstance(name, str) or not CASE_NAME.fullmatch(name):
+            errors.append(FieldError(f"{here}.name", "not_a_key"))
+        elif name in names:
+            errors.append(FieldError(f"{here}.name", "duplicate_key"))
+        else:
+            names.add(name)
+        errors += text_errors(entry, "title", f"{here}.")
+        if entry.get("correlation", "marker") not in CORRELATIONS:
+            errors.append(FieldError(f"{here}.correlation", "invalid_choice", (("choices", CORRELATIONS),)))
+        timeout = entry.get("timeout")
+        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
+            errors.append(FieldError(f"{here}.timeout", "min_value"))
+        if "objectives" in known:
+            errors += attack_errors(entry, here, objectives)
+        else:
+            errors += http_errors(entry.get("request"), f"{here}.request")
+    return errors
+
+
+def attack_errors(entry: Mapping, here: str, objectives: set[str]) -> list[FieldError]:
+    errors = text_errors(entry, "expect", f"{here}.") if entry.get("expect") != "" else [
+        FieldError(f"{here}.expect", "required")]
+    runs_tool = "tool" in entry
+    if runs_tool == ("request" in entry):
+        errors.append(FieldError(here, "invalid", (("needs", ("request", "tool")),)))
+    elif runs_tool:
+        errors += text_errors(entry, "tool", f"{here}.", required=True)
+        args = entry.get("args", [])
+        if not isinstance(args, list) or not all(isinstance(one, str) for one in args):
+            errors.append(FieldError(f"{here}.args", "not_a_list"))
+    else:
+        errors += http_errors(entry.get("request"), f"{here}.request")
+        if "args" in entry:
+            errors.append(FieldError(f"{here}.args", "unknown_field"))
+    aimed = entry.get("objectives", [])
+    if not isinstance(aimed, list):
+        return errors + [FieldError(f"{here}.objectives", "not_a_list")]
+    errors += [FieldError(f"{here}.objectives[{index}]", "invalid_choice", (("choices", tuple(sorted(objectives))),))
+               for index, key in enumerate(aimed) if key not in objectives]
+    if len(set(map(str, aimed))) != len(aimed):
+        errors.append(FieldError(f"{here}.objectives", "duplicate_key"))
+    return errors
+
+
+def http_errors(given: object, at: str) -> list[FieldError]:
+    if not isinstance(given, Mapping):
+        return [FieldError(at, "required" if given is None else "not_an_object")]
+    errors = unknown(given, HTTP_KEYS, f"{at}.")
+    if given.get("method", "GET") not in METHODS:
+        errors.append(FieldError(f"{at}.method", "invalid_choice", (("choices", METHODS),)))
+    path = given.get("path")
+    if path is None:
+        errors.append(FieldError(f"{at}.path", "required"))
+    elif not isinstance(path, str) or not path.startswith("/") or any(ord(char) <= 0x20 for char in path):
+        errors.append(FieldError(f"{at}.path", "invalid"))
+    for name in ("params", "data", "headers", "prefetch"):
+        if name in given and not isinstance(given[name], Mapping):
+            errors.append(FieldError(f"{at}.{name}", "not_an_object"))
+    return errors
+
+
+def round_cases(doc: Mapping) -> list[dict]:
+    attacks = [{**{name: value for name, value in entry.items() if name != "objectives"}, "malicious": True}
+               for entry in doc.get("attack_requests") or ()]
+    benign = [{**entry, "malicious": False} for entry in doc.get("benign_requests") or ()]
+    return attacks + benign
+
+
+def benign_names(doc: Mapping) -> tuple[str, ...]:
+    return tuple(entry["name"] for entry in doc.get("benign_requests") or ())
+
+
+def aimed_at(doc: Mapping) -> dict[str, tuple[str, ...]]:
+    return {objective["key"]: tuple(entry["name"] for entry in doc.get("attack_requests") or ()
+                                    if objective["key"] in (entry.get("objectives") or ()))
+            for objective in doc.get("objectives") or ()}

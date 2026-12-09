@@ -1,0 +1,189 @@
+import copy
+
+from domain.wargames import (
+    DOCUMENT_KEYS,
+    aimed_at,
+    benign_names,
+    document_errors,
+    export_errors,
+    round_cases,
+    wargame_errors,
+)
+
+PORTS = (80, 443, 8080)
+
+DOCUMENT = {
+    "image": "5323c2dc-dae9-4278-8110-af3c6d99d919",
+    "port": 80,
+    "judge_files": ["reset", "check"],
+    "ids_rules": 'alert http any any -> any any (msg:"probe"; content:"x"; sid:9000001; rev:1;)\n',
+    "objectives": [
+        {"key": "some", "name": "Some accounts", "judge": "values_any", "min_matched": 1},
+        {"key": "admin", "name": "Admin account", "judge": "values_account", "account": "admin"},
+        {"key": "all", "name": "Every account", "judge": "values_all", "coverage": 1.0},
+        {"key": "rogue", "name": "Rogue admin", "judge": "check", "check": "rogue_admin"},
+    ],
+    "benign_requests": [
+        {"name": "normal-search", "title": "Search", "correlation": "marker",
+         "request": {"method": "GET", "path": "/search/", "params": {"q": "it's"}}},
+    ],
+    "attack_requests": [
+        {"name": "sqli-search", "title": "Search injection", "expect": "SQL", "correlation": "marker",
+         "request": {"method": "GET", "path": "/search/", "params": {"q": "' OR 1=1--"}}, "objectives": []},
+        {"name": "sqlmap-dump", "title": "sqlmap dump", "expect": "SQL", "correlation": "marker",
+         "tool": "sqlmap", "args": ["-u", "{target}/?sort=id*"], "objectives": ["some", "admin", "all"]},
+        {"name": "rogue", "title": "Rogue admin", "correlation": "marker", "timeout": 60,
+         "request": {"method": "POST", "path": "/wp-login.php", "data": {"user": "x"}}, "objectives": ["rogue"]},
+    ],
+    "missions": [{"key": "visit", "name": "Visit", "check": "request /"}],
+}
+
+
+def codes(doc, ports=PORTS):
+    return [(error.path, error.code) for error in document_errors(doc, ports)]
+
+
+def changed(edit):
+    doc = copy.deepcopy(DOCUMENT)
+    edit(doc)
+    return doc
+
+
+def test_a_whole_document_has_no_errors():
+    assert codes(DOCUMENT) == []
+
+
+def test_the_document_names_its_keys_and_refuses_others():
+    assert set(DOCUMENT) == set(DOCUMENT_KEYS)
+    assert ("app", "unknown_field") in codes(changed(lambda doc: doc.update(app="board")))
+    assert codes("w1") == [("", "not_an_object")]
+
+
+def test_the_image_is_required():
+    assert codes(changed(lambda doc: doc.update(image=" "))) == [("image", "required")]
+    assert codes(changed(lambda doc: doc.pop("image"))) == [("image", "required")]
+
+
+def test_the_port_comes_from_the_allow_list_and_defaults_to_80():
+    assert codes(changed(lambda doc: doc.update(port=22))) == [("port", "invalid_choice")]
+    assert codes(changed(lambda doc: doc.update(port=True))) == [("port", "invalid_choice")]
+    assert codes(changed(lambda doc: doc.pop("port"))) == []
+
+
+def test_judge_files_name_reset_check_or_both_once():
+    assert codes(changed(lambda doc: doc.update(judge_files=[]))) == [("judge_files", "required")]
+    assert codes(changed(lambda doc: doc.update(judge_files=["reset", "reset", "check"]))) == [
+        ("judge_files", "duplicate_key")]
+    assert codes(changed(lambda doc: doc.update(judge_files=["reset", "verify", "check"]))) == [
+        ("judge_files[1]", "invalid_choice")]
+
+
+def test_each_objective_names_a_judge_whose_file_the_target_has():
+    doc = changed(lambda doc: doc.update(judge_files=["reset"]))
+    assert codes(doc) == [("objectives[3].judge", "invalid_choice")]
+    assert codes(changed(lambda doc: doc["objectives"][0].update(judge="guess"))) == [
+        ("objectives[0].judge", "invalid_choice")]
+
+
+def test_each_judge_reads_only_its_own_parameter():
+    assert codes(changed(lambda doc: doc["objectives"][1].update(coverage=0.5))) == [
+        ("objectives[1].coverage", "unknown_field")]
+    assert codes(changed(lambda doc: doc["objectives"][1].pop("account"))) == [("objectives[1].account", "required")]
+    assert codes(changed(lambda doc: doc["objectives"][0].update(min_matched=0))) == [
+        ("objectives[0].min_matched", "min_value")]
+    assert codes(changed(lambda doc: doc["objectives"][2].update(coverage=1.5))) == [
+        ("objectives[2].coverage", "max_value")]
+    assert codes(changed(lambda doc: doc["objectives"][3].update(check=""))) == [("objectives[3].check", "required")]
+
+
+def test_objective_keys_and_check_names_are_unique_and_named():
+    def twice(doc):
+        doc["objectives"].append(dict(doc["objectives"][3], key="rogue"))
+
+    assert codes(changed(twice)) == [("objectives[4].key", "duplicate_key"), ("objectives[4].check", "duplicate_key")]
+    assert codes(changed(lambda doc: doc["objectives"][0].update(name=""))) == [("objectives[0].name", "required")]
+    assert codes(changed(lambda doc: doc["objectives"][0].update(key="Some Accounts"))) == [
+        ("objectives[0].key", "not_a_key"), ("attack_requests[1].objectives[0]", "invalid_choice")]
+
+
+def test_a_wargame_has_at_least_one_objective():
+    assert codes(changed(lambda doc: doc.update(objectives=[], attack_requests=[]))) == [("objectives", "required")]
+
+
+def test_benign_requests_are_http_requests_with_unique_names():
+    assert codes(changed(lambda doc: doc["benign_requests"][0].update(tool="curl"))) == [
+        ("benign_requests[0].tool", "unknown_field")]
+    assert codes(changed(lambda doc: doc["benign_requests"][0]["request"].pop("path"))) == [
+        ("benign_requests[0].request.path", "required")]
+    assert codes(changed(lambda doc: doc["benign_requests"][0]["request"].update(path="search"))) == [
+        ("benign_requests[0].request.path", "invalid")]
+    assert codes(changed(lambda doc: doc["benign_requests"][0]["request"].update(method="BREW"))) == [
+        ("benign_requests[0].request.method", "invalid_choice")]
+    assert codes(changed(lambda doc: doc["benign_requests"].append(dict(doc["benign_requests"][0])))) == [
+        ("benign_requests[1].name", "duplicate_key")]
+
+
+def test_a_wargame_may_list_no_benign_requests():
+    assert codes(changed(lambda doc: doc.update(benign_requests=[]))) == []
+
+
+def test_attack_requests_send_a_request_or_run_a_tool_and_aim_at_known_objectives():
+    assert codes(changed(lambda doc: doc["attack_requests"][0].update(tool="sqlmap", args=[]))) == [
+        ("attack_requests[0]", "invalid")]
+    assert codes(changed(lambda doc: doc["attack_requests"][1].update(args="-u x"))) == [
+        ("attack_requests[1].args", "not_a_list")]
+    assert codes(changed(lambda doc: doc["attack_requests"][2].update(objectives=["gone"]))) == [
+        ("attack_requests[2].objectives[0]", "invalid_choice")]
+    assert codes(changed(lambda doc: doc["attack_requests"][0].update(name="normal-search"))) == [
+        ("attack_requests[0].name", "duplicate_key")]
+    assert codes(changed(lambda doc: doc["attack_requests"][0].update(expect=""))) == [
+        ("attack_requests[0].expect", "required")]
+
+
+def test_starting_ids_rules_may_be_empty_and_otherwise_are_rules():
+    assert codes(changed(lambda doc: doc.update(ids_rules=""))) == []
+    assert codes(changed(lambda doc: doc.pop("ids_rules"))) == []
+    assert codes(changed(lambda doc: doc.update(ids_rules="# kept off\n\nalert tcp any any -> any any (sid:1;)\n"))) == []
+    assert codes(changed(lambda doc: doc.update(ids_rules="block everything\n"))) == [("ids_rules", "invalid")]
+    assert codes(changed(lambda doc: doc.update(ids_rules=3))) == [("ids_rules", "not_a_text")]
+
+
+def test_mission_steps_follow_the_mission_rules():
+    assert codes(changed(lambda doc: doc.update(missions=[{"key": "x", "name": "x", "check": "ping"}]))) == [
+        ("missions[0].check", "not_a_check")]
+    assert codes(changed(lambda doc: doc.update(judge_files=["check"], objectives=[DOCUMENT["objectives"][3]],
+                                                 attack_requests=[DOCUMENT["attack_requests"][2]],
+                                                 missions=[{"key": "x", "name": "x", "check": "loot"}]))) == [
+        ("missions[0].check", "loot_not_taken")]
+
+
+def test_the_wargame_part_needs_a_name_and_takes_an_optional_lead_and_about():
+    assert [(error.path, error.code) for error in wargame_errors({"name": "Shop"})] == []
+    assert [(error.path, error.code) for error in wargame_errors({"name": " ", "lead": 3})] == [
+        ("wargame.name", "required"), ("wargame.lead", "not_a_text")]
+    assert [(error.path, error.code) for error in wargame_errors({"name": "Shop", "app": "x"})] == [
+        ("wargame.app", "unknown_field")]
+
+
+def test_an_export_holds_the_wargame_part_and_the_document():
+    assert [(error.path, error.code) for error in export_errors(
+        {"wargame": {"name": "Shop"}, "document": DOCUMENT}, PORTS)] == []
+    assert [(error.path, error.code) for error in export_errors(
+        {"wargame": {"name": "Shop"}, "document": changed(lambda doc: doc.update(port=22))}, PORTS)] == [
+        ("document.port", "invalid_choice")]
+    assert [(error.path, error.code) for error in export_errors({"document": DOCUMENT, "id": "w1"}, PORTS)] == [
+        ("wargame", "required"), ("id", "unknown_field")]
+
+
+def test_a_round_fires_attack_requests_as_malicious_cases_and_benign_requests_as_benign_ones():
+    cases = round_cases(DOCUMENT)
+
+    assert [(case["name"], case["malicious"]) for case in cases] == [
+        ("sqli-search", True), ("sqlmap-dump", True), ("rogue", True), ("normal-search", False)]
+    assert "objectives" not in cases[1] and cases[1]["tool"] == "sqlmap"
+    assert benign_names(DOCUMENT) == ("normal-search",)
+
+
+def test_an_objective_holds_the_attack_requests_aimed_at_it():
+    assert aimed_at(DOCUMENT) == {"some": ("sqlmap-dump",), "admin": ("sqlmap-dump",), "all": ("sqlmap-dump",),
+                                  "rogue": ("rogue",)}
