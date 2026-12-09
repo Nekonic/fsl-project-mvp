@@ -105,6 +105,21 @@ def test_taken_loot_is_matched_against_the_reset_values_by_each_values_judge(jud
     assert losses.loot_keys(found) == {"some", "admin", "all"}
 
 
+def test_loot_falls_only_by_the_judge_each_objective_names_whatever_else_its_rule_carries(judged):
+    found = opened(FakeTarget({"site": site()}))
+    for objective in found.snapshot["objectives"]:
+        if objective["key"] in ("rogue", "admin"):
+            objective["rule"]["min_matched"] = 1
+        if objective["key"] == "rogue":
+            objective["rule"]["account"] = "jiwoo"
+    found.save(update_fields=["snapshot"])
+
+    taken = losses.submit_loot(found, {"jiwoo": VALUES["jiwoo"]}, at=AT)
+
+    assert [one.key for one in taken.fell] == ["some"]
+    assert losses.loot_keys(found) == {"some", "admin", "all"}
+
+
 def test_a_wrong_value_loses_nothing(judged):
     found = opened(FakeTarget({"site": site()}))
 
@@ -300,6 +315,14 @@ def test_the_catalog_reads_each_judge_with_its_defaults(judged):
     (["check"], [{"key": "x", "name": "x", "judge": "check"}], "names no check name"),
     (["check"], [{"key": "x", "name": "x", "judge": "check", "check": "same"},
                  {"key": "y", "name": "y", "judge": "check", "check": "same"}], "one check name for two"),
+    (["reset", "check"], [{"key": "x", "name": "x", "judge": "check", "check": "rogue-admin", "min_matched": 1}],
+     "x names min_matched, which judge check does not read"),
+    (["reset"], [{"key": "x", "name": "x", "judge": "values_account", "account": "admin", "min_matched": 1}],
+     "x names min_matched, which judge values_account does not read"),
+    (["reset"], [{"key": "x", "name": "x", "judge": "values_any", "coverage": 0.5}],
+     "x names coverage, which judge values_any does not read"),
+    (["reset", "check"], [{"key": "x", "name": "x", "judge": "values_all", "check": "rogue-admin"}],
+     "x names check, which judge values_all does not read"),
 ])
 def test_a_judge_the_contract_does_not_allow_is_refused_by_name(source, judge_files, tiers, said):
     judged_wargame(source, judge_files=judge_files, tiers=tiers)

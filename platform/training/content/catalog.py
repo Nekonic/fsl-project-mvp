@@ -27,6 +27,8 @@ JUDGE_FILES = "judge_files"
 RESET, CHECK = "reset", "check"
 VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL = "values_any", "values_account", "values_all"
 JUDGES = {VALUES_ANY: RESET, VALUES_ACCOUNT: RESET, VALUES_ALL: RESET, CHECK: CHECK}
+JUDGE_PARAMETERS = {VALUES_ANY: "min_matched", VALUES_ACCOUNT: "account", VALUES_ALL: "coverage", CHECK: "check"}
+OLD_JUDGE_PARAMETERS = ("effect",)
 TIER_FIELDS = ("key", "name")
 MISSIONS = "missions.yaml"
 SOURCES = ("wargame.yaml", "topology.yaml", "traffic.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
@@ -268,6 +270,10 @@ def judged_objective(path: Path, objective: Objective, judged: tuple[str, ...]) 
         raise CatalogBroken(f"{path} {objective.key} judge must be one of {list(JUDGES)}")
     if JUDGES[judge] not in judged:
         raise CatalogBroken(f"{path} {objective.key} judge {judge} needs {JUDGES[judge]} in judge_files")
+    foreign = [name for name in (*JUDGE_PARAMETERS.values(), *OLD_JUDGE_PARAMETERS)
+               if name in objective.rule and name != JUDGE_PARAMETERS[judge]]
+    if foreign:
+        raise CatalogBroken(f"{path} {objective.key} names {', '.join(foreign)}, which judge {judge} does not read")
     rule = dict(objective.rule)
     if judge == VALUES_ANY:
         rule["min_matched"] = rule.get("min_matched", 1)

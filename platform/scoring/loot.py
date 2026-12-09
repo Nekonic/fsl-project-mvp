@@ -290,7 +290,17 @@ def tiers_fired(spec: dict, matched_usernames: set[str], truth: dict[str, str]):
     return fired, coverage
 
 
+JUDGED_BY = {
+    "values_any": lambda tier, matched_usernames, coverage: len(matched_usernames) >= tier["min_matched"],
+    "values_account": lambda tier, matched_usernames, coverage: tier["account"] in matched_usernames,
+    "values_all": lambda tier, matched_usernames, coverage: coverage >= tier["coverage"],
+}
+
+
 def _fires(tier: dict, matched_usernames: set[str], coverage: float) -> bool:
+    if "judge" in tier:
+        judged = JUDGED_BY.get(tier["judge"])
+        return judged is not None and judged(tier, matched_usernames, coverage)
     if "min_matched" in tier:
         return len(matched_usernames) >= tier["min_matched"]
     if "account" in tier:
