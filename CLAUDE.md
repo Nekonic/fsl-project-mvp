@@ -345,8 +345,9 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   the attacker's (DECISIONS 2026-11-24).
   The product runs only on OpenStack: the range is one Heat stack per allocation
   (`cr-slot-<n>`: the VMs kali, waf, infra and target on the stack's own
-  Neutron LANs, booted from role images baked from `deploy/roles/` into
-  Glance), built when a learner presses a wargame with no ready range of it
+  Neutron LANs; kali, waf and infra boot from role images baked from
+  `deploy/roles/` into Glance, the target from the wargame's own image,
+  `target_image` in its `wargame.yaml`, baked by `docs/WARGAME-GUIDE.md`), built when a learner presses a wargame with no ready range of it
   and deleted when the allocation closes; `compute.pool` keeps that many
   ready per wargame (0 by default), built again after a close only for a
   wargame short of its count (`docs/DECISIONS.md` 2026-12-09); `<n>` is

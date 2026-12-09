@@ -31,7 +31,7 @@
 ### 한 라운드의 흐름
 
 1. 운영자가 워게임을 눌러 할당을 열고(`POST /api/allocations/`) range 하나를 받음. 준비된 range가 없으면 그때
-   만들기 시작하고 할당은 `ready: false`로 열림(약 4분, `docs/DECISIONS.md` 2026-12-09).
+   만들기 시작하고 할당은 `ready: false`로 열림(혼자일 때 2분 22초, `docs/DECISIONS.md` 2026-12-09).
 2. 운영자가 그 할당 위에 라운드를 만듦. 매치업과 플레이어를 정하고, 봇 매치업이면 문제를 고름.
 3. 운영자가 라운드를 시작함. 플랫폼이 문제(`pvp`는 워게임)를 고정하고 posture를 적용함. WAF는
    posture가 정하지 않으면 `DetectionOnly`로 시작함. board 비밀번호를 새로 정하고 baseline을 읽음.

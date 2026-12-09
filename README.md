@@ -47,7 +47,7 @@ compose build args로 넘깁니다. 게시판 워게임을 하나 더 만들면 
 ## 구성
 
 플랫폼 VM 한 대에서 콘솔과 API, Elasticsearch, Kibana가 돌아갑니다. 라운드는 range 하나에서 진행합니다. range는
-VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(약 4분). 미리 띄워 둘 수는 워게임마다
+VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니다(혼자일 때 2분 22초, 12-09 측정). 미리 띄워 둘 수는 워게임마다
 `compute.pool`로 정하고 기본은 0입니다(`docs/OPENSTACK.md` §6.4).
 
 | VM | 역할 |
@@ -87,9 +87,10 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
 | 플랫폼 VM | `compute.flavors.platform` | 2 vCPU, 8 GB RAM, 40 GB 디스크 이상(예: `m1.large`) |
 | range의 VM | `compute.flavors.<역할>` | 디스크가 이미지의 `min_disk` 이상(지금 이미지는 모두 30 GB). 지정하지 않으면 `dba.small` |
 
-quota는 인스턴스 1 + 4 × stack 수, floating IP 1개가 필요합니다. vCPU와 RAM은 플랫폼 flavor에 stack마다 역할
-flavor 네 개를 더한 만큼입니다. 기본 stack 4개를 `m1.large`와 `dba.small`로 띄우면 인스턴스 17개, vCPU 18개,
-RAM 40960 MB입니다. 보안 그룹은 stack 수와 상관없이 9개입니다. 계산 방법과 target VM의 메모리 측정값은
+quota는 인스턴스 1 + 4 × 동시에 서는 range 수, floating IP 1개가 필요합니다. 동시에 서는 range 수는 `compute.max_ranges`이고,
+0이면 quota에서 계산하며 `bin/cloud init`은 `max_ranges`, `pool` 합계, 1 중 가장 큰 수로 quota를 확인합니다. vCPU와 RAM은
+플랫폼 flavor에 range마다 역할 flavor 네 개를 더한 만큼입니다. range 하나를 `m1.large`와 `dba.small`로 띄우면
+인스턴스 5개, vCPU 6개, RAM 16384 MB입니다. 보안 그룹은 stack 수와 상관없이 9개입니다. 계산 방법과 target VM의 메모리 측정값은
 [Quotas](docs/OPENSTACK.md#32-quotas-admin-once-init-checks)와
 [Flavors](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses)에 있습니다.
 
@@ -146,7 +147,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 |---|---|
 | `cloud` | `clouds.yaml` 항목 이름 |
 | `network` | 외부 네트워크, 고정 floating IP, DNS, platform과 mgmt CIDR, 플랫폼에 접속할 수 있는 대역(`allowed`) |
-| `compute` | 베이스 이미지, availability zone, 워게임별 stack 수(`pool`), 역할별 flavor와 이미지, target 이미지 태그(`target_tag`) |
+| `compute` | 베이스 이미지, availability zone, 워게임별로 미리 만들어 둘 range 수(`pool`, 기본 0), 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 이미지, target 이미지 태그(`target_tag`) |
 | `keys` | Nova 키페어 이름과 개인키 경로, 플랫폼의 range ssh 키 |
 | `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 신뢰하는 프록시(`trusted_proxies`) |
 | `backups` | `backups/`에 남길 백업 수 |
@@ -234,8 +235,8 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
    `cr-mgmt` 주소는 그대로입니다.
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
-5. 템플릿, 이미지, flavor, `target_tag`가 같은 range stack은 그대로 씁니다. 다른 stack은 `STALE`이 되어 다시
-   만듭니다.
+5. 템플릿, 이미지, flavor, `target_tag`가 같은 range stack은 그대로 씁니다. 다른 stack은 `STALE`이 되어, 그 워게임이
+   `compute.pool` 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
 
 - 이전 VM이 아직 SQLite를 쓰면 `--replace`가 PostgreSQL로 옮깁니다. 손으로 옮기는 법은
   [ARCHITECTURE.md](docs/ARCHITECTURE.md) "DB"에 있습니다.
