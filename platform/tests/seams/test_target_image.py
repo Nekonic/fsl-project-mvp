@@ -181,6 +181,19 @@ def test_the_site_is_ready_only_once_its_port_answers_steadily_so_a_restarting_c
     assert sorted(path.name for path in (tmp_path / "state").iterdir()) == [mark]
 
 
+def test_the_site_is_ready_two_seconds_after_its_port_answers_since_its_start_unit_ends_before_cloud_final(
+        tmp_path):
+    script = script_of(planned(source_with(tmp_path / "source")).node("cr-target"))
+    probe = stack_plan.answering("10.30.128.59", 443)
+    said = (0, 1, 0, 1, 1)
+    moved = script.replace(probe, answers(tmp_path, said)).replace(
+        f"$(seq {stack_plan.SITE_WAIT})", f"$(seq {len(said)})").replace("sleep 1;", "sleep 0;").replace(
+        stack_plan.STATE, str(tmp_path / "state"))
+    subprocess.run(["sh", "-c", moved], check=True, timeout=30)
+
+    assert sorted(path.name for path in (tmp_path / "state").iterdir()) == ["ready"]
+
+
 def test_the_declaration_is_read_again_when_a_wargame_names_its_image(tmp_path):
     source = source_with(tmp_path)
     first = declaration.read(source=source)

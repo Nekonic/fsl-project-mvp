@@ -5,7 +5,6 @@ services:
     image: ghcr.io/nekonic/cr-corp:${CR_IMAGE_TAG:-dev}
     container_name: corp-wp
     hostname: corp-wp
-    restart: unless-stopped
     pull_policy: never
     depends_on:
       corp-db: {condition: service_healthy}
@@ -39,7 +38,6 @@ services:
     image: ghcr.io/nekonic/cr-corp-db:${CR_IMAGE_TAG:-dev}
     container_name: corp-db
     hostname: corp-db
-    restart: unless-stopped
     pull_policy: never
     networks: [backend]
     command: ["--binlog-format=ROW", "--log-bin=binlog", "--server-id=1", "--innodb-rollback-segments=1",

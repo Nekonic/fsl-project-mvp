@@ -1,7 +1,7 @@
 [Unit]
 Description=Warm the corp site with one registration and take the check's baseline before the slot reports ready
-Requires=docker.service
-After=docker.service cloud-init.service cloud-init-network.service
+Requires=docker.service corp-up.service
+After=docker.service corp-up.service cloud-init.service cloud-init-network.service
 Before=cloud-final.service
 
 [Service]

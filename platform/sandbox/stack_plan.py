@@ -26,7 +26,7 @@ BOOTS = {"kali": ("slot-boot.service",), "waf": ("slot-boot.service", "nginx.ser
          "infra": ("slot-boot.service", "sensor.service"), "target": ("wargames.service",)}
 ANSWER_WAIT = 300
 SITE_WAIT = 600
-SITE_STEADY = 10
+SITE_STEADY = 2
 SITE_ROLE = "site"
 WARGAME_COMPOSE = "/opt/wargames/*/compose.yaml"
 SUDO = "ALL=(ALL) NOPASSWD:ALL"

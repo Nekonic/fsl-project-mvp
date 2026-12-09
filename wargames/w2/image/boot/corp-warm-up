@@ -16,6 +16,7 @@ WITHIN = 5.0
 REQUEST_SECONDS = 60
 DEADLINE_SECONDS = 600
 PAUSE_SECONDS = 3
+REGISTERED = (301, 302, 303)
 
 
 class Unredirected(urllib.request.HTTPRedirectHandler):
@@ -43,13 +44,17 @@ def answered(request: urllib.request.Request) -> tuple[int, str]:
         return refused.code, ""
 
 
+def strong_password() -> str:
+    return f"Warm-{secrets.token_hex(4)}-Up{secrets.randbelow(10)}"
+
+
 def registration(host: str) -> tuple[int, float]:
     status, page = answered(urllib.request.Request(f"{SITE}{FORM}", headers={"Host": host}))
     nonce = NONCE.search(page)
     if status >= 400 or nonce is None:
         return status, 0.0
     login = f"sitecheck-{secrets.token_hex(4)}"
-    password = secrets.token_urlsafe(12)
+    password = strong_password()
     form = {"form_id": "5", "_wpnonce": nonce.group(1), "um_request": "", "_wp_http_referer": FORM,
             "user_login-5": login, "first_name-5": "Site", "last_name-5": "Check",
             "user_email-5": f"{login}@example.com", "user_password-5": password,
@@ -70,7 +75,7 @@ def main() -> None:
         except (OSError, urllib.error.URLError) as exc:
             status, took = 0, 0.0
             print(f"{FORM} did not answer: {exc}", flush=True)
-        if 0 < status < 400 and took <= WITHIN:
+        if status in REGISTERED and took <= WITHIN:
             print(f"{FORM} answered a registration with {status} in {took:.1f} s", flush=True)
             return
         print(f"{FORM} answered {status or 'nothing'} in {took:.1f} s; trying again", flush=True)
