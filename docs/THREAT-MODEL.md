@@ -257,7 +257,7 @@ origin, so a script that ran there would run as the console. None runs:
   control port) and udp 5140 only from `cr-senders` (the infra VM's).
 
 **Each allocation's range is one Heat stack of four VMs.** `sandbox/openstack.py`
-renders it (`sandbox/stack_plan.py`) from `wargames/<wargame>/topology.yaml`:
+renders it (`sandbox/stack_plan.py`) from the common `deploy/range/topology.yaml`:
 kali, waf, infra and target, on five Neutron networks of the stack's own
 (`internet`, `dmz`, `web-outer`, `web-inner`, `mgmt`). The attack seat holds
 a root shell on kali (`kali` with passwordless sudo, through the web
@@ -303,13 +303,13 @@ guest, so root on kali cannot change it:
   and the log server relays a sender's lines only under the tags the WAF's
   logs carry (`modsecurity` and `nginx`), so the WAF cannot pass a line off as
   Suricata's.
-- The target runs the wargame under Docker: every container drops all
-  capabilities and runs with `no-new-privileges`
-  (`deploy/roles/target/wargames.yaml`); the database is on an internal
-  Docker network inside the VM.
-- The platform's reads of the boxes run on the VMs over ssh: the loot and effect
-  reads through `docker exec` on the target (`scoring/loot.py`,
-  `scoring/effect.py`).
+- The target boots the wargame's own image; the example images run their
+  service under Docker with the database on an internal Docker network inside
+  the VM (`docs/WARGAME-GUIDE.md`).
+- The platform's reads of the boxes run on the VMs over ssh: on the target it
+  runs only the judge files `/opt/range/reset` and `/opt/range/check`, as root,
+  and only when root owns the file and no one else may write it
+  (`scoring/loot.py`, `scoring/effect.py`).
 - A closed allocation's slot is refilled: the stack is deleted and created
   again (`sandbox/refill.py`, the `refill` service), so nothing a learner
   wrote on kali or the WAF reaches the next allocation.

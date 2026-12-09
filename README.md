@@ -73,12 +73,11 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
 - x86_64 호스트, Kolla-Ansible 2025.1 이상, Heat. compute node는 KVM을 권장합니다.
 - [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)와 floating IP pool, [인터넷 연결](docs/OPENSTACK.md#26-internet-egress)
 - [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
-- Glance의 역할 이미지 4개. 기본 이름은 `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1`이고
-  `compute.images`에서 바꿉니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
+- Glance의 역할 이미지 3개. 기본 이름은 `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`이고
+  `compute.images`에서 바꿉니다. target VM은 워게임마다 자기 이미지(`wargame.yaml`의 `target_image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
   굽는 법은 [이미지](docs/OPENSTACK.md#36-images)에 있습니다.
   - 이미지의 `min_disk`는 이미지를 구운 빌더 VM의 디스크 크기가 됩니다. 이 값이 range VM의 flavor 디스크보다 크면
     stack이 뜨지 않습니다.
-  - target 이미지를 구울 때 받은 board, corp 이미지의 태그를 `compute.target_tag`에 적습니다.
 - 공개 DNS의 와일드카드 A 레코드 `*.range.fsl.aps.or.kr` → edge의 인터넷 주소(121.134.88.42), 프록시 없이(DNS only).
   다른 도메인을 쓰면 플랫폼 환경 변수 `CR_SITE_DOMAIN`에 적습니다.
 
@@ -147,7 +146,7 @@ floating IP이고, 아래 명령의 `ADDRESS`도 이 주소입니다.
 |---|---|
 | `cloud` | `clouds.yaml` 항목 이름 |
 | `network` | 외부 네트워크, 고정 floating IP, DNS, platform과 mgmt CIDR, 플랫폼에 접속할 수 있는 대역(`allowed`) |
-| `compute` | 베이스 이미지, availability zone, 워게임별로 미리 만들어 둘 range 수(`pool`, 기본 0), 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 이미지, target 이미지 태그(`target_tag`) |
+| `compute` | 베이스 이미지, availability zone, 워게임별로 미리 만들어 둘 range 수(`pool`, 기본 0), 동시에 설 수 있는 range 수(`max_ranges`, 0이면 quota에서 계산), 역할별 flavor와 kali, waf, infra 이미지 |
 | `keys` | Nova 키페어 이름과 개인키 경로, 플랫폼의 range ssh 키 |
 | `platform` | stack 이름, 저장소, ref, 공개 주소(`public_url`), 신뢰하는 프록시(`trusted_proxies`) |
 | `backups` | `backups/`에 남길 백업 수 |
@@ -206,7 +205,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 
 | 증상 | 확인할 곳 | 조치 |
 |---|---|---|
-| stack이 `SETUP_FAILED` | 그 VM의 `/var/lib/cr/failed`와 `/var/log/cloud-init-output.log`. target은 이미지 태그가 `compute.target_tag`와 다르면 그 `image:` 줄이 남음 | |
+| stack이 `SETUP_FAILED` | 그 VM의 `/var/lib/cr/failed`와 `/var/log/cloud-init-output.log`. target은 사이트 포트가 600초 안에 2초 연속 답하지 않으면 그 주소와 포트가 남음 | |
 | stack이 `NOT_STANDING`, `no active image ... in Glance` | `compute.images`의 이름과 Glance의 이미지 | 이미지를 굽거나 있는 이름을 `compute.images.<역할>`에 적고 `uv run bin/cloud up --replace` |
 | stack이 `CREATE_FAILED` | `GET /api/staff/range/pool/`의 `failures`(Heat의 `stack_status_reason`) | |
 | 플랫폼이 응답하지 않음 | `ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS`로 들어가 `systemctl status cr-platform`, `sudo docker logs cr-platform` | |
@@ -235,7 +234,7 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
    `cr-mgmt` 주소는 그대로입니다.
 4. DB 복원과 API 응답을 확인한 뒤에 이전 stack을 지웁니다. 중간에 실패하면 floating IP와 포트를 이전 VM에 돌려주고
    새 stack을 지웁니다.
-5. 템플릿, 이미지, flavor, `target_tag`가 같은 range stack은 그대로 씁니다. 다른 stack은 `STALE`이 되어, 그 워게임이
+5. 템플릿, 이미지, flavor가 같은 range stack은 그대로 씁니다. 다른 stack은 `STALE`이 되어, 그 워게임이
    `compute.pool` 수보다 모자라면 다시 만들고 아니면 지웁니다(기본 0이면 모두 지움).
 
 - 이전 VM이 아직 SQLite를 쓰면 `--replace`가 PostgreSQL로 옮깁니다. 손으로 옮기는 법은

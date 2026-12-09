@@ -11,7 +11,7 @@ in the same commit. Below it the entries are append-only, newest last.
 
 ### Scoring
 
-- The primary score is the objectives the red team took; the target's own stored data decides a loss (board: loot that exactly matches the round-start snapshot of its secret; corp: its own database), never the platform's belief about an attack. (2026-11-19)
+- The primary score is the objectives the red team took; the target's own judge files decide a loss (taken loot that exactly matches the values `/opt/range/reset` printed at round start, or an objective `/opt/range/check` prints), never the platform's belief about an attack. (2026-11-19, 2026-12-09)
 - The score is which objectives the red team took, in the order `objectives.yaml` writes them, with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08)
@@ -25,8 +25,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - Internet scanners are neither benign nor attack and enter no score; the rule test does not replay them. (2026-11-22)
 - The final judge runs on the first read once `CR_JUDGE_AFTER_SECONDS` has passed since the end; until then the score is pending. (2026-11-22)
 - A round ends (`ended`) as soon as the attacker is cut off (edge emptied, tool runs stopped); revoking the terminals and the tunnel, stopping the customers and the last log reads come after it, and the judge waits for them. A forfeit answers once the round is marked ending; the cut and the end follow in the same process. (2026-12-03)
-- The board's secret is set at random at every round start, so a board allocation can start another scored round after a loss; corp refuses one. (2026-11-30)
-- A wargame may name `judge_files` instead of `objective_model`: the platform runs `/opt/range/reset` (the values taken loot is matched against, set again every round) and `/opt/range/check` (the objectives lost, each with its time and evidence) on the target as root, with no input, inside 120 s, only when root owns the file and no one else may write it; each objective names one judge (`values_any`, `values_account`, `values_all`, `check`) and falls by that judge only; output outside the contract leaves the ground truth unavailable and loses nothing; a wargame with `reset` may start again on an allocation that lost an objective. (2026-12-09)
+- A wargame whose judge files include `reset` sets its values again at every round start, so its allocation can start another scored round after a loss; one judged only by `check` refuses one. (2026-11-30, 2026-12-09)
+- Every wargame names `judge_files`: the platform runs `/opt/range/reset` (the values taken loot is matched against, set again every round) and `/opt/range/check` (the objectives lost, each with its time and evidence) on the target as root, with no input, inside 120 s, only when root owns the file and no one else may write it; each objective names one judge (`values_any`, `values_account`, `values_all`, `check`) and falls by that judge only; output outside the contract leaves the ground truth unavailable and loses nothing; the platform reads no target database itself. (2026-12-09)
 
 ### Defence
 
@@ -41,7 +41,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
 - A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; corp has no customers and so no mistakes; an AI defender is never counted. (2026-12-06)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
-- Each wargame's sensor starts on its own rules (`board.rules`, `corp.rules`). (2026-11-28)
+- Each wargame's sensor starts on its own rules, the `ids_rules` of its `wargame.yaml`. (2026-11-28, 2026-12-09)
 - CRS 920350 is removed at the WAF. (2026-11-25)
 - The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008), so every record fits the 64 KiB the log path to Elasticsearch carries. (2026-12-07)
 - A request CRS refused still meets the server's `deny`, so a deny spends the origin. (2026-11-29)
@@ -103,6 +103,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
+- The target boots the wargame's own image (`target_image`); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15621,3 +15622,25 @@ Replaces: `\bfree_slot\(|\brefill_slot\(|pool\.assigned\(` in `platform/`
 Replaces: `waiting_range` in `front/src/`, `strings/`
 Replaces: `미리 띄워 둔` in `README.md`, `docs/ARCHITECTURE.md`, `docs/OPENSTACK.md`
 Replaces: `kept ready in a pool, deleted and built again` in `README.md`, `docs/ARCHITECTURE.md`, `docs/OPENSTACK.md`
+
+## 2026-12-09 — The old target path is deleted; the WAF reaches 443 and 8443 over HTTPS
+
+User-orders #184 P5. w1 and w2 boot from their own images (`w1-board-v2`, `w2-corp-v2`) and are judged by their own
+`/opt/range/reset` and `/opt/range/check` since P4, so the path that kept the platform knowing each target is deleted:
+the target role image (`deploy/roles/target/`, `cr-target-bake*`, `compute.target_tag`, `compute.images.target`),
+each wargame's `topology.yaml` (every wargame is planned on the common `deploy/range/topology.yaml`), the warm-up,
+`objective_model` and `secret` (a wargame without `judge_files` is refused), the board's auth-users route and the
+WAF's `/internal/` block, and the platform's own reading of the board's `auth_user` and corp's binary log. Rounds
+stored before the change keep their results: migration `training/0025` rewrites their snapshots into the judge-file
+form. Old `cloud.yaml` files still parse; `compute.target_tag` and `compute.images.target` are read and ignored.
+
+The WAF now proxies with `/etc/nginx/slot/proxy.conf`, which `slot-boot` writes from `SITE_SCHEME` in the slot env:
+`https` for a wargame on 443 or 8443 (`proxy_ssl_verify off`, the site name as SNI), `http` otherwise. The target is a
+service the wargame's author brings, often with a self-signed certificate, and the WAF sits in front of it inside the
+range, so verifying it would only refuse such targets.
+
+The WAF image must be baked again for `proxy.conf`; until it is, a WAF from an earlier bake proxies over HTTP. The
+w1 image baked before this change still serves the auth-users route; with the WAF's `/internal/` block gone the
+route would answer an attacker, so w1 is baked again from this commit before the new WAF image goes live
+(`test/test_board_exfil.py` asserts a 404).
+

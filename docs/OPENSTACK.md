@@ -210,8 +210,8 @@ mechanism). §8 has the symptom.
 
 **MTU.** The tenant networks' MTU is 1442 on OVN (Geneve) and 1450 on VXLAN with
 ML2/OVS. Neutron hands it to every VM, the platform VM sets Docker's MTU to its
-network's (§5.1), and the target bake sets Docker's to the builder's
-(`deploy/roles/target/install.sh`, `CR_MTU` overrides it).
+network's (§5.1), and a wargame's target image sets Docker's to its builder's
+(`docs/WARGAME-GUIDE.md` 2.2).
 
 ### 2.1 Install and deploy [admin, once]
 
@@ -408,7 +408,7 @@ allow ran only once the install stopped waiting on the update's exit.
 | Who | Reaches | For |
 |---|---|---|
 | platform VM (cloud-init, `cr-platform.service`, `cr-venv`, `cr-geoip.timer`) | mirror.kakao.com; github.com; ghcr.io; docker.elastic.co; geoip.elastic.co; pypi.org and files.pythonhosted.org | `apt` (Docker, git, nodejs, chrony); `git clone` of `platform.repository` and the uv release tarball; `cr-platform`; Elasticsearch, Kibana and Filebeat; `bin/fetch-geoip`; `uv sync` into `/opt/cr/.venv` |
-| a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra, target); ghcr.io (target) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` and MySQL; `cr-board`, `cr-corp`, `cr-corp-db` |
+| a builder baking a role image (`deploy/roles/<role>/install.sh`, §3.6) | mirror.kakao.com (Ubuntu roles), Kali's apt mirror (kali); github.com and nginx.org (waf); Docker Hub (infra) | the role's packages; ModSecurity, its connector, nginx's source and CRS; `jasonish/suricata` |
 | the controller node, where `bin/cloud` runs | the cloud's API; the floating IP; github.com; ghcr.io; pypi.org and files.pythonhosted.org | `bin/cloud`; `git ls-remote`; the check that the images can be pulled; `uv run`'s sync |
 
 A range stack has no way to the Internet: none of its LANs has a Neutron
@@ -543,7 +543,7 @@ flavor fits.
 | Key | Use | Notes |
 |---|---|---|
 | `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
-| `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target runs the wargame's front and MySQL under Docker, with the memory limits of `deploy/roles/target/wargames.yaml` |
+| `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target boots the wargame's own image (`target_image` in its `wargame.yaml`), whose `min_disk` the target flavor must hold |
 
 **(this cloud)** The cloud has `m1.large` (8 GB / 2 vCPU / 60 GB), `m1.medium`
 (4 GB / 2 vCPU / 30 GB), `dba.small`, `dba.medium` (8 GB / 4 vCPU / 40 GB) and
@@ -695,7 +695,8 @@ Glance holds three kinds of image:
 |---|---|---|
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
-| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`, `cr-target-bake1` (**(this cloud)** since 2026-12-08 `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9`, `cr-target-bake6`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-08 `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
+| each wargame's target image (**(this cloud)** `w1-board-v2`, `w2-corp-v2`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `target_image` of the wargame's `wargame.yaml` | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -739,16 +740,14 @@ the machine id (`cloud-init clean --logs`, an empty `/etc/machine-id`), so
 every range VM booted from the snapshot is a new instance. The role's boot
 units wait for `/etc/slot.env` (`ConditionPathExists`), so they do nothing on
 the builder. A few files in a role directory are links into the repo
-(`infra/suricata.yaml` and `infra/local.rules` into `deploy/suricata/`, the
-target's compose files into each wargame's `compose.yaml`); copy the directory
-with the links resolved.
+(`infra/suricata.yaml` and `infra/local.rules` into `deploy/suricata/`); copy
+the directory with the links resolved.
 
 | Role | Builder's base | `install.sh` installs |
 |---|---|---|
 | `kali` | the Kali base | `kali-linux-headless` and the tools of the Kali container before (nmap, sqlmap, nikto, whatweb, ffuf, gobuster, hydra, dirb, mitmproxy and others), the stamp proxy as `web-proxy.service`, auditd recording the `kali` account's `execve` (rules `/etc/audit/rules.d/60-commands.rules`, `pam_loginuid` in `/etc/pam.d/sudo-i` for `sudo -i -u kali`) with its syslog plugin and rsyslog shipping them to 121.134.88.42:514/tcp, `command-heartbeat.timer` every 30 s (since `cr-kali-bake7`; earlier images kept a bash hook's `/var/log/commands.log`), the `command-mark` program the `kali` and `root` bash shells run at each prompt and before each typed line, audited under the key `mark`, and `bash` as root's shell (since `cr-kali-bake8`), `set-origin` (which leaves that port out of the origin SNAT), `slot-boot`, `set-peer` with `wireguard-tools` and `net.ipv4.ip_forward = 1` (the learner's tunnel; images baked before 2026-11-25 lack it), and a key-only `kali` user with bash and passwordless sudo; `board.com` and `corp.com` resolve to 121.134.88.42 in images before `cr-kali-bake11`; the slot's cloud-init writes the range's one site name `w<n>.range.fsl.aps.or.kr` to `/etc/hosts` at every boot (DECISIONS 2026-12-07 「Wargames are numbered」); sslh's systemd generator masked and `cloud-init.target` wanted by `multi-user.target`, so cloud-init runs on every boot (`docs/TROUBLESHOOTING.md` "A Kali VM booted without cloud-init"); `/etc/kali-motd/disable-all`, so the terminal's login shell inside a login shell does not print Kali's cloud banner twice (since `cr-kali-bake6`) |
-| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, which writes `/etc/nginx/slot/upstream.conf` and `server_name.conf` from the slot's `SITE_UPSTREAM` and `SITE` for the one `default_server`, and the one defence file `/etc/nginx/defence/server.conf` beside `http.conf` (since `cr-waf-bake12`; earlier images hold a server per wargame with `board.listen`, `corp.listen` and a defence file per site, and the slot env since 2026-12-07 no longer sends what their `slot-boot` reads) |
+| `waf` | `compute.base_image` | nginx 1.24 from Ubuntu, ModSecurity 3.0.16 and its nginx connector built from release tarballs checked by SHA-256, CRS 4.25.1, the repo's `modsecurity.conf` and `sites.conf` (installed as `/etc/nginx/conf.d/sites.conf`; images baked before 2026-11-28 carry it as `conf.d/board.com.conf`; the JSON access log of every request, whose `refused` is a 400 or 403 the site did not answer itself and which carries `request_time` and `upstream_time`, both since `cr-waf-bake8`), rsyslog, nftables, python3, the scratch CRS test's `probe.conf` and `probe-upstream.py` in `/usr/local/share/cr/` with its scratch folder `/var/lib/cr-crstest`, the `analyst` account (`analyst.sh`), the `nginx` reload wrapper in `/usr/local/sbin` and its `nginx.service` drop-in, `slot-boot`, which writes `/etc/nginx/slot/upstream.conf`, `server_name.conf` and `proxy.conf` from the slot's `SITE_UPSTREAM`, `SITE` and `SITE_SCHEME` for the one `default_server` (`proxy.conf` passes to the site over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over HTTP otherwise, since `cr-waf-bake15`; earlier images proxy over HTTP and pass `/internal/` to the site's 404 page), and the one defence file `/etc/nginx/defence/server.conf` beside `http.conf` (since `cr-waf-bake12`; earlier images hold a server per wargame with `board.listen`, `corp.listen` and a defence file per site, and the slot env since 2026-12-07 no longer sends what their `slot-boot` reads) |
 | `infra` | `compute.base_image` | nftables, conntrack, tcpdump, bridge-utils, ethtool, rsyslog, Docker with `bridge: none` and no iptables, the pinned `jasonish/suricata` image (`suricata -T` run on the repo's config and rules), the `suricatasc` wrapper (`docker exec -i sensor suricatasc`; `-c reload-rules` first copies the rule file to `/var/lib/cr-reloaded/ids`, refuses a copy with `config: logging`, loads that copy and prints only suricatasc's reply; images before 2026-12-06 also printed the platform's warning of normal requests the rules alert on), the `tcpdump` wrapper in `/usr/local/sbin` (`br0` only, the capture written as `analyst` under its home), `edge.nft` with the `pool` and `spent` sets and, since `cr-infra-bake6`, an input accept of 514/tcp on the router's address from Kali's own address only, `log-relay.conf` relaying Kali's audit records (`audisp-syslog`, taken on that address) to the collector as `kali-<slot> kali-audit`, the offline rule test's scratch folder `/var/lib/cr-ruletest`, `sensor.service`, `slot-boot`, the `analyst` account (`analyst.sh`) with the `suricata` wrapper (`docker exec sensor suricata -T`); `suricata` itself is only in the `sensor` container |
-| `target` | `compute.base_image` | Docker and Compose; each wargame's compose file (`/opt/wargames/w1`, `w2` since `cr-target-bake6`) rendered for a VM (`render.py`: fronts published on `SITE_ADDRESS`, the site name `SITE_NAME` in `extra_hosts` and corp's `CR_WP_URL`, databases on the internal `<w>_backend`), their images pulled from GHCR at `CR_IMAGE_TAG` (required), brought up once and their volumes kept as the pristine data, `wargames.service` |
 
 The Ubuntu roles point apt at the Kakao mirror, purge `snapd` and
 `modemmanager`, and retry `apt-get` up to ten times (§2.6).
@@ -771,7 +770,7 @@ openstack server create --image ubuntu-24.04 --flavor m1.medium --network cr-pla
   --security-group cr-platform --key-name fsl-claude --wait cr-bake-waf2
 openstack floating ip create provider; openstack server add floating ip cr-bake-waf2 <address>
 scp -r deploy/roles/waf ubuntu@<address>:/tmp/waf          # scp -r follows the links
-ssh ubuntu@<address> 'sudo sh /tmp/waf/install.sh'          # the target: sudo env CR_IMAGE_TAG=<compute.target_tag> sh ...
+ssh ubuntu@<address> 'sudo sh /tmp/waf/install.sh'
 openstack server stop cr-bake-waf2
 openstack server image create --wait --name cr-waf-bake2 cr-bake-waf2
 openstack server delete cr-bake-waf2; openstack floating ip delete <address>
@@ -921,14 +920,9 @@ The unused `cr-kali-bake3` was deleted for Glance room first. waf and infra
 
 A range stack names its images by `compute.images`, and the stack's digest
 holds the names, not the content (§6, §7): bake a changed role under a new
-name. The target holds the board and corp images it pulled at bake, so a
-changed wargame image reaches the range only through a new target bake. That
-bake's `CR_IMAGE_TAG` is the full commit `compute.target_tag` names (§4); a
-new target bake is a new image name and a new `target_tag`, both in the
-digest, so every stack is replaced. The target's boot refuses to report ready
-when an `image:` line in `/opt/wargames/*/compose.yaml` carries another tag,
-and writes those lines into `/var/lib/cr/failed` (§6). A line pinned by digest
-(`mysql@sha256:...`) has no tag and passes.
+name. The target boots the Glance image `target_image` names in the wargame's
+`wargame.yaml`; a new target bake is a new id there, in the digest, so that
+wargame's stacks are replaced.
 
 On 2026-12-01 (UTC+9) `cr-infra-bake6` was baked from `dev` (the router's
 514/tcp from Kali and the relay of Kali's audit records) on a `dba.small`
@@ -1231,6 +1225,11 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF: a customer's cl
 
 ### 3.9 A random board secret per round (target rebake)
 
+Retired on 2026-12-09 with the target role image: the platform sets no password
+and reads no board route; w1's own `/opt/range/reset` puts the customers' seed
+passwords back and prints every account's hash (`docs/ARCHITECTURE.md`, judge
+files). What follows is the record of that change.
+
 A round's start runs `python manage.py set_passwords` in the board
 container (the `rotate` command of `wargames/w1/objectives.yaml`'s
 secret) before it reads the baseline. The command reads a JSON map of
@@ -1334,14 +1333,13 @@ in a container's environment.
 | `network.address` | `""` (**(this cloud)** `192.168.2.247`) | optional; a floating IP the project already holds. The stack associates it and never releases it, so the address survives `bin/cloud down` and every rebuild. If empty, the stack allocates a new one (§5.1) |
 | `network.dns` | `[8.8.8.8, 8.8.4.4]` | the platform network's DNS |
 | `network.allowed` | `[0.0.0.0/0]` | optional; the source networks the group `cr-platform` takes ssh, the Kali jump 2222, 8000 and the WireGuard ports udp 51820-51919 from, one rule per network and port. `init` writes the default. Keep the network `bin/cloud` runs from in it, or the rebuild cannot reach the VM over ssh. Without it, open to all |
-| `network.platform`, `.mgmt` | `10.20.0.0/24`, `10.31.0.0/24` | The platform VM's network and the fabric's `cr-mgmt`, where every range VM has its control port. The ranges must be private and must not overlap. They must also stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks and the declared origins. A range stack's own LANs take their addresses from `wargames/<w>/topology.yaml`, the same in every stack (§6) |
+| `network.platform`, `.mgmt` | `10.20.0.0/24`, `10.31.0.0/24` | The platform VM's network and the fabric's `cr-mgmt`, where every range VM has its control port. The ranges must be private and must not overlap. They must also stay outside Docker's default local address pools (172.17.0.0/16 to 172.31.0.0/16 and 192.168.0.0/16, moby `daemon/libnetwork/ipamutils/utils.go`), `compose.yaml`'s networks and the declared origins. A range stack's own LANs take their addresses from `deploy/range/topology.yaml`, the same in every stack (§6) |
 | `compute.base_image` | `ubuntu-24.04` | the platform VM, and the builder of the Ubuntu role images (§3.6) |
 | `compute.availability_zone` | `""` | the platform VM and every range VM; if empty, Nova chooses |
 | `compute.flavors` | `platform`, and `kali`, `waf`, `infra`, `target` | §3.3. A range VM role left out takes `dba.small`; `CR_OPENSTACK_FLAVORS` |
-| `compute.images` | `cr-<role>-bake1` per role (**(this cloud)** `kali: cr-kali-bake11`, `waf: cr-waf-bake12`, `infra: cr-infra-bake9`, `target: cr-target-bake6`) | optional; each range VM role's Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; `CR_OPENSTACK_IMAGES` |
+| `compute.images` | `cr-<role>-bake1` for `kali`, `waf`, `infra` (**(this cloud)** `kali: cr-kali-bake11`, `waf: cr-waf-bake12`, `infra: cr-infra-bake9`) | optional; each of those roles' Glance image, baked from `deploy/roles/<role>/` (§3.6); a role left out takes `cr-<role>-bake1`; a `target` entry is read and ignored, since the target boots the wargame's own image; `CR_OPENSTACK_IMAGES` |
 | `compute.pool` | `{w1: 0, w2: 0}` | optional; how many range stacks stand ready for each wargame before anyone presses, each one Heat stack of four VMs; 0 or left out: built when pressed (§6.4); `CR_OPENSTACK_POOL` |
 | `compute.max_ranges` | `0` | optional; the most range stacks standing at once; 0 reads it from Nova's limits, the instances left after the platform and other servers divided by 4 (§6.4); `CR_OPENSTACK_MAX_RANGES` |
-| `compute.target_tag` | the commit the target image was baked at | optional; the full 40-hex commit whose board and corp images the target image pulled (its bake's `CR_IMAGE_TAG`, §3.6); a range stack has no egress, so it runs only those. Without it, the commit `cr-target-bake1` was baked at; `CR_OPENSTACK_TARGET_TAG` |
 | `keys.key_name`, `keys.key_file` | `fsl-claude`, `~/.ssh/fsl_claude` | the Nova keypair the platform VM boots with (its `key_name`, §3.4), and that keypair's private key, for ssh to the VM |
 | `keys.range` | `~/.ssh/fsl-platform` | the platform's range key, kept across rebuilds; every range VM takes it for the management user (§6) |
 | `platform.stack`, `.repository`, `.ref` | `cr-platform`, this repo, `dev` | the stack, and the checkout it clones |
@@ -1384,7 +1382,7 @@ The server's cloud-init does these steps:
 3. Adds 4 GB of swap.
 4. Clones `repository` at `ref` into `/opt/cr`.
 5. Writes `/opt/cr/openstack.env`. It holds every cloud value except the
-   password, among them `CR_OPENSTACK_POOL`, `CR_OPENSTACK_TARGET_TAG`,
+   password, among them `CR_OPENSTACK_POOL`,
    `CR_OPENSTACK_IMAGES` and `CR_OPENSTACK_FLAVORS` (§4) and `CR_OPENSTACK_SSH_USER=ubuntu`, the range
    VMs' management user, and `CR_TOOL_IMAGE=cr-kali`, the attacker host the
    launcher runs tools on. It makes `/opt/cr/openstack-password` empty, mode 0600, owned by
@@ -1511,10 +1509,10 @@ It asks the platform's API every 5 s while it waits (`POLL`), and
    written into that container. The redone hand-over keeps every other line of
    `openstack.env`, `CR_SIDELOADED` included. `up` refuses a `--sideload` here,
    because it applies only to a new VM. Then, hand-over redone or not, it
-   reads the four range lines of `/opt/cr/openstack.env`,
-   `CR_OPENSTACK_POOL`, `CR_OPENSTACK_TARGET_TAG`, `CR_OPENSTACK_IMAGES` and
+   reads the range lines of `/opt/cr/openstack.env`,
+   `CR_OPENSTACK_POOL`, `CR_OPENSTACK_MAX_RANGES`, `CR_OPENSTACK_IMAGES` and
    `CR_OPENSTACK_FLAVORS`, and compares them with `compute.pool`,
-   `compute.target_tag`, `compute.images` and the range roles of
+   `compute.max_ranges`, `compute.images` and the range roles of
    `compute.flavors` in `cloud.yaml`. When they differ it writes them in
    place (the file keeps its other lines, its owner and mode 0600),
    recreates the `platform` and `refill` containers, which read the file at
@@ -1879,22 +1877,20 @@ Docker image from a tarball instead of pulling it from GHCR. Both
    container is recreated.
 
 `CR_IMAGE_TAG` stays what the clone gave it. A sideloaded image is loaded on
-the platform VM only: the range VMs boot from the baked Glance images, and the
-target's board and corp images are the ones pulled at bake (§3.6), so a
-sideloaded `board`, `corp` or `corp-db` never reaches the range; push the
-commit, let `images.yml` publish its images, bake the target again at that
-commit and name it in `compute.target_tag` (§3.6, §4). The
+the platform VM only (`platform` or `bots`); the range VMs boot from the baked
+Glance images, and a wargame's own app images are baked into its target image
+(`docs/WARGAME-GUIDE.md`), so the rebuild neither pulls nor sideloads them. The
 rebuild still writes `CR_SIDELOADED=<names>` in `/opt/cr/openstack.env`, and a
 hand-over that `up` redoes on a standing VM keeps the line. To see the names,
 run `sudo docker exec cr-platform env | grep CR_SIDELOADED` on the VM.
 
 A new bake reaches the range through `POST pool/` once `compute.images`
-names it (and, for the target, `compute.target_tag` its commit): the stacks'
-digest changes, so every stack is stale, and the refill `POST pool/` owes
+names it (a target image once `target_image` in its `wargame.yaml` does): the
+stacks' digest changes, so every stack is stale, and the refill `POST pool/` owes
 each slot no allocation holds deletes its stack and creates it again from the new
 images, then seeds its sensor (§6). A stack an allocation holds is replaced after
 its close. `bin/cloud up` on a standing VM first writes the new
-`compute.images` (and `compute.target_tag`) into `/opt/cr/openstack.env` and
+`compute.images` into `/opt/cr/openstack.env` and
 recreates `platform` and `refill` (§5.2, step 4), then sends `POST pool/` and
 waits; `up --replace` writes them into the new VM's file at its first boot.
 By hand, signed in as in §5.6:
@@ -2023,12 +2019,13 @@ From 2026-11-13 to 2026-11-18 the range was one VM, the range host `cr-range`
 the platform built on builder VMs, with an OPNsense edge. A cloud that still runs either
 moves to the Heat range with one `bin/cloud up` on the new code:
 
-1. Bake the four role images (§3.6). `cloud.yaml` needs no edit: the keys the
+1. Bake the three role images (§3.6) and each wargame's target image
+   (`docs/WARGAME-GUIDE.md`). `cloud.yaml` needs no edit: the keys the
    range host used (`network.estate`, `network.mtu`, `compute.slots`,
-   `compute.flavors.range`) are read and ignored, and `compute.pool`,
-   `compute.flavors.<role>`, `compute.images.<role>` and `compute.target_tag`
-   default to `{board: 3, corp: 1}`, `dba.small`, `cr-<role>-bake1` and the
-   commit `cr-target-bake1` was baked at (§4).
+   `compute.flavors.range`) and the later `compute.target_tag` and
+   `compute.images.target` are read and ignored, and `compute.pool`,
+   `compute.flavors.<role>` and `compute.images.<role>` default to 0 per
+   wargame, `dba.small` and `cr-<role>-bake1` (§4).
 2. Run `uv run bin/cloud up --replace`. The platform VM is replaced with its
    store and range key (§5.3). `POST fabric/` makes the group `cr-senders`.
 3. Before the range stacks, the same `up` sends `DELETE leftovers/`, because
@@ -2233,8 +2230,8 @@ Notes:
 - The platform finds the range stacks by the Heat tag `cr-range` and tells them
   apart by `cr.slot=<n>`, the stack number N (see the glossary in
   `docs/ARCHITECTURE.md`); `cr.wargame=<w>` says which wargame a stack runs and
-  `cr.digest=<d>` what it was rendered from (the template and the role images'
-  and flavors' names, and `compute.target_tag`). A stack whose digest differs
+  `cr.digest=<d>` what it was rendered from (the template, the role images'
+  and flavors' names, and the wargame's target image id). A stack whose digest differs
   from what the platform renders now is stale. A stack numbered beyond a
   `compute.max_ranges` above 0 is a leftover; with `max_ranges` at 0 no range
   stack is, because the count Nova's limits give moves with every other server
@@ -2243,19 +2240,19 @@ Notes:
   built for the allocation or the `compute.pool` count that asked for it.
 - A slot with no stack is blocked, before Heat is asked, when Glance holds no
   active image of a role's `compute.images` name ("no active image ... in
-  Glance"), when the platform has no `cr-mgmt` address, or when no wargame has
-  a `topology.yaml`; `GET pool/` lists the reason under `blocked`, and the
+  Glance"), when the wargame's target image is not active in Glance or needs
+  more disk than the target flavor has, when the platform has no `cr-mgmt`
+  address, or when no wargame names a target image; `GET pool/` lists the reason under `blocked`, and the
   slot's refill fails with it.
-- Every node's user data ends with `systemctl start` of its role's boot units
-  (`BOOTS` in `platform/sandbox/stack_plan.py`: kali `slot-boot`; waf `slot-boot`
-  and `nginx`; infra `slot-boot` and `sensor`; target `wargames`), then
-  touches `/var/lib/cr/ready`, or writes the units' status into
-  `/var/lib/cr/failed`. Two nodes check more first. The target refuses ready
-  when an `image:` line in `/opt/wargames/*/compose.yaml` carries another tag
-  than `compute.target_tag`, and writes those lines into `failed`; a line
-  pinned by digest (`@sha256:`, the databases) passes. The infra
+- Every node's user data but the target's ends with `systemctl start` of its
+  role's boot units (`BOOTS` in `platform/sandbox/stack_plan.py`: kali
+  `slot-boot`; waf `slot-boot` and `nginx`; infra `slot-boot` and `sensor`),
+  then touches `/var/lib/cr/ready`, or writes the units' status into
+  `/var/lib/cr/failed`. The target touches `ready` once its site port answers
+  TCP 2 s in a row, waiting up to 600 s, and writes the address and port into
+  `failed` when it does not. The infra
   reports ready only once `suricatasc -c uptime` answers (its node's
-  `answers:` in `topology.yaml`, tried for up to 300 s), because configure
+  `answers:` in `deploy/range/topology.yaml`, tried for up to 300 s), because configure
   loads the baseline rules through that socket next. The platform asks each
   node over ssh and reports it
   `SETTING_UP` until one of the two exists. `GET pool/` names
@@ -2290,7 +2287,8 @@ Notes:
   `ControlPersist` are reaped.
 
 **The range stack.** Stack N is the Heat stack `cr-slot-<n>`. `platform/sandbox/stack_plan.py`
-turns `wargames/<w>/topology.yaml` and the declaration's origins into a plan,
+turns the common range `deploy/range/topology.yaml`, the wargame's `target_image`,
+`port` and `ids_rules` and the declaration's origins into a plan,
 and `platform/sandbox/openstack.py` renders it as a Heat Orchestration Template
 (`template()`) and creates the stack with `disable_rollback` and a 30-minute
 timeout. The stack's parameters are the fabric's keypair, network and groups,
@@ -2303,7 +2301,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `internet` | 121.134.88.40/29 and the default origin's /24 (5.188.10.0/24) | Kali (5.188.10.10, the pair `0.0.0.0/0`); the infra's `wan` 121.134.88.42 |
 | `dmz` | 10.30.0.0/24 | the infra's `lan` .1 (the pair `0.0.0.0/0`, since it routes); the WAF's front .247 |
 | `web-outer` | 10.30.128.0/24 | the WAF's back .247; the infra's IDS leg A .251, port security off |
-| `web-inner` | 10.30.128.0/24 | the target, board .59 or corp .60; the infra's IDS leg B .252, port security off |
+| `web-inner` | 10.30.128.0/24 | the target's site .59; the infra's IDS leg B .252, port security off |
 | `mgmt` | 172.29.0.0/24 | the infra's log server .10; the WAF's mgmt .12 |
 
 | VM (`cr-slot-<n>-<node>`) | Image | Learner |
@@ -2311,7 +2309,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake11`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake12`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
 | `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake9`): Ubuntu, nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
-| `target` | `cr-target-bake1` (**(this cloud)** `cr-target-bake6`): Ubuntu, Docker, the w1 and w2 compose stacks (apps board and corp) at the baked tag | none |
+| `target` | the wargame's own image, `target_image` in its `wargame.yaml` (**(this cloud)** `w1-board-v2`, `w2-corp-v2`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
   of the stack's LANs. Every port has a fixed IP; the VMs boot with a config drive, whose
@@ -2375,27 +2373,19 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 - The infra's rsyslog relays the WAF's lines and its own EVE to the platform's
   collector, udp 5140 over `cr-mgmt`, under the sender names `waf-<n>` and
   `infra-<n>`; the collector writes stack N's lines to `logs-N-*`.
-- The target VM runs the stack's wargame (`WARGAMES` in `/etc/slot.env`) with
-  Docker Compose from `/opt/wargames/<w>/compose.yaml`, rendered at bake: the
-  front publishes on the target's `web-inner` address (board 8000, corp 80), the
-  database stays on the internal network `<w>_backend`. `wargames up` restores
-  the pristine data kept at bake into empty volumes before it starts them. The
-  ground truth of the board (`/internal/auth-users`) is read inside the board
-  container through the `board` role, and corp's effect reader gets
-  `corp-db`'s binary log the same way.
+- The target VM boots the wargame's own image and serves its site on its
+  `web-inner` address and the wargame's `port` (`SITE_ADDRESS`, `SITE_PORT` in
+  `/etc/slot.env`). The platform judges it only through the image's judge
+  files `/opt/range/reset` and `/opt/range/check`, run as root over ssh.
 - Every node takes its time from the platform's `cr-mgmt` address through a
   `systemd-timesyncd` drop-in (`/etc/systemd/timesyncd.conf.d/60-cr.conf`) its
   user data writes.
 - The learner map is read from Neutron: the stack's networks and ports by the
-  tag `cr.slot=<n>` (`sandbox/wiring.py`; the control ports are left out), and the database zone from the target
-  VM's internal Docker networks (`docker network inspect` over ssh, once per
-  held stack), drawn as `<w>-backend`.
+  tag `cr.slot=<n>` (`sandbox/wiring.py`; the control ports are left out).
 
 The refill's last step seeds each stack's sensor with its wargame's starting
-rules through `sandbox.suricata.seed`: the file the sensor device names under
-`baseline:` in `wargames/<w>/topology.yaml`, read from the platform's checkout
-(board `deploy/suricata/rules/board.rules`, corp
-`deploy/suricata/rules/corp.rules`). A Player vs AI round's start then applies
+rules through `sandbox.suricata.seed`: the `ids_rules` of its `wargame.yaml`,
+read from the platform's checkout. A Player vs AI round's start then applies
 its problem's posture over it; a `pvp` round has no problem and starts on the
 slot as it is. Everything else a stack needs is in its images and its user data.
 
@@ -2436,7 +2426,7 @@ takes, in this order:
 
 When none is left it answers `503 range_quota_full` at once; `range_unavailable`
 stays for a short failure (the cloud not answering). The `refill` service
-carries the build on (stack ready, sensor seeded, warm-up) and the allocation
+carries the build on (stack ready, sensor seeded) and the allocation
 turns `ready`; the range page shows 준비 중 with the time since the press and
 reads the allocation every 2 s. A build measured alone takes 2 min 22 s to
 2 min 39 s on the w1-board-v2 target and 2 min 33 s on w2-corp-v2 (about 4 min
@@ -2608,18 +2598,17 @@ file's and `docs/state/now.md`'s git history. The side split's ported suite
 since 2026-11-23; each run is a row of "Past deploys" in `docs/STATE.md`.
 
 A change to a range VM role (`deploy/roles/<role>/` or a file it links, such as
-`deploy/suricata/` or a wargame's `compose.yaml` and app image) reaches the range only through a new
-bake (§3.6). Range VMs boot from the Glance images `compute.images` names, and the
+`deploy/suricata/`) or to a wargame's target image reaches the range only through a new
+bake (§3.6, `docs/WARGAME-GUIDE.md`). Range VMs boot from the Glance images `compute.images` names, and the
 stack's digest covers those names and the flavors, not the images' content:
 bake under a new name (`cr-<role>-bake2`), name it in `compute.images` (a
-target bake also its commit in `compute.target_tag`), and with the new names
+target image by its id in the wargame's `target_image`), and with the new names
 `bin/cloud up --replace` finds every stack stale; each stack no allocation holds
 is deleted and its refill builds it again. A change that alters the rendered template does the same
-without a bake: `wargames/<w>/topology.yaml`, the declaration's origins, the
+without a bake: `deploy/range/topology.yaml`, the declaration's origins, the
 user data `sandbox/stack_plan.py` writes, or the template `sandbox/openstack.py`
-renders. The sensor's rules need no bake: each refill seeds the sensor with the file
-its wargame's `topology.yaml` names under `baseline:`, from the platform's
-checkout (§6).
+renders. The sensor's rules need no bake: each refill seeds the sensor with the
+`ids_rules` of its wargame's `wargame.yaml`, from the platform's checkout (§6).
 
 **The first acceptance run on the OpenStack substrate**, 2026-10-11, on a range
 built from scratch by `bin/cloud up` on the previous cloud (OPNsense 26.7 edge):

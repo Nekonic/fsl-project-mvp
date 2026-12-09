@@ -237,7 +237,7 @@ debrief say so. An AI defender is never counted.
   `sandbox/kibana.py` the only one that knows the Kibana API;
   `sandbox/openstack.py` the only one that knows the OpenStack API and the
   only one that reads the stack's live wiring the learner map draws from
-  Neutron and the target VM's Docker networks (`sandbox/wiring.py` parses it,
+  Neutron (`sandbox/wiring.py` parses it,
   `sandbox/topology.py` names it for the learner, filtered by side);
   `sandbox/edge.py` the only one that writes the infra router's nftables
   `pool` and `spent` sets; `sandbox/jump.py` the only one that knows the
@@ -248,9 +248,9 @@ debrief say so. An AI defender is never counted.
   (key pairs, the profile text, the UDP relay's port map);
   `sandbox/customers.py` the only one that knows the
   customers' box (`cr-customers.service`, the `cr-users` account, the
-  customer addresses); and `scoring/loot.py` (the board) and
-  `scoring/effect.py` (corp) the only ones that read the target's ground
-  truth. Keep them the only ones, so one part can be replaced the same day. `platform/tests/seams/test_isolation_seams.py`
+  customer addresses); and `scoring/loot.py` (the judge file
+  `/opt/range/reset`) and `scoring/effect.py` (`/opt/range/check`) the only
+  ones that read the target's ground truth. Keep them the only ones, so one part can be replaced the same day. `platform/tests/seams/test_isolation_seams.py`
   holds one pattern per seam (packet capture, the nftables sets, the node
   names `cr-kali`, `cr-waf`, `cr-infra`, `cr-target` and the log index
   patterns among them), scans `platform/`, `front/src`, `bots/`, `test/` and
@@ -265,10 +265,9 @@ debrief say so. An AI defender is never counted.
   checks of Elasticsearch's own set-up, `test/test_event_time.py`,
   `test/test_geoip_durable.py`, `test/test_origin_placement.py` and
   `test/test_waf_geolocation.py`, read Elasticsearch directly; the
-  acceptance checks of the objectives, `test/shared_rounds.py` and
-  `test/test_board_exfil.py`, read the target's ground truth to hold the
-  score against it; in each `wargames/<id>/topology.yaml` and in the common
-  range `deploy/range/topology.yaml` the sensor device
+  acceptance check of the objectives, `test/shared_rounds.py`, reads the
+  target's ground truth to hold the score against it; in the common range
+  `deploy/range/topology.yaml` the sensor device
   `cr-ids` names the rule file and reload command `sandbox/suricata.py` is
   handed, and the WAF device `cr-waf` the `files:` and nginx reload
   `sandbox/crs.py` is handed; `platform/nginx.conf` names the Kibana API

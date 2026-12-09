@@ -13,10 +13,10 @@ on it; most later cases ran there. Since 2026-11-18 each session's range is
 one Heat stack `cr-slot-N` of four VMs (kali, waf, infra, target) and a reset
 deletes the stack and creates it again (`docs/OPENSTACK.md` §6). The wargame
 host, `pristine.sh`, the range host and `slot.sh` no longer exist. What
-carried over: the pristine copy of the targets' volumes (now under
-`/opt/wargames/pristine/`, taken when the target image is baked by
-`deploy/roles/target/install.sh`), the one-second healthchecks and
-`--innodb-rollback-segments=1`.
+carried over: the pristine copy of the targets' volumes (under
+`/opt/wargames/pristine/` in the target role image until 2026-12-09; since then
+each wargame's own target image keeps its data, `docs/WARGAME-GUIDE.md`), the
+one-second healthchecks and `--innodb-rollback-segments=1`.
 
 "Range N" below is the session's range with stack number N, the number the
 Kibana space `soc-logs-N` and the index `logs-N-*` carry (see the glossary in

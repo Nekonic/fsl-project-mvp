@@ -259,9 +259,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
-               targets.py(wargame.yaml에 target_image를 적은 워게임을 공용 range 템플릿으로 계획에 넣음)
+               targets.py(wargame.yaml의 target_image, port, ids_rules로 워게임마다 공용 range 템플릿을 계획에 넣음)
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
-               warm_up.py(slot을 내주기 전에 사이트가 topology.yaml의 warm_up 요청에 제때 답했는지 확인)
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
                management/commands/  refill_slots(refill 서비스: slot 만들기·지우기와 라운드 읽기)  run_on_role
@@ -286,7 +285,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
                debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
-    traffic/   customers.py   정상 케이스와 고객 트래픽, 라운드마다 새로 만드는 고객 비밀번호
+    traffic/   customers.py   정상 케이스와 고객 트래픽, traffic.yaml이 적은 고객 비밀번호
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
                origins.py     출발지 pool, 오류 로그로 소진, limit_req 하한
                missions.py    미션 줄(단계와 목표), 로그를 읽을 때마다 새로 끝난 단계를 mission.done 이벤트로 남김
@@ -298,13 +297,12 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                terminal.py    방어 쪽 점프 권한 두 개(WAF, IDS)    kibana_gate.py  views_kibana.py  Kibana 게이트
     management/commands/  prune  load_sqlite_store(SQLite 백업을 PostgreSQL로 한 번 옮김)
   scoring/     ObjectiveLoss. 대상의 정답 데이터를 읽는 유일한 단위
-               loot.py      경계: board 정답 데이터, 라운드 시작 때 비밀번호 새로 정하기(rotate), 판정 파일 /opt/range/reset 실행
-               effect.py    경계: corp 정답 데이터(MySQL 바이너리 로그), 판정 파일 /opt/range/check 실행
+               loot.py      경계: 판정 파일 /opt/range/reset 실행(소유자와 권한 확인, 120초), 제출한 loot 읽기와 값 맞추기
+               effect.py    경계: 판정 파일 /opt/range/check 실행과 그 출력 읽기
                baseline.py  라운드 시작 baseline, 비밀값 가리기
                losses.py    loot 제출, corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
-               legacy.py(w1, w2를 자기 이미지 전의 objective_model·secret 경로로 되돌린 소스 사본. 테스트 `old_path_source`)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
                test_*.py(배포 파일, compose, 역할 이미지, 경계 검사 등)
   entrypoint.sh  nginx.conf  nginx-tls.sh(인증서가 있으면 443 listen과 TLS 설정을 씀)  nginx-proxies.sh(`CR_TRUSTED_PROXIES`의 주소마다 `set_real_ip_from`과 신뢰 목록을 씀)  vm-terminal.sh  terminal_shell.py(vm-terminal.sh가 실행 중인 플랫폼에 셸 주소를 물음)  tmux.conf  Dockerfile
@@ -314,11 +312,11 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
 cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
-wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
+wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  objectives.yaml  probes/
                traffic.yaml(w1만)  missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
                w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
-deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  range/topology.yaml(자기 target 이미지를 쓰는 워게임의 공용 range)
+deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
 front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단계가 빌드하고 nginx가 /srv/front로 내줌
@@ -386,8 +384,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 |---|---|---|
 | Elasticsearch(검색, 삭제, bulk, ingest 파이프라인) | `telemetry/elastic.py` | Elasticsearch 설정 자체를 보는 acceptance 검사 `test/test_event_time.py`, `test/test_geoip_durable.py`, `test/test_origin_placement.py`, `test/test_waf_geolocation.py` |
 | 패킷 캡처(`tcpdump`) | `sandbox/suricata.py` | 없음 |
-| Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 각 `topology.yaml`과 공용 range `deploy/range/topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
-| CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 각 `topology.yaml`과 공용 range `deploy/range/topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
+| Suricata 프로세스(`-T`, `suricatasc`, reload, af-packet) | `sandbox/suricata.py` | 공용 range `deploy/range/topology.yaml`의 센서 장치 `cr-ids`가 룰 파일과 reload 명령을 적음 |
+| CRS/ModSecurity 설정과 nginx reload | `sandbox/crs.py` | `cr/config.py`의 기본값(WAF 파일 경로, reload 명령). 공용 range `deploy/range/topology.yaml`의 WAF 장치 `cr-waf`가 `files:`(방어 쪽이 고치는 WAF 파일)와 reload를 적음. acceptance 드라이버 `test/plays.py`가 WAF 터미널로 WAF 파일에 CRS 룰 텍스트를 씀 |
 | Kibana API | `sandbox/kibana.py` | `platform/nginx.conf`: 거부할 Kibana API 경로, space 안 API 호출을 `kibana-gate`로 넘기기, `api/spaces/space` 직접 응답. `front/src/panes/Kibana.tsx`가 Kibana localStorage 키를 미리 씀 |
 | 로그 인덱스 패턴(`logs-*`) | `sandbox/kibana.py` | `cr/config.py`의 기본값. `test/test_event_time.py` |
 | range 노드 이름(`cr-kali`, `cr-waf`, `cr-infra`, `cr-target`) | 없음(설정으로 넘김) | `cr/config.py`의 기본값. `platform/entrypoint.sh`가 `vm-terminal.sh cr-kali attack`, `vm-terminal.sh cr-waf defence`, `vm-terminal.sh cr-infra ids`를 띄움 |
@@ -397,16 +395,14 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
 | 공격 박스 | `sandbox/attacker.py` | 없음 |
 | WireGuard(키, 프로필, 중계) | `sandbox/vpn.py` | 없음. kali 쪽 `deploy/roles/kali/set-peer`는 `sandbox/attacker.py`만 부름 |
 | 고객 박스(infra VM의 `cr-customers` 유닛, 계정, 기록) | `sandbox/customers.py` | 없음 |
-| 대상의 정답 데이터 | `scoring/loot.py`(board와 판정 파일 `/opt/range/reset`), `scoring/effect.py`(corp와 판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py`, `test/test_board_exfil.py` |
+| 대상의 정답 데이터 | `scoring/loot.py`(판정 파일 `/opt/range/reset`), `scoring/effect.py`(판정 파일 `/opt/range/check`). 두 판정 파일은 target VM에서 돌림 | 점수를 정답 데이터와 맞춰 보는 acceptance 검사 `test/shared_rounds.py` |
 
 - 바깥 장치를 아는 파일은 모두 `sandbox/`에 있고 `telemetry/elastic.py`, `scoring/loot.py`, `scoring/effect.py`만
   예외임. 공격 쪽(Kali)과 방어 쪽(WAF와 센서 호스트의 `analyst`) 터미널이 같은 점프 권한(`sandbox/jump.py`)을 쓰고,
   `training/attack`과 `training/defence`는 서로 import하지 않으므로 공용 경계가 어느 한쪽에 있으면 안 됨.
   박스 주소, runner, 계정은 호출하는 쪽이 넘김.
-- `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임의
-  `topology.yaml`이 센서 장비(`cr-ids`)의 `baseline:`에 적은 룰 파일(board는 `deploy/suricata/rules/board.rules`,
-  corp는 `deploy/suricata/rules/corp.rules`)을 적재함. `wargame.yaml`에 `target_image`를 적은 워게임은 그 파일의
-  `ids_rules`를 적재함. 재생성 기본 룰은 slot의 시작 파일임. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않음.
+- `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임의 `wargame.yaml`이
+  `ids_rules`에 적은 룰을 적재함. 재생성 기본 룰은 slot의 시작 파일임. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않음.
 - Elasticsearch를 직접 읽는 acceptance 검사 넷은 `/api/` 뒤로 옮길지 아직 정하지 않았음.
 
 ## 라운드 흐름
@@ -425,7 +421,7 @@ sequenceDiagram
   O->>R: POST /api/rounds/<r>/start/
   R->>R: 스냅샷 고정(봇 매치업은 문제, pvp는 워게임)
   R->>D: posture 적용(센서 전부, WAF). posture가 적지 않은 IDS 룰은 slot 기본 룰, WAF 파일은 이미지 그대로의 파일(`crs.stock`)로 되돌린 뒤 버전 1 기록. WAF는 posture가 SecRuleEngine을 적지 않으면 DetectionOnly로 시작
-  R->>S: board 비밀번호 새로 설정, baseline 읽기
+  R->>S: 판정 파일 reset·check로 baseline 읽기
   R->>A: 출발지 pool 채우기(edge의 pool)
   R->>R: Kibana space, infra VM의 고객 트래픽 시작
   loop 라운드에 API 요청이 올 때와 refill 서비스가 돌 때(한 번에 하나, `READ_EVERY_SECONDS`(5초) 간격, CR_READ_IN_BACKGROUND=1이면 따로 도는 스레드에서)
@@ -439,8 +435,8 @@ sequenceDiagram
 ```
 
 - 시작 조건: 비어 있는 사람 플레이어가 없어야 하고(`players_open`), slot이 준비돼 있어야 하며, 채점 라운드는 목표를
-  잃은 적 없는 할당이어야 함(`objective_fallen`). 라운드마다 비밀번호를 새로 정하는 board(`objectives.yaml`의
-  `secret.rotate`)와 `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을 새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
+  잃은 적 없는 할당이어야 함(`objective_fallen`). `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을
+  새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
   케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
@@ -923,24 +919,25 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `log-shipper.conf`가 Tag `nginx-access`로 보내고, infra의 `log-relay.conf`가 collector로 넘기며, `deploy/filebeat/filebeat.yml`과
   `deploy/elastic/ingest-pipeline.json`이 모듈 `nginx_access`로 받음. 오류 로그는 Tag `nginx-error`, 모듈
   `nginx_error`임.
-- 자기 target 이미지를 쓰는 워게임: `wargame.yaml`에 `target_image`(Glance 이미지 id), `port`(`cr/config.py`의
+- 워게임의 target 이미지: `wargame.yaml`에 `target_image`(Glance 이미지 id), `port`(`cr/config.py`의
   `SITE_PORTS` 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나, 기본 80), `ids_rules`(센서 시작 룰 텍스트)를 적으면
-  `sandbox/targets.py`가 그 워게임을 공용 range `deploy/range/topology.yaml`로 계획함. `cr-waf`의 upstream은
-  `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 역할 이미지 대신 그 이미지로 뜸(stack 인자 `image_target`).
-  cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고 `wargames.service` 없이
+  `sandbox/targets.py`가 그 워게임을 공용 range `deploy/range/topology.yaml`로 계획함. `target_image`를 적지 않은
+  워게임은 range가 없음. `cr-waf`의 upstream은 `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 그 이미지로
+  뜸(stack 인자 `image_target`). 포트가 443이나 8443이면 WAF는 target에 HTTPS로 붙고 인증서를 확인하지 않으며,
+  다른 포트는 HTTP로 붙음(`/etc/slot.env`의 `SITE_SCHEME`, WAF `slot-boot`가 쓰는 `/etc/nginx/slot/proxy.conf`).
+  target의 cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고
   그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
-  사유로 남김. `target_image`를 적지 않은 워게임은 전과 같은 `topology.yaml` 경로로 뜨고 stack digest도
-  같음(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v2`, `w2-corp-v2`)로 뜸. 학습자 구성도는
+  사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v2`, `w2-corp-v2`)로 뜸. 학습자 구성도는
   `app`을 적은 워게임이어도 그 app이 range에 없으면 `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
-- 자기 판정 파일로 판정하는 워게임: `wargame.yaml`에 `objective_model` 대신 `judge_files`(`reset`, `check` 중 하나
-  또는 둘)를 적으면 플랫폼이 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
-  (`timeout 120`) 돌려 목표를 판정함. 이런 워게임은 `objective_model`과 `secret`을 적지 않음. 돌리기 전에 `stat`으로
+- 판정 파일: 워게임마다 `wargame.yaml`에 `judge_files`(`reset`, `check` 중 하나 또는 둘)를 적고(없으면 카탈로그가
+  거부함), 플랫폼은 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
+  (`timeout 120`) 돌려 목표를 판정함. 돌리기 전에 `stat`으로
   파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
   - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
     라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
     맡으므로 플랫폼은 비밀번호를 만들지 않음. 정상 고객은 `traffic.yaml`의 `accounts`가 계정마다 적은 비밀번호로
-    로그인함(w1: jiwoo, minseo의 seed 비밀번호. w1 reset이 이 둘은 그대로 둠, `customers.fresh_passwords`).
+    로그인함(w1: jiwoo, minseo의 seed 비밀번호. w1 reset이 이 둘은 그대로 둠, `customers.declared_passwords`).
   - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
@@ -981,11 +978,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `deploy/roles/infra/`: 고객 계정 `cr-users`, `/usr/local/lib/cr-users/customers.py`, 켜지 않은 유닛
   `cr-customers.service`(플랫폼이 라운드 시작 때 켜고 끝날 때 끔). `slot-boot`가 고객 주소를 dummy 링크 `customers`에
   /32로 붙이고 사이트 이름을 `WAF_FRONT`로 `/etc/hosts`에 적음.
-- `apps/board/`: `set_passwords` 명령. `objectives.yaml`의 비밀값이 `rotate`로 이 명령을 선언하고, 라운드
-  시작 때 `scoring.loot.rotate`가 target VM에서 돌림. target 이미지가 이 명령이 든 `cr-board`를 받아야 함.
+- `apps/board/`: `set_passwords` 명령. w1의 판정 파일 `reset`이 라운드 시작 때 고객 seed 비밀번호를 다시 넣을 때
+  씀(`wargames/w1/image/range/reset`).
 - `deploy/roles/kali/web-proxy.py`: kali의 웹 프록시(`web-proxy.service`, `/usr/local/lib/web-proxy.py`). 역할 디렉터리의
-  파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`와 `deploy/roles/target/`의
-  compose 파일만 `deploy/suricata/`와 `wargames/<id>/`를 가리키는 링크임.
+  파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만 `deploy/suricata/`를 가리키는 링크임.
 
 ### 구성
 
@@ -1050,7 +1046,7 @@ flowchart TB
 | 학습자 ssh → Kali | floating IP의 2222(플랫폼 컨테이너의 sshd) → `cr-mgmt`의 Kali 22번. 공격 플레이어만 |
 | 학습자 ssh → WAF | 같은 2222 → WAF 22번, `analyst` 계정. 방어 플레이어만 |
 | 학습자 ssh → 센서 | 같은 2222 → infra 22번, `analyst` 계정. 방어 플레이어만 |
-| 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 대상 컨테이너는 target VM에서 `docker exec` |
+| 플랫폼 → range VM | `cr-mgmt`의 제어 포트로 ssh. 관리 계정 `ubuntu`(비밀번호 없는 sudo). 판정 파일은 target VM에서 root로 돌림 |
 | WAF → log-server | stack의 `mgmt`로 syslog 514/tcp |
 | Kali → log-server | `internet`으로 121.134.88.42의 syslog 514/tcp. Kali 자기 주소에서 온 로그만 받음. 학습자 명령의 auditd 기록과 30초마다 생존 신호 |
 | log-server → collector | `cr-mgmt`로 syslog 5140/udp(센서 알림, WAF audit log, nginx 접근 로그, Kali 명령 기록). 명령 기록은 `commands-<slot>` 인덱스로 가서 방어 쪽 Kibana(`logs-<slot>-*`)에 보이지 않음 |
@@ -1131,22 +1127,20 @@ sudo docker compose start platform refill
 
 ## 워게임 추가
 
-1. 앱이 새것이면 `apps/<앱>/`에 Dockerfile과 소스를 둠. 버전이나 취약한 설정은 Dockerfile `ARG`로 받고, 기본값이
-   지금 이미지의 값임. 새 이미지는 `.github/workflows/images.yml`의 matrix와 `bin/platform-rebuild`의 `IMAGES`에 넣음
-   (`test_prebuilt_images.py`가 둘이 같은지 확인). 이미 있는 앱을 다른 설정으로 쓰면 이미지 이름을 따로 줌.
-2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 목표 판정 방식 `objective_model` 또는 그 대신 자기 판정 파일 `judge_files`, 케이스 파일, 기본 고객 트래픽),
-   `compose.yaml`(`build:`의 context는 `../../apps/<앱>`, args에 앱 설정), `objectives.yaml`,
-   `topology.yaml`(stack의 LAN, VM, 고정 IP, 장치와 역할, `cr-waf`의 `upstream:`에 대상 주소)을 둠. 필요하면
-   `traffic.yaml`과 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`, `loot`)도 둠. 사이트 이름은 id로 계산하므로 적지 않음.
+1. target 이미지를 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)대로 구움. 사이트와 판정 파일 `/opt/range/reset`,
+   `/opt/range/check`가 이미지 안에 있고, 나온 Glance 이미지 id를 씀. 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는
+   `.github/workflows/images.yml`이 GHCR에 올리고 이미지를 구울 때만 받음. 플랫폼 VM은 받지 않음(`bin/platform-rebuild`의
+   `IMAGES`는 `platform`, `bots`).
+2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 케이스 파일, 기본 고객 트래픽,
+   `target_image`, `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`)과 `objectives.yaml`(목표마다 `judge`)을
+   둠. 필요하면 `traffic.yaml`과 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`,
+   `loot`)도 둠. 사이트 이름은 id로 계산하므로 적지 않음.
 3. `cases/<케이스 파일>`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함. 헤더가 사이트를
    가리키면 `{site}`로 씀.
-4. 센서의 시작 룰을 `deploy/suricata/rules/<이름>.rules`에 씀. 공격 케이스마다 signature 하나이고 `msg`에 케이스의 `expect`를 넣음.
-   `topology.yaml`의 `cr-ids` 장비 `baseline:`에 그 경로를 적음. 없으면 slot 재생성이 실패함.
-5. `deploy/roles/target/`에 compose 파일 링크 `w<번호>.yaml`을 만들고, `wargames.yaml`의 `fronts`와 `limits`에 넣음.
-   `install.sh`의 `WARGAMES`는 그 링크(`w[0-9]*.yaml`)에서 정해지므로 고치지 않음.
-6. target 이미지를 다시 굽고 `cloud.yaml`의 `compute.images.target`, `target_tag`를 적음. 미리 띄워 둘 range가 있으면 `compute.pool`에 수를 적음.
-   WAF와 kali, DNS는 바꾸지 않음.
-7. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.
+4. `ids_rules`에는 공격 케이스마다 signature 하나를 쓰고 `msg`에 케이스의 `expect`를 넣음.
+5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
+   바꾸지 않음.
+6. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.
 
 ## 보안
 

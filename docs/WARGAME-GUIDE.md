@@ -50,13 +50,13 @@
 
 ```bash
 cd fsl-project-mvp
-grep -nE '^cloud:|^  external:|^  dns:|^  base_image:|^    target:|^  target_tag:|^  key_file:' deploy/openstack/cloud.yaml
+grep -nE '^cloud:|^  external:|^  dns:|^  base_image:|^    target:|^  key_file:' deploy/openstack/cloud.yaml
 ```
 
-`target:` 줄은 둘 나옵니다. `flavors` 아래 줄이 flavor이고, `images` 아래 줄은 지금 range가 쓰는 역할 이미지라 여기서는
-쓰지 않습니다.
+`target:` 줄은 `flavors` 아래의 flavor입니다. 예전 `cloud.yaml`이면 `images` 아래에도 하나 나오는데, 지금은 읽지
+않는 값이라 쓰지 않습니다.
 
-나온 값으로 변수를 정합니다. 오른쪽은 예시이고, 자기 `cloud.yaml`의 값으로 바꿉니다. `TAG`는 `cloud.yaml`에서 바로 읽습니다.
+나온 값으로 변수를 정합니다. 오른쪽은 예시이고, 자기 `cloud.yaml`의 값으로 바꿉니다. `TAG`는 GitHub의 `dev` 커밋에서 읽습니다.
 
 ```bash
 export OS_CLOUD=fsl-range
@@ -64,7 +64,7 @@ EXTERNAL=provider
 DNS=8.8.8.8
 BASE=ubuntu-24.04
 FLAVOR=dba.small
-TAG=$(grep -oP '^  target_tag: \K\S+' deploy/openstack/cloud.yaml)
+git fetch -q origin dev && TAG=$(git rev-parse origin/dev)
 KEY=~/.ssh/fsl_claude
 W=w1
 ```
@@ -76,7 +76,7 @@ W=w1
 | `DNS` | `network.dns`의 첫 값 | 작업용 VM이 인터넷 이름을 풂 |
 | `BASE` | `compute.base_image` | 작업용 VM의 처음 이미지 |
 | `FLAVOR` | `compute.flavors.target`, 없으면 `dba.small` | 작업용 VM 크기. range의 target과 같아야 디스크가 맞음 |
-| `TAG` | `compute.target_tag` | 예제의 컨테이너 이미지 태그. 자기 서비스면 필요 없음 |
+| `TAG` | 없음(`dev`의 커밋) | 예제의 컨테이너 이미지 태그. `.github/workflows/images.yml`이 `dev`에 push된 커밋마다 `cr-board`, `cr-corp`, `cr-corp-db`를 그 커밋 이름으로 올림. 자기 서비스면 필요 없음 |
 | `KEY` | `keys.key_file` | 플랫폼 VM과 작업용 VM에 ssh로 들어가는 키 |
 | `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2` |
 
@@ -193,7 +193,7 @@ W=w1
 TAG=<0.1에서 찍힌 TAG 값>
 ```
 
-`W`와 `TAG`는 0.1에서 정한 값과 같게 적습니다. `TAG`는 `cloud.yaml`의 `compute.target_tag`입니다.
+`W`와 `TAG`는 0.1에서 정한 값과 같게 적습니다.
 
 ### 2.1 부팅을 늦추는 패키지와 유닛 빼기
 
@@ -237,7 +237,7 @@ OpenStack 네트워크의 MTU는 보통 1500보다 작습니다(VXLAN이면 1450
 25분에 받았습니다. 2026-12-09에는 작업용 VM 둘 중 하나가 기본 미러(`nova.clouds.archive.ubuntu.com`)에서
 `apt-get update`에만 8분 넘게 걸리고 설치도 멈췄는데, 다른 하나는 같은 명령이 70초에 끝났습니다. 멈춘 듯 느리면
 Ctrl-C로 끊고 가까운 미러로 바꾼 뒤 위 명령을 처음부터 다시 합니다(그날 바꾼 뒤 74초). 설치 도중에 끊었으면 다시
-하기 전에 `sudo dpkg --configure -a`를 한 번 돌립니다. 역할 이미지를 굽는 `deploy/roles/target/install.sh`도
+하기 전에 `sudo dpkg --configure -a`를 한 번 돌립니다. 역할 이미지를 굽는 `deploy/roles/*/install.sh`도
 이렇게 바꿉니다.
 
 ```bash
