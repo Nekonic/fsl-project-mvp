@@ -180,8 +180,8 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
             </Field>
             <Field label={t("staff.round.time_limit")} error={textUnder(errors, "round.time_limit_s")}>
               <WithUnit unit={t("staff.minutes")}>
-                <Input mono inputMode="decimal" value={minutesOf(draft.round.time_limit_s)} bad={bad("round.time_limit_s")}
-                  onValue={(text) => changeRound({ time_limit_s: secondsOf(text) })} />
+                <MinutesInput seconds={draft.round.time_limit_s} bad={bad("round.time_limit_s")}
+                  onSeconds={(time_limit_s) => changeRound({ time_limit_s })} />
               </WithUnit>
             </Field>
             <Field wide label={t("staff.problem.title")} error={textUnder(errors, "problem.title")}>
@@ -206,5 +206,22 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         </EditorSection>
       </EditorCard>
     </Stack>
+  );
+}
+
+interface MinutesInputProps {
+  seconds: number | null | undefined;
+  bad: boolean;
+  onSeconds: (seconds: number | null) => void;
+}
+
+function MinutesInput({ seconds, bad, onSeconds }: MinutesInputProps) {
+  const [typed, setTyped] = useState(() => minutesOf(seconds));
+  useEffect(() => {
+    if (secondsOf(typed) !== (seconds ?? null)) setTyped(minutesOf(seconds));
+  }, [seconds]);
+  return (
+    <Input mono inputMode="decimal" value={typed} bad={bad}
+      onValue={(text) => { setTyped(text); onSeconds(secondsOf(text)); }} />
   );
 }

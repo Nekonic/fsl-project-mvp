@@ -200,6 +200,55 @@ describe("ProblemEditor", () => {
     expect(page.getByDisplayValue("15")).toBeTruthy();
   });
 
+  it("keeps the time limit as typed, so 2 . 5 minutes saves 150 seconds", async () => {
+    const sent: Array<Record<string, any>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body));
+        sent.push(body);
+        return json({ ...STORED, round: body.round });
+      }
+      if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
+      return json([]);
+    }));
+    const page = await editor();
+    const field = page.getByDisplayValue("15") as HTMLInputElement;
+    for (const typed of ["2", "2.", "2.5"]) {
+      fireEvent.input(field, { target: { value: typed } });
+      expect(field.value).toBe(typed);
+    }
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent.length).toBe(1));
+    expect(sent.map((body) => body.round.time_limit_s)).toEqual([150]);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.saved")));
+    expect(field.value).toBe("2.5");
+  });
+
+  it("shows a stored 90 seconds as 1.5 minutes and saves it back untouched as 90", async () => {
+    const sent: Array<Record<string, any>> = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const stored = { ...STORED, round: { ...STORED.round, time_limit_s: 90 } };
+      if (url === "/api/staff/problems/12/" && init?.method === "PUT") {
+        sent.push(JSON.parse(String(init.body)));
+        return json(stored);
+      }
+      if (url.startsWith("/api/staff/problems/12/")) return json(stored);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
+      return json([]);
+    }));
+    const page = await editor();
+    expect(page.getByDisplayValue("1.5")).toBeTruthy();
+    fireEvent.input(page.getByDisplayValue("Placeholder round"), { target: { value: "Changed" } });
+    fireEvent.click(buttonNamed(page.container, t("staff.save")));
+    await vi.waitFor(() => expect(sent.length).toBe(1));
+    expect(sent.map((body) => body.round.time_limit_s)).toEqual([90]);
+  });
+
   it("has no wargame default steps, no objective picker and no attack case picker", async () => {
     editorServer();
     const page = await editor();

@@ -15481,7 +15481,10 @@ list helpers moved to the pages that read them and `grouped` to `document.ts`. T
 Migration `training/0023_round_setup_simplified` makes a stored problem whose side is both and whose round named one
 matchup the side of that matchup (`atk_vs_bot` to attack, `def_vs_bot` to defence), clears the mission steps of a problem
 that is then defence only (they never showed: the learner holds no attack seat), and drops the five round setup columns.
-Going back writes the matchups of each side. A problem document exported before this imports with the removed round keys
-dropped, like the cards before it; a save through the editor or the API that names one is refused as an unknown field.
+Going back writes the matchups of each side. A problem document exported before this imports the way the migration
+converts a stored problem: its removed round keys are dropped, like the cards before it, a both-seat problem whose round
+named one matchup takes that matchup's seat, and a problem that is then defence only loses its mission steps
+(`training/content/problems.without_removed_round_keys`). A save through the editor or the API that names a removed key
+is refused as an unknown field.
 
 Replaces: `probe_cases|benign_every_s|staff\.catalog\.|staff\.round\.(?:matchups|probe_cases|traffic|objectives|benign_every|missions_default)` in `platform/`, `front/src/`, `front/mock/`, `strings/`, `openapi/`, `test/` except `platform/tests/training/content/test_staff_problems.py`
