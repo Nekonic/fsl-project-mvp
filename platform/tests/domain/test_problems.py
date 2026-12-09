@@ -61,6 +61,11 @@ def test_a_published_problem_names_exactly_one_bot_step():
     assert errors(changed(two, lambda d: d["problem"].update(published=True))) == [("round.bot_steps", "one_bot_step")]
 
 
+@pytest.mark.parametrize("side", ["defence", "attack", "both", "anything"])
+def test_no_seat_gives_a_problem_a_wargame_matchup(side):
+    assert not {"pvp", "sandbox"} & set(matchups_for(side))
+
+
 def test_the_learner_seat_gives_the_bot_matchups():
     assert matchups_for("defence") == ("def_vs_bot",)
     assert matchups_for("attack") == ("atk_vs_bot",)
