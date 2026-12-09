@@ -63,7 +63,8 @@ under `/api/staff/range/` (`GET /`, `fabric/`, `leftovers/`, `pool/`), which
 The end state is one command that builds the whole environment. Nothing is
 compiled or installed by hand on the cloud's hosts. The cloud holds the stock
 Ubuntu 24.04 cloud image, which `bin/cloud init` uploads, a Kali base image,
-and the four role images baked from `deploy/roles/` (§3.6).
+the three role images baked from `deploy/roles/` (§3.6), and each wargame's own
+target image (`docs/WARGAME-GUIDE.md`).
 
 On the controller node, after `kolla-ansible post-deploy`:
 
@@ -2732,7 +2733,8 @@ recommended; without it the cloud runs its VMs under plain QEMU, only slower
     `initial_disk_allocation_ratio` are 1.0 [N2]).
   - Kolla's own services need the quickstart's minimum of 8 GB and 40 GB [K1].
   - The rest of the disk is margin for Glance's images (the base image, the
-    Kali base and the four role images, §3.6) and Nova's cache of them.
+    Kali base, the three role images, §3.6, and each wargame's target image) and
+    Nova's cache of them.
   - Nova shares CPU 4 to 1 by default [N2].
   - The host needs more than 40 GB of RAM and 250 GB of free disk.
 - The whole 250 GB must reach Nova. Ubuntu's guided storage makes the root
@@ -2864,8 +2866,8 @@ Stay in that shell as admin. Do these steps:
 Then open a new shell, as the same user, so that the admin `OS_*` variables
 from `admin-openrc.sh` are gone, and run README's install section: clone, then
 `uv run bin/cloud init`, which signs in with `/etc/kolla/clouds.yaml` and makes
-the project, the user and the base image, then bake the four role images
-(§3.6) and run `uv run bin/cloud up`. The
+the project, the user and the base image, then bake the three role images
+(§3.6) and each wargame's target image (`docs/WARGAME-GUIDE.md`) and run `uv run bin/cloud up`. The
 clouds.yaml entry's `auth_url` is `http://10.10.10.10:5000`. The browser that
 checks the result is the host's browser. It opens the floating IP that
 `bin/cloud up` prints. The external network makes that address reachable on the

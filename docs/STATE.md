@@ -124,7 +124,7 @@ unless they start with another folder.
 | Response proof | Detection and response are marked O or X for each lost objective, by the rules in `CLAUDE.md` "How the score works". | `domain/test_objectives.py`, `training/defence/test_response_proof.py`, `scoring/test_score.py` |
 | Late judge | The score is `pending` until the first read `CR_JUDGE_AFTER_SECONDS` after the round ends. | `training/round/test_catch_up_and_score.py` |
 | Customers on the infra VM | Benign traffic leaves from the infra VM, never from kali. | `seams/test_customers.py`, `seams/test_stack_plan.py`, `test_roles.py` |
-| New board secret each round | Each round sets new board passwords, then takes the snapshot the loot is compared with. | `scoring/test_baseline.py`, `test_board_db_ephemeral.py` |
+| New board secret each round | Each round starts by running the wargame's own `reset` file as root on the target; w1's sets new passwords for every account but the customers' and prints every account's hash, and that output is the snapshot the loot is compared with. The platform sets no password itself. | `scoring/test_judge_files.py`, `scoring/test_example_judges.py`, `test_board_db_ephemeral.py`, `test_board_loot.py` |
 | No per-case score | The per-case TP, FP, FN, TN score is gone (2026-11-29). | `domain/test_verdicts.py`, `scoring/test_score.py`, `front/` vitest |
 | Bots | Bots use the same shell and the same REST API as a human, called by `operationId` through `bots/rest.py`. | `test_bots.py`; the acceptance suite |
 | Player vs AI rounds | Three difficulty steps (`training/content/steps.yaml`), one WireGuard profile per account. | the unit tests of spec §17, `front/` vitest and build |

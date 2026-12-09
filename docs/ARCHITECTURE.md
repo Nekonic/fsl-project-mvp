@@ -925,6 +925,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   워게임은 range가 없음. `cr-waf`의 upstream은 `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 그 이미지로
   뜸(stack 인자 `image_target`). 포트가 443이나 8443이면 WAF는 target에 HTTPS로 붙고 인증서를 확인하지 않으며,
   다른 포트는 HTTP로 붙음(`/etc/slot.env`의 `SITE_SCHEME`, WAF `slot-boot`가 쓰는 `/etc/nginx/slot/proxy.conf`).
+  IDS 센서(`cr-ids`)는 WAF와 target 사이 구간에 있으므로 443, 8443 워게임에서는 TLS만 보고 `alert http` 룰이
+  하나도 맞지 않음. 그런 워게임의 탐지는 WAF 알림으로만 O가 됨(DECISIONS 2026-12-09).
   target의 cloud-init은 `/etc/slot.env`(`WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`)를 쓰고
   그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘

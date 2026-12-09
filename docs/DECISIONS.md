@@ -15639,6 +15639,11 @@ The WAF now proxies with `/etc/nginx/slot/proxy.conf`, which `slot-boot` writes 
 service the wargame's author brings, often with a self-signed certificate, and the WAF sits in front of it inside the
 range, so verifying it would only refuse such targets.
 
+The IDS sensor bridges the WAF-to-target segment (`cr-ids` between `web-outer` and `web-inner` in
+`deploy/range/topology.yaml`), so on a 443 or 8443 wargame it sees only TLS: its `alert http` rules, the starting
+`ids_rules` included, never see the attack's requests, and only the WAF's alerts can mark detection O. A wargame that
+should be detected by the IDS serves plain HTTP on one of the other ports.
+
 The WAF image must be baked again for `proxy.conf`; until it is, a WAF from an earlier bake proxies over HTTP. The
 w1 image baked before this change still serves the auth-users route; with the WAF's `/internal/` block gone the
 route would answer an attacker, so w1 is baked again from this commit before the new WAF image goes live

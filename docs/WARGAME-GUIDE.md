@@ -25,7 +25,7 @@
 |---|---|
 | 인터넷 | 없음. 부팅 때 받아 오는 것이 있으면 서비스가 뜨지 않음 |
 | 서비스 주소 | 10.30.128.59. WAF가 이 주소와 워게임 포트로 요청을 넘김 |
-| 포트 | 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나. 기본 80 |
+| 포트 | 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나. 기본 80. 443, 8443이면 WAF가 HTTPS로 붙고 인증서는 확인하지 않음. 이때 IDS는 WAF와 target 사이의 TLS만 보므로 IDS 알림이 나지 않음. IDS로 탐지하는 워게임은 HTTP 포트로 만듦 |
 | 준비 완료 | cloud-init의 마지막 단계(`cloud-final.service`)에서 플랫폼이 그 주소와 포트를 봄. 부팅 뒤 600초 안에 2초 연달아 TCP 연결을 받으면 준비 완료. 서비스를 띄우는 유닛을 `Before=cloud-final.service`로 두면 그 유닛이 끝난 뒤에 봄 |
 | `/etc/slot.env` | cloud-init이 씀. `WARGAME`, `SITE_ADDRESS`, `SITE_PORT`, `SITE_NAME`(사이트 이름 `w<번호>.<사이트 도메인>`) |
 | 관리 접속 | 플랫폼이 관리망으로 ssh 접속. 계정과 키는 cloud-init이 만듦 |
@@ -101,6 +101,21 @@ echo "$SITE"
 ```
 
 project id 한 줄, `active`, 디스크 크기(GB), 사이트 이름이 나오면 됩니다.
+
+예제 w1, w2를 만들 때는 그 `TAG`로 올라간 이미지가 있는지도 봅니다. `images` 워크플로는 push된 커밋마다
+이미지를 하나씩 따로 빌드해 끝난 것부터 올리고, 빌드가 실패한 이미지는 올리지 않습니다.
+
+```bash
+for name in cr-board cr-corp cr-corp-db; do
+  token=$(curl -s "https://ghcr.io/token?scope=repository:nekonic/$name:pull" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+  curl -s -o /dev/null -I -w "$name %{http_code}\n" -H "Authorization: Bearer $token" \
+    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+    "https://ghcr.io/v2/nekonic/$name/manifests/$TAG"
+done
+```
+
+세 줄 모두 `200`이면 됩니다. `404`가 있으면 GitHub Actions에서 그 커밋의 `images` 실행이 끝났는지 보고, 끝난
+뒤 다시 봅니다. 실행이 실패했으면 세 이미지가 모두 있는 앞 커밋을 `TAG`로 씁니다(`git log origin/dev`).
 
 ### 0.2 작업용 네트워크
 
