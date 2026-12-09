@@ -213,6 +213,14 @@ def test_the_learner_map_names_the_site_device_by_the_site_when_the_wargame_name
     assert topology.learner(declared, "w1", "board", "w1.range.fsl.aps.or.kr").hosts.get("site") is None
 
 
+def test_the_learner_map_draws_the_site_device_when_the_wargame_names_an_app_its_own_image_hides(tmp_path):
+    declared = declaration.read(source=source_with(tmp_path))
+
+    learner = topology.learner(declared, "w9", "shop", "w9.range.fsl.aps.or.kr")
+    assert learner.hosts["site"] == ("w9.range.fsl.aps.or.kr",)
+    assert learner.roles["site"] == "w9.range.fsl.aps.or.kr"
+
+
 @pytest.fixture
 def cloud(monkeypatch, tmp_path):
     fake = fakecloud.Cloud()
