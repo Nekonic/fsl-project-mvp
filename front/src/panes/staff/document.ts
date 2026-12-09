@@ -34,13 +34,13 @@ export function botStepLabel(side: ProblemSide): StringKey {
 }
 
 export function minutesOf(seconds: number | null | undefined): string {
-  return seconds ? String(Math.ceil(seconds / 60)) : "";
+  return seconds ? String(Math.round((seconds / 60) * 100) / 100) : "";
 }
 
 export function secondsOf(minutes: string): number | null {
-  const value = Number.parseInt(minutes, 10);
+  const value = Number.parseFloat(minutes);
   if (!minutes.trim()) return null;
-  return Number.isNaN(value) ? 0 : value * 60;
+  return Number.isNaN(value) ? 0 : Math.round(value * 60);
 }
 
 export function blankDraft(wargame: string, step?: string): Draft {

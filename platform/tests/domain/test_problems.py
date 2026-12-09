@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from domain.problems import WargameCatalog, matchups_for, validate_problem
+from domain.problems import WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 
 CATALOG = {"board": WargameCatalog(steps=frozenset({"1", "2"}), takes_loot=True)}
 
@@ -112,3 +112,18 @@ def test_a_published_problem_needs_the_summary_and_body_a_learner_reads_but_a_dr
 
     assert errors(blank) == []
     assert errors(published) == [("problem.summary", "required"), ("problem.body", "required")]
+
+
+@pytest.mark.parametrize("side, matchups, missions, kept", [
+    ("both", ["def_vs_bot"], MISSION, ("defence", None)),
+    ("both", ["atk_vs_bot"], MISSION, ("attack", MISSION)),
+    ("both", ["def_vs_bot", "atk_vs_bot"], MISSION, ("both", MISSION)),
+    ("both", [], MISSION, ("both", MISSION)),
+    ("both", None, None, ("both", None)),
+    ("defence", ["def_vs_bot"], MISSION, ("defence", None)),
+    ("defence", ["def_vs_bot"], [], ("defence", [])),
+    ("attack", ["atk_vs_bot"], MISSION, ("attack", MISSION)),
+])
+def test_a_problem_stored_with_matchups_takes_its_one_matchup_s_seat_and_a_defence_seat_drops_its_steps(
+        side, matchups, missions, kept):
+    assert seat_before_matchups_removed(side, matchups, missions) == kept

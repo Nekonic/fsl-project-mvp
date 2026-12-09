@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import F, ProtectedError
 
 from cr import errors
-from domain.problems import ROUND_FIELDS, matchups_for, validate_problem
+from domain.problems import ROUND_FIELDS, matchups_for, seat_before_matchups_removed, validate_problem
 from domain.round_rules import WARGAME_MATCHUPS
 from sandbox.crs import editable, refusals
 from training.content import bot_catalog, catalog
@@ -267,7 +267,14 @@ def without_kind(doc: Mapping) -> Mapping:
 def without_removed_round_keys(doc: Mapping) -> Mapping:
     if not isinstance(doc, Mapping) or not isinstance(doc.get("round"), Mapping):
         return doc
-    return {**doc, "round": {key: value for key, value in doc["round"].items() if key in ROUND_FIELDS}}
+    setup = doc["round"]
+    kept = {key: value for key, value in setup.items() if key in ROUND_FIELDS}
+    if kept.keys() == setup.keys() or not isinstance(doc.get("problem"), Mapping):
+        return {**doc, "round": kept}
+    side, missions = seat_before_matchups_removed(doc["problem"].get("side"), setup.get("matchups"), setup.get("missions"))
+    if "missions" in setup:
+        kept["missions"] = missions
+    return {**doc, "problem": {**doc["problem"], "side": side}, "round": kept}
 
 
 def written(found: Problem, doc: Mapping) -> None:

@@ -62,6 +62,13 @@ describe("problem draft", () => {
     expect(secondsOf(" ")).toBeNull();
   });
 
+  it("shows a stored limit that is not whole minutes as it is and keeps it when saved back", () => {
+    expect(minutesOf(90)).toBe("1.5");
+    expect(secondsOf(minutesOf(90))).toBe(90);
+    expect(secondsOf(minutesOf(100))).toBe(100);
+    expect(secondsOf("2.5")).toBe(150);
+  });
+
   it("names the bot step after the seat the bot takes", () => {
     expect([botStepLabel("defence"), botStepLabel("attack"), botStepLabel("both")]).toEqual(
       ["staff.round.bot_step.attack", "staff.round.bot_step.defence", "staff.round.bot_steps"]);

@@ -2,7 +2,8 @@
 
 from django.db import migrations
 
-SEAT_OF_MATCHUP = {"atk_vs_bot": "attack", "def_vs_bot": "defence"}
+from domain.problems import seat_before_matchups_removed
+
 MATCHUPS_OF_SEAT = {"attack": ["atk_vs_bot"], "defence": ["def_vs_bot"], "both": ["def_vs_bot", "atk_vs_bot"]}
 
 
@@ -10,13 +11,11 @@ def seat_from_matchups(apps, schema_editor):
     Problem = apps.get_model("training", "Problem")
     RoundSetup = apps.get_model("training", "RoundSetup")
     for setup in RoundSetup.objects.select_related("problem").iterator():
-        problem = setup.problem
-        played = setup.matchups if isinstance(setup.matchups, list) else []
-        if problem.side == "both" and len(played) == 1 and played[0] in SEAT_OF_MATCHUP:
-            problem.side = SEAT_OF_MATCHUP[played[0]]
-            Problem.objects.filter(pk=problem.pk).update(side=problem.side)
-        if problem.side == "defence" and setup.missions:
-            RoundSetup.objects.filter(pk=setup.pk).update(missions=None)
+        side, missions = seat_before_matchups_removed(setup.problem.side, setup.matchups, setup.missions)
+        if side != setup.problem.side:
+            Problem.objects.filter(pk=setup.problem.pk).update(side=side)
+        if missions != setup.missions:
+            RoundSetup.objects.filter(pk=setup.pk).update(missions=missions)
 
 
 def matchups_from_seat(apps, schema_editor):

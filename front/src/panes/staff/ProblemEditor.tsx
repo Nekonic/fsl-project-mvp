@@ -180,7 +180,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
             </Field>
             <Field label={t("staff.round.time_limit")} error={textUnder(errors, "round.time_limit_s")}>
               <WithUnit unit={t("staff.minutes")}>
-                <Input mono inputMode="numeric" value={minutesOf(draft.round.time_limit_s)} bad={bad("round.time_limit_s")}
+                <Input mono inputMode="decimal" value={minutesOf(draft.round.time_limit_s)} bad={bad("round.time_limit_s")}
                   onValue={(text) => changeRound({ time_limit_s: secondsOf(text) })} />
               </WithUnit>
             </Field>

@@ -202,6 +202,39 @@ def test_an_import_of_a_document_exported_before_the_learner_seat_loads_without_
     assert imported.json()["round"] == factories.ROUND["round"]
 
 
+OLD_STEPS = [{"key": "visit", "name": "Visit", "check": "request /"}]
+
+
+def test_an_old_export_of_a_defence_problem_with_mission_steps_imports_without_them(source, as_staff):
+    exported = factories.round_problem({"side": "defence"}, missions=OLD_STEPS, matchups=["def_vs_bot"],
+                                       objectives=[], probe_cases=[], traffic=None, benign_every_s=30)
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert imported.json()["problem"]["side"] == "defence" and imported.json()["round"]["missions"] is None
+
+
+@pytest.mark.parametrize("matchups, side, missions", [
+    (["def_vs_bot"], "defence", None),
+    (["atk_vs_bot"], "attack", OLD_STEPS),
+    (["def_vs_bot", "atk_vs_bot"], "both", OLD_STEPS),
+])
+def test_an_old_export_of_a_both_problem_takes_the_seat_migration_0023_gives_the_stored_row(
+        source, as_staff, matchups, side, missions):
+    exported = factories.round_problem({"side": "both"}, missions=OLD_STEPS, matchups=matchups)
+
+    imported = as_staff.post("/api/staff/problems/import/", exported, format="json")
+
+    assert imported.status_code == 201, imported.content
+    assert (imported.json()["problem"]["side"], imported.json()["round"]["missions"]) == (side, missions)
+
+
+def test_a_current_document_of_a_defence_problem_with_mission_steps_is_still_refused_on_import(source, as_staff):
+    refused(as_staff.post("/api/staff/problems/import/", factories.round_problem(missions=OLD_STEPS), format="json"),
+            400, "missions_need_attack_seat", "round.missions")
+
+
 def test_an_import_is_validated_like_any_save(source, as_staff):
     refused(as_staff.post("/api/staff/problems/import/", broken(lambda doc: doc["problem"].update(side="red")),
                           format="json"), 400, "not_a_choice", "problem.side")

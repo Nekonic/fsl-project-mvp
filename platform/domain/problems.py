@@ -11,6 +11,7 @@ PROBLEM_FIELDS = ("wargame", "side", "title", "summary", "body", "published")
 STORED_STAMPS = ("id", "revision", "author", "updated")
 ROUND_FIELDS = ("posture", "time_limit_s", "bot_steps", "missions")
 ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
+SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,15 @@ def matchups_for(side: object) -> tuple[str, ...]:
     sides = (side,) if side in tuple(Side) else tuple(Side)
     offered = set().union(*(ALLOWED_MATCHUPS[Side(one)] for one in sides))
     return tuple(matchup.value for matchup in Matchup if matchup in offered)
+
+
+def seat_before_matchups_removed(side: object, matchups: object, missions: object) -> tuple[object, object]:
+    played = matchups if isinstance(matchups, list) else []
+    if side == Side.BOTH and len(played) == 1 and played[0] in SEAT_OF_ONE_MATCHUP:
+        side = SEAT_OF_ONE_MATCHUP[played[0]]
+    if side == Side.DEFENCE and missions:
+        missions = None
+    return side, missions
 
 
 def seats_attack(side: object) -> bool:
