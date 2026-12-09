@@ -2438,9 +2438,11 @@ When none is left it answers `503 range_quota_full` at once; `range_unavailable`
 stays for a short failure (the cloud not answering). The `refill` service
 carries the build on (stack ready, sensor seeded, warm-up) and the allocation
 turns `ready`; the range page shows 준비 중 with the time since the press and
-reads the allocation every 2 s. A build measured alone takes 2 min 22 s on the
-w1-board-v2 target (about 4 min on the earlier targets; three at once about
-7); the target VM is always last.
+reads the allocation every 2 s. A build measured alone takes 2 min 22 s to
+2 min 39 s on the w1-board-v2 target and 2 min 33 s on w2-corp-v2 (about 4 min
+on the earlier targets); three w1 presses at once took 5 min 19 s to 5 min
+29 s, four at once 7 min 17 s to 7 min 35 s (2026-12-09); the target VM is
+always last.
 
 A learner holds at most one open range, a round under way or not: opening the
 same wargame again answers `200` with that allocation, another wargame

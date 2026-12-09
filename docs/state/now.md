@@ -9,18 +9,20 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-08 19:40 (UTC+9)
+갱신: 2026-12-09 22:40 (UTC+9)
 
 ## 클라우드 현재 상태
 
-range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이고, OpenStack Heat stack 하나로 만듭니다. 두 학습자가 공격과 방어를 나눠 맡는 `pvp` 라운드에서는 둘이 range 하나를 함께 씁니다. 미리 만들어 둔 range를 slot이라고 부릅니다.
+range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이고, OpenStack Heat stack 하나로 만듭니다. 두 학습자가 공격과 방어를 나눠 맡는 `pvp` 라운드에서는 둘이 range 하나를 함께 씁니다. 2026-12-09부터 range는 학습자가 워게임을 누를 때 만들고, 반납하면 지웁니다(user-orders #190). 미리 만들어 두는 range는 없습니다. stack 번호(`cr-slot-<n>`)를 slot이라고 부릅니다.
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 워게임 번호(w1 커뮤니티 게시판, w2 기업 사이트)와 range당 사이트 이름 하나 `w<n>.range.fsl.aps.or.kr`(user-orders #166), WAF 감사 기록에서 응답 본문을 뺌(user-orders #172). 2026-12-07 19:42 replace로 배포 |
-| `dev`와 VM | VM이 `origin/dev`와 같은 커밋(`bin/facts` 19:42). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
-| 플랫폼 VM | stack `cr-platform-b`, 내부 주소 http://192.168.2.247:8000 |
-| slot | w1 3개, w2 1개 |
+| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로 판정함(user-orders #184 P4). 2026-12-09 21:01-21:14 replace로 배포 |
+| `dev`와 VM | VM이 `origin/dev`와 같은 커밋(`bin/facts` 21:15). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| 플랫폼 VM | stack `cr-platform`(12-09 replace부터), 내부 주소 http://192.168.2.247:8000 |
+| 미리 만든 range | 0개(`cloud.yaml`의 `compute.pool` w1 0, w2 0). `compute.max_ranges`는 비워 둬서 Nova 한도에서 읽음: 번호 1-5 |
+| 쓰는 VM | 아무도 range를 열지 않으면 `cr-platform`, `cr-dev` 두 대뿐(12-09 21:14 `openstack server list`). 열린 range마다 VM 네 대 |
+| 누른 뒤 준비까지 | w1 159초, w2 153초(혼자 누름, 12-09). acceptance가 w1 세 개를 한꺼번에 눌렀을 때 319-329초, 네 개는 437-455초. 반납 뒤 VM이 다 지워질 때까지 21초 |
 | 역할 이미지 | `cr-kali-bake11`, `cr-waf-bake14`, `cr-infra-bake9` (12-08 19:26 slot 다시 만들기부터; WAF 리로드 스크립트가 nginx 방식으로 지시어를 읽음). target은 워게임 이미지 `w1-board-v2`, `w2-corp-v2` |
 | `pvp` 라운드 시간 | 15분. 코드 기본값이고 VM에서 따로 정하지 않음 |
 | 판정 대기 | 라운드가 끝나고 30초 뒤 판정. 코드 기본값 |
@@ -72,6 +74,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-09 21:01-22:10 user-orders #184 P4, #190 배포와 라이브 확인, `r49-newcomer`. `compute.pool`을 w1 0, w2 0으로 바꾸고 replace(21:01-21:14, exit 0), 이어 `bin/cloud up`(exit 0, "compute.pool keeps no range ready"). `openstack server list`에 `cr-slot-*` VM이 없고 `cr-platform`, `cr-dev`만 있음. w1을 누름(allocation 1320): 21:15:19 누름, `allocation_open` 201(`ready: false`, slot 1), target VM 생성 21:15:35, 21:17:58 `ready`(159초). def_vs_bot 라운드 1370(문제 17): 공격 봇 1단계가 SQL 인젝션 case 하나를 보내 WAF 알림 넷(CRS libinjection, 949110 등)과 IDS `SQLi attempt - URI` 알림이 옴, 방어 기권 뒤 판정에서 잃은 목표 없음, 실수 0. 반납 21:32:34, 21초 뒤 `cr-slot-*` VM 없음. w2를 누름(allocation 1321): 21:45:34 누름, 21:48:06 `ready`(153초), 반납 21초 뒤 VM 없음. replace 뒤 `/opt/cr/claude-oauth-token`이 0바이트여서 봇 실행이 13분 `queued`로 남음: `arm.sh`로 토큰을 넣고 `cr-bots`를 다시 시작한 뒤 바로 claim함(launcher는 시작할 때만 토큰을 읽음).
+- 같은 날 21:49-22:36 acceptance를 플랫폼 VM에서 `bin/acceptance --only`로 두 번 돌림. 미리 만든 range가 없어 모듈마다 range를 눌러 만듦. 첫 번째(`test_acceptance`, `test_objectives`, `test_board_loot`, `test_board_exfil`, `test_judge_isolation`, `test_concurrent_rounds`): 25개 통과, 실패 0, 29분. 처음 세 개를 한꺼번에 눌러 319-329초 기다렸고, 그 뒤 하나씩 누른 range는 156-202초. 두 번째(`test_corp_authz`, `test_bot_rounds`, `test_score_reveal`): 11개 통과, 실패 0, 18분. 처음 네 개(w2 둘, w1 둘)를 한꺼번에 눌러 437-455초 기다림. 끝난 뒤 `cr-slot-*` VM 없음, `bin/facts` 22:37에 번호 1-5 모두 free, refill idle.
 - 2026-12-08 18:33-19:33 시큐어 코딩 수정(user-orders #181) 라이브 확인, `r49-newcomer`. refresh 뒤 라운드 1323(w1 샌드박스, range 1273): 로그인 첫 시도 200, Kali 터미널에서 Ctrl-b `:new-window`는 bash의 `:new-window: command not found`, Ctrl-b `c`/`s`도 셸로 들어감, `TMUX` 빈 값, 호스트 kali, 새로고침 뒤 앞의 출력이 남음, WAF `sudo nginx -s reload`는 nginx 출력만. 19:07 `--replace`가 give-back의 `server add port`에서 Nova 504로 멈추고 기존 플랫폼 VM이 SHUTOFF로 남음(약 10분 접속 불가): VM 시작, 관리 포트 다시 붙임, `docker compose up -d`, 반쯤 만든 stack `cr-platform` 삭제로 복구, 계정 7개·기록 1111개 그대로. `/opt/cr/openstack.env`의 waf 이미지를 `cr-waf-bake14`로 바꾸고 `bin/cloud up`으로 slot 네 개를 다시 만듦. 라운드 1324(range 1274): `"limit_req" zone=slow;`(1r/m)와 따옴표 없는 형태 모두 하한 rate=90r/m burst=4로 거부, 남은 기회 3/3, 하한에 맞춘 limit은 적용됨. 스크린샷은 `~/.cache/fsl-work/fix-1208/secure-live/`.
 - 2026-12-07 19:46-21:23 레드팀 미션(user-orders #170), 샌드박스 콘솔 합치기(#171), WAF 감사 기록(#172) 라이브 확인, `r49-newcomer`. w1 range 1236. def_vs_bot 라운드 1284: 블루팀 콘솔에 오른쪽 칸이 없고, 왼쪽 아래 메모에 문제 제목과 요약, 본문 보기로 본문 전체, ×로 닫힘. Kibana, 구성도, 터미널 어디에도 목표 이름이 없음(판정 규칙 문장의 "목표"만 있음). atk_vs_bot 라운드 1285: 메모는 목표 셋만 보이고 단계 묶음이 없음, 닫으면 버튼 옆에 `0 / 3`. kali에서 curl 200을 보낸 뒤에도 `attack_state.missions`는 목표 셋뿐. 샌드박스 라운드 1286: 머리줄에 콘솔 전환 버튼이 없고 경로 이름이 `콘솔`, 레일은 블루팀(Kibana, 구성도, 터미널)이 위, 구분선 아래 레드팀(Kali, 사이트, 출발지 IP, 탈취 데이터). curl과 nmap 뒤 단계 1, 2가 초록 체크, 3-5와 목표 셋은 열린 채. Kibana로 바꾸면 메모가 워게임 설명으로 바뀌고 미션이 사라짐. w2 range 1237, 샌드박스 라운드 1287: kali에서 `?s=1' UNION SELECT 1,2,3-- -`가 200, 71,246바이트. 라운드 알림에 CRS 942100, 942190, 942360, 949110이 오고 Kibana에서 `"942100"`으로 한 건이 보임(#172가 고쳐짐). acceptance 32개 모듈(플랫폼 VM에서 `bin/acceptance --only`, 두 번에 나눔): 61개 통과(37분), 36개 통과(38분), 실패 0. 스크린샷은 `~/.cache/fsl-work/fix-1207/red-missions/live/`.
 - 2026-12-07 18:51-19:42 `cr-waf-bake13`을 굽고 replace(19:19-19:42, exit 0). WAF 감사 기록에서 응답 본문(part E)을 빼고 32 KiB 넘는 요청 본문(part C)도 빼서, 응답이 큰 페이지의 CRS 알림 한 줄이 rsyslog 64k 안에 들어감(user-orders #172). builder에서 `nginx -t` 통과, `SecAuditLogParts ABCFHJZ`. `bin/facts`: VM이 `origin/dev`와 같은 커밋, slot 1-3 w1과 slot 4 w2 모두 free, refill idle, secret 파일 넷 모두 uid 10001 소유. slot 네 개의 waf가 모두 `cr-waf-bake13`으로 뜬 것을 `openstack server list`로 확인함. 라운드와 acceptance는 돌리지 않음(확인은 위 19:46 줄).
