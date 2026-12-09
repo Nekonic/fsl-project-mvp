@@ -12,7 +12,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Scoring
 
 - The primary score is the objectives the red team took; the target's own judge files decide a loss (taken loot that exactly matches the values `/opt/range/reset` printed at round start, or an objective `/opt/range/check` prints), never the platform's belief about an attack. (2026-11-19, 2026-12-09)
-- The score is which objectives the red team took, in the order `objectives.yaml` writes them, with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
+- The score is which objectives the red team took, in the order the wargame's document writes them (`objectives`, 2026-12-10), with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08)
 - A refusal is one the WAF made: a 400 or 403 the site answered itself refuses nothing, in the rule test, the replay and the live table. (2026-11-30)
@@ -40,8 +40,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
 - Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
 - A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. (2026-12-06, 2026-12-09)
-- The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
-- Each wargame's sensor starts on its own rules, the `ids_rules` of its `wargame.yaml`. (2026-11-28, 2026-12-09)
+- The benign cases are real customers' requests, checked by answer-blind reviews; they stay in each example wargame's `benign_requests` (`wargames/w<n>/wargame.json`). (2026-11-29, 2026-12-10)
+- Each wargame's sensor starts on its own rules, the `ids_rules` of its document; a new wargame starts with none, and the examples w1 and w2 keep theirs (user-orders #188). (2026-11-28, 2026-12-09, 2026-12-10)
 - CRS 920350 is removed at the WAF. (2026-11-25)
 - The WAF audit record carries no response body (`SecAuditLogParts ABCFHJZ`) and drops the request body over 32 KiB (rule 200008), so every record fits the 64 KiB the log path to Elasticsearch carries. (2026-12-07)
 - A request CRS refused still meets the server's `deny`, so a deny spends the origin. (2026-11-29)
@@ -102,8 +102,9 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
-- Wargames are numbered `w1` to `w50`, each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
-- The target boots the wargame's own image (`target_image`); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
+- Wargames are numbered `w1` to `w50` and a number is never given again once deleted (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
+- The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
+- A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -130,7 +131,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The console's monospace font is JetBrains Mono (OFL 1.1), bundled from the npm package `@fontsource-variable/jetbrains-mono` (upright faces, `wght.css`), first in `--font-mono` with Pretendard behind it for Hangul; `front/src/fonts.test.ts` fails when the first family of a font token is not bundled. (2026-12-04, review r47 C5)
 - There is no phone-only layout and no phone block; every width gets the same screens. (2026-12-03)
 - Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. The blue console never lists the objectives and has no 적용 기록. (2026-12-07)
-- The red memo lists missions under the summary, with the done count beside the closed button: the steps (단계) and then the objectives (목표). Steps come from `wargames/w<n>/missions.yaml` unless the problem's `round.missions` replaces them (`[]`: none). A problem's own non-empty steps show in every matchup; the wargame's steps show in a sandbox round only, every other round the objectives only (user-orders #176, 2026-12-07). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07)
+- The red memo lists missions under the summary, with the done count beside the closed button: the steps (단계) and then the objectives (목표). Steps come from the wargame document's `missions` unless the problem's `round.missions` replaces them (`[]`: none). A problem's own non-empty steps show in every matchup; the wargame's steps show in a sandbox round only, every other round the objectives only (user-orders #176, 2026-12-07). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07)
 - The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, the unspent IPs in a dropdown (`<select>`, IP and country name, the worn one selected), lost IPs as IP, time and `deny` or `limit_req` when the defence spent it), 탈취 데이터, and for staff 공격 케이스. (2026-12-08)
 - The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
@@ -15714,3 +15715,30 @@ User-orders #184 P6 follow-up. Two defects the P6 ship left.
   the quota lowered it) counts, as does a number being built or deleted, so neither a press nor a pool fill builds
   a new stack while that many stand. Before, a press built on a free number below the count beside the stack above
   it, and the stacks standing exceeded what the compute node places.
+
+## 2026-12-10 — Wargames live in the store as versioned documents
+
+User-orders #184 P7 and #188. A wargame was a set of files in the repo (`wargames/w<n>/wargame.yaml`,
+`objectives.yaml`, `missions.yaml`, `cases/<file>.yaml`), so a club or company installing the platform could add one
+only by committing to it. Now it is a row of the store with numbered versions.
+
+- `Wargame` holds the name, short line and description (Korean, so no migration writes them) and a `revision`;
+  `WargameVersion` holds one JSON document (`image`, `port`, `judge_files`, `ids_rules`, `objectives`,
+  `benign_requests`, `attack_requests`, `missions`, checked by `domain/wargames.py`), its author and check state.
+  An attack request names the objectives it aims at (`objectives`), replacing the per-objective `cases:`.
+- Problems, the learner list and the range plan read the latest passed version; a round's snapshot keeps the version
+  it started on, and a round from before the versions reads its wargame's passed version.
+- Staff API: `staff_wargames` (with `include_deleted`), `staff_wargame_create`, `staff_wargame`,
+  `staff_wargame_update` (a stale `base_revision` answers `409 stale_revision`), `staff_wargame_delete` (`409
+  in_use` while a problem names it or an allocation of it is open), `staff_wargame_export`, `staff_wargame_import`
+  and `staff_images`. A created or changed document is `unchecked`; an import counts as passed until the check
+  (P8) exists. An import into a kept wargame moves its revision, so a save read before it is refused.
+- A delete and the opening of a range, or the saving of a problem, lock the wargame's row, so no open allocation
+  and no problem names a deleted wargame.
+- Numbers are never given again: the next number counts deleted rows. `bin/cloud up` and `--refresh` import the
+  examples only into a store that never held a wargame (it lists deleted ones too), so a store whose staff deleted
+  every wargame is left as it is.
+- A new wargame starts with no IDS rules; w1 and w2 keep `board.rules` and `corp.rules` in their documents
+  (#188, user 2026-12-09).
+
+Replaces: `wargame\.yaml|objectives\.yaml|missions\.yaml|cases/(board|corp)\.yaml` except `platform/tests/training/content/test_catalog.py`, `wargames/w1/REQUESTS.md`, `wargames/w2/REQUESTS.md`

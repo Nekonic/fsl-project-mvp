@@ -17,7 +17,7 @@ ssh ubuntu@<address> 'cd /opt/cr && CR_FINAL_CHECK=1 CR_PLATFORM_URL=http://<add
 `bin/verify` regenerates the clients, runs the unit suite, and then the
 acceptance suite through `bin/acceptance`, which runs `python -m pytest test/`.
 Before the acceptance suite it opens one allocation, starts a round on it, has that
-round's sensors check the starting rules of `wargames/w1/wargame.yaml`, and closes the
+round's sensors check the starting rules (`ids_rules`) of `wargames/w1/wargame.json`, and closes the
 allocation.
 
 `CR_PLATFORM_URL` is the platform's address (default `http://localhost:8000`).
@@ -32,7 +32,7 @@ acceptance check reads as "passed".
 
 1. It keeps one staff problem per wargame, `Acceptance <wargame>`, written
    through the staff API on first use: a round problem whose posture is the
-   wargame's starting rules (`ids_rules` in `wargames/<id>/wargame.yaml`) and a CRS
+   wargame's starting rules (`ids_rules` in `wargames/<id>/wargame.json`) and a CRS
    exclusion file that detects without blocking
    `/search/`, and every objective of the wargame.
 2. `plays.play(wargame)` opens an allocation (`POST /api/allocations/`), creates a
@@ -98,7 +98,8 @@ pass in any order.
 | `terminal_windows` | `test_window_correlation` (a free tool attributed by source and time) |
 | `rogue_admin_round`, `option_flip_round` | `test_corp_authz`, two corp allocations side by side; `rogue_admin_round` also serves `test_score_reveal` (the objective score, a detected but unanswered loss) |
 
-The red-team run fires every malicious case in `cases/board.yaml`
+The red-team run fires every attack request of w1 (`attack_requests` in
+`wargames/w1/wargame.json`)
 except the sqlmap variants other than `board-sqli-orderby-sqlmap`.
 `CR_SQLMAP_VARIANTS=1` fires them all.
 

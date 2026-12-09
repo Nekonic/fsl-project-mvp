@@ -58,13 +58,14 @@
 | pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`, `probe`. 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 스태프 |
-| 워게임 | 앱 하나 위에 목표, 케이스, 트래픽, 구성을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트). `wargames/<id>/wargame.yaml`이 정의하고 `app:`이 `apps/<앱>/`을 가리킴 |
-| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. `wargames/<id>/objectives.yaml`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
+| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 지운 번호는 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
+| 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json` |
+| 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
 | 문제(`Problem`) | 스태프가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 봇 매치업 라운드에만 씀. `pvp` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
 | 라운드(`Round`) | 용도가 `round`인 할당 위에서 도는 한 판. 단계는 `created → starting → running → ended` |
 | 플레이어(`Player`) | 라운드의 공격 쪽이나 방어 쪽을 맡은 사람(`human`)이나 봇(`bot`). 봇 플레이어는 플레이어 토큰을 가짐 |
 | 매치업 | `pvp`는 사람끼리, `def_vs_bot`은 사람이 방어하고 AI 봇이 공격, `atk_vs_bot`은 사람이 공격하고 AI 봇이 방어, `sandbox`(샌드박스)는 한 사람이 공격과 방어를 모두 맡음 |
-| 케이스 | `cases/<wargame>.yaml`에 선언한 공격 요청이나 정상 요청 |
+| 케이스 | 워게임 문서의 공격 요청(`attack_requests`, 노리는 목표를 `objectives`에 적음)이나 정상 요청(`benign_requests`). 라운드는 시작 때 고정한 버전의 요청을 씀 |
 | 자유 행동 | 선언된 케이스가 아닌 요청, 도구 실행, 명령, 사이트 패널 요청. 출발지와 시간으로 목표에 묶음. 결과 화면에는 따로 보여 줌 |
 | 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. WAF가 `deny`나 `limit_req`로 막으면 소진됨 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
@@ -143,6 +144,9 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
 | `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.bot_steps[0]`)로 옴 |
 | `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
+| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당이 쓰는 워게임은 `409 in_use`로 지우지 않음 |
+| `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 통과한 버전(`check_result: {"passed_by": "import"}`)으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
+| `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
 | `POST /api/staff/wargames/<id>/probes/record/` | 룰 테스트용 probes 만들기 |
 
 ### 사람과 봇이 쓰는 API
@@ -260,7 +264,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                vpn.py       경계: WireGuard(키 쌍, 프로필 텍스트, 계정별 UDP 포트 맵, 플랫폼 컨테이너의 UDP 중계)
                customers.py 경계: infra VM의 고객 프로그램(cr-customers.service)과 고객 주소
                cloud_config.py  stack_plan.py  declaration.py(+declaration.yaml)  fabric.py
-               targets.py(wargame.yaml의 target_image, port, ids_rules로 워게임마다 공용 range 템플릿을 계획에 넣음)
+               targets.py(워게임 문서의 image, port, ids_rules로 워게임마다 공용 range 템플릿을 계획에 넣음)
                wiring.py(배선 파싱)  topology.py(학습자용 이름, 쪽별 필터)  pool.py  refill.py
                runner.py  substrate.py(runner 묶음. 범위는 range 전체, slot별, 할당별)
                service.py   다른 단위가 쓰는 pool, fabric, slot 호출
@@ -273,8 +277,9 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
-    content/   catalog.py(wargames/, cases/, 공용 고객 파일 읽기, 정상 요청, limit_floor_rpm)  problems.py(중첩 문서, revision,
-               내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API
+    content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
+               catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
+               내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 난이도 3단계 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
                lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 종료, 기권, 점수
@@ -312,10 +317,9 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.
                launcher.py(bots compose 서비스)  watch.py(방어 실행에 보낼 새 소식)  relay.py(실행별 프록시. 속도와 허용 동작을 제한)
                pace.py  Dockerfile
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
-cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
-wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  objectives.yaml  probes/
-               missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
+wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
+               REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)  probes/
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
                w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
@@ -403,7 +407,7 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
   예외임. 공격 쪽(Kali)과 방어 쪽(WAF와 센서 호스트의 `analyst`) 터미널이 같은 점프 권한(`sandbox/jump.py`)을 쓰고,
   `training/attack`과 `training/defence`는 서로 import하지 않으므로 공용 경계가 어느 한쪽에 있으면 안 됨.
   박스 주소, runner, 계정은 호출하는 쪽이 넘김.
-- `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임의 `wargame.yaml`이
+- `sandbox/openstack.py`는 slot을 재생성할 때 `sandbox.suricata.seed`로 그 slot 워게임 문서의
   `ids_rules`에 적은 룰을 적재함. 재생성 기본 룰은 slot의 시작 파일임. 라운드는 시작할 때마다 문제의 posture로, posture가 IDS 룰을 적지 않으면 같은 기본 룰을 `suricata.seed`로 다시 적재하고 시작하므로, 한 할당에서 앞 라운드가 고친 룰이 다음 라운드로 넘어가지 않음.
 - Elasticsearch를 직접 읽는 acceptance 검사 넷은 `/api/` 뒤로 옮길지 아직 정하지 않았음.
 
@@ -706,7 +710,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   가운데 알림을 받은 것 전부이고, 알림을 받은 것이 없으면 케이스로 쏜 공격 전부임. 둘 다 없으면(자유 요청만
   있으면) 하나라도 막으면 됨. 알림 없는 평범한 요청이 통과했다고 대응이 사라지지 않음. IDS 버전은 알리기만 하므로
   대응이 아님. `lifecycle.responses`가 이 둘을 `ResponseRecord`로 모음. 목표에는 난이도가 없고 합도 없음(2026-12-08); 목록은
-  `objectives.yaml`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
+  워게임 문서의 `objectives`에 적힌 순서임. `response_seconds`는 목표의 첫 공격 행동부터 첫 대응까지 걸린 시간을 초 단위로 올림한 정수이고 가장 작은 값은 1임(대응이 첫 행동보다 먼저 있었어도 1).
   대응이 없으면 비어 있음. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
   생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음. 복기 타임라인은 판정 대기 동안 목표 행에 탐지와 대응 O/X 대신 판정 대기라고 씀.
@@ -922,10 +926,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `log-shipper.conf`가 Tag `nginx-access`로 보내고, infra의 `log-relay.conf`가 collector로 넘기며, `deploy/filebeat/filebeat.yml`과
   `deploy/elastic/ingest-pipeline.json`이 모듈 `nginx_access`로 받음. 오류 로그는 Tag `nginx-error`, 모듈
   `nginx_error`임.
-- 워게임의 target 이미지: `wargame.yaml`에 `target_image`(Glance 이미지 id), `port`(`cr/config.py`의
-  `SITE_PORTS` 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나, 기본 80), `ids_rules`(센서 시작 룰 텍스트)를 적으면
-  `sandbox/targets.py`가 그 워게임을 공용 range `deploy/range/topology.yaml`로 계획함. `target_image`를 적지 않은
-  워게임은 range가 없음. `cr-waf`의 upstream은 `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 그 이미지로
+- 워게임의 target 이미지: 워게임 문서의 `image`(Glance 이미지 id, 꼭 적음), `port`(`cr/config.py`의
+  `SITE_PORTS` 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나, 기본 80), `ids_rules`(센서 시작 룰 텍스트, 비우면 룰 없이
+  시작)로 `sandbox/targets.py`가 통과한 버전이 있는 워게임마다 공용 range `deploy/range/topology.yaml`을 계획함. `cr-waf`의 upstream은 `site` 장치 주소 10.30.128.59와 그 포트이고, target VM은 그 이미지로
   뜸(stack 인자 `image_target`). 포트가 443이나 8443이면 WAF는 target에 HTTPS로 붙고 인증서를 확인하지 않으며,
   다른 포트는 HTTP로 붙음(`/etc/slot.env`의 `SITE_SCHEME`, WAF `slot-boot`가 쓰는 `/etc/nginx/slot/proxy.conf`).
   IDS 센서(`cr-ids`)는 WAF와 target 사이 구간에 있으므로 443, 8443 워게임에서는 TLS만 보고 `alert http` 룰이
@@ -934,25 +937,25 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   그 주소와 포트가 2초 연달아 TCP 연결을 받으면(최대 600초 기다림) `/var/lib/cr/ready`를 만듦. 그러지 못하면 `failed`. 이 검사는 cloud-init의 마지막 단계에서 돌고, 예제 이미지는 서비스를 `Before=cloud-final.service`인 시작 유닛(`docker compose up -d --wait`)으로 띄우므로 DB가 healthy가 된 뒤 웹 서비스까지 뜬 다음에 봄(`docs/WARGAME-GUIDE.md` 2.3). slot을 만들기 전에
   이미지가 Glance에 active로 있는지, `min_disk`가 target flavor의 디스크보다 크지 않은지 확인하고 아니면 막힘
   사유로 남김(`tests/seams/test_target_image.py`). w1, w2는 자기 이미지(`w1-board-v3`, `w2-corp-v2`)로 뜸. 학습자 구성도는
-  `app`을 적은 워게임이어도 그 app이 range에 없으면 `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
-- 판정 파일: 워게임마다 `wargame.yaml`에 `judge_files`(`reset`, `check` 중 하나 또는 둘)를 적고(없으면 카탈로그가
+  `site` 장치를 사이트 이름으로 그리고, 이미지 안의 DB는 그리지 않음.
+- 판정 파일: 워게임 문서마다 `judge_files`(`reset`, `check` 중 하나 또는 둘)를 적고(없으면 문서 검사가
   거부함), 플랫폼은 target VM의 `/opt/range/reset`, `/opt/range/check`를 root로, 입력 없이, 120초 안에
   (`timeout 120`) 돌려 목표를 판정함. 돌리기 전에 `stat`으로
   파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
   - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
     라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
     맡으므로 플랫폼은 비밀번호를 만들지 않음. w1 reset은 jiwoo, minseo의 seed 비밀번호를 그대로 두고, w1의 정상 요청
-    `board-normal-login-jiwoo`, `board-normal-login-minseo`가 그 비밀번호로 로그인함(`cases/board.yaml`).
+    `board-normal-login-jiwoo`, `board-normal-login-minseo`가 그 비밀번호로 로그인함(`wargames/w1/wargame.json`의 `benign_requests`).
   - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
     잃지 않음. 잃은 목표는 corp처럼 그 시각에 걸친 행동에 귀속하고(`losses.lose_in_window`), `evidence`는
     `ObjectiveLoss.evidence`에 4000자까지 저장함(migration `scoring/0007`). 아직 화면에는 보이지 않음.
-  - 목표마다 `objectives.yaml`에 `judge`를 하나 적음: `values_any`(`min_matched`, 기본 1. 맞은 값이 그 수 이상),
+  - 목표마다 워게임 문서의 `objectives`에 `judge`를 하나 적음: `values_any`(`min_matched`, 기본 1. 맞은 값이 그 수 이상),
     `values_account`(`account`. 그 id의 값이 맞음. reset이 그 id를 찍지 않으면 정답 데이터를 읽지 못한 것으로 봄),
     `values_all`(`coverage`, 기본 1.0. 찍힌 값 가운데 맞은 비율), `check`(`check`. check가 찍는 이름). 앞의 셋은
     `judge_files`에 `reset`이, `check`는 `check`가 있어야 함. 다른 판정의 칸(예: `check` 목표의 `min_matched`)을 적으면
-    카탈로그가 거부하고, 탈취 데이터를 맞춰 볼 때도 `judge`가 정한 규칙만 씀(`loot.JUDGED_BY`). 그래서 `check` 목표는
+    문서 검사가 거부하고, 탈취 데이터를 맞춰 볼 때도 `judge`가 정한 규칙만 씀(`loot.JUDGED_BY`). 그래서 `check` 목표는
     탈취 데이터로 잃지 않고, `values_account` 목표는 그 id가 맞을 때만 잃음.
   - JSON이 아니거나 위 형식에 맞지 않는 출력, 0이 아닌 종료 코드, 120초 초과, 어떤 목표도 적지 않은 이름, 시간대 없는
     시각은 정답 데이터를 읽지 못한 것(`ground_truth_unavailable`)으로 남기고 출력 끝 500자를 붙이며, 어떤 목표도
@@ -1137,14 +1140,17 @@ sudo docker compose start platform refill
    `/opt/range/check`가 이미지 안에 있고, 나온 Glance 이미지 id를 씀. 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는
    `.github/workflows/images.yml`이 GHCR에 올리고 이미지를 구울 때만 받음. 플랫폼 VM은 받지 않음(`bin/platform-rebuild`의
    `IMAGES`는 `platform`, `bots`).
-2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 케이스 파일, 정상 요청 `benign_requests`,
-   `target_image`, `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`)과 `objectives.yaml`(목표마다 `judge`)을
-   둠. 정상 요청은 케이스 파일의 정상 케이스 이름이고, 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음.
-   필요하면 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`, `loot`)도 둠.
-   사이트 이름은 id로 계산하므로 적지 않음.
-3. `cases/<케이스 파일>`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함. 헤더가 사이트를
-   가리키면 `{site}`로 씀.
-4. `ids_rules`에는 공격 케이스마다 signature 하나를 쓰고 `msg`에 케이스의 `expect`를 넣음.
+2. 워게임 문서를 내보내기 형식으로 씀: `{"wargame": {"name", "lead", "about"}, "document": {…}}`. 예는
+   `wargames/w1/wargame.json`이고 검사는 `domain/wargames.py`임. 문서에는 `image`(1에서 나온 Glance 이미지 id),
+   `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`(비우면 룰 없이 시작), 목표 `objectives`(목표마다 `key`,
+   `name`, `judge`), 정상 요청 `benign_requests`, 공격 요청 `attack_requests`(노리는 목표 key를 `objectives`에,
+   알림에 들어갈 글을 `expect`에), 샌드박스 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
+   `loot`)를 적음. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
+   `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
+3. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)에 그 문서를 보냄. 다음 번호를 받고
+   통과한 버전으로 저장되어 학습자 목록과 문제 작성에 바로 나옴. `POST /api/staff/wargames/`로 만든 워게임은
+   `unchecked` 버전이라 어디에도 나오지 않음(점검은 아직 없음).
+4. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
 5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
 6. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.

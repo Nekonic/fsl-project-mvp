@@ -124,7 +124,14 @@ here) and `strings/server.json` (the Kibana gate page, read only by
 Problem text is Korean too, but it lives only in database rows,
 written through the staff API and moved between stores by its export and
 import; no seed, fixture or migration carries it, and test fixtures are English
-placeholders (`platform/testing/factories.py`).
+placeholders (`platform/testing/factories.py`). Wargame text follows the same
+rule: a wargame and its versions are database rows written through the staff
+API, and the two examples reach a store as export documents in the repo
+(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`), imported by
+`bin/cloud up` into a store that never held a wargame; every database test
+imports the same two documents (`example_wargames` in
+`platform/tests/conftest.py`), so those tests read their Korean names and no
+fixture writes its own.
 
 The committed contract is `openapi/schema.yaml`, which `bin/verify` exports
 with `manage.py spectacular`. `bots/`, `test/` and `bin/` call it by
@@ -151,7 +158,7 @@ marks, detection and response, each O or X, on the result and the debrief; no
 learner screen shows points or a sum (2026-12-03, the user's ruling), and objectives
 carry no difficulty: the numbers are deleted from the data, the API and every
 screen (2026-12-08, user-orders #186). Objectives are listed in the order
-`objectives.yaml` writes them. An objective's attack actions
+the wargame's document writes them (`objectives`). An objective's attack actions
 are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
 survives `expect`; when no origin did, every attacker origin that sent
@@ -159,7 +166,8 @@ anything before it fell (2026-12-03). A corp objective whose change overlaps
 an action keeps that action's span instead, together with every send of the
 objective's own declared case before it fell, refused or not, so the origins
 that sent its attack are its own (review r21 A1), and an action that is another
-objective's declared case (`cases:` in `objectives.yaml`) is never this
+objective's declared case (an attack request of the wargame's document whose
+`objectives` names that other objective and not this one) is never this
 objective's (review r19 A1). Detection is O when any of those
 actions drew an alert that survives `expect`. Response is O when, before the
 objective fell, an origin those actions came from was spent by a `deny` (in
@@ -224,8 +232,11 @@ debrief say so. An AI defender is never counted.
 - `test/` stays green, in particular attack cases draw alerts that survive
   `expect`, and benign cases pass the rule test of the round's own rules —
   attacks detected, benign traffic passes. That is the hypothesis.
-- The benign cases in `cases/` stay; deleting them lets a rule that blocks
-  everything pass its rule test and makes the platform pointless.
+- The benign requests of the example wargames stay (`benign_requests` in
+  `wargames/w1/wargame.json` and `wargames/w2/wargame.json`, held by
+  `test_every_example_wargame_keeps_its_benign_cases`); deleting them lets a
+  rule that blocks everything pass its rule test and makes the platform
+  pointless.
 - The target decides whether it was beaten; never mark an objective from the
   platform's own belief about an attack. The one exception is the
   `defender_failed` penalty, a rule of the game recorded with `penalty` set and
@@ -321,14 +332,14 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   `platform/__init__.py`. Run Python with `platform/` as the working directory
   (same for `test/`).
 - No comments or docstrings in code (Python, shell, TS/TSX/JS), in
-  `platform/`, `front/src`, `bots/`, `bin/`, `test/`, `deploy/`, `wargames/`
-  and `cases/` alike; name things so the code says what it does. Why: an
+  `platform/`, `front/src`, `bots/`, `bin/`, `test/`, `deploy/` and
+  `wargames/` alike; name things so the code says what it does. Why: an
   AI reading a comment guesses the logic from it or passes over the part
   that matters, instead of reading the code (the user, 2026-12-04).
   Exceptions: `deploy/suricata/rules/`, where a commented-out rule is how a
   rule is disabled, the header Django writes into generated migrations, and
   a script's shebang. YAML data and config files may carry comments
-  (`cases/*.yaml`, `platform/training/traffic/customers.yaml`,
+  (`platform/training/traffic/customers.yaml`,
   `deploy/openstack/cloud.example.yaml`).
   `platform/tests/seams/test_no_comments.py` scans Python (comment tokens
   and docstrings), shell (trailing comments and Python fed to a heredoc
@@ -349,7 +360,7 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   (`cr-slot-<n>`: the VMs kali, waf, infra and target on the stack's own
   Neutron LANs; kali, waf and infra boot from role images baked from
   `deploy/roles/` into Glance, the target from the wargame's own image,
-  `target_image` in its `wargame.yaml`, baked by `docs/WARGAME-GUIDE.md`), built when a learner presses a wargame with no ready range of it
+  `image` in its stored document, baked by `docs/WARGAME-GUIDE.md`), built when a learner presses a wargame with no ready range of it
   and deleted when the allocation closes; `compute.pool` keeps that many
   ready per wargame (0 by default), built again after a close only for a
   wargame short of its count (`docs/DECISIONS.md` 2026-12-09); `<n>` is

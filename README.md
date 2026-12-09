@@ -28,8 +28,11 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 | `w1` | `w1.range.fsl.aps.or.kr` | `apps/board` | Django 게시판, MySQL |
 | `w2` | `w2.range.fsl.aps.or.kr` | `apps/corp` | WordPress 회사 사이트, MySQL |
 
-워게임은 `wargames/w<번호>/`(1~50)에 있는 구성입니다. 앱은 `apps/<앱>/`에 따로 두고, 앱 버전이나 취약한 설정은
-compose build args로 넘깁니다. 게시판 워게임을 하나 더 만들면 새 번호가 `apps/board`를 다시 씁니다.
+워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50, 지운 번호는 다시 쓰지 않음). 스태프 API로 만들고 고치며,
+고칠 때마다 버전이 하나 늘어납니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
+`uv run bin/cloud up`이 워게임을 한 번도 담은 적 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
+굽는 compose 파일과 이미지 소스가 남아 있고, 앱은 `apps/<앱>/`에 따로 두어 앱 버전이나 취약한 설정을 compose build
+args로 넘깁니다.
 
 지금은 웹 공격만 다룹니다.
 
@@ -75,7 +78,7 @@ VM 네 대로 된 OpenStack Heat stack이고, 워게임을 누를 때 만듭니�
 - [외부 네트워크](docs/OPENSTACK.md#25-external-network-and-floating-ips-admin-once)와 floating IP pool, [인터넷 연결](docs/OPENSTACK.md#26-internet-egress)
 - [flavor](docs/OPENSTACK.md#33-flavors-admin-once-init-chooses). `init`은 flavor를 만들지 않습니다.
 - Glance의 역할 이미지 3개. 기본 이름은 `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1`이고
-  `compute.images`에서 바꿉니다. target VM은 워게임마다 자기 이미지(`wargame.yaml`의 `target_image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
+  `compute.images`에서 바꿉니다. target VM은 워게임마다 자기 이미지(워게임 문서의 `image`)로 뜹니다. 이 클라우드가 지금 쓰는 이름은 [docs/state/now.md](docs/state/now.md)에 있고,
   굽는 법은 [이미지](docs/OPENSTACK.md#36-images)에 있습니다.
   - 이미지의 `min_disk`는 이미지를 구운 빌더 VM의 디스크 크기가 됩니다. 이 값이 range VM의 flavor 디스크보다 크면
     stack이 뜨지 않습니다.

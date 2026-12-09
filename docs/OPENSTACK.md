@@ -544,7 +544,7 @@ flavor fits.
 | Key | Use | Notes |
 |---|---|---|
 | `platform` | platform VM | 8 GB RAM or more. With 4 GB, the OOM killer once killed Elasticsearch when sessions stacked up (DECISIONS 2026-10-10). Example `m1.large` (8 GB / 2 vCPU / 60 GB) |
-| `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target boots the wargame's own image (`target_image` in its `wargame.yaml`), whose `min_disk` the target flavor must hold |
+| `kali`, `waf`, `infra`, `target` | each range VM of that role | optional; `dba.small` when left out, the WAF included (`docs/DECISIONS.md`, 2026-11-18). Every role image has `min_disk` 30 GB, which `dba.small`'s 30 GB holds; an image baked on a larger disk does not fit it (§3.6). The target boots the wargame's own image (`image` in its stored document), whose `min_disk` the target flavor must hold |
 
 **(this cloud)** The cloud has `m1.large` (8 GB / 2 vCPU / 60 GB), `m1.medium`
 (4 GB / 2 vCPU / 30 GB), `dba.small`, `dba.medium` (8 GB / 4 vCPU / 40 GB) and
@@ -697,7 +697,7 @@ Glance holds three kinds of image:
 | `compute.base_image` (e.g. `ubuntu-24.04`) | the stock `noble-server-cloudimg-amd64.img`, checksum verified, uploaded as is (below) | `bin/cloud init`, once |
 | the Kali base | Kali's Generic Cloud image (`kali-linux-<ver>-cloud-genericcloud-amd64.tar.xz`), converted and uploaded once **[unverified]** | by hand, once |
 | `cr-kali-bake1`, `cr-waf-bake1`, `cr-infra-bake1` (**(this cloud)** since 2026-12-10 `cr-kali-bake11`, `cr-waf-bake15`, `cr-infra-bake10`) | baked from `deploy/roles/<role>/install.sh` on a builder VM, then a Nova snapshot (below) | by hand, once per bake |
-| each wargame's target image (**(this cloud)** `w1-board-v3`, `w2-corp-v2`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `target_image` of the wargame's `wargame.yaml` | by hand, once per bake |
+| each wargame's target image (**(this cloud)** `w1-board-v3`, `w2-corp-v2`) | baked by `docs/WARGAME-GUIDE.md` on a builder VM, then a Nova snapshot; its id goes in `image` of the wargame's document (a new version through the staff API) | by hand, once per bake |
 
 The platform VM installs or writes every package, tool, key and setting at
 boot from the base image. The range VMs boot from the baked images with no
@@ -921,8 +921,8 @@ The unused `cr-kali-bake3` was deleted for Glance room first. waf and infra
 
 A range stack names its images by `compute.images`, and the stack's digest
 holds the names, not the content (§6, §7): bake a changed role under a new
-name. The target boots the Glance image `target_image` names in the wargame's
-`wargame.yaml`; a new target bake is a new id there, in the digest, so that
+name. The target boots the Glance image the `image` of the wargame's latest passed
+version names; a new target bake is a new id there, in the digest, so that
 wargame's stacks are replaced.
 
 On 2026-12-01 (UTC+9) `cr-infra-bake6` was baked from `dev` (the router's
@@ -1232,8 +1232,8 @@ passwords back and prints every account's hash (`docs/ARCHITECTURE.md`, judge
 files). What follows is the record of that change.
 
 A round's start runs `python manage.py set_passwords` in the board
-container (the `rotate` command of `wargames/w1/objectives.yaml`'s
-secret) before it reads the baseline. The command reads a JSON map of
+container (the `rotate` command of the secret in w1's objectives file
+of the time, since deleted) before it reads the baseline. The command reads a JSON map of
 username to password on stdin: the customers' accounts (`accounts` in
 w1's customer traffic file, deleted on 2026-12-09) get the password the platform generated for
 the round and put in the customers' plan; every other account, `admin`
@@ -1908,7 +1908,7 @@ hand-over that `up` redoes on a standing VM keeps the line. To see the names,
 run `sudo docker exec cr-platform env | grep CR_SIDELOADED` on the VM.
 
 A new bake reaches the range through `POST pool/` once `compute.images`
-names it (a target image once `target_image` in its `wargame.yaml` does): the
+names it (a target image once `image` in its wargame's passed version does): the
 stacks' digest changes, so every stack is stale, and the refill `POST pool/` owes
 each slot no allocation holds deletes its stack and creates it again from the new
 images, then seeds its sensor (§6). A stack an allocation holds is replaced after
@@ -2310,8 +2310,8 @@ Notes:
   `ControlPersist` are reaped.
 
 **The range stack.** Stack N is the Heat stack `cr-slot-<n>`. `platform/sandbox/stack_plan.py`
-turns the common range `deploy/range/topology.yaml`, the wargame's `target_image`,
-`port` and `ids_rules` and the declaration's origins into a plan,
+turns the common range `deploy/range/topology.yaml`, the `image`,
+`port` and `ids_rules` of the wargame's passed version and the declaration's origins into a plan,
 and `platform/sandbox/openstack.py` renders it as a Heat Orchestration Template
 (`template()`) and creates the stack with `disable_rollback` and a 30-minute
 timeout. The stack's parameters are the fabric's keypair, network and groups,
@@ -2332,7 +2332,7 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
 | `kali` | `cr-kali-bake1` (**(this cloud)** `cr-kali-bake11`): Kali with `kali-linux-headless` and the tools | `kali` with passwordless sudo, by the attack player's web terminal and its jump grant (§3.5) |
 | `waf` | `cr-waf-bake1` (**(this cloud)** `cr-waf-bake12`): Ubuntu, nginx 1.24, ModSecurity 3.0.16, CRS 4.25.1 | the defence player as `analyst`, by web terminal and its jump grant (§3.7) |
 | `infra` | `cr-infra-bake1` (**(this cloud)** `cr-infra-bake10`): Ubuntu, nftables, Suricata (`jasonish/suricata`, pinned by digest), rsyslog, the customers program (§3.8) | the defence player as `analyst`, by the IDS terminal and its jump grant (§3.10) |
-| `target` | the wargame's own image, `target_image` in its `wargame.yaml` (**(this cloud)** `w1-board-v3`, `w2-corp-v2`), baked by `docs/WARGAME-GUIDE.md` | none |
+| `target` | the wargame's own image, `image` in its stored document (**(this cloud)** `w1-board-v3`, `w2-corp-v2`), baked by `docs/WARGAME-GUIDE.md` | none |
 
 - The subnets have DHCP off and no gateway, and no Neutron router stands on any
   of the stack's LANs. Every port has a fixed IP; the VMs boot with a config drive, whose
@@ -2407,8 +2407,8 @@ stack uses the same addresses; stacks differ by network, not by CIDR.
   tag `cr.slot=<n>` (`sandbox/wiring.py`; the control ports are left out).
 
 The refill's last step seeds each stack's sensor with its wargame's starting
-rules through `sandbox.suricata.seed`: the `ids_rules` of its `wargame.yaml`,
-read from the platform's checkout. A Player vs AI round's start then applies
+rules through `sandbox.suricata.seed`: the `ids_rules` of its wargame's latest passed
+version, read from the platform's store. A Player vs AI round's start then applies
 its problem's posture over it; a `pvp` round has no problem and starts on the
 slot as it is. Everything else a stack needs is in its images and its user data.
 
@@ -2636,13 +2636,13 @@ A change to a range VM role (`deploy/roles/<role>/` or a file it links, such as
 bake (§3.6, `docs/WARGAME-GUIDE.md`). Range VMs boot from the Glance images `compute.images` names, and the
 stack's digest covers those names and the flavors, not the images' content:
 bake under a new name (`cr-<role>-bake2`), name it in `compute.images` (a
-target image by its id in the wargame's `target_image`), and with the new names
+target image by its id in the `image` of a new version of the wargame), and with the new names
 `bin/cloud up --replace` finds every stack stale; each stack no allocation holds
 is deleted and its refill builds it again. A change that alters the rendered template does the same
 without a bake: `deploy/range/topology.yaml`, the declaration's origins, the
 user data `sandbox/stack_plan.py` writes, or the template `sandbox/openstack.py`
 renders. The sensor's rules need no bake: each refill seeds the sensor with the
-`ids_rules` of its wargame's `wargame.yaml`, from the platform's checkout (§6).
+`ids_rules` of its wargame's latest passed version, from the platform's store (§6).
 
 **The first acceptance run on the OpenStack substrate**, 2026-10-11, on a range
 built from scratch by `bin/cloud up` on the previous cloud (OPNsense 26.7 edge):
