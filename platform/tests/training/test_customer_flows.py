@@ -329,3 +329,13 @@ def test_the_customers_program_sends_query_parameters_as_a_browser_encodes_them(
                      [(200, "", b"")])
 
     assert sent.sent[0]["path"] == "/?s=C%23%2F.NET+%EA%B0%9C%EB%B0%9C%EC%9E%90+%EC%B1%84%EC%9A%A9"
+
+
+def test_a_customer_record_keeps_the_whole_name_of_the_benign_request_it_sent():
+    from training.models import CustomerRequest, Round
+
+    longest = max(catalog.read(REPO, "w2").benign_cases, key=len)
+    row = customers.row_of(Round(), {"marker": "m1", "action": longest, "status": 200})
+
+    assert row.action == longest and len(longest) > 32
+    assert CustomerRequest._meta.get_field("action").max_length >= len(longest)

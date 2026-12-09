@@ -266,7 +266,7 @@ def records(chunk: str) -> tuple[list[dict], int]:
 
 def row_of(found: Round, record: Mapping[str, Any]) -> CustomerRequest:
     return CustomerRequest(
-        round=found, marker=str(record["marker"])[:64], action=str(record.get("action", ""))[:32],
+        round=found, marker=str(record["marker"])[:64], action=str(record.get("action", ""))[:100],
         user=str(record.get("user", ""))[:32], origin=str(record.get("origin", ""))[:32],
         source_ip=record.get("source_ip") or None, method=str(record.get("method", ""))[:8],
         path=str(record.get("path", "")), status=int(record.get("status") or 0),

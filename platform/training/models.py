@@ -219,7 +219,7 @@ class RoundRecord(models.Model):
 class CustomerRequest(models.Model):
     round = models.ForeignKey(Round, on_delete=models.CASCADE, related_name="customer_requests")
     marker = models.CharField(max_length=64)
-    action = models.CharField(max_length=32)
+    action = models.CharField(max_length=100)
     user = models.CharField(max_length=32)
     origin = models.CharField(max_length=32)
     source_ip = models.GenericIPAddressField(null=True, blank=True)
