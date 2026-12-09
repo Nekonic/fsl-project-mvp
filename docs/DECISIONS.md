@@ -15663,8 +15663,12 @@ wargame with none has no customers and counts no mistakes.
   `round.benign_cases`; the benign pass, the replay test and the customers all read that list.
 - The customers' program builds its visits from those requests instead of the board's own flows (home, newest,
   post, searches, login, comments). Who sends them is common to every wargame: people, origins, browsers and bots
-  come from `platform/training/traffic/customers.yaml`. A person sends one benign request a flow, chosen at random;
-  a crawler reads `/` and the pages the benign requests GET. A customer record names the case as its action
+  come from `platform/training/traffic/customers.yaml`. A person reads in a flow, chosen at random: a benign request
+  that only GETs a page, or a page a benign request fetches first (w1: posts 7 and 16). A benign request that writes
+  carries one person's data (an account to register, a comment), so the customers send it once a plan at a random
+  flow within the round's time limit, and the benign pass sends it once a minute; drawn at random like a read, the
+  writes were most of the traffic (on w1 about 70% of the people's requests were comments, on w2 the same three
+  accounts registered about 270 times a round). A crawler reads `/` and the pages people read. A customer record names the case as its action
   (`CustomerRequest.action` holds 100 characters, migration `training/0027`). `wargames/w1/traffic.yaml` is deleted, and with it the
   traffic profiles and `default_traffic` (`Wargame.default_traffic`, migration `training/0026`, and the staff
   wargame API field).
@@ -15681,9 +15685,9 @@ wargame with none has no customers and counts no mistakes.
 - The `limit_req` floor comes from the common file for every wargame with benign requests (90 r/m, burst 4); a
   wargame with none has no floor.
 
-Left for later (P7, P8): a wargame with no benign requests still cannot earn a response, since the replay test passes
-only with at least one benign case, and its round never ends early when every attacker origin is spent, since that end
-waits for one benign pass.
+- A round with no benign requests passes its replay test whenever the WAF version loads, since nothing in it must be
+  served, so a WAF version can earn the response; and it ends as `origins_spent` once every attacker origin is spent,
+  with no benign pass to wait for (`RoundState.benign_listed`).
 
 Replaces: `corp has no customers|고객이 없으므로|has_customers|declared_passwords|default_traffic` except `platform/tests/test_wargame_numbers_migration.py`
 Replaces: `traffic\.yaml`

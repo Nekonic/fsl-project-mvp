@@ -286,7 +286,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
                debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
-    traffic/   customers.py   정상 케이스와 고객 트래픽(라운드의 정상 요청을 되풀이함)
+    traffic/   customers.py   정상 케이스와 고객 트래픽(사람은 정상 요청 중 GET과 미리 받는 페이지를 읽고, 쓰는 요청은 계획마다 한 번)
                customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
                origins.py     출발지 pool, 오류 로그로 소진, limit_req 하한
@@ -440,7 +440,7 @@ sequenceDiagram
   잃은 적 없는 할당이어야 함(`objective_fallen`). `judge_files`에 `reset`을 적은 워게임(reset이 라운드마다 값을
   새로 정함)은 이 조건이 없고, 할당 응답의 `objective_fallen`이 라운드 만들기 전에 이를 알려 줌.
 - 종료 이유: `time_limit`, `defender_failed`(사람 방어자의 실수 3회), `all_objectives_lost`, `origins_spent`(정상
-  케이스가 한 바퀴 돈 뒤에만), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
+  케이스가 한 바퀴 돈 뒤에만, 정상 요청이 없는 라운드는 바로), `ended_by_operator`, `forfeit_attack`, `forfeit_defence`, `allocation_expired`.
   `defender_failed`로 끝나면 `scoring/losses.py`가 아직 잃지 않은 목표를 `penalty`로 잃은 것으로 적음. 게임 규칙으로
   잃은 것이라 점수와 복기에 따로 표시함. loot 제출로 마지막 목표를 잃으면
   그 요청이 다음 읽기를 기다리지 않고 바로 `all_objectives_lost`로 끝냄(`lifecycle.end_if_all_objectives_lost`,
@@ -618,7 +618,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   라운드는 방어 실패(`defender_failed`)로 끝나고, 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
 - 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
-  케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 결과(`RuleTest.result`)는 저장만 하고
+  케이스는 `failed_benign`, probes가 없는 정상 케이스는 `untested_benign`). 정상 요청이 없는 라운드는 막으면 안 되는 요청이 없으므로 받아들여지기만
+  하면 통과임. 결과(`RuleTest.result`)는 저장만 하고
   이벤트로도 API로도 내보내지 않음. 버전의 `tested`와 `same_as_tested`(저장만 함, 버전 목록 API에 없음), 대응 O의 근거(`rules.applied`)가 이것을 씀.
   예전 테스트는 그 뒤에 온 공격을 재생하지 않았으므로 버전마다 새로 돌림.
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른

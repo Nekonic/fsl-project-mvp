@@ -60,9 +60,45 @@ def test_people_replay_only_the_wargame_s_benign_requests():
     rendered = customers.flows(declared, visits, users, random.Random(3), count=4000)
     people = [flow for flow in rendered if users[flow["user"]]["kind"] == customers.PERSON]
 
-    assert {flow["action"] for flow in people} == set(catalog.read(REPO, "w2").benign_cases)
+    assert {flow["action"] for flow in people} == set(catalog.read(REPO, "w2").benign_cases) | {customers.READ}
     by_case = {visit["case"]: visit["steps"] for visit in visits}
-    assert all(flow["steps"] == by_case[flow["action"]] for flow in people)
+    assert all(flow["steps"] == by_case[flow["action"]] for flow in people if flow["action"] != customers.READ)
+
+
+def writes_of(visits: list[dict]) -> set[str]:
+    return {visit["case"] for visit in visits if any(step["method"] != "GET" for step in visit["steps"])}
+
+
+@pytest.mark.parametrize("case_file", ["board.yaml", "corp.yaml"])
+def test_a_benign_request_that_writes_is_sent_once_a_plan_within_the_round_and_people_read_otherwise(case_file):
+    visits = benign_visits(case_file)
+    declared = common()
+    users = users_of(declared)
+    writes = writes_of(visits)
+
+    rendered = customers.flows(declared, visits, users, random.Random(3), count=4000, window=600)
+    people = [(position, flow) for position, flow in enumerate(rendered)
+              if users[flow["user"]]["kind"] == customers.PERSON]
+    written = [(position, flow["action"]) for position, flow in people if flow["action"] in writes]
+
+    assert writes and sorted(action for _, action in written) == sorted(writes)
+    assert all(position < 600 for position, _ in written)
+    assert all(step["method"] == "GET" for _, flow in people if flow["action"] not in writes
+               for step in flow["steps"])
+
+
+def test_people_and_crawlers_read_the_pages_the_benign_requests_fetch_first():
+    visits = benign_visits("board.yaml")
+    declared = common()
+    users = users_of(declared)
+
+    rendered = customers.flows(declared, visits, users, random.Random(3), count=20000)
+    read = {flow["steps"][0]["path"] for flow in rendered
+            if flow["action"] == customers.READ and users[flow["user"]]["kind"] == customers.PERSON}
+    crawled = {step["path"] for flow in rendered if flow["action"] == "crawl" for step in flow["steps"]}
+
+    assert read == {"/posts/7/", "/posts/16/"}
+    assert {"/posts/7/", "/posts/16/"} <= crawled
 
 
 def test_a_benign_request_with_a_prefetch_fetches_its_page_first_and_fills_the_request_from_it():
@@ -103,8 +139,7 @@ def test_crawlers_read_the_home_page_and_the_pages_the_benign_requests_get():
 
     assert ("/", ()) in crawled
     assert crawled <= {("/", ())} | {(step["path"], tuple(sorted((step.get("params") or {}).items())))
-                                     for visit in visits for step in visit["steps"]
-                                     if step["step"] == "request" and step["method"] == "GET"}
+                                     for visit in visits for step in visit["steps"] if step["method"] == "GET"}
     assert all("headers" not in step for flow in rendered if flow["action"] == "crawl" for step in flow["steps"])
 
 

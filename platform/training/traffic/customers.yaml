@@ -5,7 +5,12 @@
 # benign requests (benign_requests in its wargame.yaml). A wargame with none
 # has no customers.
 #
-# A person sends one benign request a flow, chosen at random, from an address
+# A person reads in a flow: one benign request that only GETs a page, or one
+# of the pages a benign request fetches first, chosen at random. A benign
+# request that writes (any other) carries one person's own data, an account
+# to register or a comment, so the customers send it once a plan, at a random
+# flow within the round's time limit; the benign pass sends every benign
+# request once a minute beside them. A person sends from an address
 # of their origin, with their browser's User-Agent, Accept-Language (Korean
 # from kr), the cookies the site set for them and the last page they read as
 # Referer. A request that names a prefetch page fetches it first and fills its
@@ -23,7 +28,7 @@
 # mistake rule reads: denying one counts nothing), with no cookies, no Referer
 # and no Accept-Language. share is the percent of the flows a bot takes;
 # per_round and every_s place a bot's flows instead (below). A crawler reads
-# the home page and the pages the benign requests GET.
+# the home page and the pages people read.
 # Googlebot sends the smartphone User-Agent Google documents
 # (developers.google.com/search/docs/crawling-indexing/google-common-crawlers,
 # W.X.Y.Z filled with a Chrome 129 build like the people's browsers) and the

@@ -31,6 +31,7 @@ LANGUAGES = {KOREAN: "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7", "": "en-US,en;q=0.9"
 ROBOTS = "robots"
 PREFETCH = "prefetch"
 REQUEST = "request"
+READ = "read"
 HOME = {"step": "crawl", "method": "GET", "path": "/"}
 
 logger = logging.getLogger(__name__)
@@ -175,14 +176,31 @@ def visits_of(found: Round) -> list[dict]:
     return [visit(declared[name], host) for name in named if name in declared]
 
 
+def reads(visit: Mapping[str, Any]) -> bool:
+    return len(visit["steps"]) == 1 and visit["steps"][0]["method"] == "GET"
+
+
+def page_of(step: Mapping[str, Any], name: str) -> dict:
+    return {"step": name, "method": "GET", "path": step["path"],
+            **({"params": step["params"]} if step.get("params") else {})}
+
+
+def read_visits(visits: Sequence[Mapping[str, Any]]) -> list[dict]:
+    found = [dict(one) for one in visits if reads(one)]
+    known = [page_of(one["steps"][0], REQUEST) for one in found]
+    for one in visits:
+        for step in one["steps"]:
+            page = page_of(step, REQUEST)
+            if step["step"] == PREFETCH and page not in known:
+                known.append(page)
+                found.append({"case": READ, "steps": [page]})
+    return found
+
+
 def crawled_pages(visits: Sequence[Mapping[str, Any]]) -> list[dict]:
     pages = [dict(HOME)]
-    for one in visits:
-        if len(one["steps"]) != 1 or one["steps"][0]["method"] != "GET":
-            continue
-        step = one["steps"][0]
-        page = {"step": "crawl", "method": "GET", "path": step["path"],
-                **({"params": step["params"]} if step.get("params") else {})}
+    for one in read_visits(visits):
+        page = page_of(one["steps"][0], "crawl")
         if page not in pages:
             pages.append(page)
     return pages
@@ -214,17 +232,26 @@ def scheduled(bots: Sequence[tuple[int, Mapping[str, Any]]], rng: random.Random,
     return placed
 
 
+def written_at(writes: Sequence[Mapping[str, Any]], placed: Mapping[int, int], rng: random.Random, count: int,
+               window: int | None) -> dict[int, Mapping[str, Any]]:
+    span = max(1, min(count, window or count))
+    free = [position for position in range(span) if position not in placed]
+    return dict(zip(rng.sample(free, min(len(free), len(writes))), writes))
+
+
 def flows(declared: Mapping[str, Any], visits: Sequence[Mapping[str, Any]], users: Sequence[Mapping[str, Any]],
           rng: random.Random, count: int = FLOWS, window: int | None = None, rate: float = RATE) -> list[dict]:
     people = [index for index, user in enumerate(users) if user.get("kind", PERSON) == PERSON]
     bots = [(index, user) for index, user in enumerate(users) if user.get("kind", PERSON) != PERSON]
     placed = scheduled(bots, rng, count, window, rate)
     pages = crawled_pages(visits)
+    readable = read_visits(visits)
+    written = written_at([one for one in visits if not reads(one)], placed, rng, count, window)
     rendered = []
     fetched_robots: set[int] = set()
     for position in range(count):
         drawn, index = rng.random() * 100, placed.get(position)
-        for at, bot in bots if index is None else ():
+        for at, bot in bots if index is None and position not in written else ():
             drawn -= float(bot.get("share") or 0)
             if drawn < 0:
                 index = at
@@ -237,8 +264,8 @@ def flows(declared: Mapping[str, Any], visits: Sequence[Mapping[str, Any]], user
                 fetched_robots.add(index)
                 action = ROBOTS
             rendered.append({"user": index, "action": action, "steps": steps(action, pages, rng)})
-        else:
-            chosen = rng.choice(visits)
+        elif position in written or readable:
+            chosen = written.get(position) or rng.choice(readable)
             rendered.append({"user": people[rng.randrange(len(people))], "action": chosen["case"],
                              "steps": [dict(step) for step in chosen["steps"]]})
     return rendered
