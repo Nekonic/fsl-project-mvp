@@ -14,20 +14,21 @@ from cr.config import SITE_PORT, WARGAME_ID, in_number_order, site_name, site_po
 from cr.errors import ServerError
 from domain.missions import step_errors
 from domain.problems import WargameCatalog
-from domain.traffic import limit_burst_floor, limit_floor
+from domain.traffic import TrafficRefused, checked, limit_burst_floor, limit_floor
 from training.attack.cases import load_cases
 
 WARGAMES = "wargames"
 CASES = "cases"
 DECLARED = "wargame.yaml"
-FIELDS = ("id", "title", "image", "case_file", "default_traffic")
+FIELDS = ("id", "title", "image", "case_file")
 RESET, CHECK = "reset", "check"
 VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL = "values_any", "values_account", "values_all"
 JUDGES = {VALUES_ANY: RESET, VALUES_ACCOUNT: RESET, VALUES_ALL: RESET, CHECK: CHECK}
 JUDGE_PARAMETERS = {VALUES_ANY: "min_matched", VALUES_ACCOUNT: "account", VALUES_ALL: "coverage", CHECK: "check"}
 TIER_FIELDS = ("key", "name")
 MISSIONS = "missions.yaml"
-SOURCES = ("wargame.yaml", "traffic.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
+SOURCES = ("wargame.yaml", "objectives.yaml", MISSIONS, "probes/manifest.json")
+CUSTOMER_TRAFFIC = Path(__file__).resolve().parents[1] / "traffic" / "customers.yaml"
 
 
 class CatalogBroken(ServerError):
@@ -69,11 +70,10 @@ class Wargame:
     image: str
     host: str
     case_file: str
-    default_traffic: str | None
     cases: tuple[Case, ...]
     objectives: tuple[Objective, ...]
-    traffic_profiles: tuple[str, ...]
     probes: Probes | None
+    benign_requests: tuple[str, ...] = ()
     limit_floor_rpm: int | None = None
     limit_floor_burst: int | None = None
     missions: tuple[dict[str, Any], ...] = ()
@@ -104,7 +104,7 @@ class Wargame:
 
     @property
     def benign_cases(self) -> tuple[str, ...]:
-        return tuple(case.name for case in self.cases if not case.malicious and not case.tool_case)
+        return self.benign_requests
 
     def case(self, name: str) -> Case | None:
         return next((case for case in self.cases if case.name == name), None)
@@ -137,7 +137,7 @@ def wargames(root: Path) -> list[Wargame]:
 def sources_digest(root: Path, wargame_id: str) -> str:
     folder = root / WARGAMES / wargame_id
     digest = hashlib.sha256()
-    for path in [folder / name for name in SOURCES] + sorted((root / CASES).glob("*.yaml")):
+    for path in [folder / name for name in SOURCES] + sorted((root / CASES).glob("*.yaml")) + [CUSTOMER_TRAFFIC]:
         digest.update(str(path).encode())
         digest.update(path.read_bytes() if path.is_file() else b"\0missing")
     return digest.hexdigest()
@@ -170,10 +170,9 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
         raise CatalogBroken(f"{folder / DECLARED} names id {wargame_id!r}; a wargame is numbered w1 to w50")
     judged = read_judge_files(folder / DECLARED, declared)
     objectives = read_objectives(folder, judged)
-    profiles = traffic_profiles(folder)
-    if declared["default_traffic"] is not None and declared["default_traffic"] not in profiles:
-        raise CatalogBroken(f"{folder / DECLARED} default_traffic {declared['default_traffic']!r} is not a profile")
     cases = read_cases(root / CASES / declared["case_file"])
+    benign = read_benign_requests(folder / DECLARED, declared, cases)
+    floor = customer_traffic() if benign else None
     try:
         port = site_port(declared.get("port"))
     except ValueError as refused:
@@ -181,10 +180,10 @@ def parsed(root: Path, wargame_id: str) -> Wargame:
     return Wargame(
         id=wargame_id, app=str(declared.get("app") or ""), title=str(declared["title"]), image=str(declared["image"]),
         host=site_name(wargame_id),
-        case_file=declared["case_file"], default_traffic=declared["default_traffic"], cases=cases,
-        objectives=objectives, traffic_profiles=profiles,
-        probes=read_probes(folder),
-        limit_floor_rpm=read_limit_floor(folder), limit_floor_burst=read_limit_burst_floor(folder),
+        case_file=declared["case_file"], cases=cases, objectives=objectives, probes=read_probes(folder),
+        benign_requests=benign,
+        limit_floor_rpm=limit_floor(floor) if floor else None,
+        limit_floor_burst=limit_burst_floor(floor) if floor else None,
         missions=read_missions(folder, RESET in judged),
         target_image=str(declared.get("target_image") or "").strip(), port=port,
         ids_rules=str(declared.get("ids_rules") or ""), judge_files=judged,
@@ -197,26 +196,26 @@ def loaded(path: Path) -> Any:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def has_customers(root: Path, wargame_id: str) -> bool:
-    return (root / WARGAMES / wargame_id / "traffic.yaml").is_file()
+def customer_traffic(path: Path = CUSTOMER_TRAFFIC) -> dict[str, Any]:
+    try:
+        return checked(loaded(path))
+    except TrafficRefused as refused:
+        raise CatalogBroken(f"{path}: {refused}") from None
 
 
-def traffic_profiles(folder: Path) -> tuple[str, ...]:
-    if not (folder / "traffic.yaml").is_file():
+def read_benign_requests(path: Path, declared: dict, cases: tuple[Case, ...]) -> tuple[str, ...]:
+    given = declared.get("benign_requests")
+    if given is None:
         return ()
-    return tuple(sorted((loaded(folder / "traffic.yaml") or {}).get("profiles") or {}))
-
-
-def read_limit_floor(folder: Path) -> int | None:
-    if not (folder / "traffic.yaml").is_file():
-        return None
-    return limit_floor(loaded(folder / "traffic.yaml") or {})
-
-
-def read_limit_burst_floor(folder: Path) -> int | None:
-    if not (folder / "traffic.yaml").is_file():
-        return None
-    return limit_burst_floor(loaded(folder / "traffic.yaml") or {})
+    if not isinstance(given, list) or not all(isinstance(name, str) for name in given):
+        raise CatalogBroken(f"{path} benign_requests must list benign case names")
+    benign = {case.name for case in cases if not case.malicious and not case.tool_case}
+    for name in given:
+        if name not in benign:
+            raise CatalogBroken(f"{path} benign_requests: {name} is no benign request of {declared['case_file']}")
+        if given.count(name) > 1:
+            raise CatalogBroken(f"{path} benign_requests names {name} twice")
+    return tuple(given)
 
 
 def read_judge_files(path: Path, declared: dict) -> tuple[str, ...]:

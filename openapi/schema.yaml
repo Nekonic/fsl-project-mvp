@@ -5725,9 +5725,6 @@ components:
             type: string
         case_file:
           type: string
-        default_traffic:
-          type: string
-          nullable: true
         waf_files:
           type: array
           items:
@@ -5757,7 +5754,6 @@ components:
       - app
       - case_file
       - cases
-      - default_traffic
       - hosts
       - id
       - image

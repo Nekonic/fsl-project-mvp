@@ -288,7 +288,7 @@ describe("Range", () => {
       const url = String(input);
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
-        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], case_file: "", default_traffic: null,
+        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], case_file: "",
           waf_files: [], objectives: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
       }
       return new Promise<Response>(() => undefined);
@@ -307,7 +307,7 @@ describe("Range", () => {
       if (init?.method === "POST") posted.push(url);
       if (url === "/api/staff/range/") return json({ slots: [] });
       if (url === "/api/staff/wargames/") {
-        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], case_file: "", default_traffic: null,
+        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], case_file: "",
           waf_files: [], objectives: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
       }
       return new Promise<Response>(() => undefined);

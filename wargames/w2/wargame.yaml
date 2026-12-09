@@ -3,7 +3,14 @@ app: corp
 title: Corporate site
 image: ghcr.io/nekonic/cr-corp
 case_file: corp.yaml
-default_traffic: null
+benign_requests:
+  - corp-normal-home
+  - corp-normal-registration-page
+  - corp-normal-search
+  - corp-normal-registration
+  - corp-normal-search-careers
+  - corp-normal-registration-korean-name
+  - corp-normal-registration-strong-password
 target_image: 8d7cd5c9-882b-4aa4-802a-bad2f01d0fbe
 port: 80
 judge_files: [check]

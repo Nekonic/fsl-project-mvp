@@ -3,7 +3,16 @@ app: board
 title: Community board
 image: ghcr.io/nekonic/cr-board
 case_file: board.yaml
-default_traffic: community
+benign_requests:
+  - board-normal-search
+  - board-normal-search-with-apostrophe
+  - board-normal-post-list
+  - board-normal-sort
+  - board-normal-search-korean
+  - board-normal-comment
+  - board-normal-comment-orm-order
+  - board-normal-comment-sql-join
+  - board-normal-comment-template
 target_image: 5323c2dc-dae9-4278-8110-af3c6d99d919
 port: 80
 judge_files: [reset]

@@ -1,0 +1,129 @@
+# The customers of every wargame whose round has benign requests (정상 요청):
+# people who replay the wargame's benign requests for as long as a round runs,
+# and the bots that read the site beside them. Every wargame gets the same
+# people, origins, browsers and bots; what they send is the wargame's own
+# benign requests (benign_requests in its wargame.yaml). A wargame with none
+# has no customers.
+#
+# A person sends one benign request a flow, chosen at random, from an address
+# of their origin, with their browser's User-Agent, Accept-Language (Korean
+# from kr), the cookies the site set for them and the last page they read as
+# Referer. A request that names a prefetch page fetches it first and fills its
+# placeholders from the pattern's groups ({nonce} is the first group, any
+# named group by its name), as a browser sends a form with the token the page
+# carried; when the page holds no match the request is not sent. A redirect
+# is followed with a GET.
+#
+# users, origins and rate set the limit_req floor every such wargame shares:
+# twice the busiest origin's requests a minute (domain/traffic.py), 90 r/m
+# with burst 4 for the values below.
+#
+# Bots read the site beside its people, each from an address of its own
+# that no person shares (Round.traffic.crawler_addresses, which the defender's
+# mistake rule reads: denying one counts nothing), with no cookies, no Referer
+# and no Accept-Language. share is the percent of the flows a bot takes;
+# per_round and every_s place a bot's flows instead (below). A crawler reads
+# the home page and the pages the benign requests GET.
+# Googlebot sends the smartphone User-Agent Google documents
+# (developers.google.com/search/docs/crawling-indexing/google-common-crawlers,
+# W.X.Y.Z filled with a Chrome 129 build like the people's browsers) and the
+# Accept-Encoding it documents, fetches /robots.txt before its first page of
+# each pass of the plan (the customers' program replays the plan's 2,000 flows,
+# over half an hour at the default rate since the rate paces requests and a
+# flow sends one or more, so once in a round; Google caches it
+# for up to 24 hours; a site with none answers 404, which Google reads as no
+# restriction) and then reads pages, about 36 an hour. Bingbot sends the
+# desktop User-Agent of Bing's 2019 announcement
+# (blogs.bing.com/webmaster/october-2019/Announcing-user-agent-change-for-Bing-crawler-bingbot,
+# W.X.Y.Z filled with the same build) and crawls like Googlebot, less often;
+# its Accept and Accept-Encoding are not taken from a source. Naver's Yeti
+# sends the short User-Agent Naver's search advisor documents
+# (searchadvisor.naver.com/guide/seo-basic-firewall) and crawls a Korean
+# site more often than Bing. Daum's crawler sends the User-Agent Kakao's
+# web search help documents (cs.daum.net/faq/service/15/category/4118/detail/28961,
+# "Daum/4.1 문자열로 Daum 크롤러를 구분할 수 있습니다"), honours robots.txt under the
+# token Daum, and crawls less than Yeti and Bing. The crawlers' Accept is the browsers' one;
+# only Googlebot's Accept-Encoding is taken from a source. UptimeRobot sends
+# the User-Agent its help centre documents and a HEAD / (its HTTP monitors'
+# default) every 300 flows (every_s: 300, the free plan's five minutes in its
+# help centre, help.uptimerobot.com/en/articles/11360876), from a random first
+# moment; since the rate paces requests, not flows, that comes about every
+# 340 s, with one shorter gap where the 2,000-flow plan starts over, and
+# always from one address where the real one probes from many.
+# Censys grabs the banner the way its scanner zgrab2 does (github.com/zmap/
+# zgrab2 modules/http/scanner.go): one GET / to the site's address rather than
+# its name (host: the router's public address as Host), Accept */*,
+# Accept-Encoding gzip, the User-Agent Censys documents
+# (docs.censys.com/docs/opt-out-of-data-collection), once a round at a random
+# moment within its time limit (per_round: the flow is placed at a random
+# position among the flows the round's time limit holds), where a real one
+# comes a few times a day; it is neither benign nor attack and enters no score.
+# Every bot reads from an address inside the list its operator publishes:
+# Google's common-crawlers.json
+# (developers.google.com/static/crawling/ipranges/common-crawlers.json,
+# 66.249.64.0/27), Bing's bingbot.json (www.bing.com/toolbox/bingbot.json,
+# 157.55.39.0/24), Naver's naverbot.json
+# (searchadvisor.naver.com/doc/naverbot.json, 110.93.150.64/26), Kakao's
+# daumbot.json (webmaster.daum.net/crawler/daumbot.json, 211.249.246.98/31),
+# Censys's
+# opt-out page (162.142.125.0/24) and UptimeRobot's IPv4 list
+# (uptimerobot.com/inc/files/ips/IPv4.txt, 3.12.251.153), declared as origins
+# of their own that no person and no attacker uses (operator: in
+# platform/sandbox/declaration.yaml). A learner can check a bot as Google and
+# Naver tell site owners to, by its address against the published list; the
+# range has no DNS resolver, so the reverse lookup cannot be done here.
+
+users: 12
+rate: 1.0
+origins: {kr: 70, jp: 6, us: 8, cn: 3, vn: 3, tw: 3, hk: 3, br: 2, de: 1, gb: 1}
+agents:
+  - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
+  - "Mozilla/5.0 (iPhone; CPU iPhone OS 17_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Mobile/15E148 Safari/604.1"
+  - "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36"
+  - "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+  - "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:130.0) Gecko/20100101 Firefox/130.0"
+bots:
+  - id: googlebot
+    kind: crawler
+    origin: google
+    agent: "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.6668.100 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+    share: 1
+    robots: true
+    encoding: "gzip, deflate, br"
+    actions: {crawl: 1}
+  - id: uptimerobot
+    kind: monitor
+    origin: uptimerobot
+    agent: "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)"
+    every_s: 300
+    actions: {monitor: 1}
+  - id: bingbot
+    kind: crawler
+    origin: bing
+    agent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/129.0.6668.100 Safari/537.36"
+    share: 0.4
+    robots: true
+    actions: {crawl: 1}
+  - id: yeti
+    kind: crawler
+    origin: naver
+    agent: "Mozilla/5.0 (compatible; Yeti/1.1; +https://naver.me/spd)"
+    share: 0.6
+    robots: true
+    actions: {crawl: 1}
+  - id: daum
+    kind: crawler
+    origin: kakao
+    agent: "Mozilla/5.0 (compatible; Daum/4.1; +https://cs.daum.net/faq/service/15/category/4118/detail/28966)"
+    share: 0.3
+    robots: true
+    actions: {crawl: 1}
+  - id: censys
+    kind: scanner
+    origin: censys
+    agent: "Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)"
+    per_round: 1
+    accept: "*/*"
+    encoding: "gzip"
+    host: "121.134.88.42"
+    actions: {banner: 1}

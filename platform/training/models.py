@@ -31,7 +31,6 @@ class Wargame(models.Model):
     public_url = models.CharField(max_length=200)
     hosts = models.JSONField(default=list)
     case_file = models.CharField(max_length=100)
-    default_traffic = models.CharField(max_length=32, null=True, blank=True)
 
     class Meta:
         ordering = ["id"]

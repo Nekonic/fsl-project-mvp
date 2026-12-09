@@ -47,7 +47,7 @@ def copied_source(into: Path) -> Path:
     for folder in sorted((REPO / "wargames").iterdir()):
         if (folder / "wargame.yaml").is_file():
             (into / "wargames" / folder.name).mkdir(parents=True)
-            for name in ("wargame.yaml", "objectives.yaml", "traffic.yaml"):
+            for name in ("wargame.yaml", "objectives.yaml"):
                 if (folder / name).is_file():
                     shutil.copy(folder / name, into / "wargames" / folder.name / name)
     shutil.copytree(REPO / "cases", into / "cases")

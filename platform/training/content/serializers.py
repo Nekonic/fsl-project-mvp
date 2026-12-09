@@ -105,7 +105,6 @@ class Wargame(serializers.Serializer):
     public_url = serializers.CharField()
     hosts = serializers.ListField(child=serializers.CharField())
     case_file = serializers.CharField()
-    default_traffic = serializers.CharField(allow_null=True)
     waf_files = serializers.SerializerMethodField()
     objectives = serializers.SerializerMethodField()
     cases = serializers.SerializerMethodField()

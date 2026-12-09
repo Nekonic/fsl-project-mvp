@@ -30,8 +30,8 @@ def read_catalog() -> dict[str, catalog.Wargame]:
     return {wargame.id: wargame for wargame in catalog.wargames(source())}
 
 
-def has_customers(wargame_id: str) -> bool:
-    return catalog.has_customers(source(), wargame_id)
+def customer_traffic() -> dict[str, Any]:
+    return catalog.customer_traffic()
 
 
 def sync_wargames() -> dict[str, catalog.Wargame]:
@@ -40,7 +40,7 @@ def sync_wargames() -> dict[str, catalog.Wargame]:
         Wargame.objects.update_or_create(id=wargame.id, defaults={
             "title": wargame.title, "image": wargame.image, "public_url": wargame.public_url,
             "hosts": list(wargame.hosts),
-            "case_file": wargame.case_file, "default_traffic": wargame.default_traffic,
+            "case_file": wargame.case_file,
         })
     return declared
 

@@ -8,6 +8,46 @@ from urllib.parse import unquote_to_bytes
 DEFAULT_RATE = 1.0
 FLOOR_FACTOR = 2
 CUSTOMER_WORKERS_MOST = 64
+NEEDED = ("users", "origins", "agents")
+BOT_NEEDED = ("id", "kind", "origin", "agent", "actions")
+BOT_ACTIONS = ("crawl", "monitor", "banner")
+PERSON = "person"
+
+
+class TrafficRefused(ValueError):
+    pass
+
+
+def checked(declared: object) -> dict:
+    if not isinstance(declared, dict):
+        raise TrafficRefused("the customers' traffic is a mapping")
+    missing = [key for key in NEEDED if key not in declared]
+    if missing:
+        raise TrafficRefused(f"missing {', '.join(missing)}")
+    if not declared["agents"]:
+        raise TrafficRefused("customers need at least one browser")
+    for bot in declared.get("bots") or ():
+        checked_bot(bot)
+    return declared
+
+
+def checked_bot(bot: Mapping) -> None:
+    missing = [key for key in BOT_NEEDED if key not in bot]
+    if missing:
+        raise TrafficRefused(f"bot {bot.get('id')!r} is missing {', '.join(missing)}")
+    unknown = sorted(set(bot["actions"]) - set(BOT_ACTIONS))
+    if unknown or not bot["actions"]:
+        raise TrafficRefused(f"bot {bot['id']!r} names no bot action {unknown}")
+    if bot["kind"] == PERSON:
+        raise TrafficRefused(f"bot {bot['id']!r} needs a bot kind")
+    if sum(key in bot for key in ("share", "per_round", "every_s")) != 1:
+        raise TrafficRefused(f"bot {bot['id']!r} comes by a share of the flows, a number per round or a fixed "
+                             f"interval, one of them")
+    if "share" in bot and not 0 < float(bot["share"]) < 100:
+        raise TrafficRefused(f"bot {bot['id']!r} needs a share between 0 and 100")
+    for counted in ("per_round", "every_s"):
+        if counted in bot and not (isinstance(bot[counted], int) and bot[counted] > 0):
+            raise TrafficRefused(f"bot {bot['id']!r} needs a positive whole {counted}")
 
 
 def allocated(weights: Mapping[str, float], total: int) -> list[str]:

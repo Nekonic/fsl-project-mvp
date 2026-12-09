@@ -23,9 +23,8 @@ def test_each_wargame_names_an_app_of_apps_and_writes_no_site_name():
 def test_the_catalog_reads_board_and_corp_from_the_repo():
     board, corp = catalog.wargames(REPO)
 
-    assert (board.id, board.judge_files, board.case_file, board.default_traffic) == (
-        "w1", ("reset",), "board.yaml", "community")
-    assert (corp.id, corp.judge_files, corp.case_file, corp.default_traffic) == ("w2", ("check",), "corp.yaml", None)
+    assert (board.id, board.judge_files, board.case_file) == ("w1", ("reset",), "board.yaml")
+    assert (corp.id, corp.judge_files, corp.case_file) == ("w2", ("check",), "corp.yaml")
     assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
     assert (board.public_url, corp.public_url) == ("http://w1.range.fsl.aps.or.kr", "http://w2.range.fsl.aps.or.kr")
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
@@ -34,12 +33,51 @@ def test_the_catalog_reads_board_and_corp_from_the_repo():
     assert board.case("board-sqli-search").malicious is True
 
 
-def test_the_limit_req_floor_is_twice_the_busiest_board_customer_origin_and_corp_has_no_customers():
+def test_the_limit_req_floor_comes_from_the_common_customers_file_for_every_wargame_with_benign_requests():
     board, corp = catalog.wargames(REPO)
 
-    assert (board.limit_floor_rpm, corp.limit_floor_rpm) == (90, None), (
-        "nine of the board's twelve customers come from kr at one request a second between them")
-    assert (board.limit_floor_burst, corp.limit_floor_burst) == (4, None)
+    assert (board.limit_floor_rpm, corp.limit_floor_rpm) == (90, 90), (
+        "nine of the twelve customers come from kr at one request a second between them, on every wargame")
+    assert (board.limit_floor_burst, corp.limit_floor_burst) == (4, 4)
+
+
+def test_a_wargame_with_no_benign_requests_has_no_customers_and_no_floor(source):
+    rewritten(source, "w2", benign_requests=[])
+
+    corp = catalog.read(source, "w2")
+
+    assert corp.benign_cases == ()
+    assert (corp.limit_floor_rpm, corp.limit_floor_burst) == (None, None)
+
+
+def test_the_example_wargames_list_their_benign_requests_in_their_own_data():
+    board, corp = catalog.wargames(REPO)
+
+    assert corp.benign_cases == (
+        "corp-normal-home", "corp-normal-registration-page", "corp-normal-search", "corp-normal-registration",
+        "corp-normal-search-careers", "corp-normal-registration-korean-name",
+        "corp-normal-registration-strong-password"), "user-orders #189: customers visit w2"
+    assert board.benign_cases == tuple(case.name for case in board.cases if not case.malicious and not case.tool_case)
+
+
+@pytest.mark.parametrize("named, said", [
+    (["corp-normal-home", "corp-rogue-admin"], "corp-rogue-admin is no benign request"),
+    (["corp-normal-nowhere"], "corp-normal-nowhere is no benign request"),
+    (["corp-normal-home", "corp-normal-home"], "names corp-normal-home twice"),
+    ("corp-normal-home", "benign_requests must list"),
+])
+def test_a_benign_request_that_is_no_benign_case_of_the_case_file_is_refused_by_name(source, named, said):
+    rewritten(source, "w2", benign_requests=named)
+
+    with pytest.raises(catalog.CatalogBroken, match=said):
+        catalog.read(source, "w2")
+
+
+def test_the_common_customers_file_is_read_and_checked():
+    declared = catalog.customer_traffic()
+
+    assert (declared["users"], declared["rate"]) == (12, 1.0)
+    assert not {"accounts", "posts", "searches", "comments", "profiles", "default_profile"} & set(declared)
 
 
 def test_the_burst_floor_counts_the_flows_the_customers_program_keeps_going():
@@ -86,7 +124,6 @@ def rewritten(source, wargame_id, **fields):
 
 @pytest.mark.parametrize("fields, said", [
     ({"id": "other"}, "names id"),
-    ({"default_traffic": "crowd"}, "not a profile"),
     ({"judge_files": None}, "judge_files must list"),
     ({"case_file": "missing.yaml"}, "missing"),
 ])
@@ -125,7 +162,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
                          "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
                          "case_file": "board.yaml",
-                         "default_traffic": "community", "waf_files": list(WafConfig().files),
+                         "waf_files": list(WafConfig().files),
                          "objectives": [{"key": tier.key, "name": tier.name}
                                         for tier in catalog.read(source, "w1").objectives]}
     assert listed[0]["objectives"]
