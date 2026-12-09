@@ -70,7 +70,7 @@ def test_the_w2_check_reads_the_binary_log_with_the_command_effect_py_runs(check
 def corp_db(binlog: str):
     sent = []
 
-    def run(argv):
+    def run(argv, exit_ignored=False):
         sent.append(argv)
         said = " ".join(argv)
         if "mysqlbinlog" in said:
@@ -101,6 +101,24 @@ def test_the_w2_check_keeps_its_first_baseline_and_prints_each_objective_once_at
     assert all(entry["evidence"] for entry in printed["lost"])
     assert ["sh", "-c", effect.binlog_command(started)] in sent
     assert json.loads(state.read_text())["since"] == started.isoformat()
+
+
+BINLOG_DOCKER = """#!/bin/sh
+printf '# End of log file\\n'
+exit 1
+"""
+
+
+def test_the_w2_check_reads_the_binary_log_that_mysqlbinlog_printed_before_it_stopped_at_binlog_index(
+        check, tmp_path, monkeypatch):
+    docker = tmp_path / "docker"
+    docker.write_text(BINLOG_DOCKER)
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+
+    assert check.inside(["sh", "-c", "mysqlbinlog"], exit_ignored=True) == "# End of log file\n"
+    with pytest.raises(check.Unreadable):
+        check.inside(["sh", "-c", "mysqlbinlog"])
 
 
 DOCKER = """#!{python}
