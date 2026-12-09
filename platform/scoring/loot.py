@@ -5,7 +5,6 @@ import json
 from dataclasses import dataclass, replace
 from typing import Any
 
-from cr.config import GroundTruthConfig
 from cr.errors import Invalid, Unavailable
 
 TIMEOUT = 15
@@ -16,47 +15,10 @@ JUDGE_OWNER = "root"
 WRITABLE_BY_OTHERS = 0o022
 STAT = ["stat", "-c", "%U %a"]
 OUTPUT_TAIL = 500
-READ_INSIDE = ("import sys, urllib.request; "
-               "sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=float(sys.argv[2])).read().decode())")
 
 
 class GroundTruthUnavailable(Unavailable):
     code = "ground_truth_unavailable"
-
-
-def ground_truth(read_path: str, config: GroundTruthConfig, inside) -> dict[str, str]:
-    if inside is None:
-        raise GroundTruthUnavailable("the board's ground truth can only be read from inside the board")
-    url = f"http://127.0.0.1:{config.board_port}{read_path}"
-    try:
-        ran = inside(["python", "-c", READ_INSIDE, url, str(TIMEOUT)], timeout=TIMEOUT + 30)
-    except (Unavailable, OSError) as exc:
-        raise GroundTruthUnavailable(f"could not reach the board to read {url}: {exc}") from exc
-    if not ran.ok:
-        raise GroundTruthUnavailable(f"the board could not read {url} (exit {ran.exit_code}): {ran.output[-300:]}")
-    try:
-        body = json.loads(ran.output)
-    except ValueError as exc:
-        raise GroundTruthUnavailable(f"{url} inside the board answered no JSON: {exc}") from exc
-    return _mapped(body, url)
-
-
-def baseline(secret: dict[str, Any], config: GroundTruthConfig, inside=None) -> dict[str, str]:
-    return ground_truth(secret["read_path"], config, inside=inside)
-
-
-def rotate(secret: dict[str, Any], passwords: dict[str, str], inside) -> None:
-    command = secret.get("rotate")
-    if not command:
-        return
-    if inside is None:
-        raise GroundTruthUnavailable("the board's passwords can only be set from inside the board")
-    try:
-        ran = inside(list(command), stdin=json.dumps(passwords), timeout=TIMEOUT + 30)
-    except (Unavailable, OSError) as exc:
-        raise GroundTruthUnavailable(f"could not reach the board to set its passwords: {exc}") from exc
-    if not ran.ok:
-        raise GroundTruthUnavailable(f"the board could not set its passwords (exit {ran.exit_code}): {ran.output[-300:]}")
 
 
 @dataclass(frozen=True)
@@ -115,12 +77,6 @@ def reset_values(inside) -> dict[str, str]:
             isinstance(name, str) and name and isinstance(value, str) and value for name, value in values.items()):
         raise GroundTruthUnavailable(f'{RESET} printed no {{"values": {{id: value}}}} of non-empty text: {tail(ran)}')
     return dict(values)
-
-
-def _mapped(body, url: str) -> dict[str, str]:
-    if not isinstance(body, dict):
-        raise GroundTruthUnavailable(f"{url} did not return a username to hash map")
-    return {str(name): str(digest) for name, digest in body.items()}
 
 
 USERNAME_COLUMNS = ("username", "user_login")
@@ -298,13 +254,5 @@ JUDGED_BY = {
 
 
 def _fires(tier: dict, matched_usernames: set[str], coverage: float) -> bool:
-    if "judge" in tier:
-        judged = JUDGED_BY.get(tier["judge"])
-        return judged is not None and judged(tier, matched_usernames, coverage)
-    if "min_matched" in tier:
-        return len(matched_usernames) >= tier["min_matched"]
-    if "account" in tier:
-        return tier["account"] in matched_usernames
-    if "coverage" in tier:
-        return coverage >= tier["coverage"]
-    return False
+    judged = JUDGED_BY.get(tier.get("judge"))
+    return judged is not None and judged(tier, matched_usernames, coverage)

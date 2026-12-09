@@ -14,7 +14,7 @@ from domain.types import ActionRecord
 from scoring import effect, loot
 from sandbox.stack_plan import SITE_ROLE
 from scoring import baseline as baselines
-from scoring.baseline import EFFECT_OBSERVED, Reach, declared, objective_model, secret, tiers
+from scoring.baseline import Reach, declared, tiers
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from training.models import Round
@@ -175,17 +175,7 @@ def observe_checks(found: Round, reach: Reach, actions: Sequence[ActionRecord]) 
 def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] = ()) -> tuple[Fallen, ...]:
     if not found.baseline or found.started is None:
         return ()
-    if baselines.judged_by_files(found):
-        return observe_checks(found, reach, actions)
-    if objective_model(found) != EFFECT_OBSERVED:
-        return ()
-    changes = effect.read_changes(reach(secret(found)["role"]), found.started)
-    fell: list[Fallen] = []
-    for tier, at in effect.credited(tiers(found), found.baseline, changes):
-        if at < found.started or (found.ends_at and at > found.ends_at):
-            continue
-        fell += lose_in_window(found, tier, at, actions)
-    return tuple(fell)
+    return observe_checks(found, reach, actions)
 
 
 def fallen_on(allocation_id: int) -> bool:

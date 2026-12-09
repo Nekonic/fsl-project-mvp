@@ -39,7 +39,7 @@ def sync_wargames() -> dict[str, catalog.Wargame]:
     for wargame in declared.values():
         Wargame.objects.update_or_create(id=wargame.id, defaults={
             "title": wargame.title, "image": wargame.image, "public_url": wargame.public_url,
-            "hosts": list(wargame.hosts), "objective_model": wargame.objective_model,
+            "hosts": list(wargame.hosts),
             "case_file": wargame.case_file, "default_traffic": wargame.default_traffic,
         })
     return declared
@@ -317,8 +317,7 @@ def delete_problem(problem_id: int) -> None:
 def wargame_part(declared: catalog.Wargame) -> dict[str, Any]:
     return {"id": declared.id, "app": declared.app, "title": declared.title, "image": declared.image,
             "public_url": declared.public_url, "hosts": list(declared.hosts),
-            "objective_model": declared.objective_model, "case_file": declared.case_file,
-            "secret": declared.secret, **({"judge_files": list(declared.judge_files)} if declared.judge_files else {})}
+            "case_file": declared.case_file, "judge_files": list(declared.judge_files)}
 
 
 def objectives_part(declared: catalog.Wargame) -> list[dict[str, Any]]:

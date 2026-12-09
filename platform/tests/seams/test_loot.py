@@ -2,11 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from cr.config import GroundTruthConfig
 from scoring import loot
-
-BOARD = GroundTruthConfig(board_port=8000)
-READ = "/internal/auth-users"
 
 TRUTH = {
     "admin": "pbkdf2_sha256$600000$aaa$AAAADMIN=",
@@ -15,14 +11,10 @@ TRUTH = {
 }
 
 SPEC = {
-    "secret": {"read_path": "/internal/auth-users"},
     "tiers": [
-        {"key": "board-auth-user-partial", "name": "partial",
-         "min_matched": 1},
-        {"key": "board-auth-user-admin", "name": "admin",
-         "account": "admin"},
-        {"key": "board-auth-user-full", "name": "full",
-         "coverage": 1.0},
+        {"key": "board-auth-user-partial", "name": "partial", "judge": "values_any", "min_matched": 1},
+        {"key": "board-auth-user-admin", "name": "admin", "judge": "values_account", "account": "admin"},
+        {"key": "board-auth-user-full", "name": "full", "judge": "values_all", "coverage": 1.0},
     ],
 }
 
@@ -93,43 +85,6 @@ def test_the_tiers_fired_follow_what_was_taken(taken, keys, share):
     fired, coverage = loot.tiers_fired(SPEC, taken, TRUTH)
     assert [t["key"] for t in fired] == keys
     assert coverage == pytest.approx(share)
-
-
-def test_ground_truth_rejects_a_body_that_is_not_a_username_map():
-    from sandbox.runner import Ran
-
-    with pytest.raises(loot.GroundTruthUnavailable):
-        loot.ground_truth(READ, BOARD, inside=lambda argv, stdin=None, timeout=60.0: Ran(0, '[{"username": "admin"}]'))
-
-
-def test_without_a_way_inside_the_board_there_is_no_ground_truth():
-    with pytest.raises(loot.GroundTruthUnavailable):
-        loot.ground_truth(READ, BOARD, inside=None)
-
-
-def test_on_the_range_host_the_ground_truth_is_read_inside_the_board_s_own_container():
-    from sandbox.runner import Ran
-
-    seen = []
-
-    def inside(argv, stdin=None, timeout=60.0):
-        seen.append(argv)
-        return Ran(0, '{"admin": "h1"}')
-
-    assert loot.ground_truth(READ, BOARD, inside=inside) == {"admin": "h1"}
-    assert seen[0][:2] == ["python", "-c"] and seen[0][3] == "http://127.0.0.1:8000/internal/auth-users", (
-        "the board's network is internal to its slot, so the platform reads it through docker exec")
-
-
-def test_a_board_that_cannot_be_reached_from_inside_is_unavailable_ground_truth():
-    from sandbox.runner import RangeUnavailable
-
-    def inside(argv, stdin=None, timeout=60.0):
-        raise RangeUnavailable("ssh: connect timed out")
-
-    with pytest.raises(loot.GroundTruthUnavailable) as refused:
-        loot.ground_truth(READ, BOARD, inside=inside)
-    assert refused.value.code == "ground_truth_unavailable"
 
 
 def test_one_parse_classifies_every_row_as_sent_before_any_objective_is_checked():

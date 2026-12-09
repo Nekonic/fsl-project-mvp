@@ -5,29 +5,18 @@ import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from cr import config, errors
+from cr import errors
 from sandbox.runner import Runner
 from sandbox.stack_plan import SITE_ROLE
 from scoring import effect, loot
 from training.models import Round
 
-LOOT_VERIFIED = "loot_verified"
-EFFECT_OBSERVED = "effect_observed"
-JUDGE_FILES = "judge_files"
 RESET, CHECK = "reset", "check"
 VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL = "values_any", "values_account", "values_all"
 VALUE_JUDGES = (VALUES_ANY, VALUES_ACCOUNT, VALUES_ALL)
 PLACEHOLDER = "*"
 
 Reach = Callable[[str], Runner]
-
-
-def objective_model(found: Round) -> str:
-    return found.snapshot["wargame"]["objective_model"]
-
-
-def secret(found: Round) -> Mapping[str, Any]:
-    return found.snapshot["wargame"]["secret"]
 
 
 def declared(found: Round) -> list[dict[str, Any]]:
@@ -52,21 +41,15 @@ def judge_of(tier: Mapping[str, Any]) -> str | None:
 
 
 def by_loot(found: Round, tier: Mapping[str, Any]) -> bool:
-    if judged_by_files(found):
-        return judge_of(tier) in VALUE_JUDGES
-    return objective_model(found) == LOOT_VERIFIED
+    return judge_of(tier) in VALUE_JUDGES
 
 
 def takes_loot(found: Round) -> bool:
-    if judged_by_files(found):
-        return RESET in judged_by_files(found)
-    return objective_model(found) == LOOT_VERIFIED
+    return RESET in judged_by_files(found)
 
 
 def observes(found: Round) -> bool:
-    if judged_by_files(found):
-        return CHECK in judged_by_files(found)
-    return objective_model(found) == EFFECT_OBSERVED
+    return CHECK in judged_by_files(found)
 
 
 def checked_names(objectives: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
@@ -74,13 +57,11 @@ def checked_names(objectives: Sequence[Mapping[str, Any]]) -> dict[str, Mapping[
 
 
 def values_of(found: Round) -> Any:
-    if not judged_by_files(found):
-        return found.baseline
     return found.baseline.get("values") if isinstance(found.baseline, dict) else None
 
 
 def fallen_at_start(found: Round) -> frozenset[str]:
-    if not judged_by_files(found) or not isinstance(found.baseline, dict):
+    if not isinstance(found.baseline, dict):
         return frozenset()
     return frozenset(found.baseline.get("fallen") or ())
 
@@ -99,24 +80,12 @@ def judge_baseline(judged: Sequence[str], objectives: Sequence[Mapping[str, Any]
 
 
 def ground_truth(wargame: Mapping[str, Any], reach: Reach | None = None,
-                 passwords: Mapping[str, str] | None = None,
-                 objectives: Sequence[Mapping[str, Any]] = ()) -> Any:
-    judged = judge_files(wargame)
-    if judged:
-        return judge_baseline(judged, objectives, reach)
-    held = wargame["secret"]
-    if wargame["objective_model"] == LOOT_VERIFIED:
-        inside = reach(held["role"]) if reach is not None else None
-        if passwords is not None:
-            loot.rotate(dict(held), dict(passwords), inside)
-        return loot.baseline(dict(held), config.build().ground_truth, inside=inside)
-    if reach is None:
-        raise errors.Unavailable(code="ground_truth_unavailable")
-    return effect.snapshot(reach(held["role"]))
+                 objectives: Sequence[Mapping[str, Any]] = ()) -> dict:
+    return judge_baseline(judge_files(wargame), objectives, reach)
 
 
-def take_baseline(found: Round, reach: Reach | None = None, passwords: Mapping[str, str] | None = None) -> Any:
-    baseline = ground_truth(found.snapshot["wargame"], reach, passwords or {}, declared(found))
+def take_baseline(found: Round, reach: Reach | None = None) -> dict:
+    baseline = ground_truth(found.snapshot["wargame"], reach, declared(found))
     found.baseline = baseline
     found.save(update_fields=["baseline"])
     return baseline

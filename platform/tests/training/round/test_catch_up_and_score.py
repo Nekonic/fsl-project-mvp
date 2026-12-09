@@ -226,23 +226,7 @@ def test_a_board_round_judged_by_its_own_files_signs_its_customers_in_with_the_p
 
     assert signed and signed.items() <= {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}.items()
     assert logins and {step["form"]["username"] for step in logins} <= set(signed)
-    assert customers.fresh_passwords(running) == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
-
-
-def test_an_old_path_round_sets_fresh_board_passwords_and_its_customers_sign_in_with_them(
-        old_path_source, cloud, running):
-    slot = cloud.in_slot(1)
-    [rotated] = slot.target.matching("set_passwords")
-    given = json.loads(rotated.stdin)
-    [started] = slot.customers.matching("systemctl start cr-customers.service")
-    signed = {user["account"]["username"]: user["account"]["password"]
-              for user in json.loads(started.stdin)["users"] if user["account"]}
-
-    assert set(given) == {"jiwoo", "minseo"} and signed and signed.items() <= given.items()
-    assert given["jiwoo"] != "jiwoo1234" and given["minseo"] != "minseo1234"
-    [read] = slot.target.matching("/internal/auth-users")
-    assert slot.target.sent.index(rotated) < slot.target.sent.index(read)
-    assert customers.fresh_passwords(running) != customers.fresh_passwords(running)
+    assert customers.declared_passwords(running) == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
 
 
 def alerts_read(monkeypatch):

@@ -323,8 +323,8 @@ def start_round(found: Round) -> Round:
         found.ends_at = begun + timedelta(seconds=int(limit)) if limit else None
         found.save(update_fields=["snapshot", "started", "ends_at"])
         defence.apply_posture(found)
-        passwords = customers.fresh_passwords(found)
-        baselines.take_baseline(found, reach(found), passwords)
+        passwords = customers.declared_passwords(found)
+        baselines.take_baseline(found, reach(found))
         origins.draw_addresses(found)
         origins.fill_pool(found)
     except Exception as failed:

@@ -72,7 +72,7 @@ SEAMS = {
         r"|\bwireguard\b"),
     GROUND_TRUTH: (
         {"platform/scoring/loot.py", "platform/scoring/effect.py"},
-        r"\bread_path\b|binlog|/internal/auth-users|\bwp_(?:usermeta|options|posts)\b|\bMYSQL_PWD\b|/opt/range\b"),
+        r"binlog|\bwp_(?:usermeta|options|posts)\b|\bMYSQL_PWD\b|/opt/range\b"),
 }
 
 EXCEPTIONS = {
@@ -82,13 +82,12 @@ EXCEPTIONS = {
     "front/src/panes/Kibana.tsx": {KIBANA},
     "test/plays.py": {CRS},
     "test/shared_rounds.py": {GROUND_TRUTH},
-    "test/test_board_exfil.py": {GROUND_TRUTH},
     "test/test_event_time.py": {ELASTICSEARCH, INDEX_PATTERNS},
     "test/test_geoip_durable.py": {ELASTICSEARCH},
     "test/test_origin_placement.py": {ELASTICSEARCH},
     "test/test_waf_geolocation.py": {ELASTICSEARCH},
 }
-OUTSIDE_THE_SCAN = {"wargames/<id>/topology.yaml", "deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
+OUTSIDE_THE_SCAN = {"deploy/range/topology.yaml", "deploy/roles/infra/edge.nft"}
 NOT_WRITTEN_YET: set[str] = set()
 
 CLAUDE_MD = REPO / "CLAUDE.md"
@@ -162,7 +161,7 @@ def test_every_listed_exception_exists_or_is_named_as_not_written_yet():
     assert all(is_scanned(name, REPO / name) for name in present)
     assert (REPO / "deploy/roles/infra/edge.nft").is_file()
     assert (REPO / "deploy/range/topology.yaml").is_file()
-    assert list(REPO.glob("wargames/*/topology.yaml"))
+    assert not list(REPO.glob("wargames/*/topology.yaml"))
 
 
 def test_the_exception_list_is_the_one_claude_md_gives():

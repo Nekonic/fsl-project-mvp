@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 import urllib.parse
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
@@ -11,15 +11,18 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scoring import effect
 from tests.scoring.targets import CORP_STATE, FIXTURES, ROGUE_ADMIN_AT
 
 REPO = Path(__file__).resolve().parents[3]
 CHECK = REPO / "wargames" / "w2" / "image" / "range" / "check"
 RESET = REPO / "wargames" / "w1" / "image" / "range" / "reset"
-EFFECT_TIERS = {"tiers": [{"key": name, "name": name, "effect": name}
-                          for name in ("rogue_admin", "option_flip", "content_write")]}
 BINLOGS = ("corp-rogue-admin.binlog", "corp-option-flip.binlog", "corp-content-write.binlog")
+FLIPPED_AT = datetime(2026, 10, 4, 10, 27, 44, 344259, tzinfo=timezone.utc)
+FLIPPED_AGAIN_AT = datetime(2026, 10, 4, 10, 27, 54, 859688, tzinfo=timezone.utc)
+WRITTEN_AT = datetime(2026, 10, 4, 11, 9, 19, 654792, tzinfo=timezone.utc)
+FOUND = {"corp-rogue-admin.binlog": [("rogue_admin", ROGUE_ADMIN_AT)],
+         "corp-option-flip.binlog": [("option_flip", FLIPPED_AT), ("option_flip", FLIPPED_AGAIN_AT)],
+         "corp-content-write.binlog": [("content_write", WRITTEN_AT)]}
 
 
 def loaded(path: Path):
@@ -34,11 +37,6 @@ def check():
     return loaded(CHECK)
 
 
-def effect_losses(text: str, baseline: dict, since=None) -> list[tuple[str, object]]:
-    return [(tier["effect"], at) for tier, at in
-            effect.credited(EFFECT_TIERS, baseline, effect.parse_binlog(text, since))]
-
-
 def check_losses(check, text: str, baseline: dict, since=None) -> list[tuple[str, object]]:
     return [(one.objective, one.at) for one in check.credited(baseline, check.parse_binlog(text, since))]
 
@@ -46,28 +44,28 @@ def check_losses(check, text: str, baseline: dict, since=None) -> list[tuple[str
 @pytest.mark.parametrize("binlog", BINLOGS)
 @pytest.mark.parametrize("options", [{}, {"users_can_register": "0", "default_role": "subscriber"},
                                      {"users_can_register": "1", "default_role": "administrator"}])
-def test_the_w2_check_finds_each_change_at_the_microsecond_effect_py_finds_it(check, binlog, options):
+def test_the_w2_check_finds_each_change_at_the_microsecond_of_its_commit(check, binlog, options):
     text = (FIXTURES / binlog).read_text()
     baseline = {"admins": [1], "options": options, "posts": [1]}
 
     found = check_losses(check, text, baseline)
 
-    assert found == effect_losses(text, baseline)
-    assert found or (binlog == "corp-option-flip.binlog" and options["users_can_register"] == "1")
+    unchanged = binlog == "corp-option-flip.binlog" and options.get("users_can_register") == "1"
+    assert found == ([] if unchanged else FOUND[binlog])
 
 
-def test_the_w2_check_drops_what_was_written_before_its_baseline_as_effect_py_does(check):
+def test_the_w2_check_drops_what_was_written_before_its_baseline(check):
     text = (FIXTURES / "corp-option-flip.binlog").read_text()
     baseline = {"admins": [1], "options": {}, "posts": [1]}
-    since = max(change.at for change in effect.parse_binlog(text)) - timedelta(microseconds=1)
 
-    assert check_losses(check, text, baseline, since) == effect_losses(text, baseline, since)
+    assert check_losses(check, text, baseline, FLIPPED_AGAIN_AT - timedelta(microseconds=1)) == [
+        ("option_flip", FLIPPED_AGAIN_AT)]
 
 
-def test_the_w2_check_reads_the_binary_log_with_the_command_effect_py_runs(check):
-    assert check.binlog_command(ROGUE_ADMIN_AT) == effect.binlog_command(ROGUE_ADMIN_AT)
-    assert check.ADMIN_IDS == effect.ADMIN_IDS and check.WATCHED_OPTIONS == effect.WATCHED_OPTIONS
-    assert check.PUBLISHED_POSTS == effect.PUBLISHED_POSTS and check.MYSQL == effect.MYSQL
+def test_the_w2_check_reads_the_binary_log_in_utc_from_a_minute_before_its_baseline(check):
+    assert check.binlog_command(ROGUE_ADMIN_AT) == (
+        "TZ=UTC mysqlbinlog --base64-output=DECODE-ROWS --verbose --start-datetime='2026-10-04 09:41:19' "
+        "/var/lib/mysql/binlog.* 2>/dev/null")
 
 
 def corp_db(binlog: str):
@@ -92,17 +90,11 @@ def test_the_w2_check_keeps_its_first_baseline_and_prints_each_objective_once_at
     run, sent = corp_db(text)
     printed = json.loads(check.printed(check.lost(run, state, started + timedelta(hours=3))))
 
-    changes = effect.parse_binlog(text, started)
-    expected = {}
-    for tier, at in effect.credited(EFFECT_TIERS, {"admins": [1], "options": {
-            "users_can_register": "0", "default_role": "subscriber"}, "posts": [1]}, changes):
-        expected[tier["effect"]] = min(at, expected.get(tier["effect"], at))
-    assert {entry["objective"]: entry["at"] for entry in printed["lost"]} == {
-        name: at.isoformat() for name, at in expected.items()}
-    assert ROGUE_ADMIN_AT.isoformat() == dict((entry["objective"], entry["at"]) for entry in printed["lost"])[
-        "rogue_admin"]
+    assert [(entry["objective"], entry["at"]) for entry in printed["lost"]] == [
+        ("rogue_admin", ROGUE_ADMIN_AT.isoformat()), ("option_flip", FLIPPED_AT.isoformat()),
+        ("content_write", WRITTEN_AT.isoformat())]
     assert all(entry["evidence"] for entry in printed["lost"])
-    assert ["sh", "-c", effect.binlog_command(started)] in sent
+    assert ["sh", "-c", check.binlog_command(started)] in sent
     assert json.loads(state.read_text())["since"] == started.isoformat()
 
 

@@ -12,10 +12,8 @@ from telemetry import events as log
 from telemetry.events import Viewer
 from testing.fakes import FakeRunner, FakeTarget
 from tests import rounds
-from tests.scoring import targets
 from tests.training.content.conftest import copied_source
 from training.content import catalog
-from training.content import problems as content
 from training.round import lifecycle
 from training.traffic import customers
 
@@ -36,8 +34,8 @@ OBJECTIVES = [
 def judged_wargame(source, judge_files=("reset", "check"), tiers=OBJECTIVES):
     folder = source / "wargames" / "w2"
     declared = yaml.safe_load((folder / "wargame.yaml").read_text())
-    declared.pop("objective_model", None)
-    declared["judge_files"] = list(judge_files)
+    declared.pop("judge_files", None)
+    declared.update({} if judge_files is None else {"judge_files": list(judge_files)})
     (folder / "wargame.yaml").write_text(yaml.safe_dump(declared))
     (folder / "objectives.yaml").write_text(yaml.safe_dump({"tiers": list(tiers)}))
 
@@ -89,7 +87,7 @@ def test_reset_runs_as_root_on_the_site_with_no_input_inside_120_seconds_and_its
     assert len(ran) == 1 and ran[0].stdin is None and ran[0].timeout >= 120
     assert runner.matching("stat -c %U %a /opt/range/reset")
     assert found.snapshot["wargame"]["judge_files"] == ["reset", "check"]
-    assert customers.fresh_passwords(found) == {}
+    assert customers.declared_passwords(found) == {}
 
 
 def test_taken_loot_is_matched_against_the_reset_values_by_each_values_judge(judged):
@@ -291,18 +289,17 @@ def test_a_wargame_with_only_check_may_not_start_again_on_an_allocation_that_los
 def test_the_catalog_reads_each_judge_with_its_defaults(judged):
     wargame = catalog.read(judged, "w2")
 
-    assert (wargame.objective_model, wargame.judge_files, wargame.takes_loot) == (
-        "judge_files", ("reset", "check"), True)
+    assert (wargame.judge_files, wargame.takes_loot) == (("reset", "check"), True)
     assert {one.key: one.rule for one in wargame.objectives} == {
         "some": {"judge": "values_any", "min_matched": 1},
         "admin": {"judge": "values_account", "account": "admin"},
         "all": {"judge": "values_all", "coverage": 1.0},
         "rogue": {"judge": "check", "check": "rogue-admin"},
     }
-    assert wargame.secret == {}
 
 
 @pytest.mark.parametrize("judge_files, tiers, said", [
+    (None, OBJECTIVES, "each once"),
     (["reset", "reset"], OBJECTIVES, "each once"),
     ([], OBJECTIVES, "each once"),
     (["ready"], OBJECTIVES, "each once"),
@@ -331,49 +328,18 @@ def test_a_judge_the_contract_does_not_allow_is_refused_by_name(source, judge_fi
         catalog.read(source, "w2")
 
 
-def test_a_wargame_with_judge_files_names_no_objective_model(source):
-    judged_wargame(source)
-    path = source / "wargames" / "w2" / "wargame.yaml"
-    path.write_text(yaml.safe_dump({**yaml.safe_load(path.read_text()), "objective_model": "effect_observed"}))
+def test_without_a_way_into_the_target_there_is_no_baseline(judged):
+    found = rounds.opened(rounds.problem("w2"))
 
-    with pytest.raises(catalog.CatalogBroken, match="names no objective_model"):
-        catalog.read(source, "w2")
+    with pytest.raises(errors.Unavailable) as refused:
+        baselines.take_baseline(found)
 
-
-def test_a_judge_in_a_wargame_without_judge_files_is_refused(old_path_source):
-    source = old_path_source
-    path = source / "wargames" / "w1" / "objectives.yaml"
-    declared = yaml.safe_load(path.read_text())
-    declared["tiers"][0]["judge"] = "values_any"
-    path.write_text(yaml.safe_dump(declared))
-
-    with pytest.raises(catalog.CatalogBroken, match="only a wargame with judge_files"):
-        catalog.read(source, "w1")
+    found.refresh_from_db()
+    assert refused.value.code == "ground_truth_unavailable" and found.baseline is None
 
 
-def test_the_old_w1_and_w2_keep_their_judging_and_never_reach_the_judge_files(old_path_source):
-    source = old_path_source
-    board_runner = targets.board_target()
-    board = rounds.opened(rounds.problem("w1"))
-    baselines.take_baseline(board, board_runner)
-    corp_runner = targets.corp_target()
-    corp = rounds.opened(rounds.problem("w2"), started=targets.ROGUE_ADMIN_AT - timedelta(minutes=5))
-    baselines.take_baseline(corp, corp_runner)
-    attack = rounds.action("act-3", targets.ROGUE_ADMIN_AT - timedelta(seconds=2), seconds=4)
+def test_a_site_the_range_cannot_reach_is_a_range_fault(judged):
+    with pytest.raises(errors.Unavailable) as refused:
+        baselines.take_baseline(rounds.opened(rounds.problem("w2")), FakeTarget({}))
 
-    board_fell = losses.submit_loot(board, dict(targets.TRUTH), at=AT)
-    corp_fell = losses.observe_effects(corp, corp_runner, [attack])
-
-    for wargame, model in (("w1", "loot_verified"), ("w2", "effect_observed")):
-        declared = catalog.read(source, wargame)
-        assert (declared.objective_model, declared.judge_files) == (model, ())
-        assert "judge_files" not in content.wargame_snapshot(wargame)["wargame"]
-    assert "judge_files" not in board.snapshot["wargame"] and "judge_files" not in corp.snapshot["wargame"]
-    assert board_runner.reached == ["board"] and set(corp_runner.reached) == {"corp-db"}
-    assert board.baseline == targets.TRUTH and set(corp.baseline) == {"admins", "options", "posts"}
-    sent = board_runner.runners["board"].texts() + corp_runner.runners["corp-db"].texts()
-    assert sent and not any("/opt/range" in text for text in sent)
-    assert len(board_fell.fell) == 3 and [one.key for one in corp_fell] == ["corp-rogue-admin"]
-    assert losses.loot_keys(board) == {tier["key"] for tier in baselines.declared(board)}
-    assert losses.loot_keys(corp) == frozenset()
-    assert all(not one.evidence for one in ObjectiveLoss.objects.all())
+    assert refused.value.code == "range_unavailable"

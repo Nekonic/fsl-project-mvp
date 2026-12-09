@@ -38,21 +38,13 @@ def test_an_unknown_sort_field_errors_proving_user_input_reaches_order_by(stack_
     )
 
 
-def test_the_internal_ground_truth_is_blocked_through_the_waf(stack_is_up):
-    assert _from_range("/internal/auth-users") == "404", (
-        "the attacker-facing WAF served the internal ground-truth path; it must "
-        "be reachable only platform->board over estate, never through the WAF"
-    )
-
-
-def test_the_internal_ground_truth_is_blocked_by_any_host(stack_is_up):
+def test_the_board_serves_no_account_list_by_its_name_or_by_any_host(stack_is_up):
     from range import ATTACKER, run
 
     public = run(ATTACKER, ["getent", "hosts", BOARD_HOST]).stdout.split()[0]
-    code = run(ATTACKER, ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
-                          "--max-time", "20", "-H", "Host: not-board",
-                          f"http://{public}/internal/auth-users"]).stdout.strip()
-    assert code == "404", (
-        "the WAF's one server served /internal to another Host; the "
-        "ground truth must be reachable only platform->board over estate"
-    )
+    by_any_host = run(ATTACKER, ["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
+                                 "--max-time", "20", "-H", "Host: not-board",
+                                 f"http://{public}/internal/auth-users"]).stdout.strip()
+    assert (_from_range("/internal/auth-users"), by_any_host) == ("404", "404"), (
+        "the board answered /internal/auth-users, the account list the old ground truth read; the w1 image "
+        "still runs a cr-board that carries the route, so every hash reaches the attacker through the WAF")

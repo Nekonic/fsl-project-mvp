@@ -82,16 +82,3 @@ def as_staff(browser, staff):
 def as_learner(browser, learner):
     browser.force_authenticate(learner)
     return browser
-
-
-@pytest.fixture
-def old_path_source(tmp_path_factory, monkeypatch, settings):
-    from sandbox import declaration
-    from testing import fakecloud, legacy
-
-    made = legacy.source(tmp_path_factory.mktemp("old-path") / "source")
-    monkeypatch.setattr(declaration, "SOURCE", made)
-    monkeypatch.setattr(fakecloud, "ROOT", made)
-    monkeypatch.setenv("CR_SOURCE", str(made))
-    settings.CR_SOURCE = made
-    return made

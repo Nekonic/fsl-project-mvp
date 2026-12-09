@@ -8,7 +8,7 @@ from training.content import catalog
 
 
 def test_every_wargame_folder_declares_its_wargame_yaml():
-    folders = sorted(path.name for path in (REPO / "wargames").iterdir() if (path / "topology.yaml").is_file())
+    folders = sorted(path.name for path in (REPO / "wargames").iterdir() if path.is_dir())
 
     assert catalog.wargame_ids(REPO) == folders == ["w1", "w2"]
 
@@ -26,7 +26,6 @@ def test_the_catalog_reads_board_and_corp_from_the_repo():
     assert (board.id, board.judge_files, board.case_file, board.default_traffic) == (
         "w1", ("reset",), "board.yaml", "community")
     assert (corp.id, corp.judge_files, corp.case_file, corp.default_traffic) == ("w2", ("check",), "corp.yaml", None)
-    assert board.objective_model == corp.objective_model == "judge_files"
     assert board.hosts == ("w1.range.fsl.aps.or.kr",) and corp.hosts == ("w2.range.fsl.aps.or.kr",)
     assert (board.public_url, corp.public_url) == ("http://w1.range.fsl.aps.or.kr", "http://w2.range.fsl.aps.or.kr")
     assert {"board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"} == {
@@ -88,7 +87,7 @@ def rewritten(source, wargame_id, **fields):
 @pytest.mark.parametrize("fields, said", [
     ({"id": "other"}, "names id"),
     ({"default_traffic": "crowd"}, "not a profile"),
-    ({"objective_model": "guessed"}, "objective_model"),
+    ({"judge_files": None}, "judge_files must list"),
     ({"case_file": "missing.yaml"}, "missing"),
 ])
 def test_a_broken_wargame_yaml_is_refused_by_name(source, fields, said):
@@ -125,7 +124,7 @@ def test_staff_read_the_wargames_synced_from_the_catalog(source, as_staff):
             if key not in ("probes", "cases", "missions")} == {
                          "id": "w1", "app": "board", "title": "Community board", "image": "ghcr.io/nekonic/cr-board",
                          "public_url": "http://w1.range.fsl.aps.or.kr", "hosts": ["w1.range.fsl.aps.or.kr"],
-                         "objective_model": "judge_files", "case_file": "board.yaml",
+                         "case_file": "board.yaml",
                          "default_traffic": "community", "waf_files": list(WafConfig().files),
                          "objectives": [{"key": tier.key, "name": tier.name}
                                         for tier in catalog.read(source, "w1").objectives]}
@@ -159,28 +158,6 @@ def test_each_tier_keeps_the_judge_it_names_and_the_rule_that_judge_reads(source
         "judge": "values_account", "account": "admin"}
     assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {
         "judge": "check", "check": "rogue_admin", "cases": ["corp-rogue-admin"]}
-    assert board.secret == corp.secret == {}
-
-
-def test_each_tier_of_the_old_path_keeps_the_rule_the_target_judges_it_by_and_the_secret_names_its_role(
-        old_path_source):
-    board, corp = catalog.read(old_path_source, "w1"), catalog.read(old_path_source, "w2")
-
-    assert {tier.key: tier.rule for tier in board.objectives}["board-auth-user-admin"] == {"account": "admin"}
-    assert {tier.key: tier.rule for tier in corp.objectives}["corp-rogue-admin"] == {"effect": "rogue_admin", "cases": ["corp-rogue-admin"]}
-    assert (board.secret["role"], board.secret["read_path"]) == ("board", "/internal/auth-users")
-    assert corp.secret["role"] == "corp-db"
-
-
-def test_a_secret_without_the_role_that_holds_it_is_refused(old_path_source):
-    source = old_path_source
-    path = source / "wargames" / "w1" / "objectives.yaml"
-    declared = yaml.safe_load(path.read_text())
-    del declared["secret"]["role"]
-    path.write_text(yaml.safe_dump(declared, allow_unicode=True))
-
-    with pytest.raises(catalog.CatalogBroken, match="role"):
-        catalog.read(source, "w1")
 
 
 def test_an_unchanged_wargame_is_parsed_once_and_a_changed_file_is_read_again(source, monkeypatch):
@@ -225,11 +202,6 @@ def test_a_broken_step_is_named_with_its_file(source):
 
     with pytest.raises(catalog.CatalogBroken, match=r"missions.yaml: steps\[0\].check loot_not_taken"):
         catalog.read(source, "w2")
-
-
-def test_a_wargame_that_names_no_target_image_keeps_the_old_path(old_path_source):
-    for wargame in catalog.wargames(old_path_source):
-        assert (wargame.target_image, wargame.port, wargame.ids_rules) == ("", 80, "")
 
 
 def test_the_example_wargames_name_their_own_target_image_port_80_and_their_starting_ids_rules():

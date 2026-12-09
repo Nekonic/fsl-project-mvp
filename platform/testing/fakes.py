@@ -388,20 +388,12 @@ NOTHING_LOST = json.dumps({"lost": []})
 
 
 def board_runner(truth: dict) -> FakeRunner:
-    return (FakeRunner().answer("/internal/auth-users", json.dumps(truth))
-            .answer(JUDGE_RESET, json.dumps({"values": truth})).answer(JUDGE_CHECK, NOTHING_LOST)
+    return (FakeRunner().answer(JUDGE_RESET, json.dumps({"values": truth})).answer(JUDGE_CHECK, NOTHING_LOST)
             .answer("stat -c", "root 700"))
 
 
 def check_runner(*lost: dict) -> FakeRunner:
     return FakeRunner().answer(JUDGE_CHECK, json.dumps({"lost": list(lost)})).answer("stat -c", "root 700")
-
-
-def corp_runner(state: dict[str, str], binlog: str = "") -> FakeRunner:
-    runner = FakeRunner().answer("mysqlbinlog", binlog)
-    for table, rows in state.items():
-        runner.answer(table, rows)
-    return runner
 
 
 class MemoryStore:

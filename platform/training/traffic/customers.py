@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import random
-import secrets
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -348,15 +347,13 @@ def pull(found: Round) -> int:
             return taken
 
 
-def fresh_passwords(found: Round) -> dict[str, str]:
+def declared_passwords(found: Round) -> dict[str, str]:
     try:
         declared = declared_traffic(found.snapshot["wargame"]["id"])
     except TrafficRefused:
         return {}
     accounts = (declared or {}).get("accounts") or {}
-    if found.snapshot["wargame"].get("judge_files"):
-        return {str(name): str(password) for name, password in accounts.items()}
-    return {str(name): secrets.token_urlsafe(18) for name in accounts}
+    return {str(name): str(password) for name, password in accounts.items()}
 
 
 def signing_in(declared: Mapping[str, Any], passwords: Mapping[str, str]) -> dict[str, Any]:

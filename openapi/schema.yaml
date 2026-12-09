@@ -5723,8 +5723,6 @@ components:
           type: array
           items:
             type: string
-        objective_model:
-          type: string
         case_file:
           type: string
         default_traffic:
@@ -5764,7 +5762,6 @@ components:
       - id
       - image
       - missions
-      - objective_model
       - objectives
       - probes
       - public_url

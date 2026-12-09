@@ -1,14 +1,8 @@
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.models import User
 from django.db.models import Q
-from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from .models import Post
-
-
-def auth_users(request):
-    return JsonResponse({u.username: u.password for u in User.objects.all()})
 
 
 def post_list(request):

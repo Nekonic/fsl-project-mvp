@@ -127,12 +127,9 @@ def one_case(allocation: Allocation, declared, case: dict, truth: dict, folder: 
 
 
 def truth_of(allocation: Allocation, declared) -> dict:
-    found = referee.ground_truth({"secret": declared.secret, "objective_model": declared.objective_model,
-                                  "judge_files": list(declared.judge_files)}, reach(allocation),
+    found = referee.ground_truth({"judge_files": list(declared.judge_files)}, reach(allocation),
                                  objectives=[{"key": tier.key, "name": tier.name, "rule": tier.rule}
-                                             for tier in declared.objectives])
-    if declared.judge_files and isinstance(found, dict):
-        found = found.get("values")
+                                             for tier in declared.objectives]).get("values")
     return found if isinstance(found, dict) else {}
 
 
