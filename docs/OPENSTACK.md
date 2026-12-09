@@ -1235,7 +1235,7 @@ A round's start runs `python manage.py set_passwords` in the board
 container (the `rotate` command of `wargames/w1/objectives.yaml`'s
 secret) before it reads the baseline. The command reads a JSON map of
 username to password on stdin: the customers' accounts (`accounts` in
-`wargames/w1/traffic.yaml`) get the password the platform generated for
+w1's customer traffic file, deleted on 2026-12-09) get the password the platform generated for
 the round and put in the customers' plan; every other account, `admin`
 among them, gets a random one nobody is told. The command is in the
 `cr-board` image, which the target image pulls at its bake, so until
@@ -1290,6 +1290,28 @@ refused before the write lands):
   sudo nginx -s reload` has the write refused during `nginx -t`;
 - `sudo nft list table ip edge` still lists `pool` and `spent` after a
   reboot of the infra.
+
+### 3.11 Customers replay the benign requests (infra rebake)
+
+Since 2026-12-09 (`docs/DECISIONS.md`) the platform hands the customers'
+program a plan built from the round's benign requests, on every wargame that
+lists some (w1 and w2). The program on the infra role reads it generically:
+a request that names a prefetch page fetches it first and fills the request
+from the pattern's groups. Until the infra is rebaked, the old program sends
+each request's path without its query and a form with its placeholders
+unfilled, which the site refuses itself; no mistake is counted for those,
+since the site, not the WAF, refuses them.
+
+| Role | What changed in `deploy/roles/<role>/` |
+|---|---|
+| `infra` | `customers.py` only: no board code (the CSRF token search, Django's refusal pages); a step with a `pattern` is a prefetch whose answer (headers and page) is matched, `{nonce}` taking the first group and each named group its name; a request step carries `params`, `form`, `json` or `body`, the case's headers (which win over the browser's) and its `timeout`; a redirect is followed with a GET; a record no longer carries `refused_by` |
+
+One infra bake from a tree with this change, named in
+`compute.images.infra`, then `bin/cloud up --replace`. Checks on one slot,
+one w1 round and one w2 round: `sudo tail /var/lib/cr-users/records.jsonl` on
+the infra shows each benign case's name as `action`, a `prefetch` step before
+each comment or registration, and 2xx or 3xx statuses for the requests that
+follow it; the WAF access log shows the customer addresses on both sites.
 
 ## 4. cloud.yaml
 

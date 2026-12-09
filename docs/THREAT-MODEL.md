@@ -56,8 +56,9 @@ if it achieved nothing.
 
 **Benign traffic is a handful of cases and a modelled population, not real
 users.** The customers' program on the infra VM (`deploy/roles/infra/customers.py`,
-`sandbox/customers.py`) sends the traffic `wargames/w1/traffic.yaml`
-describes, and the platform fires the benign cases. One benign case looks like
+`sandbox/customers.py`) replays the round's benign requests from the people and
+bots `platform/training/traffic/customers.yaml` describes, and the platform fires
+the benign cases. One benign case looks like
 an attack: a search for `O'Brien` (`board-normal-search-with-apostrophe`).
 These catch a rule that fires on everything; they do not estimate a false
 positive rate against real users.

@@ -208,8 +208,11 @@ version of theirs counts one when a real customer's request (the customers'
 program, `sandbox/customers.py`) is refused while it is live, read from the
 WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from
 `limit_req`); one per version; the round's starting version, attackers,
-crawlers and an IDS change never count; corp has no customers (2026-12-06,
-"실제 고객이 막혔을 때"). The third mistake ends
+crawlers and an IDS change never count (2026-12-06, "실제 고객이 막혔을
+때"). The customers replay the round's benign requests (`benign_requests` in
+the wargame's data), so a wargame that lists none has no customers and counts
+no mistakes (2026-12-09, user-orders #187); w1 and w2 both list theirs, w2
+its seven `corp-normal-*` (user-orders #189). The third mistake ends
 the round as `defender_failed` (방어 실패), and `scoring/` records every
 objective not yet lost as lost without a response, marked `penalty`, with
 no weight. A penalty loss is the platform's rule, not
@@ -325,7 +328,7 @@ runs after every small fix took whole days (the user, 2026-11-27: "제일 느린
   Exceptions: `deploy/suricata/rules/`, where a commented-out rule is how a
   rule is disabled, the header Django writes into generated migrations, and
   a script's shebang. YAML data and config files may carry comments
-  (`cases/*.yaml`, `wargames/w1/traffic.yaml`,
+  (`cases/*.yaml`, `platform/training/traffic/customers.yaml`,
   `deploy/openstack/cloud.example.yaml`).
   `platform/tests/seams/test_no_comments.py` scans Python (comment tokens
   and docstrings), shell (trailing comments and Python fed to a heredoc

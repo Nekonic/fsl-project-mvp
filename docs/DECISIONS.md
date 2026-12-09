@@ -32,14 +32,14 @@ in the same commit. Below it the entries are append-only, newest last.
 
 - A WAF reload goes live as nginx reloads it and the terminal prints only nginx's own output: no list of requests, no mistake count, no checking line; a version that refuses normal customers goes live like any other and the defender learns it from the logs. The platform replays the round's benign cases and the attacker's requests against each terminal version in the background and shows nothing of it. (2026-12-06)
 - An IDS reload goes live with no test, no replay and no warning; the terminal prints only suricatasc's reply. (2026-12-06)
-- A `limit_req` stricter than the wargame's floor (board: 90 r/m, burst 4) is the one refusal a reload meets: the wrapper asks the platform only when the nginx defence files hold a `limit_req` or `limit_req_zone`, the refusal names the floor, and it counts nothing. (2026-12-06)
+- A `limit_req` stricter than the customers' floor (90 r/m, burst 4, from the common file `platform/training/traffic/customers.yaml`, on every wargame with benign requests; none on one without) is the one refusal a reload meets: the wrapper asks the platform only when the nginx defence files hold a `limit_req` or `limit_req_zone`, the refusal names the floor, and it counts nothing. (2026-12-06, 2026-12-09)
 - The platform's own WAF writes (the round's starting files, a put-back, the allocation's DetectionOnly) list their files on cr-waf's passed list only while they reload, so the wrapper does not ask the platform about its own write. (2026-12-06)
 - The analyst edits the defence files in place (`sed -i` included): their directories are group-writable and sticky, the files are the analyst's, and every root read or write of them refuses or replaces a link instead of following it. (2026-12-06)
 - The blue console shows no list of the IPs the attacker lost; the red side and the result keep it. (2026-12-03)
 - The WAF is real files the defender edits on cr-waf (`crs-setup.conf`, the CRS exclusion files, the nginx defence files). (2026-11-21)
 - IDS rules are edited on the sensor itself, in `local.rules`, and reloaded there, not through a platform form. (2026-11-22)
 - Every round's WAF starts in DetectionOnly unless the problem's staff posture sets the mode; the defender turns blocking on by setting `SecRuleEngine On` and reloading. (2026-12-06)
-- A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; corp has no customers and so no mistakes; an AI defender is never counted. (2026-12-06)
+- A human defender's third mistake ends the round as 방어 실패: a WAF version of theirs counts one when a real customer's request (the customers' program, `sandbox/customers.py` addresses) is refused under it, read from the WAF access log (a 403 from ModSecurity or `deny`, a 429 or 503 from `limit_req` with no upstream), one per version; the round's starting version, an attacker's or crawler's refused request, and an IDS change count nothing; a round whose snapshot has no benign requests has no customers and so no mistakes (w1 and w2 both list theirs); an AI defender is never counted. (2026-12-06, 2026-12-09)
 - The benign cases are real customers' requests, checked by answer-blind reviews; they stay in `cases/`. (2026-11-29)
 - Each wargame's sensor starts on its own rules, the `ids_rules` of its `wargame.yaml`. (2026-11-28, 2026-12-09)
 - CRS 920350 is removed at the WAF. (2026-11-25)
@@ -50,7 +50,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Attack and bots
 
 - Two kinds of round: pvp, two people on one wargame with no problem, and Player vs AI, a problem with a difficulty step and one bot per side. (2026-11-27)
-- A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), one bot step when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers run the wargame's default profile once a minute. (2026-12-08)
+- A problem names its wargame, the learner seat (방어, 공격 or 둘 다; its bot matchups follow from the seat), one bot step when published, the starting defence setting, a time limit the editor writes in minutes, its text, and mission steps only when the seat includes attack; it uses every objective of its wargame, its rule test replays every attack case of the wargame, and its customers replay the wargame's benign requests. (2026-12-08, 2026-12-09)
 - 샌드박스 (`sandbox`) is a 1:1 round one learner plays alone, holding both seats; it plays like pvp in everything else. (2026-12-05)
 - A sandbox round has one console for both seats: the rail holds 블루팀 (Kibana, 구성도, 터미널) above 레드팀 (Kali, 사이트, 출발지 IP, 탈취 데이터) under a rule, `/attack` opens on Kali and `/defence` on Kibana, the header has no console switch, and the memo follows the side of the open tool. Every other round shows each seat only its own side. (2026-12-07)
 - A pvp round lasts 15 minutes by default (`CR_PVP_TIME_LIMIT_SECONDS`). (2026-11-28)
@@ -15651,3 +15651,38 @@ w1 image baked before this change still serves the auth-users route; with the WA
 route would answer an attacker, so w1 is baked again from this commit before the new WAF image goes live
 (`test/test_board_exfil.py` asserts a 404).
 
+## 2026-12-09 — Customers replay the round's benign requests; w2 has customers
+
+User-orders #184 P6, #187 and #189. The user, 12-09, choosing "넣음 (추천)": the w2 example gets its seven benign
+requests (`corp-normal-*` in `cases/corp.yaml`) as 정상 요청, so customers visit w2 and a human defender's mistakes count
+there. This replaces the 12-06 rule that corp has no customers. #187: benign requests stay optional per wargame; a
+wargame with none has no customers and counts no mistakes.
+
+- A wargame lists its benign requests in its own data, `benign_requests` in `wargame.yaml` (case names from its case
+  file, each a benign HTTP case; none when the key is absent or empty). The round's snapshot freezes them as
+  `round.benign_cases`; the benign pass, the replay test and the customers all read that list.
+- The customers' program builds its visits from those requests instead of the board's own flows (home, newest,
+  post, searches, login, comments). Who sends them is common to every wargame: people, origins, browsers and bots
+  come from `platform/training/traffic/customers.yaml`. A person sends one benign request a flow, chosen at random;
+  a crawler reads `/` and the pages the benign requests GET. `wargames/w1/traffic.yaml` is deleted, and with it the
+  traffic profiles and `default_traffic` (`Wargame.default_traffic`, migration `training/0026`, and the staff
+  wargame API field).
+- The infra program (`deploy/roles/infra/customers.py`) carries no board code: a request that names a prefetch page
+  fetches it first and fills the request's placeholders from the pattern's groups, the first group as `{nonce}` and
+  each named group by its name, the same contract `training/attack/tools.py` applies when a case is fired; no match
+  leaves the request unsent. A request keeps its case's `timeout`. The infra image must be baked again for it; until
+  it is, the old program sends each request's path without its query and a form with its placeholders unfilled, which
+  the site refuses itself.
+- The customers no longer sign in: no benign request of w1 signs in, so the platform no longer hands them passwords
+  (`declared_passwords` is gone). The w1 reset still keeps jiwoo's and minseo's seed passwords.
+- `mistakes.counted_for` is true exactly when the round's snapshot has benign requests (and the round's matchup
+  counts mistakes), replacing `has_customers`, which asked whether the wargame had a `traffic.yaml`.
+- The `limit_req` floor comes from the common file for every wargame with benign requests (90 r/m, burst 4); a
+  wargame with none has no floor.
+
+Left for later (P7, P8): a wargame with no benign requests still cannot earn a response, since the replay test passes
+only with at least one benign case, and its round never ends early when every attacker origin is spent, since that end
+waits for one benign pass.
+
+Replaces: `corp has no customers|고객이 없으므로|has_customers|declared_passwords|default_traffic` except `platform/tests/test_wargame_numbers_migration.py`
+Replaces: `traffic\.yaml`

@@ -103,7 +103,8 @@
 - IDS 룰은 IDS 터미널에서 룰 파일을 고친 뒤 `sudo suricata -T`로 검사하고 `sudo suricatasc -c reload-rules`로 반영함.
 - WAF 파일은 WAF 터미널에서 고친 뒤 `sudo nginx -t`, `sudo nginx -s reload`로 반영함.
 - 결과는 Kibana에서 봄.
-- 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄.
+- 라운드 내내 플랫폼이 정상 고객 트래픽을 보냄. 고객은 워게임의 정상 요청을 되풀이하고, 정상 요청이 없는 워게임에는
+  고객이 없음.
 
 ### reload 검사
 
@@ -129,8 +130,8 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 문제는 워게임, 학습자 자리(방어, 공격, 둘 다), 봇 단계 하나, 시작 방어 설정(posture), 제한 시간(화면은 분, 문서는
 `time_limit_s`), 제목과 설명을 정합니다. 미션 단계는 학습자 자리에 공격이 있을 때만 넣습니다. 학습자 자리에서 대전
 방식이 나오고(`domain/problems.matchups_for`: 방어는 `def_vs_bot`, 공격은 `atk_vs_bot`, 둘 다는 둘 모두), 문제는 워게임의
-목표를 모두 씁니다. 룰 테스트는 워게임의 공격 케이스를 모두 다시 보내고, 고객 트래픽은 워게임의 기본 프로필로 1분마다
-돕니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
+목표를 모두 씁니다. 룰 테스트는 워게임의 공격 케이스를 모두 다시 보내고, 고객은 워게임의 정상 요청을 되풀이해
+보냅니다. 규칙은 `docs/DECISIONS.md` 2026-12-08 「A problem names wargame, learner seat, bot step, ...」.
 
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
@@ -234,7 +235,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                errors.py    DomainError와 하위 클래스, 오류 코드
                handler.py   DRF 예외 처리기. 오류 형태 하나
                strings.py   strings/server.json 읽기
-  domain/      types.py  traffic.py(고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
+  domain/      types.py  traffic.py(공용 고객 파일 검사, 고객 배분, limit_req 하한)  verdicts.py(룰 테스트 결과표, 저장만 함)
                problems.py(문제 검증)  round_rules.py(매치업, 단계, 종료 조건)
                missions.py(미션 단계의 검사 형식, 기록으로 단계 완료 판정, 워게임 기본 단계는 샌드박스에서만, 문제가 정한 단계는 모든 대전 방식에서 보임)
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
@@ -272,7 +273,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                command_log.py  kali에서 보내 온 명령 기록(auditd)을 commands-<slot> 인덱스에서 읽음
                views.py     이벤트 피드, 방어 쪽 알림 API와 트래픽 API(봇, 스태프, 테스트용, 콘솔은 트래픽의 차단된 IP만 읽음)   management/commands/  register_pipeline
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
-    content/   catalog.py(wargames/와 cases/ 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
+    content/   catalog.py(wargames/, cases/, 공용 고객 파일 읽기, 정상 요청, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 난이도 3단계 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
@@ -285,7 +286,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                bot_runs.py    봇 실행: 시작 때 자리마다 BotRun, 실행기의 수령(토큰 발급), 메모, 종료
                records.py     라운드 기록(점수와 복기 고정, 90일 보관)
                debrief.py     끝난 라운드의 복기: 봇 의도, 두 갈래 타임라인
-    traffic/   customers.py   정상 케이스와 고객 트래픽, traffic.yaml이 적은 고객 비밀번호
+    traffic/   customers.py   정상 케이스와 고객 트래픽(라운드의 정상 요청을 되풀이함)
+               customers.yaml  모든 워게임에 같은 고객: 사람 수, 출발지 가중치, 브라우저, 크롤러와 스캐너, 초당 요청 수
     attack/    actions.py     공격 API의 모든 동작, 고객 전송, 명령 기록, 공격 쪽 터미널
                origins.py     출발지 pool, 오류 로그로 소진, limit_req 하한
                missions.py    미션 줄(단계와 목표), 로그를 읽을 때마다 새로 끝난 단계를 mission.done 이벤트로 남김
@@ -313,7 +315,7 @@ test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라�
 cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데이터만)
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  objectives.yaml  probes/
-               traffic.yaml(w1만)  missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
+               missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
                w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
@@ -611,9 +613,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   것(ModSecurity나 `deny`의 403, upstream 없이 `limit_req`가 답한 429·503)을 찾아, 그때 적용돼 있던 WAF 버전마다
   한 번(`kind: customer_refused`, `defence.mistake` 이벤트에 버전 번호) 셈. 라운드 시작 버전, 공격자의 막힌 요청,
   크롤러 주소(`Round.traffic["crawler_addresses"]`)의 막힌 요청, 방어자 site 창의 요청(allocation의 `browse_marker`가
-  `request_id`인 것), IDS 변경은 세지 않음. `wargames/<id>/traffic.yaml`이 없는 워게임(지금은 w2)은 고객이 없으므로
-  실수도 세지 않음(`problems.has_customers`, `mistakes.counted_for`가 false). 그런 워게임에서도 플랫폼의 정상 케이스
-  전송(`customers.fire_pass`)은 고객 주소에서 계속 돎(`expect` 판정과 `origins_spent` 종료가 씀). AI 방어자는 세지 않음. 세 번째 실수로
+  `request_id`인 것), IDS 변경은 세지 않음. 라운드 스냅샷에 정상 요청(`round.benign_cases`)이 없으면 고객이 오지 않아
+  실수도 세지 않음(`mistakes.counted_for`가 false). w1과 w2는 둘 다 정상 요청이 있어 실수를 셈(user-orders #189). AI 방어자는 세지 않음. 세 번째 실수로
   라운드는 방어 실패(`defender_failed`)로 끝나고, 콘솔 머리줄의 남은 기회는 `defence.mistake`를 따라 줄어듦.
 - 룰 테스트는 터미널에서 적용된 WAF 버전마다 플랫폼이 뒤에서 돌림(`rules.replay_waf_versions`). 엔진이 받아들이고
   (WAF 임시 설정의 `nginx -t`) 라운드의 정상 케이스를 빠짐없이 시험해 하나도 막지 않아야 통과임(`passed`, 걸린
@@ -736,7 +737,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | CRS 룰의 403 | 안 됨 |
 | `geo`와 `return 403` | 안 됨. 오류 로그에 남지 않음 |
 
-- `limit_req` 하한은 `traffic.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임(`limit_floor_rpm`).
+- `limit_req` 하한은 `platform/training/traffic/customers.yaml`에서 가장 바쁜 정상 고객 출발지의 분당 요청 수의 두 배임
+  (`limit_floor_rpm`). 정상 요청이 있는 워게임은 모두 같은 하한(90 r/m, burst 4)이고, 없는 워게임은 하한이 없음.
   하한에 걸리면 방어 쪽에 `limit.below_floor`, 주소 없는 키는 `limit.shared_key` 이벤트가 감.
 - 소진돼도 kali는 그 주소를 그대로 씀. 그 주소의 요청은 nginx까지 가서 nginx의 403이나 429를 받음.
   공격 상태의 `remaining.origin_spent`가 참이 되고 콘솔은 현재 IP에 "차단됨"을 붙임.
@@ -761,8 +763,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   (`try_files /cr-refused =403;`)로 넘기고, 이 내부 이동에서 server 단계의 `deny`, `limit_req`가 다시 돌아
   deny된 출발지면 그 줄을 남김. 응답은 그대로 403이고 감사 로그(알림)도 한 번만 남음. location 안에만 쓴
   `deny`는 `@refused`가 물려받지 않음.
-- `limit_req` 하한은 `domain.traffic.limit_floor`임. `traffic.yaml`의 `users`, `origins` 가중치, `rate`(없으면
-  초당 1건)로 가장 바쁜 고객 출발지의 분당 요청 수를 구하고 두 배를 함. `training.content.problems.snapshot`이 라운드 설정에
+- `limit_req` 하한은 `domain.traffic.limit_floor`임. `platform/training/traffic/customers.yaml`의 `users`,
+  `origins` 가중치, `rate`(없으면 초당 1건)로 가장 바쁜 고객 출발지의 분당 요청 수를 구하고 두 배를 함. `training.content.problems.snapshot`이 라운드 설정에
   `limit_floor_rpm`으로 넣음. `limit_req` 줄이 나오면 `training.attack.origins.zones_at`이 그 줄의 시각에
   적용돼 있던 WAF 버전(`RuleSet`, 시각은 `RuleSet.took_effect`: 기록된 reload 시각과 저장 시각 중 이른 쪽, reload 시각이 없으면 저장 시각)을
   고르고 `sandbox.crs.limit_zones_in`이 그 버전 파일에서 `limit_req_zone`의 `rate`와 키를 읽음. 읽는 시점의 실행 중
@@ -938,8 +940,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   파일 주인과 권한을 보고, root 소유가 아니거나 root 말고 누구라도 쓸 수 있으면(권한에 `022` 비트) 돌리지 않음.
   - `reset`은 라운드 시작 때 한 번 돌고 `{"values": {"<id>": "<값>"}}`(값은 비지 않은 문자열)를 찍음. 이 값이 그
     라운드에서 탈취 데이터를 맞춰 보는 정답임(`Round.baseline`의 `values`). 값을 라운드마다 새로 정하는 일도 reset이
-    맡으므로 플랫폼은 비밀번호를 만들지 않음. 정상 고객은 `traffic.yaml`의 `accounts`가 계정마다 적은 비밀번호로
-    로그인함(w1: jiwoo, minseo의 seed 비밀번호. w1 reset이 이 둘은 그대로 둠, `customers.declared_passwords`).
+    맡으므로 플랫폼은 비밀번호를 만들지 않음. 정상 고객은 로그인하지 않음(w1의 정상 요청에 로그인이 없음). w1 reset은
+    jiwoo, minseo의 seed 비밀번호를 그대로 둠.
   - `check`는 라운드 시작 때와 라운드 동안 읽을 때마다 돌고 `{"lost": [{"objective": "<check 이름>", "at": "<시간대가
     붙은 ISO 8601 시각>", "evidence": "<근거 글>"}]}`를 찍음. 시작 때 이미 찍힌 이름은 그 라운드에서 잃지 않음
     (`Round.baseline`의 `fallen`). `at`은 라운드 시작과 지금(끝났으면 끝 시각) 사이로 당겨 넣고, 끝 시각보다 늦으면
@@ -1133,10 +1135,11 @@ sudo docker compose start platform refill
    `/opt/range/check`가 이미지 안에 있고, 나온 Glance 이미지 id를 씀. 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는
    `.github/workflows/images.yml`이 GHCR에 올리고 이미지를 구울 때만 받음. 플랫폼 VM은 받지 않음(`bin/platform-rebuild`의
    `IMAGES`는 `platform`, `bots`).
-2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 케이스 파일, 기본 고객 트래픽,
+2. 다음 번호 `wargames/w<번호>/`에 `wargame.yaml`(id, `app`, 제목, 이미지, 케이스 파일, 정상 요청 `benign_requests`,
    `target_image`, `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`)과 `objectives.yaml`(목표마다 `judge`)을
-   둠. 필요하면 `traffic.yaml`과 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`,
-   `loot`)도 둠. 사이트 이름은 id로 계산하므로 적지 않음.
+   둠. 정상 요청은 케이스 파일의 정상 케이스 이름이고, 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음.
+   필요하면 샌드박스 라운드의 단계 `missions.yaml`(`check`는 `request /경로`, `command 프로그램`, `loot`)도 둠.
+   사이트 이름은 id로 계산하므로 적지 않음.
 3. `cases/<케이스 파일>`에 공격 케이스와 정상 케이스를 씀. 정상 케이스가 없으면 테스트가 실패함. 헤더가 사이트를
    가리키면 `{site}`로 씀.
 4. `ids_rules`에는 공격 케이스마다 signature 하나를 쓰고 `msg`에 케이스의 `expect`를 넣음.
