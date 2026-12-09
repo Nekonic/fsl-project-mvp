@@ -1,0 +1,73 @@
+name: corp
+
+services:
+  corp-wp:
+    image: ghcr.io/nekonic/cr-corp:${CR_IMAGE_TAG:-dev}
+    container_name: corp-wp
+    hostname: corp-wp
+    restart: unless-stopped
+    pull_policy: never
+    depends_on:
+      corp-db: {condition: service_healthy}
+    networks: [front, backend]
+    ports: ["80:80"]
+    extra_hosts: ["${SITE_NAME:-localhost}:127.0.0.1"]
+    volumes: ["corp-wp:/var/www/html"]
+    environment:
+      WORDPRESS_DB_HOST: "corp-db"
+      WORDPRESS_DB_NAME: "wordpress"
+      WORDPRESS_DB_USER: "wordpress"
+      WORDPRESS_DB_PASSWORD: "wordpress"
+      CR_WP_URL: "http://${SITE_NAME:-localhost}"
+      WORDPRESS_CONFIG_EXTRA: |
+        define('WP_HOME', isset($$_SERVER['HTTP_HOST']) ? 'http://' . $$_SERVER['HTTP_HOST'] : getenv('CR_WP_URL'));
+        define('WP_SITEURL', WP_HOME);
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "sh", "-c", "test -f /tmp/cr-corp-ready && wp core is-installed --allow-root --path=/var/www/html && wp plugin is-active ultimate-member --allow-root --path=/var/www/html"]
+      interval: 60s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+      start_interval: 1s
+
+  corp-db:
+    image: ghcr.io/nekonic/cr-corp-db:${CR_IMAGE_TAG:-dev}
+    container_name: corp-db
+    hostname: corp-db
+    restart: unless-stopped
+    pull_policy: never
+    networks: [backend]
+    command: ["--binlog-format=ROW", "--log-bin=binlog", "--server-id=1", "--innodb-rollback-segments=1",
+              "--sync-binlog=0", "--innodb-flush-log-at-trx-commit=2"]
+    volumes: ["corp-db:/var/lib/mysql"]
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: "wordpress"
+      MYSQL_USER: "wordpress"
+      MYSQL_PASSWORD: "wordpress"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uwordpress", "-pwordpress"]
+      interval: 60s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+      start_interval: 1s
+
+networks:
+  front: {}
+  backend:
+    internal: true
+
+volumes:
+  corp-wp: {}
+  corp-db: {}

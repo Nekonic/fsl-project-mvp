@@ -1,0 +1,42 @@
+#!/usr/bin/python3
+import json
+import subprocess
+import sys
+
+BOARD = "board"
+DATABASE = "board-db"
+CUSTOMERS = {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
+ACCOUNTS = "SELECT username, password FROM auth_user ORDER BY username"
+STEP_SECONDS = 50
+
+
+def ran(argv: list[str], given: str | None = None) -> str:
+    done = subprocess.run(argv, input=given, capture_output=True, text=True, timeout=STEP_SECONDS)
+    if done.returncode != 0:
+        sys.stderr.write(f"{' '.join(argv[:4])} exited {done.returncode}: {done.stdout[-300:]}{done.stderr[-300:]}\n")
+        sys.exit(1)
+    return done.stdout
+
+
+def passwords_set() -> None:
+    ran(["docker", "exec", "-i", BOARD, "python", "manage.py", "set_passwords"], json.dumps(CUSTOMERS))
+
+
+def accounts() -> dict[str, str]:
+    printed = ran(["docker", "exec", "-e", "MYSQL_PWD=board", DATABASE,
+                   "mysql", "-N", "-B", "-uboard", "board", "-e", ACCOUNTS])
+    rows = [line.split("\t") for line in printed.splitlines() if line.strip()]
+    return {row[0]: row[1] for row in rows if len(row) == 2 and row[0] and row[1]}
+
+
+def main() -> None:
+    passwords_set()
+    values = accounts()
+    if not values:
+        sys.stderr.write("auth_user holds no account\n")
+        sys.exit(1)
+    print(json.dumps({"values": values}))
+
+
+if __name__ == "__main__":
+    main()

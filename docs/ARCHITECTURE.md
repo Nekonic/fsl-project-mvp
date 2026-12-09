@@ -9,6 +9,7 @@
 | 점수 정의, 지켜야 할 규칙 | `CLAUDE.md` |
 | 설치, 사용법, 운영 명령, 포트, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
+| 워게임의 target 이미지 만들기(서비스, 판정 파일, Glance 저장) | `docs/WARGAME-GUIDE.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
 | 결정과 그 이유 | `docs/DECISIONS.md`(지금 다섯 단위 구조는 2026-11-21 항목) |
@@ -313,6 +314,8 @@ cases/         board.yaml  corp.yaml   공격 케이스와 정상 케이스(데�
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  wargame.yaml  compose.yaml(apps/<app> 빌드와 그 build args)  topology.yaml  objectives.yaml  probes/
                traffic.yaml(w1만)  missions.yaml(레드팀 메모에 보일 기본 단계, 샌드박스 라운드에서만: key, name, check)
+               image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset. w2: compose.yaml, range/check,
+               boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra|target>/(역할 이미지의 원본 파일)  range/topology.yaml(자기 target 이미지를 쓰는 워게임의 공용 range)
                openstack/  suricata/  filebeat/
                elastic/(ingest pipeline, ingest-geoip/)  kibana/
