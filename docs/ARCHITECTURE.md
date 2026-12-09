@@ -468,8 +468,8 @@ sequenceDiagram
   그 읽기가 끝나거나 버려질 때까지 기다렸다가 읽음. 요청은 할당 만료를 보기 전에
   라운드부터 읽으므로, 제한 시간이 지난 라운드는 할당이 만료됐어도 `time_limit`으로 끝남.
 - 만료된 할당과 range를 만들지 못한 할당은 다음 할당 요청, 그 할당에 들어온 요청이나 `refill` 서비스가 닫음. 누를 때
-  시작한 stack 만들기, 반납된 stack 지우기, `compute.pool` 수만큼 다시 만들기는 `refill` 서비스
-  (`manage.py refill_slots`, `sandbox.service.keep_refilling`)가 이어서 함.
+  시작한 stack 만들기, 반납된 stack 지우기, 닫던 프로세스가 중간에 멈춘 반납 마저 하기(10분 뒤), `compute.pool` 수만큼
+  다시 만들기는 `refill` 서비스(`manage.py refill_slots`, `sandbox.service.keep_refilling`)가 이어서 함.
 
 ## API
 

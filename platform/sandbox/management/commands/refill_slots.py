@@ -6,6 +6,7 @@ from training.round import allocation, reading
 
 
 def chores() -> None:
+    allocation.take_over_closes()
     allocation.close_failed_builds()
     reading.read_every_round()
 

@@ -2461,7 +2461,14 @@ A restart of the platform or the `refill` service does not lose a refill: its st
 `idle` with the wargame it built, `failed`) is a file per slot under
 `CR_REFILL_DIR` (`/data/refill`, `slot-N.json`), and the `refill` service picks
 every running one up on its next pass; a `starting` one only after 120 s, when
-the press that claimed it is gone. A refill whose
+the press that claimed it is gone. A close holds its number `refilling` from
+the moment it is decided until its stack is deleted or rebuilt; if the process
+closing it stops in between, the `refill` service's next pass and `POST pool/`
+take the number over once the hold is 10 minutes old and no open allocation
+holds it, and delete the stack or build it again as the close would have. A
+press whose build fails after its range was left keeps the delete the close
+asked for; it reads `failed` only if nothing else changed the number meanwhile.
+A refill whose
 stack is not created and set up within 30 minutes reads `failed` with the
 reason in `GET /api/staff/range/`; `POST pool/` owes it again.
 

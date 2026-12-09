@@ -223,6 +223,10 @@ def written_unless_held(number: int, write: Callable[[], bool]) -> bool:
         return number not in held_slots() and write()
 
 
+def take_over_closes() -> list[int]:
+    return sandbox.take_over_closes(held_slots(), written_unless_held)
+
+
 def fill_pool() -> list[sandbox.SlotLine]:
     sandbox.fill_pool(held_slots(), written_unless_held)
     return slots()

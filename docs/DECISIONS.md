@@ -98,7 +98,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - An account changes its own password with the current one, which ends its other sessions; staff reset a learner's password to a temporary one shown once, and that account must change it before any other call. (2026-12-04)
 - Staff delete any account but their own (`DELETE /api/staff/users/{username}/`, `staff_user_delete`) unless it sits in a round not yet ended or holds a range not yet returned (409 `account_in_play`); its past rounds, records and problems keep its username as text. Acceptance deletes the accounts it signs up at teardown. (2026-12-05)
 - A learner holds one idle range at a time; staff are not limited. (2026-11-30)
-- The `refill` service carries on every build a press started, deletes returned stacks, builds the `compute.pool` counts, closes allocations whose range did not build, and reads every running or unjudged round on each pass. (2026-11-30, 2026-12-09)
+- The `refill` service carries on every build a press started, deletes returned stacks, finishes a return whose closing process stopped (after 10 minutes), builds the `compute.pool` counts, closes allocations whose range did not build, and reads every running or unjudged round on each pass. (2026-11-30, 2026-12-09)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
@@ -15560,6 +15560,14 @@ always the last ready, and deleting a closed stack takes about 30 s.
   `refill` service (expiry, a failed build) and a press in the platform wait for each other too (second review r190:
   the lock had been held only inside one process, and the close marked the allocation closed before the number held).
   Every change of a number's refill state takes a second file lock there.
+- A close whose process stops between holding the number (`refilling`) and returning its stack (a platform restart,
+  for one) is finished by the `refill` service's pass and by `POST pool/` once the hold is 10 minutes old and no open
+  allocation holds the number: they take it over with the same lock and compare-and-set as `POST pool/`'s writes and
+  delete the stack, or build it again for a wargame short of its `compute.pool` count (third review r190: the branch
+  had dropped this recovery, so such a number stayed held with its stack standing for good). A press whose build
+  fails writes `failed` only over the state its build started with, so a close made while Heat was asked keeps its
+  `deleting` and the stack is removed (third review r190: `failed` overwrote it and the stack stood with nothing
+  owed).
 - `POST pool/` (what `bin/cloud up` calls) also deletes the free ready stacks above each wargame's count, the lowest
   numbers kept; a stack an allocation holds or one being built is left. It reads the numbers once and then asks
   OpenStack, which takes seconds, so before each write (a build or a delete) it takes the press's lock again and

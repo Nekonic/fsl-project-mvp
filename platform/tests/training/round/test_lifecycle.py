@@ -1,3 +1,4 @@
+import dataclasses
 import ipaddress
 import threading
 from datetime import datetime, timedelta
@@ -8,6 +9,7 @@ from django.utils import timezone
 from cr import errors
 from sandbox import refill
 from sandbox import service as sandbox
+from sandbox.runner import RangeUnavailable
 from telemetry import events as log
 from testing import factories, fakerange
 from tests.shape import refused
@@ -262,6 +264,87 @@ def test_a_press_while_the_pool_is_filled_keeps_the_build_it_started_on_a_failed
     assert after_filling != refill.DELETING, (
         "review r190: filling the pool wrote deleting over the build the press had started on slot 1")
     assert second.closed is None and allocations.ready(second) and on_demand.in_slot(1).stood == "w1"
+
+
+def left_by_a_closer_that_died(make_user, monkeypatch, run_out: bool = True) -> Allocation:
+    held = allocations.open_allocation(make_user("first"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    assert held.slot == 1 and allocations.ready(held)
+    finishing = allocations.finish_closing
+    monkeypatch.setattr(allocations, "finish_closing", lambda *given: None)
+    allocations.close_allocation(held)
+    monkeypatch.setattr(allocations, "finish_closing", finishing)
+    kept = sandbox.store()
+    assert refill.standing(kept, 1).state == refill.REFILLING
+    if run_out:
+        kept.put(dataclasses.replace(refill.standing(kept, 1), deadline=0.0))
+    return held
+
+
+def test_a_close_whose_closer_died_after_its_hold_is_finished_by_filling_the_pool_once_the_hold_runs_out(
+        on_demand, make_user, monkeypatch):
+    left_by_a_closer_that_died(make_user, monkeypatch)
+
+    allocations.fill_pool()
+    sandbox.advance_refills()
+    second = allocations.open_allocation(make_user("second"), "w1")
+
+    assert on_demand.in_slot(1).resets == 1, (
+        "third review r190: a platform restart between the hold and the return left slot 1 refilling for good")
+    assert second.slot == 1 and on_demand.in_slot(1).ensured == ["w1", "w1", "w1"]
+
+
+def test_a_close_whose_closer_died_is_finished_by_the_refill_service_and_rebuilt_for_a_short_pool_count(
+        on_demand, make_user, monkeypatch):
+    from django.core.management import call_command
+
+    left_by_a_closer_that_died(make_user, monkeypatch)
+    on_demand.shares = {"w1": 1}
+
+    call_command("refill_slots", every=0, rounds=1)
+    assert on_demand.in_slot(1).resets == 1 and refill.standing(sandbox.store(), 1).state == refill.BUILDING
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE and on_demand.in_slot(1).stood == "w1"
+    assert on_demand.in_slot(1).ensured == ["w1", "w1", "w1"]
+
+
+def test_a_close_still_within_its_hold_is_left_to_its_closer(on_demand, make_user, monkeypatch):
+    from django.core.management import call_command
+
+    left_by_a_closer_that_died(make_user, monkeypatch, run_out=False)
+
+    allocations.fill_pool()
+    call_command("refill_slots", every=0, rounds=1)
+
+    assert refill.standing(sandbox.store(), 1).state == refill.REFILLING
+    assert on_demand.in_slot(1).resets == 0 and on_demand.in_slot(1).stood == "w1"
+
+
+def test_a_press_build_that_fails_after_its_allocation_was_left_keeps_the_delete_the_close_wrote(
+        on_demand, make_user, monkeypatch):
+    slot = on_demand.in_slot(1)
+    real = type(slot).ensure_slot
+
+    def created_then_read_failed(self, renew=True, wargame=""):
+        real(self, renew, wargame)
+        allocations.close_allocation(Allocation.objects.get(slot=1, closed=None))
+        self.stood = "w1"
+        raise RangeUnavailable("the read after the create timed out")
+
+    slot.deletes_at_once = False
+    monkeypatch.setattr(type(slot), "ensure_slot", created_then_read_failed)
+    with pytest.raises(errors.Unavailable):
+        allocations.open_allocation(make_user("first"), "w1")
+    monkeypatch.setattr(type(slot), "ensure_slot", real)
+
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING, (
+        "third review r190: the failed press wrote failed over the close's delete, and the stack stood with nothing owed")
+    slot.deletes_at_once = True
+    sandbox.advance_refills()
+    assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
 
 
 def test_a_press_in_another_process_while_a_range_is_left_never_reads_ready_with_no_stack(

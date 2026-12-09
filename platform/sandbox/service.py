@@ -5,7 +5,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from cr import errors
@@ -133,10 +133,11 @@ def begin_build(number: int, wargame: str) -> None:
 
 def build(number: int, wargame: str) -> None:
     kept = store()
+    started = refill.standing(kept, number)
     try:
         substrate.slot_range(number, wargame=wargame).ensure_slot(wargame=wargame)
     except Exception as failed:
-        refill.failed(kept, number, str(failed) or type(failed).__name__)
+        refill.swap(kept, started, replace(started, state=refill.FAILED, reason=str(failed) or type(failed).__name__))
         if isinstance(failed, errors.DomainError):
             raise
         raise unavailable() from failed
@@ -310,8 +311,27 @@ def write_now(number: int, write: Callable[[], bool]) -> bool:
     return write()
 
 
+def take_over_closes(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> list[int]:
+    kept = store()
+    taken = []
+    for number in kept.slots():
+        left = refill.standing(kept, number)
+        if number in held or left.state != refill.REFILLING or refill.held_while_closing(kept, number, clock):
+            continue
+        renewed = replace(left, deadline=clock() + refill.CLOSING_HOLD)
+        if not unheld(number, lambda: refill.swap(kept, left, renewed)):
+            continue
+        try:
+            return_slot(number, left.wargame, held)
+        except Exception:
+            logger.exception("returning slot %s, which its closer left held, failed", number)
+        taken.append(number)
+    return taken
+
+
 def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> None:
     whole, kept = cloud_range(), store()
+    take_over_closes(held, unheld)
     wait, wanted = configured().refill.wait, shares(whole)
     stacks = standing_stacks(whole)
     free = [number for number in numbers(whole) if number not in held]
