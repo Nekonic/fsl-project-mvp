@@ -44,8 +44,9 @@ def logged_paths(found: Round) -> tuple[str, ...]:
 def loot_sent(found: Round) -> bool:
     if Event.objects.filter(round_id=found.pk, kind=LOOT_REFUSED).exists():
         return True
+    taken = referee.loot_keys(found)
     return referee.takes_loot(found) and any(
-        one.state == referee.LOST and not one.penalty for one in referee.objectives(found))
+        one.state == referee.LOST and not one.penalty and one.key in taken for one in referee.objectives(found))
 
 
 def trail(found: Round, pending: tuple[rules.Step, ...]) -> Trail:

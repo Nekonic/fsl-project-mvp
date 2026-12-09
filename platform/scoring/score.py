@@ -9,7 +9,7 @@ from domain.scoring.correlate import correlate
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
 from domain.scoring.objectives import Missed, attempts, breaches, deny_of
 from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
-from scoring.baseline import LOOT_VERIFIED, declared, objective_model
+from scoring.baseline import by_loot, declared
 from scoring.losses import losses
 from scoring.models import ObjectiveLoss
 from training.models import Round
@@ -76,8 +76,7 @@ def until(found: Round) -> datetime | None:
 def objective_records(found: Round) -> tuple[ObjectiveRecord, ...]:
     end = until(found)
     lost = {key: row for key, row in losses(found).items() if end is None or row.achieved_at <= end}
-    by_loot = objective_model(found) == LOOT_VERIFIED
-    return tuple(record_of(tier, lost.get(tier["key"]), by_loot) for tier in declared(found))
+    return tuple(record_of(tier, lost.get(tier["key"]), by_loot(found, tier)) for tier in declared(found))
 
 
 def up_to_the_end(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord]

@@ -12,7 +12,9 @@ from cr import errors
 from domain.scoring.objectives import CLOCK_SKEW, Attempt, attribute
 from domain.types import ActionRecord
 from scoring import effect, loot
-from scoring.baseline import EFFECT_OBSERVED, LOOT_VERIFIED, Reach, declared, objective_model, secret, tiers
+from sandbox.stack_plan import SITE_ROLE
+from scoring import baseline as baselines
+from scoring.baseline import EFFECT_OBSERVED, Reach, declared, objective_model, secret, tiers
 from scoring.models import ObjectiveLoss
 from telemetry import events as log
 from training.models import Round
@@ -61,14 +63,17 @@ def attempt_of(action: ActionRecord) -> Attempt:
                    ended_at=action.ended_at, malicious=action.malicious, detected=False, detection_ids=())
 
 
+EVIDENCE_KEPT = 4000
+
+
 def lose(found: Round, fired: Iterable[Mapping[str, Any]], at: datetime, earliest: datetime | None,
-         latest: datetime | None, marker: str | None) -> tuple[Fallen, ...]:
+         latest: datetime | None, marker: str | None, evidence: str = "") -> tuple[Fallen, ...]:
     fell = []
     with transaction.atomic():
         for tier in fired:
             _, created = ObjectiveLoss.objects.get_or_create(round=found, key=tier["key"], defaults={
                 "name": tier["name"], "achieved_at": at, "earliest": earliest, "latest": latest,
-                "attributed_marker": marker})
+                "attributed_marker": marker, "evidence": evidence[:EVIDENCE_KEPT]})
             if created:
                 log.append(found.pk, "objective.lost",
                            {"key": tier["key"], "name": tier["name"], "attributed_marker": marker, "penalty": False})
@@ -90,15 +95,19 @@ def penalise_kept(found: Round, at: datetime) -> tuple[Fallen, ...]:
 
 
 def takes_loot(found: Round) -> bool:
-    return objective_model(found) == LOOT_VERIFIED
+    return baselines.takes_loot(found)
+
+
+def loot_keys(found: Round) -> frozenset[str]:
+    return frozenset(tier["key"] for tier in declared(found) if baselines.by_loot(found, tier))
 
 
 def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
                 at: datetime | None = None) -> LootVerdict:
-    if objective_model(found) != LOOT_VERIFIED:
+    if not takes_loot(found):
         raise errors.Conflict(code="loot_not_taken")
     loot.refuse_oversized(value)
-    truth = found.baseline
+    truth = baselines.values_of(found)
     if not isinstance(truth, dict) or not truth:
         raise errors.Conflict(code="round_not_started")
     if not loot.canonicalize(value):
@@ -132,20 +141,50 @@ def window_of(at: datetime, actions: Sequence[ActionRecord]) -> tuple[ActionReco
                         key=lambda action: action.started_at))
 
 
+def lose_in_window(found: Round, tier: Mapping[str, Any], at: datetime, actions: Sequence[ActionRecord],
+                   evidence: str = "") -> tuple[Fallen, ...]:
+    window = window_of(at, actions)
+    if not window:
+        return lose(found, [tier], at, None, None, None, evidence)
+    return lose(found, [tier], at, window[0].started_at - CLOCK_SKEW,
+                max(action.ended_at for action in window) + CLOCK_SKEW, window[-1].marker, evidence)
+
+
+def in_the_round(found: Round, at: datetime, now: datetime) -> datetime | None:
+    if found.ends_at and at > found.ends_at + CLOCK_SKEW:
+        return None
+    last = min(found.ends_at, now) if found.ends_at else now
+    return max(found.started, min(at, last))
+
+
+def observe_checks(found: Round, reach: Reach, actions: Sequence[ActionRecord]) -> tuple[Fallen, ...]:
+    if not baselines.observes(found):
+        return ()
+    named = baselines.checked_names(declared(found))
+    before = baselines.fallen_at_start(found)
+    now = timezone.now()
+    fell: list[Fallen] = []
+    for one in effect.lost(reach(SITE_ROLE), named):
+        at = in_the_round(found, one.at, now)
+        if one.objective in before or at is None:
+            continue
+        fell += lose_in_window(found, named[one.objective], at, actions, one.evidence)
+    return tuple(fell)
+
+
 def observe_effects(found: Round, reach: Reach, actions: Sequence[ActionRecord] = ()) -> tuple[Fallen, ...]:
-    if objective_model(found) != EFFECT_OBSERVED or not found.baseline or found.started is None:
+    if not found.baseline or found.started is None:
+        return ()
+    if baselines.judged_by_files(found):
+        return observe_checks(found, reach, actions)
+    if objective_model(found) != EFFECT_OBSERVED:
         return ()
     changes = effect.read_changes(reach(secret(found)["role"]), found.started)
     fell: list[Fallen] = []
     for tier, at in effect.credited(tiers(found), found.baseline, changes):
         if at < found.started or (found.ends_at and at > found.ends_at):
             continue
-        window = window_of(at, actions)
-        if not window:
-            fell += lose(found, [tier], at, None, None, None)
-            continue
-        fell += lose(found, [tier], at, window[0].started_at - CLOCK_SKEW,
-                     max(action.ended_at for action in window) + CLOCK_SKEW, window[-1].marker)
+        fell += lose_in_window(found, tier, at, actions)
     return tuple(fell)
 
 

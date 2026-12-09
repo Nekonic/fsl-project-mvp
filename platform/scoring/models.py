@@ -13,6 +13,7 @@ class ObjectiveLoss(models.Model):
     attributed_marker = models.CharField(max_length=128, null=True, blank=True)
     seen = models.BooleanField(null=True, default=None)
     penalty = models.BooleanField(default=False)
+    evidence = models.TextField(blank=True, default="")
 
     class Meta:
         db_table = "scoring_objective"

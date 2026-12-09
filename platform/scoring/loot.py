@@ -9,6 +9,13 @@ from cr.config import GroundTruthConfig
 from cr.errors import Invalid, Unavailable
 
 TIMEOUT = 15
+JUDGES = "/opt/range"
+RESET = f"{JUDGES}/reset"
+JUDGE_SECONDS = 120
+JUDGE_OWNER = "root"
+WRITABLE_BY_OTHERS = 0o022
+STAT = ["stat", "-c", "%U %a"]
+OUTPUT_TAIL = 500
 READ_INSIDE = ("import sys, urllib.request; "
                "sys.stdout.write(urllib.request.urlopen(sys.argv[1], timeout=float(sys.argv[2])).read().decode())")
 
@@ -50,6 +57,64 @@ def rotate(secret: dict[str, Any], passwords: dict[str, str], inside) -> None:
         raise GroundTruthUnavailable(f"could not reach the board to set its passwords: {exc}") from exc
     if not ran.ok:
         raise GroundTruthUnavailable(f"the board could not set its passwords (exit {ran.exit_code}): {ran.output[-300:]}")
+
+
+@dataclass(frozen=True)
+class FileStat:
+    owner: str
+    mode: int
+
+
+def tail(ran) -> str:
+    return ran.output[-OUTPUT_TAIL:]
+
+
+def stat_of(path: str, inside) -> FileStat:
+    if inside is None:
+        raise GroundTruthUnavailable(f"{path} can only be looked at from inside the target")
+    try:
+        ran = inside([*STAT, path], timeout=TIMEOUT + 30)
+    except (Unavailable, OSError) as exc:
+        raise GroundTruthUnavailable(f"could not reach the target to look at {path}: {exc}") from exc
+    said = ran.output.split()
+    if not ran.ok or len(said) != 2:
+        raise GroundTruthUnavailable(f"could not look at {path} (exit {ran.exit_code}): {tail(ran)}")
+    try:
+        return FileStat(owner=said[0], mode=int(said[1], 8))
+    except ValueError as exc:
+        raise GroundTruthUnavailable(f"{path} has no readable mode: {tail(ran)}") from exc
+
+
+def refuse_unguarded(path: str, inside) -> None:
+    found = stat_of(path, inside)
+    if found.owner != JUDGE_OWNER or found.mode & WRITABLE_BY_OTHERS:
+        raise GroundTruthUnavailable(
+            f"{path} is owned by {found.owner} with mode {found.mode:o}; a judge file is root's and only root writes it")
+
+
+def run_judge(path: str, inside) -> tuple[Any, Any]:
+    refuse_unguarded(path, inside)
+    try:
+        ran = inside(["timeout", str(JUDGE_SECONDS), path], timeout=JUDGE_SECONDS + 30)
+    except (Unavailable, OSError) as exc:
+        raise GroundTruthUnavailable(f"could not run {path}: {exc}") from exc
+    if ran.exit_code == 124:
+        raise GroundTruthUnavailable(f"{path} did not finish within {JUDGE_SECONDS} s: {tail(ran)}")
+    if not ran.ok:
+        raise GroundTruthUnavailable(f"{path} exited {ran.exit_code}: {tail(ran)}")
+    try:
+        return json.loads(ran.content.decode("utf-8", errors="replace")), ran
+    except ValueError as exc:
+        raise GroundTruthUnavailable(f"{path} printed no JSON ({exc}): {tail(ran)}") from exc
+
+
+def reset_values(inside) -> dict[str, str]:
+    body, ran = run_judge(RESET, inside)
+    values = body.get("values") if isinstance(body, dict) else None
+    if not isinstance(values, dict) or not all(
+            isinstance(name, str) and name and isinstance(value, str) and value for name, value in values.items()):
+        raise GroundTruthUnavailable(f'{RESET} printed no {{"values": {{id: value}}}} of non-empty text: {tail(ran)}')
+    return dict(values)
 
 
 def _mapped(body, url: str) -> dict[str, str]:
