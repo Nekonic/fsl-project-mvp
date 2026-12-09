@@ -190,7 +190,7 @@ ssh -i "$KEY" ubuntu@$ADDR "ls -R /tmp/$W"
 ```bash
 ssh -i "$KEY" ubuntu@$ADDR
 W=w1
-TAG=edb3fb81556b8ab2fe34eca39e99ce6c6a061cdb
+TAG=<0.1에서 찍힌 TAG 값>
 ```
 
 `W`와 `TAG`는 0.1에서 정한 값과 같게 적습니다. `TAG`는 `cloud.yaml`의 `compute.target_tag`입니다.
@@ -484,10 +484,11 @@ sudo poweroff
 ## 6. 이미지로 저장
 
 여기부터는 내 PC에서 합니다. 이미지 이름은 `<번호>-<서비스>-v<판>`으로 짓고, 서비스를 고쳐 다시 만들 때 판을
-올립니다(`w1-board-v2`).
+올립니다(`w1-board-v2`). 같은 이름이 둘이면 아래 확인 명령이 "More than one Image exists"로 실패하기 때문에, 먼저 있는 이름을 보고 겹치지 않게 정합니다.
 
 ```bash
-NAME=w1-board-v1
+openstack image list -f value -c Name | grep "^$W-"
+NAME=<위 목록에 없는 이름, 예: w1-board-v3>
 openstack server show "$W-build" -c status -f value
 ```
 
