@@ -201,3 +201,13 @@ def test_the_customers_program_sends_a_bot_its_own_host_and_accept():
 
     assert person["Host"] == "w1.range.fsl.aps.or.kr" and person["Accept"] == loaded.ACCEPT
     assert scanner["Host"] == "121.134.88.42" and scanner["Accept"] == "*/*" and scanner["Accept-Encoding"] == "gzip"
+
+
+def test_traffic_names_the_password_the_site_keeps_for_every_account_its_customers_sign_in_with():
+    for wrong in (["jiwoo", "minseo"], {"jiwoo": ""}, {"jiwoo": None}):
+        try:
+            customers.checked({**board_traffic(), "accounts": wrong})
+        except customers.TrafficRefused:
+            continue
+        raise AssertionError(f"{wrong} was taken")
+    assert customers.checked(board_traffic())["accounts"] == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}

@@ -215,7 +215,18 @@ def test_a_board_round_runs_its_reset_with_no_input_and_sets_no_password_itself(
     [reset] = slot.target.matching(JUDGE_RESET)
 
     assert reset.stdin is None and not slot.target.matching("set_passwords")
-    assert customers.fresh_passwords(running) == {}
+
+
+def test_a_board_round_judged_by_its_own_files_signs_its_customers_in_with_the_passwords_traffic_declares(
+        cloud, running):
+    [started] = cloud.in_slot(1).customers.matching("systemctl start cr-customers.service")
+    plan = json.loads(started.stdin)
+    signed = {user["account"]["username"]: user["account"]["password"] for user in plan["users"] if user["account"]}
+    logins = [step for flow in plan["flows"] for step in flow["steps"] if step["step"] == "login"]
+
+    assert signed and signed.items() <= {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}.items()
+    assert logins and {step["form"]["username"] for step in logins} <= set(signed)
+    assert customers.fresh_passwords(running) == {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
 
 
 def test_an_old_path_round_sets_fresh_board_passwords_and_its_customers_sign_in_with_them(

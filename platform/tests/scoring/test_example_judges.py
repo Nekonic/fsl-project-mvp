@@ -1,12 +1,15 @@
 import json
+import re
 import subprocess
 import sys
+import urllib.parse
 from datetime import timedelta
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 
 import pytest
+import yaml
 
 from scoring import effect
 from tests.scoring.targets import CORP_STATE, FIXTURES, ROGUE_ADMIN_AT
@@ -159,12 +162,12 @@ def test_the_w1_reset_keeps_the_customers_seed_passwords_and_prints_every_accoun
     assert made[1]["argv"][:4] == ["exec", "-e", "MYSQL_PWD=board", "board-db"]
 
 
-def test_the_w1_reset_keeps_the_seed_passwords_of_the_accounts_the_customers_sign_in_with():
-    traffic = (REPO / "wargames" / "w1" / "traffic.yaml").read_text()
+def test_the_w1_reset_keeps_the_seed_password_of_every_account_traffic_yaml_hands_the_customers():
+    declared = yaml.safe_load((REPO / "wargames" / "w1" / "traffic.yaml").read_text())["accounts"]
     seed = (REPO / "apps" / "board" / "posts" / "management" / "commands" / "seed.py").read_text()
     kept = loaded(RESET).CUSTOMERS
 
-    assert f"accounts: [{', '.join(kept)}]" in traffic
+    assert declared == kept
     assert all(f'("{name}", "{password}", False)' in seed for name, password in kept.items())
 
 
@@ -179,3 +182,88 @@ def test_the_w1_reset_fails_without_printing_values_when_the_database_cannot_be_
 def test_the_example_judge_files_are_executable_scripts():
     for path in (RESET, CHECK, REPO / "wargames" / "w2" / "image" / "boot" / "corp-warm-up"):
         assert path.stat().st_mode & 0o111 and path.read_text().startswith("#!/usr/bin/python3\n")
+
+
+WARM_UP = REPO / "wargames" / "w2" / "image" / "boot" / "corp-warm-up"
+FORM_PAGE = '<form><input type="hidden" name="_wpnonce" value="0a1b2c3d4e" /></form>'
+
+
+def warm_up_answering(monkeypatch, posted_status):
+    warm_up = loaded(WARM_UP)
+    posted = []
+
+    def answered(request):
+        if request.data is None:
+            return 200, FORM_PAGE
+        posted.append(dict(item.split("=", 1) for item in request.data.decode().split("&")))
+        return posted_status, FORM_PAGE if posted_status == 200 else ""
+
+    monkeypatch.setattr(warm_up, "answered", answered)
+    monkeypatch.setattr(warm_up, "site_name", lambda: "w2.range.example")
+    monkeypatch.setattr(warm_up.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(warm_up, "DEADLINE_SECONDS", 0.05)
+    return warm_up, posted
+
+
+def test_the_w2_warm_up_is_done_only_when_ultimate_member_redirects_after_creating_the_account(monkeypatch):
+    warm_up, posted = warm_up_answering(monkeypatch, 302)
+
+    warm_up.main()
+
+    assert len(posted) == 1
+
+
+def test_the_w2_warm_up_does_not_take_the_registration_form_shown_again_with_its_error_for_a_registration(
+        monkeypatch):
+    warm_up, posted = warm_up_answering(monkeypatch, 200)
+
+    with pytest.raises(SystemExit):
+        warm_up.main()
+
+    assert posted
+
+
+def test_every_password_the_w2_warm_up_registers_with_passes_ultimate_member_s_strong_password_rule(monkeypatch):
+    warm_up, posted = warm_up_answering(monkeypatch, 302)
+    for _ in range(300):
+        warm_up.main()
+
+    for form in posted:
+        password = urllib.parse.unquote_plus(form["user_password-5"])
+        assert 8 <= len(password) <= 30 and form["confirm_user_password-5"] == form["user_password-5"]
+        assert re.search(r"[A-Z]", password) and re.search(r"[a-z]", password) and re.search(r"[0-9]", password)
+        assert len(urllib.parse.unquote_plus(form["user_login-5"])) <= 24
+
+
+def unit_of(path: Path) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for line in path.read_text().splitlines():
+        key, equals, value = line.partition("=")
+        if equals:
+            found.setdefault(key.strip(), []).extend(value.split())
+    return found
+
+
+@pytest.mark.parametrize("wargame, unit, folder, web, database", [
+    ("w1", "board-up.service", "/opt/board", "board", "board-db"),
+    ("w2", "corp-up.service", "/opt/corp", "corp-wp", "corp-db"),
+])
+def test_the_example_image_starts_its_site_once_from_a_unit_that_ends_before_cloud_final_and_waits_for_health(
+        wargame, unit, folder, web, database):
+    image = REPO / "wargames" / wargame / "image"
+    services = yaml.safe_load((image / "compose.yaml").read_text())["services"]
+    declared = unit_of(image / "boot" / unit)
+
+    assert not any("restart" in service for service in services.values())
+    assert services[web]["depends_on"] == {database: {"condition": "service_healthy"}}
+    assert all("healthcheck" in service for service in services.values())
+    assert declared["Type"] == ["oneshot"] and declared["WorkingDirectory"] == [folder]
+    assert declared["ExecStart"][:6] == ["/usr/bin/docker", "compose", "up", "-d", "--wait", "--wait-timeout"]
+    assert "docker.service" in declared["After"] and declared["Before"] == ["cloud-final.service"]
+    assert declared["WantedBy"] == ["multi-user.target"]
+
+
+def test_the_w2_warm_up_runs_after_the_corp_site_is_started():
+    declared = unit_of(REPO / "wargames" / "w2" / "image" / "boot" / "corp-warm-up.service")
+
+    assert "corp-up.service" in declared["Requires"] and "corp-up.service" in declared["After"]
