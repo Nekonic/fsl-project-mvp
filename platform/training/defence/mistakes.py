@@ -11,7 +11,6 @@ from domain.round_rules import CUSTOMER_REFUSED, HUMAN, MISTAKES_ALLOWED, Phase
 from domain.types import ENGINE_WAF
 from telemetry import events as log
 from telemetry import waf_log
-from training.content import problems as content
 from training.models import Mistake, Player, Round, RuleSet
 
 DEFENCE = "defence"
@@ -22,9 +21,8 @@ _read_lock = threading.Lock()
 
 
 def counted_for(found: Round) -> bool:
-    wargame = (found.snapshot.get("wargame") or {}).get("id")
     return (bool(found.matchup) and round_rules.mistakes_counted(found.matchup)
-            and bool(wargame) and content.has_customers(wargame))
+            and bool((found.snapshot.get("round") or {}).get("benign_cases")))
 
 
 def count_of(found: Round) -> int:

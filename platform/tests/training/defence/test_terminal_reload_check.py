@@ -161,7 +161,7 @@ def test_an_attacker_s_refused_request_counts_nothing(board_round, defender, cyb
     assert not Mistake.objects.filter(round=board_round).exists()
 
 
-def test_a_wargame_without_customers_counts_no_refused_request_as_a_mistake(source, cyber_range, learner, es):
+def test_a_customer_refused_on_w2_counts_a_mistake(source, cyber_range, learner, es):
     problem = content.save_document(factories.round_problem(problem={"wargame": "w2"}))
     corp_round = rounds.opened(problem, opened_by=learner)
     rounds.playing(corp_round, "defence", user=learner)
@@ -170,10 +170,25 @@ def test_a_wargame_without_customers_counts_no_refused_request_as_a_mistake(sour
     found = back_in_time(corp_round, service.versions(corp_round, "waf")[0], head)
     logged(es, "c1", CUSTOMER, 5)
 
+    assert service.count_mistakes(found) == [{"version": head.version, "addresses": [CUSTOMER], "left": 2}], (
+        "user-orders #189: w2 has its seven benign requests, so customers visit it and a refused one is a mistake")
+    assert service.state(Round.objects.get(pk=corp_round.pk))["mistakes"]["counted"] is True
+
+
+def test_a_round_whose_snapshot_has_no_benign_requests_counts_no_refused_request_as_a_mistake(board_round, defender,
+                                                                                               cyber_range, es):
+    snapshot = board_round.snapshot
+    snapshot["round"]["benign_cases"] = []
+    Round.objects.filter(pk=board_round.pk).update(snapshot=snapshot)
+    service.record_live_waf(board_round, service.SETUP)
+    head = reloaded(board_round, cyber_range, HTTP, f"deny {CUSTOMER};\n")
+    found = back_in_time(board_round, service.versions(board_round, "waf")[0], head)
+    logged(es, "c1", CUSTOMER, 5)
+
     assert service.count_mistakes(found) == []
-    assert not Mistake.objects.filter(round=corp_round).exists(), (
-        "2026-12-06: corp has no customers and so no mistakes; the benign pass from the customer addresses is no customer")
-    assert service.state(Round.objects.get(pk=corp_round.pk))["mistakes"]["counted"] is False
+    assert not Mistake.objects.filter(round=board_round).exists(), (
+        "user-orders #187: a wargame with no benign requests has no customers and so no mistakes")
+    assert service.state(Round.objects.get(pk=board_round.pk))["mistakes"]["counted"] is False
 
 
 def test_the_defender_s_own_site_pane_request_refused_counts_nothing(board_round, defender, cyber_range, es):
