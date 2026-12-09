@@ -5,6 +5,7 @@ import json
 import os
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
@@ -38,6 +39,7 @@ class Refill:
     replaced: tuple[str, ...] = ()
     deadline: float = 0.0
     reason: str = ""
+    hold: str = ""
 
     @property
     def running(self) -> bool:
@@ -141,25 +143,19 @@ def started(store: Store, clock: Clock, slot: int, wait: float = WAIT) -> None:
             store.put(replace(held, state=BUILDING, deadline=clock() + wait))
 
 
-def rebuild(store: Store, clock: Clock, slot: int, wargame: str, replaced: tuple[str, ...] = (),
-            wait: float = WAIT) -> None:
-    with _guarded(store):
-        store.put(Refill(slot=slot, state=BUILDING, wargame=wargame, replaced=tuple(replaced),
-                         deadline=clock() + wait))
-
-
-def deleting(store: Store, clock: Clock, slot: int, wait: float = DELETE_WAIT) -> None:
-    with _guarded(store):
-        store.put(Refill(slot=slot, state=DELETING, deadline=clock() + wait))
-
-
-def hold_for_refill(store: Store, slot: int, clock: Clock = time.time) -> bool:
+def hold_for_refill(store: Store, slot: int, clock: Clock = time.time) -> Refill | None:
     with _guarded(store):
         held = standing(store, slot)
         if held.state not in (IDLE, FAILED) and not held.running:
-            return False
-        store.put(Refill(slot=slot, state=REFILLING, wargame=held.wargame, deadline=clock() + CLOSING_HOLD))
-        return True
+            return None
+        hold = Refill(slot=slot, state=REFILLING, wargame=held.wargame, deadline=clock() + CLOSING_HOLD,
+                      hold=uuid.uuid4().hex)
+        store.put(hold)
+        return hold
+
+
+def renewed(clock: Clock, hold: Refill) -> Refill:
+    return replace(hold, deadline=clock() + CLOSING_HOLD, hold=uuid.uuid4().hex)
 
 
 def held_while_closing(store: Store, slot: int, clock: Clock = time.time) -> bool:
@@ -167,11 +163,8 @@ def held_while_closing(store: Store, slot: int, clock: Clock = time.time) -> boo
     return held.state == REFILLING and held.deadline > clock()
 
 
-def let_go_of_refill(store: Store, slot: int) -> None:
-    with _guarded(store):
-        held = standing(store, slot)
-        if held.state == REFILLING:
-            store.put(Refill(slot=slot, wargame=held.wargame))
+def let_go_of_refill(store: Store, hold: Refill) -> bool:
+    return swap(store, hold, Refill(slot=hold.slot, wargame=hold.wargame))
 
 
 def swap(store: Store, expected: Refill, fresh: Refill) -> bool:
@@ -182,8 +175,8 @@ def swap(store: Store, expected: Refill, fresh: Refill) -> bool:
         return True
 
 
-def building(clock: Clock, slot: int, wargame: str, wait: float = WAIT) -> Refill:
-    return Refill(slot=slot, state=BUILDING, wargame=wargame, deadline=clock() + wait)
+def building(clock: Clock, slot: int, wargame: str, wait: float = WAIT, replaced: tuple[str, ...] = ()) -> Refill:
+    return Refill(slot=slot, state=BUILDING, wargame=wargame, replaced=tuple(replaced), deadline=clock() + wait)
 
 
 def removing(clock: Clock, slot: int, wait: float = DELETE_WAIT) -> Refill:

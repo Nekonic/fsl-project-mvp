@@ -144,9 +144,19 @@ def test_a_slot_held_while_its_range_is_returned_is_held_only_until_the_hold_run
     assert not refill.held_while_closing(store, 2, clock)
 
 
+def test_a_hold_taken_over_is_let_go_only_by_its_new_holder(store):
+    clock = Clock()
+    first = refill.hold_for_refill(store, 1, clock)
+    taken = refill.renewed(clock, first)
+    assert refill.swap(store, first, taken) and taken.hold != first.hold
+
+    assert refill.let_go_of_refill(store, first) is False and refill.standing(store, 1) == taken
+    assert refill.let_go_of_refill(store, taken) and refill.standing(store, 1).state == refill.IDLE
+
+
 def test_a_slot_held_for_its_reset_is_not_ready_not_rebuilt_and_shown_running(store):
     assert refill.hold_for_refill(store, 1)
-    assert refill.hold_for_refill(store, 1) is False
+    assert refill.hold_for_refill(store, 1) is None
 
     assert refill.standing(store, 1).state == refill.REFILLING and refill.owed(store) == []
     assert refill.standing(store, 1).shown()["state"] == "running"

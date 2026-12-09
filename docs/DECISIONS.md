@@ -15564,7 +15564,11 @@ always the last ready, and deleting a closed stack takes about 30 s.
   for one) is finished by the `refill` service's pass and by `POST pool/` once the hold is 10 minutes old and no open
   allocation holds the number: they take it over with the same lock and compare-and-set as `POST pool/`'s writes and
   delete the stack, or build it again for a wargame short of its `compute.pool` count (third review r190: the branch
-  had dropped this recovery, so such a number stayed held with its stack standing for good). A press whose build
+  had dropped this recovery, so such a number stayed held with its stack standing for good). Each hold carries its
+  own token, and a return, the closer's or a takeover's, first swaps the exact hold it was given for a fresh one under
+  the press's lock and then writes `deleting`, `building` or `failed` only over that fresh hold; a return whose hold is
+  no longer there does nothing (r190: a closer slow, not stopped, whose last reads ran past the 10 minutes returned the
+  number a second time after the takeover and deleted the stack a later press had built there). A press whose build
   fails writes `failed` only over the state its build started with, so a close made while Heat was asked keeps its
   `deleting` and the stack is removed (third review r190: `failed` overwrote it and the stack stood with nothing
   owed).

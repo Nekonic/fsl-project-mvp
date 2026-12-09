@@ -266,13 +266,13 @@ def test_a_press_while_the_pool_is_filled_keeps_the_build_it_started_on_a_failed
     assert second.closed is None and allocations.ready(second) and on_demand.in_slot(1).stood == "w1"
 
 
-def left_by_a_closer_that_died(make_user, monkeypatch, run_out: bool = True) -> Allocation:
+def left_by_a_closer_that_died(make_user, monkeypatch, run_out: bool = True, stalled: list | None = None) -> Allocation:
     held = allocations.open_allocation(make_user("first"), "w1")
     sandbox.advance_refills()
     sandbox.advance_refills()
     assert held.slot == 1 and allocations.ready(held)
     finishing = allocations.finish_closing
-    monkeypatch.setattr(allocations, "finish_closing", lambda *given: None)
+    monkeypatch.setattr(allocations, "finish_closing", lambda *given: (stalled if stalled is not None else []).append(given))
     allocations.close_allocation(held)
     monkeypatch.setattr(allocations, "finish_closing", finishing)
     kept = sandbox.store()
@@ -293,6 +293,25 @@ def test_a_close_whose_closer_died_after_its_hold_is_finished_by_filling_the_poo
     assert on_demand.in_slot(1).resets == 1, (
         "third review r190: a platform restart between the hold and the return left slot 1 refilling for good")
     assert second.slot == 1 and on_demand.in_slot(1).ensured == ["w1", "w1", "w1"]
+
+
+def test_a_slow_closer_that_finishes_after_its_close_was_taken_over_leaves_the_next_press_s_stack_standing(
+        on_demand, make_user, monkeypatch):
+    stalled = []
+    left_by_a_closer_that_died(make_user, monkeypatch, stalled=stalled)
+    allocations.fill_pool()
+    sandbox.advance_refills()
+    second = allocations.open_allocation(make_user("second"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    assert second.slot == 1 and allocations.ready(second) and on_demand.in_slot(1).resets == 1
+
+    [(held, closed, holding)] = stalled
+    allocations.finish_closing(held, closed, holding)
+
+    assert on_demand.in_slot(1).resets == 1 and on_demand.in_slot(1).stood == "w1", (
+        "r190: a closer whose last reads ran past its hold returned slot 1 again and deleted the next press's stack")
+    assert allocations.ready(second) and refill.standing(sandbox.store(), 1).state == refill.IDLE
 
 
 def test_a_close_whose_closer_died_is_finished_by_the_refill_service_and_rebuilt_for_a_short_pool_count(

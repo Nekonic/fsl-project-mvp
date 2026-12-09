@@ -151,7 +151,7 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.close_round(found, reason, by)
     with choosing:
-        holding = Allocation.objects.filter(pk=held.pk, closed=None).exists() and sandbox.hold_for_refill(held.slot)
+        holding = sandbox.hold_for_refill(held.slot) if Allocation.objects.filter(pk=held.pk, closed=None).exists() else None
         closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
             closed=timezone.now(), closed_reason=closed_reason or reason))
     held.refresh_from_db()
@@ -162,19 +162,19 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
     return held
 
 
-def finish_closing(held: Allocation, closed: bool, holding: bool) -> None:
+def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None) -> None:
     try:
         for found in Round.objects.filter(lifecycle.reads_owed(), allocation=held):
             lifecycle.timed(found, "reading the round before its range is returned",
                             lambda one: lifecycle.end_reads(one, wait=True))
     finally:
         if closed:
-            sandbox.return_slot(held.slot, held.wargame_id, held_slots())
-        elif holding:
-            sandbox.let_go_of_refill(held.slot)
+            sandbox.return_slot(holding, held.wargame_id, held_slots(), written_unless_held)
+        elif holding is not None:
+            sandbox.let_go_of_refill(holding)
 
 
-def finish_closing_behind(allocation_id: int, closed: bool, holding: bool) -> None:
+def finish_closing_behind(allocation_id: int, closed: bool, holding: sandbox.Hold | None) -> None:
     try:
         finish_closing(Allocation.objects.get(pk=allocation_id), closed, holding)
     except Exception:

@@ -14,6 +14,7 @@ from sandbox import pool, refill, substrate
 
 SERVER_STATES = pool.SERVER_STATES
 RETRY_AFTER = 30
+Hold = refill.Refill
 
 logger = logging.getLogger(__name__)
 
@@ -178,13 +179,13 @@ class Choosing:
             self.within.release()
 
 
-def hold_for_refill(slot: int | None) -> bool:
-    return bool(slot) and refill.hold_for_refill(store(), slot, clock)
+def hold_for_refill(slot: int | None) -> Hold | None:
+    return refill.hold_for_refill(store(), slot, clock) if slot else None
 
 
-def let_go_of_refill(slot: int | None) -> None:
-    if slot:
-        refill.let_go_of_refill(store(), slot)
+def let_go_of_refill(hold: Hold | None) -> None:
+    if hold is not None:
+        refill.let_go_of_refill(store(), hold)
 
 
 def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool:
@@ -203,22 +204,31 @@ def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool
     return have < wanted
 
 
-def return_slot(slot: int | None, wargame: str, held: set[int] = frozenset()) -> None:
-    if not slot:
-        return
-    kept, whole = store(), substrate.whole_range()
+def write_now(number: int, write: Callable[[], bool]) -> bool:
+    return write()
+
+
+def return_slot(hold: Hold | None, wargame: str, held: set[int] = frozenset(),
+                unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> bool:
+    if hold is None:
+        return False
+    kept, number = store(), hold.slot
+    returning = refill.renewed(clock, hold)
+    if not unheld(number, lambda: refill.swap(kept, hold, returning)):
+        return False
+    whole = substrate.whole_range()
     try:
-        replaced = tuple(ident for _, ident in substrate.slot_range(slot).reset_slot())
-        rebuilding = short_of_share(whole, kept, wargame, slot, set(held))
+        replaced = tuple(ident for _, ident in substrate.slot_range(number).reset_slot())
+        rebuilding = short_of_share(whole, kept, wargame, number, set(held))
     except Exception as failed:
-        refill.failed(kept, slot, str(failed) or type(failed).__name__)
+        refill.swap(kept, returning, replace(returning, state=refill.FAILED, hold="",
+                                             reason=str(failed) or type(failed).__name__))
         if not isinstance(failed, errors.DomainError):
             raise
-        return
-    if rebuilding:
-        refill.rebuild(kept, clock, slot, wargame, replaced, wait=configured().refill.wait)
-    else:
-        refill.deleting(kept, clock, slot)
+        return True
+    refill.swap(kept, returning, refill.building(clock, number, wargame, configured().refill.wait, replaced)
+                if rebuilding else refill.removing(clock, number))
+    return True
 
 
 def slot_wargame(stacks: dict[int, tuple[str, str]], kept, number: int) -> str:
@@ -307,10 +317,6 @@ def read_pool_standing() -> list[SlotStanding]:
             for number, plan in zip(numbers(whole), whole.plan_slots())]
 
 
-def write_now(number: int, write: Callable[[], bool]) -> bool:
-    return write()
-
-
 def take_over_closes(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> list[int]:
     kept = store()
     taken = []
@@ -318,11 +324,9 @@ def take_over_closes(held: set[int], unheld: Callable[[int, Callable[[], bool]],
         left = refill.standing(kept, number)
         if number in held or left.state != refill.REFILLING or refill.held_while_closing(kept, number, clock):
             continue
-        renewed = replace(left, deadline=clock() + refill.CLOSING_HOLD)
-        if not unheld(number, lambda: refill.swap(kept, left, renewed)):
-            continue
         try:
-            return_slot(number, left.wargame, held)
+            if not return_slot(left, left.wargame, held, unheld):
+                continue
         except Exception:
             logger.exception("returning slot %s, which its closer left held, failed", number)
         taken.append(number)

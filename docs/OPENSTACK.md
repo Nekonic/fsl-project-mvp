@@ -2465,7 +2465,10 @@ the press that claimed it is gone. A close holds its number `refilling` from
 the moment it is decided until its stack is deleted or rebuilt; if the process
 closing it stops in between, the `refill` service's next pass and `POST pool/`
 take the number over once the hold is 10 minutes old and no open allocation
-holds it, and delete the stack or build it again as the close would have. A
+holds it, and delete the stack or build it again as the close would have. Only
+one of them returns the number: a return acts only while the number still holds
+the very hold it was given, so a slow closer that finishes after a takeover does
+nothing. A
 press whose build fails after its range was left keeps the delete the close
 asked for; it reads `failed` only if nothing else changed the number meanwhile.
 A refill whose
