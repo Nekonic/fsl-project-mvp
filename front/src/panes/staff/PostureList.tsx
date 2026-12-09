@@ -1,7 +1,7 @@
 import { Card, ErrorNotice, Link, Loading, Table, type Column } from "../../ui";
 import { navigate } from "../../router";
 import { useResource } from "../../api/hooks";
-import { wargameName } from "../../wargame";
+import { rememberWargames, wargameName } from "../../wargame";
 import { grouped, ruleCount } from "./document";
 import { t } from "../../strings";
 import type { Schemas } from "../../api/client";
@@ -35,6 +35,7 @@ export interface PostureListProps {
 export function PostureList({ hrefOf }: PostureListProps) {
   const postures = useResource("/api/staff/postures/", {});
   const wargames = useResource("/api/staff/wargames/", {});
+  rememberWargames(wargames.data);
   if (postures.loading && !postures.data) return <Loading>{t("common.loading")}</Loading>;
   if (postures.error) return <ErrorNotice error={postures.error} />;
   const kept = (postures.data ?? []).filter((posture) => !leftByAcceptance(posture));

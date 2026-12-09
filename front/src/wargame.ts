@@ -1,32 +1,45 @@
 import { useResource } from "./api/hooks";
-import { hasString, t } from "./strings";
 
-const hosts = new Map<string, string>();
-
-function shown(key: string): string {
-  return hasString(key) ? t(key) : "";
+interface Listed {
+  id: string;
+  name?: string;
+  lead?: string;
+  about?: string;
+  host?: string;
 }
 
+const known = new Map<string, Listed>();
+
 export function wargameName(wargame: string): string {
-  const name = shown(`wargame.${wargame}`);
+  const name = known.get(wargame)?.name;
   return name ? `${wargame} ${name}` : wargame;
 }
 
 export function wargameLead(wargame: string): string {
-  return shown(`wargame.${wargame}.lead`);
+  return known.get(wargame)?.lead ?? "";
 }
 
 export function wargameAbout(wargame: string): string {
-  return shown(`wargame.${wargame}.about`);
+  return known.get(wargame)?.about ?? "";
 }
 
-export function rememberWargames(listed: ReadonlyArray<{ id: string; host: string }> | undefined): void {
+export function rememberWargames(listed: ReadonlyArray<Listed> | undefined): void {
   if (!Array.isArray(listed)) return;
-  for (const one of listed) if (one?.id && one.host) hosts.set(one.id, one.host);
+  for (const one of listed) {
+    if (!one?.id) continue;
+    const kept = { ...known.get(one.id) };
+    for (const key of ["name", "lead", "about", "host"] as const) if (typeof one[key] === "string" && (one[key] || key !== "host")) kept[key] = one[key];
+    known.set(one.id, { ...kept, id: one.id });
+  }
 }
 
 export function wargameHost(wargame: string): string {
-  return hosts.get(wargame) ?? "";
+  return known.get(wargame)?.host ?? "";
+}
+
+export function useWargames(signedIn: boolean): void {
+  const listed = useResource("/api/wargames/", signedIn ? {} : null);
+  rememberWargames(listed.data);
 }
 
 export function useWargameHost(wargame: string | undefined): string {

@@ -9,7 +9,7 @@ export type InlinePosture = Schemas["InlinePostureRequest"];
 export type Posture = Schemas["Posture"];
 export type PostureBody = Schemas["PostureRequest"];
 export type ProblemSide = Schemas["ProblemSideEnum"];
-export type Wargame = Schemas["Wargame"];
+export type Wargame = Schemas["StaffWargameLine"];
 
 export const SIDES: ProblemSide[] = ["defence", "attack", "both"];
 

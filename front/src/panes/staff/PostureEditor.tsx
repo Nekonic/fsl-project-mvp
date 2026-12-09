@@ -6,7 +6,7 @@ import {
   Button, ErrorNotice, Field, FormGrid, Input, Loading, Select, Text, type Option, type FileChoice,
   EditorBand, EditorCard, EditorFoot, EditorSection, FilePane, CodeEditor,
 } from "../../ui";
-import { wargameName } from "../../wargame";
+import { rememberWargames, wargameName } from "../../wargame";
 import { filledFiles, textUnder, type Posture, type PostureBody } from "./document";
 
 export interface PostureEditorProps {
@@ -40,6 +40,7 @@ export function PostureEditor({ postureId, copyOf = null, copyHref, onSaved, onN
   const readId = postureId ?? copyOf;
   const stored = useResource("/api/staff/postures/{posture_id}/", readId ? { params: { posture_id: readId } } : null);
   const wargames = useResource("/api/staff/wargames/", {}).data ?? [];
+  rememberWargames(wargames);
   const [draft, setDraft] = useState<PostureDraft | null>(null);
   const [baseline, setBaseline] = useState("");
   const [errors, setErrors] = useState<ShownError[]>([]);

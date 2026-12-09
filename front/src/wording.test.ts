@@ -114,7 +114,7 @@ const POLITE_OR_ASKING = /(니다|세요|요)[.?]?$|[…?!]$/;
 const SHORT_ITEM_PREFIXES = ["missed.", "debrief.row.", "responded_by.", "ended_by."];
 const SHORT_ITEM_KEYS = ["loot.blank_rows", "loot.wrong_rows", "loot.wrong_count"];
 const PROSE_FAMILY = /(^error\.|\.lead$|\.lead\.|\.notice$|_notice$)/;
-const PROSE_LABELS = ["error.at_line", "wargame.w1.lead", "wargame.w2.lead"];
+const PROSE_LABELS = ["error.at_line"];
 const LABEL_FRAME = /^[가-힣]+( [가-힣]+){0,3}: /;
 const allEntries = () => Object.entries(table as Record<string, string>);
 function sentencesOf(text: string): string[] {
@@ -137,6 +137,10 @@ describe("console wording per side and per row", () => {
   });
 });
 
+const EXAMPLE_NAMES = ["w1", "w2"].map((wargame) => {
+  const kept = JSON.parse(readFileSync(`../wargames/${wargame}/wargame.json`, "utf-8")).wargame;
+  return [kept.name, kept.lead, kept.about].join("\n");
+});
 const ONE_NAME_EACH: Array<{ kept: string; dropped: RegExp }> = [
   { kept: "판정 대기", dropped: /채점 대기/ },
   { kept: "적용", dropped: /반영/ },
@@ -157,8 +161,8 @@ describe("one name for each thing", () => {
     expect(entries.filter(([, text]) => dropped.test(text)).map(([key]) => key)).toEqual([]);
   });
 
-  it("keeps the name it chose in the console", () => {
-    const all = entries.map(([, text]) => text).join("\n");
+  it("keeps the name it chose in the console or in the example wargames", () => {
+    const all = [...entries.map(([, text]) => text), ...EXAMPLE_NAMES].join("\n");
     for (const { kept } of ONE_NAME_EACH) expect(all).toContain(kept);
   });
 

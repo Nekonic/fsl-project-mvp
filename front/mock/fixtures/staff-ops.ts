@@ -78,8 +78,8 @@ export const fixtures = [
   reply("delete", "/api/staff/range/fabric/", undefined),
 
   reply("get", "/api/staff/wargames/", [
-    { id: "w1", app: "board", title: "Community board", image: "board:1", public_url: "", hosts: HOSTS, case_file: "board.yaml", waf_files: WAF_FILES, objectives: [{ key: "board-auth-user-partial", name: "게시판 계정 일부 탈취" }], cases: [{ name: "board-sqli-search", title: "검색 SQL injection", malicious: true, tool_case: false, recorded: true, expect: "SQL" }, { name: "board-normal-search", title: "정상 검색", malicious: false, tool_case: false, recorded: true, expect: null }], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 }, missions: [{ key: "visit", name: "대상 사이트 접속", check: "request /" }, { key: "loot", name: "탈취 데이터 제출", check: "loot" }] },
-    { id: "w2", app: "corp", title: "Corporate site", image: "corp:1", public_url: "", hosts: HOSTS, case_file: "corp.yaml", waf_files: WAF_FILES, objectives: [], cases: [], probes: null, missions: [] },
+    { id: "w1", name: "커뮤니티 게시판", lead: "Django, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: { passed_by: "import" } }, passed_version: 1, waf_files: WAF_FILES, probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } },
+    { id: "w2", name: "기업 사이트", lead: "WordPress, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: { passed_by: "import" } }, passed_version: 1, waf_files: WAF_FILES, probes: null },
   ]),
   reply("post", "/api/staff/wargames/{wargame_id}/probes/record/", () => {
     probeReads = 0;

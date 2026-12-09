@@ -20,7 +20,7 @@ const joinable = [
 export const fixtures = [
   reply("get", "/api/allocations/free/", { free: true, retry_after: 5 }),
   reply("get", "/api/allocations/free/", { free: false, retry_after: 5 }, { variant: "range-wait" }),
-  reply("get", "/api/wargames/", [{ id: "w1", title: "Community board", host: "w1.range.fsl.aps.or.kr" }, { id: "w2", title: "Corporate site", host: "w2.range.fsl.aps.or.kr" }]),
+  reply("get", "/api/wargames/", [{ id: "w1", name: "커뮤니티 게시판", lead: "Django, MySQL", about: "회원들이 글을 읽고 검색하고 댓글을 다는 동네 커뮤니티 게시판입니다. Django와 MySQL로 만들었습니다.", host: "w1.range.fsl.aps.or.kr" }, { id: "w2", name: "기업 사이트", lead: "WordPress, MySQL", about: "WordPress로 운영하는 기업 사이트입니다. 회원가입, 개인정보 동의, 외부 기고 접수 기능을 플러그인으로 붙여 씁니다.", host: "w2.range.fsl.aps.or.kr" }]),
   reply("get", "/api/problems/", problems),
   reply("get", "/api/problems/", [], { variant: "empty-home" }),
   reply("get", "/api/rounds/", (asked) => {

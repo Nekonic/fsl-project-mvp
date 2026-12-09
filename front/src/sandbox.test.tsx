@@ -33,6 +33,7 @@ function rangeAnswering(rounds: unknown[], posted: unknown[] = []) {
       posted.push(JSON.parse(String(init.body)));
       return json({ round: 90, players: SEATS, bot_tokens: {} }, 201);
     }
+    if (url === "/api/wargames/") return json([{ id: "w1", name: "Board", lead: "Django", about: "A board", host: "w1.range.fsl.aps.or.kr" }]);
     if (url.startsWith("/api/problems/") || url.startsWith("/api/bot-steps/") || url.startsWith("/api/accounts/")) return json([]);
     if (url.startsWith("/api/rounds/")) return json({ round: 90, wargame: "w1", allocation: 70, operated: true, matchup: "sandbox", phase: "created", players: SEATS, ends_at: null, started: null, ending: false, end_reason: "" });
     return json({ allocation: 70, wargame: "w1", slot: 1, ready: true, expires_at: "2026-01-01T00:30:00Z", closed: null, rounds });
@@ -67,7 +68,7 @@ describe("sandbox matchup", () => {
     expect((chosen as HTMLInputElement).checked).toBe(true);
     expect(screen.getAllByText(ME).length).toBe(2);
     expect(document.querySelector('input[name="player-attack"]')).toBeNull();
-    expect(screen.getByText(t("pane.brief_pvp"))).toBeTruthy();
+    expect(await screen.findByText(t("pane.brief_pvp"))).toBeTruthy();
     const submit = (await screen.findByText(t("lobby.create_submit"))).closest("button");
     await vi.waitFor(() => expect(submit?.disabled).toBe(false));
     submit?.click();

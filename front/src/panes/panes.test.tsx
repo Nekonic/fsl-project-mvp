@@ -15,7 +15,7 @@ import { READABLE_TEXT_PX, asMap, nodeLabel, readableSizes, sharedScale, stylesO
 import { readdirSync, readFileSync } from "node:fs";
 import { Kibana, presetKibana } from "./Kibana";
 import { judgeWaitText, objectiveLossLabel, Score, SCORE_PENDING_READ_EVERY_MS, ScoreReport, spentText } from "./Score";
-import { wargameName } from "../wargame";
+import { rememberWargames, wargameName } from "../wargame";
 import { newestSpentFirst, Origins } from "./Origins";
 import { framedPath, siteBase } from "./Site";
 import { SiteFrame } from "../ui";
@@ -217,8 +217,9 @@ describe("problem memo text", () => {
         : { matchup: "pvp", brief: { title: "Community board", summary: "", body: "" }, objectives };
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
+    rememberWargames([{ id: "w1", name: "Board" }]);
     const { container } = render(<Memo round={45} side="attack" />);
-    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe(`w1 ${t("wargame.w1")}`));
+    await waitFor(() => expect(container.querySelector(".memo-title")?.textContent).toBe("w1 Board"));
     expect(screen.queryByText(t("matchup.pvp"))).toBeNull();
     expect(screen.queryByText("Community board")).toBeNull();
   });
@@ -576,8 +577,9 @@ describe("RoundHeader opponent", () => {
 });
 
 describe("staff wargame label", () => {
-  it("names the wargame by its number and Korean name", () => {
-    expect(wargameName("w1")).toBe(`w1 ${t("wargame.w1")}`);
+  it("names the wargame by its number and the name the wargame list gives", () => {
+    rememberWargames([{ id: "w1", name: "Board" }]);
+    expect(wargameName("w1")).toBe("w1 Board");
     expect(wargameName("w9")).toBe("w9");
   });
 });

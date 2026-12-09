@@ -5,14 +5,14 @@ import { clock, count, day } from "../../format";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
-import { wargameName } from "../../wargame";
+import { rememberWargames, wargameName } from "../../wargame";
 import { errorLine, errorText, t, tFor } from "../../strings";
 import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow, RowActions } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
 type Server = Schemas["Server"];
-type Wargame = Schemas["Wargame"];
+type Wargame = Schemas["StaffWargameLine"];
 type ProbeProgress = Schemas["ProbeProgress"];
 type Fabric = Schemas["Fabric"];
 
@@ -297,6 +297,7 @@ export function Range(_props: PageProps) {
   const pool = useResource("/api/staff/range/pool/", {});
   useReadWhileChanging(range.data?.slots, range.reload, pool.reload);
   const wargames = useResource("/api/staff/wargames/", {});
+  rememberWargames(wargames.data);
   const [probeAllocations, setProbeAllocations] = useState<Map<string, number>>(new Map());
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));
   const poolRefused = pool.error && !pool.error.has("range_not_cloud") ? pool.error : undefined;

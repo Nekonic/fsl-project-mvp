@@ -21,7 +21,7 @@ import { RoundHeader, NOT_STARTED_READ_EVERY_MS } from "../console/RoundHeader";
 import { forgetServerClock } from "../api/serverClock";
 import { BOT_QUEUED_READ_EVERY_MS, openSeat, RoundLobby } from "./RoundLobby";
 import { heldRangeLine, heldRangeOf, Home, HOME_PAST_RECORDS, latestFirst, mySides, ProblemTiles } from "./Home";
-import { wargameName } from "../wargame";
+import { rememberWargames, wargameName } from "../wargame";
 import { Table, TopNav } from "../ui";
 
 const rowText = (...args: Parameters<typeof rowParts>): string => rowParts(...args).main;
@@ -728,7 +728,7 @@ describe("Home for any approved learner", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/problems/") return json([{ id: 3, wargame: "w1", side: "defence", title: "p3", summary: "", matchups: ["def_vs_bot"], bot_steps: ["1"] }]);
-      if (url === "/api/wargames/") return json([{ id: "w1", title: "Community board", host: "w1.range.fsl.aps.or.kr" }]);
+      if (url === "/api/wargames/") return json([{ id: "w1", name: "Board", lead: "", about: "", host: "w1.range.fsl.aps.or.kr" }]);
       return json([]);
     }));
     const page = render(
@@ -1282,9 +1282,10 @@ describe("access page VPN profile", () => {
     const row = { public_key: "pub", server_public_key: "srv", address: "10.200.0.2", port: 51820, endpoint: "range:51820",
       targets: [{ wargame: "w1", url: "http://w1.range.fsl.aps.or.kr/" }], created: "2026-01-01T00:00:00Z", attached_round: 12 };
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/vpn/profile/" ? json(row) : json([]))));
+    rememberWargames([{ id: "w1", name: "Board" }]);
     render(<Access params={{}} />);
     expect(await screen.findByText("http://w1.range.fsl.aps.or.kr/")).toBeTruthy();
-    expect(screen.getByText(`w1 ${t("wargame.w1")}`)).toBeTruthy();
+    expect(screen.getByText("w1 Board")).toBeTruthy();
   });
 });
 

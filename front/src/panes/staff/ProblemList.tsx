@@ -2,7 +2,7 @@ import { useEffect } from "preact/hooks";
 import { to } from "../../links";
 import { useResource } from "../../api/hooks";
 import { ErrorNotice, Loading, PickList } from "../../ui";
-import { wargameName } from "../../wargame";
+import { rememberWargames, wargameName } from "../../wargame";
 import { grouped } from "./document";
 import { t, tFor } from "../../strings";
 import { leftByTests } from "./PostureList";
@@ -23,6 +23,7 @@ export function latestPerTitle<Problem extends StaffProblemLine>(problems: Probl
 export function ProblemList({ current, version }: ProblemListProps) {
   const problems = useResource("/api/staff/problems/", {});
   const wargames = useResource("/api/staff/wargames/", {});
+  rememberWargames(wargames.data);
   const seen = problems.data ?? [];
   const { reload } = problems;
   useEffect(() => {

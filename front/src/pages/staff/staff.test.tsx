@@ -163,7 +163,7 @@ describe("Problems", () => {
       if (url === "/api/staff/problems/") return json([{ id: 4, wargame: "w1", title: "Search", side: "defence", published: true }]);
       if (url === "/api/staff/wargames/") {
         await new Promise<void>((done) => { answerWargames = done; });
-        return json([{ id: "w1", title: "Community board", objectives: [] }]);
+        return json([{ id: "w1", name: "Board" }]);
       }
       return new Promise<Response>(() => undefined);
     }));
@@ -176,8 +176,8 @@ describe("Problems", () => {
     answerWargames?.();
     await vi.waitFor(() => expect(page.container.textContent).toContain("Search"));
     watch.disconnect();
-    expect(page.container.textContent).toContain(`w1 ${t("wargame.w1")}`);
-    expect(seen.some((text) => /\bw1\b|board/.test(text.replaceAll(`w1 ${t("wargame.w1")}`, "")))).toBe(false);
+    expect(page.container.textContent).toContain("w1 Board");
+    expect(seen.some((text) => /\bw1\b|board/.test(text.replaceAll("w1 Board", "")))).toBe(false);
   });
 });
 
@@ -214,8 +214,8 @@ describe("Postures", () => {
     await vi.waitFor(() => expect(page.container.querySelectorAll("tbody tr")).toHaveLength(2));
     const rows = [...page.container.querySelectorAll("tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
     expect(rows).toEqual([
-      ["baseline", `w1 ${t("wargame.w1")}`, "2", "crs-setup.conf"],
-      ["stock", `w1 ${t("wargame.w1")}`, "", ""],
+      ["baseline", "w1 Board", "2", "crs-setup.conf"],
+      ["stock", "w1 Board", "", ""],
     ]);
     expect(page.container.querySelector("section")!.textContent).toBe(t("staff.postures.new"));
     expect(page.container.querySelector("h1, h2.section-title-lg")).toBeNull();

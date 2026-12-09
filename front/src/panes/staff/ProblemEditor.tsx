@@ -3,7 +3,7 @@ import { api, ApiError } from "../../api/client";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
 import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
-import { wargameName } from "../../wargame";
+import { rememberWargames, wargameName } from "../../wargame";
 import { useLeaveGuard } from "../../router";
 import { leftByAcceptance } from "./PostureList";
 import { MissionsEditor } from "./MissionsEditor";
@@ -21,6 +21,7 @@ const HELD_APART = ["stale_revision", "in_use"];
 export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorProps) {
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
   const wargames = useResource("/api/staff/wargames/", {}).data ?? [];
+  rememberWargames(wargames);
   const postures = useResource("/api/staff/postures/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);

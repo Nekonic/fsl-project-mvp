@@ -4,6 +4,7 @@ import { SessionContext, type Session } from "./api/hooks";
 import { to } from "./links";
 import { resolve } from "./routes";
 import { navigate, usePlace } from "./router";
+import { useWargames } from "./wargame";
 
 export const SIGNED_IN_KEY = "cr_signed_in";
 
@@ -73,6 +74,7 @@ export function App() {
   const place = usePlace();
   const found = resolve(place.path);
   const session = useMe();
+  useWargames(Boolean(session.me));
   const readingAhead = session.loading && found?.route.access !== "public" ? found : undefined;
   useEffect(() => {
     readingAhead?.route.readAhead?.(readingAhead.params);

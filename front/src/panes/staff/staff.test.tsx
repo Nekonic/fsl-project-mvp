@@ -22,7 +22,7 @@ function editorServer(validated: Array<Record<string, unknown>> = []) {
     const url = String(input);
     if (url.startsWith("/api/staff/problems/validate/")) return json({ ok: validated.length === 0, errors: validated });
     if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+    if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
     if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }, { id: "2" }, { id: "3" }]);
     return json([]);
   }));
@@ -168,7 +168,7 @@ describe("ProblemEditor", () => {
         return new Response(JSON.stringify({ errors: [{ path: "problem.title", code: "required" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
       return json([]);
     }));
     const page = await editor();
@@ -210,7 +210,7 @@ describe("ProblemEditor", () => {
         return json({ ...STORED, round: body.round });
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(STORED);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
       return json([]);
     }));
@@ -237,7 +237,7 @@ describe("ProblemEditor", () => {
         return json(stored);
       }
       if (url.startsWith("/api/staff/problems/12/")) return json(stored);
-      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", title: "Community board", objectives: [] }]);
+      if (url.startsWith("/api/staff/wargames/")) return json([{ id: "w1", name: "Board" }]);
       if (url.startsWith("/api/bot-steps/")) return json([{ id: "1" }]);
       return json([]);
     }));
