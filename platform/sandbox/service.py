@@ -155,8 +155,26 @@ def build_wait() -> float:
     return configured().refill.wait
 
 
-def retire(number: int) -> bool:
-    return refill.retire(store(), clock, number)
+class Choosing:
+    def __init__(self):
+        self.within = threading.Lock()
+        self.across = None
+
+    def __enter__(self) -> Choosing:
+        self.within.acquire()
+        try:
+            self.across = refill.across_processes(store(), "choosing")
+            self.across.__enter__()
+        except BaseException:
+            self.within.release()
+            raise
+        return self
+
+    def __exit__(self, *raised) -> None:
+        try:
+            self.across.__exit__(*raised)
+        finally:
+            self.within.release()
 
 
 def hold_for_refill(slot: int | None) -> bool:
@@ -288,12 +306,26 @@ def read_pool_standing() -> list[SlotStanding]:
             for number, plan in zip(numbers(whole), whole.plan_slots())]
 
 
-def fill_pool(held: set[int], retire_free: Callable[[int], bool] = retire) -> None:
+def write_now(number: int, write: Callable[[], bool]) -> bool:
+    return write()
+
+
+def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> None:
     whole, kept = cloud_range(), store()
     wait, wanted = configured().refill.wait, shares(whole)
     stacks = standing_stacks(whole)
     free = [number for number in numbers(whole) if number not in held]
     states = {number: refill.standing(kept, number) for number in free}
+
+    def swapped(number: int, fresh: refill.Refill) -> bool:
+        return unheld(number, lambda: refill.swap(kept, states[number], fresh))
+
+    def built(number: int, wargame: str) -> bool:
+        return swapped(number, refill.building(clock, number, wargame, wait))
+
+    def removed(number: int) -> bool:
+        return swapped(number, refill.removing(clock, number))
+
     standing = [number for number in free if states[number].state == refill.IDLE and number in stacks]
     have: Counter = Counter()
     broken = []
@@ -304,30 +336,29 @@ def fill_pool(held: set[int], retire_free: Callable[[int], bool] = retire) -> No
         elif have[wargame] < wanted.get(wargame, 0):
             have[wargame] += 1
         else:
-            retire_free(number)
+            removed(number)
     have.update(states[number].wargame for number in free if states[number].running)
     for number, wargame in broken:
-        if have[wargame] < wanted.get(wargame, 0):
-            refill.claim(kept, clock, number, wargame, wait=wait)
+        if have[wargame] >= wanted.get(wargame, 0):
+            removed(number)
+        elif built(number, wargame):
             have[wargame] += 1
-        else:
-            retire_free(number)
     for number in free:
         failed = states[number]
         if failed.state != refill.FAILED:
             continue
-        if have[failed.wargame] < wanted.get(failed.wargame, 0):
-            refill.claim(kept, clock, number, failed.wargame, wait=wait)
+        if have[failed.wargame] >= wanted.get(failed.wargame, 0):
+            removed(number)
+        elif built(number, failed.wargame):
             have[failed.wargame] += 1
-        else:
-            refill.deleting(kept, clock, number)
     empty = iter([number for number in free if states[number].state == refill.IDLE and number not in stacks])
     for wargame, count in wanted.items():
-        for _ in range(max(0, count - have[wargame])):
+        while have[wargame] < count:
             number = next(empty, None)
             if number is None:
                 return
-            refill.claim(kept, clock, number, wargame, wait=wait)
+            if built(number, wargame):
+                have[wargame] += 1
 
 
 def empty_pool() -> list[Removed]:

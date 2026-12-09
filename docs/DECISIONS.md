@@ -15555,10 +15555,18 @@ always the last ready, and deleting a closed stack takes about 30 s.
   Only a wargame short of its `compute.pool` count gets the stack built again. Leaving mid-build is the same close.
   The close marks the number held (`refilling`) in the same lock a press chooses under, before the allocation reads
   closed, whether its stack stands ready, is still being built or failed, so no press takes a number whose stack is
-  about to be deleted (review r190: a press during the gap took the number, then read ready with no stack).
+  about to be deleted (review r190: a press during the gap took the number, then read ready with no stack). That lock
+  is a file lock in the refill directory, which the platform and the `refill` service share, so a close in the
+  `refill` service (expiry, a failed build) and a press in the platform wait for each other too (second review r190:
+  the lock had been held only inside one process, and the close marked the allocation closed before the number held).
+  Every change of a number's refill state takes a second file lock there.
 - `POST pool/` (what `bin/cloud up` calls) also deletes the free ready stacks above each wargame's count, the lowest
-  numbers kept, re-checking under the same lock that no allocation took the number meanwhile; a stack an allocation
-  holds or one being built is left. Moving `compute.pool` to 0 and running `up` brings the standing ranges to 0.
+  numbers kept; a stack an allocation holds or one being built is left. It reads the numbers once and then asks
+  OpenStack, which takes seconds, so before each write (a build or a delete) it takes the press's lock again and
+  writes only if no allocation holds the number and its refill state is still the one it read; otherwise it leaves
+  the number (second review r190: a press on a failed number during those seconds had its build overwritten with a
+  delete, and then read ready with no stack). Moving `compute.pool` to 0 and running `up` brings the standing ranges
+  to 0.
 - Recording probes opens its allocation like a press, so it may open not ready: the recording waits, sending
   heartbeats, until the range is ready, and fails with the allocation closed as `range_build_failed` when the build
   fails, before it touches the WAF or fires a case.

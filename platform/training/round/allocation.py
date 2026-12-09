@@ -25,7 +25,7 @@ ENDED = Phase.ENDED.value
 BUILD_FAILED = "range_build_failed"
 
 logger = logging.getLogger(__name__)
-choosing = threading.Lock()
+choosing = sandbox.Choosing()
 kept_open: set[int] = set()
 
 
@@ -151,9 +151,9 @@ def close_allocation(held: Allocation, reason: str = "ended_by_operator", by=Non
     for found in Round.objects.filter(allocation=held).exclude(phase=ENDED):
         lifecycle.close_round(found, reason, by)
     with choosing:
+        holding = Allocation.objects.filter(pk=held.pk, closed=None).exists() and sandbox.hold_for_refill(held.slot)
         closed = bool(Allocation.objects.filter(pk=held.pk, closed=None).update(
             closed=timezone.now(), closed_reason=closed_reason or reason))
-        holding = closed and sandbox.hold_for_refill(held.slot)
     held.refresh_from_db()
     if behind and settings.READ_IN_BACKGROUND:
         threading.Thread(target=finish_closing_behind, args=(held.pk, closed, holding), daemon=True).start()
@@ -218,11 +218,11 @@ def slots() -> list[sandbox.SlotLine]:
     return sandbox.slots(holders())
 
 
-def retire_unless_held(number: int) -> bool:
+def written_unless_held(number: int, write: Callable[[], bool]) -> bool:
     with choosing:
-        return number not in held_slots() and sandbox.retire(number)
+        return number not in held_slots() and write()
 
 
 def fill_pool() -> list[sandbox.SlotLine]:
-    sandbox.fill_pool(held_slots(), retire_unless_held)
+    sandbox.fill_pool(held_slots(), written_unless_held)
     return slots()

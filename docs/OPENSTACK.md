@@ -2195,8 +2195,11 @@ staff session calls it (`training/round/views.py`, tag `staff`).
 - `POST` makes the cloud match the plan: `fabric/` at once, `pool/` by
   owing a refill to each wargame short of its `compute.pool` count and a
   delete to each free ready stack above it, which the `refill` service carries
-  out; a stack an allocation holds or one being built is left as it is. With
-  every count at 0 it builds nothing and deletes every free ready stack.
+  out; a stack an allocation holds or one being built is left as it is, and a
+  number a press takes while `pool/` runs keeps the press's build (each write
+  is made only if the number's refill state is still the one `pool/` read and
+  no allocation holds it). With every count at 0 it builds nothing and deletes
+  every free ready stack.
 - `DELETE` tears down. A range not built through OpenStack answers
   `409 range_not_cloud`.
 
@@ -2526,7 +2529,8 @@ up`, which writes the new count into the standing VM's `openstack.env` (§5.2,
 step 4) and calls `POST pool/`: a wargame short of its count gets the lowest
 free numbers built for it, and `up` waits for them. To lower a count, lower it
 and run `up`: `POST pool/` deletes the free ready stacks above it, the lowest
-numbers kept, and never one an allocation holds or one being built. With every
+numbers kept, and never one an allocation holds or one being built, including
+one a learner presses while `up` runs. With every
 count at 0, `up` waits for no build and every free stack is deleted. To lower
 `max_ranges`, lower it and run `up`;
 `DELETE leftovers/` deletes the stacks numbered beyond it. By hand on a

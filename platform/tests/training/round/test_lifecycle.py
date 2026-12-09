@@ -1,4 +1,5 @@
 import ipaddress
+import threading
 from datetime import datetime, timedelta
 
 import pytest
@@ -234,6 +235,60 @@ def test_a_press_while_a_building_range_is_left_does_not_take_the_number_whose_s
         "review r190: the press took slot 1 while its build was being left, and then read ready with no stack")
     assert on_demand.in_slot(1).stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
     assert allocations.ready(second) and on_demand.in_slot(2).stood == "w1"
+
+
+def test_a_press_while_the_pool_is_filled_keeps_the_build_it_started_on_a_failed_number(
+        on_demand, make_user, monkeypatch):
+    on_demand.slots = 1
+    on_demand.room = False
+    refill.failed(sandbox.store(), 1, "slot 1's stack was not created and set up in time")
+    reading_plans = type(on_demand).plan_slots
+    pressed = []
+
+    def pressed_meanwhile(self, numbers=None):
+        if not pressed:
+            pressed.append(allocations.open_allocation(make_user("second"), "w1"))
+        return reading_plans(self, numbers)
+
+    monkeypatch.setattr(type(on_demand), "plan_slots", pressed_meanwhile)
+    allocations.fill_pool()
+    monkeypatch.setattr(type(on_demand), "plan_slots", reading_plans)
+    after_filling = refill.standing(sandbox.store(), 1).state
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    [second] = pressed
+    second.refresh_from_db()
+
+    assert after_filling != refill.DELETING, (
+        "review r190: filling the pool wrote deleting over the build the press had started on slot 1")
+    assert second.closed is None and allocations.ready(second) and on_demand.in_slot(1).stood == "w1"
+
+
+def test_a_press_in_another_process_while_a_range_is_left_never_reads_ready_with_no_stack(
+        cloud, make_user, monkeypatch):
+    cloud.shares = {}
+    first = allocations.open_allocation(make_user("first"), "w1")
+    assert first.slot == 1 and allocations.ready(first)
+    holding = sandbox.hold_for_refill
+    own_choosing = allocations.choosing
+    pressed = []
+
+    def pressed_in_another_process(slot):
+        if not pressed:
+            monkeypatch.setattr(allocations, "choosing", threading.Lock())
+            pressed.append(allocations.open_allocation(make_user("second"), "w1"))
+            monkeypatch.setattr(allocations, "choosing", own_choosing)
+        return holding(slot)
+
+    monkeypatch.setattr(sandbox, "hold_for_refill", pressed_in_another_process)
+    allocations.close_allocation(first)
+    monkeypatch.setattr(sandbox, "hold_for_refill", holding)
+    sandbox.advance_refills()
+    [second] = pressed
+    second.refresh_from_db()
+
+    assert second.slot != 1, "review r190: the press took slot 1 between its close and its hold"
+    assert not (allocations.ready(second) and cloud.in_slot(second.slot).stood is None)
 
 
 def test_a_range_that_did_not_build_closes_its_allocation_with_the_reason_and_deletes_its_stack(
