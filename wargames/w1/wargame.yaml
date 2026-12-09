@@ -4,7 +4,7 @@ title: Community board
 image: ghcr.io/nekonic/cr-board
 case_file: board.yaml
 default_traffic: community
-target_image: f80bbe1c-d8ef-495a-91e4-651fceef51cc
+target_image: 5323c2dc-dae9-4278-8110-af3c6d99d919
 port: 80
 judge_files: [reset]
 ids_rules: |

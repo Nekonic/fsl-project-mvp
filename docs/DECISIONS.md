@@ -15633,6 +15633,8 @@ each wargame's `topology.yaml` (every wargame is planned on the common `deploy/r
 WAF's `/internal/` block, and the platform's own reading of the board's `auth_user` and corp's binary log. Rounds
 stored before the change keep their results: migration `training/0025` rewrites their snapshots into the judge-file
 form. Old `cloud.yaml` files still parse; `compute.target_tag` and `compute.images.target` are read and ignored.
+`w1-board-v2` still answers the auth-users route, so w1 was baked again from this change as `w1-board-v3`, whose board
+answers it with 404; w2's image did not change.
 
 The WAF now proxies with `/etc/nginx/slot/proxy.conf`, which `slot-boot` writes from `SITE_SCHEME` in the slot env:
 `https` for a wargame on 443 or 8443 (`proxy_ssl_verify off`, the site name as SNI), `http` otherwise. The target is a
