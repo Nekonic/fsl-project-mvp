@@ -280,6 +280,58 @@ def test_a_range_is_built_only_while_nova_has_room_for_its_four_vms(cloud):
     assert not adapter.has_room(), "four VMs of one vCPU do not fit in three cores"
 
 
+def test_a_stack_whose_delete_failed_is_deleted_again_and_one_being_deleted_is_left_to_finish(cloud):
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
+    made = slot.ensure_slot(wargame="w1")
+    [stack] = cloud.stacks
+    stack["stack_status"] = "DELETE_FAILED"
+
+    assert slot.teardown_slot() == [("stack", made.stack_id)], "fourth review r190: a DELETE_FAILED stack was never retried"
+    assert stack["stack_status"] == fakecloud.DELETING
+    assert slot.teardown_slot() == [] and cloud.stacks == []
+
+
+def test_a_build_on_a_number_whose_stack_failed_to_delete_deletes_it_again_before_it_creates(cloud):
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
+    first = slot.ensure_slot(wargame="w1")
+    cloud.stacks[0]["stack_status"] = "DELETE_FAILED"
+
+    slot.ensure_slot(wargame="w1")
+    again = slot.ensure_slot(wargame="w1")
+
+    assert again.active and again.stack_id != first.stack_id
+
+
+def test_a_number_given_a_new_press_after_its_stack_was_replaced_never_gets_the_old_stack_back(cloud):
+    slot = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1")
+    first = slot.ensure_slot(wargame="w1")
+
+    replaced = [ident for _, ident in slot.reset_slot()]
+    again = fakecloud.adapter(cloud, slots=2).in_slot(1, "w1").ensure_slot(wargame="w1")
+
+    assert replaced == [first.stack_id] and again.stack_id != first.stack_id
+
+
+def test_a_range_standing_above_a_shrunk_quota_count_stays_reachable_and_deletable(cloud):
+    from sandbox import service
+
+    openstack._ranges_read.clear()
+    others = len([one for one in cloud.servers if not (one.get("metadata") or {}).get(openstack.SLOT_KEY)])
+    cloud.limits = {"maxTotalInstances": others + 8}
+    assert fakecloud.adapter(cloud, slots=0).slots == 2
+    made = fakecloud.adapter(cloud, slots=0).in_slot(2, "w1").ensure_slot()
+
+    cloud.servers.append({"id": "builder", "name": "cr-bake-kali", "status": "ACTIVE", "metadata": {}, "addresses": {}})
+    openstack._ranges_read.clear()
+    later = fakecloud.adapter(cloud, slots=0)
+
+    assert later.slots == 1 and service.numbers(later) == [1, 2], (
+        "fourth review r190: a builder VM shrank the count and the range on slot 2 could no longer be reached")
+    assert not [one for one in later.plan_leftovers() if one[1] == made.stack_id], "a range in use is no leftover"
+    assert later.in_slot(2).teardown_slot() == [("stack", made.stack_id)]
+    openstack._ranges_read.clear()
+
+
 def test_a_slot_runs_the_wargame_its_stack_was_built_for_whatever_its_number(cloud):
     fakecloud.adapter(cloud, slots=3).in_slot(2, "w1").ensure_slot()
 

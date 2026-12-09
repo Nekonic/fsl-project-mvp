@@ -145,9 +145,13 @@ prebuilt images from GHCR. Every acceptance test runs and passes on OpenStack
 "OpenStack work, not MVP"); the one skip is by design (§7).
 
 The cloud therefore holds the platform VM `cr-platform` and four VMs per
-range stack standing: none while nobody plays and every `compute.pool` count
-is 0 (`bin/cloud up` deletes the free ready stacks above each count), at most
-4 × `compute.max_ranges`.
+range stack standing. None stand while nobody plays only once every
+`compute.pool` count in `deploy/openstack/cloud.yaml` is 0 and `bin/cloud up`
+has run after it: `up` deletes the free ready stacks above each count, and
+until then the stacks an older count built keep standing. New builds stop at
+`compute.max_ranges` stacks; a stack already standing above that count, or above
+the count Nova's limits give when `max_ranges` is 0 (§6.4), stays reachable
+until it is deleted.
 
 The platform calls these APIs (`platform/sandbox/openstack.py`, the only file
 that knows them):
@@ -487,9 +491,11 @@ the compute node's instance storage must have, at a disk allocation ratio of
   until 2026-10-24.
 - Until 2026-12-09 the default pool `{w1: 3, w2: 1}` kept four stacks of
   four VMs standing; with the platform VM that was 17 instances
-  (`docs/DECISIONS.md`, 2026-11-18), 18 with the development VM `cr-dev`. Since
-  then no stack stands until a learner presses, and 24 instances less the
-  platform and `cr-dev` hold five ranges at once. The range stacks' `dba.small` VMs stand
+  (`docs/DECISIONS.md`, 2026-11-18), 18 with the development VM `cr-dev`. The
+  default counts are now 0, but this cloud's stacks go only when its
+  `cloud.yaml` counts are set to 0 and `bin/cloud up` runs; after that no stack
+  stands until a learner presses, and 24 instances less the platform and
+  `cr-dev` hold five ranges at once. The range stacks' `dba.small` VMs stand
   on com01 (2026-11-18); how much memory headroom five ranges leave, and whether
   `dba.small` is enough for the target's Docker and MySQL under load, are
   **[unverified]**.
@@ -2229,8 +2235,10 @@ Notes:
   `docs/ARCHITECTURE.md`); `cr.wargame=<w>` says which wargame a stack runs and
   `cr.digest=<d>` what it was rendered from (the template and the role images'
   and flavors' names, and `compute.target_tag`). A stack whose digest differs
-  from what the platform renders now is stale. A stack numbered beyond
-  `compute.max_ranges` is a leftover. A number belongs to no wargame: which
+  from what the platform renders now is stale. A stack numbered beyond a
+  `compute.max_ranges` above 0 is a leftover; with `max_ranges` at 0 no range
+  stack is, because the count Nova's limits give moves with every other server
+  in the project. A number belongs to no wargame: which
   wargame a stack runs comes from its `cr.wargame` tag, written when it was
   built for the allocation or the `compute.pool` count that asked for it.
 - A slot with no stack is blocked, before Heat is asked, when Glance holds no
@@ -2451,9 +2459,19 @@ Leaving while the range builds deletes it the same way. A build that fails
 (the refill reads `failed`) closes its allocation with
 `closed_reason: range_build_failed`, which the range page shows, and deletes
 the stack; the `refill` service and the allocation read both close it. Every
-VM of the next allocation is new, booted from the baked images, with the
-target's pristine data; what a round disabled or applied went with the old
-stack. Acceptance checks that after a close the stack's WAF has another boot
+VM of a new allocation is new, booted from the baked images, with the
+target's pristine data: it gets a stack built for its press, or a ready one a
+`compute.pool` count built that nobody has held, and a press that takes a
+number whose build failed, or one standing for another wargame, deletes the
+stack there and builds a fresh one. What a round disabled or applied went with
+the old stack.
+
+A delete that does not finish stays owed: the number reads `deleting` until Heat
+lists no stack for it. A delete call Heat refused or did not answer, a
+`DELETE_FAILED` stack included, is asked again by the `refill` service after
+30 s, then after twice as long each time, at most every 10 minutes; while Heat
+reports the delete still running it is only watched. A number whose delete
+fails is never taken by a press and never reads `failed`. Acceptance checks that after a close the stack's WAF has another boot
 id and lacks the file the last learner wrote.
 
 A restart of the platform or the `refill` service does not lose a refill: its state
@@ -2519,7 +2537,10 @@ platform as `CR_OPENSTACK_MAX_RANGES`. Left at 0, the platform reads it from
 Nova's limits: the instances left after the platform and every other server
 of the project that is no slot VM, divided by 4 (read again every 5 minutes;
 24 instances with the platform and cr-dev standing give 5). `bin/cloud init`
-prints the count the quota holds.
+prints the count the quota holds. The count limits only new builds: a stack
+already standing on a higher number, after an image builder or a second
+platform VM lowered the count, is still listed, still handed back by its
+allocation, and still deleted when it is closed.
 
 `compute.pool` sets how many ranges stand ready for each wargame before anyone
 presses; it reaches the platform as `CR_OPENSTACK_POOL` (`w1=1 w2=0`). Every

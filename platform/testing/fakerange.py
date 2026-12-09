@@ -206,7 +206,7 @@ class FakeCloud:
         return self.held[number]
 
     def standing_stacks(self) -> dict[int, tuple[str, str]]:
-        return {number: (slot.stood, slot.stack_state) for number in range(1, self.slots + 1)
+        return {number: (slot.stood, slot.stack_state) for number in sorted(set(range(1, self.slots + 1)) | set(self.held))
                 if (slot := self.in_slot(number)).stood is not None and number not in self.missing}
 
     def has_room(self) -> bool:

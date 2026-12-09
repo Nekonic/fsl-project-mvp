@@ -78,7 +78,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Range and cloud
 
 - The product runs only on OpenStack; KVM is recommended, QEMU allowed. (2026-11-15)
-- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; with no number left under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) or no room in Nova's limits it is refused at once with `range_quota_full`. A close deletes the stack in the background and builds it again only for a wargame short of its `compute.pool` count (0 by default); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
+- One Heat stack per allocation, booted from role images and built when a learner presses a wargame with no ready range of it: the allocation opens with `ready: false` on the lowest free number (no stack, none deleting, no allocation, no refill running) and the press itself asks Heat; with no number left under `compute.max_ranges` (0: Nova's instances left after the platform and other servers, divided by 4) or no room in Nova's limits it is refused at once with `range_quota_full`. A close deletes the stack in the background, asking Heat again until it lists no stack, and builds it again only for a wargame short of its `compute.pool` count (0 by default); leaving while it builds deletes it; a failed build closes the allocation as `range_build_failed`; an allocation not yet ready expires after 5 minutes without a heartbeat. A slot number belongs to no wargame; a stack's `cr.wargame` tag says what it runs. (2026-12-09)
 - Images come prebuilt from GHCR; the platform VM pulls, never builds. (2026-10-11)
 - The platform VM is replaced for the deploy that goes to gate 2 and for any change of a role image, flavor or the stack template: the replace makes the new stack beside the old one, moves the address, and deletes the old stack last; a backup is kept only when it holds round data. (2026-12-01)
 - While reviewing, a deploy refreshes the standing platform VM in place (`bin/cloud up --refresh`): the checkout moves to the ref, the ref's images are pulled and the platform's containers recreated, with the store, the volumes and every file's owner kept. (2026-12-02)
@@ -15547,7 +15547,10 @@ always the last ready, and deleting a closed stack takes about 30 s.
   same stack. A build Heat refuses at the press closes the allocation it opened and answers the error.
 - `compute.max_ranges` (`CR_OPENSTACK_MAX_RANGES`) caps the numbers; 0 reads the cap from Nova's limits every 5 minutes:
   `maxTotalInstances` less the project's servers that are no slot VM, divided by the four roles (24 instances less the
-  platform and cr-dev give 5). `plan_leftovers` deletes the stacks numbered above it. `compute.pool` may be all zeros
+  platform and cr-dev give 5). The cap limits only new builds: every number with a standing stack stays listed,
+  reachable and deletable, and `plan_leftovers` lists the stacks numbered above `max_ranges` only when it is set above
+  0 (fourth review r190: an image builder or a second platform VM lowered the count read from Nova, and a stack above
+  it could no longer be reached or deleted, its allocation's included). `compute.pool` may be all zeros
   or absent; `bin/cloud up` then fills nothing and waits for no build, and `bin/cloud init` checks the quota for
   `max_ranges` (or the pool's sum, or 1) and prints how many ranges the limits hold.
 - A close (by the operator, by expiry, or for a failed build) deletes the stack in the background and marks the refill
@@ -15566,12 +15569,28 @@ always the last ready, and deleting a closed stack takes about 30 s.
   delete the stack, or build it again for a wargame short of its `compute.pool` count (third review r190: the branch
   had dropped this recovery, so such a number stayed held with its stack standing for good). Each hold carries its
   own token, and a return, the closer's or a takeover's, first swaps the exact hold it was given for a fresh one under
-  the press's lock and then writes `deleting`, `building` or `failed` only over that fresh hold; a return whose hold is
+  the press's lock and then writes `deleting` or `building` only over that fresh hold; a return whose hold is
   no longer there does nothing (r190: a closer slow, not stopped, whose last reads ran past the 10 minutes returned the
   number a second time after the takeover and deleted the stack a later press had built there). A press whose build
   fails writes `failed` only over the state its build started with, so a close made while Heat was asked keeps its
   `deleting` and the stack is removed (third review r190: `failed` overwrote it and the stack stood with nothing
   owed).
+- A delete stays owed until Heat lists no stack for the number: `deleting` never turns `failed`. A delete call that
+  raised, at the close's return or in a `refill` pass, and a stack Heat left `DELETE_FAILED` are asked again after
+  30 s, then twice as long each time up to 10 minutes (`Refill.tries`); while Heat reports the delete in progress the
+  pass only watches it. A build on a `DELETE_FAILED` stack deletes it again too (fourth review r190: one failed delete
+  call, or a delete past its 10 minutes, wrote `failed`, which nothing owed, and `teardown_slot` skipped every
+  `DELETE*` status, so the stack stood for good).
+- A press on a number whose build failed, or on a free stack of another wargame, deletes the stack standing there and
+  waits for a stack it did not replace (fourth review r190: `ensure_slot` handed the press the stack of the same
+  wargame a previous learner had used).
+- A press reads Heat's stacks, the count and, only when it would build on an empty number, Nova's room before it takes
+  the press's lock; inside the lock it decides from the refill files and the allocation rows alone, so a slow
+  OpenStack holds up no close and no `refill` pass (fourth review r190). If the files changed so that the press would
+  now build on an empty number whose room it did not read, it is refused with `range_quota_full` and may press again.
+  It marks the number `starting` and creates the allocation in the same lock, and puts the number back as it was if
+  the create fails (fourth review r190: a failed create left `starting`, and after 120 s the `refill` service built
+  a range for nobody).
 - `POST pool/` (what `bin/cloud up` calls) also deletes the free ready stacks above each wargame's count, the lowest
   numbers kept; a stack an allocation holds or one being built is left. It reads the numbers once and then asks
   OpenStack, which takes seconds, so before each write (a build or a delete) it takes the press's lock again and

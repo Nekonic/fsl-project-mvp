@@ -316,6 +316,10 @@ def ranges_held(limits: dict, others: int, nodes: int) -> int:
     return max(0, (instances - others) // nodes)
 
 
+def _deleting(status: str) -> bool:
+    return pool.stack_state(status) == pool.DELETING
+
+
 def room_for_one(limits: dict, flavors: list[dict]) -> bool:
     asked = {"Instances": len(flavors), "Cores": sum(int(flavor.get("vcpus") or 0) for flavor in flavors),
              "RAM": sum(int(flavor.get("ram") or 0) for flavor in flavors)}
@@ -649,10 +653,8 @@ class OpenStack:
         return self.slot in self._stacks()
 
     def in_slot(self, number: int, wargame: str = "") -> "OpenStack":
-        if not 1 <= number <= self.slots:
-            raise RangeUnavailable(
-                f"slot {number} is not one of the {self.slots} slot(s) the cloud settings ask for"
-            )
+        if number < 1:
+            raise RangeUnavailable(f"slot {number} is not a slot number; slots are numbered from 1")
         return OpenStack(self.declared, self._cloud, self._get, self.rediscover, self.build,
                          slot=number, reach=self.reach, wargame=wargame)
 
@@ -1264,7 +1266,7 @@ class OpenStack:
                 raise Drifted(f"slot {self.slot} has no stack and no wargame was asked for it")
             if plan.boot:
                 self._create(wanted)
-            elif renew and not plan.stack.startswith("DELETE") and (
+            elif renew and not _deleting(plan.stack) and (
                     plan.failures or plan.stale or not plan.serves(wanted)):
                 self._delete(plan.stack_id)
         self._shape = None
@@ -1308,7 +1310,7 @@ class OpenStack:
 
     def teardown_slot(self) -> list[tuple[str, str]]:
         stack = self._stacks().get(self.slot)
-        if stack is None or str(stack.get("stack_status") or "").startswith("DELETE"):
+        if stack is None or _deleting(str(stack.get("stack_status") or "")):
             return []
         self._delete(stack["id"])
         return [("stack", str(stack["id"]))]
@@ -1354,9 +1356,10 @@ class OpenStack:
         return (Path(self.build.source) / named).read_text()
 
     def plan_leftovers(self) -> list[tuple[str, str, str]]:
-        found = [("stack", str(stack["id"]), f"{stack.get('stack_name')}: a slot beyond the {self.slots} the "
+        found = [("stack", str(stack["id"]), f"{stack.get('stack_name')}: a slot beyond the {self.build.slots} the "
                                               f"cloud settings ask for")
-                 for number, stack in sorted(self._stacks().items()) if not 1 <= number <= self.slots]
+                 for number, stack in sorted(self._stacks().items())
+                 if self.build.slots and not 1 <= number <= self.build.slots]
         servers = self._all(SERVERS, "servers")
         found += [("server", server["id"], f"{server['name']}: the range host or a VM of the range before it")
                   for server in servers if _metadata(server, OLD_HOST)]

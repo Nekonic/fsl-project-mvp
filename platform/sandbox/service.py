@@ -31,6 +31,15 @@ class SlotLine:
 class Opening:
     slot: int
     build: bool
+    replacing: bool = False
+
+
+@dataclass(frozen=True)
+class Seen:
+    numbers: tuple[int, ...]
+    stacks: dict[int, tuple[str, str]]
+    shares: dict[str, int]
+    room: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -71,8 +80,11 @@ def clock() -> float:
     return time.time()
 
 
-def numbers(whole) -> list[int]:
-    return list(range(1, whole.slots + 1)) if hasattr(whole, "in_slot") else [1]
+def numbers(whole, stacks: dict[int, tuple[str, str]] | None = None) -> list[int]:
+    if not hasattr(whole, "in_slot"):
+        return [1]
+    standing = standing_stacks(whole) if stacks is None else stacks
+    return sorted(set(range(1, whole.slots + 1)) | set(standing))
 
 
 def shares(whole) -> dict[str, int]:
@@ -103,11 +115,21 @@ def has_room(whole) -> bool:
     return whole.has_room() if hasattr(whole, "has_room") else True
 
 
-def opening(whole, wargame: str, held: set[int]) -> Opening:
-    kept = store()
-    free = [number for number in numbers(whole) if number not in held]
-    states = {number: refill.standing(kept, number) for number in free}
+def seen(whole, wargame: str, held: set[int]) -> Seen:
     stacks = standing_stacks(whole)
+    looked = Seen(numbers=tuple(numbers(whole, stacks)), stacks=stacks, shares=shares(whole))
+    try:
+        likely = opening(replace(looked, room=True), wargame, held)
+    except errors.Unavailable:
+        return looked
+    return replace(looked, room=has_room(whole)) if likely.build and not likely.replacing else looked
+
+
+def opening(looked: Seen, wargame: str, held: set[int]) -> Opening:
+    kept = store()
+    free = [number for number in looked.numbers if number not in held]
+    states = {number: refill.standing(kept, number) for number in free}
+    stacks = looked.stacks
     idle = [number for number in free if states[number].state == refill.IDLE]
     ready = [number for number in idle if stacks.get(number) == (wargame, pool.READY)]
     if ready:
@@ -116,33 +138,41 @@ def opening(whole, wargame: str, held: set[int]) -> Opening:
     if coming:
         return Opening(coming[0], build=False)
     empty = [number for number in idle if number not in stacks]
-    if empty and has_room(whole):
+    if empty and looked.room:
         return Opening(empty[0], build=True)
-    kept_for = shares(whole)
     spare = [number for number in free if states[number].state == refill.FAILED or (
         states[number].state == refill.IDLE and number in stacks and stacks[number][0] != wargame
-        and not kept_for.get(stacks[number][0]))]
+        and not looked.shares.get(stacks[number][0]))]
     if spare:
-        return Opening(spare[0], build=True)
+        return Opening(spare[0], build=True, replacing=spare[0] in stacks)
     raise quota_full()
 
 
-def begin_build(number: int, wargame: str) -> None:
-    if not refill.start(store(), clock, number, wargame):
+def begin_build(number: int, wargame: str) -> refill.Started:
+    begun = refill.start(store(), clock, number, wargame)
+    if begun is None:
         raise unavailable()
+    return begun
 
 
-def build(number: int, wargame: str) -> None:
-    kept = store()
+def unbegin_build(begun: refill.Started | None) -> None:
+    if begun is not None:
+        refill.unstart(store(), begun)
+
+
+def build(chosen: Opening, wargame: str) -> None:
+    kept, number = store(), chosen.slot
     started = refill.standing(kept, number)
     try:
-        substrate.slot_range(number, wargame=wargame).ensure_slot(wargame=wargame)
+        slot = substrate.slot_range(number, wargame=wargame)
+        replaced = tuple(ident for _, ident in slot.reset_slot()) if chosen.replacing else ()
+        slot.ensure_slot(wargame=wargame)
     except Exception as failed:
         refill.swap(kept, started, replace(started, state=refill.FAILED, reason=str(failed) or type(failed).__name__))
         if isinstance(failed, errors.DomainError):
             raise
         raise unavailable() from failed
-    refill.started(kept, clock, number, wait=configured().refill.wait)
+    refill.started(kept, clock, number, wait=configured().refill.wait, replaced=replaced)
 
 
 def unavailable() -> errors.Unavailable:
@@ -194,7 +224,7 @@ def short_of_share(whole, kept, wargame: str, slot: int, held: set[int]) -> bool
         return False
     stacks = standing_stacks(whole)
     have = 0
-    for number in numbers(whole):
+    for number in numbers(whole, stacks):
         if number == slot or number in held:
             continue
         state = refill.standing(kept, number)
@@ -221,8 +251,7 @@ def return_slot(hold: Hold | None, wargame: str, held: set[int] = frozenset(),
         replaced = tuple(ident for _, ident in substrate.slot_range(number).reset_slot())
         rebuilding = short_of_share(whole, kept, wargame, number, set(held))
     except Exception as failed:
-        refill.swap(kept, returning, replace(returning, state=refill.FAILED, hold="",
-                                             reason=str(failed) or type(failed).__name__))
+        refill.swap(kept, returning, refill.removing(clock, number, str(failed) or type(failed).__name__))
         if not isinstance(failed, errors.DomainError):
             raise
         return True
@@ -239,7 +268,7 @@ def slots(holders: dict[int, int]) -> list[SlotLine]:
     whole, kept = substrate.whole_range(), store()
     stacks = standing_stacks(whole)
     return [SlotLine(slot=number, wargame=slot_wargame(stacks, kept, number), allocation=holders.get(number),
-                     refill=refill.standing(kept, number).shown()) for number in numbers(whole)]
+                     refill=refill.standing(kept, number).shown()) for number in numbers(whole, stacks)]
 
 
 def cloud_range():
@@ -310,11 +339,12 @@ def pool_standing() -> list[SlotStanding]:
 
 def read_pool_standing() -> list[SlotStanding]:
     whole = cloud_range()
+    listed = numbers(whole)
     return [SlotStanding(slot=number, wargame=plan.wargame,
                          servers=tuple(Server(host=host, server=server, status=status, state=pool.server_state(status))
                                        for host, server, status in plan.standing),
                          blocked=tuple(plan.blocked), failures=tuple(plan.failures))
-            for number, plan in zip(numbers(whole), whole.plan_slots())]
+            for number, plan in zip(listed, whole.plan_slots(listed))]
 
 
 def take_over_closes(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] = write_now) -> list[int]:
@@ -338,7 +368,7 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
     take_over_closes(held, unheld)
     wait, wanted = configured().refill.wait, shares(whole)
     stacks = standing_stacks(whole)
-    free = [number for number in numbers(whole) if number not in held]
+    free = [number for number in numbers(whole, stacks) if number not in held]
     states = {number: refill.standing(kept, number) for number in free}
 
     def swapped(number: int, fresh: refill.Refill) -> bool:
@@ -387,9 +417,10 @@ def fill_pool(held: set[int], unheld: Callable[[int, Callable[[], bool]], bool] 
 
 def empty_pool() -> list[Removed]:
     whole, kept = cloud_range(), store()
-    for number in numbers(whole):
+    listed = numbers(whole)
+    for number in listed:
         refill.release(kept, number)
-    return [one for number in numbers(whole) for one in removed(whole.in_slot(number).teardown_slot())]
+    return [one for number in listed for one in removed(whole.in_slot(number).teardown_slot())]
 
 
 def advance_refills() -> list[refill.Refill]:

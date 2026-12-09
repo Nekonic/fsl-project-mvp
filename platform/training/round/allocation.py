@@ -60,20 +60,23 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False
-    whole = substrate.whole_range()
+    looked = sandbox.seen(substrate.whole_range(), wargame_id, held_slots())
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False
-        chosen = sandbox.opening(whole, wargame_id, held_slots())
-        if chosen.build:
-            sandbox.begin_build(chosen.slot, wargame_id)
-        made = Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=chosen.slot,
-                                         opened_by=user if getattr(user, "pk", None) else None,
-                                         expires_at=timezone.now() + idle(sandbox.slot_ready(chosen.slot)),
-                                         browse_marker=uuid.uuid4().hex)
+        chosen = sandbox.opening(looked, wargame_id, held_slots())
+        begun = sandbox.begin_build(chosen.slot, wargame_id) if chosen.build else None
+        try:
+            made = Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=chosen.slot,
+                                             opened_by=user if getattr(user, "pk", None) else None,
+                                             expires_at=timezone.now() + idle(sandbox.slot_ready(chosen.slot)),
+                                             browse_marker=uuid.uuid4().hex)
+        except BaseException:
+            sandbox.unbegin_build(begun)
+            raise
     if chosen.build:
         try:
-            sandbox.build(chosen.slot, wargame_id)
+            sandbox.build(chosen, wargame_id)
         except errors.DomainError:
             close_allocation(made, "allocation_expired", closed_reason=BUILD_FAILED)
             raise
@@ -86,10 +89,10 @@ def range_free(user, wargame_id: str) -> bool:
     expire()
     if any(one.wargame_id == wargame_id for one in held_open(user)) and not getattr(user, "is_staff", False):
         return True
-    whole = substrate.whole_range()
+    looked = sandbox.seen(substrate.whole_range(), wargame_id, held_slots())
     with choosing:
         try:
-            sandbox.opening(whole, wargame_id, held_slots())
+            sandbox.opening(looked, wargame_id, held_slots())
         except errors.Unavailable:
             return False
         return True

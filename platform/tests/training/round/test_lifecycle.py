@@ -4,6 +4,7 @@ import threading
 from datetime import datetime, timedelta
 
 import pytest
+from django.core.management import call_command
 from django.utils import timezone
 
 from cr import errors
@@ -316,8 +317,6 @@ def test_a_slow_closer_that_finishes_after_its_close_was_taken_over_leaves_the_n
 
 def test_a_close_whose_closer_died_is_finished_by_the_refill_service_and_rebuilt_for_a_short_pool_count(
         on_demand, make_user, monkeypatch):
-    from django.core.management import call_command
-
     left_by_a_closer_that_died(make_user, monkeypatch)
     on_demand.shares = {"w1": 1}
 
@@ -331,8 +330,6 @@ def test_a_close_whose_closer_died_is_finished_by_the_refill_service_and_rebuilt
 
 
 def test_a_close_still_within_its_hold_is_left_to_its_closer(on_demand, make_user, monkeypatch):
-    from django.core.management import call_command
-
     left_by_a_closer_that_died(make_user, monkeypatch, run_out=False)
 
     allocations.fill_pool()
@@ -420,6 +417,118 @@ def test_a_build_the_cloud_refuses_at_the_press_is_answered_at_once_and_leaves_n
 
     [held] = Allocation.objects.all()
     assert held.closed is not None and held.closed_reason == "range_build_failed"
+
+
+def a_range_left_ready_on_slot_1(on_demand, make_user) -> Allocation:
+    held = allocations.open_allocation(make_user("first"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+    assert held.slot == 1 and allocations.ready(held)
+    return held
+
+
+def unreachable(*given, **named):
+    raise RangeUnavailable("could not reach heat: read timed out")
+
+
+def seconds_later(monkeypatch, seconds: float) -> None:
+    later = sandbox.clock() + seconds
+    monkeypatch.setattr(sandbox, "clock", lambda: later)
+
+
+def test_a_delete_heat_did_not_answer_stays_owed_and_is_asked_again_after_its_retry_time(
+        on_demand, make_user, monkeypatch):
+    held = a_range_left_ready_on_slot_1(on_demand, make_user)
+    slot = on_demand.in_slot(1)
+    resetting, deleting = type(slot).reset_slot, type(slot).teardown_slot
+    monkeypatch.setattr(type(slot), "reset_slot", lambda self: [])
+    allocations.close_allocation(held)
+    monkeypatch.setattr(type(slot), "reset_slot", resetting)
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING and slot.stood == "w1"
+
+    monkeypatch.setattr(type(slot), "teardown_slot", unreachable)
+    sandbox.advance_refills()
+    monkeypatch.setattr(type(slot), "teardown_slot", deleting)
+    owed = refill.standing(sandbox.store(), 1)
+    assert owed.state == refill.DELETING and "timed out" in owed.reason, (
+        "fourth review r190: one unanswered stack listing while deleting wrote failed, and no loop owed the delete")
+    call_command("refill_slots", every=0, rounds=1)
+    assert slot.stood == "w1", "the delete is asked again only once its retry time has passed"
+
+    seconds_later(monkeypatch, refill.DELETE_RETRY_FIRST + 1)
+    call_command("refill_slots", every=0, rounds=1)
+
+    assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_return_whose_delete_call_failed_leaves_the_delete_owed_to_the_refill_service(
+        on_demand, make_user, monkeypatch):
+    held = a_range_left_ready_on_slot_1(on_demand, make_user)
+    slot = on_demand.in_slot(1)
+    resetting = type(slot).reset_slot
+    monkeypatch.setattr(type(slot), "reset_slot", unreachable)
+    allocations.close_allocation(held)
+    monkeypatch.setattr(type(slot), "reset_slot", resetting)
+    assert refill.standing(sandbox.store(), 1).state == refill.DELETING, (
+        "fourth review r190: a return whose delete call failed wrote failed and left the stack standing for good")
+
+    call_command("refill_slots", every=0, rounds=1)
+
+    assert slot.stood is None and refill.standing(sandbox.store(), 1).state == refill.IDLE
+
+
+def test_a_press_on_a_number_whose_build_failed_deletes_the_stack_left_there_and_builds_a_fresh_one(
+        cloud, make_user):
+    cloud.shares = {}
+    refill.failed(sandbox.store(), 1, "slot 1 was not set up in time: ssh refused")
+    assert cloud.in_slot(1).stood == "w1"
+
+    held = allocations.open_allocation(make_user("second"), "w1")
+    sandbox.advance_refills()
+    sandbox.advance_refills()
+
+    assert held.slot == 1 and cloud.in_slot(1).resets == 1, (
+        "fourth review r190: the press was handed the stack a previous learner had used on slot 1")
+    assert allocations.ready(held) and cloud.in_slot(1).stood == "w1"
+
+
+def test_a_press_reads_the_cloud_before_it_takes_the_press_lock(on_demand, make_user, monkeypatch):
+    seen = []
+    reading_stacks, reading_room = type(on_demand).standing_stacks, type(on_demand).has_room
+
+    def stacks(self):
+        seen.append(("standing_stacks", allocations.choosing.within.locked()))
+        return reading_stacks(self)
+
+    def room(self):
+        seen.append(("has_room", allocations.choosing.within.locked()))
+        return reading_room(self)
+
+    monkeypatch.setattr(type(on_demand), "standing_stacks", stacks)
+    monkeypatch.setattr(type(on_demand), "has_room", room)
+    allocations.open_allocation(make_user("first"), "w1")
+
+    assert {name for name, _ in seen} == {"standing_stacks", "has_room"}
+    assert not any(locked for _, locked in seen), (
+        "fourth review r190: a slow Heat or Nova read held the lock every close and the refill service wait on")
+
+
+def test_a_press_whose_allocation_is_not_saved_leaves_no_build_behind(on_demand, make_user, monkeypatch):
+    def lost(**given):
+        raise RuntimeError("server closed the connection unexpectedly")
+
+    creating = Allocation.objects.create
+    monkeypatch.setattr(Allocation.objects, "create", lost)
+    with pytest.raises(RuntimeError):
+        allocations.open_allocation(make_user("first"), "w1")
+    monkeypatch.setattr(Allocation.objects, "create", creating)
+    seconds_later(monkeypatch, refill.START_HOLD + 80)
+    for _ in range(3):
+        call_command("refill_slots", every=0, rounds=1)
+
+    assert on_demand.in_slot(1).stood is None and on_demand.in_slot(1).ensured == [], (
+        "fourth review r190: the refill service built a range for an allocation that was never saved")
+    assert refill.standing(sandbox.store(), 1).state == refill.IDLE and not Allocation.objects.exists()
 
 
 def test_waiting_for_a_free_range_reads_200_with_a_waiting_state_and_no_error(as_learner, cloud, make_user):
@@ -808,8 +917,6 @@ def test_both_seats_count_the_start_from_the_press_which_the_running_clock_never
 
 def test_the_refill_service_ends_a_round_at_its_limit_when_no_request_reads_it(settings, cloud, allocation, problem,
                                                                                  learner):
-    from django.core.management import call_command
-
     settings.READ_IN_BACKGROUND = False
     found = driven(allocation, problem, learner)
     service.start_round(found)
