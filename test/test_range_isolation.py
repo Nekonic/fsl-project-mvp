@@ -1,15 +1,13 @@
 import ipaddress
 import re
 import shlex
-import time
 import uuid
 
 import pytest
 
 import plays
 from conftest import STANDING
-from opening import READY
-from range import ATTACKER, BOARD, LOG_SERVER, log_collector, platform_addresses, run, run_side_by_side
+from range import ATTACKER, BOARD, log_collector, platform_addresses, run, run_side_by_side
 
 WAF = "waf"
 PROBERS = (ATTACKER, WAF, BOARD)
@@ -29,7 +27,6 @@ CANARY = "/var/log/cr-isolation-canary.log"
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
 SPOOFED = "cr-spoof0"
 SPOOFED_MAC = "02:00:5e:10:00:01"
-SETTLE_WAIT = 1800
 
 
 def connect(address: str, port: int) -> list[str]:
@@ -53,10 +50,6 @@ def front_of(waf: dict) -> str:
     default_dev = DEFAULT_DEV.search(waf["route"].stdout).group(1)
     return next(str(ipaddress.ip_interface(address).ip) for dev, address in ADDRESS.findall(waf["addresses"].stdout)
                 if dev == default_dev)
-
-
-def slot_of(allocation: int | None = None) -> str:
-    return run(LOG_SERVER, ["sh", "-c", ". /etc/slot.env && echo $SLOT"], allocation=allocation).stdout.strip()
 
 
 @pytest.fixture(scope="module")
@@ -193,16 +186,6 @@ def test_the_attacker_cannot_send_from_a_mac_address_neutron_did_not_give_its_po
         f"Neutron gave it, whatever source IP the allowed address pair takes: {other.output[-400:]}")
 
 
-def _settled_after_close(slot: str) -> dict:
-    deadline = time.monotonic() + SETTLE_WAIT
-    while True:
-        mine = next((each for each in plays.slots() if str(each.get("slot")) == slot), {})
-        settled = mine.get("allocation") is None and (mine.get("refill") or {}).get("state") == READY
-        if settled or time.monotonic() > deadline:
-            return mine
-        time.sleep(5)
-
-
 def _played_to_plant_in(standing_stack) -> plays.Played:
     if standing_stack is not None:
         return STANDING.played
@@ -216,11 +199,10 @@ def _closed(played: plays.Played) -> plays.Answer:
     return plays.close(played)
 
 
-def test_a_refill_gives_the_next_allocation_a_new_waf_vm_with_nothing_the_last_learner_left(standing_stack):
+def test_the_next_allocation_gets_a_new_waf_vm_with_nothing_the_last_learner_left(standing_stack):
     token = uuid.uuid4().hex
     played = _played_to_plant_in(standing_stack)
     try:
-        slot = slot_of(played.allocation)
         planted = run(WAF, ["sh", "-c", f"printf '%s\\n' {shlex.quote(token)} > {CANARY} && cat {BOOT_ID}"],
                       allocation=played.allocation)
         assert planted.ok, planted.output
@@ -229,10 +211,14 @@ def test_a_refill_gives_the_next_allocation_a_new_waf_vm_with_nothing_the_last_l
         closed = _closed(played)
     assert closed.ok, closed.text
 
-    settled = _settled_after_close(slot)
-    after = run(WAF, ["sh", "-c", f"cat {BOOT_ID}; cat {CANARY} 2>/dev/null; true"], slot=int(slot))
+    following = plays.play("w1")
+    try:
+        after = run(WAF, ["sh", "-c", f"cat {BOOT_ID}; cat {CANARY} 2>/dev/null; true"],
+                    allocation=following.allocation)
+    finally:
+        plays.close(following)
 
-    assert (settled.get("refill") or {}).get("state") == READY, (
-        f"slot {slot} did not settle after its refill: {settled}")
-    assert booted not in after.stdout, f"slot {slot}'s WAF is the VM the last allocation had, so no refill ran"
+    assert after.ok and after.stdout.strip(), after.output
+    assert booted not in after.stdout, (
+        f"allocation {following.allocation}'s WAF is the VM allocation {played.allocation} had")
     assert token not in after.stdout, f"the file the last learner wrote on the WAF is still there: {after.stdout}"
