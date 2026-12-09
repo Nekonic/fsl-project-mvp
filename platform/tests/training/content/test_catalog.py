@@ -180,7 +180,7 @@ def test_staff_list_the_stored_wargames_with_their_versions(source, as_staff):
     assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
     board = listed[0]
     assert {key: value for key, value in board.items() if key not in ("version", "probes")} == {
-        "id": "w1", **example("w1")["wargame"], "revision": 1, "passed_version": 1,
+        "id": "w1", **example("w1")["wargame"], "revision": 1, "passed_version": 1, "deleted": None,
         "waf_files": list(WafConfig().files)}
     assert {key: value for key, value in board["version"].items() if key != "saved"} == {
         "number": 1, "author": None, "check_state": "passed", "check_result": {"passed_by": "import"}}

@@ -1331,3 +1331,17 @@ def test_reads_of_one_score_at_once_work_it_out_once_and_share_it(monkeypatch):
         assert (len(made), answers) == (1, ["worked out"] * 4), (
             "review r53 W2: round 1069's score was worked out by every read at once, 10 to 16 s each")
         assert not service.making
+
+
+def test_a_range_is_not_opened_for_a_wargame_deleted_after_its_name_was_checked(db, cloud, monkeypatch):
+    from training.models import Wargame
+
+    checked = content.wargame_ids()
+    Wargame.objects.filter(pk="w2").update(deleted=timezone.now())
+    monkeypatch.setattr(content, "wargame_ids", lambda: checked)
+
+    with pytest.raises(errors.Invalid) as refusal:
+        allocations.open_allocation(None, "w2")
+
+    assert refusal.value.code == "unknown_wargame"
+    assert not Allocation.objects.filter(wargame_id="w2").exists()

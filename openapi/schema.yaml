@@ -2469,6 +2469,12 @@ paths:
   /api/staff/wargames/:
     get:
       operationId: staff_wargames
+      parameters:
+      - in: query
+        name: include_deleted
+        schema:
+          type: boolean
+          default: false
       tags:
       - staff
       security:
@@ -5535,6 +5541,10 @@ components:
         passed_version:
           type: integer
           nullable: true
+        deleted:
+          type: string
+          format: date-time
+          nullable: true
         waf_files:
           type: array
           items:
@@ -5545,6 +5555,7 @@ components:
           nullable: true
       required:
       - about
+      - deleted
       - id
       - lead
       - name

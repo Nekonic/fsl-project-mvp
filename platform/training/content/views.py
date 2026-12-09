@@ -128,12 +128,16 @@ def stored_wargame(found) -> dict:
 class Wargames(APIView):
     permission_classes = [permissions.IsStaff]
 
-    @extend_schema(tags=STAFF, responses=serializers.StaffWargameLine(many=True), operation_id="staff_wargames")
+    @extend_schema(tags=STAFF, parameters=[serializers.WargamesQuery],
+                   responses=serializers.StaffWargameLine(many=True), operation_id="staff_wargames")
     def get(self, request):
+        asked = serializers.WargamesQuery(data=request.query_params)
+        asked.is_valid(raise_exception=True)
         files = service.waf_files()
         return Response(serializers.StaffWargameLine(
-            [{**wargames.summary(found), "waf_files": files, "probes": service.probes_of(found.pk)}
-             for found in wargames.listed()], many=True).data)
+            [{**wargames.summary(found), "deleted": found.deleted, "waf_files": files,
+              "probes": service.probes_of(found.pk)}
+             for found in wargames.listed(asked.validated_data["include_deleted"])], many=True).data)
 
     @extend_schema(tags=STAFF, request=serializers.WargameExport, responses={201: serializers.StoredWargame},
                    operation_id="staff_wargame_create")

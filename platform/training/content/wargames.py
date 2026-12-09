@@ -208,11 +208,21 @@ def update(wargame_id: str, doc: object, base_revision: object, author=None) -> 
 
 
 def delete(wargame_id: str) -> None:
-    found = stored_wargame(wargame_id)
-    if in_use(found):
-        raise errors.Conflict(code="in_use")
-    Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())
+    with transaction.atomic():
+        found = stored().select_for_update().filter(pk=wargame_id).first()
+        if found is None:
+            raise errors.NotFound(code="not_found", path="wargame")
+        if in_use(found):
+            raise errors.Conflict(code="in_use")
+        Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())
     forget()
+
+
+def held_until_commit(wargame_id: str, path: str) -> Wargame:
+    found = stored().select_for_update().filter(pk=wargame_id).first()
+    if found is None or latest_passed(found) is None:
+        raise errors.Invalid(code="unknown_wargame", path=path)
+    return found
 
 
 def import_document(doc: object, author=None, into: str | None = None) -> Wargame:
@@ -231,7 +241,8 @@ def imported(given: Mapping[str, Any], author, into: str | None) -> Wargame:
         if found.versions.exists():
             raise errors.Conflict(code="conflict", path="into")
         named(found, given["wargame"])
-        found.save(update_fields=["name", "lead", "about"])
+        found.revision += 1
+        found.save(update_fields=["name", "lead", "about", "revision"])
         versioned(found, given["document"], author, PASSED, PASSED_BY_IMPORT)
     return found
 
@@ -255,7 +266,7 @@ def document(found: Wargame) -> dict[str, Any]:
     return {**summary(found), "document": version.document if version else None}
 
 
-def listed() -> list[Wargame]:
-    held = {found.pk: found for found in stored()}
+def listed(include_deleted: bool = False) -> list[Wargame]:
+    held = {found.pk: found for found in (Wargame.objects.all() if include_deleted else stored())}
     return [held[wargame_id] for wargame_id in in_number_order(held)]
 

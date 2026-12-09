@@ -490,7 +490,7 @@ def test_up_imports_the_example_wargames_into_a_store_that_holds_none():
     store = Store([])
 
     assert command().import_examples(store) == ["w1", "w2"]
-    assert store.calls == [("staff_wargames", {}), ("staff_wargame_import", {"into": None}),
+    assert store.calls == [("staff_wargames", {"include_deleted": True}), ("staff_wargame_import", {"into": None}),
                            ("staff_wargame_import", {"into": None})]
 
 
@@ -505,7 +505,15 @@ def test_up_imports_nothing_into_a_store_that_already_holds_a_wargame_version():
     store = Store([{"id": "w1", "version": {"number": 3}}, {"id": "w2", "version": None}])
 
     assert command().import_examples(store) == []
-    assert store.calls == [("staff_wargames", {})]
+    assert store.calls == [("staff_wargames", {"include_deleted": True})]
+
+
+def test_up_imports_nothing_into_a_store_whose_staff_deleted_every_wargame():
+    store = Store([{"id": "w1", "version": {"number": 1}, "deleted": "2026-12-09T00:00:00Z"},
+                   {"id": "w2", "version": {"number": 1}, "deleted": "2026-12-09T00:00:00Z"}])
+
+    assert command().import_examples(store) == []
+    assert store.calls == [("staff_wargames", {"include_deleted": True})]
 
 
 def test_an_example_stored_under_another_number_stops_up():
@@ -525,4 +533,5 @@ def test_up_calls_only_wargame_operations_the_schema_has():
     entries = tools.operation_entries(tools.contract())
 
     assert {"staff_wargames", "staff_wargame_import"} <= set(entries)
+    assert ("include_deleted", "query") in {(one["name"], one["in"]) for one in entries["staff_wargames"][2]["parameters"]}
     assert ("into", "query") in {(one["name"], one["in"]) for one in entries["staff_wargame_import"][2]["parameters"]}

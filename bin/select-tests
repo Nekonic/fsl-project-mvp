@@ -32,7 +32,7 @@ WHOLE_UNIT_SUITE = (
     "platform/cr/settings.py",
 )
 RANGE_FACING = (
-    "apps/", "wargames/", "cases/", "deploy/", "platform/", "test/", "bots/", "openapi/",
+    "apps/", "wargames/", "deploy/", "platform/", "test/", "bots/", "openapi/",
     "compose.yaml", "bin/acceptance",
 )
 NOT_RANGE_FACING = ("platform/tests/", "test/durations.json")

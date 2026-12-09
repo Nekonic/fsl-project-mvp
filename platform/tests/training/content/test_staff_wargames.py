@@ -10,6 +10,8 @@ from tests.shape import refused
 from tests.training.content.conftest import REPO, example
 from training.content import problems
 from training.content import wargames as stored
+from django.utils import timezone
+
 from training.models import Wargame, WargameVersion
 
 SHOP = {"name": "Shop", "lead": "Flask", "about": "A shop the club runs."}
@@ -214,3 +216,49 @@ def test_the_range_is_planned_from_each_passed_version_s_target(db):
 
 def test_every_example_document_is_named_by_its_folder(db):
     assert sorted(path.parent.name for path in (REPO / "wargames").glob("*/wargame.json")) == ["w1", "w2"]
+
+
+@pytest.mark.no_example_wargames
+def test_an_import_into_a_kept_wargame_moves_its_revision_so_a_save_read_before_it_is_refused(source, as_staff):
+    Wargame.objects.create(pk="w1")
+    read_before = as_staff.get("/api/staff/wargames/w1/").json()["revision"]
+
+    as_staff.post("/api/staff/wargames/import/?into=w1", examples.exported("w1"), format="json")
+
+    refused(as_staff.put("/api/staff/wargames/w1/", {**shop(), "base_revision": read_before}, format="json"),
+            409, "stale_revision")
+    assert as_staff.get("/api/staff/wargames/w1/").json()["name"] == example("w1")["wargame"]["name"]
+
+
+def test_the_staff_list_names_deleted_wargames_only_when_asked(source, as_staff):
+    created(as_staff)
+    as_staff.delete("/api/staff/wargames/w3/")
+
+    plain = as_staff.get("/api/staff/wargames/").json()
+    every = as_staff.get("/api/staff/wargames/", {"include_deleted": "true"}).json()
+
+    assert [(one["id"], one["deleted"] is not None) for one in plain] == [("w1", False), ("w2", False)]
+    assert [(one["id"], one["deleted"] is not None) for one in every] == [("w1", False), ("w2", False), ("w3", True)]
+
+
+def test_a_wargame_is_deleted_only_while_its_row_is_locked_against_a_range_opening(source, as_staff, monkeypatch):
+    from django.db import connection
+
+    seen = []
+    checked = stored.in_use
+    monkeypatch.setattr(stored, "in_use", lambda found: seen.append(len(connection.atomic_blocks)) or checked(found))
+    created(as_staff)
+    outside = len(connection.atomic_blocks)
+
+    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
+    assert seen == [outside + 1]
+
+
+def test_a_problem_saved_after_its_wargame_was_deleted_is_refused(source, as_staff, monkeypatch):
+    monkeypatch.setattr(problems, "validated", lambda doc: None)
+    Wargame.objects.filter(pk="w2").update(deleted=timezone.now())
+
+    answer = as_staff.post("/api/staff/problems/", factories.round_problem({"wargame": "w2"}), format="json")
+
+    refused(answer, 400, "unknown_wargame", "problem.wargame")
+    assert not problems.Problem.objects.filter(wargame_id="w2").exists()

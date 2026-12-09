@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 
 from cr import errors
@@ -67,10 +67,12 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
         chosen = sandbox.opening(looked, wargame_id, held_slots())
         begun = sandbox.begin_build(chosen.slot, wargame_id) if chosen.build else None
         try:
-            made = Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=chosen.slot,
-                                             opened_by=user if getattr(user, "pk", None) else None,
-                                             expires_at=timezone.now() + idle(sandbox.slot_ready(chosen.slot)),
-                                             browse_marker=uuid.uuid4().hex)
+            with transaction.atomic():
+                content.wargame_held_until_commit(wargame_id)
+                made = Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=chosen.slot,
+                                                 opened_by=user if getattr(user, "pk", None) else None,
+                                                 expires_at=timezone.now() + idle(sandbox.slot_ready(chosen.slot)),
+                                                 browse_marker=uuid.uuid4().hex)
         except BaseException:
             sandbox.unbegin_build(begun)
             raise

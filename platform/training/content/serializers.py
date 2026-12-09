@@ -116,7 +116,12 @@ class StaffWargame(serializers.Serializer):
     passed_version = serializers.IntegerField(allow_null=True)
 
 
+class WargamesQuery(serializers.Serializer):
+    include_deleted = serializers.BooleanField(required=False, default=False)
+
+
 class StaffWargameLine(StaffWargame):
+    deleted = serializers.DateTimeField(allow_null=True)
     waf_files = serializers.ListField(child=serializers.CharField())
     probes = RecordedProbes(allow_null=True)
 

@@ -47,6 +47,10 @@ def wargame_ids() -> set[str]:
     return stored_wargames.usable_ids()
 
 
+def wargame_held_until_commit(wargame_id: str) -> None:
+    stored_wargames.held_until_commit(wargame_id, "wargame")
+
+
 def snapshot_cases(snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
     if "cases" in snapshot:
         return [dict(case) for case in snapshot["cases"] or ()]
@@ -233,6 +237,7 @@ def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int
     expected = revision_given(base_revision) if problem_id is not None else None
     validated(doc)
     with transaction.atomic():
+        stored_wargames.held_until_commit(doc["problem"]["wargame"], "problem.wargame")
         if problem_id is None:
             found = Problem(author=author, author_name=author.username if author else "")
         else:

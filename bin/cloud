@@ -190,10 +190,10 @@ def example_wargames(root: Path = ROOT) -> list[tuple[str, dict]]:
 
 
 def import_examples(platform, root: Path = ROOT) -> list[str]:
-    status, listed = platform.operation("staff_wargames")
+    status, listed = platform.operation("staff_wargames", include_deleted=True)
     if status != 200:
         raise Refused(f"cloud: listing the stored wargames answered {status}: {said(listed)}")
-    if any(one.get("version") for one in listed):
+    if any(one.get("version") or one.get("deleted") for one in listed):
         return []
     held = {one["id"] for one in listed}
     imported = []
