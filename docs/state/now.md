@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-10 09:15 (UTC+9)
+갱신: 2026-12-10 13:15 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,8 +17,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4, P5). P6로 손님이 워게임의 정상 요청을 그대로 보내고(쓰는 요청은 계획마다 한 번, 나머지는 읽기), w2에도 손님이 드나들어 방어자 실수를 셈(user-orders #189). 정상 요청이 없는 워게임은 실수를 세지 않고, 출발지가 다 막히면 바로 끝남(user-orders #187). w1 손님이 jiwoo, minseo로 로그인하고 3번 글을 읽음. `max_ranges`보다 높은 번호에 선 stack도 한도에 셈. P7로 워게임이 저장소의 버전 문서가 됨: w1, w2는 레포의 `wargames/w{1,2}/wargame.json`을 `bin/cloud`가 가져온 버전 1이고, 스태프 API로 만들기, 고치기(기준 revision), 지우기, 내보내기, 가져오기를 함. 2026-12-10 04:39-04:51 replace, 07:50-07:51 refresh로 배포 |
-| `dev`와 VM | VM이 `origin/dev`와 같은 코드(12-10 07:51 refresh; 그 뒤 `dev`에는 문서 커밋만 더함). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4, P5). P6로 손님이 워게임의 정상 요청을 그대로 보내고(쓰는 요청은 계획마다 한 번, 나머지는 읽기), w2에도 손님이 드나들어 방어자 실수를 셈(user-orders #189). 정상 요청이 없는 워게임은 실수를 세지 않고, 출발지가 다 막히면 바로 끝남(user-orders #187). w1 손님이 jiwoo, minseo로 로그인하고 3번 글을 읽음. `max_ranges`보다 높은 번호에 선 stack도 한도에 셈. P7로 워게임이 저장소의 버전 문서가 됨: w1, w2는 레포의 `wargames/w{1,2}/wargame.json`을 `bin/cloud`가 가져온 버전 1이고, 스태프 API로 만들기, 고치기(기준 revision), 지우기, 내보내기, 가져오기를 함. P8로 워게임 버전은 자기 점검(`staff_wargame_check`)을 통과해야 쓰임: 점검이 그 버전으로 range를 따로 만들어 기준을 줄마다 확인하고 probes를 `/data/probes/<id>/v<n>`에 남긴 뒤 range를 지움. 통과한 버전이 없는 워게임은 문제와 누르기에서 `wargame_not_checked`. w1, w2 버전 1은 12-10 점검으로 통과(w1 19분, w2 3분). 2026-12-10 10:48-10:49, 11:17-11:18 refresh로 배포 |
+| `dev`와 VM | VM이 `origin/dev`와 같은 코드(12-10 11:18 refresh; 그 뒤 `dev`에는 문서 커밋만 더함). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform`(12-10 04:51 replace부터), 내부 주소 http://192.168.2.247:8000 |
 | 미리 만든 range | 0개(`cloud.yaml`의 `compute.pool` w1 0, w2 0). `compute.max_ranges` 4: 번호 1-4. Nova 한도로는 다섯이지만 compute 노드가 다섯 번째를 못 놓음. 플랫폼의 `CR_OPENSTACK_MAX_RANGES=4`(12-10 04:52 `bin/cloud up`) |
 | 쓰는 VM | 아무도 range를 열지 않으면 `cr-platform`, `cr-dev` 두 대뿐(12-10 06:30 `openstack server list`). 열린 range마다 VM 네 대. 다섯 개를 한꺼번에 누르면 넷은 201, 하나는 503 `range_quota_full`(12-10 05:19) |
