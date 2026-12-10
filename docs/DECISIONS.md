@@ -107,7 +107,8 @@ in the same commit. Below it the entries are append-only, newest last.
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack named `w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
-- Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (stack named like a check's), kept alive by an open, a try and a read while it builds, one try at a time (another meanwhile answers `409 try_running`), closed by staff or after 15 minutes with none of these, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
+- Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (stack named like a check's), kept alive by an open, a try and a read while it builds, one try at a time (another meanwhile answers `409 try_running`), closed by staff or after 15 minutes with none of these, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised, one line per engine, rule and signature with how many, and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
+- Staff write a wargame on the 워게임 관리 screen in the order of the gate-1 picture: name, tech, description, image, port, the site shown, starting IDS rules (empty for a new wargame), objectives, benign and attack requests (a request as raw HTTP text, a tool run as one command line), sandbox mission steps, and the check; the judge files follow from the objectives' judges; the problem editor offers only wargames a version of which passed, and staff play a saved problem before publishing it from 직접 해보기. (2026-12-10)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15896,3 +15897,40 @@ day breaks whatever round is running.
 - Range VMs: the Ubuntu role images (waf, infra) keep the stock timers too, since `deploy/roles/*/install.sh` masks
   none; a range has no route to the Internet (`docs/OPENSTACK.md` §2.6), so a run at boot downloads nothing and
   installs nothing, only spends CPU and disk right after boot. The wargame guide masks them in target images.
+
+## 2026-12-10 — 워게임 관리: the staff screen that writes a wargame
+
+User-orders #184 P10 and #188, on the gate-1 picture (시안 2 and the guide's step 7): "'보내 보기'를 누르면 kali에서
+보내고, 울린 IDS 알림과 바뀐 목표가 나옴. 노리는 목표를 고름", for a benign request "기대 응답 코드와 응답에 꼭 있어야 할
+글자를 적고 '보내 보기'로 확인", and the user's answer of 2026-12-09 to Q1: the screen has a 시작 IDS 룰 field and a new
+wargame starts with none.
+
+- `front/src/pages/staff/Wargames.tsx` lists the wargames (`w<n> 이름`, the latest version with its check state, the
+  version that passed when it is another) beside `panes/staff/WargameEditor.tsx`. The editor's fields run in the
+  picture's order: 이름 (required), 사용 기술 and 설명 (optional), 이미지 (`staff_images`), 포트 (the allow list,
+  80 for a new wargame), 사이트 주소 (shown, never typed: the stored wargame's `site`, which `staff_wargames` and
+  `staff_wargame` now carry, or the next free number on the domain of the others for a new one), 시작 IDS 룰, 목표,
+  정상 요청, 공격 요청, 샌드박스 미션 단계 (the document's `missions`, shown in sandbox rounds by the 12-07 rule), 점검.
+  Saving sends `base_revision`; a `409 stale_revision` shows the current revision and a reload; a `409 in_use` on
+  delete says a problem or an open range uses the wargame.
+- The judge files are not a field: `judge_files` is the files the objectives' judges read (`reset` for the value
+  judges, `check` for `check`), in that order, so the two cannot disagree.
+- An objective's key is made for it (`objective-<n>`) and never shown; the check names it by the objective's name.
+  A request's name is kept the same way (`benign-<n>`, `attack-<n>`), and a check line names a request by its title.
+- A request is written as raw HTTP text: the request line with its query, the headers, a blank line, then the form
+  body (`name=value&…`) or a JSON body, the way practitioners write a request in a proxy's repeater; `%`, `&`, `=` in
+  a name and a line break are written `%25`, `%26`, `%3D`, `%0A` so every example entry reads back unchanged
+  (`wargameDocument.test.ts`). The prefetch is two fields, 앞 페이지 and 앞 페이지에서 가져올 값. A tool run is one
+  command line, quoted as a shell would.
+- 보내 보기 opens the writing range when none is open (or on `range 열기`), waits while it builds, then sends
+  the row as drafted, without its name, its aimed objectives or an empty `expect`, so a row can be tried before it is
+  saved. Only one row sends at a time. A try may run up to 20 minutes on the client (a w1 sqlmap dump took 205 s on
+  12-10), past the 90 s other calls wait. The screen reads the range every 3 s while it builds and every 30 s after,
+  so it never keeps a ready range alive by reading it.
+- A try's alerts are grouped by engine, rule and signature with a `count`, most first: on 12-10 one sqlmap try
+  answered 16,204 alerts one by one, about 880 KB. 고르기 on an alert line writes its signature into 기대 알림
+  (`expect`), which the author may cut to the part that names the attack. A check's attack line names each alert
+  once with `x<n>` the same way, so a sqlmap line fits its 500 characters.
+- The problem editor offers only wargames a version of which passed its check (the one a problem already names stays
+  listed). 직접 해보기 on a saved problem opens a range of its wargame and goes to the range page with the problem;
+  `GET /api/problems/<id>/` answers an unpublished problem to staff, and the range page offers it to them.

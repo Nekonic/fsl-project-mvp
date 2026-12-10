@@ -138,14 +138,16 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 - git 저장소에는 문제가 없음. 예전 레슨 F1~F6, 과정 c1, c2, 시나리오 1.1~4.1은 지웠음.
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
   가져오기(`/api/staff/problems/import/`)만 씀.
-- 스태프 페이지(`/staff/problems/`)가 아래 API를 그대로 씀.
+- 스태프 페이지 워게임 관리(`/staff/wargames/`)와 문제 관리(`/staff/problems/`)가 아래 API를 그대로 씀. 문제 편집기는
+  점검을 통과한 버전이 있는 워게임만 고르고, 저장한 문제의 직접 해보기는 그 워게임 range를 열어 대기실로 감.
+  `GET /api/problems/<id>/`는 스태프에게 공개 전 문제도 답함.
 
 | 스태프 API | 용도 |
 |---|---|
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
 | `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.bot_steps[0]`)로 옴 |
 | `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
-| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
+| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
 | `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록) |
@@ -340,14 +342,17 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                Missions(레드팀 메모의 단계와 목표, AttackState.missions)
                Brief(useRoundBrief: 메모에 보일 라운드 문제나 워게임 설명, 대기실의 ProblemText)  Mistakes(사람 방어자의 남은 실수 기회 줄)
                registry.ts  패널 id → 컴포넌트 표
-               staff/  ProblemList  ProblemEditor  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
-                       MissionsEditor(문제의 미션 단계, 학습자 자리에 공격이 있을 때만)
+               staff/  ProblemList  ProblemEditor(직접 해보기 포함)  ProblemImport(문제 JSON 가져오기)  PostureList  PostureEditor
+                       MissionsEditor(문제의 미션 단계는 학습자 자리에 공격이 있을 때만, 워게임의 샌드박스 미션 단계)
+                       WargameList(워게임 목록, 워게임 JSON 가져오기)  WargameEditor(워게임 문서 한 장과 점검)
+                       WargameRequests(정상 요청, 공격 요청, 보내 보기 응답)  wargameRange.ts(작성용 range와 점검 읽기)
+                       wargameDocument.ts(워게임 문서 타입, 요청을 HTTP 원문으로 읽고 쓰기, 목표에서 판정 파일 계산)
                        document.ts(문제와 posture 문서의 타입, 빈 라운드 설정, 분과 초, 학습자 자리에 맞춘 봇 단계 이름, 워게임별 묶기)
   src/pages/   얇은 배치: 어떤 패널을 어디에 둘지. Login  Signup  Home  RoundLobby(대전 방식, 봇 쪽 난이도)
                RoundAttack(샌드박스 라운드면 두 경로 모두 SandboxConsole)  RoundDefence  Result(복기 링크)  Debrief(복기: 봇, 의도, 타임라인, 점수)
                Records(내 기록 목록과 기록 한 건)  Access(VPN 프로필, 워게임별 공격 대상 주소, kali SSH 설정)
                Password(비밀번호 바꾸기. 바꿔야 하는 계정은 바꾸기 전까지 대부분의 API가 `password_change_required`로 거부됨)
-               staff/(Problems  Postures  Users  Range)
+               staff/(Wargames  Problems  Postures  Users  Range)
                roundText.ts(라운드 이름, 끝난 이유 문구)  rangeAsk.ts(range 페이지에서 고른 문제와 대전 방식을 기억)
   src/console/ Console.tsx(layouts.ts의 선언대로 레일과 본문을 그림. 레일 항목마다 편이 있으면 블루팀·레드팀 묶음으로 그림. 오른쪽 열 없음)  Memo.tsx(본문 왼쪽 아래 둥근 버튼과 문제 메모: 제목과 요약, 누르면 본문, 레드팀이면 미션과 닫혔을 때 달성 수. 열린 칸의 편을 따름. 상태는 편마다 localStorage)  RoundHeader.tsx
                roundOver.ts(라운드가 끝났는지와 끝난 이유를 한곳에서 판단)
@@ -1152,7 +1157,8 @@ sudo docker compose start platform refill
    있고, 적지 않으면 400 미만이면 통과임. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
 3. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
-   문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음.
+   문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음. 스태프 화면
+   워게임 관리(`/staff/wargames/`)는 같은 문서를 칸마다 쓰고 6, 7의 보내 보기와 점검도 그 화면에서 함.
 4. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
 5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
@@ -1160,7 +1166,7 @@ sudo docker compose start platform refill
    버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽음(짓는
    동안만 range를 살려 둠). `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
    보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS·WAF
-   알림, 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. 한 range에서는 한 번에 하나만 보내고, 보내는 중에 또 보내면
+   알림(엔진, 룰, signature마다 한 줄과 건수 `count`), 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. 한 range에서는 한 번에 하나만 보내고, 보내는 중에 또 보내면
    `409 try_running`. `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘.
 7. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
