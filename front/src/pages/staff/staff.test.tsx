@@ -281,43 +281,6 @@ describe("Range", () => {
     const link = [...page.container.querySelectorAll("a")].find((one) => one.textContent === t("allocation.name", { allocation: 895 }));
     expect(link?.getAttribute("href")).toBe("/allocations/895");
   });
-
-
-  it("shows the probes a wargame already has when this page started no recording", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/staff/range/") return json({ slots: [] });
-      if (url === "/api/staff/wargames/") {
-        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], case_file: "",
-          waf_files: [], objectives: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } }]);
-      }
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain("18/20"));
-    expect(page.container.textContent).toContain("2026");
-    expect(page.container.querySelector(".badge")).toBeNull();
-  });
-
-  it("asks before 만들기 takes a slot, with no lead line explaining the button", async () => {
-    const posted: string[] = [];
-    vi.stubGlobal("confirm", vi.fn(() => false));
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST") posted.push(url);
-      if (url === "/api/staff/range/") return json({ slots: [] });
-      if (url === "/api/staff/wargames/") {
-        return json([{ id: "w1", title: "Community board", image: "", public_url: "", hosts: [], case_file: "",
-          waf_files: [], objectives: [], probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 18 } }]);
-      }
-      return new Promise<Response>(() => undefined);
-    }));
-    const page = render(<Range params={{}} />);
-    await vi.waitFor(() => expect(page.container.textContent).toContain("18/18"));
-    fireEvent.click(page.getByText(t("range.record")));
-    expect(window.confirm).toHaveBeenCalledOnce();
-    expect(posted).toEqual([]);
-  });
 });
 
 describe("Users password reset", () => {

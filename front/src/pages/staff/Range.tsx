@@ -1,29 +1,24 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, ApiError, waitUntil, type Schemas } from "../../api/client";
-import { useResource, useRowAction } from "../../api/hooks";
-import { clock, count, day } from "../../format";
+import { api, ApiError, type Schemas } from "../../api/client";
+import { useResource } from "../../api/hooks";
 import { to } from "../../links";
 import type { PageProps } from "../../routes";
 import { AppPage } from "../../shell/AppPage";
 import { rememberWargames, wargameName } from "../../wargame";
-import { errorLine, errorText, t, tFor } from "../../strings";
-import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Progress, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow, RowActions } from "../../ui";
+import { errorText, t, tFor } from "../../strings";
+import { Badge, Button, Card, CardHead, ErrorNotice, Loading, PageBody, Row, Stack, Table, Text, type Column, type TextTone, ServerStates, OpRow } from "../../ui";
 
 type SlotLine = Schemas["SlotLine"];
 type SlotStanding = Schemas["SlotStanding"];
 type Server = Schemas["Server"];
-type Wargame = Schemas["StaffWargameLine"];
-type ProbeProgress = Schemas["ProbeProgress"];
 type Fabric = Schemas["Fabric"];
 
-const PROBE_READ_EVERY_MS = 3_000;
 const SLOT_READ_EVERY_MS = 5_000;
 const HOSTS = ["kali", "waf", "infra", "target"];
 
 type SlotState = "allocated" | "idle" | "running" | "failed";
 
 const SLOT_TONE: Record<Exclude<SlotState, "running">, TextTone> = { allocated: "info", idle: "ok", failed: "danger" };
-const PROBE_TONE: Record<string, TextTone> = { done: "ok", failed: "danger" };
 const SERVER_TONE: Partial<Record<Server["state"], TextTone>> = { setting_up: "warn", building: "warn", failed: "danger" };
 
 function slotStateOf(slot: SlotLine): SlotState {
@@ -64,11 +59,10 @@ function SlotProblems({ standing, slot }: { standing: SlotStanding | undefined; 
   );
 }
 
-function SlotsCard({ slots, pool, poolReading, probeAllocations }: {
+function SlotsCard({ slots, pool, poolReading }: {
   slots: SlotLine[];
   pool: Map<number, SlotStanding>;
   poolReading: boolean;
-  probeAllocations: Set<number>;
 }) {
   const columns: Column<SlotLine>[] = [
     { key: "slot", label: t("lobby.slot"), kind: "key", cell: (slot) => t("slot.stack", { slot: slot.slot }) },
@@ -92,7 +86,7 @@ function SlotsCard({ slots, pool, poolReading, probeAllocations }: {
       cell: (slot) => slot.allocation === null
         ? null
         : <Button tone="link" small href={to.allocation(slot.allocation)}>
-          {t(probeAllocations.has(slot.allocation) ? "range.allocation_probe" : "allocation.name", { allocation: slot.allocation })}
+          {t("allocation.name", { allocation: slot.allocation })}
         </Button>,
     },
     { key: "servers", label: t("range.col.servers"), cell: (slot) => (slotStateOf(slot) === "running" ? null : <Servers standing={pool.get(slot.slot)} reading={poolReading} />) },
@@ -190,88 +184,6 @@ function OperationsCard({ notCloud, onRange, onPool }: { notCloud: ApiError | un
   );
 }
 
-function useProbeProgress(allocation: number | undefined): ProbeProgress | undefined {
-  const [progress, setProgress] = useState<ProbeProgress | undefined>(undefined);
-  useEffect(() => {
-    if (allocation === undefined) return undefined;
-    const abort = new AbortController();
-    void waitUntil(
-      () => api.get("/api/staff/probes/{allocation_id}/", { params: { allocation_id: allocation }, signal: abort.signal }),
-      (shown) => shown.state !== "recording",
-      { every: PROBE_READ_EVERY_MS, signal: abort.signal, onRead: setProgress },
-    ).catch(() => undefined);
-    return () => abort.abort();
-  }, [allocation]);
-  return progress;
-}
-
-type RecordedProbes = Wargame["probes"];
-
-function RecordedState({ probes }: { probes: RecordedProbes }) {
-  if (!probes) return null;
-  return <Text small>{`${day(probes.recorded_at)} ${clock(probes.recorded_at)}`}</Text>;
-}
-
-function ProbeState({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
-  if (!progress) return <RecordedState probes={probes} />;
-  return (
-    <Row>
-      {progress.state === "recording"
-        ? <Badge tone="warn">{tFor("range.probe_state", progress.state)}</Badge>
-        : <Text tone={PROBE_TONE[progress.state]}>{tFor("range.probe_state", progress.state)}</Text>}
-      <Text small>{t("allocation.name", { allocation: progress.allocation })}</Text>
-    </Row>
-  );
-}
-
-function ProbeCases({ progress, probes }: { progress: ProbeProgress | undefined; probes: RecordedProbes }) {
-  if (!progress) return probes ? <Text mono>{`${count(probes.recorded)}/${count(probes.total)}`}</Text> : null;
-  const finished = progress.done.length + progress.failed.length;
-  return (
-    <Stack gap="sm">
-      <Text mono>{`${count(finished)}/${count(progress.total)}`}</Text>
-      {progress.state === "recording" && <Progress value={finished} max={progress.total} label={t("range.col.cases")} />}
-      {progress.failed.map((failure) => (
-        <Text key={failure.case} mono tiny tone="danger">{`${failure.case} ${errorLine({ path: "", code: failure.code })}`}</Text>
-      ))}
-    </Stack>
-  );
-}
-
-function RecordingCard({ wargames, allocations, onAllocation }: { wargames: Wargame[]; allocations: Map<string, number>; onAllocation: (wargame: string, allocation: number) => void }) {
-  const record = useRowAction<string, "post", "/api/staff/wargames/{wargame_id}/probes/record/">("post", "/api/staff/wargames/{wargame_id}/probes/record/");
-  return (
-    <Card>
-      <CardHead title={t("range.recording")} />
-      <Table variant="grid" rows={wargames} rowKey={(wargame) => wargame.id}
-        columns={[
-          { key: "wargame", label: t("col.wargame"), kind: "nowrap", cell: (wargame) => <WargameName id={wargame.id} /> },
-          { key: "state", label: t("col.state"), kind: "nowrap", cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="state" /> },
-          { key: "cases", label: t("range.col.cases"), cell: (wargame) => <ProbeRow allocation={allocations.get(wargame.id)} probes={wargame.probes} part="cases" /> },
-          {
-            key: "record", label: "", kind: "end",
-            cell: (wargame) => (
-              <RowActions error={record.errorFor(wargame.id) && errorText(record.errorFor(wargame.id))}>
-                <Button small busy={record.busyFor(wargame.id)} onClick={() => {
-                  if (!window.confirm(t("range.confirm.record", { wargame: wargameName(wargame.id) }))) return;
-                  void record.run(wargame.id, { params: { wargame_id: wargame.id } })
-                    .then((said) => said.data && onAllocation(wargame.id, said.data.allocation));
-                }}>
-                  {t("range.record")}
-                </Button>
-              </RowActions>
-            ),
-          },
-        ]} />
-    </Card>
-  );
-}
-
-function ProbeRow({ allocation, probes, part }: { allocation: number | undefined; probes: RecordedProbes; part: "state" | "cases" }) {
-  const progress = useProbeProgress(allocation);
-  return part === "state" ? <ProbeState progress={progress} probes={probes} /> : <ProbeCases progress={progress} probes={probes} />;
-}
-
 export function slotsChanging(slots: SlotLine[]): boolean {
   return slots.some((slot) => slotStateOf(slot) === "allocated" || slotStateOf(slot) === "running");
 }
@@ -298,7 +210,6 @@ export function Range(_props: PageProps) {
   useReadWhileChanging(range.data?.slots, range.reload, pool.reload);
   const wargames = useResource("/api/staff/wargames/", {});
   rememberWargames(wargames.data);
-  const [probeAllocations, setProbeAllocations] = useState<Map<string, number>>(new Map());
   const bySlot = new Map((pool.data?.slots ?? []).map((standing) => [standing.slot, standing]));
   const poolRefused = pool.error && !pool.error.has("range_not_cloud") ? pool.error : undefined;
   return (
@@ -306,14 +217,10 @@ export function Range(_props: PageProps) {
       <PageBody>
         <Stack>
             {range.error ? <ErrorNotice error={range.error} /> : !range.data ? <Loading>{t("common.loading")}</Loading> : (
-              <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} probeAllocations={new Set(probeAllocations.values())} />
+              <SlotsCard slots={range.data.slots} pool={bySlot} poolReading={!pool.data && !pool.error} />
             )}
             {poolRefused && <ErrorNotice error={poolRefused} />}
             <OperationsCard notCloud={pool.error?.has("range_not_cloud") ? pool.error : undefined} onRange={(slots) => range.setData({ slots })} onPool={() => { range.reload(); pool.reload(); }} />
-            {wargames.error ? <ErrorNotice error={wargames.error} /> : !wargames.data ? <Loading>{t("common.loading")}</Loading> : (
-              <RecordingCard wargames={wargames.data} allocations={probeAllocations}
-                onAllocation={(wargame, allocation) => setProbeAllocations((was) => new Map(was).set(wargame, allocation))} />
-            )}
         </Stack>
       </PageBody>
     </AppPage>
