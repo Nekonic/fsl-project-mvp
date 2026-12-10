@@ -12,6 +12,7 @@ in the same commit. Below it the entries are append-only, newest last.
 ### Scoring
 
 - The primary score is the objectives the red team took; the target's own judge files decide a loss (taken loot that exactly matches the values `/opt/range/reset` printed at round start, or an objective `/opt/range/check` prints), never the platform's belief about an attack. (2026-11-19, 2026-12-09)
+- 판정 is whether the DB was taken, decided by the target's data alone; 대응 is whether the defence blocked it before the data left. A looted objective falls at the end of the earliest attack request or tool run whose answer the platform kept and that held the submitted values (`timed_by: answer`), else at the end of the action `attribute()` credits (`action`; at the submission over the store's actions, again at the judge with the WAF log's requests), else at the submission (`submission`); the submission time is kept apart (`submitted_at`), and every "before it fell" (deny spends, WAF versions, the objective's attack actions) reads the fall. (2026-12-11)
 - The score is which objectives the red team took, in the order the wargame's document writes them (`objectives`, 2026-12-10), with no difficulty and no sum (2026-12-08); each lost objective carries detection O/X and response O/X, shown on the result and the debrief with the time from the objective's first attack action to the first response (a number whenever response is O, in whole seconds rounded up and never under 1, so a response already in place reads 1), never in the score. (2026-12-03)
 - An objective's attack actions are every action before it fell from each attacker origin that sent an attack before it fell (a declared attack case, or an action whose alert survives `expect`), or from every attacker origin that sent anything when none did; a corp loss that overlaps an action keeps that action's span and every earlier send of its own declared case, refused or not. Detection O: any of them drew an alert that survives `expect`. (2026-12-03)
 - Response O: before the objective fell, an origin those actions came from was spent by a `deny` in the WAF error log (a `limit_req` spend still spends the origin but is no response), or a WAF version went live after their first alert (after their first action when none alerted) whose replay test (run by the platform after the version went live, shown to no player) refused none of the benign cases and replayed their own logged requests under fresh markers and the WAF refused the attack among them: every replayed action that alerted, or every replayed case attack when none alerted, or any one when only free requests were replayed; an IDS version never counts. (2026-11-23, 2026-12-06, 2026-12-08)
@@ -121,7 +122,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - `README.md` and `docs/ARCHITECTURE.md` are Korean; other repo files may be Korean or English. (2026-11-20)
 - Every name the code creates takes the prefix `cr`. (2026-11-13)
 - An IDS only alerts: every text about an IDS rule test or IDS mistake says the rule alerted on (알림을 냄) a benign case, never that it blocked one. (2026-12-01)
-- No learner screen shows a score or points, and objectives carry no difficulty anywhere (2026-12-08): an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result and debrief tables head the column 탈취 with O or an empty cell, beside the detection and response marks. (2026-12-06, 2026-12-08)
+- No learner screen shows a score or points, and objectives carry no difficulty anywhere (2026-12-08): an objective the attacker took shows 탈취됨 in red text (a penalty loss 방어 실패로 잃음), one not taken shows nothing, and the result and debrief tables head the column 탈취 with O or an empty cell, beside the detection and response marks; the result's 탈취 시각 column gives when the data left (2026-12-11). (2026-12-06, 2026-12-08, 2026-12-11)
 - Everything on a screen, a learner's or staff's, has a reason the person looking at it needs it; an item nobody can give that reason for is removed, not kept as a label (the user, 2026-12-08: "화면에는 다 이유가 있어야해", on the attack bot cards and the ATT&CK labels). (2026-12-08)
 - An imported problem lands unpublished, and the import screen says so. (2026-12-01)
 - Staff read every kept round on 기록; a learner reads only their own rounds of published problems. (2026-12-04)
@@ -137,7 +138,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Neither console has a right column: Kibana and the terminal take the full width, and the learner's own task is a memo behind a round button at the bottom left of the work area: the problem's title and summary, a click on it grows into the body (paragraphs, `##` headings, `-` lists) scrolling inside, icons only (grow, shrink, ×), no 접기/펼치기 text; a pvp round shows the wargame's name and description. The blue console never lists the objectives and has no 적용 기록. (2026-12-07)
 - The red memo lists missions under the summary, with the done count beside the closed button: the steps (단계) and then the objectives (목표). Steps come from the wargame document's `missions` unless the problem's `round.missions` replaces them (`[]`: none). A problem's own non-empty steps show in every matchup; the wargame's steps show in a sandbox round only, every other round the objectives only (user-orders #176, 2026-12-07). A step is done when the platform's own records show the action, refused or not (a request under its path from an attacker origin, a Kali command or tool run of its program, any loot submission); an objective is done only when the target's ground truth says it fell, never on a penalty. (2026-12-07)
 - The red console's panes carry facts, not explanations: its rail holds 출발지 IP (현재 IP, 남은 IP, the unspent IPs in a dropdown (`<select>`, IP and country name, the worn one selected), lost IPs as IP, time and `deny` or `limit_req` when the defence spent it), 탈취 데이터, and for staff 공격 케이스. (2026-12-08)
-- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row and the objectives it took point at it. (2026-12-04)
+- The debrief shows one row per typed shell line, named by the tool on it that reached the target, with that line's own requests (method, path, status), alerts and count of requests not listed, each origin its requests left from with their count (`origins`) when there is more than one, its first eight commands split as the shell splits them, quotes kept whole, with the count of commands left out (`command_rest`), and the alerts those requests drew on rows of their own that name the line's row (`for_row`), one per origin and rule whatever WAF version was live; case and tool-run rows list their requests the same way and their alerts name them in `for_row` the same way; a tool inside a command substitution (`echo $i $(curl …)`) is the line's tool when only the substitution names the target; the site pane's requests are a row of their own (`via: site`), every request a line, the page's assets included, and their alerts name it in `for_row` too; request paths are shown percent-decoded; a loot submission is its own row at the submission's time and the objectives it took point at it; an objective's row sits at the moment its data left, says what that moment is (제출한 값을 가져온 공격이 끝난 시각, 제출 전 마지막 공격이 끝난 시각 or 탈취 데이터를 제출한 시각), and under 대응 X names the first WAF version or deny that came after the data left. (2026-12-04, 2026-12-11)
 - The result's origin table lists only origins that sent something: free actions, cases or a refusal that spent them. (2026-12-04)
 - A spent origin is 차단된 IP on every screen, in the debrief and in the bot prompt (출발지 IP 5.188.10.10이 deny로 차단됨, 출발지 IP가 모두 차단됨), never 잃은 IP or IP를 잃음; an objective the attacker took keeps its own words. (2026-12-06)
 - A badge marks only something in progress; a finished state is a coloured word, and no title carries a count, an engine name or a tag the list or editor below it already shows. (2026-12-06)
@@ -16084,3 +16085,48 @@ held one, and nothing had written that file since 2026-11-22.
   from it either way.
 
 Replaces: `web-proxy|/var/lib/session|stamp(?:ing)? proxy` except `docs/TROUBLESHOOTING.md`, `platform/tests/test_guardrails.py`
+
+## 2026-12-11 — 판정 is whether the DB was taken; 대응 is whether it was blocked before the data left
+
+The user (user-orders #193): "대응이랑 판정을 헷갈리는거 같은데 명확하게 해야해. 게임에서의 승패 판정은 DB를 털었냐가
+판정이고". Asked "목표가 털린 시각을 무엇으로 잡을까요?", the user chose "데이터가 나간 시각": the time an objective falls
+is when its data left the target, the end of the attack request or tool run that brought back the values later
+submitted, not the moment the loot was submitted.
+
+The case that showed it (P11, round 1628 on a w3 scratch wargame, its rows since removed): the first sqlmap from origin
+5.188.10.108 started 00:33:33 UTC+9 and read some account hashes; the defender's WAF version with `SecRuleEngine On`
+went live 00:35:50, after which every request from that origin got a 403; the bot submitted the loot at 00:36:47, so
+게시판 계정 일부 탈취 was recorded as fallen at 00:36:47. Response was X only because a version's replay never resends
+tool requests; a `deny` between 00:35:50 and 00:36:47 would have given 대응 O though the data had already left.
+
+- Whether an objective was taken is unchanged: the target's own data (loot matching the round-start reset values,
+  `check` for check-judged objectives). The detection and response marks stay feedback on a lost objective.
+- What the platform keeps of an action's answer, measured in the code before the change: a free request's and a
+  site-pane request's whole answer came back to the caller and only the status was stored; an HTTP case's curl wrote
+  the body to `/dev/null` on the box; a tool run's output stays on kali in `/var/lib/cr-runs/<run>/output` while the
+  stack stands and the platform kept no copy; a Kali terminal command is recorded by auditd as its argv only; the WAF
+  audit record carries no response body (`SecAuditLogParts ABCFHJZ`, 2026-12-07).
+- Now: a free request, a site-pane request and an HTTP case (its curl now prints the body before its `-w` line) note
+  at once which reset values their answer showed, by account name only (`Action.meta.values_held`); a value counts
+  in any encoding the check's probes already hide (`domain.scoring.fall.encodings`, used by `baseline.redact`). At a
+  submission that takes an objective the platform reads every tool run's output from kali in one call
+  (`sandbox/attacker.run_answers`, 2 MiB a run, length-prefixed so output cannot fake another run), takes the time the
+  run's `exit` file was written as its end (a run still going ends at the submission), and keeps the result on an
+  ended run's action (`values_held`, `answered_at`) so it is read once.
+- The fall (`domain.scoring.fall.fall_of`): going through the kept answers in the order they ended, the first one
+  after which the submitted values seen so far take the objective by its own judge (`loot.tiers_fired`, as the check's
+  `objective_lost` line does) sets it (`answer`). When none does, the end of the action `attribute()` credits
+  (`action`), and with none, the submission (`submission`). Each objective one submission takes gets its own fall.
+  `ObjectiveLoss` keeps `achieved_at` (the fall), `submitted_at`, `timed_by` and `timed_marker` (migration
+  `scoring/0008`). A terminal request is in the store only through the WAF log, so the judge credits again, with the
+  origin requests, a loss timed by `action` or `submission` (`scoring.score.credited_again`).
+- The response mark, the time to respond and the attack actions already read `achieved_at`, so a `deny` or a WAF
+  version after the data left now earns no response (`version_after_loss`, `origin_spent_after_loss`). Round 1628's
+  shape and its opposite are unit tests (`tests/domain/test_fall.py`, `tests/scoring/test_fall_time.py`).
+- Screens: the result table gains 탈취 시각; the debrief puts the objective's row at the fall and the submission row at
+  its own time, says what the row's time is, and under 대응 X names the first WAF version or deny that came after the
+  data left. The unused `missed.*_after_loss` strings say 목표가 이미 털린 뒤라 instead of 공격자가 이미 목표를 달성한 뒤라.
+- Limits: a run's end bounds when its values left, so a `deny` in the middle of a long sqlmap run that had already
+  printed the values still counts as before the fall; a value the tool printed in another encoding (hex, base64) is
+  not seen and the fall falls back to the credited action. The P11 question stays open for a WAF version that went
+  live before the data left and refused a tool run live: its replay still leaves tool requests out.

@@ -249,6 +249,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                addresses.py(라운드마다 출발지·고객 주소 무작위 추첨)
                bots.py(난이도)
                scoring/  correlate.py  metrics.py(케이스별 알림과 corroborated, 출발지별 자유 행동)  corroborate.py  objectives.py
+                         fall.py(loot로 잃은 목표의 시각: 값이 담긴 응답, 고른 행동, 제출 순)
   users/       accounts.py(로그인, 가입, 승인, 삭제. 가입은 이메일 필수이고 `CR_SIGNUP_FROM`에 적은 대역에서 온 요청만, 사용 중지는 DisabledAccount로 승인 대기와 구분)  turnstile.py(Cloudflare Turnstile siteverify 호출 하나, 키가 없으면 꺼짐)  permissions.py(SessionAuthentication, CsrfChecked, IsStaff)
                blocks.py(로그인 차단, SignInBlock. 실패와 가입 횟수는 한 시간짜리 SignInCount 행이고, 셀 때마다 지난 행을 지움)
                vpn.py(계정마다 VPN 프로필 하나, VpnProfile: 발급, 조회, 폐기, 라운드 kali에 붙이고 떼기, 포트 맵 쓰기)
@@ -315,7 +316,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
                loot.py      경계: 판정 파일 /opt/range/reset 실행(소유자와 권한 확인, 120초), 제출한 loot 읽기와 값 맞추기
                effect.py    경계: 판정 파일 /opt/range/check 실행과 그 출력 읽기
                baseline.py  라운드 시작 baseline, 비밀값 가리기
-               losses.py    loot 제출, corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
+               losses.py    loot 제출(목표마다 데이터가 나간 시각을 정함), corp 변경 관찰, 목표, 방어 실패 때 남은 목표를 penalty로 잃음
                score.py     점수, 종료 시각까지 자르기
   testing/     fakecloud.py  fakes.py(가짜 runner, 가짜 ES)  fakerange.py  factories.py(영어 자리표시 문제)
   tests/       domain/  seams/  users/  telemetry/  scoring/  training/{content,round,attack,defence}/  contract/
@@ -698,7 +699,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ```
 {pending,
- objectives:{lost:[{key, name, detected, responded, response_seconds, attributed_marker, penalty, window_actions, window_origins}],
+ objectives:{lost:[{key, name, detected, responded, response_seconds, attributed_marker, penalty, window_actions, window_origins,
+                    fell_at, submitted_at, timed_by}],
              kept:[{key, name}]},
  free_actions:{by_origin:[{ip, actions, alerts, refused, requests, alerted_requests, rule_refused, denied, limited}]}}
 ```
@@ -707,7 +709,17 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   끝난 라운드에서 남은 목표를 모두 대응 없이 잃은 것으로 세며(`scoring.losses.penalise_kept`), 귀속(`attributed_marker`)이
   없고 가중치도 없음.
 - `objectives`: 대상의 정답 데이터로만 정함(`penalty` 손실은 위의 예외). board는 loot가 라운드 시작 때 무작위 비밀번호로 새로 정한 뒤 읽은 해시와 정확히 같을 때, corp는
-  라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
+  라운드 시간 안에 바이너리 로그에 변경이 남았을 때 잃은 것임. 잃은 여부는 이렇게 대상 데이터로 정하고, 잃은 시각(`fell_at`,
+  `ObjectiveLoss.achieved_at`)은 데이터가 나간 시각임(DECISIONS 2026-12-11). loot로 잃은 목표는 제출한 값 가운데 맞은 값이
+  처음으로 그 목표를 잃게 할 만큼 담긴 공격 행동의 응답이 끝난 시각이고(`timed_by: answer`,
+  `domain.scoring.fall.fall_of`), 그런 응답이 없으면 `attribute()`가 고른 행동이 끝난 시각(`action`), 그것도 없으면
+  제출 시각(`submission`)임. 제출 시각은 `submitted_at`에 따로 둠. 플랫폼이 보관하는 응답: 자유 요청과 사이트 창 요청은
+  응답 본문에서, HTTP 케이스는 curl 출력에서 그 자리에서 어떤 reset 값이 보였는지만 `Action.meta.values_held`(계정 이름)에
+  적음. 도구 실행은 제출 때 kali의 `/var/lib/cr-runs/<run>/output`을 읽고(`sandbox/attacker.run_answers`, 실행마다
+  2 MiB까지) `exit` 파일이 쓰인 시각을 끝난 시각으로 씀. 끝난 실행은 `values_held`, `answered_at`을 적어 두고 다시 읽지 않음.
+  kali 터미널에서 친 명령의 응답과 WAF 감사 기록(응답 본문 없음)은 보관하지 않음. 그래서 `action`, `submission`으로 정한
+  시각은 판정 때 접근 로그의 출발지 요청까지 넣어 `attribute()`로 다시 정함(`scoring.score.credited_again`). corp
+  목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
   목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). 공격을 보낸 출발지는 선언된 공격
@@ -726,6 +738,11 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   대응이 없으면 비어 있음. `ObjectiveLoss.seen`과 방어 상태의 `seen`은 `detected`를 그대로 담음.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
   생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음. 복기 타임라인은 판정 대기 동안 목표 행에 탐지와 대응 O/X 대신 판정 대기라고 씀.
+- `fell_at`, `submitted_at`, `timed_by`: 목표를 잃은 시각(데이터가 나간 시각), loot 제출 시각, 그 시각을 정한 규칙
+  (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 penalty 손실은 null). 결과 표는
+  `fell_at`을 탈취 시각 열에 보임. 복기는 목표 행을 `fell_at`에, 탈취 데이터 제출 행을 `submitted_at`에 두고, loot 목표 행
+  아래에 그 시각이 무엇인지와, 대응 X일 때 데이터가 나간 뒤에 온 첫 WAF 버전이나 deny(`missed`의 `version_after_loss`,
+  `origin_spent_after_loss`, 복기 `objectives[].blocked_after`)를 씀.
 - `free_actions`: 자유 행동을 출발지별로.
 - 케이스마다 TP, FP, FN, TN으로 나누는 점수는 없음(2026-11-29). 정상 케이스는 룰 테스트의 통과 조건으로만 씀.
 - 출발지 요청: WAF 접근 로그에서 라운드 시작부터 끝까지 이 라운드의 공격 출발지(현재 출발지와 소진된 출발지 모두, `Origin` 행)에서 온
@@ -734,7 +751,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   `training/attack/actions.actions`가 한 줄마다 `origin_request` 행동(마커 `log:<문서 id>`, 시각 상관)을 덧붙이고,
   선언된 케이스가 아니므로 `free_actions`로만 셈. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
   그 출발지를 목표를 잃기 전에 소진하면 대응 O임. 점수는 판정 때 접근
-  로그를 읽으므로 로그가 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 봄.
+  로그를 읽으므로 로그가 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
+  `action`, `submission` 시각을 접근 로그의 요청까지 넣어 다시 정함(위).
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냄. 같은
   `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙임. 접근 로그에는 헤더와 본문이 없으므로
   본문 없이 보내고 POST, PUT, PATCH는 `body_missing`으로 표시하며, 그 줄은 테스트의 `actions`에 넣지 않아 버전 대응의
