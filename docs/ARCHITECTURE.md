@@ -717,9 +717,15 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   응답 본문에서, HTTP 케이스는 curl 출력에서 그 자리에서 어떤 reset 값이 보였는지만 `Action.meta.values_held`(계정 이름)에
   적음. 도구 실행은 제출 때 kali의 `/var/lib/cr-runs/<run>/output`을 읽고(`sandbox/attacker.run_answers`, 실행마다
   2 MiB까지) `exit` 파일이 쓰인 시각을 끝난 시각으로 씀. 끝난 실행은 `values_held`, `answered_at`을 적어 두고 다시 읽지 않음.
-  kali 터미널에서 친 명령의 응답과 WAF 감사 기록(응답 본문 없음)은 보관하지 않음. 그래서 `action`, `submission`으로 정한
-  시각은 판정 때 접근 로그의 출발지 요청까지 넣어 `attribute()`로 다시 정함(`scoring.score.credited_again`). corp
-  목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
+  제출 때 아직 돌던 실행은 제출 시각에 끝난 것으로 보고 `going`을 붙이며, 그 응답이 목표를 정하면 `submission`임.
+  목표마다 값이 담긴 응답을 `ObjectiveLoss.answers`(마커, 끝난 시각, 계정 이름, `going`)에 둠. WAF가 403, 429, 503으로
+  막은 요청은 아무것도 가져오지 않았으므로 `attribute()`가 고르지 않음(`domain.scoring.fall.answered_until`; 제출 때는
+  `Action.meta.status`, 판정 때는 접근 로그의 상태). 접근 로그에 요청이 있는 행동은 WAF가 막지 않은 마지막 요청이 끝난
+  시각에 끝난 것으로 봄. 제출 때 아직 돌던 실행은 접근 로그에 요청이 없으면 시작 시각이 아니라 제출 시각에 끝난 것으로 봄.
+  kali 터미널에서 친 명령의 응답과 WAF 감사 기록(응답 본문 없음)은 보관하지 않음. 그래서 판정이 loot 손실의 시각을 접근
+  로그의 출발지 요청과 행동마다의 요청까지 넣어 다시 정함(`scoring.score.timed_again`, `lifecycle.settle`이 아직 도는
+  실행을 넘김): 보관한 응답은 그 행동의 WAF가 막지 않은 마지막 요청에서 끝나고(`domain.scoring.fall.capped`), 고른 행동도
+  다시 고름. corp 목표(`timed_by: check`)는 아래의 트랜잭션 시각임. 그 시각은 트랜잭션의 `original_commit_timestamp`(마이크로초)이고,
   초 단위인 `SET TIMESTAMP`는 그 값이 없을 때만 씀. 그 시각에 겹친 공격 행동이 없으면 `attributed_marker`는 비어 있고,
   정상 케이스는 `attributed_marker`가 되지 않음. 목표의 공격 행동(`domain.scoring.objectives.attack_actions`)은
   목표를 잃기 전에 공격을 보낸 출발지 모두의, 목표를 잃기 전 행동임(`by_origin`). 공격을 보낸 출발지는 선언된 공격
@@ -739,7 +745,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `window_actions`: 그 목표의 공격 행동 수, `window_origins`: 그 행동들의 출발지(`penalty` 손실은 0과 빈 목록, 이 값이
   생기기 전에 저장된 점수는 null). 콘솔은 이 두 값을 쓰지 않음. 복기 타임라인은 판정 대기 동안 목표 행에 탐지와 대응 O/X 대신 판정 대기라고 씀.
 - `fell_at`, `submitted_at`, `timed_by`: 목표를 잃은 시각(데이터가 나간 시각), loot 제출 시각, 그 시각을 정한 규칙
-  (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 penalty 손실은 null). 결과 표는
+  (`answer`, `action`, `submission`, `check`; 이 값이 생기기 전에 저장된 점수와 손실, penalty 손실은 null). 결과 표는
   `fell_at`을 탈취 시각 열에 보임. 복기는 목표 행을 `fell_at`에, 탈취 데이터 제출 행을 `submitted_at`에 두고, loot 목표 행
   아래에 그 시각이 무엇인지와, 대응 X일 때 데이터가 나간 뒤에 온 첫 WAF 버전이나 deny(`missed`의 `version_after_loss`,
   `origin_spent_after_loss`, 복기 `objectives[].blocked_after`)를 씀.
@@ -752,7 +758,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   선언된 케이스가 아니므로 `free_actions`로만 셈. 그 출발지가 목표의 공격 출발지면(위) 목표의 공격 행동에 들어가고,
   그 출발지를 목표를 잃기 전에 소진하면 대응 O임. 점수는 판정 때 접근
   로그를 읽으므로 로그가 늦게 들어와도 됨. loot 제출과 corp 변경 관찰은 DB의 행동만 보고, 판정이 loot 손실의
-  `action`, `submission` 시각을 접근 로그의 요청까지 넣어 다시 정함(위).
+  시각을 접근 로그의 요청까지 넣어 다시 정함(위).
   WAF 룰 테스트(`training/defence/rules.attack_requests`)는 이 요청을 자유 요청으로 함께 다시 보냄. 같은
   `(method, host, path)` 줄은 한 번만 보내고 결과를 그 줄의 마커 모두에 붙임. 접근 로그에는 헤더와 본문이 없으므로
   본문 없이 보내고 POST, PUT, PATCH는 `body_missing`으로 표시하며, 그 줄은 테스트의 `actions`에 넣지 않아 버전 대응의

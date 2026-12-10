@@ -161,9 +161,10 @@ screen (2026-12-08, user-orders #186). 판정 is whether the DB was taken; 대�
 whether the defence blocked it before the data left (2026-12-11, user-orders
 #193: "게임에서의 승패 판정은 DB를 털었냐가 판정이고"). So a looted objective falls
 when its data left: the end of the attack request or tool run whose kept answer
-held the submitted values (else the credited action's end, else the
-submission, which is kept apart), and "before it fell" below means before that
-moment. Objectives are listed in the order
+held the submitted values, a run ending with its last request the WAF let
+through (else the end of the last attack before the submission that the WAF did
+not refuse with a 403, 429 or 503, else the submission, which is kept apart),
+and "before it fell" below means before that moment. Objectives are listed in the order
 the wargame's document writes them (`objectives`). An objective's attack actions
 are every action, before it fell, from each attacker origin that sent an
 attack before it fell: a declared attack case, or an action whose alert
