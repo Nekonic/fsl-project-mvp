@@ -79,6 +79,24 @@ def judge_baseline(judged: Sequence[str], objectives: Sequence[Mapping[str, Any]
     return {"values": values, "fallen": sorted(fallen)}
 
 
+JUDGE_PATHS = {RESET: loot.RESET, CHECK: effect.CHECK}
+
+
+def judge_file_stat(name: str, reach: Reach) -> loot.FileStat:
+    return loot.stat_of(JUDGE_PATHS[name], reach(SITE_ROLE))
+
+
+def lost_now(objectives: Sequence[Mapping[str, Any]], reach: Reach) -> list[str]:
+    named = checked_names(objectives)
+    return [named[one.objective]["key"] for one in effect.lost(reach(SITE_ROLE), named)]
+
+
+def takes(rule: Mapping[str, Any], text: str, values: Mapping[str, str]) -> bool:
+    truth = dict(values)
+    fired, _ = loot.tiers_fired({"tiers": [dict(rule)]}, loot.matched(text, truth), truth)
+    return bool(fired)
+
+
 def ground_truth(wargame: Mapping[str, Any], reach: Reach | None = None,
                  objectives: Sequence[Mapping[str, Any]] = ()) -> dict:
     return judge_baseline(judge_files(wargame), objectives, reach)
