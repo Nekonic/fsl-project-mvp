@@ -112,6 +112,7 @@
   "error.round_started": "이미 시작한 라운드입니다.",
   "error.round_open": "아직 끝나지 않은 라운드가 있습니다.",
   "error.check_running": "이미 점검하고 있습니다.",
+  "error.try_running": "이미 보내 보고 있습니다.",
   "error.round_closed": "끝난 라운드입니다.",
   "error.round_not_started": "아직 시작하지 않은 라운드입니다.",
   "error.round_running": "라운드가 끝나야 결과를 볼 수 있습니다.",

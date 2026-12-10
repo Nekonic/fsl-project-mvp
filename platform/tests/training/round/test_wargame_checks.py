@@ -1,7 +1,9 @@
 import json
+import threading
 import time
 from contextlib import nullcontext
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
@@ -268,3 +270,27 @@ def test_a_check_another_process_opened_is_in_the_range_plan_at_once_so_its_stac
     as_staff.post("/api/staff/wargames/w1/check/")
 
     assert "w1.check2" in stored.targets()
+
+
+def test_beating_ends_only_after_its_last_beat_is_written(monkeypatch):
+    writing, written = threading.Event(), []
+
+    class Rows:
+        def filter(self, **given):
+            return self
+
+        def update(self, **given):
+            writing.set()
+            time.sleep(0.2)
+            written.append(given)
+            return 1
+
+    monkeypatch.setattr(checks, "Allocation", SimpleNamespace(objects=Rows()))
+    monkeypatch.setattr(checks, "BEAT_SECONDS", 0.0)
+
+    with checks.beating(7):
+        assert writing.wait(5)
+    ended = len(written)
+    time.sleep(0.3)
+
+    assert ended >= 1 and len(written) == ended

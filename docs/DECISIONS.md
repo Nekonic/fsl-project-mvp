@@ -106,7 +106,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack named `w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
-- Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (stack named like a check's), kept alive by every read and try, closed by staff or after 15 minutes with neither, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
+- Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (stack named like a check's), kept alive by an open, a try and a read while it builds, one try at a time (another meanwhile answers `409 try_running`), closed by staff or after 15 minutes with none of these, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15831,12 +15831,17 @@ screen is P10.
   allocation is open, the site keeps the wargame's own name). `201` with the range's state; while one is open for that
   wargame the answer is `409` with that one's state, never a second range; `503 range_quota_full` past
   `compute.max_ranges`. `GET` (`staff_wargame_range_read`) answers `building`, `ready` or `closed`, the site address
-  and the version, and keeps the range alive; `DELETE` (`staff_wargame_range_close`) closes it and deletes the stack.
-- Idle time `TRY_RANGE_IDLE_SECONDS` = 900 in `cr/config.py`: with no read and no try for 15 minutes the refill
+  and the version, and keeps the range alive only while it builds, so a screen left reading a ready range does not
+  hold one of the four for good (an open again renews it, answered `409`); `DELETE` (`staff_wargame_range_close`) closes it and deletes the stack.
+- Idle time `TRY_RANGE_IDLE_SECONDS` = 900 in `cr/config.py`: with no open, no try and no read while it builds for 15 minutes the refill
   worker's `expire` chore closes the allocation and its stack goes. The range took 157 s to build on 2026-12-10
   (w2), so an author who stops to rewrite a request for a few minutes keeps it, and a closed editor frees one of the
   four ranges a quarter of an hour later. A try in flight holds the allocation open. Nothing renews it after a
   platform restart, so it closes the same way, once its idle time passes; it never leaves a stack standing.
+- One try at a time on a range: a try while another runs on it answers `409 try_running` and sends nothing, since a
+  second attack's `reset` would rotate the values the first compares its answer with, and a second attack's change
+  would show in the first's `check` after. A try stops its beat (`checks.beating` joins its thread) before it renews
+  the idle time, so the beat's 120 s grace never lands after the 15 minutes.
 - `POST .../range/try/` (`staff_wargame_try`) takes `{"kind": "benign" | "attack", "entry": {...}}`, one entry in the
   document's own request shape (`domain/wargames.py` `tried_errors`; the name may be left out; an attack's
   `objectives` must name the version's objectives). Nothing is stored. A benign entry goes out from the customers'

@@ -1157,10 +1157,11 @@ sudo docker compose start platform refill
 5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
 6. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
-   버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽으며
-   range를 살려 둠. `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
+   버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽음(짓는
+   동안만 range를 살려 둠). `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
    보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS·WAF
-   알림, 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. `DELETE`로 닫고, 읽기도 보내 보기도 없이 15분이 지나면 닫힘.
+   알림, 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. 한 range에서는 한 번에 하나만 보내고, 보내는 중에 또 보내면
+   `409 try_running`. `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘.
 7. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 

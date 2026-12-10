@@ -6383,6 +6383,7 @@ components:
       - suricata_syntax
       - too_many
       - tool_unavailable
+      - try_running
       - turnstile_failed
       - turnstile_required
       - turnstile_unavailable

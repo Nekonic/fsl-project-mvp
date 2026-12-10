@@ -167,11 +167,13 @@ def beating(allocation_id: int) -> Iterator[None]:
         finally:
             connection.close()
 
-    threading.Thread(target=beat, daemon=True, name="cr-check-beat").start()
+    beater = threading.Thread(target=beat, daemon=True, name="cr-check-beat")
+    beater.start()
     try:
         yield
     finally:
         stop.set()
+        beater.join()
 
 
 def settle(at: datetime | None = None) -> list[int]:

@@ -1,6 +1,6 @@
 import itertools
 import json
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 
 import pytest
@@ -101,16 +101,26 @@ def test_a_second_open_answers_409_with_the_range_already_open_and_builds_no_oth
     assert Allocation.objects.filter(purpose="try", closed=None).count() == 1
 
 
-def test_a_read_keeps_the_range_alive_and_idle_time_closes_it_and_returns_its_stack(as_staff, trying):
+def test_a_read_renews_a_building_range_but_leaves_a_ready_one_to_its_idle_time(as_staff, trying, monkeypatch):
     shown = opened(as_staff)
-    Allocation.objects.filter(pk=shown["allocation"]).update(expires_at=timezone.now() + timedelta(seconds=5))
+    soon = timezone.now() + timedelta(seconds=5)
+    Allocation.objects.filter(pk=shown["allocation"]).update(expires_at=soon)
 
     as_staff.get(RANGE.format("w1"))
-    kept = Allocation.objects.get(pk=shown["allocation"]).expires_at
 
-    assert kept > timezone.now() + timedelta(seconds=trials.TRY_RANGE_IDLE_SECONDS - 60)
+    assert Allocation.objects.get(pk=shown["allocation"]).expires_at == soon
+    monkeypatch.setattr(trials.allocations, "ready", lambda held: False)
+    as_staff.get(RANGE.format("w1"))
+    assert Allocation.objects.get(pk=shown["allocation"]).expires_at > timezone.now() + timedelta(
+        seconds=trials.TRY_RANGE_IDLE_SECONDS - 60)
+
+
+def test_idle_time_closes_the_range_and_returns_its_stack(as_staff, trying):
+    shown = opened(as_staff)
     Allocation.objects.filter(pk=shown["allocation"]).update(expires_at=timezone.now() - timedelta(seconds=1))
+
     allocations.expire()
+
     closed = as_staff.get(RANGE.format("w1")).json()
     assert closed["state"] == "closed" and closed["closed_reason"] == "allocation_expired"
     assert not any(one.has_stack() and one.wargame == "w1.check1" for one in trying.held.values())
@@ -146,6 +156,48 @@ def test_a_try_beats_its_allocation_while_it_runs_and_leaves_it_the_whole_idle_t
     assert beaten == [shown["allocation"]]
     assert Allocation.objects.get(pk=shown["allocation"]).expires_at > timezone.now() + timedelta(
         seconds=trials.TRY_RANGE_IDLE_SECONDS - 60)
+
+
+def test_a_try_stops_its_beat_before_it_renews_the_idle_time(as_staff, trying, monkeypatch):
+    opened(as_staff)
+    order = []
+
+    @contextmanager
+    def beat(allocation_id):
+        yield
+        order.append("beat stopped")
+
+    kept = trials.kept_alive
+    monkeypatch.setattr(trials, "beating", beat)
+    monkeypatch.setattr(trials, "kept_alive", lambda held: order.append("kept alive") or kept(held))
+
+    as_staff.post(TRY.format("w1"), {"kind": "benign", "entry": SEARCH}, format="json")
+
+    assert order == ["beat stopped", "kept alive"]
+
+
+def test_a_second_try_while_one_runs_on_the_range_answers_try_running_and_sends_nothing(as_staff, trying,
+                                                                                        monkeypatch):
+    opened(as_staff)
+    nested = []
+    fire = trials.attack.fire_probe
+
+    def fire_and_try_again(held, hosts, entry, marker):
+        if not nested:
+            nested.append(None)
+            nested[0] = as_staff.post(TRY.format("w1"), {"kind": "attack", "entry": SQLMAP}, format="json")
+        return fire(held, hosts, entry, marker)
+
+    monkeypatch.setattr(trials.attack, "fire_probe", fire_and_try_again)
+
+    first = as_staff.post(TRY.format("w1"), {"kind": "attack", "entry": SQLMAP}, format="json")
+
+    assert first.status_code == 200, first.content
+    refused(nested[0], 409, "try_running", "range")
+    slot = next(one for one in trying.held.values() if one.wargame == "w1.check1")
+    assert len(slot.box.matching("sqlmap")) == 1
+    later = as_staff.post(TRY.format("w1"), {"kind": "attack", "entry": SQLMAP}, format="json")
+    assert later.status_code == 200, later.content
 
 
 def test_a_try_on_a_range_still_building_answers_range_unavailable(as_staff, trying, monkeypatch):

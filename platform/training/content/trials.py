@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import threading
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any
 
@@ -35,6 +37,8 @@ FAILURES = checks.FAILURES
 pause = time.sleep
 clock = time.monotonic
 detection_only_on: set[int] = set()
+trying_on: set[int] = set()
+trying_guard = threading.Lock()
 beating = checks.beating
 
 
@@ -100,7 +104,7 @@ def read_range(wargame_id: str) -> dict[str, Any]:
     held = open_one(wargame_id) or last_one(wargame_id)
     if held is None:
         raise errors.NotFound(code="not_found", path="range")
-    if held.closed is None and still_open(held):
+    if held.closed is None and still_open(held) and not allocations.ready(held):
         kept_alive(held)
     held.refresh_from_db()
     return state(held)
@@ -127,6 +131,18 @@ def ready_range(wargame_id: str) -> Allocation:
     return held
 
 
+@contextmanager
+def trying_alone(held: Allocation) -> Iterator[None]:
+    with trying_guard:
+        if held.pk in trying_on:
+            raise errors.Conflict(code="try_running", path="range")
+        trying_on.add(held.pk)
+    try:
+        yield
+    finally:
+        trying_on.discard(held.pk)
+
+
 def entry_given(given: object, document: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     asked = given if isinstance(given, Mapping) else {}
     kind, entry = asked.get("kind"), asked.get("entry")
@@ -141,13 +157,14 @@ def tried(wargame_id: str, given: object) -> dict[str, Any]:
     version = WargameVersion.objects.get(wargame_id=wargame_id, number=held.checked_version)
     kind, entry = entry_given(given, version.document)
     declared = catalog.built(wargame_id, version.number, version.document)
-    with allocations.keeping_open(held), beating(held.pk):
+    with trying_alone(held), allocations.keeping_open(held):
         try:
-            if held.pk not in detection_only_on:
-                defence.detection_only(held)
-                detection_only_on.add(held.pk)
-            return {"kind": kind, "version": version.number,
-                    **(attacked(held, declared, entry) if kind == ATTACK else served(held, declared, entry))}
+            with beating(held.pk):
+                if held.pk not in detection_only_on:
+                    defence.detection_only(held)
+                    detection_only_on.add(held.pk)
+                return {"kind": kind, "version": version.number,
+                        **(attacked(held, declared, entry) if kind == ATTACK else served(held, declared, entry))}
         finally:
             kept_alive(held)
 

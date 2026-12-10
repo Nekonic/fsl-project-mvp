@@ -17,8 +17,12 @@ def opened_range() -> dict:
     deadline = time.monotonic() + plays.ROOM_WAIT
     while True:
         answer = plays.ask("staff_wargame_range", plays.operator(), wargame_id=WARGAME)
-        if answer.status in (201, 409):
+        if answer.status == 201:
             break
+        if answer.status == 409:
+            left = plays.ask("staff_wargame_range_close", plays.operator(), wargame_id=WARGAME)
+            assert left.status == 204 and time.monotonic() < deadline, left.text
+            continue
         assert refused_for_room(answer.status, answer.codes) and time.monotonic() < deadline, (
             f"could not open the writing range of {WARGAME}: {answer.status} {answer.text}")
         time.sleep(min(plays.retry_after(answer), 30.0))
