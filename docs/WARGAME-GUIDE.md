@@ -1,8 +1,10 @@
 # 워게임 만들기 가이드
 
-빈 OpenStack 프로젝트에서 시작해 워게임의 target 이미지를 Glance에 올리기까지를 순서대로 적었습니다. 예제는
-워게임 1(커뮤니티 게시판)이고, 워게임 2(기업 사이트)가 다른 곳은 단계마다 따로 적었습니다. 두 예제의 파일은
-`wargames/w1/image/`, `wargames/w2/image/`에 있습니다.
+빈 OpenStack 프로젝트에서 시작해 학습자가 그 워게임으로 문제를 풀게 되기까지를 순서대로 적었습니다. 예제는
+워게임 1(커뮤니티 게시판)이고, 워게임 2(기업 사이트)가 다른 곳은 단계마다 따로 적었습니다. 두 예제는 서비스를
+docker compose로 띄웁니다(가 방식). 서비스를 컨테이너 없이 VM에 바로 설치하는 나 방식은 워게임 1의 게시판을
+HTTPS 443으로 올리는 예제(나 예제)로 따로 적었습니다. 두 예제의 파일은 `wargames/w1/image/`, `wargames/w2/image/`에
+있습니다.
 
 명령은 단계 0에서 정한 셸 변수를 씁니다. 같은 셸에서 차례로 붙여 넣으면 됩니다. 단계마다 끝에 확인 명령이
 있습니다. 확인 결과가 적힌 것과 다르면 다음 단계로 넘어가지 말고 그 단계를 다시 봅니다.
@@ -16,6 +18,10 @@
 | 4 | 판정 파일 넣기 | 작업용 VM |
 | 5 | 재부팅 확인과 정리 | 작업용 VM |
 | 6 | 이미지로 저장 | 내 PC |
+| 7 | 워게임 만들기와 보내 보기 | 스태프 화면 워게임 관리 |
+| 8 | 점검 | 스태프 화면 워게임 관리 |
+| 9 | 문제 만들기, 직접 해보기, 연습한 워게임 지우기 | 스태프 화면 문제 관리, 플랫폼 VM |
+| 10 | 막힐 때 | |
 
 ## range에서 target VM이 받는 것
 
@@ -78,7 +84,7 @@ W=w1
 | `FLAVOR` | `compute.flavors.target`, 없으면 `dba.small` | 작업용 VM 크기. range의 target과 같아야 디스크가 맞음 |
 | `TAG` | 없음(`dev`의 커밋) | 예제의 컨테이너 이미지 태그. `.github/workflows/images.yml`이 `dev`에 push된 커밋마다 `cr-board`, `cr-corp`, `cr-corp-db`를 그 커밋 이름으로 올림. 자기 서비스면 필요 없음 |
 | `KEY` | `keys.key_file` | 플랫폼 VM과 작업용 VM에 ssh로 들어가는 키 |
-| `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2` |
+| `W` | 없음 | 만들 워게임 번호. 예제는 `w1`, `w2`. 새 워게임은 비어 있는 가장 작은 번호를 받으므로, 예제 둘만 있는 플랫폼에서 나 예제는 `w3` |
 
 사이트 이름은 `w<번호>.<사이트 도메인>`입니다. 워게임 2처럼 서비스가 자기 이름을 알아야 하면 2단계에서 씁니다.
 
@@ -183,11 +189,18 @@ ssh -i "$KEY" -o StrictHostKeyChecking=accept-new ubuntu@$ADDR 'lsb_release -ds;
 
 `ACTIVE`, `Ubuntu 24.04...`, `HTTP/2 ...`가 나오면 인터넷까지 됩니다. ssh가 바로 안 되면 1분쯤 뒤 다시 합니다.
 
-예제 파일을 작업용 VM에 올립니다.
+예제 파일을 작업용 VM에 올립니다. 가 방식 예제(w1, w2)는 그 워게임의 이미지 파일을 올립니다.
 
 ```bash
 scp -i "$KEY" -r wargames/$W/image ubuntu@$ADDR:/tmp/$W
 ssh -i "$KEY" ubuntu@$ADDR "ls -R /tmp/$W"
+```
+
+나 예제는 게시판 소스를 올립니다.
+
+```bash
+scp -i "$KEY" -r apps/board ubuntu@$ADDR:/tmp/board
+ssh -i "$KEY" ubuntu@$ADDR "ls /tmp/board"
 ```
 
 ## 2. 서비스 올리기
@@ -198,9 +211,11 @@ ssh -i "$KEY" ubuntu@$ADDR "ls -R /tmp/$W"
   `docker compose up -d --wait`로 DB가 healthy가 된 뒤에 웹 서비스를 띄웁니다. Docker의 재시작 정책으로 띄우면
   Docker가 `depends_on`을 보지 않고 모든 컨테이너를 한꺼번에 띄워, 웹 서비스가 DB를 못 찾고 죽었다가 다시 뜨기를
   되풀이합니다(워게임 1에서 30~55초). `pull_policy: never`로 부팅 때 이미지를 받으러 나가지 않습니다.
-- 나) VM에 바로 설치. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다.
+- 나) VM에 바로 설치. apt나 설치 스크립트로 깔고 `sudo systemctl enable <서비스>`로 부팅 때 뜨게 합니다. 2.2,
+  2.3을 건너뛰고 2.4로 갑니다.
 
-어느 쪽이든 서비스는 포트 하나로 받습니다. 이 아래 명령은 작업용 VM에서 실행합니다.
+어느 쪽이든 서비스는 포트 하나로 받습니다. 80, 443, 3000, 5000, 8000, 8080, 8443 중 하나여야 하고, 보통 웹이면
+80이나 443입니다. 이 아래 명령은 작업용 VM에서 실행합니다.
 
 ```bash
 ssh -i "$KEY" ubuntu@$ADDR
@@ -319,6 +334,113 @@ systemctl is-enabled board-up.service
 
 서비스마다 `Up ... (healthy)`이고 `200`, `enabled`가 나오면 됩니다. 워게임 2는 `corp-up.service`를 봅니다.
 
+### 2.4 나) VM에 바로 설치: 게시판을 HTTPS 443으로
+
+워게임 1과 같은 게시판(`apps/board`)을 컨테이너 없이 설치합니다. MySQL과 nginx는 apt로 깔고, 게시판은 Python 가상
+환경에 넣어 systemd 유닛으로 띄웁니다. nginx가 자체 서명 인증서로 443에서 HTTPS를 받아 게시판(127.0.0.1:8000)에
+넘깁니다. range의 WAF는 이 443에 HTTPS로 붙고 인증서를 확인하지 않으므로 자체 서명 인증서로 충분합니다.
+
+먼저 사이트 이름을 적습니다. 인증서 이름에 씁니다.
+
+```bash
+SITE=w3.<사이트 도메인>
+```
+
+MySQL, nginx, 게시판을 빌드할 패키지를 깔고 게시판의 DB와 계정을 만듭니다. mysql-server는 설치하면서 서비스를 켜고
+부팅 때 뜨도록 등록합니다. root는 비밀번호 없이 소켓으로 들어갑니다.
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-venv python3-dev build-essential pkg-config libmysqlclient-dev mysql-server nginx
+sudo mysql -e "CREATE DATABASE board CHARACTER SET utf8mb4; CREATE USER 'board'@'localhost' IDENTIFIED BY 'board'; GRANT ALL ON board.* TO 'board'@'localhost';"
+```
+
+게시판을 `/opt/board`에 넣고 처음 데이터까지 넣습니다.
+
+```bash
+sudo install -d -m 0755 /opt/board
+sudo cp -r /tmp/board/. /opt/board/
+cd /opt/board
+sudo python3 -m venv venv
+sudo venv/bin/pip install -r requirements.txt Django==3.2.4 setuptools
+sudo install -d posts/static/vendor
+sudo curl -fsSL -o posts/static/vendor/bootstrap.min.css https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css
+sudo env BOARD_DB_HOST=localhost venv/bin/python manage.py collectstatic --noinput
+sudo env BOARD_DB_HOST=localhost venv/bin/python manage.py migrate --noinput
+sudo env BOARD_DB_HOST=localhost venv/bin/python manage.py seed
+```
+
+Django는 워게임 1의 `apps/board/Dockerfile`과 같은 3.2.4입니다. 이 판의 `QuerySet.order_by`에는 SQL 인젝션
+취약점 CVE-2021-35042가 있고, 워게임 1의 sqlmap 공격 요청이 이것을 씁니다. Django 3.2는 Python 3.12(Ubuntu 24.04)에서
+빠진 `distutils`를 쓰므로 그것을 대신 주는 setuptools를 같이 깝니다. `BOARD_DB_HOST=localhost`면 게시판이 MySQL
+소켓으로 붙습니다.
+
+게시판을 띄우는 유닛을 만들고 켭니다. gunicorn은 root가 아닌 `board` 계정으로 돕니다.
+
+```bash
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin board
+sudo tee /etc/systemd/system/board.service >/dev/null <<'EOF'
+[Unit]
+Description=board (gunicorn)
+Requires=mysql.service
+After=mysql.service
+
+[Service]
+User=board
+Group=board
+WorkingDirectory=/opt/board
+Environment=BOARD_DB_HOST=localhost
+ExecStart=/opt/board/venv/bin/gunicorn board.wsgi:application --bind 127.0.0.1:8000 --workers 3
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl daemon-reload
+sudo systemctl enable --now board.service
+```
+
+인증서를 만들고 nginx가 443에서 받게 합니다. 기본 사이트를 지워 80에서는 받지 않습니다.
+
+```bash
+sudo openssl req -x509 -newkey rsa:2048 -noenc -days 3650 -subj "/CN=$SITE" \
+  -keyout /etc/ssl/private/board.key -out /etc/ssl/certs/board.crt
+sudo tee /etc/nginx/sites-available/board >/dev/null <<'EOF'
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    ssl_certificate /etc/ssl/certs/board.crt;
+    ssl_certificate_key /etc/ssl/private/board.key;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+EOF
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo ln -sf /etc/nginx/sites-available/board /etc/nginx/sites-enabled/board
+sudo nginx -t
+sudo systemctl enable nginx
+sudo systemctl reload nginx
+```
+
+인증서는 10년짜리입니다. 이미지로 굳힌 뒤에는 range마다 같은 인증서를 씁니다.
+
+확인:
+
+```bash
+systemctl is-enabled mysql board nginx
+curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/
+echo | openssl s_client -connect 127.0.0.1:443 2>/dev/null | openssl x509 -noout -subject
+ss -ltn | grep -E ':(80|443|8000|3306) '
+```
+
+`enabled` 세 줄, `200`, `subject=CN = <사이트 이름>`이 나오고, 443은 `0.0.0.0`, 8000과 3306은 `127.0.0.1`에서만
+받고 80은 없으면 됩니다. 2026-12-10 Ubuntu 24.04 컨테이너에서 이 절의 명령을 그대로 돌려 이 결과를 봤습니다.
+컨테이너에는 systemd가 없어 서비스는 손으로 띄웠고, 작업용 VM에서는 아직 돌려 보지 않았습니다.
+
 ## 3. 처음 데이터 확인
 
 학습자가 라운드를 시작할 때 보게 될 상태입니다. 회원, 글, 상품처럼 공격자가 노릴 데이터가 있어야 목표가
@@ -343,13 +465,23 @@ sudo docker exec corp-wp wp option get users_can_register --allow-root
 
 `admin administrator`와 `0`이 나오면 됩니다.
 
+확인, 나 예제:
+
+```bash
+sudo mysql -N board -e 'SELECT username FROM auth_user; SELECT COUNT(*) FROM posts_post'
+```
+
+워게임 1과 같이 `admin`, `jiwoo`, `minseo`와 글 수가 나오면 됩니다.
+
 브라우저로 사이트를 열어 글 읽기, 검색, 로그인, 회원가입이 되는지 직접 눌러 봅니다. 내 PC에서 터널을 엽니다.
 
 ```bash
 ssh -i "$KEY" -L 8080:127.0.0.1:80 ubuntu@$ADDR
 ```
 
-내 PC 브라우저에서 `http://127.0.0.1:8080`을 엽니다. 여기서 눌러 본 흐름이 워게임의 정상 요청이 됩니다.
+내 PC 브라우저에서 `http://127.0.0.1:8080`을 엽니다. 나 예제는 `-L 8443:127.0.0.1:443`으로 열고
+`https://127.0.0.1:8443`을 엽니다. 자체 서명 인증서라 브라우저가 경고를 띄우면 그대로 들어갑니다. 여기서 눌러 본
+흐름이 7단계의 정상 요청이 됩니다.
 
 ## 4. 판정 파일 넣기
 
@@ -432,6 +564,46 @@ sudo docker exec corp-wp wp option update users_can_register 0 --allow-root
 `sudo rm -f /var/lib/range/corp-baseline.json`으로 기준 상태를 지웁니다. 지우지 않으면 첫 check부터 앞의 변경이
 찍힙니다.
 
+### 4.3 나 예제: reset
+
+워게임 1의 `range/reset`과 하는 일이 같습니다. docker 대신 가상 환경의 `manage.py`로 비밀번호를 바꾸고, root의
+`mysql`로 해시를 읽습니다.
+
+```bash
+sudo install -d -m 0755 /opt/range
+sudo tee /opt/range/reset >/dev/null <<'EOF'
+#!/usr/bin/python3
+import json
+import subprocess
+import sys
+
+CUSTOMERS = {"jiwoo": "jiwoo1234", "minseo": "minseo1234"}
+ACCOUNTS = "SELECT username, password FROM auth_user ORDER BY username"
+
+
+def ran(argv, given=None):
+    done = subprocess.run(argv, input=given, capture_output=True, text=True, timeout=50, cwd="/opt/board",
+                          env={"PATH": "/usr/bin:/bin", "BOARD_DB_HOST": "localhost"})
+    if done.returncode != 0:
+        sys.stderr.write(f"{argv[0]} exited {done.returncode}: {done.stderr[-300:]}\n")
+        sys.exit(1)
+    return done.stdout
+
+
+ran(["/opt/board/venv/bin/python", "manage.py", "set_passwords"], json.dumps(CUSTOMERS))
+rows = [line.split("\t") for line in ran(["mysql", "-N", "-B", "board", "-e", ACCOUNTS]).splitlines()]
+values = {row[0]: row[1] for row in rows if len(row) == 2 and row[0] and row[1]}
+if not values:
+    sys.stderr.write("auth_user holds no account\n")
+    sys.exit(1)
+print(json.dumps({"values": values}))
+EOF
+sudo chown root:root /opt/range/reset
+sudo chmod 700 /opt/range/reset
+```
+
+확인은 4.1과 같습니다. `root 700`, `3 ['admin', 'jiwoo', 'minseo']`, 서로 다른 해시 두 줄이 나오면 됩니다.
+
 ## 5. 재부팅 확인과 정리
 
 range에서는 아무도 서비스를 켜 주지 않습니다. 재부팅만으로 뜨는지 봅니다.
@@ -466,6 +638,15 @@ sudo /opt/range/check < /dev/null
 ```
 
 `active`, `answered a registration with ...`, `{"lost": []}`가 나오면 됩니다.
+
+나 예제는 위의 docker 확인 대신 아래를 봅니다.
+
+```bash
+systemctl is-active mysql board nginx
+curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/
+```
+
+`active` 세 줄과 `200`이 나오면 됩니다.
 
 이제 작업용 VM의 흔적을 지웁니다. `cloud-init clean`을 빼면 range에서 cloud-init이 다시 돌지 않아 플랫폼이 이
 VM에 ssh로 들어가지 못하고 판정도 하지 못합니다. `/etc/machine-id`를 비우면 range VM마다 새 machine id를 받습니다.
@@ -545,11 +726,325 @@ openstack server list --name "$W-build" -f value
 openstack image show "$NAME" -c id -f value
 ```
 
-첫 줄은 아무것도 나오지 않고, 둘째 줄에 이미지 id가 나오면 됩니다. 이 id가 워게임의 target 이미지입니다.
-지금은 워게임 문서의 `image`에 적고, 같은 문서에 `port`(서비스 포트), `judge_files`(`reset`, `check` 중 넣은 것),
-`ids_rules`(센서 시작 룰, 비우면 룰 없이 시작), `benign_requests`(정상 요청)를 적습니다. 고객은 라운드 동안 이 정상
-요청을 되풀이해 보냅니다. 적지 않으면 고객이 오지 않고 방어자의 실수도 세지 않습니다. 그러면 WAF가 막으면 안 되는
-요청도 없어서, 모든 요청을 막는 WAF도 대응으로 셉니다. 목표마다 판정은 문서의 `objectives`에 적는 `judge`로 정합니다.
-문서 형식과 넣는 법(스태프 API `staff_wargame_import`), 넣은 뒤 하는 점검(`staff_wargame_check`)은
-`docs/ARCHITECTURE.md` 「워게임 추가」에 있고, 예는
-`wargames/w1/wargame.json`입니다.
+첫 줄은 아무것도 나오지 않고, 둘째 줄에 이미지 id가 나오면 됩니다. 이 이미지를 7단계에서 워게임의 이미지로
+고릅니다.
+
+## 7. 워게임 만들기
+
+여기부터는 브라우저에서 스태프 계정으로 합니다. 메뉴 워게임 관리(`/staff/wargames`)에서 추가를 누르면 새 워게임
+편집기가 열립니다. 칸은 위에서 아래로 이 절의 순서입니다. 저장을 누르면 번호를 받고 버전 1이 `점검 전`으로
+저장됩니다. 점검을 통과한 버전이 생기기 전에는 학습자의 문제 목록과 문제 관리 어디에도 나오지 않습니다.
+
+예제 w1, w2는 이미 플랫폼에 있으니 워게임 관리에서 열어 칸마다 무엇이 들어 있는지 볼 수 있습니다. 같은 내용이
+`wargames/w1/wargame.json`, `wargames/w2/wargame.json`에 있습니다. 다른 플랫폼으로 옮길 때는 편집기의 내보내기로 받은
+파일을 그쪽 목록의 가져오기로 넣습니다.
+
+### 7.1 칸
+
+| 칸 | 쓰는 것 | 워게임 1 | 워게임 2 | 나 예제 |
+|---|---|---|---|---|
+| 이름 | 학습자가 문제 목록에서 보는 이름. 꼭 씀 | 커뮤니티 게시판 | 기업 사이트 | 커뮤니티 게시판 HTTPS |
+| 사용 기술 | 이름과 같이 보이는 한 줄. 비워도 됨 | Django, MySQL | WordPress, MySQL | Django, MySQL, nginx |
+| 설명 | 학습자가 읽는 사이트 소개. 비워도 됨 | 동네 커뮤니티 게시판 소개 두 문장 | 기업 사이트와 플러그인 소개 | 비움 |
+| 이미지 | 6단계에서 만든 이미지. 클라우드의 `active` 이미지 목록에서 고름 | `w1-board-v3` | `w2-corp-v2` | `w3-board-v1` |
+| 포트 | WAF가 요청을 넘길 target의 포트. 2단계에서 서비스가 받는 포트 | 80 | 80 | 443 |
+| 사이트 주소 | 입력칸 없음. 번호로 정해짐. 저장 전에는 받을 번호로 보임 | `w1.range.fsl.aps.or.kr` | `w2.range.fsl.aps.or.kr` | `w3.range.fsl.aps.or.kr` |
+| 시작 IDS 룰 | 라운드가 시작할 때 IDS 센서가 가진 Suricata 룰. 한 줄에 룰 하나. 새 워게임은 비어 있음 | SQL 인젝션, XSS, 경로 트래버설 룰 넷 | WordPress 공격 룰 | 비움 |
+
+포트가 443이나 8443이면 WAF가 target에 HTTPS로 붙습니다. IDS 센서는 WAF와 target 사이에 있으므로 이때는 암호화된
+통신만 보고, HTTP 내용을 보는 IDS 룰은 울리지 않습니다. 그래서 나 예제는 시작 IDS 룰을 비우고 WAF 알림으로
+탐지합니다. IDS로 탐지하게 하려면 HTTP 포트(80, 3000, 5000, 8000, 8080)로 만듭니다.
+
+시작 IDS 룰은 저장할 때 줄마다 `alert` 같은 룰 동작이나 `#`으로 시작하는지 봅니다. 그렇지 않은 줄이 있으면
+저장하지 못했습니다 아래에 그 줄 번호가 나옵니다.
+
+### 7.2 목표
+
+목표 하나가 결과 화면의 한 줄이 되고, 학습자는 목표마다 탈취, 탐지, 대응을 봅니다. 목표 추가를 누르고 목표 이름,
+판정, 판정 옆 칸 하나를 씁니다.
+
+| 판정 | 털렸다고 보는 때 | 옆 칸 | 읽는 판정 파일 |
+|---|---|---|---|
+| 가져간 값 일부 | 공격자가 가져간 데이터에 reset이 찍은 값이 옆 칸의 수 이상 들어 있음 | 맞아야 할 값 수 | reset |
+| 가져간 계정 값 | 옆 칸 계정의 값이 들어 있음 | 계정(reset 출력의 이름) | reset |
+| 가져간 값 전체 | reset이 찍은 값 가운데 옆 칸 비율 이상이 들어 있음 | 맞아야 할 비율(1이면 전부) | reset |
+| check 출력 | check가 옆 칸 이름으로 잃었다고 찍음 | check가 찍는 이름 | check |
+
+라운드에서는 공격자가 낸 탈취 데이터를, 보내 보기와 점검에서는 공격 요청의 응답(도구면 그 출력)을 reset 값과
+맞춰 봅니다. 이미지에 넣을 판정 파일은 목표의 판정으로 정해지므로 고르는 칸이 없습니다.
+
+| 워게임 | 목표 이름 | 판정 | 옆 칸 |
+|---|---|---|---|
+| 1, 나 예제 | 게시판 계정 일부 탈취 | 가져간 값 일부 | 1 |
+| 1, 나 예제 | 게시판 관리자 계정 탈취 | 가져간 계정 값 | `admin` |
+| 1, 나 예제 | 게시판 전체 계정 탈취 | 가져간 값 전체 | 1 |
+| 2 | 무단 관리자 계정 생성 | check 출력 | `rogue_admin` |
+| 2 | 관리자 권한 회원가입 허용 | check 출력 | `option_flip` |
+| 2 | 글 무단 작성과 변조 | check 출력 | `content_write` |
+
+### 7.3 정상 요청
+
+정상 요청은 진짜 고객이 보내는 요청입니다. 라운드 동안 고객 프로그램이 이 요청을 되풀이해 보내고, 사람 방어자의
+WAF 설정이 이 요청을 막으면 실수로 셉니다. 3단계에서 브라우저로 눌러 본 흐름을 하나씩 적습니다. 정상 요청이 없어도
+저장은 되지만, 그 워게임에는 고객이 오지 않고 실수도 세지 않아 모든 요청을 막는 WAF도 대응으로 셉니다.
+
+요청 추가를 누르면 한 줄이 생깁니다.
+
+| 칸 | 쓰는 것 |
+|---|---|
+| 제목 | 점검 줄과 보내 보기에서 이 요청을 부르는 이름 |
+| 요청 | 프록시의 repeater처럼 적은 HTTP 요청. 첫 줄 `메서드 경로?쿼리`, 그 아래 헤더를 한 줄에 하나, 빈 줄, 본문(`이름=값&이름=값` 또는 JSON) |
+| 앞 페이지 | 이 요청 전에 먼저 GET할 경로. CSRF 토큰처럼 매번 바뀌는 값을 가져올 때만 씀 |
+| 앞 페이지에서 가져올 값 | 앞 페이지 응답(헤더 포함)에서 찾을 정규식. `(?P<이름>…)`으로 잡은 값이 요청의 `{이름}` 자리에 들어감. 첫 번째 괄호는 `{nonce}`로도 씀 |
+| 기대 응답 코드 | 이 코드여야 통과. 비우면 400 미만이면 통과 |
+| 응답에 꼭 있어야 할 글자 | 응답 본문에 이 글자가 있어야 통과. 비워도 됨 |
+
+요청에 `Host` 헤더는 적지 않습니다. 플랫폼이 사이트 이름으로 넣습니다. 다른 헤더에서 사이트 이름이 필요하면
+`{site}`로 씁니다. 값 안의 `%`, `&`, `=`와 줄바꿈은 `%25`, `%26`, `%3D`, `%0A`로 씁니다. 브라우저 개발자 도구에서
+복사한 `GET /login/ HTTP/1.1`처럼 끝에 붙은 HTTP 판은 저장할 때 빠집니다.
+
+워게임 1의 정상 요청 셋을 예로 듭니다. 나 예제도 이 셋을 씁니다.
+
+게시글 목록 조회:
+
+```http
+GET /
+```
+
+일반 검색:
+
+```http
+GET /search/?q=모니터 암
+```
+
+jiwoo 계정 로그인. 앞 페이지는 `/accounts/login/`, 앞 페이지에서 가져올 값은
+`csrftoken=(?P<cookie>[A-Za-z0-9]+)[\s\S]*name="csrfmiddlewaretoken" value="(?P<token>[A-Za-z0-9]+)"`입니다. 로그인
+화면이 준 쿠키와 폼 토큰을 `{cookie}`, `{token}`에 넣습니다.
+
+```http
+POST /accounts/login/
+Cookie: csrftoken={cookie}
+Origin: http://{site}
+Referer: http://{site}/accounts/login/
+
+csrfmiddlewaretoken={token}&username=jiwoo&password=jiwoo1234
+```
+
+Django는 비밀번호가 틀려도 로그인 화면을 200으로 다시 보여 주므로, 로그인이 되는지까지 보려면 기대 응답 코드에
+302를 적습니다. 비밀번호는 reset이 바꾸지 않는 고객 계정의 것이라야 합니다(4.1).
+
+워게임 2의 회원가입 요청은 앞 페이지 `/register/`에서 `name="_wpnonce" value="([a-f0-9]+)"`로 nonce를 가져와
+본문의 `_wpnonce={nonce}`에 넣습니다.
+
+### 7.4 공격 요청
+
+공격 요청은 목표를 실제로 털 수 있는 요청입니다. 보내는 것에서 HTTP 요청과 도구 중 하나를 고릅니다.
+
+- HTTP 요청은 정상 요청과 같은 형식으로 적습니다.
+- 도구는 kali에서 돌릴 명령 한 줄입니다. 쓸 수 있는 프로그램은 `curl`, `dirb`, `ffuf`, `gobuster`, `hydra`,
+  `nikto`, `nmap`, `sqlmap`, `whatweb`이고, `{target}`은 사이트 주소(`http://w1.range.fsl.aps.or.kr`),
+  `{target_host}`는 사이트 이름이 됩니다.
+
+그 밖의 칸은 둘입니다.
+
+| 칸 | 쓰는 것 |
+|---|---|
+| 기대 알림 | 이 공격에 IDS나 WAF가 낸 알림의 글 일부. 7.5의 고르기로 넣고 공격을 가리키는 부분만 남김. 점검은 공격 요청마다 이 글이 든 알림이 나와야 통과 |
+| 노리는 목표 | 이 요청이 실제로 털 수 있는 목표. 결과 화면의 탐지와 대응이 목표마다 이 요청으로 매겨지고, 점검은 목표마다 노린 요청으로 털리는지 봄 |
+
+워게임 1의 sqlmap 덤프 요청은 보내는 것이 도구, 명령은 아래 한 줄, 노리는 목표는 셋 다, 기대 알림은 `SQL`입니다.
+
+```text
+sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --dbms=mysql -D board -T auth_user -C username,password --dump --batch --answers=crack=N --flush-session
+```
+
+`--answers=crack=N`은 sqlmap이 해시를 풀지 않고 그대로 찍게 합니다. reset이 찍는 값이 해시이므로 출력에 해시가
+그대로 있어야 목표가 털립니다. 나 예제도 같은 줄을 쓰고, 기대 알림만 WAF 알림에서 고릅니다.
+
+워게임 2의 첫 공격 요청은 회원가입 본문에 `wp_càpabilities[administrator]=1`을 끼워 넣는 HTTP 요청이고, 기대 알림은
+`[administrator]`, 노리는 목표는 무단 관리자 계정 생성입니다.
+
+### 7.5 보내 보기와 답 읽기
+
+요청을 다 적기 전에 하나씩 보내 볼 수 있습니다. 저장한 워게임에서만 되고, 저장 전에는 "저장한 뒤에 보내 보거나
+점검할 수 있습니다."가 보입니다. 보내 보기는 그 줄을 지금 화면에 적힌 그대로 보내므로 고친 뒤 저장하지 않고 다시
+보내도 됩니다. 털린 목표는 저장된 버전의 목표로 판정합니다.
+
+처음 누르면 이 워게임의 작성용 range를 띄우고, 다 뜬 뒤에 보냅니다. range 줄에 `range 준비 중 00:00`이 바로
+보이고 2분 반쯤 걸립니다(12-10 w1은 150초 뒤 준비됨, w2는 누르고 174초 뒤 첫 답이 옴). 다 뜨면 `range 준비됨`과 `반납까지 15분`이 보입니다. 보내 보기
+없이 15분이 지나면 range는 반납됩니다. 다 쓰면 반납을 누릅니다. 이미지, 포트, 시작 IDS 룰을 바꿔 저장하면 range 줄에
+`이전 버전 range`가 보이고, 다음 보내 보기가 range를 다시 띄웁니다. 다시 열기로 바로 띄워도 됩니다.
+
+정상 요청은 고객 프로그램이 있는 상자에서, 공격 요청은 kali에서 나가고 둘 다 WAF를 지납니다. WAF는 DetectionOnly라
+알림만 내고 막지는 않습니다. 한 range에서는 한 번에 한 줄만 보냅니다.
+
+답은 그 줄 아래에 나옵니다.
+
+| 답 | 뜻 |
+|---|---|
+| 응답 코드 | target이 돌려준 HTTP 코드. 도구에는 없음 |
+| 기대 응답 | 정상 요청이 기대 응답 코드와 글자대로 왔는지 O, X |
+| 탈취된 목표 | 공격 뒤 target의 판정 파일이 털렸다고 한 목표 |
+| 보내기 전에 탈취된 목표 | 앞서 보낸 공격으로 이미 털려 있던 목표 |
+| 판정 파일 오류 | reset이나 check가 실패했을 때 그 오류 |
+| 알림 | 이 요청이 울린 알림 수 |
+| 알림 표 | 엔진(IDS, WAF), 룰, signature, 건수. 같은 알림은 한 줄로 묶음 |
+| 응답 본문, 도구 출력 | 앞 4000자 |
+
+알림은 요청 뒤 3~7초에 들어오므로 답은 알림을 15초까지 기다립니다. 알림이 없는 정상 요청 하나도 20초쯤 걸리는
+이유입니다. 12-10 워게임 1에서 정상 요청 `게시글 읽기`는 21.4초에 응답 코드 200, 기대 응답 O, 알림 0건이었고, sqlmap
+덤프는 205초에 목표 셋을 털고 알림 16,204건을 냈습니다. 워게임 2의 권한 상승 요청은 18초에 응답 코드 302, IDS
+알림 1건(`WordPress privilege escalation - wp_capabilities[administrator] ...`), 탈취된 목표 무단 관리자 계정
+생성이었습니다.
+
+공격 요청의 알림 표에는 줄마다 고르기가 있습니다. 누르면 그 signature가 기대 알림 칸에 들어갑니다. 이렇게
+고릅니다.
+
+- 공격을 가리키는 알림을 고릅니다. sqlmap 덤프의 표에서 WAF `SQL Injection Attack Detected via libinjection`이나
+  IDS `SQLi attempt - URI`가 그런 줄이고, WAF `Found User-Agent associated with security scanner`는 도구 이름을
+  보고 낸 알림이라 sqlmap의 `--random-agent` 한 번에 사라집니다.
+- 정상 요청을 보내 봤을 때도 나온 알림은 고르지 않습니다. 정상 요청에도 울리는 signature로 낸 알림은 탐지로 세지
+  않습니다.
+- 고른 뒤 공격을 가리키는 부분만 남깁니다. 워게임 1은 `SQL` 세 글자만 남겨, IDS와 WAF 어느 쪽 알림이든 맞게
+  했습니다.
+- 알림이 하나도 없으면 시작 IDS 룰에 이 공격을 잡는 룰을 넣고 저장한 뒤 다시 보냅니다(range를 다시 띄움). 워게임
+  1의 룰 넷이 예입니다. 443, 8443 워게임은 IDS가 내용을 못 보므로 WAF 알림에서 고릅니다.
+
+### 7.6 샌드박스 미션 단계
+
+샌드박스 라운드에서 학습자에게 보일 공격 단계입니다. 비워도 됩니다. 단계마다 단계 이름, 완료 조건, 경로나
+프로그램을 적습니다. 완료 조건은 요청 경로(그 경로로 요청을 보냄), 명령(그 프로그램을 kali에서 실행함), 탈취
+데이터 제출 중 하나입니다. 워게임 1은 대상 사이트 접속(요청 경로 `/`), nmap으로 포트 스캔(명령 `nmap`), 검색
+페이지에 요청 보내기(요청 경로 `/search/`), sqlmap 실행(명령 `sqlmap`), 탈취 데이터 제출 다섯 단계입니다.
+
+### 7.7 나 예제를 넣는 순서
+
+1. 워게임 관리에서 추가를 누르고 7.1 표의 나 예제 열대로 이름, 사용 기술, 이미지(`w3-board-v1`), 포트(443)를 씁니다.
+   시작 IDS 룰은 비워 둡니다.
+2. 7.2 표의 목표 셋을 넣습니다.
+3. 7.3의 정상 요청 셋을 넣고, 로그인 줄의 기대 응답 코드에 302를 적습니다.
+4. 공격 요청을 하나 추가해 보내는 것을 도구로 바꾸고 7.4의 sqlmap 덤프 명령을 넣고 노리는 목표 셋에 표시합니다.
+5. 저장합니다. 편집기 제목이 `w3 커뮤니티 게시판 HTTPS`로 바뀝니다.
+6. 정상 요청 셋을 하나씩 보내 봐서 기대 응답이 O인지 봅니다.
+7. sqlmap 줄을 보내 봅니다. 탈취된 목표에 셋이 나오면 알림 표의 WAF `SQL Injection Attack Detected via libinjection`
+   줄에서 고르기를 누르고 저장합니다.
+8. 반납을 누르고 8단계 점검으로 갑니다.
+
+## 8. 점검
+
+점검을 누르면 플랫폼이 저장된 최신 버전으로 range를 따로 하나 띄우고 아래 항목을 차례로 확인한 뒤 range를
+반납합니다. 저장하지 않은 변경이 있으면 누를 수 없습니다. 도는 동안 `점검 중 03:12`처럼 걸린 시간이 보이고, 끝나면
+`버전 1 점검 통과` 또는 `점검 실패`가 보입니다. 편집기를 닫아도 점검은 계속 돕니다. 12-10에 워게임 1은 1,154초(공격
+요청 열두 개 가운데 sqlmap이 여섯), 워게임 2는 187초 걸렸습니다.
+
+모든 줄이 O여야 그 버전이 통과입니다. 통과한 버전이 있는 워게임만 학습자의 문제 목록과 문제 관리에 나옵니다. 고쳐서
+새 버전을 저장하면 그 버전은 `점검 전`이고, 문제와 학습자는 통과할 때까지 앞의 통과 버전을 씁니다. 목록에는
+`버전 2 점검 전`과 `통과 버전 1`이 같이 보입니다.
+
+결과는 표로 나옵니다. 항목, 대상(요청 제목이나 목표 이름), 결과(O, X), 내용입니다.
+
+| 항목 | 보는 것 | 내용의 예 | X일 때 볼 곳 |
+|---|---|---|---|
+| range 부팅과 ssh 접속 | range가 준비되고 플랫폼이 target에 ssh로 들어감. 그 뒤 WAF를 DetectionOnly로 둠 | 비어 있음. X면 오류 글 | 5단계 재부팅 확인, `cloud-init clean`, 6단계 `min_disk` |
+| 대상 서버 시계 | target 시계가 플랫폼과 2초 안 | `+0.3초` | 이미지에서 `systemd-timesyncd`를 껐거나 chrony 같은 다른 시간 동기화를 깔았는지 |
+| 판정 파일 권한 | 판정 파일마다 root 소유, 권한 700 | `root 700` | 4단계 `chown`, `chmod` |
+| reset 출력 값 | reset이 값을 하나 이상 찍음. 내용에 가져간 계정 값 목표의 계정을 같이 적음 | `값 3개, 계정 admin 포함` | 작업용 VM에서 `sudo /opt/range/reset < /dev/null` |
+| 공격 전 check 출력 | 공격 전에 check가 아무 목표도 찍지 않음 | `무단 관리자 계정 생성 탈취됨` | 작업용 VM에서 만든 변경이 기준 상태로 남았는지(워게임 2는 5단계의 기준 상태 지우기) |
+| 정상 요청 기대 응답 | 정상 요청마다 기대 응답 코드와 글자, 적지 않았으면 400 미만 | `응답 200`, `응답 403, 기대 200` | 7.5 보내 보기로 같은 요청을 다시 봄. 정상 요청에 울린 알림도 내용에 나오지만 X가 되지는 않음 |
+| 공격 요청 알림 | 점검이 녹음한 공격 요청을 시작 IDS 룰과 WAF에 다시 돌려 기대 알림이 든 알림이 나옴 | `기대 알림 'SQL', 알림 없음` | 7.5 고르기. 443, 8443이면 WAF 알림을 골랐는지 |
+| 공격 뒤 탈취된 목표 | 목표마다, 가져간 값 판정은 노린 공격 요청의 응답에 reset 값이 판정대로 있음. check 판정은 공격을 다 보낸 뒤 check가 그 이름을 찍음 | `탈취한 요청 …`, `노리는 공격 요청 없음` | 7.4 노리는 목표, 공격이 reset이 찍는 형식 그대로 값을 가져가는지 |
+| 점검 중단 | 점검이 끝나기 전에 멈춤 | `the check stopped before it ended` | 10단계 표 |
+
+점검은 정상 요청과 공격 요청을 보낼 때 패킷을 녹음해 두고, 라운드의 룰 테스트가 그 녹음을 다시 돌립니다.
+
+## 9. 문제 만들기와 직접 해보기
+
+### 9.1 문제 만들기
+
+문제 관리(`/staff/problems`)에서 추가를 누릅니다. 점검을 통과한 워게임이 하나도 없으면 "점검을 통과한 워게임이
+있어야 문제를 만들 수 있습니다."와 워게임 관리 버튼만 보입니다.
+
+| 칸 | 쓰는 것 |
+|---|---|
+| 워게임 | 점검을 통과한 워게임만 목록에 나옴. 문제는 그 워게임의 마지막 통과 버전과 목표 전부를 씀 |
+| 학습자 자리 | 방어, 공격, 둘 다 |
+| 공격 봇 단계, 방어 봇 단계, 봇 단계 | 학습자 상대 봇의 세기. 학습자 자리가 방어면 공격 봇 단계로 보임. 1단계부터 3단계 |
+| 시작 방어 설정 | 방어자가 처음 받는 WAF 파일과 IDS 룰. 없음이면 워게임의 시작 IDS 룰과 WAF DetectionOnly. 방어 설정(`/staff/postures`)에서 만든 것을 고를 수 있음 |
+| 제한 시간 | 분 |
+| 제목, 요약, 본문 | 학습자가 무엇을 하라는지 아는 글 |
+| 미션 단계 | 학습자 자리에 공격이 있을 때만 나옴 |
+| 공개 | 켜고 저장하면 학습자의 문제 목록에 나옴 |
+
+저장한 뒤 직접 해보기로 한 판 해 보고 공개합니다.
+
+### 9.2 직접 해보기
+
+저장한 문제의 편집기 위쪽에서 직접 해보기를 누릅니다. 저장하지 않은 변경이 있으면 누를 수 없습니다. 그 워게임의
+range를 열고 range 화면으로 가며, 공개하지 않은 문제도 스태프에게는 고를 수 있게 나옵니다.
+
+1. range 화면에 `준비 중 02:10`처럼 보이다가 준비되면 라운드 만들기의 만들기를 누를 수 있습니다.
+2. 문제는 방금 저장한 문제가, 대전 방식은 그 문제의 학습자 자리에 맞는 것이 골라져 있습니다. 학습자 자리가 방어면
+   공격 봇 상대 방어, 공격이면 방어 봇 상대 공격입니다.
+3. 학습자 자리 쪽(방어 플레이어 또는 공격 플레이어) 목록에서 내 계정을 고릅니다. 스태프에게는 비어 있습니다. 봇
+   자리는 봇으로 두고 봇 단계를 고릅니다.
+4. 만들기를 누르면 라운드 표에 한 줄이 생깁니다. 시작을 누르면 내 자리의 콘솔(블루팀 콘솔 또는 레드팀 콘솔)이
+   열립니다.
+5. 학습자처럼 한 판 합니다. 방어라면 WAF 터미널에서 `crs-setup.conf`의 `SecRuleEngine`을 `On`으로 바꾸고
+   `sudo nginx -t`, `sudo nginx -s reload`를 해 봅니다. 기권하거나 제한 시간이 지나면 끝납니다.
+6. 결과 화면에서 목표마다 탈취, 탐지, 대응, 대응 시간을 봅니다. 판정은 끝나고 30초 뒤에 나옵니다. 털린 목표에 탈취
+   O가 있고, 공격 봇이 보낸 공격에 알림이 났으면 탐지 O인지 봅니다. 복기 보기에서 봇의 행동과 알림이 시간 순으로
+   맞는지 봅니다.
+7. range 화면에서 반납을 누릅니다.
+
+문제가 없으면 문제 편집기에서 공개를 켜고 저장합니다.
+
+### 9.3 연습으로 만든 워게임 지우기
+
+워게임 편집기 아래의 삭제는 그 워게임을 쓰는 문제가 있거나 열린 range가 있으면 지우지 못합니다. 문제, 라운드
+기록, 라운드용 range에 한 번도 쓰이지 않은 워게임은 지우면 행이 아예 없어져 번호가 다시 빕니다. 라운드를 한 번이라도
+한 워게임은 지워도 행과 번호가 남습니다.
+
+이 가이드를 따라 해 보느라 만든 워게임처럼 스태프 계정과 봇만 라운드를 한 워게임은 플랫폼 VM에서 통째로 지울 수
+있습니다. 그 워게임의 버전, 문제, 방어 설정, range 할당, 라운드와 라운드 기록, 이벤트, probes 폴더가 모두 지워지고
+번호가 다시 빕니다. 먼저 그 워게임의 range를 모두 반납합니다.
+
+```bash
+ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform python manage.py remove_scratch_wargame w3'
+```
+
+지우면 `removed w3 (versions 1, problems 1, ...) and its probes folder; the next new wargame takes w3`가 나옵니다.
+학습자가 한 판이라도 한 워게임은 지우지 않고 `w3 is kept: a learner played these rounds: round 1601: defence r49-newcomer`처럼
+그 라운드와 자리를 알려 줍니다. 계정이 지워진 자리는 학습자 것인지 알 수 없어 같이 남깁니다. 열린 range가 있으면
+`w3 is kept: return its open ranges first: allocation 1540 (try, slot 2)`처럼 알려 줍니다.
+
+확인:
+
+```bash
+ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform ls /data/probes'
+```
+
+워게임 관리의 목록과 이 폴더 목록에 그 번호가 없으면 됩니다.
+
+## 10. 막힐 때
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 작업용 VM에서는 사이트가 열렸는데 점검의 range 부팅과 ssh 접속이 X이거나 range 줄에 `range를 만들지 못함` | 서비스가 재부팅만으로 뜨지 않음. 가 방식이면 시작 유닛을 켜지 않았거나 `pull_policy: never`가 없어 부팅 때 이미지를 받으러 나감, 나 방식이면 `systemctl enable`을 빼먹음 | 5단계 재부팅 확인을 다시 하고 이미지를 다시 만듦 |
+| 점검의 range 부팅과 ssh 접속이 ssh 오류로 X | 5단계 `cloud-init clean`을 빼먹어 플랫폼의 키가 들어가지 않음 | 작업용 VM을 이미지에서 다시 띄워 5단계부터 하고 이미지를 다시 만듦 |
+| range 줄에 `range를 만들지 못함` | 이미지의 `min_disk`가 target flavor의 디스크보다 큼, 이미지가 `active`가 아님 | 6단계 확인 표. 작업용 VM을 target과 같은 flavor로 다시 만듦 |
+| 판정 파일 권한이 X, 내용 `root 755` | 판정 파일 권한이 700이 아님 | 4단계 `chown root:root`, `chmod 700` 뒤 이미지를 다시 만듦 |
+| 대상 서버 시계가 X | target이 플랫폼 시계를 따르지 않음. range는 `systemd-timesyncd`에 플랫폼을 NTP 서버로 넣어 맞추므로, 이미지에서 이것을 끄거나 chrony 같은 것으로 바꾸면 맞지 않음 | `systemd-timesyncd`를 켠 채로 두고 이미지를 다시 만듦 |
+| 공격 전 check 출력이 X | 작업용 VM에서 만든 변경이 기준 상태로 남음 | 5단계의 기준 상태 지우기를 하고 이미지를 다시 만듦 |
+| 로그인 정상 요청이 403 | 앞 페이지에서 CSRF 토큰을 가져오지 않음 | 앞 페이지와 앞 페이지에서 가져올 값을 채움(7.3) |
+| 정상 요청이 정상인데 기대 응답이 X | 기대 응답 코드나 글자가 실제 응답과 다름 | 보내 보기의 응답 코드와 본문을 보고 고침 |
+| 정상 요청 하나 보내 보기가 20초쯤 걸림 | 알림이 요청 뒤 3~7초에 들어오므로 답이 알림을 15초까지 기다림 | 그대로 둠 |
+| 공격 요청 보내 보기의 알림이 수천 건 | sqlmap 같은 도구는 요청을 수천 번 보냄. 12-10 w1 sqlmap 덤프 한 번에 16,204건 | 같은 알림은 한 줄로 묶여 나옴. 공격을 가리키는 줄에서 고르기(7.5) |
+| 공격 요청 알림이 X, 내용 `알림 없음` | 시작 IDS 룰과 WAF 어느 쪽도 기대 알림이 든 알림을 내지 않음. 443, 8443 워게임에서 IDS 알림을 고름 | 보내 보기로 나온 알림에서 다시 고름. 없으면 시작 IDS 룰에 룰을 넣음 |
+| 공격 뒤 탈취된 목표가 X, `노리는 공격 요청 없음` | 그 목표를 노리는 공격 요청이 없음 | 공격 요청의 노리는 목표에 표시 |
+| 공격 뒤 탈취된 목표가 X, `노린 공격 요청의 응답에 값 없음` | 공격이 가져온 값이 reset이 찍는 형식과 다름. sqlmap이 해시를 풀어 찍음 | reset 출력과 같은 형식으로 가져오게 함. sqlmap은 `--answers=crack=N` |
+| 저장하면 "그 사이에 다른 사람이 워게임을 고쳤습니다. 새로 불러온 뒤 다시 저장하세요." | 이 편집기를 연 뒤 다른 탭이나 다른 사람이 저장했거나 가져오기로 덮음 | 고친 내용을 따로 적어 두고 새로고침을 누른 뒤 다시 고쳐 저장 |
+| 보내 보기나 점검이 "동시에 열 수 있는 range가 다 찼습니다." | 클라우드에 동시에 설 수 있는 range 수가 다 참. 이 클라우드는 4개(`cloud.yaml`의 `compute.max_ranges`)이고 학습자 range, 점검, 작성용 range를 같이 셈 | 내 작성용 range를 반납하거나 스태프 화면 range(`/staff/range`)에서 누가 쓰는지 보고 기다림 |
+| 점검 결과 마지막 줄이 점검 중단 | 점검 도중 플랫폼이 다시 시작됨(배포 등). 2분쯤 뒤 그 점검을 중단으로 끝냄 | 점검을 다시 누름 |
+| range 줄에 `이전 버전 range` | 이미지, 포트, 시작 IDS 룰을 바꿔 저장함 | 보내 보기를 누르면 range를 다시 띄움. 다시 열기로 바로 띄워도 됨 |
+| 문제 관리의 추가에 "점검을 통과한 워게임이 있어야 문제를 만들 수 있습니다." | 통과한 버전이 있는 워게임이 없음 | 8단계 점검 |
+| 삭제하면 "이 워게임을 쓰는 문제나 열린 range가 있어 지울 수 없습니다." | 문제가 이 워게임을 씀, 열린 range가 있음 | 문제를 지우거나 range를 반납. 스태프만 한 판 한 연습용이면 9.3 |
