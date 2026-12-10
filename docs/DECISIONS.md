@@ -101,6 +101,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The `refill` service carries on every build a press started, deletes returned stacks, finishes a return whose closing process stopped (after 10 minutes), builds the `compute.pool` counts, closes allocations whose range did not build, and reads every running or unjudged round on each pass. (2026-11-30, 2026-12-09)
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
+- The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
 - Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
@@ -15865,3 +15866,33 @@ screen is P10.
   (`domain/wargames.py` `benign_answered`). The example documents name none.
 - A wargame only checked or tried and never used by a problem, round record or round allocation still gives its
   number back on delete; its closed try allocations go with its closed check allocations.
+
+## 2026-12-10 — Platform VM updates run in a nightly window
+
+Measured during the r184-p9 acceptance run. The platform VM (stack `cr-platform`) kept Ubuntu's stock apt timers:
+`apt-daily-upgrade.timer` at 06:00 UTC with up to an hour's random delay, `apt-daily.timer` at 06:00 and 18:00 UTC with
+up to 12 hours', both catching up after a missed run. The VM's clock is UTC, so on 2026-12-10 unattended-upgrades
+started at 15:26 UTC+9, in the middle of the working day, and upgraded 167 packages until 16:21 UTC+9 (55 minutes, 24
+minutes of CPU). The `systemd` upgrade restarted `systemd-networkd` twice (15:30:05 and 15:55:44 UTC+9), each time
+cutting the platform's ssh to the range VMs: rounds failed with "never reported the command finishing", a press
+answered 503 `range_unavailable` and one allocation ended `range_build_failed`; the `openssh-server` upgrade refused
+port 22 once. The platform must run a year with no one watching it, and a restart of the network or of sshd in the
+day breaks whatever round is running.
+
+- Security updates stay on: unpatched for a year is worse than a restart at night.
+- `deploy/openstack/platform.yaml` writes a drop-in for `apt-daily-upgrade.timer` (`OnCalendar=*-*-* 05:00
+  Asia/Seoul`, the one place the time is written; `RandomizedDelaySec=0`; `Persistent=false`, so a boot after a missed
+  window waits for the next night instead of upgrading in the day) and one for `apt-daily-upgrade.service`
+  (`Wants=` and `After=apt-daily.service`), so the package lists are refreshed in the same window right before the
+  upgrade; first boot masks `apt-daily.timer`, which would otherwise refresh them at a random hour. 05:00 UTC+9 is
+  the hour the club's members are least likely to play.
+- `/etc/apt/apt.conf.d/52cr-unattended-upgrades` sets `Unattended-Upgrade::Automatic-Reboot "false"`. A kernel or
+  libc update leaves `/var/run/reboot-required`; an operator reboots by hand at a quiet time.
+- needrestart is left as Ubuntu ships it: the services it and the packages' own scripts restart (here
+  `systemd-networkd` and `ssh`) now restart only in the window.
+- Applied to the running VM over ssh on 2026-12-10 from the template's own files (no replace); the next
+  `bin/cloud up --replace` boots with them. The upgrade had finished at 16:21 UTC+9 and left a reboot pending (dbus,
+  the kernel `linux-image-6.8.0-155-generic`, libc6); the VM was not rebooted.
+- Range VMs: the Ubuntu role images (waf, infra) keep the stock timers too, since `deploy/roles/*/install.sh` masks
+  none; a range has no route to the Internet (`docs/OPENSTACK.md` §2.6), so a run at boot downloads nothing and
+  installs nothing, only spends CPU and disk right after boot. The wargame guide masks them in target images.

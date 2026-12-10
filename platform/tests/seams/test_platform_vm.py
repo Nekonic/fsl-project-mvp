@@ -203,3 +203,31 @@ def test_the_platform_vm_makes_its_own_virtualenv_in_the_background_after_the_pl
         "exec 9>/tmp/cr-venv.lock && flock 9 && "
         "/usr/local/bin/uv sync --quiet --frozen --project /opt/cr --python /usr/bin/python3"
     )
+
+def test_the_platform_vm_upgrades_its_packages_only_in_one_nightly_window_and_never_reboots_itself():
+    config = cloud_config()
+    files = {entry["path"]: entry["content"].splitlines() for entry in config["write_files"]}
+    commands = [list(map(str, command)) for command in config["runcmd"]]
+    timer = files["/etc/systemd/system/apt-daily-upgrade.timer.d/cr-window.conf"]
+    service = files["/etc/systemd/system/apt-daily-upgrade.service.d/cr-window.conf"]
+    reboot = files["/etc/apt/apt.conf.d/52cr-unattended-upgrades"]
+
+    assert timer[:2] == ["[Timer]", "OnCalendar="], "an empty OnCalendar= drops the vendor 6:00 UTC first"
+    [calendar] = [line for line in timer if line.startswith("OnCalendar=") and line != "OnCalendar="]
+    assert re.fullmatch(r"OnCalendar=\*-\*-\* 0[2-5]:\d\d Asia/Seoul", calendar), (
+        "on 2026-12-10 the vendor timer fired at 15:26 UTC+9 and the systemd upgrade restarted "
+        "systemd-networkd twice, cutting the platform's ssh to the range during rounds"
+    )
+    assert TEMPLATE.read_text().count(calendar) == 1, "the window is written in one place"
+    assert {"RandomizedDelaySec=0", "Persistent=false"} <= set(timer), (
+        "a boot after a missed window must not catch up during the day"
+    )
+    assert {"[Unit]", "Wants=apt-daily.service", "After=apt-daily.service"} <= set(service), (
+        "the package lists are refreshed in the same window, right before the upgrade"
+    )
+    assert ["systemctl", "mask", "--now", "apt-daily.timer"] in commands, (
+        "the lists' own timer would otherwise fire at a random hour of the day"
+    )
+    reloaded = commands.index(["systemctl", "daemon-reload"])
+    assert commands.index(["systemctl", "restart", "apt-daily-upgrade.timer"]) > reloaded
+    assert reboot == ['Unattended-Upgrade::Automatic-Reboot "false";']

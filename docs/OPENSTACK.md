@@ -1422,6 +1422,13 @@ The server's cloud-init does these steps:
    watches `config/ingest-geoip` and reloads a changed `.mmdb` without a
    restart (`deploy/elastic/ingest-geoip/README.md`). A platform VM booted
    before 2026-11-30 gets the timer at its next `bin/cloud up --replace`.
+   It moves Ubuntu's security updates to one nightly window: unattended-upgrades
+   runs at 05:00 UTC+9 (the `OnCalendar=` of the `apt-daily-upgrade.timer`
+   drop-in, the one place the time is written), refreshes the package lists
+   right before it, masks `apt-daily.timer`, and never reboots by itself
+   (`Unattended-Upgrade::Automatic-Reboot "false"`); a pending reboot shows as
+   `/var/run/reboot-required` (`docs/DECISIONS.md` 2026-12-10 "Platform VM
+   updates run in a nightly window").
 8. Installs uv from its GitHub release tarball, pinned to one version and
    checked against that tarball's SHA-256, into `/usr/local/bin/uv` [U2].
 9. Makes `/opt/cr/.venv` in the background (the unit `cr-venv`):

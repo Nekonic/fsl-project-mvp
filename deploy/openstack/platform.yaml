@@ -286,6 +286,21 @@ resources:
                   RandomizedDelaySec=6h
                   [Install]
                   WantedBy=timers.target
+              - path: /etc/systemd/system/apt-daily-upgrade.timer.d/cr-window.conf
+                content: |
+                  [Timer]
+                  OnCalendar=
+                  OnCalendar=*-*-* 05:00 Asia/Seoul
+                  RandomizedDelaySec=0
+                  Persistent=false
+              - path: /etc/systemd/system/apt-daily-upgrade.service.d/cr-window.conf
+                content: |
+                  [Unit]
+                  Wants=apt-daily.service
+                  After=apt-daily.service
+              - path: /etc/apt/apt.conf.d/52cr-unattended-upgrades
+                content: |
+                  Unattended-Upgrade::Automatic-Reboot "false";
             runcmd:
               - [sh, -c, "for attempt in 1 2 3 4 5 6 7 8 9 10; do apt-get update -q; DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-compose-v2 git nodejs chrony certbot && exit 0; sleep 15; done; exit 1"]
               - [sysctl, --system]
@@ -304,6 +319,8 @@ resources:
               - [sh, -c, "umask 027 && head -c 32 /dev/urandom | base64 > /opt/cr/store-password && chown 10001:999 /opt/cr/store-password"]
               - [usermod, -aG, docker, ubuntu]
               - [systemctl, daemon-reload]
+              - [systemctl, mask, --now, apt-daily.timer]
+              - [systemctl, restart, apt-daily-upgrade.timer]
               - [systemctl, enable, --now, cr-platform.service]
               - [systemctl, enable, --now, cr-geoip.timer]
               - [systemctl, disable, --now, certbot.timer]
