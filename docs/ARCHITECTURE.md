@@ -1078,7 +1078,7 @@ flowchart TB
 #### pool과 할당
 
 1. 동시에 서는 stack은 `compute.max_ranges`개까지(0이면 Nova limits에서 플랫폼과 다른 서버를 뺀 instance 수 ÷ 4).
-   누르기 전에 띄워 둘 수는 `compute.pool`(워게임별, 기본 0).
+   누르기 전에 띄워 둘 수는 `compute.pool`(워게임별, 기본 0). 점검을 통과한 버전이 없는 워게임은 띄워 두지 않음.
 2. 학습자가 range를 열면(`POST /api/allocations/`) 그 워게임의 준비된 stack을 받음. 없으면 stack도 할당도 없고
    지우는 중도 아닌 가장 낮은 번호에 그 요청 안에서 stack을 만들기 시작하고, 할당은 `ready: false`로 열림.
    번호가 없거나, 서 있는 stack(만드는 중, 지우는 중, 그 수보다 높은 번호에 남은 것 포함)이 이미 그 수이거나,

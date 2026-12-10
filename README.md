@@ -279,16 +279,21 @@ stack마다 누가 받아 쓰고 있는지와 다시 만드는 상태(`refill.st
 ## 백업과 복원
 
 DB는 플랫폼 VM의 `cr-postgres` 컨테이너(PostgreSQL 18.4, 볼륨 `cr_storedata`)입니다. 계정, range 사용 기록, 라운드,
-공격 기록, 탐지 기록, 목표, 룰 버전, 룰 테스트가 여기에 있습니다. Elasticsearch 데이터는 백업하지 않습니다.
+공격 기록, 탐지 기록, 목표, 룰 버전, 룰 테스트, 워게임 버전이 여기에 있습니다. 워게임 버전 점검이 기록한 probes는
+볼륨 `cr_platformdata`의 `/data/probes`에 있고, 백업은 이것도 같은 시각 이름으로 함께 받습니다. Elasticsearch 데이터는
+백업하지 않습니다.
 
 ### 백업
 
 ```bash
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
+CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
   bin/backup --keep 2
 ```
 
 - 플랫폼이 도는 동안 `pg_dump` custom format으로 받아 `backups/store-<UTC+9 시각>.pgdump`에 저장합니다.
+- 이어서 `/data/probes`를 tar로 받아 `backups/probes-<같은 시각>.tar`에 저장합니다. `platform` 서비스의 새 컨테이너로
+  볼륨을 읽으므로 `platform`과 `refill`이 멈춰 있어도 됩니다.
 - 컨테이너 안에서 `pg_restore --list`로 읽히는지 확인한 뒤에만 이 이름을 붙입니다.
 - 첫 계정 하나 말고 아무 행도 없는 DB는 백업하지 않고, 이전 백업도 지우지 않습니다.
 - `--keep`(기본 1)보다 많은 이전 백업은 지웁니다. 예전 SQLite 백업(`db-<시각>.sqlite3`)과 예전 UTC 이름
@@ -296,11 +301,12 @@ CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-po
 
 ### 복원
 
-DB 내용 전체를 한 트랜잭션으로 바꿉니다.
+DB 내용 전체를 한 트랜잭션으로 바꾸고, 같은 시각의 `probes-<시각>.tar`가 옆에 있으면 `/data/probes`도 그것으로 바꿉니다.
 
 ```bash
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose stop platform refill'
 CR_STORE_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker exec -i cr-postgres bash -s" \
+CR_PROBES_EXEC="ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS sudo docker compose -f /opt/cr/compose.yaml run --rm --no-deps -T --user cr --entrypoint bash platform -s" \
   bin/backup --restore backups/store-20261126T110000+0900.pgdump
 ssh -i ~/.ssh/fsl_claude ubuntu@ADDRESS 'cd /opt/cr && sudo docker compose start platform refill'
 ```

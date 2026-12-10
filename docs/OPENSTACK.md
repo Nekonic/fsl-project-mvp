@@ -1186,8 +1186,9 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF after one reques
 `staff_wargame_check`): it builds a range of its own from the wargame's latest version, sends every
 benign and attack request, and writes the recordings to `CR_PROBES` (`/data/probes/<id>/v<version>/` in
 `compose.yaml`, on the `platformdata` volume), where a round of that version replays them. `bin/cloud up`
-and `--refresh` start the check of the examples they import and wait for it; `bin/backup` archives
-`/data/probes` beside the store.
+and `--refresh` start the check of the examples they import, and of an example that holds no passed version,
+and wait for it; `up` checks before it fills `compute.pool`, which keeps no range of a wargame with no passed
+version. `bin/backup` archives `/data/probes` beside the store and restores it after the store.
 
 ### 3.8 Benign traffic moves to the infra (infra and kali rebake)
 
@@ -1859,13 +1860,23 @@ replaced it 25 min 27 s (`docs/DECISIONS.md`, 2026-11-17).
   archive; inside the container `pg_restore` turns it into SQL, and `psql
   --single-transaction` drops the `public` schema and loads it, so a broken
   archive leaves the store as it was. Stop `platform` and `refill` first.
+- After a kept store archive it archives `/data/probes`, the probes each wargame
+  version's check recorded, as `backups/probes-<the same stamp>.tar`
+  (`CR_PROBES_EXEC`, default `docker compose -f <checkout>/compose.yaml run
+  --rm --no-deps -T --user cr --entrypoint bash platform -s`). A new container
+  of the `platform` service reaches the `platformdata` volume, so the backup
+  works while `platform` and `refill` are stopped, as a replace stops them.
+  `--restore` puts the archive beside the store back into `/data/probes` after
+  the store; `--keep` removes a probes archive together with its store.
 - `bin/backup --sqlite` backs up a platform from before 2026-11-25 the old way:
   a compacted copy made with SQLite's `VACUUM INTO` inside `cr-platform`
   (`CR_PLATFORM_EXEC`), kept as `backups/db-<UTC+9 time>.sqlite3` after
   `integrity_check`.
 - `bin/platform-rebuild` and `bin/cloud down` pass `backups.keep` from
-  `cloud.yaml` as `--keep`.
-- The new VM holds one copy in `/opt/cr/backups`, the one it was restored from.
+  `cloud.yaml` as `--keep`, and both commands over ssh to the old VM.
+- The new VM holds one copy in `/opt/cr/backups`, the one it was restored from,
+  and the probes archive beside it, which the replace restores after the store
+  while `platform` and `refill` are stopped.
 
 The store stays small. Each request for a new allocation first deletes
 allocations that were closed more than `CR_RETAIN_CLOSED_MINUTES` ago, with

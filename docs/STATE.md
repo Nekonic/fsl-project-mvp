@@ -195,7 +195,7 @@ Items done on `dev` or found not to be defects:
 | The platform under several rounds (`database is locked`, slow reads) | The store is PostgreSQL and the WAF and sensor are reached outside the write transaction; three bot rounds at once ran on 2026-11-26. |
 | A past round's free actions kept only in Elasticsearch | A judged round keeps its IPs' requests in the store (`KeptRequests`, `platform/telemetry/models.py`). |
 | Review rounds 7 and 8 wording | Fixed on `dev`. |
-| No route serving the probe recordings | `GET /api/staff/wargames/<id>/probes/`, which `bin/record-probes` downloads from; re-recording a changed case is `docs/OPENSTACK.md` §3.7. |
+| No route serving the probe recordings | Replaced on 2026-12-10: a wargame version's check records its probes into `/data/probes/<id>/v<n>/`, and `bin/backup` keeps them beside the store (`docs/DECISIONS.md` 2026-12-10, "A wargame version passes only its own check"). |
 | Where the staff range views and the score view live | The design, in `docs/ARCHITECTURE.md` "점수". |
 | The comment scan reading code only | The rule in `CLAUDE.md` "Gotchas": YAML data and config files may carry comments. |
 | The jump host's key and the OpenStack host keys lost on a rebuild | `bin/platform-rebuild` carries `/data/jump/ssh_host_ed25519_key` and `/data/ssh/known_hosts` over; checked in the `fix-live` replace. |

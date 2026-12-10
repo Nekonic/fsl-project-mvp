@@ -15772,12 +15772,19 @@ the probes a WAF version's replay test needs were recorded by `bin/record-probes
   field in the document yet, so below 400 is the expectation until the wargame screen (P10) adds one.
 - The probes (request, response with the reset values hidden, pcap of every benign and attack request, and a
   manifest of their markers) go to `/data/probes/<id>/v<n>/` whether the version passes or not, written beside it and
-  moved into place at the end; `bin/backup` archives `/data/probes` as `probes-<stamp>.tar` beside the store and
-  restores it with the store. `bin/record-probes`, the range page's probes card, `staff_probes_*` and
-  `wargames/w*/probes/` are gone.
+  moved into place at the end; `bin/backup` archives `/data/probes` as `probes-<stamp>.tar` beside the store
+  (`CR_PROBES_EXEC`) and `--restore` puts it back after the store. It reaches the `platformdata` volume through a new
+  container of the `platform` service (`docker compose run --rm --no-deps`), not `docker exec` into `cr-platform`,
+  because a replace stops `platform` and `refill` before the backup and a restore runs while they are stopped.
+  `bin/platform-rebuild` and `bin/cloud down` hand it that command over ssh to the old VM, and the replace copies the
+  archive to the new VM and restores it after the store. `bin/record-probes`, the range page's probes card,
+  `staff_probes_*` and `wargames/w*/probes/` are gone.
 - An import stores its version `unchecked`. `bin/cloud up` and `--refresh` start the check of the examples they
-  imported into an empty store, and of any version still carrying the old import stand-in, wait for them and print
-  every line; a check that does not pass stops the command. The live w1 and w2 version 1, passed by the stand-in,
+  imported into an empty store, of an example (`wargames/w*/wargame.json`) that holds no passed version (a check an
+  earlier run left failed or interrupted), and of any version still carrying the old import stand-in, wait for them
+  and print every line; a check that does not pass stops the command. `up` checks before it fills the pool, and the
+  pool keeps no range of a wargame with no passed version (`OpenStack.shares`): its build would fail as naming no
+  target image. The live w1 and w2 version 1, passed by the stand-in,
   are checked this way at the deploy that carries this change: their probes left the repo with it, so until their
   check passes a WAF version on them finds no recordings and earns no response.
 
