@@ -45,6 +45,7 @@ class FakePlatform:
                 status, body, headers = platform.answers.get((self.command, split.path),
                                                              (404, {"errors": [{"path": "", "code": "not_found"}]},
                                                               {}))
+                body = body() if callable(body) else body
                 content = body if isinstance(body, bytes) else (b"" if body is None else json.dumps(body).encode())
                 self.send_response(status)
                 kind = "text/html" if isinstance(body, bytes) else "application/json"
@@ -1085,6 +1086,61 @@ def test_a_result_from_before_the_end_is_never_the_closing_even_when_the_announc
     assert closed == [True] and gate.note == KOREAN_CLOSING
 
 
+def test_a_closing_written_before_the_launcher_marks_the_end_it_answers_is_still_the_closing():
+    said, closed = [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
+    gate.say("opening")
+    gate.answered(result_of("진행 중입니다."))
+    gate.say_end("The round has ended")
+    gate.answered(result_of(KOREAN_CLOSING))
+    gate.want(announced=True)
+
+    assert closed == [True] and gate.note == KOREAN_CLOSING and said == ["opening", "The round has ended"], (
+        "CI 2026-12-10: the bot answered the end before the watch marked it, so its closing was dropped, the note "
+        "asked for again and the working answer stored")
+
+
+@pytest.mark.parametrize("watcher", [watch.EndWatch, watch.Watch])
+def test_a_watch_says_the_end_through_the_call_that_marks_it(watcher):
+    said, ended = [], []
+
+    def read(operation, params):
+        if operation == "round_debrief":
+            return {"timeline": []}
+        if operation == "defence_traffic":
+            return {"by_origin": [], "next": "c1"}
+        if operation == "defence_alerts":
+            return {"alerts": [], "next": 0}
+        return {"phase": "ended", "end_reason": "time"}
+
+    watching = watcher(read, said.append, lambda: None, "running", end=ended.append)
+    watching.checked() if watcher is watch.Watch else watching.tick()
+
+    assert said == [] and len(ended) == 1 and "The round has ended" in ended[0]
+
+
+def test_a_restart_chooses_its_message_under_the_lock_the_end_is_marked_under():
+    said, closed, chosen = [], [], []
+    gate = launcher.Closing(say=said.append, close=lambda: closed.append(True))
+    gate.say("opening")
+    marking = threading.Thread(target=gate.say_end, args=("The round has ended",))
+
+    def text_for(ended):
+        marking.start()
+        marking.join(0.2)
+        chosen.append((ended, marking.is_alive()))
+        return "carry on"
+
+    gate.restart(text_for)
+    marking.join(2)
+    gate.answered(result_of("진행 중입니다."))
+    gate.answered(result_of(KOREAN_CLOSING))
+
+    assert chosen == [(False, True)], "the end was marked while the restart chose its message"
+    assert said == ["opening", "carry on", "The round has ended"]
+    assert closed == [True] and gate.note == KOREAN_CLOSING
+
+
 def test_a_bot_that_writes_no_closing_after_its_run_is_over_is_stopped_once_the_grace_passes():
     gate, said, closed = closing_gate()
     stop, halted = threading.Event(), []
@@ -1207,6 +1263,8 @@ for line in sys.stdin:
     text = json.loads(line)["message"]["content"]
     if fresh is None:
         fresh = "stopped part-way" in text
+        if fresh:
+            open(FRESH_FILE, "w").close()
     if not fresh:
         for event in stop:
             print(json.dumps(event), flush=True)
@@ -1219,12 +1277,14 @@ for line in sys.stdin:
 
 def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_that_writes_the_closing(
         platform, tmp_path, monkeypatch):
-    fake = tmp_path / "claude"
+    fake, fresh = tmp_path / "claude", tmp_path / "fresh-session"
     fake.write_text(FAKE_CLAUDE.replace("STOP_TEXT", repr(json.dumps(list(SAFEGUARD_STOP))))
-                    .replace("CLOSING_TEXT", repr(KOREAN_CLOSING)).replace("WORKING_TEXT", "진행 중입니다."))
+                    .replace("CLOSING_TEXT", repr(KOREAN_CLOSING)).replace("WORKING_TEXT", "진행 중입니다.")
+                    .replace("FRESH_FILE", repr(str(fresh))))
     fake.chmod(0o755)
     monkeypatch.setattr(launcher, "CLAUDE", str(fake))
-    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/", body={"phase": "ended", "end_reason": "time"})
+    platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
+                body=lambda: {"phase": "ended", "end_reason": "time"} if fresh.exists() else {"phase": "running"})
     platform.on("GET", f"/api/rounds/{ROUND}/events/", body={"events": [], "next": 0})
     platform.on("POST", "/api/bot-runs/4/notes/", body={})
     platform.on("POST", "/api/bot-runs/4/finish/", body={})

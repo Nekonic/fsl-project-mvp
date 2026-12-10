@@ -550,7 +550,20 @@ class Closing:
         self.wanted_event.set()
         self.settle()
 
-    def restart(self, text: str) -> None:
+    def say_end(self, text: str) -> None:
+        with self.lock:
+            if self.done:
+                return
+            self.said += 1
+            if not self.wanted:
+                self.wanted = True
+                self.end_message = self.said
+                self.results_before_end = self.results
+        self.speak(text)
+        self.wanted_event.set()
+        self.settle()
+
+    def restart(self, text_for: Callable[[bool], str]) -> None:
         with self.lock:
             self.said = 1
             self.answers = self.results = self.results_before_end = 0
@@ -559,7 +572,7 @@ class Closing:
             self.asked = self.done = False
             if self.wanted:
                 self.end_message = 1
-        self.speak(text)
+            self.speak(text_for(self.wanted))
 
     def heard(self) -> None:
         with self.lock:
@@ -686,7 +699,8 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
         closing = Closing(conversation.say, conversation.close, check=rewrite_asked(settings, claimed))
         reader = CheckReader(settings, claimed)
         watcher = Watch if claimed["side"] in WATCHED_SIDES else EndWatch
-        watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), state.get("phase"))
+        watch = watcher(reader, closing.say, lambda: closing.want(announced=watch.announced), state.get("phase"),
+                        end=closing.say_end)
 
         def started() -> subprocess.Popen:
             child = subprocess.Popen(child_command(transcript.left_of(claimed), len(system.encode()), user),
@@ -761,7 +775,8 @@ def played(settings: Settings, claimed: Mapping, user: str | None) -> None:
                 f"the rest; starting session {restarts + 1} with a fresh context")
             transcript.new_session()
             child = started()
-            closing.restart(resumed_text(claimed, state_of(settings, claimed), closing.wanted))
+            resumed_state = state_of(settings, claimed)
+            closing.restart(lambda ended: resumed_text(claimed, resumed_state, ended))
     except OSError as unstartable:
         log(f"run {run}: the bot did not start: {unstartable}")
     finally:

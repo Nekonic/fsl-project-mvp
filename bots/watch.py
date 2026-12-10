@@ -340,9 +340,11 @@ def feed_text(feed: Feed, seen: Seen) -> str:
 
 
 class Watch:
-    def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None):
+    def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
+                 end: Callable[[str], None] | None = None):
         self.read = read
         self.say = say
+        self.end = end or say
         self.close = close
         self.seen = Seen(phase=phase)
         self.idle = False
@@ -376,10 +378,10 @@ class Watch:
                     alerts=tuple(alerts), origins=tuple(seen.origins.values()),
                     new_addresses=frozenset(seen.origins) - seen.addresses)
 
-    def sent(self, feed: Feed, rows: str | None = None) -> None:
+    def sent(self, feed: Feed, rows: str | None = None, ending: bool = False) -> None:
         with self.lock:
             self.idle = False
-        self.say(with_rows(feed_text(feed, self.seen), rows))
+        (self.end if ending else self.say)(with_rows(feed_text(feed, self.seen), rows))
         self.seen.addresses |= set(self.seen.origins)
         self.seen.origins = {}
 
@@ -411,7 +413,7 @@ class Watch:
             ready, rows = self.timeline.rows(self.read, "defence")
             if not ready:
                 return
-            self.sent(self.ending(state), rows=rows)
+            self.sent(self.ending(state), rows=rows, ending=True)
             self.announced = True
             self.stop()
             return
@@ -424,9 +426,10 @@ class Watch:
 
 class EndWatch:
     def __init__(self, read: Read, say: Callable[[str], None], close: Callable[[], None], phase: str | None,
-                 operation: str = "attack_state"):
+                 operation: str = "attack_state", end: Callable[[str], None] | None = None):
         self.read = read
         self.say = say
+        self.end = end or say
         self.close = close
         self.operation = operation
         self.side = operation.removesuffix("_state")
@@ -463,7 +466,7 @@ class EndWatch:
             ready, rows = self.timeline.rows(self.read, self.side)
             if not ready:
                 return
-            self.say(with_rows(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"), rows))
+            self.end(with_rows(ATTACK_ENDED.format(reason=state.get("end_reason") or "none"), rows))
             self.announced = True
             self.stop()
             return
