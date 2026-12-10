@@ -89,11 +89,14 @@ def test_a_store_dumped_while_serving_comes_back_whole_after_it_changed(store, m
                "CREATE TABLE telemetry_detection (id bigint PRIMARY KEY, raw jsonb, corroborated boolean); "
                "INSERT INTO telemetry_detection VALUES (1, '{\"rule\": 942100}', true)", database)
     monkeypatch.setenv("CR_STORE_EXEC", way_in(name, database))
+    (tmp_path / "data" / "probes" / "w1" / "v1").mkdir(parents=True)
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; tar -C {tmp_path / 'data'} -cf - probes"]))
 
     backed_up(monkeypatch, tmp_path)
     printed = capsys.readouterr().out
-    [kept] = (tmp_path / "backups").iterdir()
+    [kept, probes] = sorted((tmp_path / "backups").iterdir(), key=lambda path: not path.name.startswith("store-"))
     assert kept.name.startswith("store-") and kept.name.endswith(".pgdump") and str(kept) in printed
+    assert probes.name == kept.name.replace("store-", "probes-").replace(".pgdump", ".tar") and str(probes) in printed
     assert kept.read_bytes().startswith(b"PGDMP")
     assert "users                     2" in printed and "detections                1" in printed
 

@@ -48,6 +48,9 @@ from training.traffic import customers
 from scoring import losses
 for wargame_id in ("w1", "w2"):
     wargames.import_document(json.loads(open(f"{REPO}/wargames/{wargame_id}/wargame.json").read()), into=wargame_id)
+from training.models import WargameVersion
+WargameVersion.objects.update(check_state="passed")
+wargames.forget()
 read = {}
 for found in Round.objects.all():
     read[found.matchup] = {"titles": problems.case_titles(found.snapshot), "benign": customers.benign_cases(found),

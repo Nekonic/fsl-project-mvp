@@ -14,7 +14,7 @@ from cr import config as settings
 from cr.config import SensorConfig, WafConfig
 from sandbox import crs, suricata
 from testing.fakes import FakeRunner
-from training.content import probes as recorder
+from training.content import checks as recorder
 from training.defence import ruletest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -190,7 +190,7 @@ def test_the_infra_runs_the_offline_replay_with_the_live_sensor_s_image_and_sett
         "rules.suricata.capture records the probe pcaps on the IDS bridge with tcpdump")
 
 
-def test_a_recorded_response_written_by_the_probe_recorder_is_what_the_stub_answers(tmp_path):
+def test_a_recorded_response_written_by_the_check_is_what_the_stub_answers(tmp_path):
     stub = upstream_module()
     recorder.written(tmp_path, "board-sqli-union.request.json", {"method": "GET", "path": "/search", "host": "w1.range.fsl.aps.or.kr"})
     recorder.written(tmp_path, "board-sqli-union.response.json", {"status": 403, "body": "denied"})
