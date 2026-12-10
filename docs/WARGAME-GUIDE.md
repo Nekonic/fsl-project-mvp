@@ -550,5 +550,6 @@ openstack image show "$NAME" -c id -f value
 `ids_rules`(센서 시작 룰, 비우면 룰 없이 시작), `benign_requests`(정상 요청)를 적습니다. 고객은 라운드 동안 이 정상
 요청을 되풀이해 보냅니다. 적지 않으면 고객이 오지 않고 방어자의 실수도 세지 않습니다. 그러면 WAF가 막으면 안 되는
 요청도 없어서, 모든 요청을 막는 WAF도 대응으로 셉니다. 목표마다 판정은 문서의 `objectives`에 적는 `judge`로 정합니다.
-문서 형식과 넣는 법(스태프 API `staff_wargame_import`)은 `docs/ARCHITECTURE.md` 「워게임 추가」에 있고, 예는
+문서 형식과 넣는 법(스태프 API `staff_wargame_import`), 넣은 뒤 하는 점검(`staff_wargame_check`)은
+`docs/ARCHITECTURE.md` 「워게임 추가」에 있고, 예는
 `wargames/w1/wargame.json`입니다.

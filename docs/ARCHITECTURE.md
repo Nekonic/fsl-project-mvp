@@ -70,7 +70,8 @@
 | 출발지(`Origin`) | 공격 박스가 요청을 보내는 주소 하나. WAF가 `deny`나 `limit_req`로 막으면 소진됨 |
 | 마커 | 요청의 `X-Request-ID` 값. API로 보낸 요청과 케이스에는 플랫폼이 붙임. 알림과 행동을 이 값으로 맞춤. 누구나 이 헤더를 붙일 수 있으므로 알림의 출발지가 그 행동을 보낸 주소일 때만 맞춤(`correlate._sent_from`) |
 | posture | 라운드 시작 때의 Suricata 룰과 WAF 파일 텍스트. 스태프가 `Posture` 행으로 작성 |
-| probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. `wargames/<id>/probes/`에 커밋 |
+| probes | 룰 테스트에 쓰는 케이스별 요청, 응답, pcap. 워게임 버전의 점검이 `/data/probes/<id>/v<n>/`에 남기고 `bin/backup`이 함께 보관함 |
+| 점검 | 워게임 버전 하나로 range를 새로 띄워 정상 요청, 공격 알림, 목표 탈취를 확인하는 스태프 작업. 기준마다 한 줄(`code`, `subject`, `passed`, `detail`)을 남기고 모든 줄이 통과해야 그 버전이 `passed`가 됨(DECISIONS 2026-12-10 「A wargame version passes only its own check」) |
 | 탐지, 대응 | 잃은 목표마다 붙는 두 표시(O/X). 정의는 `CLAUDE.md`의 "How the score works"와 아래 "점수" 절 |
 
 ## 매치업과 문제
@@ -145,9 +146,9 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 | `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.bot_steps[0]`)로 옴 |
 | `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당이 쓰는 워게임은 `409 in_use`로 지우지 않음 |
-| `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 통과한 버전(`check_result: {"passed_by": "import"}`)으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
+| `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
-| `POST /api/staff/wargames/<id>/probes/record/` | 룰 테스트용 probes 만들기 |
+| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록) |
 
 ### 사람과 봇이 쓰는 API
 
@@ -188,7 +189,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/probes.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -279,7 +280,8 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
   training/    Django 앱 하나. models.py에 Wargame부터 RuleTest까지 모든 훈련 기록
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
-               내보내기, 가져오기, posture)  probes.py(probes 만들기)  스태프 문제와 워게임 API, 학습자 읽기 API
+               내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김)
+               스태프 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 난이도 3단계 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
                lifecycle.py   라운드 만들기, 참가, 시작, catch_up(READS), 종료, 기권, 점수
@@ -319,7 +321,7 @@ bots/          tools.py  rest.py  calls.py  shell.py  cli.py  play.py  provider.
 test/          라이브 acceptance. plays.py가 bots/rest.py로 할당과 라운드를 돌림
 apps/<app>/    대상 앱(board: Django 게시판, corp: WordPress와 corp/db). 버전과 취약한 설정은 Dockerfile의 ARG이고 워게임이 정함
 wargames/w<n>/  예제 w1, w2만: wargame.json(내보낸 워게임 문서, bin/cloud up이 워게임을 담은 적 없는 저장소에 가져옴)
-               REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)  probes/
+               REQUESTS.md(문서의 요청마다 붙은 설명. JSON에는 주석이 없음)  compose.yaml(apps/<app> 빌드와 그 build args)
                image/(그 워게임의 target 이미지에 넣는 파일. w1: compose.yaml, range/reset, boot/board-up.service(시작 유닛).
                w2: compose.yaml, range/check, boot/corp-up.service(시작 유닛), boot/corp-warm-up과 그 유닛. 굽는 법은 docs/WARGAME-GUIDE.md, 시험은 tests/scoring/test_example_judges.py)
 deploy/        roles/<kali|waf|infra>/(역할 이미지의 원본 파일)  range/topology.yaml(모든 워게임의 공용 range)
@@ -488,7 +490,7 @@ sequenceDiagram
 | `staff` | `/api/staff/users/`, `/api/staff/users/<username>/` (DELETE), `/api/staff/users/<username>/{approve,disable,password}/`, `/api/staff/blocks/` | 승인, 삭제, 사용 중지, 임시 비밀번호 발급, 차단 |
 | `accounts` | `/api/vpn/profile/` (POST 발급, GET 조회, DELETE 폐기) | 자기 계정의 VPN 프로필. 개인 키는 발급 응답에 한 번만 |
 | `staff` | `/api/vpn/profiles/`, `/api/staff/users/<username>/vpn/` (DELETE) | 모든 계정의 프로필, 다른 계정 프로필 폐기 |
-| `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/probes/`(내려받기), `/api/staff/wargames/<id>/probes/record/`, `/api/staff/probes/<a>/` | pool 운영, probes 만들기와 내려받기(`training/round`, `training/content`) |
+| `staff` | `/api/staff/range/{,fabric/,leftovers/,pool/}`, `/api/staff/wargames/<id>/check/` | pool 운영(`training/round`), 워게임 점검(`training/content`) |
 | `match` | `/api/allocations/`(내가 라운드 없이 잡고 있는 할당 목록, 열기), `/api/allocations/free/`(지금 누르면 열리는지), `/api/allocations/<a>/`(읽기), `/api/allocations/<a>/{heartbeat,close,rounds}/`, `/api/rounds/`, `/api/rounds/<r>/{players/<side>/join,start,discard,end,score,topology,site/requests,terminal-auth/{attack,defence,ids},attack/forfeit,defence/forfeit}/` | 할당, 라운드(`discard`는 시작 전 라운드 지우기), 점수, 구성도, 사이트 패널, 터미널 인증(`training/round`). 학습자는 라운드 없는 할당을 하나만 잡음: 같은 워게임을 다시 열면 `200`과 그 할당, 다른 워게임은 `409 range_held`. 스태프는 제한 없음 |
 | `match` | `/api/rounds/<r>/events/?after=&kinds=` | 커서 피드(`telemetry/views.py`). 종류마다 보는 쪽이 정해짐. `kinds`를 주면 그 종류만 돌려주고 커서는 건너뛴 이벤트 뒤로 옮김 |
 | `attack` | `/api/rounds/<r>/attack/{state,cases,requests,tools,tools/<run>,loot,origins/next,origins/choose,terminal}/` | 공격 API. 성공 응답에 `remaining`, 모든 응답에 `X-Origin`, `X-Origins-Left` |
@@ -629,7 +631,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   최종 판정(`lifecycle.judge_late`)은 아직 테스트가 없는 터미널 버전을 먼저 돌리고(`rules.versions_replayed`), 다른
   테스트가 돌고 있으면 판정을 다음 읽기로 미룸. 라운드가 도는 동안 `defence_state`의 `mistakes.made`는 비어 있고 남은
   기회만 나감. 막힌 요청의 시각은 access log의 `msec`으로 버전에 맞춤.
-- 플랫폼이 직접 불러오는 것(posture, 되돌리기, probes 만들기의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
+- 플랫폼이 직접 불러오는 것(posture, 되돌리기, 점검의 DetectionOnly)만 `crs.apply`가 reload하는 동안 그
   해시(`crs.loaded_sha`, 방어 파일 여섯 개를 정해진 순서로 `sha256  경로` 줄로 늘어놓은 것의 sha256)를
   `/var/lib/cr-reloaded/waf.passed`에 넣었다 뺌. posture를 적용할 때 목록을 비움(`ruletest.forget_passed`).
 - IDS reload는 테스트, 재생, 경고 없이 불러오고 터미널에는 suricatasc의 답만 나옴. IDS 변경은 실수에 들어가지 않음.
@@ -905,7 +907,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 - `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과 established 허용보다 앞선 `spent` drop 규칙. `slot-boot`가
   테이블을 다시 읽으면 집합이 비고, 라운드 중에는 아무도 다시 채우지 않으므로 다음 라운드 시작까지 kali에서
   대상에 닿지 않음. infra 이미지에는
-  `conntrack`, `tcpdump`(probes 만들기), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
+  `conntrack`, `tcpdump`(점검의 probes), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
 - `deploy/roles/waf/sites.conf`: `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
   `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 64 KiB를 넘기면 `client_ip`가 사라지기 때문임.
   같은 파일이 오류 로그 `error_log /var/log/nginx/error.log warn;`을 정함.
@@ -1147,13 +1149,13 @@ sudo docker compose start platform refill
    알림에 들어갈 글을 `expect`에), 샌드박스 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
    `loot`)를 적음. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
-3. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)에 그 문서를 보냄. 다음 번호를 받고
-   통과한 버전으로 저장되어 학습자 목록과 문제 작성에 바로 나옴. `POST /api/staff/wargames/`로 만든 워게임은
-   `unchecked` 버전이라 어디에도 나오지 않음(점검은 아직 없음).
+3. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
+   문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음.
 4. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
 5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
-6. 룰 테스트용 probes를 `bin/record-probes w<번호>`(스태프 API 사용)로 만들어 `wargames/w<번호>/probes/`에 커밋함.
+6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
+   통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 
 ## 보안
 

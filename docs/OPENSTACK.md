@@ -1182,17 +1182,12 @@ sudo tail -1 /var/log/nginx/access.json            # on the WAF after one reques
   http://board.com/` leaves an access line whose `request_id` is empty and
   whose `client_ip` is the worn origin.
 
-**Probe recordings** follow the bake (spec step 12): `bin/record-probes board`
-and `bin/record-probes corp` (`--platform http://<platform>:8000`, a staff
-sign-in from `CR_ADMIN_USER` and `CR_ADMIN_PASSWORD`) start a probe allocation
-through `POST /api/staff/wargames/<id>/probes/record/` and follow
-`GET /api/staff/probes/<allocation>/` until it is released; a case it could not
-record fails the run and is named. The platform writes the recordings to its
-`CR_PROBES_OUT` (`/data/probes` in `compose.yaml`, on the `platformdata`
-volume); once the allocation is released, `bin/record-probes` downloads them
-through `GET /api/staff/wargames/<id>/probes/` into `wargames/<id>/probes/`,
-to be committed. A case whose request changes needs its probe recorded again,
-as `board-path-traversal-static` did.
+**Probe recordings** come from the wargame check (`POST /api/staff/wargames/<id>/check/`,
+`staff_wargame_check`): it builds a range of its own from the wargame's latest version, sends every
+benign and attack request, and writes the recordings to `CR_PROBES` (`/data/probes/<id>/v<version>/` in
+`compose.yaml`, on the `platformdata` volume), where a round of that version replays them. `bin/cloud up`
+and `--refresh` start the check of the examples they import and wait for it; `bin/backup` archives
+`/data/probes` beside the store.
 
 ### 3.8 Benign traffic moves to the infra (infra and kali rebake)
 
@@ -2091,7 +2086,7 @@ A script signs in over REST: `GET /api/auth/csrf/` sets the CSRF cookie
 that cookie's value in the header `X-CSRFToken` opens the session; every
 POST, PUT and DELETE sends the current `cr_csrf` value as `X-CSRFToken`.
 `bots/signin.py` does this through `bots/rest.py` for `bin/cloud`,
-`bin/record-probes`, `bin/acceptance`, `bin/verify` and `test/`. They sign in
+`bin/acceptance`, `bin/verify` and `test/`. They sign in
 as `CR_ADMIN_USER` / `CR_ADMIN_PASSWORD`, by default `admin` / `123456`. With
 curl:
 

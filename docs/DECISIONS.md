@@ -105,6 +105,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - Wargames are numbered `w1` to `w50` and a number is never given again once deleted (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
+- A wargame version passes only its own check: a check builds a range of its own from the version (its stack named `w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15742,3 +15743,42 @@ only by committing to it. Now it is a row of the store with numbered versions.
   (#188, user 2026-12-09).
 
 Replaces: `wargame\.yaml|objectives\.yaml|missions\.yaml|cases/(board|corp)\.yaml` except `platform/tests/training/content/test_catalog.py`, `wargames/w1/REQUESTS.md`, `wargames/w2/REQUESTS.md`
+
+## 2026-12-10 — A wargame version passes only its own check
+
+User-orders #184 P8. Until now an imported version counted as passed (`check_result: {"passed_by": "import"}`) and
+the probes a WAF version's replay test needs were recorded by `bin/record-probes` and committed under
+`wargames/<id>/probes/`, so a wargame made on another installation had no way to get them.
+
+- `training/content/checks.py` runs the check of a wargame's latest version: `POST /api/staff/wargames/<id>/check/`
+  (`staff_wargame_check`, `202`; `409 check_running` while one runs for that wargame; `503 range_quota_full` when no
+  range can be built) opens an allocation of purpose `check` that names the version (`checked_version`, migration
+  0029, which also renames the old `probe` allocations), builds a range from that version and closes it at the end;
+  `GET` (`staff_wargame_check_progress`) reads the lines. The check runs in a thread of the platform process, like the
+  old recording, and keeps its allocation alive with a beat every 30 s; once the beat stops for 120 s (the platform
+  restarted) the refill worker's chore or the next read closes the allocation and fails the version with a
+  `check_interrupted` line.
+- A check's range is its own: its stack is tagged `w<n>.check<v>`, the range plan builds it from that version's
+  document while the allocation is open, and it serves the wargame's own site name. A learner pressing the wargame
+  during the check gets a range of the passed version, and a pool range of the wargame is never taken by a check.
+- The lines, one per criterion of the plan's 점검 line (codes only, no Korean in the API): `range_ready` (the range
+  built, ssh to the target runs, the WAF switched to DetectionOnly), `target_clock` (within 2 s of the platform),
+  `judge_file` per judge file (root, mode 700), `reset_values` (reset printed values, naming every account a
+  `values_account` objective names), `check_clean` (check printed nothing lost before any attack), `benign_answered`
+  per benign request (answered below 400; the alerts it raised are in its detail and fail nothing), `attack_alerted`
+  per attack request (an alert that survives its `expect`, replayed through the version's IDS rules and the live
+  CRS as the rule test does), `objective_lost` per objective (check printed it lost after the attacks, or an aimed
+  attack's answer held values that take it by its own judge). A benign request's expected status and text have no
+  field in the document yet, so below 400 is the expectation until the wargame screen (P10) adds one.
+- The probes (request, response with the reset values hidden, pcap of every benign and attack request, and a
+  manifest of their markers) go to `/data/probes/<id>/v<n>/` whether the version passes or not, written beside it and
+  moved into place at the end; `bin/backup` archives `/data/probes` as `probes-<stamp>.tar` beside the store and
+  restores it with the store. `bin/record-probes`, the range page's probes card, `staff_probes_*` and
+  `wargames/w*/probes/` are gone.
+- An import stores its version `unchecked`. `bin/cloud up` and `--refresh` start the check of the examples they
+  imported into an empty store, and of any version still carrying the old import stand-in, wait for them and print
+  every line; a check that does not pass stops the command. The live w1 and w2 version 1, passed by the stand-in,
+  are checked this way at the deploy that carries this change: their probes left the repo with it, so until their
+  check passes a WAF version on them finds no recordings and earns no response.
+
+Replaces: `record-probes|record_probes|staff_probes_|CR_PROBES_OUT|probe_running|no_recordings` in `platform/`, `front/src/`, `bin/`, `test/`, `bots/`, `strings/`, `compose.yaml`, `docs/ARCHITECTURE.md`, `docs/OPENSTACK.md`, `docs/WARGAME-GUIDE.md`, `README.md`, `CLAUDE.md`
