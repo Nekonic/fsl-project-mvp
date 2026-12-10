@@ -3,7 +3,6 @@ set -eu
 cd "$(dirname "$0")"
 
 ROUTER=121.134.88.42
-PROXY_PORT=8081
 TOOLS="nmap sqlmap nikto whatweb ffuf gobuster hydra netcat-traditional dnsutils jq dirb mitmproxy"
 SYSTEM="ca-certificates curl wget iptables iproute2 sudo tzdata procps less nano iputils-ping traceroute python3 openssh-server wireguard-tools auditd rsyslog"
 
@@ -93,22 +92,16 @@ usermod -s /bin/bash root
 key_only_login_for kali
 bashrc_for kali
 
-install -m 0644 web-proxy.py /usr/local/lib/web-proxy.py
 install -m 0755 set-origin /usr/local/sbin/set-origin
 install -m 0755 slot-boot /usr/local/sbin/slot-boot
 install -m 0755 set-peer /usr/local/sbin/set-peer
 printf 'net.ipv4.ip_forward = 1\n' > /etc/sysctl.d/60-learner-tunnel.conf
 sysctl --system >/dev/null
-install -d -m 0711 /var/lib/session
-install -m 0600 /dev/null /var/lib/session/active
 commands_audited_for kali
-printf 'export http_proxy="http://127.0.0.1:%s"\nexport HTTP_PROXY="http://127.0.0.1:%s"\n' "$PROXY_PORT" "$PROXY_PORT" > /etc/profile.d/proxy.sh
 
-install -m 0644 web-proxy.service slot-boot.service /etc/systemd/system/
+install -m 0644 slot-boot.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable ssh.service web-proxy.service slot-boot.service auditd.service rsyslog.service command-heartbeat.timer
-systemctl restart web-proxy.service
-systemctl is-active --quiet web-proxy.service
+systemctl enable ssh.service slot-boot.service auditd.service rsyslog.service command-heartbeat.timer
 cloud_init_on_every_boot
 
 sealed_for_snapshot

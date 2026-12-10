@@ -140,7 +140,6 @@ The split follows these rules:
   allocation holds; a call may name a slot instead (`run(role, argv, slot=N)`), for
   a host read after the allocation closed. The `scorer` role runs on the platform
   container itself.
-- It runs the attacker's command in a login shell, so the command gets the same
-  `http_proxy` (the stamping proxy) as the terminal's login shell.
+- It runs the attacker's command in a login shell, as the terminal runs it.
 - `range.run_side_by_side(role, {key: argv})` starts several commands in one
   shell on one host; the containment checks send each host's probes in one call.

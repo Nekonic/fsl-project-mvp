@@ -912,7 +912,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 할당마다 range 하나(Heat stack `cr-slot-N`: VM kali, waf, infra, target과 LAN 다섯 개)를 쓰고, 워게임을
 누를 때 만듭니다. 네트워크 구성, 주소, 로그 경로는 아래 "구성"에, 이미지 굽기는
 `docs/OPENSTACK.md` §3.6에, 그동안 다시 구운 이미지마다 바뀐 파일과 그 점검은 §3.7~§3.10에 있습니다. 아래는 역할 이미지의 파일 가운데 플랫폼
-동작과 맞물리는 것입니다.
+동작과 맞물리는 것입니다. 역할 디렉터리의 파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만
+`deploy/suricata/`를 가리키는 링크임.
 
 - `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과 established 허용보다 앞선 `spent` drop 규칙. `slot-boot`가
   테이블을 다시 읽으면 집합이 비고, 라운드 중에는 아무도 다시 채우지 않으므로 다음 라운드 시작까지 kali에서
@@ -1000,8 +1001,6 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   /32로 붙이고 사이트 이름을 `WAF_FRONT`로 `/etc/hosts`에 적음.
 - `apps/board/`: `set_passwords` 명령. w1의 판정 파일 `reset`이 라운드 시작 때 고객 seed 비밀번호를 다시 넣을 때
   씀(`wargames/w1/image/range/reset`).
-- `deploy/roles/kali/web-proxy.py`: kali의 웹 프록시(`web-proxy.service`, `/usr/local/lib/web-proxy.py`). 역할 디렉터리의
-  파일은 원본이고, `deploy/roles/infra/`의 `suricata.yaml`, `local.rules`만 `deploy/suricata/`를 가리키는 링크임.
 
 ### 구성
 

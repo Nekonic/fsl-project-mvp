@@ -147,12 +147,7 @@ def test_kali_installs_the_headless_set_the_tools_the_cases_run_and_sshd():
 def test_kali_keeps_the_files_the_platform_reads_and_writes_where_the_container_had_them():
     script = text("kali/install.sh")
 
-    assert "install -m 0644 web-proxy.py /usr/local/lib/web-proxy.py" in script
     assert "install -m 0755 set-origin /usr/local/sbin/set-origin" in script
-    assert "install -d -m 0711 /var/lib/session" in script
-    assert "install -m 0600 /dev/null /var/lib/session/active" in script, (
-        "the label file stays readable only by root"
-    )
     assert "install -m 0644 bashrc /root/.bashrc" in script
     assert "ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime" in script
 
@@ -236,13 +231,16 @@ def test_kali_ships_the_audit_records_to_the_router_at_once_and_the_infra_relays
     assert "log.syslog.appname: kali-audit" in yaml.safe_dump(filebeat)
 
 
-def test_kali_s_web_proxy_listens_where_its_shell_sends_web_requests():
-    unit = text("kali/web-proxy.service")
-    port = assigned("kali/install.sh")["PROXY_PORT"]
+def test_kali_s_shell_sends_web_requests_straight_to_the_site_with_no_proxy_of_the_box_s_own():
+    named_proxy = re.findall(r"[\w./-]*proxy[\w./-]*", text("kali/install.sh"), re.I)
+    units = sorted(path.name for path in (ROLES / "kali").glob("*.service"))
 
-    assert f"--listen-port {port} " in unit
-    assert "-s /usr/local/lib/web-proxy.py" in unit and "--set block_global=false" in unit
-    assert "http://127.0.0.1:%s" in text("kali/install.sh")
+    assert named_proxy == ["mitmproxy"], (
+        "a terminal request reaches the WAF as the tool sent it and is the attacker's by its origin; "
+        "mitmproxy stays only as a tool the learner may run"
+    )
+    assert units == ["command-heartbeat.service", "slot-boot.service"]
+    assert not list((ROLES / "kali").glob("*.py"))
 
 
 def test_kali_resolves_the_sites_to_the_router_s_public_address_and_routes_through_it():
@@ -275,7 +273,7 @@ def test_kali_boots_into_cloud_init_even_when_a_generator_dies(tmp_path):
 
 
 def test_nothing_kali_installs_that_a_learner_can_list_carries_the_platform_s_name():
-    for name in ("install.sh", "slot-boot", "slot-boot.service", "web-proxy.service"):
+    for name in ("install.sh", "slot-boot", "slot-boot.service"):
         assert not re.search(r"\bcr[-_.]", text(f"kali/{name}")), name
 
 

@@ -360,8 +360,10 @@ same seat.
 
 **The attacker's actions are only partly recorded.**
 
-- Kali's web proxy (`deploy/roles/kali/web-proxy.py`) stamps a marker on each
-  site-pane and learner HTTP request.
+- Only the platform's own sends carry a marker in `X-Request-ID`: an API
+  request, a site-pane request, and the cases and tool runs it can mark. A
+  request typed in kali's terminal, or sent from the learner's own PC through
+  the tunnel, carries none.
 - The learner account's process starts on kali are recorded by auditd and
   shipped at once through the slot's log-server to Elasticsearch, where the
   platform reads them into the round's events (`telemetry/command_log.py`,

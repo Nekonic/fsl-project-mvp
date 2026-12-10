@@ -16058,3 +16058,29 @@ faults; the guide now matches what was run and measured, and the three faults ar
   when an objective's attack was only a tool run, only a `deny` of its origin answers it. In the run, `SecRuleEngine On`
   went live before the loot was submitted and refused all 2,065 requests of the bot's second sqlmap, and 게시판 계정
   일부 탈취 still had 대응 X. Whether a WAF version that refuses a tool run live should count is the user's to decide.
+
+## 2026-12-11 — Kali's terminal sends web requests straight: no proxy, no label file
+
+The kali role ran a mitmproxy script under its own unit and set `http_proxy` for every login shell, so the
+terminal's HTTP requests passed through it; the script added an `X-Request-ID` marker only when the label file
+held one, and nothing had written that file since 2026-11-22.
+
+- What they were for: a lesson's Kali step wrote its marker into the label file so the step's check found the
+  learner's sqlmap requests without `--headers` (2026-10-18, "Foundations rebuilt as integrated attack and defence
+  lessons"), and the red console's label call wrote a case id. The 2026-11-19 ruling removed the lessons and the
+  scenarios; the side-split build carried the write over with no caller, and the commit "Remove code nothing
+  calls" deleted it and its config default on 2026-11-22. The proxy and the empty file stayed in the role.
+- Why nothing needs a marker on a terminal request: since 2026-11-24 every request from an attacker's origin is
+  that attacker's action; one no action's marker names is an `origin_request` free action, attributed to
+  objectives by its origin and tied to its typed line in the debrief by time (`sent_by_lines`). A marker the box
+  stamped would name no action, so `waf_log.logged_requests` would count it the same way. The platform's own sends
+  (API requests, cases, tool runs, the site pane) run outside a login shell, so they never passed the proxy, and
+  set their own marker where they carry one.
+- Removed: the proxy's script and unit, the label file and its directory, and `/etc/profile.d/proxy.sh`.
+  `mitmproxy` stays installed as a tool the learner may run. A terminal request now reaches the WAF as the tool
+  sends it, as a request from the learner's own PC through the tunnel already did; an `https` request never passed
+  the proxy, which had no `https_proxy`.
+- Kali images up to `cr-kali-bake11` keep the unused proxy until the next kali bake; the platform reads nothing
+  from it either way.
+
+Replaces: `web-proxy|/var/lib/session|stamp(?:ing)? proxy` except `docs/TROUBLESHOOTING.md`, `platform/tests/test_guardrails.py`
