@@ -6,6 +6,7 @@ import shutil
 import threading
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -363,7 +364,9 @@ def replayed_alerts(held: Allocation, declared: catalog.Wargame, folder: Path,
 
 
 def alerts_said(found: Mapping[str, Any]) -> str:
-    return found.get("error") or "; ".join(found.get("alerts") or ()) or "no alert"
+    counted = Counter(found.get("alerts") or ())
+    return found.get("error") or "; ".join(
+        alert if times == 1 else f"{alert} x{times}" for alert, times in counted.items()) or "no alert"
 
 
 def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Mapping[str, dict],

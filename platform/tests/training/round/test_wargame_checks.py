@@ -134,6 +134,19 @@ def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, ch
     assert progress["check_state"] == "failed" and stored.read("w1").version == 1
 
 
+def test_an_attack_line_names_each_alert_once_with_how_many_times_it_was_raised(as_staff, checking, monkeypatch):
+    drafted("w1")
+    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases: {
+        case["case"]: {"survived": True, "alerts": ["ids 9000001 SQLi attempt - URI"] * 2080 + [
+            "ids 9000003 XSS attempt", "ids 9000001 SQLi attempt - URI"]} for case in cases})
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    detail = next(one for one in progress["lines"] if one["code"] == "attack_alerted")["detail"]
+    assert detail == "expect 'SQL': ids 9000001 SQLi attempt - URI x2081; ids 9000003 XSS attempt"
+
+
 def expecting(**given):
     return [{**entry, **given} for entry in stored.latest(Wargame.objects.get(pk="w1")).document["benign_requests"]]
 
