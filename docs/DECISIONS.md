@@ -15955,3 +15955,10 @@ wargame starts with none.
   that error only repeats "no objective". A refused starting IDS rule names its line in the error's `line`, where
   every refused line of rule text is named. 직접 해보기 on a saved problem opens a range of its wargame and goes to the range page with the problem;
   `GET /api/problems/<id>/` answers an unpublished problem to staff, and the range page offers it to them.
+- The mock server's wargame fixtures read the example documents `wargames/w1/wargame.json` and
+  `wargames/w2/wargame.json` by a static import, which `tsc` and `vite build` resolve. The platform image's node
+  stage held only `front/`, `strings/` and `openapi/schema.yaml`, so the first `images` run on `dev` after P10 failed
+  there (TS2307) while `bin/verify`, which builds `front/` in the whole checkout, passed. The node stage now copies
+  those two documents and `images.yml` lists them among the platform image's sources;
+  `test_every_file_the_front_end_imports_from_outside_front_reaches_the_image_front_stage` fails when a file under
+  `front/` imports one the node stage does not copy.

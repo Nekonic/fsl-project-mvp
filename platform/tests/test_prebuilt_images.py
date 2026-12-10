@@ -152,6 +152,40 @@ def test_a_build_context_narrowed_by_sources_holds_everything_its_dockerfile_cop
             f"an image built from them")
 
 
+FRONT_ALIASES = {"@strings/": "strings/", "@openapi/": "openapi/"}
+FRONT_IMPORT = re.compile(r"""(?:\bfrom|^\s*import)\s+["']([^"']+)["']""", re.M)
+
+
+def front_stage_copies() -> list[str]:
+    stage = (ROOT / "platform/Dockerfile").read_text().split("\nFROM ", 1)[0]
+    return [source.rstrip("/") for words in (line.split() for line in stage.splitlines())
+            if words and words[0] == "COPY" for source in words[1:-1]]
+
+
+def test_every_file_the_front_end_imports_from_outside_front_reaches_the_image_front_stage():
+    front = ROOT / "front"
+    copied = front_stage_copies()
+    sources = [*(front / "src").rglob("*.ts"), *(front / "src").rglob("*.tsx"), *(front / "mock").rglob("*.ts"),
+               front / "vite.config.ts"]
+    missing = []
+    for source in sources:
+        for name in FRONT_IMPORT.findall(source.read_text()):
+            alias = next((prefix for prefix in FRONT_ALIASES if name.startswith(prefix)), None)
+            if alias:
+                target = ROOT / FRONT_ALIASES[alias] / name[len(alias):]
+            elif name.startswith("."):
+                target = (source.parent / name).resolve()
+            else:
+                continue
+            if target.is_relative_to(front):
+                continue
+            inside = target.relative_to(ROOT)
+            if not any(inside == Path(path) or inside.is_relative_to(path) for path in copied):
+                missing.append(f"{source.relative_to(ROOT)} imports {inside}")
+    assert not missing, (
+        f"the platform image builds front/ with only {copied}, so tsc and vite fail there on: {missing}")
+
+
 def test_the_rebuild_checks_every_image_ci_publishes_for_the_platform_and_none_of_the_example_wargames():
     assert set(rebuild().IMAGES) == {entry["name"] for entry in matrix() if not entry["context"].startswith("apps/")}
 
@@ -637,7 +671,7 @@ class ChangedContexts:
 def test_every_image_must_be_built_from_what_head_holds():
     module = rebuild()
     built = "3" * 40
-    platform_sources = "platform front strings openapi pyproject.toml uv.lock"
+    platform_sources = " ".join(module.build_contexts()["platform"])
     git = ChangedContexts({(BASE, platform_sources), (BASE, "bots openapi")})
     platform = {"platform": module.Tarball(Path("p.tar"), built)}
 

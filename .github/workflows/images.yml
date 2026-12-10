@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: platform, context: ., file: platform/Dockerfile, sources: platform front strings openapi pyproject.toml uv.lock}
+          - {name: platform, context: ., file: platform/Dockerfile, sources: platform front strings openapi pyproject.toml uv.lock wargames/w1/wargame.json wargames/w2/wargame.json}
           - {name: board, context: apps/board}
           - {name: corp, context: apps/corp}
           - {name: corp-db, context: apps/corp/db}

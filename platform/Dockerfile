@@ -5,6 +5,8 @@ COPY front/package.json front/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY openapi/schema.yaml /build/openapi/schema.yaml
 COPY strings/ /build/strings/
+COPY wargames/w1/wargame.json /build/wargames/w1/wargame.json
+COPY wargames/w2/wargame.json /build/wargames/w2/wargame.json
 COPY front/ ./
 RUN npm run types && npm run build
 
