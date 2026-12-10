@@ -24,5 +24,5 @@ class Command(BaseCommand):
                                    + "; ".join(held["allocations"])) from kept
             raise CommandError(f"{wargame} is kept: a learner played these rounds: "
                                + "; ".join(held["rounds"])) from kept
-        self.stdout.write(f"removed {wargame}: " + ", ".join(f"{count} {name}" for name, count in counted.items())
-                          + f", and its probes folder; the next new wargame takes {wargame}")
+        self.stdout.write(f"removed {wargame} (" + ", ".join(f"{name} {count}" for name, count in counted.items())
+                          + f") and its probes folder; the next new wargame takes {wargame}")

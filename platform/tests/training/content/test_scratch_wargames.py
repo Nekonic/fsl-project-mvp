@@ -95,7 +95,7 @@ def test_a_wargame_only_staff_and_bots_played_is_removed_whole_and_its_number_co
 
     nothing_names(scratch, [by_staff.pk, staff_pair.pk, bots_only.pk])
     assert not (settings.CR_PROBES / scratch).exists()
-    assert scratch in said and "3 rounds" in said
+    assert f"removed {scratch} (" in said and "rounds 3," in said and "round records 2," in said
     assert Round.objects.filter(pk=kept_w1.pk).exists() and RoundRecord.objects.filter(round_number=kept_w1.pk).exists()
     assert Problem.objects.filter(wargame_id="w1").exists()
     assert made_scratch(as_staff) == scratch
