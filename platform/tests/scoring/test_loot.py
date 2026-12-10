@@ -113,7 +113,9 @@ def test_the_loss_is_attributed_to_the_latest_attack_action_before_it_and_never_
 
     stored = ObjectiveLoss.objects.get(round=found, key="board-auth-user-admin")
     assert stored.attributed_marker == "earlier"
-    assert (stored.earliest, stored.latest, stored.achieved_at) == (None, None, AT)
+    assert (stored.earliest, stored.latest, stored.achieved_at, stored.submitted_at) == (
+        None, None, actions[1].ended_at, AT)
+    assert (stored.timed_by, stored.timed_marker) == ("action", "earlier")
 
 
 def test_loot_with_no_attack_action_before_it_still_loses_the_objective_unattributed(board_target):

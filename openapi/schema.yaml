@@ -4188,6 +4188,19 @@ components:
           type: string
           format: date-time
           nullable: true
+        fell_at:
+          type: string
+          format: date-time
+          nullable: true
+        submitted_at:
+          type: string
+          format: date-time
+          nullable: true
+        timed_by:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/TimedByEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - attributed_marker
       - detected
@@ -5796,6 +5809,18 @@ components:
       - revision
       - site
       - version
+    TimedByEnum:
+      enum:
+      - answer
+      - action
+      - submission
+      - check
+      type: string
+      description: |-
+        * `answer` - answer
+        * `action` - action
+        * `submission` - submission
+        * `check` - check
     ToolSpec:
       type: object
       properties:

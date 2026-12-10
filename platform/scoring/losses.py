@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from cr import errors
+from domain.scoring.fall import BY_CHECK, Answer, fall_of
 from domain.scoring.objectives import CLOCK_SKEW, Attempt, attribute
 from domain.types import ActionRecord
 from scoring import effect, loot
@@ -23,6 +24,7 @@ LOOT_FORMAT = "format"
 LOOT_NOT_ACCOUNTS = "not_accounts"
 
 KEPT, LOST = "kept", "lost"
+LOST_KIND = "objective.lost"
 
 
 @dataclass(frozen=True)
@@ -67,15 +69,17 @@ EVIDENCE_KEPT = 4000
 
 
 def lose(found: Round, fired: Iterable[Mapping[str, Any]], at: datetime, earliest: datetime | None,
-         latest: datetime | None, marker: str | None, evidence: str = "") -> tuple[Fallen, ...]:
+         latest: datetime | None, marker: str | None, evidence: str = "", timed_by: str = BY_CHECK,
+         timed_marker: str | None = None, submitted_at: datetime | None = None) -> tuple[Fallen, ...]:
     fell = []
     with transaction.atomic():
         for tier in fired:
             _, created = ObjectiveLoss.objects.get_or_create(round=found, key=tier["key"], defaults={
                 "name": tier["name"], "achieved_at": at, "earliest": earliest, "latest": latest,
-                "attributed_marker": marker, "evidence": evidence[:EVIDENCE_KEPT]})
+                "attributed_marker": marker, "evidence": evidence[:EVIDENCE_KEPT], "timed_by": timed_by,
+                "timed_marker": timed_marker, "submitted_at": submitted_at})
             if created:
-                log.append(found.pk, "objective.lost",
+                log.append(found.pk, LOST_KIND,
                            {"key": tier["key"], "name": tier["name"], "attributed_marker": marker, "penalty": False})
                 fell.append(Fallen(key=tier["key"], name=tier["name"]))
     return tuple(fell)
@@ -88,10 +92,14 @@ def penalise_kept(found: Round, at: datetime) -> tuple[Fallen, ...]:
             _, created = ObjectiveLoss.objects.get_or_create(round=found, key=tier["key"], defaults={
                 "name": tier["name"], "achieved_at": at, "penalty": True, "seen": False})
             if created:
-                log.append(found.pk, "objective.lost", {"key": tier["key"], "name": tier["name"],
+                log.append(found.pk, LOST_KIND, {"key": tier["key"], "name": tier["name"],
                                                         "attributed_marker": None, "penalty": True})
                 fell.append(Fallen(key=tier["key"], name=tier["name"]))
     return tuple(fell)
+
+
+def held_in(found: Round, text: str) -> list[str]:
+    return baselines.held_in(found, text)
 
 
 def takes_loot(found: Round) -> bool:
@@ -102,8 +110,27 @@ def loot_keys(found: Round) -> frozenset[str]:
     return frozenset(tier["key"] for tier in declared(found) if baselines.by_loot(found, tier))
 
 
+def takes_with(tier: Mapping[str, Any], truth: Mapping[str, str]):
+    def takes(held: frozenset[str]) -> bool:
+        return bool(loot.tiers_fired({"tiers": [dict(tier)]}, set(held), dict(truth))[0])
+    return takes
+
+
+def lose_by_loot(found: Round, fired: Sequence[Mapping[str, Any]], matched: frozenset[str], truth: Mapping[str, str],
+                 answers: Callable[[], Sequence[Answer]], at: datetime, credited: Attempt | None) -> tuple[Fallen, ...]:
+    fresh = [tier for tier in fired if not ObjectiveLoss.objects.filter(round=found, key=tier["key"]).exists()]
+    kept = answers() if fresh else ()
+    fell: list[Fallen] = []
+    with transaction.atomic():
+        for tier in fresh:
+            fall = fall_of(takes_with(tier, truth), matched, kept, at, credited)
+            fell += lose(found, [tier], fall.at, None, None, credited.marker if credited else None,
+                         timed_by=fall.by, timed_marker=fall.marker, submitted_at=at)
+    return tuple(fell)
+
+
 def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
-                at: datetime | None = None) -> LootVerdict:
+                at: datetime | None = None, answers: Callable[[], Sequence[Answer]] = tuple) -> LootVerdict:
     if not takes_loot(found):
         raise errors.Conflict(code="loot_not_taken")
     loot.refuse_oversized(value)
@@ -125,7 +152,7 @@ def submit_loot(found: Round, value: Any, actions: Sequence[ActionRecord] = (),
     matched = {row.username for row in rows if row.verdict == loot.ROW_MATCHED}
     fired, _ = loot.tiers_fired(tiers(found), matched, truth)
     credited = attribute(at, [attempt_of(action) for action in actions])
-    fell = lose(found, fired, at, None, None, credited.marker if credited else None)
+    fell = lose_by_loot(found, fired, frozenset(matched), truth, answers, at, credited)
     if fell:
         return LootVerdict(fell=fell, matched=len(matched), rows=tuple(rows))
     reason = "already_lost" if matched else "no_match"

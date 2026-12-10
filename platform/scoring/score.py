@@ -6,11 +6,12 @@ from datetime import datetime
 from typing import Any
 
 from domain.scoring.correlate import correlate
+from domain.scoring.fall import BY_ACTION, BY_SUBMISSION
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
-from domain.scoring.objectives import Missed, attempts, breaches, deny_of
+from domain.scoring.objectives import Missed, attempts, attribute, breaches, deny_of
 from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
 from scoring.baseline import by_loot, declared
-from scoring.losses import losses
+from scoring.losses import attempt_of, losses
 from scoring.models import ObjectiveLoss
 from training.models import Round
 
@@ -37,6 +38,9 @@ class LostObjective:
     missed: tuple[dict[str, Any], ...] = ()
     responded_by: dict[str, Any] | None = None
     first_action_at: datetime | None = None
+    fell_at: datetime | None = None
+    submitted_at: datetime | None = None
+    timed_by: str | None = None
 
 
 @dataclass(frozen=True)
@@ -54,12 +58,18 @@ class RoundScore:
     def shown(self) -> dict[str, Any]:
         return {
             "objectives": {"lost": [{**vars(one), "window_origins": list(one.window_origins),
-                                     "missed": list(one.missed),
-                                     "first_action_at": one.first_action_at.isoformat()
-                                     if one.first_action_at else None} for one in self.lost], "kept": [vars(one) for one in self.kept]},
+                                     "missed": list(one.missed), **{name: stamp(getattr(one, name)) for name in STAMPS}}
+                                    for one in self.lost], "kept": [vars(one) for one in self.kept]},
             "free_actions": {"by_origin": [{**vars(origin), "spent_at": origin.spent_at.isoformat()
                                             if origin.spent_at else None} for origin in self.free_actions]},
         }
+
+
+STAMPS = ("first_action_at", "fell_at", "submitted_at")
+
+
+def stamp(at: datetime | None) -> str | None:
+    return at.isoformat() if at else None
 
 
 def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool) -> ObjectiveRecord:
@@ -116,6 +126,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
     cases = [action.as_case() for action in actions]
     result = correlate(cases, detections, correlation)
     records = objective_records(found)
+    rows = losses(found)
     lost = breaches(records, attempts(cases, result, detections), responses)
     fallen = {breach.key for breach in lost}
     firsts = {breach.key: first_detection(breach.detection_ids, detections) for breach in lost}
@@ -129,7 +140,9 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  window_origins=breach.window_origins,
                                  missed=tuple(missed_shown(one) for one in breach.missed),
                                  responded_by=response_shown(breach.response, responses),
-                                 first_action_at=breach.first_action_at)
+                                 first_action_at=breach.first_action_at, fell_at=rows[breach.key].achieved_at,
+                                 submitted_at=rows[breach.key].submitted_at,
+                                 timed_by=rows[breach.key].timed_by or None)
                   for breach in lost),
         kept=tuple(KeptObjective(key=record.key, name=record.name)
                    for record in records if record.key not in fallen),
@@ -156,8 +169,25 @@ def with_dropped(origins: Sequence[OriginActivity],
     return tuple(kept + sorted(refused_only, key=lambda origin: (origin.spent_at, origin.ip)))
 
 
+def credited_again(found: Round, actions: Sequence[ActionRecord]) -> int:
+    candidates = [attempt_of(action) for action in actions]
+    changed = 0
+    for objective in ObjectiveLoss.objects.filter(round=found, penalty=False, submitted_at__isnull=False,
+                                                  timed_by__in=(BY_ACTION, BY_SUBMISSION)):
+        credited = attribute(objective.submitted_at, candidates)
+        if credited is None:
+            continue
+        at = min(credited.ended_at, objective.submitted_at)
+        if (objective.achieved_at, objective.timed_marker) != (at, credited.marker):
+            objective.achieved_at, objective.timed_by, objective.timed_marker = at, BY_ACTION, credited.marker
+            objective.save(update_fields=["achieved_at", "timed_by", "timed_marker"])
+            changed += 1
+    return changed
+
+
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
            responses: Sequence[ResponseRecord] = ()) -> int:
+    credited_again(found, actions)
     settled = {one.key: one for one in score(found, actions, detections, responses=responses).lost}
     changed = 0
     for objective in ObjectiveLoss.objects.filter(round=found, key__in=settled, penalty=False):

@@ -14,6 +14,9 @@ class ObjectiveLoss(models.Model):
     seen = models.BooleanField(null=True, default=None)
     penalty = models.BooleanField(default=False)
     evidence = models.TextField(blank=True, default="")
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    timed_by = models.CharField(max_length=16, blank=True, default="")
+    timed_marker = models.CharField(max_length=128, null=True, blank=True)
 
     class Meta:
         db_table = "scoring_objective"

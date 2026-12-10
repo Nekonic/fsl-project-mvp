@@ -16,11 +16,11 @@ SQLI = "board-sqli-search"
 BENIGN = "board-normal-search"
 
 
-def lost_admin(board_target, actions=()):
+def lost_admin(board_target):
     found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin", "board-auth-user-full"]),
                           started=AT - timedelta(minutes=30))
     baselines.take_baseline(found, board_target)
-    losses.submit_loot(found, {"admin": TRUTH["admin"]}, actions=actions, at=AT)
+    losses.submit_loot(found, {"admin": TRUTH["admin"]}, at=AT)
     return found
 
 
@@ -31,7 +31,7 @@ def attack_and_customer():
 
 def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
     reloaded = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
                                refused=frozenset({SQLI}), version=2)]
@@ -45,7 +45,8 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
                   "detected_by_rule": "1", "window_origins": [rounds.ATTACKER_IP], "missed": [],
                   "responded_by": {"kind": "waf_version", "at": (AT - timedelta(seconds=10)).isoformat(),
                                    "ip": None, "by": None, "version": 2, "version_at": None},
-                  "first_action_at": (AT - timedelta(seconds=20)).isoformat()}],
+                  "first_action_at": (AT - timedelta(seconds=20)).isoformat(), "fell_at": AT.isoformat(),
+                  "submitted_at": AT.isoformat(), "timed_by": "submission"}],
         "kept": [{"key": "board-auth-user-full", "name": "게시판 전체 계정 탈취"}],
     }
     assert scored["free_actions"] == {"by_origin": [{"ip": rounds.ATTACKER_IP, "actions": 0, "alerts": 0, "refused": 0,
@@ -58,7 +59,7 @@ def test_the_score_is_what_was_taken_and_the_free_actions(board_target):
 
 def test_an_objective_lost_with_no_response_is_marked_detected_and_unanswered(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
 
     unanswered = service.score(found, actions, alerts)
@@ -68,7 +69,7 @@ def test_an_objective_lost_with_no_response_is_marked_detected_and_unanswered(bo
 
 def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_attack(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
     let_through = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
                                   version=2)]
@@ -82,7 +83,7 @@ def test_an_unanswered_loss_names_the_waf_version_whose_test_did_not_refuse_the_
 
 def test_an_objective_lost_unseen_and_unanswered_is_marked_neither(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
 
     unseen = service.score(found, actions, [])
 
@@ -91,7 +92,7 @@ def test_an_objective_lost_unseen_and_unanswered_is_marked_neither(board_target)
 
 def test_a_lost_objective_stays_lost_whether_or_not_it_was_answered(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     reloaded = [ResponseRecord(at=AT - timedelta(seconds=10), kind=RESPONSE_VERSION, replayed=frozenset({SQLI}),
                                refused=frozenset({SQLI}))]
 
@@ -102,7 +103,7 @@ def test_a_lost_objective_stays_lost_whether_or_not_it_was_answered(board_target
 
 def test_free_actions_are_reported_by_origin(board_target):
     declared = attack_and_customer()
-    found = lost_admin(board_target, declared)
+    found = lost_admin(board_target)
     free = [rounds.action(f"free-{n}", AT - timedelta(seconds=40 + n)) for n in range(25)]
     alerts = [rounds.detection(f"f{n}", AT - timedelta(seconds=40 + n), marker=f"free-{n}", signature="scan",
                                blocked=n % 2 == 0) for n in range(25)]
@@ -117,7 +118,7 @@ def test_free_actions_are_reported_by_origin(board_target):
 
 def test_the_origin_table_counts_refused_requests_not_the_rules_one_refusal_matched(board_target):
     declared = attack_and_customer()
-    found = lost_admin(board_target, declared)
+    found = lost_admin(board_target)
     free = [rounds.action("one-403", AT - timedelta(seconds=40))]
     alerts = [rounds.detection(f"doc:{n}", AT - timedelta(seconds=40), marker="one-403", signature=f"rule {n}",
                                blocked=True) for n in range(5)]
@@ -132,7 +133,7 @@ def test_the_origin_table_says_when_an_origin_was_lost_and_how(board_target):
     from domain.types import RESPONSE_ORIGIN
 
     declared = attack_and_customer()
-    found = lost_admin(board_target, declared)
+    found = lost_admin(board_target)
     denied = ResponseRecord(AT - timedelta(seconds=5), RESPONSE_ORIGIN, rounds.ATTACKER_IP, by="deny")
 
     [origin] = service.score(found, declared, [], responses=[denied]).shown()["free_actions"]["by_origin"]
@@ -142,7 +143,7 @@ def test_the_origin_table_says_when_an_origin_was_lost_and_how(board_target):
 
 def test_a_signature_that_fires_on_customers_too_does_not_corroborate_the_attack(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="sql injection anywhere"),
               rounds.detection("d2", AT - timedelta(seconds=9), marker=BENIGN, signature="sql injection anywhere")]
 
@@ -155,7 +156,7 @@ def test_a_signature_that_fires_on_customers_too_does_not_corroborate_the_attack
 
 def test_a_forced_window_correlation_matches_by_source_and_time(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     unmarked = [rounds.detection("d1", AT - timedelta(seconds=19.5), marker=None, signature="sql injection")]
 
     by_marker = service.score(found, actions, unmarked)
@@ -166,7 +167,7 @@ def test_a_forced_window_correlation_matches_by_source_and_time(board_target):
 
 def test_settling_stores_whether_the_defence_saw_each_loss_and_shows_it_once_judged(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="sql injection")]
     before = {one.key: one for one in losses.objectives(found)}
 
@@ -188,7 +189,7 @@ def test_settling_stores_whether_the_defence_saw_each_loss_and_shows_it_once_jud
 
 def test_a_free_action_carrying_a_malicious_flag_is_still_a_free_action(board_target):
     declared = attack_and_customer()
-    found = lost_admin(board_target, declared)
+    found = lost_admin(board_target)
     flagged = [rounds.action("free-flagged", AT - timedelta(seconds=50), malicious=True, kind="tool")]
 
     scored = service.score(found, declared + flagged, [])
@@ -198,7 +199,7 @@ def test_a_free_action_carrying_a_malicious_flag_is_still_a_free_action(board_ta
 
 def test_a_detected_loss_names_the_first_alert_that_counted_for_it(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d2", AT - timedelta(seconds=18), marker=SQLI, signature="later sql injection"),
               rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="first sql injection")]
 
@@ -211,7 +212,7 @@ def test_a_detected_loss_names_the_first_alert_that_counted_for_it(board_target)
 
 def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_stop_the_attack(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
     earlier = [ResponseRecord(at=AT - timedelta(seconds=40), kind=RESPONSE_VERSION, version=2)]
 
@@ -225,7 +226,7 @@ def test_a_version_live_before_the_attack_says_on_the_result_that_it_did_not_sto
 
 def test_a_loss_answered_by_a_deny_names_the_version_that_set_it_and_when_it_went_live(board_target):
     actions = attack_and_customer()
-    found = lost_admin(board_target, actions)
+    found = lost_admin(board_target)
     alerts = [rounds.detection("d1", AT - timedelta(seconds=19), marker=SQLI, signature="ET WEB SQL Injection")]
     went_live, refused = AT - timedelta(seconds=15), AT - timedelta(seconds=5)
     responses = [ResponseRecord(at=went_live, kind=RESPONSE_VERSION, version=4,
@@ -241,7 +242,7 @@ def test_a_loss_answered_by_a_deny_names_the_version_that_set_it_and_when_it_wen
 
 def test_an_origin_refused_before_it_sent_anything_follows_the_used_ones_in_the_order_it_was_lost(board_target):
     declared = attack_and_customer()
-    found = lost_admin(board_target, declared)
+    found = lost_admin(board_target)
     worn = [("9.9.9.9", AT - timedelta(seconds=2), "deny"), ("10.0.0.1", AT - timedelta(seconds=1), "deny")]
 
     scored = service.score(found, declared, [], worn=worn)

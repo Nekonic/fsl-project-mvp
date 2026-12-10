@@ -6,6 +6,7 @@ from training.round import bot_runs, lifecycle
 
 STATES = [("", ""), ("open", "open"), ("joinable", "joinable")]
 MISSED_REASONS = [(why, why) for why in lifecycle.MISSED_REASONS]
+TIMED_BY = [(rule, rule) for rule in lifecycle.TIMED_BY]
 RESPONSE_KINDS = [(kind, kind) for kind in lifecycle.RESPONSE_KINDS]
 SPENT_BY = [(by, by) for by in lifecycle.SPENT_BY]
 SERVER_STATE_CHOICES = [(state, state) for state in lifecycle.SERVER_STATES]
@@ -239,6 +240,9 @@ class LostObjective(serializers.Serializer):
     missed = MissedResponse(many=True, default=list)
     responded_by = ResponseEarned(allow_null=True, default=None)
     first_action_at = serializers.DateTimeField(allow_null=True, default=None)
+    fell_at = serializers.DateTimeField(allow_null=True, default=None)
+    submitted_at = serializers.DateTimeField(allow_null=True, default=None)
+    timed_by = serializers.ChoiceField(choices=TIMED_BY, allow_null=True, default=None)
 
 
 class KeptObjective(serializers.Serializer):
