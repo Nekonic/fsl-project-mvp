@@ -180,7 +180,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
               <Text mono>{site}</Text>
             </EditorGroup>
             <EditorGroup label={t("staff.wargame.ids_rules")} wide>
-              <CodeEditor value={doc.ids_rules} label={t("staff.wargame.ids_rules")} bad={bad("document.ids_rules")} minLines={4}
+              <CodeEditor value={doc.ids_rules} label={t("staff.wargame.ids_rules")} bad={bad("document.ids_rules")}
                 onValue={(ids_rules) => changeDocument({ ids_rules })} />
               <FieldNote>{textUnder(errors, "document.ids_rules")}</FieldNote>
             </EditorGroup>
@@ -224,7 +224,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
                 </>
                 : <Button small busy={deleting} onClick={() => setConfirming(true)}>{t("staff.delete")}</Button>}
               note={deleteText}>
-              {stored.data?.version && <Text strong>{t("staff.wargame.version", { number: stored.data.version.number })}</Text>}
+              {null}
             </PublishRow>
           )}
         </EditorSection>
@@ -246,7 +246,7 @@ function ObjectivesEditor({ objectives, errors, onObjectives }: { objectives: Ob
           const value = objective[parameter];
           return (
             <Stack key={objective.key} gap="sm">
-              <div class="objective-row">
+              <div class="line-grid">
                 <Input value={objective.name} aria-label={t("staff.wargame.objective_name")} placeholder={t("staff.wargame.objective_name")}
                   bad={Boolean(textUnder(errors, `${at}.name`))} onValue={(name) => set(index, { ...objective, name })} />
                 <Select value={objective.judge} options={JUDGE_OPTIONS} label={t("staff.wargame.judge")}

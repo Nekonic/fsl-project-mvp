@@ -125,7 +125,8 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(labelled(page.container, t("staff.wargame.image")).value).toBe(IMAGE));
     expect(page.container.textContent).toContain("w1.range.example.org");
     expect(page.container.querySelector<HTMLTextAreaElement>(".editor-text")!.value).toContain("SQLi attempt");
-    expect(page.container.querySelectorAll(".objective-row")).toHaveLength(3);
+    expect(page.container.querySelectorAll(`input[aria-label="${t("staff.wargame.objective_name")}"]`)).toHaveLength(3);
+    expect(page.container.querySelectorAll(`input[aria-label="${t("staff.round.mission_name")}"]`)).toHaveLength(5);
     expect(page.container.querySelectorAll(".entry-row")).toHaveLength((BOARD.document.benign_requests as unknown[]).length + BOARD.document.attack_requests.length);
     expect(page.container.textContent).toContain("GET /search/");
     expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(true);

@@ -446,8 +446,8 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .entry-actions .entry-actions-end { margin-left: auto; }
 .try-answer { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius-md); background: var(--raised); }
 .try-answer .code { max-height: 320px; overflow: auto; }
-.objective-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; }
-@media (max-width: 767px) { .objective-row { grid-template-columns: minmax(0, 1fr); } }
+.line-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; }
+@media (max-width: 767px) { .line-grid { grid-template-columns: minmax(0, 1fr); } }
 .writing-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-md); color: var(--text); }
 .writing-range .writing-range-end { margin-left: auto; display: flex; gap: 8px; }
 

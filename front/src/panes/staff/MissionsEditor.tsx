@@ -1,6 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { t, type ShownError, type StringKey } from "../../strings";
-import { Button, EditorGroup, FieldNote, Input, Row, Select, Stack } from "../../ui";
+import { Button, EditorGroup, FieldNote, Input, Select, Stack } from "../../ui";
 import { textUnder } from "./document";
 
 export type MissionStep = Schemas["MissionStep"];
@@ -44,7 +44,7 @@ function StepRow({ step, index, at, onStep, onRemove, errors }: { step: MissionS
   const note = textUnder(errors, `${at}[${index}]`);
   return (
     <Stack gap="sm">
-      <Row wide>
+      <div class="line-grid">
         <Input value={step.name} aria-label={t("staff.round.mission_name")} placeholder={t("staff.round.mission_name")} bad={Boolean(note)}
           onValue={(name) => onStep({ ...step, name })} />
         <Select value={kind} label={t("staff.round.mission_kind")}
@@ -54,8 +54,9 @@ function StepRow({ step, index, at, onStep, onRemove, errors }: { step: MissionS
           <Input mono value={value} aria-label={t("staff.round.mission_value")} placeholder={t("staff.round.mission_value")}
             onValue={(typed) => onStep({ ...step, check: checkText(kind, typed) })} />
         )}
+        {kind === "loot" && <span />}
         <Button small onClick={onRemove}>{t("staff.remove")}</Button>
-      </Row>
+      </div>
       {note && <FieldNote>{note}</FieldNote>}
     </Stack>
   );
