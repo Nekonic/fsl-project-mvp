@@ -483,6 +483,21 @@ def test_a_restore_hands_the_probes_archive_beside_the_store_to_the_platform(bac
     assert backup.module.put_probes(backups / "store-20261101T000000+0900.pgdump") is None
 
 
+def test_the_probes_program_read_by_bash_from_stdin_leaves_the_whole_archive_to_tar(backup, tmp_path):
+    data = tmp_path / "volume"
+    (data / "probes" / "w9").mkdir(parents=True)
+    archive = probes_tar(tmp_path / "given" / "probes.tar")
+    program = backup.module.PUT_PROBES.replace(b"/data", str(data).encode())
+
+    done = subprocess.run(["bash", "-s"], input=program + archive.read_bytes(), capture_output=True, timeout=30)
+
+    assert done.returncode == 0, (
+        "bash runs each line as it reads it, so tar reads the lines after its own before the archive unless the "
+        f"program is one compound command; the 12-10 replace failed so: {done.stderr.decode()}")
+    assert (data / "probes" / "w1" / "v1" / "manifest.json").read_text() == "{}"
+    assert not (data / "probes" / "w9").exists() and not (data / "probes.restoring").exists()
+
+
 def test_the_probes_are_reached_through_a_new_container_of_the_platform_service_so_a_stopped_platform_is_no_bar(backup):
     command = shlex.split(backup.module.PROBES_EXEC)
 

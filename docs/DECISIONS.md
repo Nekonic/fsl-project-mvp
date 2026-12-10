@@ -15962,3 +15962,18 @@ wargame starts with none.
   those two documents and `images.yml` lists them among the platform image's sources;
   `test_every_file_the_front_end_imports_from_outside_front_reaches_the_image_front_stage` fails when a file under
   `front/` imports one the node stage does not copy.
+
+## 2026-12-10 — A replace restores the recorded probes
+
+The first `bin/cloud up --replace` since P8 (18:01-18:13 UTC+9, for the platform template's apt window) restored the
+store on the new VM and then failed on the probes: `tar: This does not look like a tar archive`. The rebuild gave
+the floating address back to the old VM, started its `platform` and `refill` again and deleted the new stack, so
+the old platform kept serving with its store untouched.
+
+- Cause: `bash -s` runs each line of its program as it reads it, so when it reached `tar -xf -` the three lines
+  after it were still unread and tar read them before the archive. The store restore never met this because its
+  program is one `{ ... }` block that bash reads whole before it runs. `PUT_PROBES` in `bin/backup` is now one block
+  too.
+- The unit tests compared the bytes sent with the program and the archive and never ran the program;
+  `test_the_probes_program_read_by_bash_from_stdin_leaves_the_whole_archive_to_tar` runs it through `bash -s` with
+  a real archive, and failed with the same tar message before the change.

@@ -22,13 +22,15 @@ PLATFORM_EXEC = "docker exec -i cr-platform python -"
 PROBES_EXEC = shlex.join(["docker", "compose", "-f", str(ROOT / "compose.yaml"), "run", "--rm", "--no-deps", "-T",
                           "--user", "cr", "--entrypoint", "bash", "platform", "-s"])
 TAKE_PROBES = b"mkdir -p /data/probes && tar -C /data -cf - probes\n"
-PUT_PROBES = b"""set -e
+PUT_PROBES = b"""{
+set -e
 rm -rf /data/probes.restoring
 mkdir -p /data/probes.restoring
 tar -C /data/probes.restoring -xf -
 rm -rf /data/probes
 mv /data/probes.restoring/probes /data/probes
 rmdir /data/probes.restoring
+}
 """
 TIMEOUT = 600
 CHUNK = 1 << 20
