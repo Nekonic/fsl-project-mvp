@@ -1,10 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, openAllocation } from "../../api/client";
+import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
 import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
 import { rememberWargames, wargameName } from "../../wargame";
-import { useLeaveGuard } from "../../router";
+import { navigate, useLeaveGuard } from "../../router";
 import { leftByAcceptance } from "./PostureList";
 import { MissionsEditor } from "./MissionsEditor";
 import { blankDraft, botStepLabel, built, downloadJson, draftOf, fieldName, minutesOf, postureInline, seatsAttack, secondsOf, SIDES, textUnder, type Draft, type ProblemSide } from "./document";
@@ -20,8 +21,9 @@ const HELD_APART = ["stale_revision", "in_use"];
 
 export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorProps) {
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
-  const wargames = useResource("/api/staff/wargames/", {}).data ?? [];
-  rememberWargames(wargames);
+  const listedWargames = useResource("/api/staff/wargames/", {}).data ?? [];
+  rememberWargames(listedWargames);
+  const wargames = listedWargames.filter((wargame) => wargame.passed_version !== null);
   const postures = useResource("/api/staff/postures/", {});
   const steps = useResource("/api/bot-steps/", {});
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -34,6 +36,8 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const update = useAction("put", "/api/staff/problems/{problem_id}/");
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<ApiError | undefined>(undefined);
+  const [playing, setPlaying] = useState(false);
+  const [playError, setPlayError] = useState<ApiError | undefined>(undefined);
   const saveError = problemId ? update.error : create.error;
 
   useEffect(() => {
@@ -90,6 +94,20 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     }
   };
 
+  const runPlay = async () => {
+    if (!problemId) return;
+    setPlaying(true);
+    setPlayError(undefined);
+    try {
+      const opened = await openAllocation(draft.problem.wargame);
+      navigate(to.allocation(opened.allocation, { problem: problemId }));
+    } catch (failed) {
+      setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
+    } finally {
+      setPlaying(false);
+    }
+  };
+
   const runDelete = async () => {
     if (!problemId) return;
     setConfirming(false);
@@ -107,7 +125,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   };
 
   const wargameOptions: Option[] = wargames.map((wargame) => ({ value: wargame.id, label: wargameName(wargame.id) }));
-  if (!wargames.some((wargame) => wargame.id === draft.problem.wargame)) wargameOptions.push({ value: draft.problem.wargame, label: draft.problem.wargame });
+  if (!wargames.some((wargame) => wargame.id === draft.problem.wargame)) wargameOptions.push({ value: draft.problem.wargame, label: wargameName(draft.problem.wargame) });
   const ownPostures = (postures.data ?? []).filter((posture) => posture.wargame === draft.problem.wargame);
   const postureOptions: Option[] = ownPostures.filter((posture) => !leftByAcceptance(posture)).map((posture) => ({ value: posture.name, label: posture.name }));
   const startName = draft.round.posture ?? draft.start_posture?.name ?? "";
@@ -141,6 +159,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
         <EditorHead
           title={draft.problem.title || t("staff.problem.new_title")}
           actions={<>
+            {problemId && <Button busy={playing} disabled={unsaved} onClick={() => void runPlay()}>{t("staff.problem.try_it")}</Button>}
             {problemId && <Button onClick={() => void runExport()}>{t("staff.export")}</Button>}
             <Button tone="primary" busy={create.busy || update.busy} disabled={problemId !== null && !unsaved} onClick={() => void runSave()}>{t("staff.save")}</Button>
           </>} />
@@ -152,6 +171,7 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
           </EditorStrip>
         )}
         {exportError && <EditorStrip tone="danger" title={errorText(exportError)} />}
+        {playError && <EditorStrip tone="danger" title={errorText(playError)} />}
         {pathed.length > 0 && (
           <EditorStrip title={t("staff.save_errors_title")}>
             <ErrorList items={pathed} />

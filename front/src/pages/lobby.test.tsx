@@ -116,3 +116,29 @@ describe("a range with an empty seat", () => {
     expect(screen.getByText(t("phase.created"))).toBeTruthy();
   });
 });
+
+describe("a staff member playing an unpublished problem", () => {
+  it("offers the asked draft problem, read on its own since the learner list leaves it out", async () => {
+    const me = { user: "admin", approved: true, is_staff: true, must_change_password: false, opens: ["pvp", "def_vs_bot", "atk_vs_bot"] };
+    history.replaceState(null, "", "/allocations/970?problem=31");
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/events/")) return json({ events: [], next: 0 });
+      if (url.endsWith("/heartbeat/")) return json({ expires_at: "2099-01-01T00:30:00Z" });
+      if (url === "/api/problems/") return json([]);
+      if (url === "/api/problems/31/") return json({ id: 31, wargame: "w1", title: "Draft round", summary: "", body: "Draft body", side: "defence", matchups: ["def_vs_bot"], bot_steps: ["2"] });
+      if (url.startsWith("/api/accounts/")) return json([]);
+      if (url.startsWith("/api/bot-steps/")) return json([{ id: "2", attack: { pace: 1 }, defence: { pace: 1 } }]);
+      if (url === "/api/allocations/970/") return json({ allocation: 970, wargame: "w1", slot: 1, ready: true, objective_fallen: false, expires_at: "2099-01-01T00:30:00Z", closed: null, ended_rounds: 0, objectives: [], rounds: [] });
+      return notFound();
+    }));
+    render(
+      <SessionContext.Provider value={{ me, loading: false, reload: () => undefined, signedIn: () => undefined }}>
+        <RoundLobby params={{ allocation: "970" }} />
+      </SessionContext.Provider>,
+    );
+    await screen.findByText(t("lobby.create_submit"));
+    await waitFor(() => expect(document.body.textContent).toContain("Draft body"));
+    expect(document.querySelector<HTMLInputElement>("input[name=matchup][value=def_vs_bot]")?.checked).toBe(true);
+  });
+});

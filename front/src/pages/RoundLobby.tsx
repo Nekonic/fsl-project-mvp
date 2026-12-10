@@ -589,6 +589,9 @@ export function RoundLobby({ params }: PageProps) {
     if (!askKnown || search.get("matchup") || !askedMatchup) return;
     setSearch({ matchup: askedMatchup, ...(asked && !search.get("problem") ? { problem: String(asked) } : {}) });
   }, [askKnown, askedMatchup, asked, search]);
+  const draftAsked = staff && asked !== null && problems.data !== undefined && !problems.data.some((one) => one.id === asked);
+  const draftRead = useResource("/api/problems/{problem_id}/", draftAsked && asked !== null ? { params: { problem_id: asked } } : null);
+  const offeredProblems = !draftAsked ? problems.data : draftRead.data ? [...(problems.data ?? []), draftRead.data] : draftRead.error ? problems.data : undefined;
   const askedStep = search.get("step") ?? "";
   const askedPlayers = { attack: search.get("attack") ?? "", defence: search.get("defence") ?? "" };
   useEffect(() => rememberRangeAsk(allocationId, { problem: asked, matchup: askedMatchup ?? undefined }), [allocationId, asked, askedMatchup]);
@@ -662,7 +665,7 @@ export function RoundLobby({ params }: PageProps) {
           {shown && (
             <>
               {shown.rounds.length > 0 && <Rounds allocation={shown} closing={closing} fresh={fresh} onChanged={allocation.reload} />}
-              {shown.closed === null && !shown.rounds.some((line) => line.phase !== "ended") && problems.data && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={problems.data} steps={steps.data ?? []} askedAgain={askedAgain}
+              {shown.closed === null && !shown.rounds.some((line) => line.phase !== "ended") && offeredProblems && <CreateRound allocation={shown} asked={asked} askedMatchup={askedMatchup} askedStep={askedStep} askedPlayers={askedPlayers} problems={offeredProblems} steps={steps.data ?? []} askedAgain={askedAgain}
                 onCreated={(round) => { setFresh(round); allocation.reload(); }} />}
             </>
           )}
