@@ -9,7 +9,7 @@
 | 점수 정의, 지켜야 할 규칙 | `CLAUDE.md` |
 | 설치, 사용법, 운영 명령, 포트, 백업과 복원 | `README.md` |
 | 클라우드 준비, 역할 이미지 굽기, 플랫폼 VM 재구축 | `docs/OPENSTACK.md` |
-| 워게임의 target 이미지 만들기(서비스, 판정 파일, Glance 저장) | `docs/WARGAME-GUIDE.md` |
+| 워게임 만들기: target 이미지(서비스, 판정 파일, Glance 저장), 워게임 관리 화면, 점검, 문제와 직접 해보기, 막힐 때 | `docs/WARGAME-GUIDE.md` |
 | 클라우드 현재 상태 | `docs/state/now.md` |
 | 지난 배포 | `docs/STATE.md` |
 | 결정과 그 이유 | `docs/DECISIONS.md`(지금 다섯 단위 구조는 2026-11-21 항목) |
@@ -1147,25 +1147,27 @@ sudo docker compose start platform refill
 
 ## 워게임 추가
 
-1. target 이미지를 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)대로 구움. 사이트와 판정 파일 `/opt/range/reset`,
-   `/opt/range/check`가 이미지 안에 있고, 나온 Glance 이미지 id를 씀. 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는
-   `.github/workflows/images.yml`이 GHCR에 올리고 이미지를 구울 때만 받음. 플랫폼 VM은 받지 않음(`bin/platform-rebuild`의
-   `IMAGES`는 `platform`, `bots`).
-2. 워게임 문서를 내보내기 형식으로 씀: `{"wargame": {"name", "lead", "about"}, "document": {…}}`. 예는
-   `wargames/w1/wargame.json`이고 검사는 `domain/wargames.py`임. 문서에는 `image`(1에서 나온 Glance 이미지 id),
+빈 프로젝트에서 학습자가 문제를 풀게 되기까지의 순서는 [WARGAME-GUIDE.md](WARGAME-GUIDE.md)에 있음: 0-6 target
+이미지(서비스, 판정 파일 `/opt/range/reset`, `/opt/range/check`, Glance 저장), 7 워게임 관리 화면에서 워게임 만들기와
+보내 보기, 8 점검, 9 문제 만들기, 직접 해보기, 연습한 워게임 지우기, 10 막힐 때. 아래는 그 화면이 부르는 API와 문서
+형식이고, 화면 없이 넣을 때 씀. 예제 앱(`apps/<앱>/`)의 컨테이너 이미지는 `.github/workflows/images.yml`이 GHCR에
+올리고 이미지를 구울 때만 받음. 플랫폼 VM은 받지 않음(`bin/platform-rebuild`의 `IMAGES`는 `platform`, `bots`).
+
+1. 워게임 문서를 내보내기 형식으로 씀: `{"wargame": {"name", "lead", "about"}, "document": {…}}`. 예는
+   `wargames/w1/wargame.json`이고 검사는 `domain/wargames.py`임. 문서에는 `image`(가이드 6에서 나온 Glance 이미지 id),
    `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`(비우면 룰 없이 시작), 목표 `objectives`(목표마다 `key`,
    `name`, `judge`), 정상 요청 `benign_requests`, 공격 요청 `attack_requests`(노리는 목표 key를 `objectives`에,
    알림에 들어갈 글을 `expect`에), 샌드박스 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
    `loot`)를 적음. 정상 요청에는 기대 응답 코드 `expected_status`와 응답에 꼭 있어야 할 글 `expected_text`를 적을 수
    있고, 적지 않으면 400 미만이면 통과임. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
-3. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
+2. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
    문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음. 스태프 화면
-   워게임 관리(`/staff/wargames/`)는 같은 문서를 칸마다 쓰고 6, 7의 보내 보기와 점검도 그 화면에서 함.
-4. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
-5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
+   워게임 관리(`/staff/wargames/`)는 같은 문서를 칸마다 쓰고 5, 6의 보내 보기와 점검도 그 화면에서 함(가이드 7, 8).
+3. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
+4. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
-6. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
+5. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
    버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽음(짓는
    동안만 range를 살려 둠). `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
    보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS·WAF
@@ -1173,8 +1175,12 @@ sudo docker compose start platform refill
    `409 try_running`. 보내 보기는 저장된 최신 버전의 목표로 판정함. 최신 버전이 이미지, 포트, 시작 IDS 룰을 바꿨으면 range 상태의
    `outdated`가 `true`이고 보내 보기는 `409 range_outdated`이므로 닫고 다시 띄움(화면은 보내 보기 때 알아서 함).
    `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘.
-7. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
+6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
+7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 문제가 쓰거나 range가 열려 있으면
+   `409 in_use`. 문제, 라운드 기록, 라운드용 할당에 한 번도 쓰이지 않았으면 행을 없애 번호를 돌려주고, 쓰였으면 행과
+   번호를 남김. 스태프 계정과 봇만 라운드를 한 워게임은 플랫폼 VM에서 `manage.py remove_scratch_wargame w<번호>`가
+   라운드와 기록까지 통째로 지우고 번호를 돌려줌(`training/content/scratch.py`, 가이드 9.3, DECISIONS 2026-12-10).
 
 ## 보안
 
