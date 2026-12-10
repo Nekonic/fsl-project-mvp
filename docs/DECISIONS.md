@@ -102,7 +102,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - GeoLite2-City is fetched again every week. (2026-11-30)
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
-- Wargames are numbered `w1` to `w50` and a number is never given again once deleted (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
+- Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack named `w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
@@ -15791,3 +15791,29 @@ the probes a WAF version's replay test needs were recorded by `bin/record-probes
   check passes a WAF version on them finds no recordings and earns no response.
 
 Replaces: `record-probes|record_probes|staff_probes_|CR_PROBES_OUT|probe_running|no_recordings` in `platform/`, `front/src/`, `bin/`, `test/`, `bots/`, `strings/`, `compose.yaml`, `docs/ARCHITECTURE.md`, `docs/OPENSTACK.md`, `docs/WARGAME-GUIDE.md`, `README.md`, `CLAUDE.md`
+
+## 2026-12-10 — A deleted wargame that was never used gives its number back
+
+User-orders #191, the user on 2026-12-10: "w4? 야 이거 정확히좀 하자 w1이 뭐 시나리오 기준이야? 세션기준이야?" A
+wargame number belongs to the wargame. Until now a delete only set `deleted` and the next number counted every row, so
+a wargame staff made to try the create and check path (w3 on the live store, named 커뮤니티 게시판, deleted
+2026-12-09 22:51 UTC) used up w3 and the next new wargame would have been w4.
+
+- A delete is still refused with `409 in_use` while a problem names the wargame or an allocation of it is open, a
+  running check's allocation included, so a check never loses its wargame mid-run.
+- Otherwise a wargame that no problem, no round record and no allocation other than a check ever named is removed for
+  good: its versions, its closed check allocations, its posture rows, the row itself and `/data/probes/<id>/`. Its
+  number is free again. A wargame that was used keeps today's delete: `deleted` is set, the row and its number stay,
+  and its records keep pointing at it.
+- The next number is the lowest one no row holds, so a number given back below a kept one is the next given.
+- Migration `training` 0030 removes every wargame already deleted that meets the same test (any problem, round
+  record, round allocation or open allocation keeps it); on the live store that is the scratch w3. A migration cannot
+  reach `/data/probes`, so creating a wargame clears `/data/probes/<id>/` of its new number before it is handed out.
+  Before this nothing read such a folder (a round reads the probes of its own passed version, which that version's
+  check wrote over), but a backup carried it.
+- A store whose staff deleted every wargame, none of them used, holds no row again, so `bin/cloud up` imports the
+  examples into it as into a new store.
+- No path under `test/` or `bin/` creates a wargame apart from `bin/cloud` importing the examples, so the live checks
+  use up no number; one that comes to create a wargame deletes it at its end.
+
+Replaces: `지운 번호는 다시 쓰지 않음|number is never given again|s_number_is_never_given_again|counts deleted rows`

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import time
 from collections.abc import Mapping
@@ -16,7 +17,7 @@ from cr import errors
 from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered
 from domain.wargames import export_errors
 from training.content import catalog
-from training.models import Allocation, Problem, Wargame, WargameVersion
+from training.models import Allocation, Posture, Problem, RoundRecord, Wargame, WargameVersion
 
 UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
 CHECK = "check"
@@ -28,8 +29,16 @@ _building = threading.Lock()
 MANIFEST = "manifest.json"
 
 
+def probes_of_wargame(wargame_id: str) -> Path:
+    return Path(settings.CR_PROBES) / wargame_id
+
+
 def probes_folder(wargame_id: str, number: int) -> Path:
-    return Path(settings.CR_PROBES) / wargame_id / f"v{number}"
+    return probes_of_wargame(wargame_id) / f"v{number}"
+
+
+def probes_cleared(wargame_id: str) -> None:
+    shutil.rmtree(probes_of_wargame(wargame_id), ignore_errors=True)
 
 
 def recorded_cases(folder: Path) -> dict[str, Any]:
@@ -171,10 +180,21 @@ def in_use(found: Wargame) -> bool:
         wargame=found, closed=None).exists()
 
 
+def ever_used(found: Wargame) -> bool:
+    return (Problem.objects.filter(wargame=found).exists() or RoundRecord.objects.filter(wargame=found).exists()
+            or Allocation.objects.filter(wargame=found).exclude(purpose=CHECK).exists())
+
+
+def removed(found: Wargame) -> None:
+    Allocation.objects.filter(wargame=found, purpose=CHECK).delete()
+    Posture.objects.filter(wargame=found).delete()
+    found.delete()
+
+
 def next_id() -> str:
-    taken = [numbered(wargame_id)[0] for wargame_id in Wargame.objects.values_list("pk", flat=True)
-             if WARGAME_ID.fullmatch(wargame_id)]
-    made = f"w{max(taken, default=0) + 1}"
+    taken = {numbered(wargame_id)[0] for wargame_id in Wargame.objects.values_list("pk", flat=True)
+             if WARGAME_ID.fullmatch(wargame_id)}
+    made = f"w{min(set(range(1, len(taken) + 2)) - taken)}"
     if not WARGAME_ID.fullmatch(made):
         raise errors.Conflict(code="conflict", path="wargame")
     return made
@@ -203,9 +223,10 @@ def created(doc: Mapping[str, Any], author, state: str = UNCHECKED, result: Mapp
                 named(found, doc["wargame"])
                 found.save(force_insert=True)
                 versioned(found, doc["document"], author, state, result)
-                return found
         except IntegrityError:
             continue
+        probes_cleared(found.pk)
+        return found
     raise errors.Conflict(code="conflict", path="wargame")
 
 
@@ -245,7 +266,13 @@ def delete(wargame_id: str) -> None:
             raise errors.NotFound(code="not_found", path="wargame")
         if in_use(found):
             raise errors.Conflict(code="in_use")
-        Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())
+        used = ever_used(found)
+        if used:
+            Wargame.objects.filter(pk=found.pk).update(deleted=timezone.now())
+        else:
+            removed(found)
+    if not used:
+        probes_cleared(wargame_id)
     forget()
 
 

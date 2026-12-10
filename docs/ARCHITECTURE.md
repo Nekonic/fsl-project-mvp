@@ -58,7 +58,7 @@
 | pool | 누르기 전에 워게임별로 띄워 두는 range(`compute.pool`, 기본 0개). 있으면 할당을 열 때 여기서 먼저 줌 |
 | 할당(`Allocation`) | range 하나를 운영자에게 준 것. KYPO의 sandbox allocation에서 온 이름. 용도는 `round`, `probe`. 닫히거나 만료되면 stack을 지움 |
 | 운영자 | 할당을 연 사람(`Allocation.opened_by`)이나 스태프 |
-| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 지운 번호는 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
+| 워게임 | target 이미지 하나 위에 목표, 정상 요청, 공격 요청, 센서 시작 룰을 얹은 번호 붙은 구성. id는 `w1`~`w50`(지금 `w1` 게시판, `w2` 기업 사이트)이고 새 워게임은 비어 있는 가장 작은 번호를 받음. 문제나 라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 비고, 쓰인 적 있는 워게임은 지워도 행이 남아 번호를 다시 쓰지 않음. DB의 `Wargame`(이름, 한 줄 소개, 설명, `revision`)과 그 버전 `WargameVersion`(문서 하나, 점검 상태)이 정의함. 문제와 학습자 목록은 통과한(`passed`) 마지막 버전을 씀 |
 | 워게임 문서 | 한 버전의 JSON 문서. `image`, `port`, `judge_files`, `ids_rules`, `objectives`, `benign_requests`, `attack_requests`, `missions`. 검사는 `domain/wargames.py`. 내보내기 형식은 `{"wargame": {이름, 한 줄 소개, 설명}, "document": {…}}`이고 예제가 `wargames/w1/wargame.json`, `wargames/w2/wargame.json` |
 | 목표(objective) | 대상 앱에서 공격자가 가져가거나 바꾸려는 것. 워게임 문서의 `objectives`에 선언. 잃었는지는 대상의 정답 데이터가 정함. w1은 비밀번호 해시, w2는 MySQL 바이너리 로그 |
 | 문제(`Problem`) | 스태프가 DB에 쓰는 라운드 문제. 라운드 설정(`RoundSetup`)을 가짐. 봇 매치업 라운드에만 씀. `pvp` 라운드는 문제 없이(`Round.problem`이 비어 있음) 워게임의 목표와 케이스로 진행 |
@@ -145,7 +145,7 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 | `GET\|POST /api/staff/problems/`, `GET\|PUT\|DELETE /api/staff/problems/<id>/` | 문제, 라운드 설정, 시작 posture를 한 문서로 저장. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision` |
 | `POST /api/staff/problems/validate/` | 저장하지 않고 검증. 오류는 필드 경로(`round.bot_steps[0]`)로 옴 |
 | `GET\|POST /api/staff/postures/`, `GET\|PUT /api/staff/postures/<id>/` | 시작 방어 설정(Suricata 룰, WAF 파일 텍스트) |
-| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당이 쓰는 워게임은 `409 in_use`로 지우지 않음 |
+| `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
 | `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록) |

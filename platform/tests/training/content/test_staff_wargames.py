@@ -104,13 +104,81 @@ def test_a_wargame_a_problem_names_is_in_use_and_kept(source, as_staff):
     assert as_staff.get("/api/staff/wargames/w1/").status_code == 200
 
 
-def test_a_deleted_wargame_s_number_is_never_given_again(source, as_staff):
+def closed_allocation(wargame: str, purpose: str):
+    from training.models import Allocation
+
+    return Allocation.objects.create(wargame_id=wargame, purpose=purpose, slot=1, expires_at=timezone.now(),
+                                     closed=timezone.now(), checked_version=1 if purpose == "check" else None)
+
+
+def test_a_deleted_wargame_that_was_never_used_gives_its_number_back(source, as_staff, settings, tmp_path):
+    from training.models import Allocation, Posture
+
+    settings.CR_PROBES = tmp_path / "probes"
+    created(as_staff)
+    closed_allocation("w3", "check")
+    Posture.objects.create(wargame_id="w3", name="start")
+    (settings.CR_PROBES / "w3" / "v1").mkdir(parents=True)
+
+    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
+
+    refused(as_staff.get("/api/staff/wargames/w3/"), 404, "not_found")
+    assert [one["id"] for one in as_staff.get("/api/staff/wargames/", {"include_deleted": "true"}).json()] == [
+        "w1", "w2"]
+    assert not WargameVersion.objects.filter(wargame_id="w3").exists()
+    assert not Allocation.objects.filter(wargame_id="w3").exists()
+    assert not Posture.objects.filter(wargame_id="w3").exists()
+    assert not (settings.CR_PROBES / "w3").exists()
+    assert created(as_staff)["id"] == "w3"
+
+
+def test_a_number_given_back_below_a_kept_one_is_the_next_given(source, as_staff):
+    created(as_staff)
     created(as_staff)
 
     assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
+
+    assert created(as_staff)["id"] == "w3"
+    assert created(as_staff)["id"] == "w5"
+
+
+@pytest.mark.parametrize("use", ["round_allocation", "round_record"])
+def test_a_deleted_wargame_a_round_used_keeps_its_number(source, as_staff, use):
+    from training.models import RoundRecord
+
+    created(as_staff)
+    if use == "round_allocation":
+        closed_allocation("w3", "round")
+    else:
+        RoundRecord.objects.create(round_number=901, wargame_id="w3", matchup="pvp")
+
+    assert as_staff.delete("/api/staff/wargames/w3/").status_code == 204
+
     refused(as_staff.get("/api/staff/wargames/w3/"), 404, "not_found")
+    assert Wargame.objects.get(pk="w3").deleted is not None
     assert [one["id"] for one in as_staff.get("/api/staff/wargames/").json()] == ["w1", "w2"]
     assert created(as_staff)["id"] == "w4"
+
+
+def test_a_wargame_whose_check_is_running_is_in_use(source, as_staff):
+    from training.models import Allocation
+
+    created(as_staff)
+    Allocation.objects.create(wargame_id="w3", purpose="check", slot=1, expires_at=timezone.now(), checked_version=1)
+
+    refused(as_staff.delete("/api/staff/wargames/w3/"), 409, "in_use")
+    assert Wargame.objects.get(pk="w3").deleted is None
+
+
+def test_a_new_wargame_clears_a_probes_folder_left_under_its_number(source, as_staff, settings, tmp_path):
+    settings.CR_PROBES = tmp_path / "probes"
+    (settings.CR_PROBES / "w3" / "v2").mkdir(parents=True)
+    (settings.CR_PROBES / "w1" / "v1").mkdir(parents=True)
+
+    assert created(as_staff)["id"] == "w3"
+
+    assert not (settings.CR_PROBES / "w3").exists()
+    assert (settings.CR_PROBES / "w1" / "v1").is_dir()
 
 
 def test_a_wargame_whose_range_is_open_is_in_use(source, as_staff, monkeypatch):
@@ -241,6 +309,7 @@ def test_an_import_into_a_kept_wargame_moves_its_revision_so_a_save_read_before_
 
 def test_the_staff_list_names_deleted_wargames_only_when_asked(source, as_staff):
     created(as_staff)
+    closed_allocation("w3", "round")
     as_staff.delete("/api/staff/wargames/w3/")
 
     plain = as_staff.get("/api/staff/wargames/").json()

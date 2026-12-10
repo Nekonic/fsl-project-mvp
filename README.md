@@ -28,7 +28,9 @@ OWASP CRS) 설정과 Suricata 룰을 고쳐 공격을 막습니다.
 | `w1` | `w1.range.fsl.aps.or.kr` | `apps/board` | Django 게시판, MySQL |
 | `w2` | `w2.range.fsl.aps.or.kr` | `apps/corp` | WordPress 회사 사이트, MySQL |
 
-워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50, 지운 번호는 다시 쓰지 않음). 스태프 API로 만들고 고치며,
+워게임은 저장소(DB)에 있는 번호 붙은 문서입니다(w1~w50). 새 워게임은 비어 있는 가장 작은 번호를 받습니다. 문제나 라운드에 한 번도 쓰이지
+않은 워게임을 지우면 행이 아예 없어져 그 번호가 다시 비고, 한 번이라도 쓰인 워게임은 지워도 행이 남아 번호를 다시
+쓰지 않습니다. 스태프 API로 만들고 고치며,
 고칠 때마다 버전이 하나 늘어납니다. w1과 w2는 예제로, 내보낸 문서(`wargames/w1/wargame.json`, `wargames/w2/wargame.json`)를
 `uv run bin/cloud up`이 워게임을 한 번도 담은 적 없는 저장소에 가져옵니다. `wargames/w<번호>/`에는 예제의 target 이미지를
 굽는 compose 파일과 이미지 소스가 남아 있고, 앱은 `apps/<앱>/`에 따로 두어 앱 버전이나 취약한 설정을 compose build
