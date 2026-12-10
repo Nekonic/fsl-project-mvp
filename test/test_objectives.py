@@ -22,15 +22,23 @@ def test_a_breach_is_scored_and_attributed_to_the_attack_that_took_it(board_roun
         "the attack that took the loot drew no alert, so a breach tied to it reads exactly like one tied to nothing"
     )
     assert lost, "nothing was taken, so attribution proves nothing"
+    answered = board_round["answered"]
+    assert answered.status == 200 and answered.body["status"] not in (403, 429, 503), (
+        f"the request sent after the WAF version was refused, so no attack after the version brought anything back: "
+        f"{answered.text}")
+    assert board_round["refused_after"]["status"] == 403, (
+        f"the SQLi case fired after the WAF version went through, so skipping a refused request goes unchecked: "
+        f"{board_round['refused_after']}")
     for breach in lost:
-        assert (breach["attributed_marker"], breach["detected"]) == (board_round["last_marker"], True), (
-            f"the loot went in right after the second SQLi case, so each breach must be tied to that case and "
-            f"detected through the first one's alerts; {breach['key']} carried {breach}"
+        assert (breach["attributed_marker"], breach["detected"]) == (answered.body["marker"], True), (
+            f"after the WAF version the driver sent a request the WAF answered and then the SQLi case it refused, so "
+            f"each breach must be tied to the answered request, the last attack before the loot that brought "
+            f"anything back, and detected through the first SQLi case's alerts; {breach['key']} carried {breach}"
         )
         fell, submitted = (datetime.fromisoformat(breach[name]) for name in ("fell_at", "submitted_at"))
         assert breach["timed_by"] == "action" and fell < submitted, (
             f"no answer held the hashes the driver read itself, so the loss falls when the last attack before the "
-            f"submission ended (DECISIONS 2026-12-11); {breach['key']} carried {breach}")
+            f"submission that the WAF did not refuse ended (DECISIONS 2026-12-11); {breach['key']} carried {breach}")
 
 
 def test_attacks_the_defence_detected_take_no_objective_without_the_target_s_own_record(full_run):
