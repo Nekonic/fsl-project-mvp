@@ -75,7 +75,7 @@ def request_timeout(case: dict[str, Any]) -> float:
 
 
 def fire(case: dict[str, Any], launch: Launch, target_url: str, runs: str | None = None,
-         marker: str | None = None):
+         marker: str | None = None, keep_answer: bool = False):
     if marker:
         case = dict(case, case_id=marker, correlation="marker")
     if is_tool_case(case):
@@ -86,7 +86,7 @@ def fire(case: dict[str, Any], launch: Launch, target_url: str, runs: str | None
         return refused.answer
     prepared = build_request(case, target_url)
     check_path_preserved(case["request"]["path"], prepared.url)
-    return fire_http(case, prepared, launch)
+    return fire_http(case, prepared, launch, keep_answer)
 
 
 def _on_attacker(case: dict[str, Any], argv: list[str], launch: Launch):
@@ -96,8 +96,8 @@ def _on_attacker(case: dict[str, Any], argv: list[str], launch: Launch):
         raise unavailable(case["name"], str(exc)) from exc
 
 
-def fire_http(case: dict[str, Any], prepared: requests.PreparedRequest, launch: Launch):
-    result = _on_attacker(case, curl_argv(prepared, request_timeout(case)), launch)
+def fire_http(case: dict[str, Any], prepared: requests.PreparedRequest, launch: Launch, keep_answer: bool = False):
+    result = _on_attacker(case, curl_argv(prepared, request_timeout(case), keep_answer), launch)
     if result.exit_code != 0 and not went_out(result.output):
         raise ToolUnavailable(f"{case['name']}: the request never reached the target "
                               f"from the attacker box (curl exit {result.exit_code}): {result.output.strip()[:200]}")

@@ -6,7 +6,7 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -17,6 +17,7 @@ from django.utils import timezone
 from cr import errors
 from cr.config import configured
 from domain.missions import MissionLine
+from domain.scoring.fall import Answer
 from domain.round_rules import Phase
 from domain.types import (
     ACTION_CASE,
@@ -348,7 +349,8 @@ def send(found: Round, player: Player, method: str, path: str, host: str | None 
     action = Action.objects.create(round=found, player=player, kind=kind, marker=marker, correlation=CORRELATION_MARKER,
                                    source_ip=worn.ip, started=started, ended=ended,
                                    meta={"method": method, "path": path, "host": chosen, "status": answer.status,
-                                         "query": dict(query or {}), "headers": kept, "body": recorded_body(body)})
+                                         "query": dict(query or {}), "headers": kept, "body": recorded_body(body),
+                                         **values_held(found, answer.body.decode("utf-8", "replace"))})
     log.append(found.pk, "action.sent", {"action": action.pk, "kind": kind, "status": answer.status},
                player_side="attack")
     return Sent(action=action.pk, marker=marker, status=answer.status, headers=answer.headers,
@@ -429,13 +431,14 @@ def fire_case(found: Round, player: Player, name: str) -> Fired:
     launch = box.launch_with(reached.launcher(worn.origin_id), settings.box)
     started = timezone.now()
     case = on_site(case, host_of(found, None))
-    ran = firing.fire(case, launch, site_url(found), marker=marker)
+    ran = firing.fire(case, launch, site_url(found), marker=marker, keep_answer=True)
     status = tools.status(ran.output) or None
     unanswered = {"curl_exit": ran.exit_code} if ran.exit_code else {}
     action = Action.objects.create(round=found, player=player, kind=ACTION_CASE, case_id=case["name"], malicious=True,
                                    expect=case.get("expect"), marker=marker, correlation=CORRELATION_MARKER,
                                    source_ip=worn.ip, started=started, ended=timezone.now(),
-                                   meta={**firing.case_meta(case), "status": status, **unanswered})
+                                   meta={**firing.case_meta(case), "status": status, **unanswered,
+                                         **values_held(found, ran.output)})
     log.append(found.pk, "action.sent", {"action": action.pk, "kind": ACTION_CASE, "status": status},
                player_side="attack")
     return Fired(action=action.pk, run=None, status=status, marker=marker)
@@ -607,9 +610,65 @@ def running(found: Round) -> set[str]:
     return {str(pk) for pk in ToolRun.objects.filter(action__round=found, ended=None).values_list("action_id", flat=True)}
 
 
+VALUES_HELD = "values_held"
+ANSWERED_AT = "answered_at"
+
+
+def values_held(found: Round, text: str) -> dict[str, list[str]]:
+    held = referee.held_in(found, text)
+    return {VALUES_HELD: held} if held else {}
+
+
+def kept_answers(found: Round, at: datetime) -> list[Answer]:
+    kept = []
+    for action in Action.objects.filter(round=found, started__lte=at, run__isnull=True):
+        if action.meta.get(VALUES_HELD) and action.ended <= at:
+            kept.append(Answer(action.marker, action.ended, frozenset(action.meta[VALUES_HELD])))
+    return kept + run_answers(found, at)
+
+
+def run_answers(found: Round, at: datetime) -> list[Answer]:
+    kept, unread = [], []
+    for run in ToolRun.objects.select_related("action").filter(action__round=found, started__lte=at):
+        meta = run.action.meta or {}
+        if ANSWERED_AT in meta:
+            kept.append(Answer(run.action.marker, datetime.fromisoformat(meta[ANSWERED_AT]),
+                               frozenset(meta.get(VALUES_HELD) or ())))
+        else:
+            unread.append(run)
+    if not unread:
+        return kept
+    try:
+        read = box.run_answers(range_of(found).runner(ATTACKER), [run.pk for run in unread])
+    except errors.Unavailable as failed:
+        logger.warning("round %s: the box did not hand over the runs' answers: %s", found.pk, failed)
+        return kept
+    for run in unread:
+        answer = read.get(run.pk)
+        if answer is None:
+            continue
+        held = referee.held_in(found, answer.output.decode("utf-8", "replace"))
+        if answer.ended_at is None:
+            kept.append(Answer(run.action.marker, at, frozenset(held)))
+            continue
+        ended = min(max(answer.ended_at, run.started), at)
+        kept.append(Answer(run.action.marker, ended, frozenset(held)))
+        Action.objects.filter(pk=run.action_id).update(
+            meta={**run.action.meta, VALUES_HELD: held, ANSWERED_AT: ended.isoformat()})
+    return kept
+
+
+def submitted_actions(found: Round, at: datetime) -> tuple[ActionRecord, ...]:
+    still = running(found)
+    return tuple(replace(action, ended_at=at) if action.action_id in still else action
+                 for action in logged_actions(found))
+
+
 def submit_loot(found: Round, player: Player, value: Any) -> Looted:
     writable(found)
-    verdict = referee.submit_loot(found, value, logged_actions(found))
+    at = timezone.now()
+    verdict = referee.submit_loot(found, value, submitted_actions(found, at), at=at,
+                                  answers=lambda: kept_answers(found, at))
     chosen = verdict.objective
     return Looted(lost=verdict.lost, objective=LostObjective(key=chosen.key, name=chosen.name) if chosen else None,
                   objectives=tuple(LostObjective(key=one.key, name=one.name) for one in verdict.fell), matched=verdict.matched,

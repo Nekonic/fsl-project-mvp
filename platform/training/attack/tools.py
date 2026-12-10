@@ -107,9 +107,12 @@ def apply_prefetch(case: dict[str, Any], base_url: str, launch, timeout: float,
     request = {key: value for key, value in case["request"].items() if key != "prefetch"}
     return dict(case, request=_inject(request, {"nonce": found.group(1), **found.groupdict()}))
 
-def curl_argv(prepared: Any, timeout: float) -> list[str]:
+WRITTEN_OUT = "http_code=%{http_code} sent=%{size_request} seconds=%{time_total}\n"
+
+
+def curl_argv(prepared: Any, timeout: float, keep_answer: bool = False) -> list[str]:
     argv = [
-        "curl", "-sS", "-o", "/dev/null", "-w", "http_code=%{http_code} sent=%{size_request} seconds=%{time_total}\n",
+        "curl", "-sS", *(["-w", f"\n{WRITTEN_OUT}"] if keep_answer else ["-o", "/dev/null", "-w", WRITTEN_OUT]),
         "--max-time", str(int(timeout)), "--path-as-is", "--globoff",
         "-X", prepared.method or "GET",
     ]

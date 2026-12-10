@@ -15,6 +15,8 @@ from sandbox.runner import RangeUnavailable
 ATTACKER_ROLE = "attacker"
 RUNS = "/var/lib/cr-runs"
 OUTPUT_LIMIT = 65536
+ANSWER_LIMIT = 2 * 1024 * 1024
+ANSWER_HEAD = b"cr.run="
 COMMANDS_KEY = "commands"
 HEARTBEAT_KEY = "heartbeat"
 MARK_KEY = "mark"
@@ -109,6 +111,12 @@ class RunOutput:
     offset: int
     done: bool
     exit_code: int | None
+
+
+@dataclass(frozen=True)
+class RunAnswer:
+    output: bytes
+    ended_at: datetime | None
 
 
 def origins(described, config: BoxConfig) -> list[dict]:
@@ -604,6 +612,31 @@ def run_output(box, run_id: int, offset: int = 0, limit: int = OUTPUT_LIMIT) -> 
     code = exit_line.removeprefix("cr.exit=").strip()
     return RunOutput(output=output, offset=int(offset) + len(output.encode()), done=bool(exit_line),
                      exit_code=int(code) if code.lstrip("-").isdigit() else None)
+
+
+def run_answers(box, run_ids: Iterable[int], limit: int = ANSWER_LIMIT) -> dict[int, RunAnswer]:
+    listed = " ".join(str(int(one)) for one in run_ids)
+    if not listed:
+        return {}
+    said = _ran(box, (
+        f"for run in {listed}; do folder={RUNS}/$run; [ -f $folder/output ] || continue; "
+        f"ended=$(date -r $folder/exit +%s.%N 2>/dev/null || echo -); "
+        f"size=$(stat -c %s $folder/output); [ $size -le {int(limit)} ] || size={int(limit)}; "
+        f"printf 'cr.run=%s %s %s\\n' $run $ended $size; head -c $size $folder/output; done"
+    ), "hand over the runs' answers", timeout=120.0)
+    return parsed_answers(said.content)
+
+
+def parsed_answers(raw: bytes) -> dict[int, RunAnswer]:
+    found: dict[int, RunAnswer] = {}
+    rest = raw
+    while rest.startswith(ANSWER_HEAD):
+        head, _, rest = rest.partition(b"\n")
+        run, ended, size = head[len(ANSWER_HEAD):].decode("ascii", "replace").split()
+        found[int(run)] = RunAnswer(output=rest[:int(size)], ended_at=None if ended == "-" else
+                                    datetime.fromtimestamp(float(ended), tz=timezone.utc))
+        rest = rest[int(size):]
+    return found
 
 
 def stop_run(box, run_id: int) -> None:
