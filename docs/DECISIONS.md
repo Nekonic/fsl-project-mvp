@@ -103,7 +103,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The hosts install from mirror.kakao.com. (2026-11-17)
 - The platform VM installs its security updates only in a nightly window, 05:00 UTC+9, never at a random hour of the day, and never reboots itself for them. (2026-12-10)
 - Python environments are made with uv from `pyproject.toml` and `uv.lock`. (2026-11-15)
-- Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
+- Wargames are numbered `w1` to `w50`, a new one taking the lowest free number; deleting one that no problem, round record or round allocation ever named removes its row and gives the number back, and one that was used keeps its row and number (2026-12-10); one that only staff accounts and bots played is removed whole, rounds and records included, by `manage.py remove_scratch_wargame <id>`, which gives its number back too (2026-12-10), each a recipe over a reusable app; a range's site is `w<n>.range.fsl.aps.or.kr` under one DNS-only wildcard at the edge's internet address, served by the WAF's one default server and defended in `server.conf`. (2026-12-07)
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack named `w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
@@ -15977,3 +15977,42 @@ the old platform kept serving with its store untouched.
 - The unit tests compared the bytes sent with the program and the archive and never ran the program;
   `test_the_probes_program_read_by_bash_from_stdin_leaves_the_whole_archive_to_tar` runs it through `bash -s` with
   a real archive, and failed with the same tar message before the change.
+
+## 2026-12-10 — A scratch wargame played only by staff can be removed whole
+
+User-orders #184 P11, the user on 2026-12-10: "w4? 야 이거 정확히좀 하자". The guide's end-to-end run makes a third
+wargame, checks it, makes a problem on it and plays a round as staff, and every later authoring trial will do the
+same. Under the entry above a round allocation or a round record keeps a deleted wargame's row and number for good, so
+each trial would use up a number for nothing, and the next real wargame should be w3.
+
+- `manage.py remove_scratch_wargame <id>` (`training/content/scratch.py`) removes the wargame with everything that
+  names it: its versions, problems with their round setups, postures, every allocation of it with its rounds (and what
+  hangs off a round: players, bot runs, actions, detections, losses, rule versions, mistakes, customer requests), the
+  events of those rounds, the round records of the wargame or its problems, and `/data/probes/<id>/`. Its number is
+  free again. It works on a wargame the screen already deleted (row kept) as on one still listed.
+- It removes only when every seat of every round on the wargame, live or kept only as its record, is a bot, empty, or
+  a staff account (`is_staff`). A seat whose account was deleted cannot be told from a learner's and keeps the
+  wargame. Otherwise it refuses and names each round with the seats that keep it, and removes nothing: no learner's
+  record is lost.
+- An open allocation of the wargame (a round, a check or a writing range) keeps it as well; the refusal names the
+  allocation, and staff return that range first.
+- A management command, with no API call and no screen: removing rounds and records is an operator's act on the
+  platform VM (`sudo docker exec -u cr cr-platform python manage.py remove_scratch_wargame w3`), and the screen's
+  delete keeps its rule. The wargame row is locked while it runs, as for a delete, so no range opens on it meanwhile.
+
+## 2026-12-10 — The writing range's first seconds, its reads, and a bot closing lost to a race
+
+P10 leftovers from its ship report, and a CI failure.
+
+- After 보내 보기 the range POST took about 7 s, and all that time the range line showed only an enabled `range 열기`.
+  The line now shows `range 준비 중` from the press, with `range 열기` held, and the same on `range 열기` itself.
+- While a 보내 보기 waited on a building range the screen read it twice every 3 s (102 reads in about 3 minutes): the
+  send's own wait and the screen's poll beside it. The poll now stops while a send waits, so one read goes every 3 s.
+- `test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_that_writes_the_closing` failed once in
+  CI, the stored closing being the working answer `진행 중입니다.`; here it failed 1 run in 40 under load. The watch
+  said the end and only then marked it (`Closing.want`), so when the bot answered within that gap the answer counted
+  as one from before the end, the launcher asked for the note again and stored the next working answer. Production
+  has the same gap, only a model rarely answers that fast. The watch now says the end through `Closing.say_end`,
+  which counts the message and marks it in one step, and a restart chooses between the plain and the ended resume
+  message and sends it under that same lock. The test ends its round only once the fresh session has started, so
+  its order no longer rests on thread timing; 64 runs in parallel passed.

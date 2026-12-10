@@ -15,7 +15,8 @@ HTTP = ("*/views*.py", "*/serializers.py", "*/urls.py", "cr/urls.py", "cr/handle
 HTTP_LAYER = 10
 COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/round/site.py", "training/round/retention.py", "training/traffic/customers.py",
-                "training/content/checks.py", "training/content/trials.py", "training/round/bot_runs.py", "training/round/records.py",
+                "training/content/checks.py", "training/content/trials.py", "training/content/scratch.py",
+                "training/round/bot_runs.py", "training/round/records.py",
                 "training/round/debrief.py", "training/round/reading.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
