@@ -106,6 +106,7 @@ in the same commit. Below it the entries are append-only, newest last.
 - The target boots the wargame's own image (`image` in its document); the WAF proxies to it over HTTPS without verifying its certificate when the wargame's port is 443 or 8443, over plain HTTP otherwise. (2026-12-09)
 - A wargame is a store row with numbered versions, each one JSON document; problems, learners and the range use its latest passed version, a round its snapshot. Staff create, update from a base revision, delete one no problem or open range holds, export and import through the staff API; the examples w1 and w2 are export documents in the repo (`wargames/w<n>/wargame.json`) that `bin/cloud up` imports into a store that never held a wargame. (2026-12-10)
 - A wargame version passes only its own check: a check builds a range of its own from the version (its stack named `w<n>.check<v>`, serving the wargame's site name), records one line per criterion and the probes into `/data/probes/<id>/v<n>/`, and the version passes only when every line passes; a created, changed or imported version is `unchecked`, and a problem or a press on a wargame with no passed version answers `wargame_not_checked`. A round replays the probes of its own version. (2026-12-10)
+- Staff try a wargame's requests one at a time on a writing range: one per wargame, built from its latest version passed or not (stack named like a check's), kept alive by every read and try, closed by staff or after 15 minutes with neither, and never left standing; a benign try goes out from the customers' box, an attack try from kali, both through the WAF in DetectionOnly, and the answer carries the alerts the request's marker raised and, for an attack, the objectives the target's own judge then reports lost. A benign request may name its expected status and text; the check passes it on those, or below 400 when it names none. (2026-12-10)
 - Example addresses are 10.10.10.0/24. (2026-11-15)
 - No gVisor and no Elasticsearch authentication: the risks they answered were invented. (2026-11-16)
 
@@ -15817,3 +15818,45 @@ a wargame staff made to try the create and check path (w3 on the live store, nam
   use up no number; one that comes to create a wargame deletes it at its end.
 
 Replaces: `지운 번호는 다시 쓰지 않음|number is never given again|s_number_is_never_given_again|counts deleted rows`
+
+## 2026-12-10 — 보내 보기: a writing range per wargame and one request at a time
+
+User-orders #184 P9, the gate-1 picture: "'보내 보기'를 누르면 kali에서 보내고, 울린 IDS 알림과 바뀐 목표가 나옴",
+and for a benign request "기대 응답 코드와 응답에 꼭 있어야 할 글자를 적고 '보내 보기'로 확인". This is the API; the
+screen is P10.
+
+- `training/content/trials.py`. `POST /api/staff/wargames/<id>/range/` (`staff_wargame_range`) opens an allocation of
+  purpose `try` (migration `training` 0031) naming the wargame's latest version, passed or not, and builds its range
+  the way a check does (stack tagged `w<n>.check<v>`, the range plan reads the version's document while the
+  allocation is open, the site keeps the wargame's own name). `201` with the range's state; while one is open for that
+  wargame the answer is `409` with that one's state, never a second range; `503 range_quota_full` past
+  `compute.max_ranges`. `GET` (`staff_wargame_range_read`) answers `building`, `ready` or `closed`, the site address
+  and the version, and keeps the range alive; `DELETE` (`staff_wargame_range_close`) closes it and deletes the stack.
+- Idle time `TRY_RANGE_IDLE_SECONDS` = 900 in `cr/config.py`: with no read and no try for 15 minutes the refill
+  worker's `expire` chore closes the allocation and its stack goes. The range took 157 s to build on 2026-12-10
+  (w2), so an author who stops to rewrite a request for a few minutes keeps it, and a closed editor frees one of the
+  four ranges a quarter of an hour later. A try in flight holds the allocation open. Nothing renews it after a
+  platform restart, so it closes the same way, once its idle time passes; it never leaves a stack standing.
+- `POST .../range/try/` (`staff_wargame_try`) takes `{"kind": "benign" | "attack", "entry": {...}}`, one entry in the
+  document's own request shape (`domain/wargames.py` `tried_errors`; the name may be left out; an attack's
+  `objectives` must name the version's objectives). Nothing is stored. A benign entry goes out from the customers'
+  box under the first customer address the stack holds (`actions.fire_benign_probe`), an attack entry from kali
+  under its default origin (`actions.fire_probe`, a tool entry included), both through the WAF, which the first try
+  switches to DetectionOnly as the check does. The answer: the status (none for a tool), the first 4000 characters of
+  the body or the tool output, for a benign entry whether its expectation held, the alerts its marker raised with
+  their engine (`ids`, `waf`), signature text and rule, read from the slot's Elasticsearch index
+  (`telemetry/alerts.py` `Marked`, which ties a Suricata alert to the marker through its transaction's http record),
+  and for an attack the objectives lost: a value-judged objective when the answer holds the values `reset` printed
+  just before the attack, a check-judged one when `check` prints it after the attack and did not before
+  (`already_lost` lists those it printed before). A judge that fails is reported in `judge_error` and loses nothing.
+- Alert wait, measured on the live platform on 2026-12-10 (rounds on w2 and w1, a case fired through the attack API,
+  the round's alerts read every 0.5 s by marker): every alert of a request showed up at the same read, 4.2 s and
+  5.2 s after the send for w2's two IDS-only cases, 3.4 to 7.0 s (median 5.9 s) for six w1 cases that raised both an
+  IDS and a WAF alert, and none came later within the 40 s or 90 s each was watched. A try reads the slot's index
+  every second for up to `ALERTS_WAIT_SECONDS` = 15 (about twice the slowest), and stops early once alerts of both
+  engines are in and a read brings nothing new; a request that raises one engine's alerts or none waits the 15 s.
+- A benign request may name `expected_status` (100 to 599) and `expected_text`; the check's `benign_answered` line
+  passes on that status and that text in the body when they are named, and below 400 otherwise
+  (`domain/wargames.py` `benign_answered`). The example documents name none.
+- A wargame only checked or tried and never used by a problem, round record or round allocation still gives its
+  number back on delete; its closed try allocations go with its closed check allocations.
