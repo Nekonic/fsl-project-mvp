@@ -11,6 +11,7 @@ export interface NavEntry {
 export const topNav: NavEntry[] = [
   { href: to.records(), label: "nav.records", staffLabel: "nav.records.staff", staff: false },
   { href: to.access(), label: "nav.access", staff: false },
+  { href: to.staffWargames(), label: "nav.staff.wargames", staff: true },
   { href: to.staffProblems(), label: "nav.staff.problems", staff: true },
   { href: to.staffPostures(), label: "nav.staff.postures", staff: true },
   { href: to.staffUsers(), label: "nav.staff.users", staff: true },

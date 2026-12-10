@@ -20,14 +20,6 @@ function accountWith(username: string | undefined, approved: boolean): Account {
 
 const HOSTS = ["kali", "waf", "infra", "target"];
 
-const WAF_FILES = [
-  "/etc/nginx/modsecurity/crs/crs-setup.conf",
-  "/etc/nginx/modsecurity/crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf",
-  "/etc/nginx/modsecurity/crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf",
-  "/etc/nginx/defence/http.conf",
-  "/etc/nginx/defence/server.conf",
-];
-
 const STATE_OF_STATUS = { ACTIVE: "running", BUILD: "building" } as const;
 
 function standing(slot: number, wargame: string, status: keyof typeof STATE_OF_STATUS, failures: string[] = []): SlotStanding {
@@ -76,8 +68,4 @@ export const fixtures = [
   reply("post", "/api/staff/range/fabric/", { present: ["cr-fabric-net", "cr-fabric-router"], clean: true, created: [] }),
   reply("delete", "/api/staff/range/fabric/", undefined),
 
-  reply("get", "/api/staff/wargames/", [
-    { id: "w1", name: "커뮤니티 게시판", lead: "Django, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: null }, passed_version: 1, deleted: null, waf_files: WAF_FILES },
-    { id: "w2", name: "기업 사이트", lead: "WordPress, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: null }, passed_version: 1, deleted: null, waf_files: WAF_FILES },
-  ]),
 ];

@@ -434,6 +434,23 @@ td.cell-end .row:has(> .confirm-held > .confirm-warning) { flex-wrap: nowrap; al
 .file-choice.is-bad { border-left-color: var(--danger); }
 .file-choice-name { min-width: 0; flex: 1; font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 
+.entry-list { display: flex; flex-direction: column; gap: 8px; }
+.entry-row { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.entry-row[open] { border-color: var(--border-strong); }
+.entry-row > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 10px 12px; cursor: pointer; font-size: var(--text-md); color: var(--text); }
+.entry-row > summary .entry-title { font-weight: 600; }
+.entry-row > summary .entry-line { min-width: 0; flex: 1 1 240px; font-family: var(--font-mono); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry-row.is-bad { border-left: 4px solid var(--danger); }
+.entry-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 12px 14px; border-top: 1px solid var(--border-subdued); }
+.entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.entry-actions .entry-actions-end { margin-left: auto; }
+.try-answer { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--radius-md); background: var(--raised); }
+.try-answer .code { max-height: 320px; overflow: auto; }
+.objective-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; }
+@media (max-width: 767px) { .objective-row { grid-template-columns: minmax(0, 1fr); } }
+.writing-range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: var(--text-md); color: var(--text); }
+.writing-range .writing-range-end { margin-left: auto; display: flex; gap: 8px; }
+
 .publish-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .publish-row.is-ruled { padding-top: 16px; border-top: 1px solid var(--border); }
 .publish-row .publish-end { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }

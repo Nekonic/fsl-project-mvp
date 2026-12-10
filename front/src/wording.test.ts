@@ -339,6 +339,8 @@ const BUTTON_KEYS = [
   "signup.submit", "signup.to_login", "site.reload",
   "staff.delete", "staff.delete_confirm", "staff.export", "staff.import", "staff.postures.new", "staff.posture.copy", "staff.problems.new",
   "staff.remove", "users.reset", "users.reset_confirm", "staff.save",
+  "staff.wargames.new", "staff.wargame.objective_add", "staff.wargame.request_add", "staff.wargame.try", "staff.wargame.pick", "staff.wargame.check",
+  "staff.wargame.range_open", "staff.wargame.range_close", "staff.problem.try_it",
   "terminal.retry", "terminal.switch.waf", "terminal.switch.ids",
   "users.approve", "users.disable", "users.disable_confirm", "users.enable", "users.reject", "users.reject_confirm", "users.delete", "users.delete_confirm", "users.unblock",
 ] as const;

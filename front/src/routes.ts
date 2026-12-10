@@ -14,6 +14,7 @@ import { Postures } from "./pages/staff/Postures";
 import { Problems } from "./pages/staff/Problems";
 import { Range } from "./pages/staff/Range";
 import { Users } from "./pages/staff/Users";
+import { Wargames } from "./pages/staff/Wargames";
 import { matched, type Params } from "./router";
 
 export interface PageProps {
@@ -42,6 +43,8 @@ export const routes: Route[] = [
   { path: "/rounds/:round/debrief", page: Debrief, access: "member" },
   { path: "/records", page: Records, access: "member" },
   { path: "/records/:record", page: RecordPage, access: "member" },
+  { path: "/staff/wargames", page: Wargames, access: "staff" },
+  { path: "/staff/wargames/:id", page: Wargames, access: "staff" },
   { path: "/staff/problems", page: Problems, access: "staff" },
   { path: "/staff/problems/:id", page: Problems, access: "staff" },
   { path: "/staff/postures", page: Postures, access: "staff" },

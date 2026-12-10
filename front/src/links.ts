@@ -33,6 +33,8 @@ export const to = {
   result: (round: number, side?: string) => `/rounds/${round}/result${side ? `?side=${side}` : ""}`,
   staffProblems: () => "/staff/problems",
   staffProblem: (id: number) => `/staff/problems/${id}`,
+  staffWargames: () => "/staff/wargames",
+  staffWargame: (id: string) => `/staff/wargames/${id}`,
   staffPostures: () => "/staff/postures",
   staffUsers: () => "/staff/users",
   staffRange: () => "/staff/range",

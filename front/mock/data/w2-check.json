@@ -1,0 +1,113 @@
+{
+ "wargame": "w2",
+ "version": 1,
+ "check_state": "passed",
+ "state": "passed",
+ "allocation": 1451,
+ "started": "2026-12-10T02:57:53.603661+00:00",
+ "finished": "2026-12-10T03:00:45.967467+00:00",
+ "lines": [
+  {
+   "code": "range_ready",
+   "subject": "",
+   "passed": true,
+   "detail": ""
+  },
+  {
+   "code": "target_clock",
+   "subject": "",
+   "passed": true,
+   "detail": "-0.0 s"
+  },
+  {
+   "code": "judge_file",
+   "subject": "check",
+   "passed": true,
+   "detail": "root 700"
+  },
+  {
+   "code": "check_clean",
+   "subject": "",
+   "passed": true,
+   "detail": "nothing lost"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-home",
+   "passed": true,
+   "detail": "200"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-registration-page",
+   "passed": true,
+   "detail": "302"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-search",
+   "passed": true,
+   "detail": "200"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-registration",
+   "passed": true,
+   "detail": "302"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-search-careers",
+   "passed": true,
+   "detail": "200"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-registration-korean-name",
+   "passed": true,
+   "detail": "302"
+  },
+  {
+   "code": "benign_answered",
+   "subject": "corp-normal-registration-strong-password",
+   "passed": true,
+   "detail": "302"
+  },
+  {
+   "code": "attack_alerted",
+   "subject": "corp-rogue-admin",
+   "passed": true,
+   "detail": "expect '[administrator]': ids 9000201 WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form"
+  },
+  {
+   "code": "attack_alerted",
+   "subject": "corp-option-flip",
+   "passed": true,
+   "detail": "expect 'users_can_register': ids 9000202 WordPress option change via admin-ajax - users_can_register"
+  },
+  {
+   "code": "attack_alerted",
+   "subject": "corp-content-write",
+   "passed": true,
+   "detail": "expect 'rbsm_submit_post': ids 9000203 WordPress post overwrite - rbsm_submit_post with an existing postId"
+  },
+  {
+   "code": "objective_lost",
+   "subject": "corp-rogue-admin",
+   "passed": true,
+   "detail": "check printed it lost"
+  },
+  {
+   "code": "objective_lost",
+   "subject": "corp-self-registration",
+   "passed": true,
+   "detail": "check printed it lost"
+  },
+  {
+   "code": "objective_lost",
+   "subject": "corp-content-overwrite",
+   "passed": true,
+   "detail": "check printed it lost"
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+[
+ {
+  "id": "890fb019-3523-418f-aebb-b569d0b617f4",
+  "name": "ubuntu-24.04",
+  "min_disk": 10,
+  "size": 624829952
+ },
+ {
+  "id": "7b0f22fa-0943-4239-8827-689b91b5c10e",
+  "name": "w1-board-v1",
+  "min_disk": 30,
+  "size": 4621336576
+ },
+ {
+  "id": "f80bbe1c-d8ef-495a-91e4-651fceef51cc",
+  "name": "w1-board-v2",
+  "min_disk": 30,
+  "size": 4419551232
+ },
+ {
+  "id": "5323c2dc-dae9-4278-8110-af3c6d99d919",
+  "name": "w1-board-v3",
+  "min_disk": 30,
+  "size": 4411031552
+ },
+ {
+  "id": "f47e260c-9181-446e-9499-9b5950943198",
+  "name": "w2-corp-v1",
+  "min_disk": 30,
+  "size": 5151326208
+ },
+ {
+  "id": "8d7cd5c9-882b-4aa4-802a-bad2f01d0fbe",
+  "name": "w2-corp-v2",
+  "min_disk": 30,
+  "size": 5062983680
+ }
+]
