@@ -139,7 +139,8 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 - 문제 본문은 DB에만 있음. 다른 환경으로 옮길 때는 내보내기(`/api/staff/problems/<id>/export/`)와
   가져오기(`/api/staff/problems/import/`)만 씀.
 - 스태프 페이지 워게임 관리(`/staff/wargames/`)와 문제 관리(`/staff/problems/`)가 아래 API를 그대로 씀. 문제 편집기는
-  점검을 통과한 버전이 있는 워게임만 고르고, 저장한 문제의 직접 해보기는 그 워게임 range를 열어 대기실로 감.
+  점검을 통과한 버전이 있는 워게임만 고르고, 저장한 문제의 직접 해보기는 그 스태프가 연 그 워게임의 range가 있으면
+  그 대기실로, 없으면 range를 열어 대기실로 감.
   `GET /api/problems/<id>/`는 스태프에게 공개 전 문제도 답함.
 
 | 스태프 API | 용도 |
@@ -1174,7 +1175,8 @@ sudo docker compose start platform refill
    알림(엔진, 룰, signature마다 한 줄과 건수 `count`), 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. 한 range에서는 한 번에 하나만 보내고, 보내는 중에 또 보내면
    `409 try_running`. 보내 보기는 저장된 최신 버전의 목표로 판정함. 최신 버전이 이미지, 포트, 시작 IDS 룰을 바꿨으면 range 상태의
    `outdated`가 `true`이고 보내 보기는 `409 range_outdated`이므로 닫고 다시 띄움(화면은 보내 보기 때 알아서 함).
-   `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘.
+   `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘. 보내 보기가 도는 동안에는 30초마다
+   반납 시각을 15분 뒤로 늘림.
 6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 7. 지우기: `DELETE /api/staff/wargames/w<번호>/`(`staff_wargame_delete`)는 문제가 쓰거나 range가 열려 있으면
