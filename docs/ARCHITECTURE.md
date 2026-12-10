@@ -189,7 +189,7 @@ range, 문제 팩토리). `training/`은 앱 하나이고 그 안이 `content/`,
 | L5 | `scoring/*` |
 | L6 | `training/round/auth.py`, `training/content/catalog.py`, `training/content/problems.py`, `training/content/bot_catalog.py` |
 | L7 양쪽 | `training/attack/actions.py`, `training/attack/origins.py`, `training/attack/missions.py`, `training/defence/*` |
-| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
+| L8 조정 | `training/round/lifecycle.py`, `training/round/allocation.py`, `training/round/site.py`, `training/round/retention.py`, `training/traffic/customers.py`, `training/content/checks.py`, `training/content/trials.py`, `training/round/bot_runs.py`, `training/round/records.py`, `training/round/debrief.py`, `training/round/reading.py` |
 | HTTP | `views*.py`, `serializers.py`, `urls.py`, `cr/urls.py`, `cr/handler.py`, `cr/schema.py`, `cr/settings.py`, `cr/strings.py`, `cr/wsgi.py`, `cr/slow_requests.py`, `cr/secure_cookies.py`, `cr/passwords.py`, `terminal_shell.py`, `manage.py`, `management/commands/*`, `apps.py`, 마이그레이션 |
 
 주요 규칙(번호는 테스트 이름의 번호):
@@ -281,6 +281,7 @@ platform/                     패키지 아님. manage.py와 pytest의 작업 �
     content/   wargames.py(워게임과 버전 저장, revision, 내보내기, 가져오기, 지우기, 통과한 버전 고르기)
                catalog.py(워게임 문서에서 목표, 케이스, 판정을 만들고 공용 고객 파일 읽기, limit_floor_rpm)  problems.py(중첩 문서, revision,
                내보내기, 가져오기, posture)  checks.py(점검: 자기 range를 띄워 기준마다 줄을 남기고 probes를 남김)
+               trials.py(보내 보기: 워게임마다 작성용 range 하나, 요청 하나를 보내 응답, 표식으로 찾은 알림, 털린 목표를 돌려줌)
                스태프 문제와 워게임 API, 학습자 읽기 API
                bot_catalog.py(steps.yaml 난이도 3단계 읽기)
     round/     allocation.py  할당 열기, 하트비트, 닫기, 만료(열 때 만료된 할당 닫기와 오래된 할당 정리)
@@ -1147,14 +1148,20 @@ sudo docker compose start platform refill
    `port`, 판정 파일 `judge_files`, 센서 시작 룰 `ids_rules`(비우면 룰 없이 시작), 목표 `objectives`(목표마다 `key`,
    `name`, `judge`), 정상 요청 `benign_requests`, 공격 요청 `attack_requests`(노리는 목표 key를 `objectives`에,
    알림에 들어갈 글을 `expect`에), 샌드박스 라운드의 단계 `missions`(`check`는 `request /경로`, `command 프로그램`,
-   `loot`)를 적음. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
+   `loot`)를 적음. 정상 요청에는 기대 응답 코드 `expected_status`와 응답에 꼭 있어야 할 글 `expected_text`를 적을 수
+   있고, 적지 않으면 400 미만이면 통과임. 정상 요청을 적지 않으면 그 워게임에는 고객이 오지 않고 실수도 세지 않음. 헤더가 사이트를 가리키면
    `{site}`로 씀. 사이트 이름은 id로 계산하므로 적지 않음.
 3. 스태프 계정으로 `POST /api/staff/wargames/import/`(`staff_wargame_import`)나 `POST /api/staff/wargames/`에 그
    문서를 보냄. 다음 번호를 받고 `unchecked` 버전으로 저장되어 아직 어디에도 나오지 않음.
 4. `ids_rules`에는 공격 요청마다 signature 하나를 쓰고 `msg`에 그 요청의 `expect`를 넣음.
 5. 미리 띄워 둘 range가 있으면 `cloud.yaml`의 `compute.pool`에 수를 적음. 역할 이미지(kali, waf, infra)와 DNS는
    바꾸지 않음.
-6. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
+6. 점검 전에 요청을 하나씩 보내 볼 수 있음: `POST /api/staff/wargames/w<번호>/range/`(`staff_wargame_range`)가 최신
+   버전으로 작성용 range를 띄우고(이미 있으면 `409`와 그 range), `GET`이 상태(`building`, `ready`, `closed`)를 읽으며
+   range를 살려 둠. `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
+   보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS·WAF
+   알림, 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. `DELETE`로 닫고, 읽기도 보내 보기도 없이 15분이 지나면 닫힘.
+7. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 
 ## 보안
