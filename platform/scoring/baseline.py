@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import json
-import urllib.parse
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from cr import errors
+from domain.scoring.fall import encodings, values_held
 from sandbox.runner import Runner
 from sandbox.stack_plan import SITE_ROLE
 from scoring import effect, loot
@@ -109,14 +108,13 @@ def take_baseline(found: Round, reach: Reach | None = None) -> dict:
     return baseline
 
 
-def variants(value: str) -> set[str]:
-    escaped = json.dumps(value)[1:-1]
-    return {value, urllib.parse.quote(value, safe=""), urllib.parse.quote_plus(value), escaped,
-            escaped.replace("/", "\\/")} - {""}
-
-
 def redact(text: str, truth: Mapping[str, Any]) -> str:
-    hidden = {variant for value in truth.values() if isinstance(value, str) and value for variant in variants(value)}
+    hidden = {variant for value in truth.values() if isinstance(value, str) and value for variant in encodings(value)}
     for variant in sorted(hidden, key=len, reverse=True):
         text = text.replace(variant, PLACEHOLDER * len(variant))
     return text
+
+
+def held_in(found: Round, text: str) -> list[str]:
+    values = values_of(found)
+    return sorted(values_held(text, values)) if isinstance(values, dict) else []
