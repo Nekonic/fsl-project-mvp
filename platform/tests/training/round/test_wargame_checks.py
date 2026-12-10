@@ -132,6 +132,33 @@ def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, ch
     assert progress["check_state"] == "failed" and stored.read("w1").version == 1
 
 
+def expecting(**given):
+    return [{**entry, **given} for entry in stored.latest(Wargame.objects.get(pk="w1")).document["benign_requests"]]
+
+
+def benign_lines(progress: dict) -> list[tuple[bool, str]]:
+    return [(one["passed"], one["detail"]) for one in progress["lines"] if one["code"] == "benign_answered"]
+
+
+def test_a_benign_request_with_an_expected_status_and_text_passes_only_on_that_answer(as_staff, checking):
+    drafted("w1", benign_requests=expecting(expected_status=200, expected_text="hello"))
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    held = benign_lines(as_staff.get("/api/staff/wargames/w1/check/").json())
+
+    assert held and all(passed for passed, _ in held)
+
+
+def test_a_benign_answer_off_its_expected_status_or_missing_its_text_fails_and_says_which(as_staff, checking):
+    drafted("w1", benign_requests=expecting(expected_status=201, expected_text="goodbye"))
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    held = benign_lines(as_staff.get("/api/staff/wargames/w1/check/").json())
+
+    assert held and not any(passed for passed, _ in held)
+    assert all(detail.startswith("200, expected 201; missing 'goodbye'") for _, detail in held)
+
+
 def test_an_objective_no_aimed_attack_takes_fails_its_line(as_staff, checking):
     drafted("w1")
     for one in checking.held.values():

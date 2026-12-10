@@ -3,8 +3,10 @@ import copy
 from domain.wargames import (
     DOCUMENT_KEYS,
     aimed_at,
+    benign_answered,
     benign_names,
     document_errors,
+    tried_errors,
     export_errors,
     round_cases,
     wargame_errors,
@@ -121,6 +123,50 @@ def test_benign_requests_are_http_requests_with_unique_names():
         ("benign_requests[0].request.method", "invalid_choice")]
     assert codes(changed(lambda doc: doc["benign_requests"].append(dict(doc["benign_requests"][0])))) == [
         ("benign_requests[1].name", "duplicate_key")]
+
+
+def test_a_benign_request_may_name_the_status_and_text_its_answer_holds():
+    def expecting(**given):
+        return changed(lambda doc: doc["benign_requests"][0].update(given))
+
+    assert codes(expecting(expected_status=200, expected_text="검색 결과")) == []
+    assert codes(expecting(expected_status=99)) == [("benign_requests[0].expected_status", "min_value")]
+    assert codes(expecting(expected_status=600)) == [("benign_requests[0].expected_status", "max_value")]
+    assert codes(expecting(expected_status="200")) == [("benign_requests[0].expected_status", "invalid")]
+    assert codes(expecting(expected_status=True)) == [("benign_requests[0].expected_status", "invalid")]
+    assert codes(expecting(expected_text="")) == [("benign_requests[0].expected_text", "blank")]
+    assert codes(expecting(expected_text=3)) == [("benign_requests[0].expected_text", "not_a_text")]
+    assert codes(changed(lambda doc: doc["attack_requests"][0].update(expected_status=200))) == [
+        ("attack_requests[0].expected_status", "unknown_field")]
+
+
+def test_a_benign_answer_passes_by_its_expected_status_and_text_or_below_400_when_none_is_named():
+    plain = {"name": "home", "request": {"path": "/"}}
+    named = {**plain, "expected_status": 302, "expected_text": "로그인"}
+
+    assert benign_answered(plain, 200, "") and benign_answered(plain, 399, "")
+    assert not benign_answered(plain, 400, "") and not benign_answered(plain, 0, "")
+    assert benign_answered(named, 302, "<a>로그인</a>")
+    assert not benign_answered(named, 200, "<a>로그인</a>") and not benign_answered(named, 302, "<a>login</a>")
+    assert benign_answered({**plain, "expected_status": 404}, 404, "")
+    assert benign_answered({**plain, "expected_text": "ok"}, 201, "all ok") and not benign_answered(
+        {**plain, "expected_text": "ok"}, 500, "ok")
+
+
+def test_a_tried_entry_is_checked_as_one_request_of_its_kind_against_the_document_s_objectives():
+    benign = DOCUMENT["benign_requests"][0]
+    attack = DOCUMENT["attack_requests"][1]
+
+    assert tried_errors("benign", benign, DOCUMENT) == []
+    assert tried_errors("attack", attack, DOCUMENT) == []
+    assert tried_errors("attack", {k: v for k, v in attack.items() if k != "name"}, DOCUMENT) == []
+    assert [(e.path, e.code) for e in tried_errors("benign", attack, DOCUMENT)] == [
+        ("entry.expect", "unknown_field"), ("entry.tool", "unknown_field"), ("entry.args", "unknown_field"),
+        ("entry.objectives", "unknown_field"), ("entry.request", "required")]
+    assert [(e.path, e.code) for e in tried_errors("attack", {**attack, "objectives": ["gone"]}, DOCUMENT)] == [
+        ("entry.objectives[0]", "invalid_choice")]
+    assert [(e.path, e.code) for e in tried_errors("probe", benign, DOCUMENT)] == [("kind", "invalid_choice")]
+    assert [(e.path, e.code) for e in tried_errors("benign", "GET /", DOCUMENT)] == [("entry", "not_an_object")]
 
 
 def test_a_wargame_may_list_no_benign_requests():

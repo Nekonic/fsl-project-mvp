@@ -16,6 +16,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from cr import errors
+from domain.wargames import benign_answered as benign_answered_by
 from sandbox import substrate
 from sandbox.stack_plan import SITE_ROLE
 from scoring import baseline as referee
@@ -36,7 +37,6 @@ BEAT_GRACE = timedelta(seconds=120)
 CLOCK_SKEW_SECONDS = 2.0
 JUDGE_OWNER = "root"
 JUDGE_MODE = 0o700
-ANSWERED_BELOW = 400
 DETAIL_LONGEST = 500
 
 RANGE_READY = "range_ready"
@@ -371,8 +371,12 @@ def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Ma
         lines.add(BENIGN_ANSWERED, False, sent["error"], name)
         return
     raised = (alerts.get(name) or {}).get("alerts") or ()
-    detail = f"{sent['status']}" + (f"; alerts: {'; '.join(raised)}" if raised else "")
-    lines.add(BENIGN_ANSWERED, 0 < sent["status"] < ANSWERED_BELOW, detail, name)
+    answered = benign_answered_by(case, sent["status"], sent.get("text") or "")
+    missing = case.get("expected_text") if answered is False and case.get("expected_text") and \
+        str(case["expected_text"]) not in (sent.get("text") or "") else None
+    detail = (f"{sent['status']}" + (f", expected {case['expected_status']}" if "expected_status" in case else "")
+              + (f"; missing {missing!r}" if missing else "") + (f"; alerts: {'; '.join(raised)}" if raised else ""))
+    lines.add(BENIGN_ANSWERED, answered, detail, name)
 
 
 def attack_alerted(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Mapping[str, dict],

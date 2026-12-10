@@ -20,10 +20,15 @@ OBJECTIVE_KEYS = ("key", "name", "judge", *JUDGE_PARAMETERS.values())
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 HTTP_KEYS = ("method", "path", "params", "data", "json", "headers", "prefetch")
 SHARED_REQUEST_KEYS = ("name", "title", "correlation", "request", "timeout")
-BENIGN_KEYS = SHARED_REQUEST_KEYS
+BENIGN_KEYS = (*SHARED_REQUEST_KEYS, "expected_status", "expected_text")
 ATTACK_KEYS = (*SHARED_REQUEST_KEYS, "expect", "tool", "args", "objectives")
 CORRELATIONS = ("marker", "window")
 CASE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,79}")
+STATUS_LOWEST, STATUS_HIGHEST = 100, 599
+ANSWERED_BELOW = 400
+BENIGN, ATTACK = "benign", "attack"
+TRIED_KINDS = (BENIGN, ATTACK)
+TRIED_NAME = "tried"
 RULE_ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectboth")
 
 
@@ -173,29 +178,66 @@ def request_errors(given: object, at: str, names: set[str], known: Sequence[str]
         return [FieldError(at, "not_a_list")]
     errors: list[FieldError] = []
     for index, entry in enumerate(given):
-        here = f"{at}[{index}]"
-        if not isinstance(entry, Mapping):
-            errors.append(FieldError(here, "not_an_object"))
-            continue
-        errors += unknown(entry, known, f"{here}.")
-        name = entry.get("name")
-        if not isinstance(name, str) or not CASE_NAME.fullmatch(name):
-            errors.append(FieldError(f"{here}.name", "not_a_key"))
-        elif name in names:
-            errors.append(FieldError(f"{here}.name", "duplicate_key"))
-        else:
-            names.add(name)
-        errors += text_errors(entry, "title", f"{here}.")
-        if entry.get("correlation", "marker") not in CORRELATIONS:
-            errors.append(FieldError(f"{here}.correlation", "invalid_choice", (("choices", CORRELATIONS),)))
-        timeout = entry.get("timeout")
-        if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
-            errors.append(FieldError(f"{here}.timeout", "min_value"))
-        if "objectives" in known:
-            errors += attack_errors(entry, here, objectives)
-        else:
-            errors += http_errors(entry.get("request"), f"{here}.request")
+        errors += entry_errors(entry, f"{at}[{index}]", names, known, objectives)
     return errors
+
+
+def entry_errors(entry: object, here: str, names: set[str], known: Sequence[str],
+                 objectives: set[str]) -> list[FieldError]:
+    if not isinstance(entry, Mapping):
+        return [FieldError(here, "not_an_object")]
+    errors = unknown(entry, known, f"{here}.")
+    name = entry.get("name")
+    if not isinstance(name, str) or not CASE_NAME.fullmatch(name):
+        errors.append(FieldError(f"{here}.name", "not_a_key"))
+    elif name in names:
+        errors.append(FieldError(f"{here}.name", "duplicate_key"))
+    else:
+        names.add(name)
+    errors += text_errors(entry, "title", f"{here}.")
+    if entry.get("correlation", "marker") not in CORRELATIONS:
+        errors.append(FieldError(f"{here}.correlation", "invalid_choice", (("choices", CORRELATIONS),)))
+    timeout = entry.get("timeout")
+    if timeout is not None and (isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0):
+        errors.append(FieldError(f"{here}.timeout", "min_value"))
+    if "objectives" in known:
+        errors += attack_errors(entry, here, objectives)
+    else:
+        errors += http_errors(entry.get("request"), f"{here}.request")
+        errors += expected_errors(entry, here)
+    return errors
+
+
+def expected_errors(entry: Mapping, here: str) -> list[FieldError]:
+    errors = []
+    status = entry.get("expected_status")
+    if status is not None:
+        if isinstance(status, bool) or not isinstance(status, int):
+            errors.append(FieldError(f"{here}.expected_status", "invalid"))
+        elif status < STATUS_LOWEST:
+            errors.append(FieldError(f"{here}.expected_status", "min_value", (("min", STATUS_LOWEST),)))
+        elif status > STATUS_HIGHEST:
+            errors.append(FieldError(f"{here}.expected_status", "max_value", (("max", STATUS_HIGHEST),)))
+    text = entry.get("expected_text")
+    if text == "":
+        errors.append(FieldError(f"{here}.expected_text", "blank"))
+    else:
+        errors += text_errors(entry, "expected_text", f"{here}.")
+    return errors
+
+
+def benign_answered(entry: Mapping, status: int, text: str) -> bool:
+    wanted = entry.get("expected_status")
+    status_held = status == wanted if wanted is not None else 0 < status < ANSWERED_BELOW
+    return status_held and str(entry.get("expected_text") or "") in (text or "")
+
+
+def tried_errors(kind: object, entry: object, doc: Mapping) -> list[FieldError]:
+    if kind not in TRIED_KINDS:
+        return [FieldError("kind", "invalid_choice", (("choices", TRIED_KINDS),))]
+    named = {"name": TRIED_NAME, **entry} if isinstance(entry, Mapping) else entry
+    known = ATTACK_KEYS if kind == ATTACK else BENIGN_KEYS
+    return entry_errors(named, "entry", set(), known, objective_keys(doc))
 
 
 def attack_errors(entry: Mapping, here: str, objectives: set[str]) -> list[FieldError]:
