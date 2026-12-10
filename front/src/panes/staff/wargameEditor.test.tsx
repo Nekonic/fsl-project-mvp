@@ -5,6 +5,7 @@ import { t } from "../../strings";
 import { ProblemEditor } from "./ProblemEditor";
 import { WargameEditor } from "./WargameEditor";
 import { WargameList } from "./WargameList";
+import { RANGE_BUILDING_EVERY_MS } from "./wargameRange";
 
 const BOARD = JSON.parse(readFileSync("../wargames/w1/wargame.json", "utf-8")) as { wargame: { name: string; lead: string; about: string }; document: Record<string, unknown> & { attack_requests: Array<{ name: string; title: string }> } };
 const SAVED = "2026-12-09T22:51:23Z";
@@ -29,13 +30,14 @@ const LINES = [
 const CHECK = {
   wargame: "w1", version: 1, check_state: "failed", state: "failed", allocation: 9, started: SAVED, finished: SAVED,
   lines: [
-    { code: "range_ready", subject: "", passed: true, detail: "" },
-    { code: "attack_alerted", subject: "board-sqli-search", passed: false, detail: "expect 'SQL': no alert" },
-    { code: "objective_lost", subject: "board-auth-user-admin", passed: true, detail: "taken by board-sqli-orderby-sqlmap" },
+    { code: "range_ready", subject: "", passed: true, detail: "", note: "", params: {} },
+    { code: "attack_alerted", subject: "board-sqli-search", passed: false, detail: "expect 'SQL': no alert", note: "alerted", params: { expect: "SQL", alerts: [] } },
+    { code: "objective_lost", subject: "board-auth-user-admin", passed: true, detail: "taken by board-sqli-orderby-sqlmap", note: "taken", params: { requests: ["board-sqli-orderby-sqlmap"] } },
   ],
 };
 
-const RANGE = { wargame: "w1", version: 1, allocation: 1488, site: "http://w1.range.example.org", opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" };
+const RANGE = { wargame: "w1", version: 1, allocation: 1488, outdated: false, site: "http://w1.range.example.org", opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" };
+const CLOSED = { ...RANGE, state: "closed", closed: SAVED, closed_reason: "ended_by_operator" };
 
 const ANSWER = {
   kind: "attack", version: 1, marker: "try-1", status: null, body: "| admin | x |", truncated: false, answered: null,
@@ -74,6 +76,22 @@ function serve(answers: (method: string, url: string, body: unknown) => Response
     return json([]);
   }));
   return sent;
+}
+
+function editor(wargameId: string | null = "w1") {
+  return render(<WargameEditor wargameId={wargameId} onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
+}
+
+function rowsOf(root: Element): Element[] {
+  return [...root.querySelectorAll(".entry-row")];
+}
+
+function attackRow(root: Element, name: string): Element {
+  return rowsOf(root)[(BOARD.document.benign_requests as unknown[]).length + BOARD.document.attack_requests.findIndex((entry) => entry.name === name)]!;
+}
+
+function ranges(sent: Sent[]): string[] {
+  return sent.filter((one) => one.url.startsWith("/api/staff/wargames/w1/range/") && one.method !== "GET").map((one) => `${one.method} ${one.url}`);
 }
 
 function buttonsNamed(root: Element, name: string): HTMLButtonElement[] {
@@ -169,14 +187,162 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.ready")));
   }, 15000);
 
-  it("lists the check's lines by Korean name, the row title or objective name, and O or X", async () => {
+  it("lists the check's lines by Korean name, the row title or objective name, O or X, and what each found in Korean", async () => {
     serve();
-    const page = render(<WargameEditor wargameId="w1" onSaved={() => undefined} onChanged={() => undefined} onDeleted={() => undefined} />);
+    const page = editor();
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_line.attack_alerted")));
     const rows = [...page.container.querySelectorAll(".editor-section:last-of-type tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
-    expect(rows).toContainEqual([t("staff.wargame.check_line.attack_alerted"), "검색창 SQL 인젝션", t("mark.no"), "expect 'SQL': no alert"]);
-    expect(rows).toContainEqual([t("staff.wargame.check_line.objective_lost"), "게시판 관리자 계정 탈취", t("mark.yes"), "taken by board-sqli-orderby-sqlmap"]);
+    const sqlmap = BOARD.document.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
+    expect(rows).toContainEqual([t("staff.wargame.check_line.attack_alerted"), "검색창 SQL 인젝션", t("mark.no"),
+      `${t("staff.wargame.check_note.expect", { expect: "SQL" })}, ${t("staff.wargame.check_note.no_alert")}`]);
+    expect(rows).toContainEqual([t("staff.wargame.check_line.objective_lost"), "게시판 관리자 계정 탈취", t("mark.yes"), t("staff.wargame.check_note.taken", { requests: sqlmap.title })]);
+    expect(rows).toContainEqual([t("staff.wargame.check_line.range_ready"), "", t("mark.yes"), ""]);
     expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed"));
+  });
+
+  it("keeps an edit made while a check runs when the check ends", async () => {
+    let reads = 0;
+    serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/check/" || method !== "GET") return undefined;
+      reads += 1;
+      return json(reads < 2 ? { ...CHECK, state: "running", check_state: "unchecked", lines: [] } : CHECK);
+    });
+    const page = editor();
+    await vi.waitFor(() => expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe(BOARD.wargame.name));
+    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Board 2" } });
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.check_state.failed")), { timeout: 8000 });
+    await new Promise((done) => setTimeout(done, 300));
+    expect((labelled(page.container, t("staff.wargame.name")) as HTMLInputElement).value).toBe("Board 2");
+    expect(buttonsNamed(page.container, t("staff.save"))[0]!.disabled).toBe(false);
+  }, 15000);
+
+  it("sends nothing once the editor is left while the range builds", async () => {
+    let built = false;
+    let opened = false;
+    const sent = serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "POST") {
+        opened = true;
+        return json({ ...RANGE, state: "building" }, 201);
+      }
+      return opened ? json({ ...RANGE, state: built ? "ready" : "building" }) : json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
+    fireEvent.click(buttonsNamed(rowsOf(page.container)[0]!, t("staff.wargame.try"))[0]!);
+    await vi.waitFor(() => expect(ranges(sent)).toContain("POST /api/staff/wargames/w1/range/"));
+    page.unmount();
+    built = true;
+    await new Promise((done) => setTimeout(done, RANGE_BUILDING_EVERY_MS + 1500));
+    expect(ranges(sent)).not.toContain("POST /api/staff/wargames/w1/range/try/");
+  }, 15000);
+
+  it("says a range is of an earlier version and opens a new one before it sends", async () => {
+    let closed = false;
+    let reopened = false;
+    const sent = serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "DELETE") {
+        closed = true;
+        return json(undefined, 204);
+      }
+      if (method === "POST") {
+        reopened = true;
+        return json({ ...RANGE, version: 2, state: "ready" }, 201);
+      }
+      return json(reopened ? { ...RANGE, version: 2, state: "ready" } : closed ? CLOSED : { ...RANGE, state: "ready", outdated: true });
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.outdated")));
+    expect(buttonsNamed(page.container, t("staff.wargame.range_reopen"))).toHaveLength(1);
+    const row = attackRow(page.container, "board-sqli-orderby-sqlmap");
+    fireEvent.click(buttonsNamed(row, t("staff.wargame.try"))[0]!);
+    await vi.waitFor(() => expect(row.textContent).toContain("SQL Injection Attack Detected via libinjection"), { timeout: 8000 });
+    expect(ranges(sent)).toEqual(["DELETE /api/staff/wargames/w1/range/", "POST /api/staff/wargames/w1/range/", "POST /api/staff/wargames/w1/range/try/"]);
+    expect(page.container.textContent).not.toContain(t("staff.wargame.range.outdated"));
+  }, 15000);
+
+  it("reads the range again after a save, so a range the save made outdated says so at once", async () => {
+    let put = false;
+    serve((method, url) => {
+      if (method === "PUT" && url === "/api/staff/wargames/w1/") {
+        put = true;
+        return json({ ...stored("w1", 5), document: { ...BOARD.document, port: 8080 } });
+      }
+      if (url === "/api/staff/wargames/w1/range/") return json({ ...RANGE, state: "ready", outdated: put });
+      return undefined;
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.ready")));
+    fireEvent.change(labelled(page.container, t("staff.wargame.port")), { target: { value: "8080" } });
+    fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.outdated")));
+  });
+
+  it("says a range that did not build was not built, not that it was returned", async () => {
+    let opened = false;
+    serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "POST") {
+        opened = true;
+        return json({ ...RANGE, state: "building" }, 201);
+      }
+      return json({ ...CLOSED, closed_reason: opened ? "range_build_failed" : "ended_by_operator" });
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.closed")));
+    const row = rowsOf(page.container)[0]!;
+    fireEvent.click(buttonsNamed(row, t("staff.wargame.try"))[0]!);
+    await vi.waitFor(() => expect(row.textContent).toContain(t("error.range_build_failed")));
+    expect(page.container.textContent).toContain(t("staff.wargame.range.build_failed"));
+    expect(page.container.textContent).not.toContain(t("staff.wargame.range.closed"));
+    expect(page.container.textContent).not.toContain(t("error.allocation_closed"));
+  });
+
+  it("reads the range before it sends, so a range another tab returned is opened again rather than tried", async () => {
+    let reads = 0;
+    let reopened = false;
+    const sent = serve((method, url) => {
+      if (url === "/api/staff/wargames/w1/range/try/") return reopened ? undefined : json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "POST") {
+        reopened = true;
+        return json({ ...RANGE, state: "ready" }, 201);
+      }
+      reads += 1;
+      return json(reads === 1 || reopened ? { ...RANGE, state: "ready" } : CLOSED);
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.ready")));
+    const row = attackRow(page.container, "board-sqli-orderby-sqlmap");
+    fireEvent.click(buttonsNamed(row, t("staff.wargame.try"))[0]!);
+    await vi.waitFor(() => expect(row.textContent).toContain("SQL Injection Attack Detected via libinjection"), { timeout: 8000 });
+    expect(row.textContent).not.toContain(t("error.not_found"));
+    expect(ranges(sent)).toEqual(["POST /api/staff/wargames/w1/range/", "POST /api/staff/wargames/w1/range/try/"]);
+  }, 15000);
+
+  it("names a missing objective once under 목표, with nothing about the judge files the screen does not show", async () => {
+    serve((method, url) => (method === "POST" && url === "/api/staff/wargames/"
+      ? json({ errors: [{ path: "document.objectives", code: "required" }, { path: "document.judge_files", code: "required", params: { choices: ["reset", "check"] } }] }, 400)
+      : undefined));
+    const page = editor(null);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.new_title")));
+    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Shop" } });
+    fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.save_errors_title")));
+    expect(page.container.textContent).not.toContain("reset, check");
+    const objectives = [...page.container.querySelectorAll(".editor-group")].find((group) => group.querySelector(":scope > .label")?.textContent === t("staff.wargame.objectives"))!;
+    expect([...objectives.querySelectorAll(".field-error")].map((note) => note.textContent)).toEqual([t("error.required")]);
+    expect(page.container.querySelectorAll(".error-list li")).toHaveLength(1);
+  });
+
+  it("shows a new row by its request line until it has a title, never by its key", async () => {
+    serve();
+    const page = editor();
+    await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
+    fireEvent.click(buttonsNamed(page.container, t("staff.wargame.request_add"))[0]!);
+    const added = rowsOf(page.container)[(BOARD.document.benign_requests as unknown[]).length]!;
+    expect(added.querySelector("summary")!.textContent).toBe("GET /");
   });
 
   it("shows why a wargame in use cannot be deleted", async () => {
@@ -201,6 +367,14 @@ describe("wargame list", () => {
 });
 
 describe("problem editor wargames", () => {
+  it("says a wargame must pass its check before a problem can be made, instead of loading for good", async () => {
+    serve((method, url) => (url === "/api/staff/wargames/" ? json(LINES.map((line) => ({ ...line, passed_version: null }))) : undefined));
+    const page = render(<ProblemEditor problemId={null} onSaved={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.problem.no_checked_wargame")));
+    expect(page.container.textContent).not.toContain(t("common.loading"));
+    expect([...page.container.querySelectorAll("a")].some((link) => link.getAttribute("href") === "/staff/wargames")).toBe(true);
+  });
+
   it("offers only wargames a version of which passed its check, and plays a saved problem from its own range", async () => {
     serve((method, url) => {
       if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });

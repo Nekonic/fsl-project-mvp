@@ -3343,11 +3343,38 @@ components:
           type: boolean
         detail:
           type: string
+        note:
+          oneOf:
+          - $ref: '#/components/schemas/CheckNoteEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        params:
+          type: object
+          additionalProperties: {}
       required:
       - code
       - detail
+      - note
+      - params
       - passed
       - subject
+    CheckNoteEnum:
+      enum:
+      - raw
+      - seconds
+      - values
+      - lost_before
+      - answered
+      - alerted
+      - taken
+      - not_taken
+      - not_aimed
+      - check_printed
+      - check_not_printed
+      type: string
+      description: "* `` - \n* `raw` - raw\n* `seconds` - seconds\n* `values` - values\n*
+        `lost_before` - lost_before\n* `answered` - answered\n* `alerted` - alerted\n*
+        `taken` - taken\n* `not_taken` - not_taken\n* `not_aimed` - not_aimed\n* `check_printed`
+        - check_printed\n* `check_not_printed` - check_not_printed"
     CheckStarted:
       type: object
       properties:
@@ -5945,6 +5972,8 @@ components:
           type: integer
         state:
           $ref: '#/components/schemas/TryRangeStateEnum'
+        outdated:
+          type: boolean
         site:
           type: string
         opened:
@@ -5965,6 +5994,7 @@ components:
       - closed_reason
       - expires_at
       - opened
+      - outdated
       - site
       - state
       - version
@@ -6371,6 +6401,7 @@ components:
       - range_drifted
       - range_held
       - range_not_cloud
+      - range_outdated
       - range_quota_full
       - range_unavailable
       - required

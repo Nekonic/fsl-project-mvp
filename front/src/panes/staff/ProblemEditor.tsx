@@ -3,7 +3,7 @@ import { api, ApiError, openAllocation } from "../../api/client";
 import { to } from "../../links";
 import { useAction, useResource } from "../../api/hooks";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
-import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
+import { Button, ErrorList, ErrorNotice, Field, FormGrid, Input, Loading, Notice, Select, Stack, Switch, Text, TextArea, type Option, Chips, EditorCard, EditorGroup, EditorHead, EditorSection, EditorStrip, PublishRow, WithUnit } from "../../ui";
 import { rememberWargames, wargameName } from "../../wargame";
 import { navigate, useLeaveGuard } from "../../router";
 import { leftByAcceptance } from "./PostureList";
@@ -21,7 +21,8 @@ const HELD_APART = ["stale_revision", "in_use"];
 
 export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorProps) {
   const stored = useResource("/api/staff/problems/{problem_id}/", problemId ? { params: { problem_id: problemId } } : null);
-  const listedWargames = useResource("/api/staff/wargames/", {}).data ?? [];
+  const wargameList = useResource("/api/staff/wargames/", {});
+  const listedWargames = wargameList.data ?? [];
   rememberWargames(listedWargames);
   const wargames = listedWargames.filter((wargame) => wargame.passed_version !== null);
   const postures = useResource("/api/staff/postures/", {});
@@ -60,6 +61,10 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
   const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null);
 
   if (problemId !== null && stored.error) return <ErrorNotice error={stored.error} />;
+  if (problemId === null && wargameList.error) return <ErrorNotice error={wargameList.error} />;
+  if (problemId === null && wargameList.data && !wargames.length) {
+    return <Notice title={t("staff.problem.no_checked_wargame")} action={<Button small href={to.staffWargames()}>{t("nav.staff.wargames")}</Button>} />;
+  }
   if (!draft) return <Loading>{t("common.loading")}</Loading>;
 
   const revision = stored.data?.problem.revision;

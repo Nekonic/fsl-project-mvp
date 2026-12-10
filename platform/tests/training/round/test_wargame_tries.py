@@ -92,6 +92,43 @@ def test_an_unchecked_draft_is_what_the_writing_range_builds(as_staff, trying):
     assert stored.targets()["w1.check2"]["port"] == 8080
 
 
+def saved(wargame: str = "w1", **changes) -> int:
+    found = Wargame.objects.get(pk=wargame)
+    made = stored.versioned(found, {**stored.latest(found).document, **changes}, None)
+    stored.forget()
+    return made.number
+
+
+def test_a_try_after_a_save_that_leaves_the_range_s_build_alone_answers_from_the_saved_version(as_staff, trying):
+    shown = opened(as_staff)
+    document = stored.latest(Wargame.objects.get(pk="w1")).document
+    renamed = [{**one, "name": f"{one['name']} renamed"} for one in document["objectives"]]
+    number = saved(objectives=renamed)
+
+    read = as_staff.get(RANGE.format("w1")).json()
+    found = as_staff.post(TRY.format("w1"), {"kind": "attack", "entry": SQLMAP}, format="json")
+
+    assert shown["version"] == 1 and read["outdated"] is False
+    assert found.status_code == 200, found.content
+    assert found.json()["version"] == number
+    assert {one["name"] for one in found.json()["lost"]} == {one["name"] for one in renamed}
+
+
+@pytest.mark.parametrize("change", [{"ids_rules": "alert http any any -> any any (msg:\"new\"; sid:9100001;)\n"},
+                                    {"port": 8080}])
+def test_a_save_that_changes_what_the_range_is_built_from_marks_it_outdated_and_a_try_on_it_is_refused(
+        as_staff, trying, change):
+    opened(as_staff)
+    saved(**change)
+
+    read = as_staff.get(RANGE.format("w1")).json()
+
+    assert read["outdated"] is True and read["version"] == 1
+    refused(as_staff.post(TRY.format("w1"), {"kind": "benign", "entry": SEARCH}, format="json"), 409,
+            "range_outdated", "range")
+    assert not any(one.customers.matching(MARKER) for one in trying.held.values())
+
+
 def test_a_second_open_answers_409_with_the_range_already_open_and_builds_no_other(as_staff, trying):
     first = opened(as_staff)
 

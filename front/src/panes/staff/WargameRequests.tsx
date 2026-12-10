@@ -6,7 +6,7 @@ import { minutesSeconds } from "../../format";
 import { useSecondsWhile } from "../../elapsed";
 import { textUnder } from "./document";
 import {
-  blankEntry, commandOf, commandText, requestOf, requestText, type HttpRequest, type Objective, type RequestEntry, type TriedAlert,
+  blankEntry, commandOf, commandText, entrySummary, requestOf, requestText, type HttpRequest, type Objective, type RequestEntry, type TriedAlert,
   type TriedKind, type TryAnswer, type WargameDocument,
 } from "./wargameDocument";
 import { tryKey, type TryHeld } from "./wargameRange";
@@ -23,12 +23,6 @@ export interface RequestListProps {
 }
 
 const LISTS = { benign: "benign_requests", attack: "attack_requests" } as const;
-
-export function entrySummary(entry: RequestEntry): string {
-  if (entry.tool) return commandText(entry.tool, entry.args);
-  const request = entry.request;
-  return request ? `${request.method ?? "GET"} ${request.path ?? ""}` : "";
-}
 
 export function RequestList({ kind, document, errors, tries, trying, canTry, onEntries, onTry }: RequestListProps) {
   const list = LISTS[kind];
@@ -96,7 +90,7 @@ function RequestRow({ kind, entry, objectives, at, errors, held, trying, canTry,
   return (
     <details class={cx("entry-row", note && "is-bad")} open={opened || Boolean(note) || Boolean(held)}>
       <summary>
-        <span class="entry-title">{entry.title || entry.name}</span>
+        {entry.title && <span class="entry-title">{entry.title}</span>}
         <span class="entry-line">{entrySummary(entry)}</span>
       </summary>
       <div class="entry-body">

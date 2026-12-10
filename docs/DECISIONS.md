@@ -15832,8 +15832,8 @@ screen is P10.
   the way a check does (stack tagged `w<n>.check<v>`, the range plan reads the version's document while the
   allocation is open, the site keeps the wargame's own name). `201` with the range's state; while one is open for that
   wargame the answer is `409` with that one's state, never a second range; `503 range_quota_full` past
-  `compute.max_ranges`. `GET` (`staff_wargame_range_read`) answers `building`, `ready` or `closed`, the site address
-  and the version, and keeps the range alive only while it builds, so a screen left reading a ready range does not
+  `compute.max_ranges`. `GET` (`staff_wargame_range_read`) answers `building`, `ready` or `closed`, the site address,
+  the version it was built from and `outdated`, and keeps the range alive only while it builds, so a screen left reading a ready range does not
   hold one of the four for good (an open again renews it, answered `409`); `DELETE` (`staff_wargame_range_close`) closes it and deletes the stack.
 - Idle time `TRY_RANGE_IDLE_SECONDS` = 900 in `cr/config.py`: with no open, no try and no read while it builds for 15 minutes the refill
   worker's `expire` chore closes the allocation and its stack goes. The range took 157 s to build on 2026-12-10
@@ -15844,9 +15844,14 @@ screen is P10.
   second attack's `reset` would rotate the values the first compares its answer with, and a second attack's change
   would show in the first's `check` after. A try stops its beat (`checks.beating` joins its thread) before it renews
   the idle time, so the beat's 120 s grace never lands after the 15 minutes.
+- A try answers from the wargame's latest saved version (its objectives, judges and request shape), so a save that
+  leaves the range alone needs no new range. A range is `outdated` when the latest version changes what a range is
+  built from, the target image, the port or the starting IDS rules (`sandbox/targets.py` reads those three); a try on
+  it answers `409 range_outdated` with the range's version and the latest, and sends nothing. A save of a request
+  title is a new version too, and rebuilding for it would cost the 157 s of a build each time.
 - `POST .../range/try/` (`staff_wargame_try`) takes `{"kind": "benign" | "attack", "entry": {...}}`, one entry in the
   document's own request shape (`domain/wargames.py` `tried_errors`; the name may be left out; an attack's
-  `objectives` must name the version's objectives). Nothing is stored. A benign entry goes out from the customers'
+  `objectives` must name the latest version's objectives). Nothing is stored. A benign entry goes out from the customers'
   box under the first customer address the stack holds (`actions.fire_benign_probe`), an attack entry from kali
   under its default origin (`actions.fire_probe`, a tool entry included), both through the WAF, which the first try
   switches to DetectionOnly as the check does. The answer: the status (none for a tool), the first 4000 characters of
@@ -15916,15 +15921,21 @@ wargame starts with none.
 - The judge files are not a field: `judge_files` is the files the objectives' judges read (`reset` for the value
   judges, `check` for `check`), in that order, so the two cannot disagree.
 - An objective's key is made for it (`objective-<n>`) and never shown; the check names it by the objective's name.
-  A request's name is kept the same way (`benign-<n>`, `attack-<n>`), and a check line names a request by its title.
+  A request's name is kept the same way (`benign-<n>`, `attack-<n>`), and a check line names a request by its title,
+  or by its request line or command when it has none.
 - A request is written as raw HTTP text: the request line with its query, the headers, a blank line, then the form
   body (`name=value&…`) or a JSON body, the way practitioners write a request in a proxy's repeater; `%`, `&`, `=` in
   a name and a line break are written `%25`, `%26`, `%3D`, `%0A` so every example entry reads back unchanged
-  (`wargameDocument.test.ts`). The prefetch is two fields, 앞 페이지 and 앞 페이지에서 가져올 값. A tool run is one
+  (`wargameDocument.test.ts`). A request line copied with its version (`GET /login/ HTTP/1.1`, as a proxy's repeater
+  and the browser's devtools copy it) drops the version. The prefetch is two fields, 앞 페이지 and 앞 페이지에서 가져올 값. A tool run is one
   command line, quoted as a shell would.
-- 보내 보기 opens the writing range when none is open (or on `range 열기`), waits while it builds, then sends
-  the row as drafted, without its name, its aimed objectives or an empty `expect`, so a row can be tried before it is
-  saved. Only one row sends at a time. A try may run up to 20 minutes on the client (a w1 sqlmap dump took 205 s on
+- 보내 보기 reads the range first rather than trusting what the screen last read (another tab may have returned
+  it), opens one when none is open or the last was closed (or on `range 열기`), closes an `outdated` one and opens
+  another, waits while it builds, then sends the row as drafted, without its name, its aimed objectives or an empty
+  `expect`, so a row can be tried before it is saved. Only one row sends at a time. Leaving the editor stops the
+  wait and sends nothing: an attack row would otherwise run sqlmap with no one reading it and renew the 15 minutes.
+  The range line names a range that did not build (`range_build_failed`) as such, not as returned, and an outdated
+  one as `이전 버전 range` with `다시 열기`; a save reads the range again so that shows at once. A try may run up to 20 minutes on the client (a w1 sqlmap dump took 205 s on
   12-10), past the 90 s other calls wait. The screen reads the range every 3 s while it builds and every 30 s after,
   so it never keeps a ready range alive by reading it.
 - A try's alerts are grouped by engine, rule and signature with a `count`, most first: on 12-10 one sqlmap try
@@ -15932,5 +15943,15 @@ wargame starts with none.
   (`expect`), which the author may cut to the part that names the attack. A check's attack line names each alert
   once with `x<n>` the same way, so a sqlmap line fits its 500 characters.
 - The problem editor offers only wargames a version of which passed its check (the one a problem already names stays
-  listed). 직접 해보기 on a saved problem opens a range of its wargame and goes to the range page with the problem;
+  listed); with none, 추가 says a wargame must pass its check first and links to 워게임 관리 instead of loading for
+  good.
+- A check line carries `note` (`values`, `answered`, `alerted`, `taken`, ...) and `params`, the values it found, and
+  the screen words them in Korean (`staff.wargame.check_note.*`), naming objectives and requests by their names, not
+  their keys. `detail` stays the English line `bin/cloud` prints to an operator; the screen shows it as it is only
+  for a `raw` line: an error's own text, a judge file's owner and mode, and a line stored before `note` existed.
+- The editor keeps unsaved edits when the stored wargame is read again at the revision it was loaded from (a check
+  ending used to read it again and put the stored fields back over the edits); only a new revision or a save
+  replaces them. A judge-files error is not shown, since the screen writes `judge_files` from the objectives and
+  that error only repeats "no objective". A refused starting IDS rule names its line in the error's `line`, where
+  every refused line of rule text is named. 직접 해보기 on a saved problem opens a range of its wargame and goes to the range page with the problem;
   `GET /api/problems/<id>/` answers an unpublished problem to staff, and the range page offers it to them.

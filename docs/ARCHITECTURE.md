@@ -150,7 +150,7 @@ WAF reload의 유일한 거부인 `limit_req` 하한과 실수(실제 고객 요
 | `GET\|POST /api/staff/wargames/`, `GET\|PUT\|DELETE /api/staff/wargames/<id>/` | 워게임 목록(`include_deleted=true`면 지운 것도, `deleted`에 지운 시각, 사이트 주소 `site`), 만들기, 읽기, 고치기, 지우기. 만들거나 문서를 바꾸면 버전이 하나 늘고 그 버전은 `unchecked`. `base_revision`이 최신이 아니면 `PUT`은 `409 stale_revision`. 문제나 열린 할당(점검 중인 것 포함)이 쓰는 워게임은 `409 in_use`로 지우지 않음. 라운드 기록도 라운드용 할당도 없던 워게임은 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행을 지워 번호를 돌려주고, 쓰인 적 있는 워게임은 `deleted`에 시각만 찍음 |
 | `GET /api/staff/wargames/<id>/export/`, `POST /api/staff/wargames/import/` | 워게임 내보내기와 가져오기. 가져온 문서는 다음 번호를 받고 `unchecked` 버전으로 저장됨. `?into=<id>`는 버전이 없는 워게임에 첫 버전을 넣음 |
 | `GET /api/staff/images/` | 클라우드의 active Glance 이미지(target 이미지 고르기) |
-| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록) |
+| `POST\|GET /api/staff/wargames/<id>/check/` | 마지막 버전의 점검 시작(`202`, 이미 돌고 있으면 `409 check_running`, range를 더 띄울 수 없으면 `503 range_quota_full`)과 진행 읽기(`state`, 줄 목록). 줄마다 `note`와 `params`가 찾은 것을 값으로 담고 화면이 한국어로 씀. `detail`은 `bin/cloud`가 찍는 영어 한 줄이고 화면은 `note`가 `raw`인 줄(오류, 판정 파일 `stat`, `note` 이전에 저장된 줄)에서만 그대로 보여 줌 |
 
 ### 사람과 봇이 쓰는 API
 
@@ -365,7 +365,8 @@ front/         Vite, TypeScript, Preact 콘솔. platform/Dockerfile의 node 단�
                wargame.ts(워게임 이름과 설명)  matchups.ts(대전 방식 목록, 타입은 스키마의 enum)
                roundMemory.ts(페이지 사이에 넘기는 라운드 정보: 라운드 줄, 목표, 대전 방식, 끝난 이유, 점수)  elapsed.ts(기다린 초 세기)
                botRun.ts(봇 실행 상태 문구)  App.tsx  main.tsx
-  mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시
+  mock/        개발 서버(npm run dev)에서만 쓰는 가짜 /api/ 응답. fixtures/에 화면별 응답, 영어 자리표시.
+               data/에 fixtures가 읽는 JSON(images.json, w1과 w2의 점검 결과: 실제 플랫폼에서 받은 한국어 결과를 지금 줄 모양으로 옮긴 것)
 ```
 
 ### 화면 바꾸는 법
@@ -1167,7 +1168,9 @@ sudo docker compose start platform refill
    동안만 range를 살려 둠). `POST .../range/try/`(`staff_wargame_try`)에 `{"kind": "benign"|"attack", "entry": {요청 하나}}`를
    보내면 정상 요청은 고객 상자에서, 공격 요청은 kali에서 WAF를 거쳐 나가고 응답 코드, 본문 앞부분, 그 요청이 울린 IDS·WAF
    알림(엔진, 룰, signature마다 한 줄과 건수 `count`), 공격이면 target 판정이 털렸다고 한 목표를 돌려줌. 한 range에서는 한 번에 하나만 보내고, 보내는 중에 또 보내면
-   `409 try_running`. `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘.
+   `409 try_running`. 보내 보기는 저장된 최신 버전의 목표로 판정함. 최신 버전이 이미지, 포트, 시작 IDS 룰을 바꿨으면 range 상태의
+   `outdated`가 `true`이고 보내 보기는 `409 range_outdated`이므로 닫고 다시 띄움(화면은 보내 보기 때 알아서 함).
+   `DELETE`로 닫고, 다시 띄우기(`POST`)도 보내 보기도 없이 15분이 지나면 닫힘.
 7. `POST /api/staff/wargames/w<번호>/check/`(`staff_wargame_check`)로 점검하고 `GET`으로 줄을 읽음. 모든 줄이
    통과하면 그 버전이 학습자 목록과 문제 작성에 나오고, 룰 테스트용 probes가 `/data/probes/w<번호>/v<버전>/`에 남음.
 

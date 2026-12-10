@@ -11,103 +11,184 @@
    "code": "range_ready",
    "subject": "",
    "passed": true,
-   "detail": ""
+   "detail": "",
+   "note": "",
+   "params": {}
   },
   {
    "code": "target_clock",
    "subject": "",
    "passed": true,
-   "detail": "-0.0 s"
+   "detail": "-0.0 s",
+   "note": "seconds",
+   "params": {
+    "seconds": "-0.0"
+   }
   },
   {
    "code": "judge_file",
    "subject": "check",
    "passed": true,
-   "detail": "root 700"
+   "detail": "root 700",
+   "note": "raw",
+   "params": {}
   },
   {
    "code": "check_clean",
    "subject": "",
    "passed": true,
-   "detail": "nothing lost"
+   "detail": "nothing lost",
+   "note": "",
+   "params": {}
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-home",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-registration-page",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-search",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-registration",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-search-careers",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-registration-korean-name",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "corp-normal-registration-strong-password",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "corp-rogue-admin",
    "passed": true,
-   "detail": "expect '[administrator]': ids 9000201 WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form"
+   "detail": "expect '[administrator]': ids 9000201 WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form",
+   "note": "alerted",
+   "params": {
+    "expect": "[administrator]",
+    "alerts": [
+     {
+      "alert": "ids 9000201 WordPress privilege escalation - wp_capabilities[administrator] or an accented look-alike key in registration form",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "corp-option-flip",
    "passed": true,
-   "detail": "expect 'users_can_register': ids 9000202 WordPress option change via admin-ajax - users_can_register"
+   "detail": "expect 'users_can_register': ids 9000202 WordPress option change via admin-ajax - users_can_register",
+   "note": "alerted",
+   "params": {
+    "expect": "users_can_register",
+    "alerts": [
+     {
+      "alert": "ids 9000202 WordPress option change via admin-ajax - users_can_register",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "corp-content-write",
    "passed": true,
-   "detail": "expect 'rbsm_submit_post': ids 9000203 WordPress post overwrite - rbsm_submit_post with an existing postId"
+   "detail": "expect 'rbsm_submit_post': ids 9000203 WordPress post overwrite - rbsm_submit_post with an existing postId",
+   "note": "alerted",
+   "params": {
+    "expect": "rbsm_submit_post",
+    "alerts": [
+     {
+      "alert": "ids 9000203 WordPress post overwrite - rbsm_submit_post with an existing postId",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "objective_lost",
    "subject": "corp-rogue-admin",
    "passed": true,
-   "detail": "check printed it lost"
+   "detail": "check printed it lost",
+   "note": "check_printed",
+   "params": {}
   },
   {
    "code": "objective_lost",
    "subject": "corp-self-registration",
    "passed": true,
-   "detail": "check printed it lost"
+   "detail": "check printed it lost",
+   "note": "check_printed",
+   "params": {}
   },
   {
    "code": "objective_lost",
    "subject": "corp-content-overwrite",
    "passed": true,
-   "detail": "check printed it lost"
+   "detail": "check printed it lost",
+   "note": "check_printed",
+   "params": {}
   }
  ]
 }

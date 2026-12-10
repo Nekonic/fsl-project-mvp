@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { t } from "../../strings";
 import {
-  blankEntry, blankWargame, builtWargame, commandOf, commandText, judgeFilesOf, nextWargameId, requestOf, requestText, siteDomain,
-  SITE_PORTS, triedEntry, wargameDraftOf, wargameFieldName, type HttpRequest, type RequestEntry, type WargameDocument,
+  blankEntry, blankWargame, builtWargame, checkDetail, checkSubject, commandOf, commandText, judgeFilesOf, nextWargameId, requestOf, requestText, siteDomain,
+  SITE_PORTS, triedEntry, wargameDraftOf, wargameFieldName, type CheckLine, type HttpRequest, type RequestEntry, type WargameDocument,
 } from "./wargameDocument";
 
 const EXAMPLES = ["w1", "w2"].map((wargame) => JSON.parse(readFileSync(`../wargames/${wargame}/wargame.json`, "utf-8")) as { wargame: { name: string; lead: string; about: string }; document: WargameDocument });
@@ -27,6 +27,14 @@ describe("wargame document", () => {
     });
     expect(requestOf("GET /search/?q=it's 가방")).toEqual({ method: "GET", path: "/search/", params: { q: "it's 가방" } });
     expect(requestOf("POST /api/\n\n{\"a\": 1}").json).toEqual({ a: 1 });
+  });
+
+  it("reads a request line copied with its HTTP version, as a proxy's repeater or the browser's devtools copy it", () => {
+    expect(requestOf("GET /search/?q=it's HTTP/1.1\nHost: w1.range.example.org")).toEqual({
+      method: "GET", path: "/search/", params: { q: "it's" }, headers: { Host: "w1.range.example.org" },
+    });
+    expect(requestOf("GET /login/ HTTP/1.1")).toEqual({ method: "GET", path: "/login/" });
+    expect(requestOf("POST /api/ HTTP/2\r\n\r\n{\"a\": 1}")).toEqual({ method: "POST", path: "/api/", json: { a: 1 } });
   });
 
   it("keeps an ampersand, a percent sign and a line break inside a value", () => {
@@ -90,5 +98,27 @@ describe("wargame document", () => {
     expect(wargameFieldName("wargame.name")).toBe(t("staff.wargame.name"));
     expect(wargameFieldName("document.attack_requests[2].expect")).toBe(t("staff.field.nth", { field: t("staff.wargame.attack"), n: 3 }));
     expect(wargameFieldName("document.judge_files")).toBe(t("staff.wargame.objectives"));
+  });
+
+  it("words every check note in Korean from its values and names a request by its title or its request line, never its key", () => {
+    const board = EXAMPLES[0]!.document;
+    const document = { ...board, benign_requests: [...board.benign_requests, { name: "benign-25", request: { method: "GET", path: "/about/" } }] };
+    const line = (code: string, note: string, params: Record<string, unknown>, subject = ""): CheckLine => ({ code, subject, passed: false, detail: "english", note, params } as CheckLine);
+    const sqlmap = board.attack_requests.find((entry) => entry.name === "board-sqli-orderby-sqlmap")!;
+    expect(checkDetail(line("objective_lost", "taken", { requests: ["board-sqli-orderby-sqlmap", "benign-25"] }), document)).toBe(
+      t("staff.wargame.check_note.taken", { requests: `${sqlmap.title}, GET /about/` }));
+    expect(checkDetail(line("reset_values", "values", { count: 3, accounts: ["admin"] }), document)).toBe(t("staff.wargame.check_note.values_accounts", { count: 3, accounts: "admin" }));
+    expect(checkDetail(line("attack_alerted", "alerted", { expect: "SQL", alerts: [] }), document)).toBe(
+      `${t("staff.wargame.check_note.expect", { expect: "SQL" })}, ${t("staff.wargame.check_note.no_alert")}`);
+    expect(checkDetail(line("benign_answered", "answered", { status: 403, expected_status: 200, missing: "게시판", alerts: [{ alert: "waf 949110 Inbound", count: 2 }] }), document)).toBe(
+      [t("staff.wargame.check_note.status", { status: 403 }), t("staff.wargame.check_note.expected_status", { status: 200 }),
+        t("staff.wargame.check_note.missing", { text: "게시판" }), t("staff.wargame.check_note.alerts", { alerts: `waf 949110 Inbound ${t("staff.wargame.try.count", { count: 2 })}` })].join(", "));
+    expect(checkDetail(line("objective_lost", "not_aimed", {}), document)).toBe(t("staff.wargame.check_note.not_aimed"));
+    expect(checkDetail(line("judge_file", "raw", {}), document)).toBe("english");
+    expect(checkDetail(line("range_ready", "", {}), document)).toBe("");
+    expect(checkSubject(line("benign_answered", "answered", { status: 200, alerts: [] }, "benign-25"), document)).toBe("GET /about/");
+    for (const note of ["seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed", "check_printed", "check_not_printed"]) {
+      expect(checkDetail(line("objective_lost", note, { seconds: "+0.1", count: 1, accounts: [], objectives: [], status: 200, alerts: [], expect: "x", requests: [] }), document)).not.toMatch(/[a-z]{4,} [a-z]{3,}/);
+    }
   });
 });

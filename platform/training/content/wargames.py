@@ -149,9 +149,9 @@ def targets() -> dict[str, Mapping[str, Any]]:
 
 
 def shown_errors(found) -> tuple[errors.FieldError, ...]:
-    return tuple(errors.FieldError(path=error.path, code=error.code,
+    return tuple(errors.FieldError(path=error.path, code=error.code, line=dict(error.params).get("line"),
                                    params={name: list(value) if isinstance(value, tuple) else value
-                                           for name, value in error.params}) for error in found)
+                                           for name, value in error.params if name != "line"}) for error in found)
 
 
 def checked(doc: object) -> Mapping[str, Any]:

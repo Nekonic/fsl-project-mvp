@@ -14,10 +14,10 @@ import { downloadJson, textUnder } from "./document";
 import { MissionsEditor } from "./MissionsEditor";
 import { RequestList } from "./WargameRequests";
 import {
-  blankObjective, blankWargame, builtWargame, checkLineName, checkSubject, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, siteDomain,
+  blankObjective, blankWargame, builtWargame, checkDetail, checkLineName, checkSubject, JUDGE_PARAMETER, JUDGES, judgedAs, nextWargameId, siteDomain,
   SITE_PORTS, wargameDraftOf, wargameFieldName, type CheckLine, type Judge, type Objective, type TryRange, type WargameDocument, type WargameDraft,
 } from "./wargameDocument";
-import { rangeOpen, useWargameCheck, useWritingRange } from "./wargameRange";
+import { buildFailed, rangeOpen, useWargameCheck, useWritingRange } from "./wargameRange";
 
 export interface WargameEditorProps {
   wargameId: string | null;
@@ -27,6 +27,11 @@ export interface WargameEditorProps {
 }
 
 const HELD_APART = ["stale_revision", "in_use"];
+const DERIVED = "document.judge_files";
+
+function shownOnScreen(error: ShownError): boolean {
+  return !HELD_APART.includes(error.code) && error.path !== DERIVED && !error.path.startsWith(`${DERIVED}[`);
+}
 
 export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: WargameEditorProps) {
   const stored = useResource("/api/staff/wargames/{wargame_id}/", wargameId ? { params: { wargame_id: wargameId } } : null);
@@ -34,6 +39,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
   const images = useResource("/api/staff/images/", {});
   const [draft, setDraft] = useState<WargameDraft | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
+  const [loadedRevision, setLoadedRevision] = useState<number | null>(null);
   const [errors, setErrors] = useState<ShownError[]>([]);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -44,16 +50,16 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
   const update = useAction("put", "/api/staff/wargames/{wargame_id}/");
   const saveError = wargameId ? update.error : create.error;
   const writing = useWritingRange(wargameId);
-  const checking = useWargameCheck(wargameId, () => {
-    stored.reload();
-    onChanged();
-  });
+  const checking = useWargameCheck(wargameId, onChanged);
 
   useEffect(() => {
     if (!stored.data) return;
+    const edited = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
+    if (edited && stored.data.revision === loadedRevision) return;
     const loaded = wargameDraftOf(stored.data);
     setDraft(loaded);
     setBaseline(JSON.stringify(loaded));
+    setLoadedRevision(stored.data.revision);
   }, [stored.data]);
   useEffect(() => {
     if (wargameId !== null || draft !== null) return;
@@ -63,7 +69,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
   }, [wargameId, draft]);
   useEffect(() => {
     if (!saveError) return;
-    setErrors(saveError.errors.filter((error) => !HELD_APART.includes(error.code)));
+    setErrors(saveError.errors.filter(shownOnScreen));
   }, [saveError]);
   const unsaved = draft !== null && baseline !== null && JSON.stringify(draft) !== baseline;
   const release = useLeaveGuard(unsaved ? t("staff.unsaved") : null);
@@ -92,7 +98,9 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
     const kept = wargameDraftOf(said);
     setDraft(kept);
     setBaseline(JSON.stringify(kept));
+    setLoadedRevision(said.revision);
     if (wargameId) stored.setData(said);
+    writing.refresh();
     onSaved(said.id);
   };
 
@@ -262,7 +270,7 @@ function ObjectivesEditor({ objectives, errors, onObjectives }: { objectives: Ob
         <span>
           <Button small icon="plus" onClick={() => onObjectives([...objectives, blankObjective(objectives)])}>{t("staff.wargame.objective_add")}</Button>
         </span>
-        <FieldNote>{textUnder(errors.filter((error) => error.path === "document.objectives" || error.path === "document.judge_files"), "document")}</FieldNote>
+        <FieldNote>{textUnder(errors.filter((error) => error.path === "document.objectives"), "document.objectives")}</FieldNote>
       </Stack>
     </EditorGroup>
   );
@@ -296,25 +304,30 @@ function RangeState({ range }: { range: TryRange }) {
   const now = useServerNow(range.state !== "closed", ELAPSED_TICK_MS);
   const buildingFor = Math.max(0, Math.floor((now - Date.parse(range.opened)) / 1000));
   const minutesLeft = Math.max(0, Math.ceil((Date.parse(range.expires_at) - now) / 60_000));
-  if (range.state === "building") return <Badge tone="warn">{t("staff.wargame.range.building", { elapsed: minutesSeconds(buildingFor) })}</Badge>;
+  if (buildFailed(range)) return <Badge tone="danger">{t("staff.wargame.range.build_failed")}</Badge>;
   if (range.state === "closed") return <Text>{t("staff.wargame.range.closed")}</Text>;
+  const state = range.state === "building"
+    ? <Badge tone="warn">{t("staff.wargame.range.building", { elapsed: minutesSeconds(buildingFor) })}</Badge>
+    : <Badge tone="ok">{t("staff.wargame.range.ready")}</Badge>;
   return <>
-    <Badge tone="ok">{t("staff.wargame.range.ready")}</Badge>
-    <Text>{t("staff.wargame.version", { number: range.version })}</Text>
-    <Text>{t("staff.wargame.range.expires", { minutes: minutesLeft })}</Text>
+    {state}
+    {range.outdated && <Badge tone="warn">{t("staff.wargame.range.outdated")}</Badge>}
+    {range.state === "ready" && <Text>{t("staff.wargame.range.expires", { minutes: minutesLeft })}</Text>}
   </>;
 }
 
 function WritingRangeLine({ wargameId, writing }: { wargameId: string | null; writing: Writing }) {
   if (!wargameId) return <Text>{t("staff.wargame.save_first")}</Text>;
   const open = rangeOpen(writing.range);
+  const sending = writing.trying !== null;
   return (
     <Stack gap="sm">
       <div class="writing-range">
         {writing.range && <RangeState range={writing.range} />}
         <span class="writing-range-end">
+          {open && writing.range?.outdated && <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.reopen()}>{t("staff.wargame.range_reopen")}</Button>}
           {open
-            ? <Button small busy={writing.busy} disabled={writing.trying !== null} onClick={() => void writing.close()}>{t("staff.wargame.range_close")}</Button>
+            ? <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.close()}>{t("staff.wargame.range_close")}</Button>
             : <Button small busy={writing.busy} onClick={() => void writing.open()}>{t("staff.wargame.range_open")}</Button>}
         </span>
       </div>
@@ -344,7 +357,7 @@ function CheckPanel({ wargameId, unsaved, document, checking }: { wargameId: str
     { key: "line", label: t("staff.wargame.check_col.line"), kind: "nowrap", cell: (line) => checkLineName(line) },
     { key: "subject", label: t("staff.wargame.check_col.subject"), kind: "wrap", cell: (line) => checkSubject(line, document) },
     { key: "passed", label: t("col.result"), kind: "nowrap", cell: (line) => <Text strong tone={line.passed ? "ok" : "danger"}>{t(line.passed ? "mark.yes" : "mark.no")}</Text> },
-    { key: "detail", label: t("staff.wargame.check_col.detail"), kind: "break", cell: (line) => <Text mono>{line.detail}</Text> },
+    { key: "detail", label: t("staff.wargame.check_col.detail"), kind: "break", cell: (line) => (line.note === "raw" ? <Text mono>{line.detail}</Text> : checkDetail(line, document)) },
   ];
   return (
     <EditorGroup label={t("staff.wargame.check")} wide>

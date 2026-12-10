@@ -98,6 +98,7 @@ class Conflict(DomainError):
         "own_account", "loot_not_taken", "allocation_closed", "players_open", "objective_fallen", "round_started",
         "check_running", "round_open", "range_not_cloud",
         "vpn_ports_full", "range_held", "account_in_play", "staff_account", "playing_elsewhere", "try_running",
+        "range_outdated",
     })
 
 

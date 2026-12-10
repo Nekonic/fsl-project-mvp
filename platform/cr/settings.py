@@ -164,5 +164,6 @@ SPECTACULAR_SETTINGS = {
                             "MissedResponseEnum": "training.round.serializers.MISSED_REASONS",
                             "ServerStateEnum": "training.round.serializers.SERVER_STATE_CHOICES",
                             "StateEnum": "training.defence.serializers.OBJECTIVE_STATES",
-                            "TriedKindEnum": "training.content.trials.KINDS"},
+                            "TriedKindEnum": "training.content.trials.KINDS",
+                            "CheckNoteEnum": "training.content.checks.NOTES"},
 }

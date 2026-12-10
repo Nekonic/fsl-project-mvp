@@ -183,6 +183,8 @@ function jsonOf(text: string): { parsed: unknown } | null {
   }
 }
 
+const HTTP_VERSION = /\s+HTTP\/\d+(\.\d+)?$/i;
+
 export function requestOf(text: string, prefetch?: HttpRequest["prefetch"]): HttpRequest {
   const normalised = text.replace(/\r\n/g, "\n");
   const split = normalised.indexOf("\n\n");
@@ -191,7 +193,7 @@ export function requestOf(text: string, prefetch?: HttpRequest["prefetch"]): Htt
   const first = (head[0] ?? "").trim();
   const space = first.search(/\s/);
   const method = (space < 0 ? first : first.slice(0, space)) || "GET";
-  const target = space < 0 ? "" : first.slice(space + 1).trim();
+  const target = space < 0 ? "" : first.slice(space + 1).trim().replace(HTTP_VERSION, "");
   const at = target.indexOf("?");
   const request: HttpRequest = { method: method.toUpperCase(), path: at < 0 ? target : target.slice(0, at) };
   const params = at < 0 ? {} : pairsOf(target.slice(at + 1));
@@ -296,12 +298,85 @@ export function checkLineName(line: CheckLine): string {
   return tFor("staff.wargame.check_line", line.code);
 }
 
+export function entrySummary(entry: RequestEntry): string {
+  if (entry.tool) return commandText(entry.tool, entry.args);
+  const request = entry.request;
+  return request ? `${request.method ?? "GET"} ${request.path ?? ""}` : "";
+}
+
+export function entryLabel(entry: RequestEntry): string {
+  return entry.title || entrySummary(entry);
+}
+
+function requestLabel(document: WargameDocument, name: string): string {
+  const entry = [...document.benign_requests, ...document.attack_requests].find((one) => one.name === name);
+  return entry ? entryLabel(entry) : name;
+}
+
+function objectiveLabel(document: WargameDocument, key: string): string {
+  return document.objectives.find((one) => one.key === key)?.name || key;
+}
+
 export function checkSubject(line: CheckLine, document: WargameDocument): string {
   if (!line.subject) return "";
-  const objective = document.objectives.find((one) => one.key === line.subject);
-  if (objective) return objective.name;
-  const entry = [...document.benign_requests, ...document.attack_requests].find((one) => one.name === line.subject);
-  return entry?.title || line.subject;
+  return document.objectives.some((one) => one.key === line.subject) ? objectiveLabel(document, line.subject) : requestLabel(document, line.subject);
+}
+
+function textsOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
+function alertsText(value: unknown): string {
+  const alerts = Array.isArray(value) ? (value as Array<{ alert?: unknown; count?: unknown }>) : [];
+  return alerts.map((one) => {
+    const count = Number(one.count ?? 1);
+    return count > 1 ? `${String(one.alert ?? "")} ${t("staff.wargame.try.count", { count })}` : String(one.alert ?? "");
+  }).join("; ");
+}
+
+function answeredText(params: Record<string, unknown>): string {
+  const parts = [t("staff.wargame.check_note.status", { status: String(params.status ?? "") })];
+  if (params.expected_status !== undefined) parts.push(t("staff.wargame.check_note.expected_status", { status: String(params.expected_status) }));
+  if (params.missing !== undefined) parts.push(t("staff.wargame.check_note.missing", { text: String(params.missing) }));
+  const alerts = alertsText(params.alerts);
+  if (alerts) parts.push(t("staff.wargame.check_note.alerts", { alerts }));
+  return parts.join(", ");
+}
+
+function alertedText(params: Record<string, unknown>): string {
+  const alerts = alertsText(params.alerts);
+  return [t("staff.wargame.check_note.expect", { expect: String(params.expect ?? "") }),
+    alerts ? t("staff.wargame.check_note.alerts", { alerts }) : t("staff.wargame.check_note.no_alert")].join(", ");
+}
+
+export function checkDetail(line: CheckLine, document: WargameDocument): string {
+  const params = (line.params ?? {}) as Record<string, unknown>;
+  switch (line.note) {
+    case "":
+      return "";
+    case "seconds":
+      return t("staff.wargame.check_note.seconds", { seconds: String(params.seconds ?? "") });
+    case "values": {
+      const accounts = textsOf(params.accounts);
+      const count = Number(params.count ?? 0);
+      return accounts.length ? t("staff.wargame.check_note.values_accounts", { count, accounts: accounts.join(", ") }) : t("staff.wargame.check_note.values", { count });
+    }
+    case "lost_before":
+      return t("staff.wargame.check_note.lost_before", { objectives: textsOf(params.objectives).map((key) => objectiveLabel(document, key)).join(", ") });
+    case "answered":
+      return answeredText(params);
+    case "alerted":
+      return alertedText(params);
+    case "taken":
+      return t("staff.wargame.check_note.taken", { requests: textsOf(params.requests).map((name) => requestLabel(document, name)).join(", ") });
+    case "not_taken":
+    case "not_aimed":
+    case "check_printed":
+    case "check_not_printed":
+      return tFor("staff.wargame.check_note", line.note);
+    default:
+      return line.detail;
+  }
 }
 
 export function errorsOfWargame(errors: ShownError[], prefix: string): ShownError[] {

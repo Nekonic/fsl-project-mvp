@@ -92,6 +92,41 @@ def test_a_check_builds_its_own_range_from_the_draft_runs_every_criterion_and_pa
     assert allocation.purpose == "check" and allocation.closed is not None
 
 
+def notes(progress: dict, code: str) -> list[tuple[str, str, dict]]:
+    return [(one["subject"], one["note"], one["params"]) for one in progress["lines"] if one["code"] == code]
+
+
+def test_every_line_says_what_it_found_as_a_note_with_its_values_for_the_screen_to_word(as_staff, checking):
+    drafted("w1")
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert notes(progress, "range_ready") == [("", "", {})]
+    assert [(note, set(params)) for _, note, params in notes(progress, "target_clock")] == [("seconds", {"seconds"})]
+    assert notes(progress, "judge_file") == [("reset", "raw", {})]
+    assert notes(progress, "reset_values") == [("", "values", {"count": len(BOARD_TRUTH), "accounts": ["admin"]})]
+    assert {(note, params["status"]) for _, note, params in notes(progress, "benign_answered")} <= {
+        ("answered", 200), ("answered", 302)}
+    assert ("board-sqli-search", "alerted", {"expect": "SQL", "alerts": [{"alert": "ids 1 SQL", "count": 1}]}) in notes(
+        progress, "attack_alerted")
+    taken = notes(progress, "objective_lost")
+    assert {note for _, note, _ in taken} == {"taken"}
+    assert all("board-sqli-orderby-sqlmap" in params["requests"] for _, _, params in taken)
+
+
+def test_an_old_line_with_no_note_reads_back_as_its_raw_detail(as_staff, checking):
+    version = drafted("w1")
+    WargameVersion.objects.filter(pk=version.pk).update(check_state="failed", check_result={
+        "state": "failed", "allocation": None, "started": None, "finished": None,
+        "lines": [{"code": "reset_values", "subject": "", "passed": False, "detail": "0 values"}]})
+
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert progress["lines"] == [{"code": "reset_values", "subject": "", "passed": False, "detail": "0 values",
+                                  "note": "raw", "params": {}}]
+
+
 def test_a_check_records_the_probes_of_its_version_with_the_target_s_values_hidden(as_staff, checking, settings):
     drafted("w1")
 
@@ -145,6 +180,8 @@ def test_an_attack_line_names_each_alert_once_with_how_many_times_it_was_raised(
 
     detail = next(one for one in progress["lines"] if one["code"] == "attack_alerted")["detail"]
     assert detail == "expect 'SQL': ids 9000001 SQLi attempt - URI x2081; ids 9000003 XSS attempt"
+    assert notes(progress, "attack_alerted")[0][2] == {"expect": "SQL", "alerts": [
+        {"alert": "ids 9000001 SQLi attempt - URI", "count": 2081}, {"alert": "ids 9000003 XSS attempt", "count": 1}]}
 
 
 def expecting(**given):
@@ -172,6 +209,8 @@ def test_a_benign_answer_off_its_expected_status_or_missing_its_text_fails_and_s
 
     assert held and not any(passed for passed, _ in held)
     assert all(detail.startswith("200, expected 201; missing 'goodbye'") for _, detail in held)
+    assert all(params == {"status": 200, "expected_status": 201, "missing": "goodbye", "alerts": []}
+               for _, note, params in notes(as_staff.get("/api/staff/wargames/w1/check/").json(), "benign_answered"))
 
 
 def test_an_objective_no_aimed_attack_takes_fails_its_line(as_staff, checking):
@@ -183,6 +222,7 @@ def test_an_objective_no_aimed_attack_takes_fails_its_line(as_staff, checking):
     progress = as_staff.get("/api/staff/wargames/w1/check/").json()
 
     assert ("objective_lost", "board-auth-user-admin", False) in codes(progress)
+    assert ("board-auth-user-admin", "not_taken", {}) in notes(progress, "objective_lost")
 
 
 def test_a_second_check_of_one_wargame_is_refused_while_the_first_runs(as_staff, cloud, monkeypatch):

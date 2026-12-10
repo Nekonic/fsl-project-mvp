@@ -11,187 +11,525 @@
    "code": "range_ready",
    "subject": "",
    "passed": true,
-   "detail": ""
+   "detail": "",
+   "note": "",
+   "params": {}
   },
   {
    "code": "target_clock",
    "subject": "",
    "passed": true,
-   "detail": "+0.0 s"
+   "detail": "+0.0 s",
+   "note": "seconds",
+   "params": {
+    "seconds": "+0.0"
+   }
   },
   {
    "code": "judge_file",
    "subject": "reset",
    "passed": true,
-   "detail": "root 700"
+   "detail": "root 700",
+   "note": "raw",
+   "params": {}
   },
   {
    "code": "reset_values",
    "subject": "",
    "passed": true,
-   "detail": "3 values, naming admin"
+   "detail": "3 values, naming admin",
+   "note": "values",
+   "params": {
+    "count": 3,
+    "accounts": [
+     "admin"
+    ]
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-search",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-search-with-apostrophe",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-post-list",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-sort",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-search-korean",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-comment",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-comment-orm-order",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-comment-sql-join",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-comment-template",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-login-jiwoo",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-login-minseo",
    "passed": true,
-   "detail": "302"
+   "detail": "302",
+   "note": "answered",
+   "params": {
+    "status": 302,
+    "alerts": []
+   }
   },
   {
    "code": "benign_answered",
    "subject": "board-normal-post-detail",
    "passed": true,
-   "detail": "200"
+   "detail": "200",
+   "note": "answered",
+   "params": {
+    "status": 200,
+    "alerts": []
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-search",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI; waf 942100 SQL Injection Attack Detected via libinjection; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI; waf 942100 SQL Injection Attack Detected via libinjection; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 1
+     },
+     {
+      "alert": "waf 942100 SQL Injection Attack Detected via libinjection",
+      "count": 1
+     },
+     {
+      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-login-bypass",
    "passed": true,
-   "detail": "expect 'SQL': waf 942100 SQL Injection Attack Detected via libinjection; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)"
+   "detail": "expect 'SQL': waf 942100 SQL Injection Attack Detected via libinjection; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "waf 942100 SQL Injection Attack Detected via libinjection",
+      "count": 1
+     },
+     {
+      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 5)",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-union-search",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI; waf 942100 SQL Injection Attack Detected via libinjection; waf 942190 Detects MSSQL code execution and information gathering attempts; waf 942270 Looking for basic sql injection. Common attack string for mysql, oracle and others; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 15)"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI; waf 942100 SQL Injection Attack Detected via libinjection; waf 942190 Detects MSSQL code execution and information gathering attempts; waf 942270 Looking for basic sql injection. Common attack string for mysql, oracle and others; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 15)",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 1
+     },
+     {
+      "alert": "waf 942100 SQL Injection Attack Detected via libinjection",
+      "count": 1
+     },
+     {
+      "alert": "waf 942190 Detects MSSQL code execution and information gathering attempts",
+      "count": 1
+     },
+     {
+      "alert": "waf 942270 Looking for basic sql injection. Common attack string for mysql, oracle and others",
+      "count": 1
+     },
+     {
+      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 15)",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-orderby-sqlmap",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 12
+     },
+     {
+      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "count": 1
+     },
+     {
+      "alert": "ids 9000004 path traversal attempt",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-orderby-sqlmap-detect",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 12
+     },
+     {
+      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "count": 1
+     },
+     {
+      "alert": "ids 9000004 path traversal attempt",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-orderby-sqlmap-random-agent",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 12
+     },
+     {
+      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "count": 1
+     },
+     {
+      "alert": "ids 9000004 path traversal attempt",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-orderby-sqlmap-skip-waf",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x15"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x15",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 15
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-orderby-sqlmap-tamper",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 12
+     },
+     {
+      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "count": 1
+     },
+     {
+      "alert": "ids 9000004 path traversal attempt",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-sqli-orderby-sqlmap-versioned",
    "passed": true,
-   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt"
+   "detail": "expect 'SQL': ids 9000001 SQLi attempt - URI x12; ids 9000003 XSS attempt - script tag or event handler; ids 9000004 path traversal attempt",
+   "note": "alerted",
+   "params": {
+    "expect": "SQL",
+    "alerts": [
+     {
+      "alert": "ids 9000001 SQLi attempt - URI",
+      "count": 12
+     },
+     {
+      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "count": 1
+     },
+     {
+      "alert": "ids 9000004 path traversal attempt",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-xss-script-tag-in-search",
    "passed": true,
-   "detail": "expect 'XSS': ids 9000003 XSS attempt - script tag or event handler; waf 941100 XSS Attack Detected via libinjection; waf 941110 XSS Filter - Category 1: Script Tag Vector; waf 941160 NoScript XSS InjectionChecker: HTML Injection; waf 941390 Javascript method detected; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)"
+   "detail": "expect 'XSS': ids 9000003 XSS attempt - script tag or event handler; waf 941100 XSS Attack Detected via libinjection; waf 941110 XSS Filter - Category 1: Script Tag Vector; waf 941160 NoScript XSS InjectionChecker: HTML Injection; waf 941390 Javascript method detected; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+   "note": "alerted",
+   "params": {
+    "expect": "XSS",
+    "alerts": [
+     {
+      "alert": "ids 9000003 XSS attempt - script tag or event handler",
+      "count": 1
+     },
+     {
+      "alert": "waf 941100 XSS Attack Detected via libinjection",
+      "count": 1
+     },
+     {
+      "alert": "waf 941110 XSS Filter - Category 1: Script Tag Vector",
+      "count": 1
+     },
+     {
+      "alert": "waf 941160 NoScript XSS InjectionChecker: HTML Injection",
+      "count": 1
+     },
+     {
+      "alert": "waf 941390 Javascript method detected",
+      "count": 1
+     },
+     {
+      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-xss-img-onerror-in-comment",
    "passed": true,
-   "detail": "expect 'XSS': waf 941100 XSS Attack Detected via libinjection; waf 941120 XSS Filter - Category 2: Event Handler Vector; waf 941160 NoScript XSS InjectionChecker: HTML Injection; waf 941390 Javascript method detected; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)"
+   "detail": "expect 'XSS': waf 941100 XSS Attack Detected via libinjection; waf 941120 XSS Filter - Category 2: Event Handler Vector; waf 941160 NoScript XSS InjectionChecker: HTML Injection; waf 941390 Javascript method detected; waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+   "note": "alerted",
+   "params": {
+    "expect": "XSS",
+    "alerts": [
+     {
+      "alert": "waf 941100 XSS Attack Detected via libinjection",
+      "count": 1
+     },
+     {
+      "alert": "waf 941120 XSS Filter - Category 2: Event Handler Vector",
+      "count": 1
+     },
+     {
+      "alert": "waf 941160 NoScript XSS InjectionChecker: HTML Injection",
+      "count": 1
+     },
+     {
+      "alert": "waf 941390 Javascript method detected",
+      "count": 1
+     },
+     {
+      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 20)",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "attack_alerted",
    "subject": "board-path-traversal-static",
    "passed": true,
-   "detail": "expect 'traversal': ids 9000004 path traversal attempt; waf 930100 Path Traversal Attack (/../) or (/.../); waf 930110 Path Traversal Attack (/../) or (/.../); waf 949110 Inbound Anomaly Score Exceeded (Total Score: 10)"
+   "detail": "expect 'traversal': ids 9000004 path traversal attempt; waf 930100 Path Traversal Attack (/../) or (/.../); waf 930110 Path Traversal Attack (/../) or (/.../); waf 949110 Inbound Anomaly Score Exceeded (Total Score: 10)",
+   "note": "alerted",
+   "params": {
+    "expect": "traversal",
+    "alerts": [
+     {
+      "alert": "ids 9000004 path traversal attempt",
+      "count": 1
+     },
+     {
+      "alert": "waf 930100 Path Traversal Attack (/../) or (/.../)",
+      "count": 1
+     },
+     {
+      "alert": "waf 930110 Path Traversal Attack (/../) or (/.../)",
+      "count": 1
+     },
+     {
+      "alert": "waf 949110 Inbound Anomaly Score Exceeded (Total Score: 10)",
+      "count": 1
+     }
+    ]
+   }
   },
   {
    "code": "objective_lost",
    "subject": "board-auth-user-partial",
    "passed": true,
-   "detail": "taken by board-sqli-orderby-sqlmap, board-sqli-orderby-sqlmap-skip-waf, board-sqli-orderby-sqlmap-tamper, board-sqli-orderby-sqlmap-versioned"
+   "detail": "taken by board-sqli-orderby-sqlmap, board-sqli-orderby-sqlmap-skip-waf, board-sqli-orderby-sqlmap-tamper, board-sqli-orderby-sqlmap-versioned",
+   "note": "taken",
+   "params": {
+    "requests": [
+     "board-sqli-orderby-sqlmap",
+     "board-sqli-orderby-sqlmap-skip-waf",
+     "board-sqli-orderby-sqlmap-tamper",
+     "board-sqli-orderby-sqlmap-versioned"
+    ]
+   }
   },
   {
    "code": "objective_lost",
    "subject": "board-auth-user-admin",
    "passed": true,
-   "detail": "taken by board-sqli-orderby-sqlmap, board-sqli-orderby-sqlmap-skip-waf, board-sqli-orderby-sqlmap-tamper, board-sqli-orderby-sqlmap-versioned"
+   "detail": "taken by board-sqli-orderby-sqlmap, board-sqli-orderby-sqlmap-skip-waf, board-sqli-orderby-sqlmap-tamper, board-sqli-orderby-sqlmap-versioned",
+   "note": "taken",
+   "params": {
+    "requests": [
+     "board-sqli-orderby-sqlmap",
+     "board-sqli-orderby-sqlmap-skip-waf",
+     "board-sqli-orderby-sqlmap-tamper",
+     "board-sqli-orderby-sqlmap-versioned"
+    ]
+   }
   },
   {
    "code": "objective_lost",
    "subject": "board-auth-user-full",
    "passed": true,
-   "detail": "taken by board-sqli-orderby-sqlmap, board-sqli-orderby-sqlmap-skip-waf, board-sqli-orderby-sqlmap-tamper, board-sqli-orderby-sqlmap-versioned"
+   "detail": "taken by board-sqli-orderby-sqlmap, board-sqli-orderby-sqlmap-skip-waf, board-sqli-orderby-sqlmap-tamper, board-sqli-orderby-sqlmap-versioned",
+   "note": "taken",
+   "params": {
+    "requests": [
+     "board-sqli-orderby-sqlmap",
+     "board-sqli-orderby-sqlmap-skip-waf",
+     "board-sqli-orderby-sqlmap-tamper",
+     "board-sqli-orderby-sqlmap-versioned"
+    ]
+   }
   }
  ]
 }

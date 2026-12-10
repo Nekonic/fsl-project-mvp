@@ -39,6 +39,7 @@ CLOCK_SKEW_SECONDS = 2.0
 JUDGE_OWNER = "root"
 JUDGE_MODE = 0o700
 DETAIL_LONGEST = 500
+ALERTS_LISTED = 50
 
 RANGE_READY = "range_ready"
 TARGET_CLOCK = "target_clock"
@@ -51,6 +52,9 @@ OBJECTIVE_LOST = "objective_lost"
 CHECK_INTERRUPTED = "check_interrupted"
 CODES = (RANGE_READY, TARGET_CLOCK, JUDGE_FILE, RESET_VALUES, CHECK_CLEAN, BENIGN_ANSWERED, ATTACK_ALERTED,
          OBJECTIVE_LOST, CHECK_INTERRUPTED)
+RAW = "raw"
+NOTES = ("", RAW, "seconds", "values", "lost_before", "answered", "alerted", "taken", "not_taken", "not_aimed",
+         "check_printed", "check_not_printed")
 FAILURES = (errors.DomainError, OSError, ValueError)
 
 logger = logging.getLogger(__name__)
@@ -72,8 +76,19 @@ def said(failed: BaseException) -> str:
     return f"{getattr(failed, 'code', type(failed).__name__)}: {failed}"
 
 
-def line(code: str, passed: bool, detail: object = "", subject: str = "") -> dict[str, Any]:
-    return {"code": code, "subject": subject, "passed": bool(passed), "detail": str(detail)[:DETAIL_LONGEST]}
+def line(code: str, passed: bool, detail: object = "", subject: str = "", note: str = "",
+         params: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    return {"code": code, "subject": subject, "passed": bool(passed), "detail": str(detail)[:DETAIL_LONGEST],
+            "note": note, "params": dict(params or {})}
+
+
+def noted(lines: object) -> list[dict[str, Any]]:
+    return [{"note": RAW, "params": {}, **one} for one in lines if isinstance(one, Mapping)] \
+        if isinstance(lines, list) else []
+
+
+def counted(alerts) -> list[dict[str, Any]]:
+    return [{"alert": alert, "count": times} for alert, times in Counter(alerts).most_common(ALERTS_LISTED)]
 
 
 def running(wargame_id: str) -> Allocation | None:
@@ -119,7 +134,7 @@ def progress(wargame_id: str) -> dict[str, Any]:
             "state": result.get("state") if result.get("state") in STATES else None,
             "allocation": result.get("allocation") if result.get("state") in STATES else None,
             "started": result.get("started"), "finished": result.get("finished"),
-            "lines": list(lines) if isinstance(lines, list) else []}
+            "lines": noted(lines)}
 
 
 class Lines:
@@ -127,8 +142,9 @@ class Lines:
         self.version_id, self.allocation_id = version_id, allocation_id
         self.held: list[dict[str, Any]] = []
 
-    def add(self, code: str, passed: bool, detail: object = "", subject: str = "") -> bool:
-        self.held.append(line(code, passed, detail, subject))
+    def add(self, code: str, passed: bool, detail: object = "", subject: str = "", note: str = "",
+            params: Mapping[str, Any] | None = None) -> bool:
+        self.held.append(line(code, passed, detail, subject, note, params))
         self.stored()
         return bool(passed)
 
@@ -204,7 +220,7 @@ def checked(allocation_id: int, version_id: int) -> None:
         except Exception as failed:
             logger.exception("check of %s version %s on allocation %s failed", version.wargame_id, version.number,
                              allocation_id)
-            lines.add(CHECK_INTERRUPTED, False, said(failed))
+            lines.add(CHECK_INTERRUPTED, False, said(failed), note=RAW)
         finally:
             try:
                 lines.finish()
@@ -264,7 +280,7 @@ def range_ready(held: Allocation, lines: Lines):
             raise errors.Unavailable(code="range_unavailable", message=f"ssh to the target exited {ran.exit_code}")
         defence.detection_only(held)
     except FAILURES as failed:
-        lines.add(RANGE_READY, False, said(failed))
+        lines.add(RANGE_READY, False, said(failed), note=RAW)
         return None
     lines.add(RANGE_READY, True)
     return reach
@@ -277,19 +293,20 @@ def target_clock(reach, lines: Lines) -> None:
         after = clock()
         offset = float(ran.output.strip()) - (before + after) / 2
     except FAILURES as failed:
-        lines.add(TARGET_CLOCK, False, said(failed))
+        lines.add(TARGET_CLOCK, False, said(failed), note=RAW)
         return
-    lines.add(TARGET_CLOCK, ran.ok and abs(offset) <= CLOCK_SKEW_SECONDS, f"{offset:+.1f} s")
+    lines.add(TARGET_CLOCK, ran.ok and abs(offset) <= CLOCK_SKEW_SECONDS, f"{offset:+.1f} s", note="seconds",
+              params={"seconds": f"{offset:+.1f}"})
 
 
 def judge_file(name: str, reach, lines: Lines) -> None:
     try:
         found = referee.judge_file_stat(name, reach)
     except FAILURES as failed:
-        lines.add(JUDGE_FILE, False, said(failed), name)
+        lines.add(JUDGE_FILE, False, said(failed), name, RAW)
         return
     lines.add(JUDGE_FILE, found.owner == JUDGE_OWNER and found.mode == JUDGE_MODE, f"{found.owner} {found.mode:o}",
-              name)
+              name, RAW)
 
 
 def objectives_of(declared: catalog.Wargame) -> list[dict[str, Any]]:
@@ -304,9 +321,10 @@ def reset_values(declared: catalog.Wargame, reach, lines: Lines) -> dict[str, st
     try:
         values = referee.ground_truth({"judge_files": [referee.RESET]}, reach, objectives_of(declared))["values"]
     except FAILURES as failed:
-        lines.add(RESET_VALUES, False, said(failed))
+        lines.add(RESET_VALUES, False, said(failed), note=RAW)
         return {}
-    lines.add(RESET_VALUES, bool(values), f"{len(values)} values" + (f", naming {', '.join(named)}" if named else ""))
+    lines.add(RESET_VALUES, bool(values), f"{len(values)} values" + (f", naming {', '.join(named)}" if named else ""),
+              note="values", params={"count": len(values), "accounts": named})
     return dict(values)
 
 
@@ -316,9 +334,10 @@ def check_clean(declared: catalog.Wargame, reach, lines: Lines) -> bool:
     try:
         lost = referee.lost_now(objectives_of(declared), reach)
     except FAILURES as failed:
-        lines.add(CHECK_CLEAN, False, said(failed))
+        lines.add(CHECK_CLEAN, False, said(failed), note=RAW)
         return False
-    return lines.add(CHECK_CLEAN, not lost, ", ".join(lost) or "nothing lost")
+    return lines.add(CHECK_CLEAN, not lost, ", ".join(lost) or "nothing lost", note="lost_before" if lost else "",
+                     params={"objectives": list(lost)} if lost else None)
 
 
 def written(folder: Path, name: str, document: Mapping[str, Any]) -> None:
@@ -373,7 +392,7 @@ def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Ma
                     lines: Lines) -> None:
     name = case["name"]
     if "error" in sent:
-        lines.add(BENIGN_ANSWERED, False, sent["error"], name)
+        lines.add(BENIGN_ANSWERED, False, sent["error"], name, RAW)
         return
     raised = (alerts.get(name) or {}).get("alerts") or ()
     answered = benign_answered_by(case, sent["status"], sent.get("text") or "")
@@ -381,18 +400,22 @@ def benign_answered(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Ma
         str(case["expected_text"]) not in (sent.get("text") or "") else None
     detail = (f"{sent['status']}" + (f", expected {case['expected_status']}" if "expected_status" in case else "")
               + (f"; missing {missing!r}" if missing else "") + (f"; alerts: {'; '.join(raised)}" if raised else ""))
-    lines.add(BENIGN_ANSWERED, answered, detail, name)
+    found = {"status": sent["status"], **({"expected_status": case["expected_status"]} if "expected_status" in case
+                                          else {}), **({"missing": str(missing)} if missing else {}),
+             "alerts": counted(raised)}
+    lines.add(BENIGN_ANSWERED, answered, detail, name, "answered", found)
 
 
 def attack_alerted(case: Mapping[str, Any], sent: Mapping[str, Any], alerts: Mapping[str, dict],
                    lines: Lines) -> None:
     name = case["name"]
     if "error" in sent:
-        lines.add(ATTACK_ALERTED, False, sent["error"], name)
+        lines.add(ATTACK_ALERTED, False, sent["error"], name, RAW)
         return
     found = alerts.get(name) or {}
     lines.add(ATTACK_ALERTED, bool(found.get("survived")), f"expect {case.get('expect')!r}: {alerts_said(found)}",
-              name)
+              name, RAW if found.get("error") else "alerted",
+              None if found.get("error") else {"expect": case.get("expect"), "alerts": counted(found.get("alerts") or ())})
 
 
 def objectives_lost(declared: catalog.Wargame, reach, sent: Mapping[str, dict], values: Mapping[str, str],
@@ -407,19 +430,20 @@ def objectives_lost(declared: catalog.Wargame, reach, sent: Mapping[str, dict], 
     for tier in declared.objectives:
         aimed = list(tier.rule.get("cases") or ())
         if not aimed:
-            lines.add(OBJECTIVE_LOST, False, "no attack request aims at it", tier.key)
+            lines.add(OBJECTIVE_LOST, False, "no attack request aims at it", tier.key, "not_aimed")
         elif tier.rule.get("judge") == referee.CHECK:
             if checked_lost is None:
-                lines.add(OBJECTIVE_LOST, False, unread, tier.key)
+                lines.add(OBJECTIVE_LOST, False, unread, tier.key, RAW)
             else:
                 fell = clean and tier.key in checked_lost
                 lines.add(OBJECTIVE_LOST, fell, "check printed it lost" if fell else "check did not print it lost",
-                          tier.key)
+                          tier.key, "check_printed" if fell else "check_not_printed")
         else:
             took = [name for name in aimed if "text" in sent.get(name, {})
                     and referee.takes(tier.rule, sent[name]["text"], values)]
             lines.add(OBJECTIVE_LOST, bool(took), f"taken by {', '.join(took)}" if took else
-                      "no aimed attack's answer held the values", tier.key)
+                      "no aimed attack's answer held the values", tier.key, "taken" if took else "not_taken",
+                      {"requests": took} if took else None)
 
 
 def moved_into(folder: Path, final: Path) -> None:

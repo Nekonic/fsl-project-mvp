@@ -40,8 +40,12 @@ function line(id: string): Line {
 const now = () => new Date().toISOString();
 const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
-function range(id: string, state: "building" | "ready") {
-  return { wargame: id, version: 1, allocation: 1488, state, site: `http://${id}.${DOMAIN}`, opened: new Date(Date.now() - 150_000).toISOString(), expires_at: later(15), closed: null, closed_reason: "" };
+function range(id: string, state: "building" | "ready", outdated = false) {
+  return { wargame: id, version: 1, allocation: 1488, state, outdated, site: `http://${id}.${DOMAIN}`, opened: new Date(Date.now() - 150_000).toISOString(), expires_at: later(15), closed: null, closed_reason: "" };
+}
+
+function failedRange(id: string) {
+  return { ...range(id, "building"), state: "closed" as const, closed: now(), closed_reason: "range_build_failed" };
 }
 
 const SQLMAP_OUTPUT = [
@@ -98,6 +102,8 @@ export const fixtures = [
   reply("post", "/api/staff/wargames/{wargame_id}/check/", ({ params }) => ({ wargame: params.wargame_id ?? "w1", version: 1, allocation: 1490 }), { status: 202 }),
   reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "ready")),
   reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "building"), { variant: "range-building" }),
+  reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "ready", true), { variant: "range-outdated" }),
+  reply("get", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => failedRange(params.wargame_id ?? "w1"), { variant: "range-build-failed" }),
   refuse("get", "/api/staff/wargames/{wargame_id}/range/", 404, [{ path: "range", code: "not_found" }], { variant: "range-none" }),
   reply("post", "/api/staff/wargames/{wargame_id}/range/", ({ params }) => range(params.wargame_id ?? "w1", "ready"), { status: 201 }),
   reply("delete", "/api/staff/wargames/{wargame_id}/range/", undefined),

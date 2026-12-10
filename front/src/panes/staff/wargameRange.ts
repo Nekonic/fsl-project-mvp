@@ -21,12 +21,22 @@ function failedAs(failed: unknown): ApiError {
   return failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]);
 }
 
-function readRange(wargameId: string): Promise<TryRange> {
-  return api.get("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId } });
+export const BUILD_FAILED = "range_build_failed";
+
+function readRange(wargameId: string, signal: AbortSignal): Promise<TryRange> {
+  return api.get("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId }, signal });
 }
 
 export function rangeOpen(range: TryRange | null): range is TryRange {
   return range !== null && range.state !== "closed";
+}
+
+export function buildFailed(range: TryRange | null): boolean {
+  return range !== null && range.state === "closed" && range.closed_reason === BUILD_FAILED;
+}
+
+function notReady(range: TryRange): ApiError {
+  return new ApiError(409, [{ path: "range", code: buildFailed(range) ? BUILD_FAILED : "allocation_closed" }]);
 }
 
 export interface TryHeld {
@@ -45,18 +55,22 @@ export function useWritingRange(wargameId: string | null) {
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState<string | null>(null);
   const [tries, setTries] = useState<Record<string, TryHeld>>({});
-  const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  const left = useRef(new AbortController());
+  useEffect(() => {
+    const leaving = left.current;
+    return () => leaving.abort();
+  }, []);
+  const alive = () => !left.current.signal.aborted;
 
   const reread = useCallback(async () => {
     if (!wargameId) return null;
     try {
-      const said = await readRange(wargameId);
-      if (alive.current) setRange(said);
+      const said = await readRange(wargameId, left.current.signal);
+      if (alive()) setRange(said);
       return said;
     } catch (failed) {
       if (failed instanceof ApiError && failed.status === 404) {
-        if (alive.current) setRange(null);
+        if (alive()) setRange(null);
         return null;
       }
       throw failed;
@@ -79,8 +93,8 @@ export function useWritingRange(wargameId: string | null) {
   const opened = useCallback(async (): Promise<TryRange | null> => {
     if (!wargameId) return null;
     try {
-      const made = await api.post("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId } });
-      if (alive.current) setRange(made);
+      const made = await api.post("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId }, signal: left.current.signal });
+      if (alive()) setRange(made);
       return made;
     } catch (failed) {
       if (failed instanceof ApiError && failed.status === 409) return reread();
@@ -100,29 +114,53 @@ export function useWritingRange(wargameId: string | null) {
     }
   }, [opened]);
 
-  const close = useCallback(async () => {
+  const closed = useCallback(async () => {
     if (!wargameId) return;
+    await api.delete("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId }, signal: left.current.signal });
+  }, [wargameId]);
+
+  const close = useCallback(async () => {
     setBusy(true);
     setError(undefined);
     try {
-      await api.delete("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId } });
+      await closed();
       await reread();
     } catch (failed) {
-      setError(failedAs(failed));
+      if (alive()) setError(failedAs(failed));
     } finally {
-      setBusy(false);
+      if (alive()) setBusy(false);
     }
-  }, [wargameId, reread]);
+  }, [closed, reread]);
+
+  const reopen = useCallback(async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await closed();
+      await opened();
+    } catch (failed) {
+      if (alive()) setError(failedAs(failed));
+    } finally {
+      if (alive()) setBusy(false);
+    }
+  }, [closed, opened]);
 
   const ready = useCallback(async (): Promise<void> => {
-    const held = rangeOpen(range) ? range : await opened();
-    if (!held || !wargameId) return;
-    if (held.state === "ready") return;
-    const waited = await waitUntil(() => readRange(wargameId), (said) => said.state !== "building", {
-      every: RANGE_BUILDING_EVERY_MS, within: RANGE_READY_WITHIN_MS, onRead: (said) => { if (alive.current) setRange(said); },
-    });
-    if (waited.state !== "ready") throw new ApiError(409, [{ path: "range", code: "allocation_closed" }]);
-  }, [range, opened, wargameId]);
+    if (!wargameId) return;
+    let held = await reread();
+    if (held && rangeOpen(held) && held.outdated) {
+      await closed();
+      held = null;
+    }
+    if (!held || !rangeOpen(held)) held = await opened();
+    if (!held) throw new ApiError(404, [{ path: "range", code: "not_found" }]);
+    if (held.state === "building") {
+      held = await waitUntil(() => readRange(wargameId, left.current.signal), (said) => said.state !== "building", {
+        every: RANGE_BUILDING_EVERY_MS, within: RANGE_READY_WITHIN_MS, signal: left.current.signal, onRead: (said) => { if (alive()) setRange(said); },
+      });
+    }
+    if (held.state !== "ready") throw notReady(held);
+  }, [wargameId, reread, closed, opened]);
 
   const send = useCallback(async (kind: TriedKind, entry: RequestEntry) => {
     if (!wargameId || trying) return;
@@ -132,18 +170,24 @@ export function useWritingRange(wargameId: string | null) {
     try {
       await ready();
       const answer = await api.post("/api/staff/wargames/{wargame_id}/range/try/", {
-        params: { wargame_id: wargameId }, body: { kind, entry: triedEntry(entry) }, timeoutMs: TRY_TIMEOUT_MS,
+        params: { wargame_id: wargameId }, body: { kind, entry: triedEntry(entry) }, timeoutMs: TRY_TIMEOUT_MS, signal: left.current.signal,
       });
-      if (alive.current) setTries((was) => ({ ...was, [key]: { key, answer } }));
+      if (alive()) setTries((was) => ({ ...was, [key]: { key, answer } }));
     } catch (failed) {
-      if (alive.current) setTries((was) => ({ ...was, [key]: { key, error: failedAs(failed) } }));
+      if (alive()) setTries((was) => ({ ...was, [key]: { key, error: failedAs(failed) } }));
     } finally {
-      if (alive.current) setTrying(null);
-      reread().catch(() => undefined);
+      if (alive()) {
+        setTrying(null);
+        reread().catch(() => undefined);
+      }
     }
   }, [wargameId, trying, ready, reread]);
 
-  return { range, error, busy, trying, tries, open, close, send };
+  const refresh = useCallback(() => {
+    reread().catch(() => undefined);
+  }, [reread]);
+
+  return { range, error, busy, trying, tries, open, close, reopen, refresh, send };
 }
 
 export function useWargameCheck(wargameId: string | null, onFinished: () => void) {

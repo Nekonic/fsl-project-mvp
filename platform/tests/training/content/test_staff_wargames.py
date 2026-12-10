@@ -72,6 +72,14 @@ def test_a_document_the_checks_refuse_is_not_stored(source, as_staff):
     assert not Wargame.objects.filter(pk="w3").exists()
 
 
+def test_a_refused_starting_ids_rule_names_its_line_where_the_error_shape_carries_it(source, as_staff):
+    answer = as_staff.post("/api/staff/wargames/", shop(ids_rules="# kept\nalret tcp any any -> any any (sid:1;)\n"),
+                           format="json")
+
+    found = refused(answer, 400, "invalid", "document.ids_rules")
+    assert found["line"] == 2 and "line" not in found.get("params", {})
+
+
 def test_a_staff_member_reads_one_wargame_with_its_latest_document(source, as_staff):
     found = as_staff.get("/api/staff/wargames/w1/").json()
 

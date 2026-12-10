@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from training.content.checks import CODES as CHECK_CODES
+from training.content.checks import NOTES as CHECK_NOTES
 from training.content.checks import STATES as CHECK_STATES
 from training.content.problems import matchups_of
 from training.content.trials import ENGINES as TRIED_ENGINES
@@ -130,6 +131,8 @@ class CheckLine(serializers.Serializer):
     subject = serializers.CharField(allow_blank=True)
     passed = serializers.BooleanField()
     detail = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    note = serializers.ChoiceField(choices=list(CHECK_NOTES), allow_blank=True)
+    params = serializers.DictField()
 
 
 class WargameCheck(serializers.Serializer):
@@ -154,6 +157,7 @@ class TryRange(serializers.Serializer):
     version = serializers.IntegerField()
     allocation = serializers.IntegerField()
     state = serializers.ChoiceField(choices=list(TRY_STATES))
+    outdated = serializers.BooleanField()
     site = serializers.CharField()
     opened = serializers.DateTimeField()
     expires_at = serializers.DateTimeField()

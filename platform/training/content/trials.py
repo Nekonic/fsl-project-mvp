@@ -34,6 +34,7 @@ ALERTS_WAIT_SECONDS = 15.0
 ALERTS_EVERY_SECONDS = 1.0
 VALUE_JUDGES = referee.VALUE_JUDGES
 FAILURES = checks.FAILURES
+BUILT_FROM = ("target_image", "port", "ids_rules")
 
 pause = time.sleep
 clock = time.monotonic
@@ -71,9 +72,28 @@ def still_open(held: Allocation) -> bool:
     return not (allocations.close_if_failed(held) or allocations.close_if_expired(held)) and held.closed is None
 
 
+def declared_version(version: WargameVersion) -> catalog.Wargame:
+    return catalog.built(version.wargame_id, version.number, version.document)
+
+
+def built_from(declared: catalog.Wargame) -> tuple:
+    return tuple(getattr(declared, part) for part in BUILT_FROM)
+
+
+def versions(held: Allocation) -> tuple[WargameVersion, WargameVersion | None]:
+    built_on = WargameVersion.objects.get(wargame_id=held.wargame_id, number=held.checked_version)
+    return built_on, stored.latest(held.wargame)
+
+
+def outdated(built_on: WargameVersion, latest: WargameVersion | None) -> bool:
+    return latest is not None and latest.number != built_on.number and built_from(
+        declared_version(latest)) != built_from(declared_version(built_on))
+
+
 def state(held: Allocation) -> dict[str, Any]:
     phase = CLOSED if held.closed is not None else READY if allocations.ready(held) else BUILDING
     return {"wargame": held.wargame_id, "version": held.checked_version, "allocation": held.pk, "state": phase,
+            "outdated": phase != CLOSED and outdated(*versions(held)),
             "site": f"http://{site_name(held.wargame_id)}", "opened": held.opened, "expires_at": held.expires_at,
             "closed": held.closed, "closed_reason": held.closed_reason}
 
@@ -155,9 +175,13 @@ def entry_given(given: object, document: Mapping[str, Any]) -> tuple[str, dict[s
 
 def tried(wargame_id: str, given: object) -> dict[str, Any]:
     held = ready_range(wargame_id)
-    version = WargameVersion.objects.get(wargame_id=wargame_id, number=held.checked_version)
+    built_on, latest = versions(held)
+    if outdated(built_on, latest):
+        raise errors.Conflict(code="range_outdated", path="range",
+                              params={"version": built_on.number, "latest": latest.number})
+    version = latest or built_on
     kind, entry = entry_given(given, version.document)
-    declared = catalog.built(wargame_id, version.number, version.document)
+    declared = declared_version(version)
     with trying_alone(held), allocations.keeping_open(held):
         try:
             with beating(held.pk):
