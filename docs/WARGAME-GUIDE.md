@@ -132,12 +132,13 @@ done
 ```bash
 openstack router list --long -c Name -c "External gateway info" -f value
 openstack port list --router <라우터 이름> --device-owner network:router_interface -c "Fixed IP Addresses" -f value
-openstack subnet show <subnet_id> -c name -c network_id -f value
+openstack subnet show <subnet_id> -c network_id -f value
+openstack network show <network_id> -c name -f value
 ```
 
-첫 명령에서 `network_id`가 찍힌 라우터가 외부로 나가는 라우터이고, 둘째와 셋째 명령이 그 라우터에 붙은
-네트워크를 알려 줍니다. 그 네트워크를 쓰면 `NET=<네트워크 이름>`을 적고 1단계로 갑니다. 인터넷으로 나가는지는 1단계 확인의
-`curl`이 봅니다.
+첫 명령에서 `network_id`가 찍힌 라우터가 외부로 나가는 라우터입니다. 둘째 명령은 그 라우터에 붙은 서브넷의
+`subnet_id`를, 셋째는 그 서브넷이 속한 네트워크의 id를, 넷째는 그 네트워크의 이름을 찍습니다. 그 네트워크를 쓰면
+`NET=<넷째 명령이 찍은 이름>`을 적고 1단계로 갑니다. 인터넷으로 나가는지는 1단계 확인의 `curl`이 봅니다.
 
 없으면 아래처럼 만듭니다.
 
@@ -440,8 +441,8 @@ ss -ltn | grep -E ':(80|443|8000|3306) '
 ```
 
 `enabled` 세 줄, `200`, `subject=CN = <사이트 이름>`이 나오고, 443은 `0.0.0.0`, 8000과 3306은 `127.0.0.1`에서만
-받고 80은 없으면 됩니다. 2026-12-10 Ubuntu 24.04 컨테이너에서 이 절의 명령을 그대로 돌려 이 결과를 봤습니다.
-컨테이너에는 systemd가 없어 서비스는 손으로 띄웠고, 작업용 VM에서는 아직 돌려 보지 않았습니다.
+받고 80은 없으면 됩니다. 2026-12-10 dba.small 작업용 VM에서 이 절의 명령을 그대로 돌려 이 결과를 봤습니다.
+`apt-get update`는 23초, 패키지 설치는 3분 31초, 게시판의 pip 설치부터 seed까지는 64초 걸렸습니다.
 
 ## 3. 처음 데이터 확인
 
@@ -475,7 +476,8 @@ sudo mysql -N board -e 'SELECT username FROM auth_user; SELECT COUNT(*) FROM pos
 
 워게임 1과 같이 `admin`, `jiwoo`, `minseo`와 글 수가 나오면 됩니다.
 
-브라우저로 사이트를 열어 글 읽기, 검색, 로그인, 회원가입이 되는지 직접 눌러 봅니다. 내 PC에서 터널을 엽니다.
+브라우저로 사이트를 열어 고객이 쓰는 흐름을 직접 눌러 봅니다. 워게임 1과 나 예제는 글 읽기, 검색, 로그인이고,
+워게임 2는 회원가입도 봅니다. 내 PC에서 터널을 엽니다.
 
 ```bash
 ssh -i "$KEY" -L 8080:127.0.0.1:80 ubuntu@$ADDR
@@ -614,25 +616,49 @@ range에서는 아무도 서비스를 켜 주지 않습니다. 재부팅만으�
 sudo reboot
 ```
 
-다시 들어가서 확인:
+다시 들어가서 부팅이 끝나기를 기다립니다.
 
 ```bash
 ssh -i "$KEY" ubuntu@$ADDR
 sudo cloud-init status --wait
-systemctl is-active board-up.service
-sudo docker ps --format '{{.Names}} {{.Status}}'
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
-systemd-analyze critical-chain cloud-final.service | head -4
 ```
 
 ssh는 부팅이 끝나기 전에도 들어가집니다. `cloud-init status --wait`가 `status: done`을 찍을 때까지 기다린 뒤에
-봅니다. 워게임 2의 부팅 유닛은 cloud-init의 마지막 단계보다 먼저 끝나므로 `done`이면 유닛도 끝났습니다. 그 전에
-보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다. `active`(워게임 2는 `corp-up.service`를 봄), 컨테이너가 모두
-`Up ... (healthy)`, `200`이 나오면 됩니다. 마지막 명령은 cloud-init의 마지막 단계가 무엇을 기다렸는지 보여 줍니다.
-`multi-user.target` 바로 아래에 서비스를 띄우는 유닛이 나오면 됩니다. 워게임 1은 `board-up.service`, 워게임 2는
-`corp-warm-up.service`입니다(2026-12-09 작업용 VM에서 `systemd-analyze`의 userspace가 워게임 1은 72초, 워게임 2는
-63초). 나 예제는 2.4에서 켠 `board.service`, `mysql.service`, `nginx.service` 가운데 하나가 나오면 됩니다.
-`snapd.seeded.service`나 `apt-daily-upgrade.service`가 보이면 2.1을 다시 봅니다. 워게임 2는 부팅 유닛도 봅니다.
+아래를 봅니다. 워게임 2의 부팅 유닛은 cloud-init의 마지막 단계보다 먼저 끝나므로 `done`이면 유닛도 끝났습니다. 그
+전에 보면 유닛이 `activating`이고 check는 DB에 닿지 못해 실패합니다.
+
+가 방식(워게임 1, 2):
+
+```bash
+systemctl is-active board-up.service
+sudo docker ps --format '{{.Names}} {{.Status}}'
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
+```
+
+`active`(워게임 2는 `corp-up.service`를 봄), 컨테이너가 모두 `Up ... (healthy)`, `200`이 나오면 됩니다.
+
+나 방식(나 예제):
+
+```bash
+systemctl is-active mysql board nginx
+curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/
+```
+
+`active` 세 줄과 `200`이 나오면 됩니다.
+
+어느 방식이든 cloud-init의 마지막 단계가 무엇을 기다렸는지 봅니다.
+
+```bash
+systemd-analyze critical-chain cloud-final.service | head -6
+```
+
+앞의 두 줄은 출력 읽는 법이고, 그 아래 `cloud-final.service` 줄 바로 밑에 `multi-user.target`, 그 밑에 서비스를
+띄우는 유닛이 나오면 됩니다. 워게임 1은 `board-up.service`, 워게임 2는 `corp-warm-up.service`입니다(2026-12-09
+작업용 VM에서 `systemd-analyze`의 userspace가 워게임 1은 72초, 워게임 2는 63초). 나 예제는 2.4에서 켠
+`board.service`, `mysql.service`, `nginx.service` 가운데 하나가 나오면 됩니다(2026-12-10 `board.service`,
+userspace 23.2초). `snapd.seeded.service`나 `apt-daily-upgrade.service`가 보이면 2.1을 다시 봅니다.
+
+워게임 2는 부팅 유닛도 봅니다.
 
 ```bash
 systemctl is-active corp-warm-up.service
@@ -641,15 +667,6 @@ sudo /opt/range/check < /dev/null
 ```
 
 `active`, `answered a registration with ...`, `{"lost": []}`가 나오면 됩니다.
-
-나 예제는 위의 docker 확인 대신 아래를 봅니다.
-
-```bash
-systemctl is-active mysql board nginx
-curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1/
-```
-
-`active` 세 줄과 `200`이 나오면 됩니다.
 
 이제 작업용 VM의 흔적을 지웁니다. `cloud-init clean`을 빼면 range에서 cloud-init이 다시 돌지 않아 플랫폼이 이
 VM에 ssh로 들어가지 못하고 판정도 하지 못합니다. `/etc/machine-id`를 비우면 range VM마다 새 machine id를 받습니다.
@@ -874,8 +891,9 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 보내도 됩니다. 털린 목표는 저장된 버전의 목표로 판정합니다.
 
 처음 누르면 이 워게임의 작성용 range를 띄우고, 다 뜬 뒤에 보냅니다. range 줄에 `range 준비 중 00:00`이 바로
-보이고 2분 반쯤 걸립니다(12-10 w1은 150초 뒤 준비됨, w2는 누르고 174초 뒤 첫 답이 옴). 다 뜨면 `range 준비됨`과 `반납까지 15분`이 보입니다. 보내 보기
-없이 15분이 지나면 range는 반납됩니다. 다 쓰면 반납을 누릅니다. 이미지, 포트, 시작 IDS 룰을 바꿔 저장하면 range 줄에
+보이고 2분 반에서 4분쯤 걸립니다(12-10 w1은 150초 뒤 준비됨, w2는 누르고 174초 뒤 첫 답이 옴, 나 예제는 234초 뒤
+준비됨). 다 뜨면 `range 준비됨`과 `반납까지 15분`이 보입니다. 보내 보기가 도는 동안은 `반납까지 15분`에 머물고,
+마지막 답이 온 뒤로 15분 동안 보내 보기가 없으면 range는 반납됩니다. 다 쓰면 반납을 누릅니다. 이미지, 포트, 시작 IDS 룰을 바꿔 저장하면 range 줄에
 `이전 버전 range`가 보이고, 다음 보내 보기가 range를 다시 띄웁니다. 다시 열기로 바로 띄워도 됩니다.
 
 정상 요청은 고객 프로그램이 있는 상자에서, 공격 요청은 kali에서 나가고 둘 다 WAF를 지납니다. WAF는 DetectionOnly라
@@ -899,6 +917,9 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 덤프는 205초에 목표 셋을 털고 알림 16,204건을 냈습니다. 워게임 2의 권한 상승 요청은 18초에 응답 코드 302, IDS
 알림 1건(`WordPress privilege escalation - wp_capabilities[administrator] ...`), 탈취된 목표 무단 관리자 계정
 생성이었습니다.
+
+답은 열어 둔 편집기에만 있습니다. 새로고침하거나 다른 메뉴로 가면 답과 고르기가 사라지고, 그 줄을 다시 보내야
+합니다(나 예제의 sqlmap은 한 번에 3분쯤). 고를 알림은 답이 온 그 자리에서 고르고 저장한 뒤에 편집기를 떠납니다.
 
 공격 요청의 알림 표에는 줄마다 고르기가 있습니다. 누르면 그 signature가 기대 알림 칸에 들어갑니다. 이렇게
 고릅니다.
@@ -929,8 +950,9 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 4. 공격 요청을 하나 추가해 보내는 것을 도구로 바꾸고 7.4의 sqlmap 덤프 명령을 넣고 노리는 목표 셋에 표시합니다.
 5. 저장합니다. 편집기 제목이 `w3 커뮤니티 게시판 HTTPS`로 바뀝니다.
 6. 정상 요청 셋을 하나씩 보내 봐서 기대 응답이 O인지 봅니다.
-7. sqlmap 줄을 보내 봅니다. 탈취된 목표에 셋이 나오면 알림 표의 WAF `SQL Injection Attack Detected via libinjection`
-   줄에서 고르기를 누르고 저장합니다.
+7. sqlmap 줄을 보내 봅니다. 12-10에는 172초 걸렸습니다. 탈취된 목표에 셋이 나오면 편집기를 떠나지 말고 알림 표의
+   WAF `SQL Injection Attack Detected via libinjection` 줄에서 고르기를 누르고 저장합니다. 점검 줄이
+   `버전 2 점검 전`으로 바뀝니다.
 8. 반납을 누르고 8단계 점검으로 갑니다.
 
 ## 8. 점검
@@ -938,7 +960,7 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 점검을 누르면 플랫폼이 저장된 최신 버전으로 range를 따로 하나 띄우고 아래 항목을 차례로 확인한 뒤 range를
 반납합니다. 저장하지 않은 변경이 있으면 누를 수 없습니다. 도는 동안 `점검 중 03:12`처럼 걸린 시간이 보이고, 끝나면
 `버전 1 점검 통과` 또는 `점검 실패`가 보입니다. 편집기를 닫아도 점검은 계속 돕니다. 12-10에 워게임 1은 1,154초(공격
-요청 열두 개 가운데 sqlmap이 여섯), 워게임 2는 187초 걸렸습니다.
+요청 열두 개 가운데 sqlmap이 여섯), 워게임 2는 187초, 나 예제는 306초 걸렸습니다.
 
 모든 줄이 O여야 그 버전이 통과입니다. 통과한 버전이 있는 워게임만 학습자의 문제 목록과 문제 관리에 나옵니다. 고쳐서
 새 버전을 저장하면 그 버전은 `점검 전`이고, 문제와 학습자는 통과할 때까지 앞의 통과 버전을 씁니다. 목록에는
@@ -951,9 +973,9 @@ sqlmap -u '{target}/?sort=posts_post.id*' --technique=BT --level=5 --risk=3 --db
 | range 부팅과 ssh 접속 | range가 준비되고 플랫폼이 target에 ssh로 들어감. 그 뒤 WAF를 DetectionOnly로 둠 | 비어 있음. X면 오류 글 | 5단계 재부팅 확인, `cloud-init clean`, 6단계 `min_disk` |
 | 대상 서버 시계 | target 시계가 플랫폼과 2초 안 | `+0.3초` | 이미지에서 `systemd-timesyncd`를 껐거나 chrony 같은 다른 시간 동기화를 깔았는지 |
 | 판정 파일 권한 | 판정 파일마다 root 소유, 권한 700 | `root 700` | 4단계 `chown`, `chmod` |
-| reset 출력 값 | reset이 값을 하나 이상 찍음. 내용에 가져간 계정 값 목표의 계정을 같이 적음 | `값 3개, 계정 admin 포함` | 작업용 VM에서 `sudo /opt/range/reset < /dev/null` |
-| 공격 전 check 출력 | 공격 전에 check가 아무 목표도 찍지 않음 | `무단 관리자 계정 생성 탈취됨` | 작업용 VM에서 만든 변경이 기준 상태로 남았는지(워게임 2는 5단계의 기준 상태 지우기) |
-| 정상 요청 기대 응답 | 정상 요청마다 기대 응답 코드와 글자, 적지 않았으면 400 미만 | `응답 200`, `응답 403, 기대 200` | 7.5 보내 보기로 같은 요청을 다시 봄. 정상 요청에 울린 알림도 내용에 나오지만 X가 되지는 않음 |
+| reset 출력 값 | reset이 값을 하나 이상 찍음. 내용에 가져간 계정 값 목표의 계정을 같이 적음. reset을 둔 워게임에만 있음 | `값 3개, 계정 admin 포함` | 작업용 VM에서 `sudo /opt/range/reset < /dev/null` |
+| 공격 전 check 출력 | 공격 전에 check가 아무 목표도 찍지 않음. check를 둔 워게임에만 있음 | `무단 관리자 계정 생성 탈취됨` | 작업용 VM에서 만든 변경이 기준 상태로 남았는지(워게임 2는 5단계의 기준 상태 지우기) |
+| 정상 요청 기대 응답 | 정상 요청마다 기대 응답 코드와 글자, 적지 않았으면 400 미만 | `응답 200, 기대 200`, `응답 403, 기대 200`. 기대 응답 코드를 비웠으면 `응답 200` | 7.5 보내 보기로 같은 요청을 다시 봄. 정상 요청에 울린 알림도 내용에 나오지만 X가 되지는 않음 |
 | 공격 요청 알림 | 공격 요청마다 기대 알림이 든 알림이 나옴. HTTP 요청은 점검이 남긴 패킷 캡처(pcap)를 시작 IDS 룰로 다시 돌리고 같은 요청을 WAF에 다시 보냄. 도구는 pcap을 시작 IDS 룰로 다시 돌리고, WAF 알림은 도구가 점검 range의 WAF를 지날 때 난 것을 씀 | `기대 알림 'SQL', 알림 없음` | 7.5 고르기. 443, 8443이면 WAF 알림을 골랐는지 |
 | 공격 뒤 탈취된 목표 | 목표마다, 가져간 값 판정은 노린 공격 요청의 응답에 reset 값이 판정대로 있음. check 판정은 공격을 다 보낸 뒤 check가 그 이름을 찍음 | `탈취한 요청 …`, `노리는 공격 요청 없음` | 7.4 노리는 목표, 공격이 reset이 찍는 형식 그대로 값을 가져가는지 |
 | 점검 중단 | 점검이 끝나기 전에 멈춤 | 플랫폼이 다시 시작돼 멈췄으면 비어 있음. 오류로 멈췄으면 오류 글 | 10단계 표 |
@@ -985,29 +1007,52 @@ WAF를 reload하면 플랫폼이 이 정상 요청을 새 설정에 다시 보�
 ### 9.2 직접 해보기
 
 저장한 문제의 편집기 위쪽에서 직접 해보기를 누릅니다. 저장하지 않은 변경이 있으면 누를 수 없습니다. 그 워게임의
-range를 열고 range 화면으로 가며, 공개하지 않은 문제도 관리자에게는 고를 수 있게 나옵니다.
+range를 열고 range 화면(`/allocations/<번호>?problem=<문제 번호>`)으로 갑니다. 내가 연 그 워게임의 range가 이미
+있으면 새로 열지 않고 그 range로 갑니다. 공개하지 않은 문제는 이렇게 들어간 range 화면에서 관리자에게만 고를 수 있게
+나옵니다. range 화면을 떠났다가 돌아왔는데 문제 칸에 그 문제가 없으면 직접 해보기를 다시 누릅니다.
 
-1. range 화면에 `준비 중 02:10`처럼 보이다가 준비되면 라운드 만들기의 만들기를 누를 수 있습니다.
+1. range 화면에 `준비 중 02:10`처럼 보이다가 준비되면 라운드 만들기의 만들기를 누를 수 있습니다. 12-10 나 예제는
+   128초 걸렸습니다. 준비될 때까지 이 화면을 열어 둡니다. 준비 중에 화면을 닫으면 5분 뒤에 반납됩니다.
 2. 문제는 방금 저장한 문제가, 대전 방식은 그 문제의 학습자 자리에 맞는 것이 골라져 있습니다. 학습자 자리가 방어면
    공격 봇 상대 방어, 공격이면 방어 봇 상대 공격입니다.
 3. 학습자 자리 쪽(방어 플레이어 또는 공격 플레이어) 목록에서 내 계정을 고릅니다. 관리자에게는 처음에 `비워 두기`가 골라져
    있습니다. 봇 자리는 봇으로 두고 봇 단계를 고릅니다.
 4. 만들기를 누르면 라운드 표에 한 줄이 생깁니다. 시작을 누르면 내 자리의 콘솔(블루팀 콘솔 또는 레드팀 콘솔)이
    열립니다.
-5. 학습자처럼 한 판 합니다. 방어라면 WAF 터미널에서 `crs-setup.conf`의 `SecRuleEngine`을 `On`으로 바꾸고
-   `sudo nginx -t`, `sudo nginx -s reload`를 해 봅니다. 기권하거나 제한 시간이 지나면 끝납니다.
-6. 결과 화면에서 목표마다 탈취, 탐지, 대응, 대응 시간을 봅니다. 판정은 끝나고 30초 뒤에 나옵니다. 털린 목표에 탈취
-   O가 있고, 공격 봇이 보낸 공격에 알림이 났으면 탐지 O인지 봅니다. 복기 보기에서 봇의 행동과 알림이 시간 순으로
-   맞는지 봅니다.
-7. range 화면에서 반납을 누릅니다.
+5. 학습자처럼 한 판 합니다. 방어라면 WAF 터미널에서 `/etc/nginx/modsecurity/crs/crs-setup.conf`의
+   `SecRuleEngine DetectionOnly`를 `SecRuleEngine On`으로 바꾸고 설정을 시험한 뒤 reload합니다. 이 파일은 sudo 없이
+   고칩니다. WAF 터미널의 sudo는 `nginx -t`, `nginx -T`, `nginx -s reload`, `systemctl reload nginx`에만 비밀번호 없이
+   되고, 다른 명령은 비밀번호를 물으며 멈춥니다.
+
+   ```bash
+   sed -i 's/^SecRuleEngine DetectionOnly/SecRuleEngine On/' /etc/nginx/modsecurity/crs/crs-setup.conf
+   grep -n '^SecRuleEngine' /etc/nginx/modsecurity/crs/crs-setup.conf
+   sudo nginx -t
+   sudo nginx -s reload
+   ```
+
+   `grep`이 `SecRuleEngine On` 한 줄을, `nginx -t`가 `syntax is ok`와 `test is successful`을 찍으면 됩니다. 기권하거나
+   제한 시간이 지나면 끝납니다.
+6. 결과 화면에서 목표마다 탈취, 탐지, 대응, 대응 시간을 봅니다. 판정은 끝나고 30초쯤 뒤에 나옵니다. 털린 목표에 탈취
+   O가 있고, 공격 봇이 보낸 공격에 알림이 났으면 탐지 O인지 봅니다. 대응은 둘 가운데 하나면 O입니다.
+
+   - 목표를 잃기 전에 공격 출발지 IP의 요청이 nginx `deny`에 막힘
+   - 첫 알림 뒤, 목표를 잃기 전에 적용한 WAF 버전이 그 공격의 요청을 다시 보내 본 시험에서 막음. 정상 요청을 하나라도
+     막은 버전은 세지 않음
+
+   가져간 값으로 판정하는 목표는 공격자가 탈취 데이터를 제출한 때 잃습니다. sqlmap 같은 도구가 보낸 요청은 이
+   시험에서 다시 보내지 않으므로, 공격이 도구 실행뿐이면 WAF 버전은 대응으로 세지 않고 `deny`만 셉니다. 12-10 나 예제
+   판에서는 `SecRuleEngine On`을 적용한 뒤 봇의 두 번째 sqlmap 요청 2,065건이 모두 막혔지만, 공격이 sqlmap 실행뿐이라
+   게시판 계정 일부 탈취는 대응 X였습니다. 복기 보기에서 봇의 행동과 알림이 시간 순으로 맞는지 봅니다.
+7. range 화면에서 반납을 누르고 반납 확인을 누릅니다.
 
 문제가 없으면 문제 편집기에서 공개를 켜고 저장합니다.
 
 ### 9.3 연습으로 만든 워게임 지우기
 
-워게임 편집기 아래의 삭제는 그 워게임을 쓰는 문제가 있거나 열린 range가 있으면 지우지 못합니다. 문제, 라운드
-기록, 라운드용 range에 한 번도 쓰이지 않은 워게임은 지우면 행이 아예 없어져 번호가 다시 빕니다. 라운드를 한 번이라도
-한 워게임은 지워도 행과 번호가 남습니다.
+워게임 편집기 아래의 삭제를 누르면 삭제 확인과 취소가 나오고, 삭제 확인을 눌러야 지워집니다. 그 워게임을 쓰는
+문제가 있거나 열린 range가 있으면 지우지 못합니다. 문제, 라운드 기록, 라운드용 range에 한 번도 쓰이지 않은 워게임은
+지우면 행이 아예 없어져 번호가 다시 빕니다. 라운드를 한 번이라도 한 워게임은 지워도 행과 번호가 남습니다.
 
 이 가이드를 따라 해 보느라 만든 워게임처럼 관리자 계정과 봇만 라운드를 한 워게임은 플랫폼 VM에서 통째로 지울 수
 있습니다. 그 워게임의 버전, 문제, 방어 설정, range 할당, 라운드와 라운드 기록, 이벤트, probes 폴더가 모두 지워지고
@@ -1017,7 +1062,7 @@ range를 열고 range 화면으로 가며, 공개하지 않은 문제도 관리�
 ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform python manage.py remove_scratch_wargame w3'
 ```
 
-지우면 `removed w3 (versions 1, problems 1, ...) and its probes folder; the next new wargame takes w3`가 나옵니다.
+지우면 `removed w3 (versions 2, problems 1, ...) and its probes folder; the next new wargame takes w3`가 나옵니다.
 학습자가 한 판이라도 한 워게임은 지우지 않고 `w3 is kept: a learner played these rounds: round 1601: defence r49-newcomer`처럼
 그 라운드와 자리를 알려 줍니다. 계정이 지워진 자리는 학습자 것인지 알 수 없어 같이 남깁니다. 열린 range가 있으면
 `w3 is kept: return its open ranges first: allocation 1540 (try, slot 2)`처럼 알려 줍니다.
@@ -1042,6 +1087,7 @@ ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform ls /data/prob
 | 공격 전 check 출력이 X | 작업용 VM에서 만든 변경이 기준 상태로 남음 | 5단계의 기준 상태 지우기를 하고 이미지를 다시 만듦 |
 | 로그인 정상 요청이 403 | 앞 페이지에서 CSRF 토큰을 가져오지 않음 | 앞 페이지와 앞 페이지에서 가져올 값을 채움(7.3) |
 | 정상 요청이 정상인데 기대 응답이 X | 기대 응답 코드나 글자가 실제 응답과 다름 | 보내 보기의 응답 코드와 본문을 보고 고침 |
+| 보내 보기의 답과 고르기가 사라짐 | 새로고침했거나 편집기를 떠남. 답은 열어 둔 편집기에만 있음 | 그 줄을 다시 보내고, 고른 뒤 저장하고 떠남(7.5) |
 | 정상 요청 하나 보내 보기가 20초쯤 걸림 | 알림이 요청 뒤 3~7초에 들어오므로 답이 알림을 15초까지 기다림 | 그대로 둠 |
 | 공격 요청 보내 보기의 알림이 수천 건 | sqlmap 같은 도구는 요청을 수천 번 보냄. 12-10 w1 sqlmap 덤프 한 번에 16,204건 | 같은 알림은 한 줄로 묶여 나옴. 공격을 가리키는 줄에서 고르기(7.5) |
 | 공격 요청 알림이 X, 내용 `알림 없음` | 시작 IDS 룰과 WAF 어느 쪽도 기대 알림이 든 알림을 내지 않음. 443, 8443 워게임에서 IDS 알림을 고름 | 보내 보기로 나온 알림에서 다시 고름. 없으면 시작 IDS 룰에 룰을 넣음 |
@@ -1051,5 +1097,8 @@ ssh -i "$KEY" ubuntu@$PLATFORM 'sudo docker exec -u cr cr-platform ls /data/prob
 | 보내 보기나 점검이 "동시에 열 수 있는 range가 다 찼습니다." | 클라우드에 동시에 설 수 있는 range 수가 다 참. 이 수는 `cloud.yaml`의 `compute.max_ranges`이고, 0이면 프로젝트 쿼터로 계산함. 학습자 range, 점검, 작성용 range를 같이 셈 | 내 작성용 range를 반납하거나 메뉴 range(`/staff/range`)에서 누가 쓰는지 보고 기다림 |
 | 점검 결과 마지막 줄이 점검 중단 | 점검 도중 플랫폼이 다시 시작됨(배포 등). 2분쯤 뒤 그 점검을 중단으로 끝냄 | 점검을 다시 누름 |
 | range 줄에 `이전 버전 range` | 이미지, 포트, 시작 IDS 룰을 바꿔 저장함 | 보내 보기를 누르면 range를 다시 띄움. 다시 열기로 바로 띄워도 됨 |
+| 직접 해보기로 연 range 화면의 문제 칸에 그 문제가 없음 | range 화면을 떠났다가 메인이나 메뉴 range에서 돌아옴. 공개하지 않은 문제는 직접 해보기로 들어간 화면에만 나옴 | 문제 편집기에서 직접 해보기를 다시 누름. 열린 그 range로 감 |
+| WAF 터미널의 명령이 `[sudo] password for analyst:`에서 멈춤 | WAF 터미널의 sudo는 nginx 명령에만 비밀번호 없이 됨 | Ctrl-C로 끊음. 설정 파일은 sudo 없이 고침(9.2) |
+| WAF를 `SecRuleEngine On`으로 바꿨는데 대응이 X | 적용이 탈취 데이터 제출보다 늦었거나 첫 알림보다 앞섬. 공격이 sqlmap 같은 도구 실행뿐이면 WAF 버전은 대응으로 세지 않음 | 복기에서 적용 시각과 제출 시각을 봄. 도구 공격은 출발지 IP를 `deny`로 막아야 대응 O(9.2) |
 | 문제 관리의 추가에 "점검을 통과한 워게임이 있어야 문제를 만들 수 있습니다." | 통과한 버전이 있는 워게임이 없음 | 8단계 점검 |
 | 삭제하면 "이 워게임을 쓰는 문제나 열린 range가 있어 지울 수 없습니다." | 문제가 이 워게임을 씀, 열린 range가 있음 | 문제를 지우거나 range를 반납. 관리자 계정과 봇만 한 판 한 연습용이면 9.3 |

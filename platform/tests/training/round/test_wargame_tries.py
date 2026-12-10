@@ -1,7 +1,9 @@
 import itertools
 import json
+import threading
 from contextlib import contextmanager, nullcontext
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from django.utils import timezone
@@ -11,7 +13,7 @@ from testing.fakerange import BR_CUSTOMERS, OK_PAGE, US_CUSTOMERS
 from testing.fakes import BOARD_TRUTH, FakeElastic, FakeRunner, JUDGE_CHECK, NOTHING_LOST
 from tests import examples
 from tests.shape import refused
-from training.content import trials
+from training.content import checks, trials
 from training.content import wargames as stored
 from training.models import Allocation, Wargame
 from training.round import allocation as allocations
@@ -193,6 +195,28 @@ def test_a_try_beats_its_allocation_while_it_runs_and_leaves_it_the_whole_idle_t
     assert beaten == [shown["allocation"]]
     assert Allocation.objects.get(pk=shown["allocation"]).expires_at > timezone.now() + timedelta(
         seconds=trials.TRY_RANGE_IDLE_SECONDS - 60)
+
+
+def test_a_try_s_beat_holds_the_whole_idle_time_so_the_range_line_never_counts_down_under_a_running_try(
+        monkeypatch):
+    writing, written = threading.Event(), []
+
+    class Rows:
+        def filter(self, **given):
+            return self
+
+        def update(self, **given):
+            written.append(given["expires_at"])
+            writing.set()
+            return 1
+
+    monkeypatch.setattr(checks, "Allocation", SimpleNamespace(objects=Rows()))
+    before = timezone.now()
+
+    with trials.beating(7):
+        assert writing.wait(5)
+
+    assert written and min(written) >= before + timedelta(seconds=trials.TRY_RANGE_IDLE_SECONDS)
 
 
 def test_a_try_stops_its_beat_before_it_renews_the_idle_time(as_staff, trying, monkeypatch):

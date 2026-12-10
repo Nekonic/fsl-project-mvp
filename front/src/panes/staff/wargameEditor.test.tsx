@@ -341,6 +341,24 @@ describe("wargame editor", () => {
     await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.outdated")));
   });
 
+  it("reads the check again after a save, so the check line names the version the save made", async () => {
+    let put = false;
+    serve((method, url) => {
+      if (method === "PUT" && url === "/api/staff/wargames/w1/") {
+        put = true;
+        return json({ ...stored("w1", 5), version: { number: 2, saved: SAVED, author: "admin", check_state: "unchecked", check_result: null } });
+      }
+      if (url === "/api/staff/wargames/w1/check/") return json(put ? { ...CHECK, version: 2, check_state: "unchecked", state: null, lines: [] } : CHECK);
+      return undefined;
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.version", { number: 1 })));
+    fireEvent.input(labelled(page.container, t("staff.wargame.name")), { target: { value: "Board 2" } });
+    fireEvent.click(buttonsNamed(page.container, t("staff.save"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.version", { number: 2 })));
+    expect(page.container.textContent).toContain(t("staff.wargame.check_state.unchecked"));
+  });
+
   it("says a range that did not build was not built, not that it was returned", async () => {
     let opened = false;
     serve((method, url) => {
@@ -450,5 +468,23 @@ describe("problem editor wargames", () => {
     fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
     await vi.waitFor(() => expect(location.pathname).toBe("/allocations/77"));
     expect(location.search).toBe("?problem=12");
+  });
+
+  it("plays from the open range of the problem's wargame instead of opening another", async () => {
+    const sent = serve((method, url) => {
+      if (url.startsWith("/api/staff/problems/12/")) return json({ problem: { id: 12, revision: 1, wargame: "w1", side: "defence", title: "Round", summary: "", body: "", published: false }, round: { posture: null, time_limit_s: 900, bot_steps: ["1"], missions: null }, start_posture: null });
+      if (url === "/api/allocations/" && method === "GET") return json([
+        { allocation: 65, wargame: "w2", slot: 1, ready: true, objective_fallen: false, opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" },
+        { allocation: 66, wargame: "w1", slot: 2, ready: false, objective_fallen: false, opened: SAVED, expires_at: "2099-01-01T00:00:00Z", closed: null, closed_reason: "" },
+      ]);
+      if (url === "/api/allocations/" && method === "POST") return json({ allocation: 77 }, 201);
+      return undefined;
+    });
+    const page = render(<ProblemEditor problemId={12} onSaved={() => undefined} onDeleted={() => undefined} />);
+    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.problem.try_it"))).toHaveLength(1));
+    fireEvent.click(buttonsNamed(page.container, t("staff.problem.try_it"))[0]!);
+    await vi.waitFor(() => expect(location.pathname).toBe("/allocations/66"));
+    expect(location.search).toBe("?problem=12");
+    expect(sent.some((one) => one.url === "/api/allocations/" && one.method === "POST")).toBe(false);
   });
 });

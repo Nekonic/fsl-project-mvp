@@ -5,7 +5,7 @@ import time
 import uuid
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import timedelta
 from typing import Any
 
@@ -41,7 +41,6 @@ clock = time.monotonic
 detection_only_on: set[int] = set()
 trying_on: set[int] = set()
 trying_guard = threading.Lock()
-beating = checks.beating
 
 
 class AlreadyOpen(errors.Conflict):
@@ -60,6 +59,10 @@ def open_one(wargame_id: str) -> Allocation | None:
 
 def last_one(wargame_id: str) -> Allocation | None:
     return Allocation.objects.filter(purpose=TRY, wargame_id=wargame_id).order_by("-pk").first()
+
+
+def beating(allocation_id: int) -> AbstractContextManager[None]:
+    return checks.beating(allocation_id, idle())
 
 
 def kept_alive(held: Allocation) -> Allocation:

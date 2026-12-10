@@ -16038,3 +16038,23 @@ reads the live alerts of both engines by marker.
 - `remove_scratch_wargame` now passes over a human seat nobody took (no account, no name), as its entry above says;
   it had taken one for a deleted learner's and refused until the round's rows were pruned, up to 60 minutes after
   its range closed (`CR_RETAIN_CLOSED_MINUTES`).
+
+## 2026-12-11 — P11: the guide followed from an empty project, and what it found
+
+The guide was followed in order, sections 0 to 10, from an empty work VM to a played round of a third wargame (path
+나, port 443) and its removal. It found eleven places where the guide and the screen differed and three screen
+faults; the guide now matches what was run and measured, and the three faults are fixed.
+
+- A try's beat holds the writing range's whole idle time (`TRY_RANGE_IDLE_SECONDS`). It had used the check's 120 s
+  grace, so the range line read `반납까지 2분` through a long try and `15분` again after the answer. `trials.beating`
+  hands `idle()` to `checks.beating`, which now takes the grace; a check keeps 120 s, so a check range a restart left
+  still closes about two minutes later.
+- Saving a wargame reads its check again, so the check line names the version the save made at once; it said
+  `버전 1 점검 전` until a reload.
+- 직접 해보기 goes to the staff member's open range of the problem's wargame (`allocation_list`) and opens one only
+  when none is open. `already_held` lets a staff member hold any number of ranges, so a second press had built a second
+  range while the first stood ready.
+- Unchanged and now written in the guide (9.2, 10): a WAF version's replay leaves tool requests out (entry above), so
+  when an objective's attack was only a tool run, only a `deny` of its origin answers it. In the run, `SecRuleEngine On`
+  went live before the loot was submitted and refused all 2,065 requests of the bot's second sqlmap, and 게시판 계정
+  일부 탈취 still had 대응 X. Whether a WAF version that refuses a tool run live should count is the user's to decide.

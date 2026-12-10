@@ -176,14 +176,14 @@ class Lines:
 
 
 @contextmanager
-def beating(allocation_id: int) -> Iterator[None]:
+def beating(allocation_id: int, grace: timedelta = BEAT_GRACE) -> Iterator[None]:
     stop = threading.Event()
 
     def beat() -> None:
         try:
             while True:
                 Allocation.objects.filter(pk=allocation_id, closed=None).update(
-                    expires_at=timezone.now() + BEAT_GRACE)
+                    expires_at=timezone.now() + grace)
                 if stop.wait(BEAT_SECONDS):
                     return
         finally:

@@ -104,8 +104,10 @@ export function ProblemEditor({ problemId, onSaved, onDeleted }: ProblemEditorPr
     setPlaying(true);
     setPlayError(undefined);
     try {
-      const opened = await openAllocation(draft.problem.wargame);
-      navigate(to.allocation(opened.allocation, { problem: problemId }));
+      const wargame = draft.problem.wargame;
+      const held = (await api.get("/api/allocations/", {})).find((one) => one.wargame === wargame && one.closed === null);
+      const allocation = held?.allocation ?? (await openAllocation(wargame)).allocation;
+      navigate(to.allocation(allocation, { problem: problemId }));
     } catch (failed) {
       setPlayError(failed instanceof ApiError ? failed : new ApiError(0, [{ path: "", code: "network" }]));
     } finally {

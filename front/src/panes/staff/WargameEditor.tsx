@@ -101,6 +101,7 @@ export function WargameEditor({ wargameId, onSaved, onChanged, onDeleted }: Warg
     setLoadedRevision(said.revision);
     if (wargameId) stored.setData(said);
     writing.refresh();
+    void checking.reload();
     onSaved(said.id);
   };
 
