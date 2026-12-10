@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, ApiError } from "../../api/client";
 import { useAction, useResource } from "../../api/hooks";
 import { minutesSeconds } from "../../format";
-import { ELAPSED_TICK_MS } from "../../elapsed";
+import { ELAPSED_TICK_MS, useSecondsWhile } from "../../elapsed";
 import { useServerNow } from "../../api/serverClock";
 import { useLeaveGuard } from "../../router";
 import { errorLine, errorText, t, tFor, type ShownError } from "../../strings";
@@ -317,18 +317,22 @@ function RangeState({ range }: { range: TryRange }) {
 }
 
 function WritingRangeLine({ wargameId, writing }: { wargameId: string | null; writing: Writing }) {
-  if (!wargameId) return <Text>{t("staff.wargame.save_first")}</Text>;
   const open = rangeOpen(writing.range);
+  const starting = writing.starting && !open;
+  const startingFor = useSecondsWhile(starting);
+  if (!wargameId) return <Text>{t("staff.wargame.save_first")}</Text>;
   const sending = writing.trying !== null;
   return (
     <Stack gap="sm">
       <div class="writing-range">
-        {writing.range && <RangeState range={writing.range} />}
+        {starting
+          ? <Badge tone="warn">{t("staff.wargame.range.building", { elapsed: minutesSeconds(startingFor) })}</Badge>
+          : writing.range && <RangeState range={writing.range} />}
         <span class="writing-range-end">
           {open && writing.range?.outdated && <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.reopen()}>{t("staff.wargame.range_reopen")}</Button>}
           {open
             ? <Button small busy={writing.busy} disabled={sending} onClick={() => void writing.close()}>{t("staff.wargame.range_close")}</Button>
-            : <Button small busy={writing.busy} onClick={() => void writing.open()}>{t("staff.wargame.range_open")}</Button>}
+            : <Button small busy={writing.busy || starting} disabled={sending} onClick={() => void writing.open()}>{t("staff.wargame.range_open")}</Button>}
         </span>
       </div>
       {writing.error && <FieldNote>{errorText(writing.error)}</FieldNote>}

@@ -50,7 +50,7 @@ const ANSWER = {
 
 interface Sent { method: string; url: string; body: unknown }
 
-function serve(answers: (method: string, url: string, body: unknown) => Response | undefined = () => undefined) {
+function serve(answers: (method: string, url: string, body: unknown) => Response | Promise<Response> | undefined = () => undefined) {
   const sent: Sent[] = [];
   let rangeState: string | null = null;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -235,6 +235,68 @@ describe("wargame editor", () => {
     built = true;
     await new Promise((done) => setTimeout(done, RANGE_BUILDING_EVERY_MS + 1500));
     expect(ranges(sent)).not.toContain("POST /api/staff/wargames/w1/range/try/");
+  }, 15000);
+
+  it("shows the range building and holds its open button from the press of 보내 보기, before the range is made", async () => {
+    let made: (answer: Response) => void = () => undefined;
+    const sent = serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "POST") return new Promise<Response>((done) => { made = done; });
+      return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.wargame.range_open"))).toHaveLength(1));
+    fireEvent.click(buttonsNamed(rowsOf(page.container)[0]!, t("staff.wargame.try"))[0]!);
+    await vi.waitFor(() => expect(ranges(sent)).toContain("POST /api/staff/wargames/w1/range/"));
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.building", { elapsed: "00:00" })));
+    expect(buttonsNamed(page.container, t("staff.wargame.range_open")).every((button) => button.disabled)).toBe(true);
+    made(json({ ...RANGE, state: "ready" }, 201));
+    await vi.waitFor(() => expect(ranges(sent)).toContain("POST /api/staff/wargames/w1/range/try/"));
+  });
+
+  it("shows the range building at once when range 열기 is pressed", async () => {
+    let made: (answer: Response) => void = () => undefined;
+    let posted = false;
+    serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "POST") {
+        posted = true;
+        return new Promise<Response>((done) => { made = done; });
+      }
+      return posted ? json({ ...RANGE, state: "building" }) : json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.wargame.range_open"))).toHaveLength(1));
+    fireEvent.click(buttonsNamed(page.container, t("staff.wargame.range_open"))[0]!);
+    await vi.waitFor(() => expect(page.container.textContent).toContain(t("staff.wargame.range.building", { elapsed: "00:00" })));
+    expect(buttonsNamed(page.container, t("staff.wargame.range_open"))[0]!.disabled).toBe(true);
+    await vi.waitFor(() => expect(posted).toBe(true));
+    made(json({ ...RANGE, state: "building" }, 201));
+    await vi.waitFor(() => expect(buttonsNamed(page.container, t("staff.wargame.range_close"))).toHaveLength(1));
+  });
+
+  it("reads a building range one poll at a time while a 보내 보기 waits on it", async () => {
+    let posted = 0;
+    const reads: number[] = [];
+    serve((method, url) => {
+      if (url !== "/api/staff/wargames/w1/range/") return undefined;
+      if (method === "POST") {
+        posted = Date.now();
+        return json({ ...RANGE, state: "building" }, 201);
+      }
+      if (!posted) return json({ errors: [{ path: "range", code: "not_found" }] }, 404);
+      reads.push(Date.now());
+      return json({ ...RANGE, state: "building" });
+    });
+    const page = editor();
+    await vi.waitFor(() => expect(rowsOf(page.container).length).toBeGreaterThan(0));
+    fireEvent.click(buttonsNamed(rowsOf(page.container)[0]!, t("staff.wargame.try"))[0]!);
+    await vi.waitFor(() => expect(posted).toBeGreaterThan(0));
+    await new Promise((done) => setTimeout(done, 2 * RANGE_BUILDING_EVERY_MS + 500));
+    const gaps = reads.slice(1).map((at, index) => at - reads[index]!);
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+    expect(Math.min(...gaps)).toBeGreaterThan(RANGE_BUILDING_EVERY_MS / 2);
+    page.unmount();
   }, 15000);
 
   it("says a range is of an earlier version and opens a new one before it sends", async () => {

@@ -55,6 +55,8 @@ export function useWritingRange(wargameId: string | null) {
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState<string | null>(null);
   const [tries, setTries] = useState<Record<string, TryHeld>>({});
+  const [opening, setOpening] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const left = useRef(new AbortController());
   useEffect(() => {
     const leaving = left.current;
@@ -85,13 +87,14 @@ export function useWritingRange(wargameId: string | null) {
 
   const state = range?.state;
   useEffect(() => {
-    if (!state || state === "closed") return undefined;
+    if (!state || state === "closed" || waiting) return undefined;
     const timer = setInterval(() => reread().catch(() => undefined), state === "building" ? RANGE_BUILDING_EVERY_MS : RANGE_OPEN_EVERY_MS);
     return () => clearInterval(timer);
-  }, [state, reread]);
+  }, [state, waiting, reread]);
 
   const opened = useCallback(async (): Promise<TryRange | null> => {
     if (!wargameId) return null;
+    setOpening(true);
     try {
       const made = await api.post("/api/staff/wargames/{wargame_id}/range/", { params: { wargame_id: wargameId }, signal: left.current.signal });
       if (alive()) setRange(made);
@@ -99,6 +102,8 @@ export function useWritingRange(wargameId: string | null) {
     } catch (failed) {
       if (failed instanceof ApiError && failed.status === 409) return reread();
       throw failed;
+    } finally {
+      if (alive()) setOpening(false);
     }
   }, [wargameId, reread]);
 
@@ -147,19 +152,25 @@ export function useWritingRange(wargameId: string | null) {
 
   const ready = useCallback(async (): Promise<void> => {
     if (!wargameId) return;
-    let held = await reread();
-    if (held && rangeOpen(held) && held.outdated) {
-      await closed();
-      held = null;
+    setWaiting(true);
+    try {
+      let held = await reread();
+      if (held && rangeOpen(held) && held.outdated) {
+        await closed();
+        if (alive()) setRange(null);
+        held = null;
+      }
+      if (!held || !rangeOpen(held)) held = await opened();
+      if (!held) throw new ApiError(404, [{ path: "range", code: "not_found" }]);
+      if (held.state === "building") {
+        held = await waitUntil(() => readRange(wargameId, left.current.signal), (said) => said.state !== "building", {
+          every: RANGE_BUILDING_EVERY_MS, within: RANGE_READY_WITHIN_MS, signal: left.current.signal, onRead: (said) => { if (alive()) setRange(said); },
+        });
+      }
+      if (held.state !== "ready") throw notReady(held);
+    } finally {
+      if (alive()) setWaiting(false);
     }
-    if (!held || !rangeOpen(held)) held = await opened();
-    if (!held) throw new ApiError(404, [{ path: "range", code: "not_found" }]);
-    if (held.state === "building") {
-      held = await waitUntil(() => readRange(wargameId, left.current.signal), (said) => said.state !== "building", {
-        every: RANGE_BUILDING_EVERY_MS, within: RANGE_READY_WITHIN_MS, signal: left.current.signal, onRead: (said) => { if (alive()) setRange(said); },
-      });
-    }
-    if (held.state !== "ready") throw notReady(held);
   }, [wargameId, reread, closed, opened]);
 
   const send = useCallback(async (kind: TriedKind, entry: RequestEntry) => {
@@ -187,7 +198,7 @@ export function useWritingRange(wargameId: string | null) {
     reread().catch(() => undefined);
   }, [reread]);
 
-  return { range, error, busy, trying, tries, open, close, reopen, refresh, send };
+  return { range, error, busy, trying, tries, starting: opening || waiting, open, close, reopen, refresh, send };
 }
 
 export function useWargameCheck(wargameId: string | null, onFinished: () => void) {
