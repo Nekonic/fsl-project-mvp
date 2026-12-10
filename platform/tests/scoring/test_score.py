@@ -6,6 +6,7 @@ from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ResponseRecord
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
+from scoring.models import ObjectiveLoss
 from tests import rounds
 from tests.scoring.targets import TRUTH
 
@@ -249,3 +250,14 @@ def test_an_origin_refused_before_it_sent_anything_follows_the_used_ones_in_the_
 
     assert [origin.ip for origin in scored.free_actions] == [rounds.ATTACKER_IP, "9.9.9.9", "10.0.0.1"], (
         "review r37 A5: the origin table was sorted as strings")
+
+
+def test_a_penalty_loss_and_a_loss_kept_before_its_fall_time_was_recorded_show_no_fell_at(board_target):
+    found = lost_admin(board_target)
+    ObjectiveLoss.objects.filter(round=found).update(timed_by="", submitted_at=None)
+    losses.penalise_kept(found, AT + timedelta(minutes=1))
+
+    lost = service.score(found, [], []).shown()["objectives"]["lost"]
+
+    assert {one["key"]: (one["fell_at"], one["timed_by"]) for one in lost} == {
+        "board-auth-user-admin": (None, None), "board-auth-user-full": (None, None)}

@@ -29,6 +29,7 @@ class SentRequest:
     ended: datetime
     path: str | None = None
     marker: str | None = None
+    status: int | None = None
 
 
 @dataclass(frozen=True)

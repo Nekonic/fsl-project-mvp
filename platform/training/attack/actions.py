@@ -576,12 +576,18 @@ def record_of(action: Action, sent: int = 1,
                         correlation=action.correlation, source_ip=action.source_ip, started_at=action.started,
                         ended_at=action.ended, case_id=action.case_id, malicious=action.malicious,
                         expect=action.expect, method=action.meta.get("method"), path=action.meta.get("path"),
-                        requests=sent, sent=tuple(sent_request(one, action.marker) for one in logged))
+                        status=own_status(action.meta), requests=sent,
+                        sent=tuple(sent_request(one, action.marker) for one in logged))
+
+
+def own_status(meta: Mapping[str, Any]) -> int | None:
+    status = meta.get("status")
+    return status if isinstance(status, int) and not isinstance(status, bool) and status else None
 
 
 def sent_request(request: waf_log.OriginRequest, marker: str | None = None) -> SentRequest:
     return SentRequest(key=request.id if marker else request.marker, ip=request.ip, started=request.sent,
-                       ended=request.logged_order, path=request.path, marker=marker)
+                       ended=request.logged_order, path=request.path, marker=marker, status=request.status or None)
 
 
 def origin_record(request: waf_log.OriginRequest) -> ActionRecord:
@@ -649,7 +655,7 @@ def run_answers(found: Round, at: datetime) -> list[Answer]:
             continue
         held = referee.held_in(found, answer.output.decode("utf-8", "replace"))
         if answer.ended_at is None:
-            kept.append(Answer(run.action.marker, at, frozenset(held)))
+            kept.append(Answer(run.action.marker, at, frozenset(held), going=True))
             continue
         ended = min(max(answer.ended_at, run.started), at)
         kept.append(Answer(run.action.marker, ended, frozenset(held)))

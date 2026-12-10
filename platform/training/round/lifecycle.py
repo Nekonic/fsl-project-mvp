@@ -399,7 +399,8 @@ def responses(found: Round):
 
 
 def settle(found: Round) -> None:
-    referee.settle(found, actions(found), alert_feed.detections(found), responses(found))
+    referee.settle(found, actions(found), alert_feed.detections(found), responses(found),
+                   running=attack.running(found))
 
 
 def judge_after() -> timedelta:

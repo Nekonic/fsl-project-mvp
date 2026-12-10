@@ -1,17 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
 from domain.scoring.correlate import correlate
-from domain.scoring.fall import BY_ACTION, BY_SUBMISSION
+from domain.scoring.fall import BY_ACTION, BY_ANSWER, BY_SUBMISSION, capped, fall_of
 from domain.scoring.metrics import OriginActivity, folded_into_page_loads, free_actions
 from domain.scoring.objectives import Missed, attempts, attribute, breaches, deny_of
 from domain.types import RESPONSE_ORIGIN, ActionRecord, DetectionRecord, ObjectiveRecord, ResponseRecord
-from scoring.baseline import by_loot, declared
-from scoring.losses import attempt_of, losses
+from scoring.baseline import by_loot, declared, values_of
+from scoring.baseline import tiers as loot_tiers
+from scoring.losses import answered, answers_of, losses, takes_with
 from scoring.models import ObjectiveLoss
 from training.models import Round
 
@@ -70,6 +71,10 @@ STAMPS = ("first_action_at", "fell_at", "submitted_at")
 
 def stamp(at: datetime | None) -> str | None:
     return at.isoformat() if at else None
+
+
+def fell_at(objective: ObjectiveLoss) -> datetime | None:
+    return None if objective.penalty or not objective.timed_by else objective.achieved_at
 
 
 def record_of(tier: Mapping[str, Any], row: ObjectiveLoss | None, by_loot: bool) -> ObjectiveRecord:
@@ -140,7 +145,7 @@ def score(found: Round, actions: Sequence[ActionRecord], detections: Sequence[De
                                  window_origins=breach.window_origins,
                                  missed=tuple(missed_shown(one) for one in breach.missed),
                                  responded_by=response_shown(breach.response, responses),
-                                 first_action_at=breach.first_action_at, fell_at=rows[breach.key].achieved_at,
+                                 first_action_at=breach.first_action_at, fell_at=fell_at(rows[breach.key]),
                                  submitted_at=rows[breach.key].submitted_at,
                                  timed_by=rows[breach.key].timed_by or None)
                   for breach in lost),
@@ -169,25 +174,37 @@ def with_dropped(origins: Sequence[OriginActivity],
     return tuple(kept + sorted(refused_only, key=lambda origin: (origin.spent_at, origin.ip)))
 
 
-def credited_again(found: Round, actions: Sequence[ActionRecord]) -> int:
-    candidates = [attempt_of(action) for action in actions]
+LOOT_TIMED = (BY_ANSWER, BY_ACTION, BY_SUBMISSION)
+
+
+def timed_again(found: Round, actions: Sequence[ActionRecord], running: Collection[str] = ()) -> int:
+    rows = list(ObjectiveLoss.objects.filter(round=found, penalty=False, submitted_at__isnull=False,
+                                             timed_by__in=LOOT_TIMED))
+    if not rows:
+        return 0
+    tiers = {tier["key"]: tier for tier in loot_tiers(found)["tiers"]}
+    truth = values_of(found)
+    truth = truth if isinstance(truth, dict) else {}
+    by_marker = {action.marker: action for action in actions if action.marker}
     changed = 0
-    for objective in ObjectiveLoss.objects.filter(round=found, penalty=False, submitted_at__isnull=False,
-                                                  timed_by__in=(BY_ACTION, BY_SUBMISSION)):
-        credited = attribute(objective.submitted_at, candidates)
-        if credited is None:
+    for objective in rows:
+        if objective.key not in tiers:
             continue
-        at = min(credited.ended_at, objective.submitted_at)
-        if (objective.achieved_at, objective.timed_marker) != (at, credited.marker):
-            objective.achieved_at, objective.timed_by, objective.timed_marker = at, BY_ACTION, credited.marker
+        at = objective.submitted_at
+        kept = [capped(answer, by_marker.get(answer.marker or ""), at) for answer in answers_of(objective)]
+        held = frozenset().union(*(answer.holds for answer in kept))
+        fall = fall_of(takes_with(tiers[objective.key], truth), held, kept, at,
+                       attribute(at, answered(actions, at, running)))
+        if (objective.achieved_at, objective.timed_by, objective.timed_marker) != (fall.at, fall.by, fall.marker):
+            objective.achieved_at, objective.timed_by, objective.timed_marker = fall.at, fall.by, fall.marker
             objective.save(update_fields=["achieved_at", "timed_by", "timed_marker"])
             changed += 1
     return changed
 
 
 def settle(found: Round, actions: Sequence[ActionRecord], detections: Sequence[DetectionRecord],
-           responses: Sequence[ResponseRecord] = ()) -> int:
-    credited_again(found, actions)
+           responses: Sequence[ResponseRecord] = (), running: Collection[str] = ()) -> int:
+    timed_again(found, actions, running)
     settled = {one.key: one for one in score(found, actions, detections, responses=responses).lost}
     changed = 0
     for objective in ObjectiveLoss.objects.filter(round=found, key__in=settled, penalty=False):

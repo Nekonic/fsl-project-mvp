@@ -1,9 +1,10 @@
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from domain.scoring.fall import BY_ACTION, BY_ANSWER, BY_SUBMISSION, Answer
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ResponseRecord, SentRequest
 from scoring import baseline as baselines
 from scoring import losses
 from scoring import score as service
@@ -137,3 +138,92 @@ def test_the_judge_leaves_a_loss_an_answer_timed(board_target):
     service.settle(found, [run, *later], [])
 
     assert ObjectiveLoss.objects.get(round=found).achieved_at == DUMP_ENDED
+
+
+HOST = "w1.range.fsl.aps.or.kr"
+READ = datetime(2026, 12, 11, 0, 34, 10, tzinfo=UTC9)
+LET_THROUGH_LAST = datetime(2026, 12, 11, 0, 35, 49, tzinfo=UTC9)
+RUN_EXIT = datetime(2026, 12, 11, 0, 36, 30, tzinfo=UTC9)
+
+
+def typed_at(n, at, status):
+    return origin_record(OriginRequest(id=f"t{n}", at=at, ip=ORIGIN, method="GET", host=HOST, path="/?sort=1",
+                                       status=status))
+
+
+def denied_at(at):
+    return [ResponseRecord(at=at, kind=RESPONSE_ORIGIN, source_ip=ORIGIN, by="deny")]
+
+
+def logged(run, *requests):
+    return replace(run, sent=tuple(SentRequest(key=f"r{n}", ip=ORIGIN, started=at, ended=at, marker=run.marker,
+                                               status=status) for n, (at, status) in enumerate(requests)))
+
+
+def cut_off_by_a_deny(run):
+    return logged(run, (READ, 200), (LET_THROUGH_LAST, 200), (WAF_ON + timedelta(seconds=1), 403),
+                  (RUN_EXIT - timedelta(seconds=1), 403))
+
+
+def lost_shown(found, actions, responses):
+    [lost] = service.score(found, actions, [], responses=responses).shown()["objectives"]["lost"]
+    return lost
+
+
+def test_the_judge_credits_no_request_the_defence_refused(board_target):
+    found, _ = looted(board_target, [])
+    read, refused = typed_at(0, READ, 200), typed_at(1, WAF_ON + timedelta(seconds=50), 403)
+    deny = denied_at(WAF_ON + timedelta(seconds=20))
+
+    service.settle(found, [read, refused], [], responses=deny)
+
+    [lost] = ObjectiveLoss.objects.filter(round=found)
+    assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (read.ended_at, BY_ACTION, "log:t0")
+    assert lost_shown(found, [read, refused], deny)["responded"] is False
+
+
+def test_the_submission_credits_no_action_the_defence_refused(board_target):
+    earlier = replace(rounds.action("earlier", READ, source_ip=ORIGIN), status=200)
+    refused = replace(rounds.action("refused", WAF_ON + timedelta(seconds=50), source_ip=ORIGIN), status=403)
+
+    found, _ = looted(board_target, [], [earlier, refused])
+
+    [lost] = ObjectiveLoss.objects.filter(round=found)
+    assert (lost.achieved_at, lost.timed_by, lost.timed_marker, lost.attributed_marker) == (
+        earlier.ended_at, BY_ACTION, "earlier", "earlier")
+
+
+def test_a_run_cut_off_by_a_deny_falls_at_its_last_request_the_waf_let_through(board_target):
+    run = sqlmap(ended=RUN_EXIT)
+    found, _ = looted(board_target, [Answer(run.marker, RUN_EXIT, frozenset({"admin"}))], [run])
+    deny = denied_at(WAF_ON)
+
+    service.settle(found, [cut_off_by_a_deny(run)], [], responses=deny)
+
+    [lost] = ObjectiveLoss.objects.filter(round=found)
+    assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (LET_THROUGH_LAST, BY_ANSWER, "run-1")
+    assert lost_shown(found, [cut_off_by_a_deny(run)], deny)["responded"] is False
+
+
+def test_a_run_still_going_at_the_submission_falls_there_until_the_judge_reads_its_requests(board_target):
+    run = sqlmap(ended=DUMP_STARTED)
+    found, _ = looted(board_target, [Answer(run.marker, SUBMITTED, frozenset({"admin"}), going=True)],
+                      [replace(run, ended_at=SUBMITTED)])
+
+    [lost] = ObjectiveLoss.objects.filter(round=found)
+    assert (lost.achieved_at, lost.timed_by) == (SUBMITTED, BY_SUBMISSION)
+
+    service.settle(found, [cut_off_by_a_deny(run)], [], running=frozenset({run.action_id}))
+
+    lost.refresh_from_db()
+    assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (LET_THROUGH_LAST, BY_ANSWER, "run-1")
+
+
+def test_the_judge_never_moves_a_loss_to_the_start_of_a_run_still_going(board_target):
+    run = sqlmap(ended=DUMP_STARTED)
+    found, _ = looted(board_target, [], [replace(run, ended_at=SUBMITTED)])
+
+    service.settle(found, [run], [], running=frozenset({run.action_id}))
+
+    [lost] = ObjectiveLoss.objects.filter(round=found)
+    assert (lost.achieved_at, lost.timed_by, lost.timed_marker) == (SUBMITTED, BY_ACTION, "run-1")

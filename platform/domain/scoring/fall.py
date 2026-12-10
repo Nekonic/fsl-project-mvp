@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from domain.scoring.objectives import Attempt
+from domain.types import ActionRecord
 
 BY_ANSWER = "answer"
 BY_ACTION = "action"
 BY_SUBMISSION = "submission"
 BY_CHECK = "check"
 TIMED_BY = (BY_ANSWER, BY_ACTION, BY_SUBMISSION, BY_CHECK)
+REFUSED_STATUSES = frozenset({403, 429, 503})
 
 
 @dataclass(frozen=True)
@@ -20,6 +22,7 @@ class Answer:
     marker: str | None
     ended_at: datetime
     holds: frozenset[str]
+    going: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,25 @@ def fall_of(takes: Callable[[frozenset[str]], bool], submitted: frozenset[str], 
         brought = answer.holds & submitted
         held |= brought
         if brought and takes(frozenset(held)):
-            return Fall(answer.ended_at, BY_ANSWER, answer.marker)
+            return Fall(answer.ended_at, BY_SUBMISSION if answer.going else BY_ANSWER, answer.marker)
     if credited is not None:
         return Fall(min(credited.ended_at, submitted_at), BY_ACTION, credited.marker)
     return Fall(submitted_at, BY_SUBMISSION)
+
+
+def answered_until(action: ActionRecord, at: datetime, running: bool = False) -> datetime | None:
+    if action.sent:
+        let_through = [one.ended for one in action.sent if one.status not in REFUSED_STATUSES and one.ended <= at]
+        return max(let_through, default=None)
+    if action.status in REFUSED_STATUSES:
+        return None
+    return at if running else min(action.ended_at, at)
+
+
+def capped(answer: Answer, action: ActionRecord | None, at: datetime) -> Answer:
+    if action is None or not action.sent:
+        return answer
+    until = answered_until(action, at)
+    if until is None:
+        return answer
+    return Answer(answer.marker, min(answer.ended_at, until), answer.holds)

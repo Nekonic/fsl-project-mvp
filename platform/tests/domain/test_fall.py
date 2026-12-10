@@ -5,6 +5,8 @@ from domain.scoring.fall import (
     BY_ANSWER,
     BY_SUBMISSION,
     Answer,
+    answered_until,
+    capped,
     encodings,
     fall_of,
     values_held,
@@ -15,7 +17,7 @@ from domain.scoring.objectives import (
     Attempt,
     breaches,
 )
-from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ObjectiveRecord, ResponseRecord
+from domain.types import RESPONSE_ORIGIN, RESPONSE_VERSION, ActionRecord, ObjectiveRecord, ResponseRecord, SentRequest
 
 UTC9 = timezone(timedelta(hours=9))
 ORIGIN = "5.188.10.108"
@@ -131,3 +133,62 @@ def test_round_1628_turned_around_a_deny_before_the_data_left_is_a_response():
     assert breach.responded is True
     assert breach.response_seconds == 87
     assert breach.response.at == clock(0, 35, 0) < fall.at
+
+
+def typed_request(at, status):
+    return ActionRecord(action_id=f"log:{at.minute}{at.second}", kind="origin_request", marker=f"log:{at.minute}{at.second}",
+                        correlation="window", source_ip=ORIGIN, started_at=at, ended_at=at, status=status)
+
+
+def run_record(started, ended, logged=()):
+    return ActionRecord(action_id="7", kind="tool", marker="run-1", correlation="marker", source_ip=ORIGIN,
+                        started_at=started, ended_at=ended,
+                        sent=tuple(SentRequest(key=f"r{n}", ip=ORIGIN, started=at, ended=at, marker="run-1",
+                                               status=status) for n, (at, status) in enumerate(logged)))
+
+
+CUT_OFF = [(clock(0, 34, 10), 200), (clock(0, 35, 49), 200), (clock(0, 35, 51), 403), (clock(0, 36, 29), 403)]
+
+
+def test_a_request_the_defence_refused_brought_nothing_back():
+    submitted = clock(0, 36, 47)
+
+    assert [answered_until(typed_request(clock(0, 36, 40), status), submitted) for status in (403, 429, 503)] == [
+        None, None, None]
+    assert answered_until(typed_request(clock(0, 34, 10), 200), submitted) == clock(0, 34, 10)
+    assert answered_until(typed_request(clock(0, 34, 10), None), submitted) == clock(0, 34, 10)
+
+
+def test_a_run_is_answered_until_the_last_of_its_requests_the_waf_let_through_before_the_submission():
+    run = run_record(clock(0, 33, 33), clock(0, 36, 30), CUT_OFF)
+
+    assert answered_until(run, clock(0, 36, 47)) == clock(0, 35, 49)
+    assert answered_until(run, clock(0, 34, 30)) == clock(0, 34, 10)
+    assert answered_until(run_record(clock(0, 33, 33), clock(0, 36, 30), CUT_OFF[2:]), clock(0, 36, 47)) is None
+
+
+def test_a_run_still_going_is_answered_until_the_submission_not_its_start():
+    going = run_record(clock(0, 33, 33), clock(0, 33, 33))
+
+    assert answered_until(going, clock(0, 36, 47), running=True) == clock(0, 36, 47)
+    assert answered_until(run_record(clock(0, 33, 33), clock(0, 33, 33), CUT_OFF), clock(0, 36, 47),
+                          running=True) == clock(0, 35, 49)
+
+
+def test_an_answer_ends_with_the_last_request_of_its_action_the_waf_let_through():
+    run = run_record(clock(0, 33, 33), clock(0, 36, 30), CUT_OFF)
+    exited = Answer("run-1", clock(0, 36, 30), frozenset({"admin"}))
+    going = Answer("run-1", clock(0, 36, 47), frozenset({"admin"}), going=True)
+
+    assert capped(exited, run, clock(0, 36, 47)) == Answer("run-1", clock(0, 35, 49), frozenset({"admin"}))
+    assert capped(going, run, clock(0, 36, 47)) == Answer("run-1", clock(0, 35, 49), frozenset({"admin"}))
+    assert capped(exited, None, clock(0, 36, 47)) == exited
+    assert capped(going, run_record(clock(0, 33, 33), clock(0, 33, 33)), clock(0, 36, 47)) == going
+
+
+def test_an_answer_still_going_at_the_submission_times_the_fall_by_the_submission():
+    going = [Answer("run-1", clock(0, 36, 47), frozenset({"admin"}), going=True)]
+
+    fall = fall_of(any_one, frozenset({"admin"}), going, clock(0, 36, 47))
+
+    assert (fall.at, fall.by, fall.marker) == (clock(0, 36, 47), BY_SUBMISSION, "run-1")

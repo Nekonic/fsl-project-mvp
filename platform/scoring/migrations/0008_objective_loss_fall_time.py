@@ -25,4 +25,9 @@ class Migration(migrations.Migration):
             name='timed_marker',
             field=models.CharField(blank=True, max_length=128, null=True),
         ),
+        migrations.AddField(
+            model_name='objectiveloss',
+            name='answers',
+            field=models.JSONField(blank=True, default=list),
+        ),
     ]
