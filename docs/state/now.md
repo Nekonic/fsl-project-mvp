@@ -9,7 +9,7 @@
 - 장애 기록: `docs/TROUBLESHOOTING.md`
 - 자세한 변경: `git log`
 
-갱신: 2026-12-10 13:15 (UTC+9)
+갱신: 2026-12-10 13:40 (UTC+9)
 
 ## 클라우드 현재 상태
 
@@ -17,8 +17,8 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 | 항목 | 지금 값 |
 |---|---|
-| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4, P5). P6로 손님이 워게임의 정상 요청을 그대로 보내고(쓰는 요청은 계획마다 한 번, 나머지는 읽기), w2에도 손님이 드나들어 방어자 실수를 셈(user-orders #189). 정상 요청이 없는 워게임은 실수를 세지 않고, 출발지가 다 막히면 바로 끝남(user-orders #187). w1 손님이 jiwoo, minseo로 로그인하고 3번 글을 읽음. `max_ranges`보다 높은 번호에 선 stack도 한도에 셈. P7로 워게임이 저장소의 버전 문서가 됨: w1, w2는 레포의 `wargames/w{1,2}/wargame.json`을 `bin/cloud`가 가져온 버전 1이고, 스태프 API로 만들기, 고치기(기준 revision), 지우기, 내보내기, 가져오기를 함. P8로 워게임 버전은 자기 점검(`staff_wargame_check`)을 통과해야 쓰임: 점검이 그 버전으로 range를 따로 만들어 기준을 줄마다 확인하고 probes를 `/data/probes/<id>/v<n>`에 남긴 뒤 range를 지움. 통과한 버전이 없는 워게임은 문제와 누르기에서 `wargame_not_checked`. w1, w2 버전 1은 12-10 점검으로 통과(w1 19분, w2 3분). 2026-12-10 10:48-10:49, 11:17-11:18 refresh로 배포 |
-| `dev`와 VM | VM이 `origin/dev`와 같은 코드(12-10 11:18 refresh; 그 뒤 `dev`에는 문서 커밋만 더함). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
+| 코드 | `dev` 최신. 누를 때 range를 만듦(user-orders #190). w1, w2 target은 워게임 이미지로 뜨고 워게임의 `reset`, `check` 파일로만 판정함(user-orders #184 P4, P5). P6로 손님이 워게임의 정상 요청을 그대로 보내고(쓰는 요청은 계획마다 한 번, 나머지는 읽기), w2에도 손님이 드나들어 방어자 실수를 셈(user-orders #189). 정상 요청이 없는 워게임은 실수를 세지 않고, 출발지가 다 막히면 바로 끝남(user-orders #187). w1 손님이 jiwoo, minseo로 로그인하고 3번 글을 읽음. `max_ranges`보다 높은 번호에 선 stack도 한도에 셈. P7로 워게임이 저장소의 버전 문서가 됨: w1, w2는 레포의 `wargames/w{1,2}/wargame.json`을 `bin/cloud`가 가져온 버전 1이고, 스태프 API로 만들기, 고치기(기준 revision), 지우기, 내보내기, 가져오기를 함. P8로 워게임 버전은 자기 점검(`staff_wargame_check`)을 통과해야 쓰임: 점검이 그 버전으로 range를 따로 만들어 기준을 줄마다 확인하고 probes를 `/data/probes/<id>/v<n>`에 남긴 뒤 range를 지움. 통과한 버전이 없는 워게임은 문제와 누르기에서 `wargame_not_checked`. w1, w2 버전 1은 12-10 점검으로 통과(w1 19분, w2 3분). 워게임 번호는 워게임마다 붙음(user-orders #191): 새 워게임은 비어 있는 가장 작은 번호를 받고, 문제·라운드에 한 번도 쓰이지 않은 워게임은 지우면 행이 없어져 번호가 다시 빔. 2026-12-10 13:31-13:32 refresh로 배포 |
+| `dev`와 VM | VM이 `origin/dev`와 같은 코드(12-10 13:32 refresh; 그 뒤 `dev`에는 문서 커밋만 더함). 봇 동시 실행 한도 `CR_BOT_RUNS_MAX`는 `cr-bots`에서 5 |
 | 플랫폼 VM | stack `cr-platform`(12-10 04:51 replace부터), 내부 주소 http://192.168.2.247:8000 |
 | 미리 만든 range | 0개(`cloud.yaml`의 `compute.pool` w1 0, w2 0). `compute.max_ranges` 4: 번호 1-4. Nova 한도로는 다섯이지만 compute 노드가 다섯 번째를 못 놓음. 플랫폼의 `CR_OPENSTACK_MAX_RANGES=4`(12-10 04:52 `bin/cloud up`) |
 | 쓰는 VM | 아무도 range를 열지 않으면 `cr-platform`, `cr-dev` 두 대뿐(12-10 06:30 `openstack server list`). 열린 range마다 VM 네 대. 다섯 개를 한꺼번에 누르면 넷은 201, 하나는 503 `range_quota_full`(12-10 05:19) |
@@ -74,10 +74,15 @@ range는 학습자 한 명에게 주는 kali, waf, infra, target VM 네 대이�
 
 ## 확인 결과
 
+- 2026-12-10 13:29-13:40 `r191`(user-orders #191) 배포와 라이브 확인: 문제·라운드 기록·라운드용 할당이 한 번도 없던 워게임은 지우면 버전, 닫힌 점검 할당, posture, `/data/probes/<id>/`와 함께 행이 없어지고 그 번호가 다시 빔. 새 워게임은 비어 있는 가장 작은 번호를 받고, 만들 때 그 번호의 `/data/probes/<id>/`에 남은 폴더를 지움. 마이그레이션 0030이 이미 지운 워게임 가운데 같은 조건인 것을 지움. 배포 전 `bin/backup`(ssh)이 `store-20261210T132917+0900.pgdump`(7,048,944바이트)와 `probes-20261210T132917+0900.tar`(58,398,720바이트)를 받고 `~/.cache/fsl-work/backup-safe/`에 복사함. 그때 지운 w3(커뮤니티 게시판, 12-09 22:51 UTC 지움)에는 문제, 라운드 기록, 할당, posture가 없었고 `/data/probes/w3`도 없었음. `dev`를 fast-forward로 push(pre-push `bin/verify --changed` 통과), `images` CI 통과. 역할 이미지, flavor, stack 템플릿, `cloud.yaml`이 바뀌지 않아 refresh(13:31:05-13:32:17, exit 0, 57초).
+  - 마이그레이션: 컨테이너 로그에 `Applying training.0030_unused_deleted_wargames_removed... OK`. `staff_wargames`(지운 것 포함)에 w1, w2만 있음.
+  - 번호 돌려받기: w2를 내보낸 문서로 `staff_wargame_create` 201 → w3, `staff_wargame_delete w3` 204, 지운 것 포함 목록에 w1, w2만. 한 번 더 만들어도 201 → w3, 지우기 204, 목록에 w1, w2만. 끝난 뒤 저장소의 `training_wargame`에 w1, w2만 있고 w3의 버전·할당 행은 0개, `/data/probes`에는 w1, w2만 있음.
+  - acceptance는 돌리지 않음: `bin/verify --changed origin/dev`가 32개 모듈 전부를 골랐고, 바뀐 것은 저장소 쪽(워게임 지우기와 번호)뿐임.
+
 - 2026-12-10 07:40-09:13 `r184-p7`(user-orders #184 P7) 배포와 라이브 확인: 워게임을 저장소의 버전 문서로 옮김(마이그레이션 0028), 스태프 워게임 API, 가져오기가 revision을 올림, 스태프가 워게임을 다 지운 저장소에는 예제를 다시 넣지 않음, 지우기와 range 열기·문제 저장이 워게임 행을 잠금. 배포 전 `bin/backup`(ssh로 VM 저장소에 붙음)이 `store-20261210T074008+0900.pgdump`(2,963,550바이트, 사용자 7, 문제 25)를 받고 `~/.cache/fsl-work/backup-safe/`에 복사함. `dev`를 fast-forward로 push(pre-push `bin/verify --changed` 통과), `images`, `tests` CI 통과. 역할 이미지, flavor, stack 템플릿, `cloud.yaml`이 바뀌지 않아 refresh(07:50-07:51, exit 0, 63초).
   - 마이그레이션: 컨테이너 로그에 `Applying training.0028_wargame_versions... OK`. refresh가 "imported the example wargames into a store that held none: w1, w2"를 찍고, `staff_wargames`에 w1 커뮤니티 게시판, w2 기업 사이트가 둘 다 revision 2, 버전 1(`passed`, `passed_by: import`).
   - 지난 라운드 기록: 배포 전에 고른 기록 1348(라운드 1370, w1), 1265(라운드 1287, w2), 1434(라운드 1455, w1)를 `record_read`로 읽은 score와 debrief의 md5가 배포 뒤에도 같음(admin, `r49-newcomer` 둘 다 200, 남의 기록 1434는 `r49-newcomer`에게 그대로 403).
-  - 내보내기와 가져오기: `staff_wargame_export w1`(200)을 `staff_wargame_import`로 넣으니 201로 w3이 생기고, w3을 내보낸 문서와 이름·설명이 w1과 같음. `staff_wargame_delete w3` 204, 그 뒤 `staff_wargame w3` 404, 학습자 목록에는 w1, w2만. 번호는 다시 쓰지 않으므로 w3은 지운 행으로 남고, 다음 워게임은 w4가 됨.
+  - 내보내기와 가져오기: `staff_wargame_export w1`(200)을 `staff_wargame_import`로 넣으니 201로 w3이 생기고, w3을 내보낸 문서와 이름·설명이 w1과 같음. `staff_wargame_delete w3` 204, 그 뒤 `staff_wargame w3` 404, 학습자 목록에는 w1, w2만. 그때 규칙으로는 번호를 다시 쓰지 않아 w3이 지운 행으로 남았고, 이 행은 12-10 13:32 배포의 마이그레이션 0030이 지움(아래).
   - `r49-newcomer`로 누름: w1 allocation 1413이 151초 만에 준비, w2 allocation 1414가 160초 만에 준비, 둘 다 반납 200.
   - acceptance 32개 모듈을 플랫폼 VM에서 `bin/acceptance --only --workers 4`로 두 번 차례로 돌림: 14개 모듈 55개 통과, 실패 0(07:57-08:39, 2500초); 18개 모듈 42개 통과, 실패 0(08:39-09:12, 2008초). 합쳐 97개 통과. 끝난 뒤 `openstack server list`에 `cr-platform`, `cr-dev`만 있음.
 - 2026-12-10 04:22-06:29 `r184-p6b` 배포와 라이브 확인: w1 손님 로그인 정상 요청 둘과 3번 글 읽기, `max_ranges`보다 높은 번호의 stack을 한도에 세는 수정, `max_ranges` 4. `dev` push 뒤 `images`, `tests` CI 통과. `cloud.yaml`의 `max_ranges`가 바뀌어 replace(04:39-04:51, exit 0), `bin/cloud up`(exit 0, 지은 stack 없음), `arm.sh`. 플랫폼 컨테이너의 `CR_OPENSTACK_MAX_RANGES`가 4.
