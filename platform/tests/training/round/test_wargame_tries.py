@@ -1,5 +1,6 @@
 import itertools
 import json
+from contextlib import nullcontext
 from datetime import timedelta
 
 import pytest
@@ -38,6 +39,7 @@ def trying(cloud, es, monkeypatch):
     monkeypatch.setattr(trials, "clock", lambda: float(next(ticks)))
     monkeypatch.setattr(trials, "pause", lambda seconds: None)
     monkeypatch.setattr(trials, "new_marker", lambda: MARKER)
+    monkeypatch.setattr(trials, "beating", lambda allocation_id: nullcontext())
     monkeypatch.setattr(trials.defence, "detection_only", lambda held: {})
     for number in (1, 2):
         one = cloud.in_slot(number)
@@ -130,6 +132,20 @@ def test_closing_the_range_returns_its_stack_and_a_try_after_it_finds_none(as_st
 def test_no_room_for_another_range_answers_range_quota_full(as_staff, cloud):
     refused(as_staff.post(RANGE.format("w1")), 503, "range_quota_full")
     assert not Allocation.objects.filter(purpose="try").exists()
+
+
+def test_a_try_beats_its_allocation_while_it_runs_and_leaves_it_the_whole_idle_time_after(as_staff, trying,
+                                                                                         monkeypatch):
+    shown = opened(as_staff)
+    beaten = []
+    monkeypatch.setattr(trials, "beating", lambda allocation_id: beaten.append(allocation_id) or nullcontext())
+    Allocation.objects.filter(pk=shown["allocation"]).update(expires_at=timezone.now() + timedelta(seconds=5))
+
+    as_staff.post(TRY.format("w1"), {"kind": "benign", "entry": SEARCH}, format="json")
+
+    assert beaten == [shown["allocation"]]
+    assert Allocation.objects.get(pk=shown["allocation"]).expires_at > timezone.now() + timedelta(
+        seconds=trials.TRY_RANGE_IDLE_SECONDS - 60)
 
 
 def test_a_try_on_a_range_still_building_answers_range_unavailable(as_staff, trying, monkeypatch):

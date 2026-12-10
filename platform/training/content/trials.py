@@ -35,6 +35,7 @@ FAILURES = checks.FAILURES
 pause = time.sleep
 clock = time.monotonic
 detection_only_on: set[int] = set()
+beating = checks.beating
 
 
 class AlreadyOpen(errors.Conflict):
@@ -140,8 +141,7 @@ def tried(wargame_id: str, given: object) -> dict[str, Any]:
     version = WargameVersion.objects.get(wargame_id=wargame_id, number=held.checked_version)
     kind, entry = entry_given(given, version.document)
     declared = catalog.built(wargame_id, version.number, version.document)
-    with allocations.keeping_open(held):
-        kept_alive(held)
+    with allocations.keeping_open(held), beating(held.pk):
         try:
             if held.pk not in detection_only_on:
                 defence.detection_only(held)
