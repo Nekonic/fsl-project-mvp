@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from training.content import problems as service
-from training.content import checks, serializers, wargames
+from training.content import checks, serializers, trials, wargames
 from users import permissions
 
 CATALOG = ["catalog"]
@@ -197,3 +197,32 @@ class WargameCheck(APIView):
     def post(self, request, wargame_id: str):
         held = checks.start(wargame_id, request.user)
         return Response(serializers.CheckStarted(held).data, status=status.HTTP_202_ACCEPTED)
+
+
+class WargameRange(APIView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF, responses=serializers.TryRange, operation_id="staff_wargame_range_read")
+    def get(self, request, wargame_id: str):
+        return Response(serializers.TryRange(trials.read_range(wargame_id)).data)
+
+    @extend_schema(tags=STAFF, request=None, responses={201: serializers.TryRange, 409: serializers.TryRange},
+                   operation_id="staff_wargame_range")
+    def post(self, request, wargame_id: str):
+        shown, opened = trials.open_range(wargame_id, request.user)
+        return Response(serializers.TryRange(shown).data,
+                        status=status.HTTP_201_CREATED if opened else status.HTTP_409_CONFLICT)
+
+    @extend_schema(tags=STAFF, responses={204: None}, operation_id="staff_wargame_range_close")
+    def delete(self, request, wargame_id: str):
+        trials.close_range(wargame_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WargameTry(APIView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF, request=serializers.TryRequest, responses=serializers.TryAnswer,
+                   operation_id="staff_wargame_try")
+    def post(self, request, wargame_id: str):
+        return Response(serializers.TryAnswer(trials.tried(wargame_id, request.data)).data)

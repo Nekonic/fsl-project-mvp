@@ -2647,6 +2647,116 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/range/:
+    get:
+      operationId: staff_wargame_range_read
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryRange'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+    post:
+      operationId: staff_wargame_range
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryRange'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryRange'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+    delete:
+      operationId: staff_wargame_range_close
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '204':
+          description: No response body
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/range/try/:
+    post:
+      operationId: staff_wargame_try
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TryRequestRequest'
+        required: true
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TryAnswer'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/wargames/import/:
     post:
       operationId: staff_wargame_import
@@ -5734,6 +5844,142 @@ components:
       - refused
       - requests
       - spent_by
+    TriedAlert:
+      type: object
+      properties:
+        engine:
+          $ref: '#/components/schemas/EngineEnum'
+        signature:
+          type: string
+        rule:
+          type: string
+      required:
+      - engine
+      - rule
+      - signature
+    TriedKindEnum:
+      enum:
+      - benign
+      - attack
+      type: string
+      description: |-
+        * `benign` - benign
+        * `attack` - attack
+    TriedObjective:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+      required:
+      - key
+      - name
+    TryAnswer:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/TriedKindEnum'
+        version:
+          type: integer
+        marker:
+          type: string
+        status:
+          type: integer
+          nullable: true
+        body:
+          type: string
+        truncated:
+          type: boolean
+        answered:
+          type: boolean
+          nullable: true
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/TriedAlert'
+        alerts_waited_seconds:
+          type: number
+          format: double
+        lost:
+          type: array
+          items:
+            $ref: '#/components/schemas/TriedObjective'
+        already_lost:
+          type: array
+          items:
+            $ref: '#/components/schemas/TriedObjective'
+        judge_error:
+          type: string
+      required:
+      - alerts
+      - alerts_waited_seconds
+      - already_lost
+      - answered
+      - body
+      - judge_error
+      - kind
+      - lost
+      - marker
+      - status
+      - truncated
+      - version
+    TryRange:
+      type: object
+      properties:
+        wargame:
+          type: string
+        version:
+          type: integer
+        allocation:
+          type: integer
+        state:
+          $ref: '#/components/schemas/TryRangeStateEnum'
+        site:
+          type: string
+        opened:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        closed:
+          type: string
+          format: date-time
+          nullable: true
+        closed_reason:
+          type: string
+      required:
+      - allocation
+      - closed
+      - closed_reason
+      - expires_at
+      - opened
+      - site
+      - state
+      - version
+      - wargame
+    TryRangeStateEnum:
+      enum:
+      - building
+      - ready
+      - closed
+      type: string
+      description: |-
+        * `building` - building
+        * `ready` - ready
+        * `closed` - closed
+    TryRequestRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/TriedKindEnum'
+        entry:
+          type: object
+          additionalProperties: {}
+      required:
+      - entry
+      - kind
     Validation:
       type: object
       properties:

@@ -65,7 +65,7 @@ def test_every_body_method_without_a_body_says_so_on_purpose(schema):
 
     assert all(path.endswith(("/close/", "/heartbeat/", "/start/", "/end/", "/join/", "/forfeit/", "/logout/",
                               "/approve/", "/disable/", "/next/", "/check/", "/fabric/", "/pool/", "/vpn/profile/",
-                              "/discard/", "/users/{username}/password/"))
+                              "/discard/", "/range/", "/users/{username}/password/"))
                for path, _ in bodiless), bodiless
 
 

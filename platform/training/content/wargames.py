@@ -21,6 +21,7 @@ from training.models import Allocation, Posture, Problem, RoundRecord, Wargame, 
 
 UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
 CHECK = "check"
+BUILT_FROM_A_VERSION = (CHECK, "try")
 RECHECK_SECONDS = 5.0
 _built: dict[tuple[str, int], tuple[float, catalog.Wargame]] = {}
 _building = threading.Lock()
@@ -119,7 +120,7 @@ def read(wargame_id: str) -> catalog.Wargame:
 
 def checked_documents() -> dict[str, Mapping[str, Any]]:
     found = {}
-    for held in Allocation.objects.filter(purpose=CHECK, closed=None).exclude(checked_version=None):
+    for held in Allocation.objects.filter(purpose__in=BUILT_FROM_A_VERSION, closed=None).exclude(checked_version=None):
         version = WargameVersion.objects.filter(wargame_id=held.wargame_id, number=held.checked_version).first()
         if version is not None:
             found[held.range_wargame] = version.document
@@ -182,11 +183,11 @@ def in_use(found: Wargame) -> bool:
 
 def ever_used(found: Wargame) -> bool:
     return (Problem.objects.filter(wargame=found).exists() or RoundRecord.objects.filter(wargame=found).exists()
-            or Allocation.objects.filter(wargame=found).exclude(purpose=CHECK).exists())
+            or Allocation.objects.filter(wargame=found).exclude(purpose__in=BUILT_FROM_A_VERSION).exists())
 
 
 def removed(found: Wargame) -> None:
-    Allocation.objects.filter(wargame=found, purpose=CHECK).delete()
+    Allocation.objects.filter(wargame=found, purpose__in=BUILT_FROM_A_VERSION).delete()
     Posture.objects.filter(wargame=found).delete()
     found.delete()
 

@@ -26,6 +26,8 @@ content_urls = [
     path("staff/wargames/<str:wargame_id>/", content.OneWargame.as_view()),
     path("staff/wargames/<str:wargame_id>/export/", content.WargameExport.as_view()),
     path("staff/wargames/<str:wargame_id>/check/", content.WargameCheck.as_view()),
+    path("staff/wargames/<str:wargame_id>/range/", content.WargameRange.as_view()),
+    path("staff/wargames/<str:wargame_id>/range/try/", content.WargameTry.as_view()),
 ]
 
 defence_urls = [

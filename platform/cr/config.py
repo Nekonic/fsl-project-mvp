@@ -38,6 +38,7 @@ SITE_DOMAIN = "range.fsl.aps.or.kr"
 WARGAME_ID = re.compile(r"w([1-9]|[1-4][0-9]|50)")
 CHECK_RANGE = re.compile(r"(?P<wargame>w[0-9]+)\.check(?P<number>[0-9]+)")
 UNNUMBERED = 1 << 16
+TRY_RANGE_IDLE_SECONDS = 900
 
 
 def site_domain(environ: Mapping[str, str] = os.environ) -> str:

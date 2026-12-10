@@ -108,15 +108,16 @@ def closed_allocation(wargame: str, purpose: str):
     from training.models import Allocation
 
     return Allocation.objects.create(wargame_id=wargame, purpose=purpose, slot=1, expires_at=timezone.now(),
-                                     closed=timezone.now(), checked_version=1 if purpose == "check" else None)
+                                     closed=timezone.now(), checked_version=1 if purpose in ("check", "try") else None)
 
 
-def test_a_deleted_wargame_that_was_never_used_gives_its_number_back(source, as_staff, settings, tmp_path):
+@pytest.mark.parametrize("purpose", ["check", "try"])
+def test_a_deleted_wargame_that_was_never_used_gives_its_number_back(source, as_staff, settings, tmp_path, purpose):
     from training.models import Allocation, Posture
 
     settings.CR_PROBES = tmp_path / "probes"
     created(as_staff)
-    closed_allocation("w3", "check")
+    closed_allocation("w3", purpose)
     Posture.objects.create(wargame_id="w3", name="start")
     (settings.CR_PROBES / "w3" / "v1").mkdir(parents=True)
 

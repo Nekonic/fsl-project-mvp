@@ -4,6 +4,9 @@ from rest_framework import serializers
 from training.content.checks import CODES as CHECK_CODES
 from training.content.checks import STATES as CHECK_STATES
 from training.content.problems import matchups_of
+from training.content.trials import ENGINES as TRIED_ENGINES
+from training.content.trials import KINDS as TRIED_KINDS
+from training.content.trials import STATES as TRY_STATES
 from training.models import PROBLEM_SIDES
 
 
@@ -143,6 +146,49 @@ class CheckStarted(serializers.Serializer):
     wargame = serializers.CharField(source="wargame_id")
     version = serializers.IntegerField(source="checked_version")
     allocation = serializers.IntegerField(source="pk")
+
+
+class TryRange(serializers.Serializer):
+    wargame = serializers.CharField()
+    version = serializers.IntegerField()
+    allocation = serializers.IntegerField()
+    state = serializers.ChoiceField(choices=list(TRY_STATES))
+    site = serializers.CharField()
+    opened = serializers.DateTimeField()
+    expires_at = serializers.DateTimeField()
+    closed = serializers.DateTimeField(allow_null=True)
+    closed_reason = serializers.CharField(allow_blank=True)
+
+
+class TryRequest(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=list(TRIED_KINDS))
+    entry = serializers.DictField()
+
+
+class TriedAlert(serializers.Serializer):
+    engine = serializers.ChoiceField(choices=list(TRIED_ENGINES))
+    signature = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    rule = serializers.CharField(allow_blank=True)
+
+
+class TriedObjective(serializers.Serializer):
+    key = serializers.CharField()
+    name = serializers.CharField()
+
+
+class TryAnswer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=list(TRIED_KINDS))
+    version = serializers.IntegerField()
+    marker = serializers.CharField()
+    status = serializers.IntegerField(allow_null=True)
+    body = serializers.CharField(allow_blank=True, trim_whitespace=False)
+    truncated = serializers.BooleanField()
+    answered = serializers.BooleanField(allow_null=True)
+    alerts = TriedAlert(many=True)
+    alerts_waited_seconds = serializers.FloatField()
+    lost = TriedObjective(many=True)
+    already_lost = TriedObjective(many=True)
+    judge_error = serializers.CharField(allow_blank=True)
 
 
 class StoredWargame(StaffWargame):

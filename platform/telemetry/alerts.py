@@ -226,3 +226,35 @@ def detections(found: Round) -> tuple[DetectionRecord, ...]:
 
 def ingest_alerts(found: Round) -> list[Detection]:
     return ingest(found, configured().elastic)
+
+
+class Marked:
+    def __init__(self, slot: int, since, config: ElasticConfig | None = None):
+        self.config = config or configured().elastic
+        self.index = self.config.index_of(slot or 0)
+        self.cursor: dict = {"at": since.isoformat()}
+        self.joins: dict[str, dict[str, Any]] = {}
+        self.found: dict[str, dict[str, Any]] = {}
+
+    def read(self) -> None:
+        for _ in range(MOST_PAGES):
+            try:
+                documents, self.cursor = elastic.fetch_after(self.config.url, self.index, self.cursor)
+            except elastic.IndexMissing:
+                return
+            self.joins = elastic.joined_with(self.joins, elastic.transaction_joins(documents))
+            for detection in elastic.normalize_all(documents, self.joins):
+                self.found.setdefault(detection["detection_id"], detection)
+            if len(documents) < elastic.PAGE:
+                return
+
+    def marker_of(self, detection: Mapping[str, Any]) -> str | None:
+        if detection["marker"]:
+            return detection["marker"]
+        raw = detection.get("raw") or {}
+        return (self.joins.get(f"{raw.get('flow_id')}/{raw.get('tx_id')}") or {}).get("marker")
+
+    def of(self, marker: str) -> list[dict[str, str]]:
+        return [{"engine": ENGINE_OF[detection["source"]], "signature": str(detection["signature"]),
+                 "rule": rule_of(detection)}
+                for detection in self.found.values() if self.marker_of(detection) == marker]

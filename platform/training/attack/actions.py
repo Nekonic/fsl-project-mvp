@@ -794,13 +794,34 @@ def fire_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping
     def launch(argv: list[str], timeout: float = firing.request_timeout(case)):
         return attacker(argv, timeout=timeout)
 
-    host = list(wargame["hosts"])[0]
+    return probed_over(attacker, launch, case, list(wargame["hosts"])[0], marker, offered["source_ip"])
+
+
+def fire_benign_probe(allocation: Allocation, wargame: Mapping[str, Any], case: Mapping[str, Any],
+                      marker: str) -> Probed:
+    settings, reached = configured(), allocation_range(allocation)
+    serving = customers.customer_origins(reached.describe(), settings.box)
+    if not serving:
+        raise customers.CustomersUnavailable("the stack offers no customer address")
+    source_ip = serving[0]["addresses"][0]
+    runner = reached.runner(CUSTOMERS)
+
+    def launch(argv: list[str], timeout: float = firing.request_timeout(case)):
+        return runner(customers.as_customer([argv[0], "--interface", source_ip, *argv[1:]]), timeout=timeout)
+
+    return probed_over(runner, launch, case, list(wargame["hosts"])[0], marker, source_ip, as_customer=True)
+
+
+def probed_over(runner, launch, case: Mapping[str, Any], host: str, marker: str, source_ip: str,
+                as_customer: bool = False) -> Probed:
     hosted = tools.apply_prefetch(on_site(dict(case), host), f"http://{host}", launch,
                                   firing.request_timeout(case), marker=marker)
     prepared = firing.build_request(hosted, f"http://{host}", marker=marker)
     request = probe_request(prepared, host)
-    answer, started, ended = sent_over(attacker, prepared.method, prepared.url,
+    answer, started, ended = sent_over(runner, prepared.method, prepared.url,
                                        {**request["headers"], "Host": host, tools.MARKER_HEADER: marker},
-                                       request.get("body"))
+                                       request.get("body"), interface=source_ip if as_customer else "",
+                                       as_customer=as_customer)
     return Probed(case=case["name"], marker=marker, request=request, status=answer.status,
-                  body=answer.body.decode("utf-8", "replace"), output="", source_ip=offered["source_ip"], started=started, ended=ended)
+                  body=answer.body.decode("utf-8", "replace"), output="", source_ip=source_ip, started=started,
+                  ended=ended)

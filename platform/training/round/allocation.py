@@ -23,6 +23,7 @@ from training.round import lifecycle
 
 ROUND = "round"
 CHECK = "check"
+TRY = "try"
 ENDED = Phase.ENDED.value
 BUILD_FAILED = "range_build_failed"
 
@@ -63,6 +64,10 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
 
 def open_check(user, wargame_id: str, number: int, held_until_commit: Callable[[str], None]) -> Allocation:
     return opened(user, wargame_id, CHECK, check_range(wargame_id, number), False, held_until_commit, number)[0]
+
+
+def open_try(user, wargame_id: str, number: int, held_until_commit: Callable[[str], None]) -> Allocation:
+    return opened(user, wargame_id, TRY, check_range(wargame_id, number), False, held_until_commit, number)[0]
 
 
 def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,

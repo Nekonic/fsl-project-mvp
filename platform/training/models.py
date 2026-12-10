@@ -93,7 +93,7 @@ class RoundSetup(models.Model):
     missions = models.JSONField(null=True, blank=True, default=None)
 
 
-PURPOSES = [(purpose, purpose) for purpose in ("round", "check")]
+PURPOSES = [(purpose, purpose) for purpose in ("round", "check", "try")]
 MATCHUPS = [(matchup.value, matchup.value) for matchup in Matchup]
 PHASES = [(phase.value, phase.value) for phase in Phase]
 START_SETTLED = frozenset({Phase.RUNNING.value, Phase.ENDED.value})
