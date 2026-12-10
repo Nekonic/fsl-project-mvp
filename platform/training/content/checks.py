@@ -204,9 +204,9 @@ def checked(allocation_id: int, version_id: int) -> None:
             lines.add(CHECK_INTERRUPTED, False, said(failed))
         finally:
             try:
-                allocations.close_allocation(held)
-            finally:
                 lines.finish()
+            finally:
+                allocations.close_allocation(held)
 
 
 def reacher(held: Allocation):

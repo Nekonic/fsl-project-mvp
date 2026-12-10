@@ -184,6 +184,25 @@ def test_a_check_the_platform_stopped_fails_cleanly_once_its_allocation_stops_be
     assert Allocation.objects.get(pk=allocation_id).closed is not None
 
 
+def test_a_progress_read_while_the_check_returns_its_own_range_leaves_the_result_to_the_check(
+        as_staff, checking, monkeypatch):
+    drafted("w1")
+    closing = checks.allocations.close_allocation
+
+    def read_while_returning(held, *args, **named):
+        closed = closing(held, *args, **named)
+        checks.settle()
+        return closed
+
+    monkeypatch.setattr(checks.allocations, "close_allocation", read_while_returning)
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert progress["state"] == "passed" and progress["check_state"] == "passed", codes(progress)
+    assert "check_interrupted" not in {code for code, _, _ in codes(progress)}
+
+
 def test_a_check_still_beating_is_left_running(as_staff, cloud, monkeypatch):
     cloud.shares = {}
     monkeypatch.setattr(checks, "threaded", lambda work: None)

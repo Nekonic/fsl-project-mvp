@@ -15759,7 +15759,9 @@ the probes a WAF version's replay test needs were recorded by `bin/record-probes
   restarted) the refill worker's chore or the next read closes the allocation and fails the version with a
   `check_interrupted` line.
 - A check's range is its own: its stack is tagged `w<n>.check<v>`, the range plan builds it from that version's
-  document while the allocation is open, and it serves the wargame's own site name. A learner pressing the wargame
+  document while the allocation is open, and it serves the wargame's own site name. The check records its result
+  before it closes its allocation: a read during the range's return took the closed allocation for a stopped check
+  and failed w1's first live check, every criterion passed, with `check_interrupted` (2026-12-10 deploy). A learner pressing the wargame
   during the check gets a range of the passed version, and a pool range of the wargame is never taken by a check.
 - The lines, one per criterion of the plan's 점검 line (codes only, no Korean in the API): `range_ready` (the range
   built, ssh to the target runs, the WAF switched to DetectionOnly), `target_clock` (within 2 s of the platform),
