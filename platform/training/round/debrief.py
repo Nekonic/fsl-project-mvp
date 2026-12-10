@@ -19,6 +19,7 @@ from cr import errors
 from cr.config import configured
 from domain.scoring.correlate import DetectionIndex
 from domain.scoring.metrics import access_refusal, alerted_requests, request_cells, request_of, sent_to, waf_entry
+from domain.scoring.objectives import ORIGIN_SPENT_AFTER_LOSS, VERSION_AFTER_LOSS
 from domain.traffic import readable_path
 from domain.types import ACTION_ORIGIN_REQUEST, ENGINE_IDS, ENGINE_WAF, ActionRecord, DetectionRecord, SentRequest
 from sandbox import crs
@@ -528,7 +529,8 @@ def submissions(found: Round) -> dict[str, datetime]:
     if not losses.takes_loot(found):
         return {}
     taken = losses.loot_keys(found)
-    return {key: lost.achieved_at for key, lost in losses.losses(found).items() if not lost.penalty and key in taken}
+    return {key: lost.submitted_at or lost.achieved_at for key, lost in losses.losses(found).items()
+            if not lost.penalty and key in taken}
 
 
 def submission_rows(submitted: Mapping[str, datetime]) -> list[dict]:
@@ -820,6 +822,7 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
     sent = run_requests(found, marked or {}, matches or {})
     denies = denies_by_version(found)
     forced = any(event["kind"] == ORIGIN_SWITCHED and event["body"].get("by") in REFUSED_BY for event in events)
+    fell = {key: lost for key, lost in losses.losses(found).items() if not lost.penalty}
     for event in events:
         lane = ATTACK if event["kind"] in ATTACK_KINDS else DEFENCE if event["kind"] in DEFENCE_KINDS else None
         if event["kind"] in SHARED_KINDS or event["kind"] == ROUND_END:
@@ -831,7 +834,12 @@ def event_rows(found: Round, marked: Mapping[str, Sequence[waf_log.OriginRequest
         if lane is None:
             continue
         at = fired_at(event, end, live)
+        lost = fell.get(event["body"].get("key")) if event["kind"] == losses.LOST_KIND else None
+        if lost is not None:
+            at = min(lost.achieved_at, end) if end else lost.achieved_at
         named = runs.get(event["body"]["run"], {}) if event["kind"] in TOOL_KINDS else {}
+        if lost is not None and lost.timed_by:
+            named = {"timed_by": lost.timed_by}
         if event["kind"] == TOOL_STARTED and named.get("case"):
             continue
         if event["kind"] == TOOL_STARTED:
@@ -1088,10 +1096,20 @@ def bot_lines(found: Round) -> list[dict]:
     return lines
 
 
+BLOCKED_AFTER_THE_FALL = frozenset({VERSION_AFTER_LOSS, ORIGIN_SPENT_AFTER_LOSS})
+
+
+def blocked_after(objective: dict) -> dict | None:
+    if objective.get("responded"):
+        return None
+    return next((one for one in objective.get("missed") or () if one.get("why") in BLOCKED_AFTER_THE_FALL), None)
+
+
 def objective_marks(score: dict) -> list[dict]:
     return [{"key": one["key"], "name": one["name"], "detected": one["detected"], "responded": one["responded"],
              "response_seconds": one["response_seconds"], "penalty": one["penalty"],
-             "first_action_at": one.get("first_action_at")}
+             "first_action_at": one.get("first_action_at"), "fell_at": one.get("fell_at"),
+             "timed_by": one.get("timed_by"), "blocked_after": blocked_after(one)}
             for one in score["objectives"]["lost"]]
 
 

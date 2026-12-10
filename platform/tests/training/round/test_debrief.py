@@ -1469,3 +1469,43 @@ def test_a_deny_spend_the_attacker_later_moved_on_from_is_on_the_shared_lane_and
 
     assert [(row["lane"], row["kind"]) for row in rows] == [("both", "origin.spent"), ("attack", "origin.switched")], (
         "review: with no forced switch the defender's lane had no row when their deny took effect")
+
+
+def test_a_loss_sits_at_the_moment_its_data_left_and_the_submission_at_its_own_time(monkeypatch):
+    end = AT + timedelta(minutes=10)
+    found = rounds.opened(rounds.problem(), started=AT - timedelta(minutes=30), phase="ended", ended=end)
+    attacker = rounds.playing(found, "attack", bot_name="b")
+    dumped = AT + timedelta(seconds=99)
+    Action.objects.create(round=found, player=attacker, kind="tool", marker="m-dump", correlation="marker",
+                          source_ip=ORIGIN, started=AT, ended=dumped, meta={"tool": "sqlmap"})
+    submitted = AT + timedelta(minutes=3)
+    ObjectiveLoss.objects.create(round=found, key="board-auth-user-partial", name="게시판 계정 일부 탈취",
+                                 achieved_at=dumped, submitted_at=submitted, timed_by="answer", timed_marker="m-dump")
+    log.append(found.pk, "objective.lost", {"key": "board-auth-user-partial", "name": "게시판 계정 일부 탈취",
+                                            "attributed_marker": "m-dump", "penalty": False})
+
+    shown = composed_with(monkeypatch, found)
+
+    [lost] = [row for row in shown["timeline"] if row["kind"] == "objective.lost"]
+    [submission] = [row for row in shown["timeline"] if row["kind"] == "loot.submitted"]
+    assert (lost["at"], lost["timed_by"], submission["at"]) == (dumped.isoformat(), "answer", submitted.isoformat())
+    [mark] = shown["objectives"]
+    assert (mark["fell_at"], mark["timed_by"]) == (dumped.isoformat(), "answer")
+
+
+def test_a_mark_names_the_first_block_that_came_after_the_data_left():
+    score = {"objectives": {"lost": [
+        {"key": "a", "name": "A", "detected": True, "responded": False, "response_seconds": None, "penalty": False,
+         "fell_at": AT.isoformat(), "timed_by": "answer",
+         "missed": [{"why": "other_origin_spent", "at": (AT - timedelta(seconds=9)).isoformat()},
+                    {"why": "version_after_loss", "at": (AT + timedelta(seconds=38)).isoformat(), "version": 2},
+                    {"why": "origin_spent_after_loss", "at": (AT + timedelta(seconds=58)).isoformat(),
+                     "ip": ORIGIN, "by": "deny"}]},
+        {"key": "b", "name": "B", "detected": True, "responded": True, "response_seconds": 4, "penalty": False,
+         "fell_at": AT.isoformat(), "timed_by": "answer", "missed": []}]}}
+
+    marks = {one["key"]: one for one in debrief.objective_marks(score)}
+
+    assert marks["a"]["blocked_after"] == {"why": "version_after_loss", "at": (AT + timedelta(seconds=38)).isoformat(),
+                                           "version": 2}
+    assert marks["b"]["blocked_after"] is None
