@@ -208,3 +208,17 @@ def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_clo
 def test_a_learner_may_not_start_or_read_a_check(as_learner):
     refused(as_learner.post("/api/staff/wargames/w1/check/"), 403, "not_staff")
     refused(as_learner.get("/api/staff/wargames/w1/check/"), 403, "not_staff")
+
+
+def test_a_check_another_process_opened_is_in_the_range_plan_at_once_so_its_stack_is_never_stale(as_staff, cloud,
+                                                                                                monkeypatch):
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+    drafted("w1")
+    assert "w1.check2" not in stored.targets()
+    monkeypatch.setattr(stored, "forget", lambda: None)
+    monkeypatch.setattr(checks.allocations.content, "forget_wargames", lambda: None)
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+
+    assert "w1.check2" in stored.targets()

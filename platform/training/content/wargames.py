@@ -131,12 +131,11 @@ def targets() -> dict[str, Mapping[str, Any]]:
     with _building:
         held = list(_targets_held)
     if held and now - held[0] < RECHECK_SECONDS:
-        return held[1]
+        return {**held[1], **checked_documents()}
     found = {wargame.pk: version.document for wargame, version in passed_versions()}
-    found.update(checked_documents())
     with _building:
         _targets_held[:] = [now, found]
-    return found
+    return {**found, **checked_documents()}
 
 
 def shown_errors(found) -> tuple[errors.FieldError, ...]:
