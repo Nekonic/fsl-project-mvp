@@ -1,3 +1,4 @@
+import itertools
 import json
 import threading
 import time
@@ -12,6 +13,7 @@ from sandbox import refill
 from sandbox import service as sandbox
 from sandbox import targets
 from sandbox.runner import Ran
+from telemetry.elastic import ElasticUnavailable
 from testing import factories
 from testing.fakerange import OK_PAGE
 from testing.fakes import BOARD_TRUTH
@@ -36,9 +38,27 @@ def recording_node(original):
     return answered
 
 
-def every_attack_alerted(allocation, ids_rules, folder, cases):
+def every_attack_alerted(allocation, ids_rules, folder, cases, live):
     return {case["case"]: {"survived": case["malicious"], "alerts": ["ids 1 SQL"] if case["malicious"] else []}
             for case in cases}
+
+
+def watching(raised=()):
+    asked = []
+
+    class Watch:
+        def __init__(self, slot, since):
+            self.slot = slot
+
+        def read(self):
+            return None
+
+        def of(self, marker):
+            asked.append((self.slot, marker))
+            return [dict(one) for one in raised]
+
+    Watch.asked = asked
+    return Watch
 
 
 def drafted(wargame: str = "w1", **changes) -> WargameVersion:
@@ -56,6 +76,9 @@ def checking(cloud, settings, tmp_path, monkeypatch):
     monkeypatch.setattr(checks, "beating", lambda allocation_id: nullcontext())
     monkeypatch.setattr(checks, "pause", lambda seconds: sandbox.advance_refills())
     monkeypatch.setattr(checks.defence, "check_alerts", every_attack_alerted)
+    monkeypatch.setattr(checks.marked_alerts, "Marked", watching())
+    ticks = itertools.count()
+    monkeypatch.setattr(checks, "ticking", lambda: float(next(ticks)))
     for one in (cloud.in_slot(1), cloud.in_slot(2)):
         one.target.answers.insert(0, ("date +%s.%N", f"{time.time():.6f}\n", 0))
         one.box.answer("cr.status=", OK_PAGE)
@@ -159,7 +182,7 @@ def test_a_failing_criterion_fails_the_version_and_the_wargame_stays_out_of_prob
 
 def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases: {
+    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases, live: {
         case["case"]: {"survived": False, "alerts": []} for case in cases})
 
     as_staff.post("/api/staff/wargames/w1/check/")
@@ -171,7 +194,7 @@ def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, ch
 
 def test_an_attack_line_names_each_alert_once_with_how_many_times_it_was_raised(as_staff, checking, monkeypatch):
     drafted("w1")
-    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases: {
+    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases, live: {
         case["case"]: {"survived": True, "alerts": ["ids 9000001 SQLi attempt - URI"] * 2080 + [
             "ids 9000003 XSS attempt", "ids 9000001 SQLi attempt - URI"]} for case in cases})
 
@@ -182,6 +205,56 @@ def test_an_attack_line_names_each_alert_once_with_how_many_times_it_was_raised(
     assert detail == "expect 'SQL': ids 9000001 SQLi attempt - URI x2081; ids 9000003 XSS attempt"
     assert notes(progress, "attack_alerted")[0][2] == {"expect": "SQL", "alerts": [
         {"alert": "ids 9000001 SQLi attempt - URI", "count": 2081}, {"alert": "ids 9000003 XSS attempt", "count": 1}]}
+
+
+LIBINJECTION = {"engine": "waf", "rule": "942100", "signature": "SQL Injection Attack Detected via libinjection"}
+
+
+def tool_requests() -> set[str]:
+    return {entry["name"] for entry in stored.latest(Wargame.objects.get(pk="w1")).document["attack_requests"]
+            if "tool" in entry}
+
+
+def test_a_tool_attack_hands_the_check_the_waf_alerts_its_range_raised_under_its_marker(as_staff, checking, settings,
+                                                                                        monkeypatch):
+    drafted("w1")
+    watch = watching([LIBINJECTION, {"engine": "ids", "rule": "9000101", "signature": "SQLi attempt - URI"}])
+    monkeypatch.setattr(checks.marked_alerts, "Marked", watch)
+    handed = {}
+
+    def alerted(allocation, ids_rules, folder, cases, live):
+        handed.update(live)
+        return every_attack_alerted(allocation, ids_rules, folder, cases, live)
+
+    monkeypatch.setattr(checks.defence, "check_alerts", alerted)
+
+    started = as_staff.post("/api/staff/wargames/w1/check/")
+
+    assert set(handed) == tool_requests() and len(handed) == 6
+    assert all(alerts == [{"rule": "942100", "signature": LIBINJECTION["signature"]}] for alerts in handed.values())
+    manifest = json.loads((settings.CR_PROBES / "w1" / "v2" / "manifest.json").read_text())
+    slot = Allocation.objects.get(pk=started.json()["allocation"]).slot
+    assert set(watch.asked) == {(slot, manifest["cases"][name]["marker"]) for name in tool_requests()}
+
+
+def test_a_tool_attack_whose_live_alerts_could_not_be_read_fails_its_line_with_the_reason(as_staff, checking,
+                                                                                          monkeypatch):
+    drafted("w1")
+
+    class Unread(watching()):
+        def read(self):
+            raise ElasticUnavailable("could not reach Elasticsearch: refused")
+
+    monkeypatch.setattr(checks.marked_alerts, "Marked", Unread)
+    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases, live: {
+        case["case"]: {"survived": not case["tool_case"] or case["case"] in live, "alerts": []} for case in cases})
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    tools = [one for one in progress["lines"] if one["code"] == "attack_alerted" and one["subject"] in tool_requests()]
+    assert len(tools) == 6 and not any(one["passed"] for one in tools)
+    assert all("elastic_unavailable" in one["detail"] and one["note"] == "raw" for one in tools)
 
 
 def expecting(**given):

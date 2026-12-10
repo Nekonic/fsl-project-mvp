@@ -15,8 +15,10 @@ from django.utils import timezone
 from cr import config, errors
 from cr.config import configured
 from domain import addresses as drawing
+from domain import verdicts
 from domain.round_rules import Phase
-from domain.types import ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, ResponseRecord
+from domain.types import (ACTION_CASE, ENGINE_IDS, ENGINE_WAF, ENGINES, RESPONSE_VERSION, DetectionRecord,
+                          ResponseRecord)
 from sandbox import crs, customers, substrate, suricata
 from scoring import losses as referee
 from telemetry import waf_log
@@ -588,14 +590,27 @@ def close(found: Round) -> None:
 PROBE_CAPTURES = "/tmp/cr-probes"
 
 
-def check_alerts(allocation: Allocation, ids_rules: str, folder, cases: Sequence[Mapping]) -> dict[str, dict]:
+def live_records(cases: Sequence[Mapping], live: Mapping[str, Sequence[Mapping]]) -> list[DetectionRecord]:
+    marker = {case["case"]: case["marker"] for case in cases}
+    return [DetectionRecord(detection_id=f"{name}:live:{at}", timestamp=verdicts.RECORDING_TIME, src_ip=None,
+                            marker=marker[name], engine=ENGINE_WAF, rule=str(alert["rule"]),
+                            signature=str(alert["signature"]))
+            for name, alerts in live.items() if name in marker for at, alert in enumerate(alerts)]
+
+
+def check_alerts(allocation: Allocation, ids_rules: str, folder, cases: Sequence[Mapping],
+                 live: Mapping[str, Sequence[Mapping]] | None = None) -> dict[str, dict]:
+    live = live or {}
     reached = allocation_wired(allocation)
     recordings = [ruletest.Recording(case=case["case"], malicious=case["malicious"], tool_case=case["tool_case"],
                                      expect=case.get("expect"), marker=case["marker"], in_manifest=True,
-                                     folder=folder) for case in cases]
+                                     folder=folder, live=case["tool_case"] and case["case"] in live)
+                  for case in cases]
+    read = live_records(cases, live)
     found = {case["case"]: {"survived": False, "alerts": []} for case in cases}
     for engine, given in ((ENGINE_IDS, ids_rules), (ENGINE_WAF, crs.read(reached.gateway, reached.waf))):
-        for row in ruletest.judged(engine, given, reached, recordings, allocation.pk, allocation.pk)["cases"]:
+        for row in ruletest.judged(engine, given, reached, recordings, allocation.pk, allocation.pk,
+                                   live=read if engine == ENGINE_WAF else ())["cases"]:
             held = found[row["case"]]
             held["survived"] = held["survived"] or row["corroborated"] is True
             held["alerts"] += [f"{engine} {alert['rule']} {alert['signature']}" for alert in row["alerts"]]

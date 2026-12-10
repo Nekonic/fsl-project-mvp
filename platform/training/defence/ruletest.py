@@ -57,6 +57,7 @@ class Recording:
     marker: str
     in_manifest: bool
     folder: Path
+    live: bool = False
 
     @property
     def pcap(self) -> Path:
@@ -78,7 +79,7 @@ class Recording:
 
     def probe(self, engine: str) -> verdicts.Probe:
         return verdicts.Probe(case=self.case, malicious=self.malicious, marker=self.marker, expect=self.expect,
-                              recorded=self.recorded_for(engine), tool_case=self.tool_case)
+                              recorded=self.recorded_for(engine), tool_case=self.tool_case, live=self.live)
 
 
 def sha(body: str) -> str:
@@ -250,7 +251,7 @@ def failed(found: Sequence[dict]) -> dict:
 
 
 def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording], test_id: int,
-           round_id: int, attacks: Sequence[dict] = ()) -> dict:
+           round_id: int, attacks: Sequence[dict] = (), live: Sequence[DetectionRecord] = ()) -> dict:
     tested = [recording for recording in recordings
               if verdicts.untested_reason(recording.probe(engine), engine) is None]
     benign = [recording for recording in tested if not recording.malicious]
@@ -266,11 +267,14 @@ def judged(engine: str, given: Any, wired: Wired, recordings: Sequence[Recording
         requests = {}
     else:
         unseen = unseen_markers(attacks, test_id)
+        replaying = [recording for recording in tested if not recording.tool_case]
         with timed(round_id, engine, "replaying the recordings"):
-            replayed = waf_replayed(given, wired, tested, test_id,
+            replayed = waf_replayed(given, wired, replaying, test_id,
                                     [{**attack, "marker": unseen[attack["marker"]]} for attack in attacks])
-        probed = {recording.marker for recording in tested}
-        alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed})
+        probed = {recording.marker for recording in replaying}
+        read_live = {recording.marker for recording in tested if recording.tool_case}
+        alerts = waf_alerts({marker: answer for marker, answer in replayed.items() if marker in probed}) + [
+            alert for alert in live if alert.marker in read_live]
         refused = frozenset(marker for marker in probed if replayed.get(marker, {}).get("refused"))
         failed_benign = [recording.case for recording in benign
                          if replayed.get(recording.marker, {}).get("refused")]

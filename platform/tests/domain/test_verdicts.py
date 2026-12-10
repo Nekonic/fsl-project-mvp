@@ -39,6 +39,17 @@ def test_the_waf_cannot_replay_a_tool_case():
     assert "sqlmap" not in [c.case for c in result.cases]
 
 
+def test_a_tool_case_whose_waf_alerts_were_read_live_is_judged_on_the_waf_like_a_replayed_case():
+    probes = [*PROBES[:3], Probe("sqlmap", True, "m-sqlmap", expect="libinjection", tool_case=True, live=True)]
+    alerts = [alert(1, "m-sqlmap", "SQL Injection Attack Detected via libinjection", "942100")]
+
+    result = table(probes, alerts, "waf")
+
+    assert result.untested == ()
+    assert [(c.case, c.alerted, c.corroborated, c.recorded_run) for c in result.cases if c.case == "sqlmap"] == [
+        ("sqlmap", True, True, True)]
+
+
 def test_a_block_everything_rule_alerts_on_the_benign_case_and_corroborates_nothing():
     alerts = [alert(n, marker, "block everything SQL XSS") for n, marker in enumerate(["m-sqli", "m-xss", "m-browse"])]
 

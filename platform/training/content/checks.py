@@ -17,10 +17,12 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from cr import errors
+from domain.types import ENGINE_WAF
 from domain.wargames import benign_answered as benign_answered_by
 from sandbox import substrate
 from sandbox.stack_plan import SITE_ROLE
 from scoring import baseline as referee
+from telemetry import alerts as marked_alerts
 from training.attack import actions as attack
 from training.content import catalog
 from training.content import wargames as stored
@@ -40,6 +42,8 @@ JUDGE_OWNER = "root"
 JUDGE_MODE = 0o700
 DETAIL_LONGEST = 500
 ALERTS_LISTED = 50
+LIVE_WAIT_SECONDS = 15.0
+LIVE_EVERY_SECONDS = 1.0
 
 RANGE_READY = "range_ready"
 TARGET_CLOCK = "target_clock"
@@ -60,6 +64,7 @@ FAILURES = (errors.DomainError, OSError, ValueError)
 logger = logging.getLogger(__name__)
 pause = time.sleep
 clock = time.time
+ticking = time.monotonic
 
 
 def threaded(work: Callable[[], None]) -> None:
@@ -353,6 +358,7 @@ def fired(held: Allocation, declared: catalog.Wargame, case: Mapping[str, Any], 
           truth: Mapping[str, str]) -> dict[str, Any]:
     name, tool_case = case["name"], "tool" in case
     marker = f"check-{uuid.uuid4().hex[:12]}"
+    since = timezone.now()
     try:
         capture = defence.start_capture(held, name, TOOL_SECONDS if tool_case else HTTP_SECONDS)
         try:
@@ -366,8 +372,26 @@ def fired(held: Allocation, declared: catalog.Wargame, case: Mapping[str, Any], 
         written(folder, f"{name}.request.json", {key: hidden(value, truth) for key, value in probed.request.items()})
         written(folder, f"{name}.response.json", {"status": probed.status,
                                                   "body": referee.redact(probed.body, truth)})
-    return {"status": probed.status, "text": probed.body or probed.output, "tool_case": tool_case,
-            "manifest": {"marker": marker, "malicious": bool(case.get("malicious")), "tool_case": tool_case}}
+    found = {"status": probed.status, "text": probed.body or probed.output, "tool_case": tool_case,
+             "manifest": {"marker": marker, "malicious": bool(case.get("malicious")), "tool_case": tool_case}}
+    return {**found, **live_waf(held, marker, since)} if tool_case else found
+
+
+def live_waf(held: Allocation, marker: str, since: datetime) -> dict[str, Any]:
+    try:
+        watch = marked_alerts.Marked(held.slot, since)
+        began, seen = ticking(), None
+        while True:
+            watch.read()
+            found = [{"rule": one["rule"], "signature": one["signature"]} for one in watch.of(marker)
+                     if one["engine"] == ENGINE_WAF]
+            if (found and found == seen) or ticking() - began >= LIVE_WAIT_SECONDS:
+                return {"live": found}
+            seen = found
+            pause(LIVE_EVERY_SECONDS)
+    except FAILURES as failed:
+        logger.warning("check on allocation %s: the WAF alerts of %s were not read: %s", held.pk, marker, failed)
+        return {"live_error": said(failed)}
 
 
 def replayed_alerts(held: Allocation, declared: catalog.Wargame, folder: Path,
@@ -375,11 +399,14 @@ def replayed_alerts(held: Allocation, declared: catalog.Wargame, folder: Path,
     listed = [{"case": case.name, "malicious": case.malicious, "tool_case": case.tool_case, "expect": case.expect,
                "marker": sent[case.name]["manifest"]["marker"]}
               for case in declared.cases if "manifest" in sent.get(case.name, {})]
+    live = {name: one["live"] for name, one in sent.items() if "live" in one}
     try:
-        return defence.check_alerts(held, declared.ids_rules, folder, listed)
+        found = defence.check_alerts(held, declared.ids_rules, folder, listed, live)
     except FAILURES as failed:
         logger.warning("check on allocation %s: the recordings were not replayed: %s", held.pk, failed)
         return {one["case"]: {"survived": False, "alerts": [], "error": said(failed)} for one in listed}
+    return {name: {**one, "error": sent[name]["live_error"]}
+            if "live_error" in sent.get(name, {}) and not one.get("survived") else one for name, one in found.items()}
 
 
 def alerts_said(found: Mapping[str, Any]) -> str:

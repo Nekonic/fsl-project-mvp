@@ -21,3 +21,16 @@ def test_an_attack_alert_that_names_none_of_its_expect_does_not_count(board_roun
     found = rules.check_alerts(board_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", cases)
 
     assert found[LOGIN] == {"survived": False, "alerts": ["ids 1002 SQL login bypass"]}
+
+
+def test_a_tool_attack_is_judged_on_the_waf_by_the_alerts_the_check_read_live_under_its_marker(board_round, cyber_range,
+                                                                                               settings):
+    sqlmap = "board-sqli-orderby-sqlmap"
+    cases = [{"case": sqlmap, "malicious": True, "tool_case": True, "expect": "libinjection", "marker": f"probe-{sqlmap}"},
+             CASES[1]]
+    live = {sqlmap: [{"rule": "942100", "signature": "SQL Injection Attack Detected via libinjection"}]}
+
+    found = rules.check_alerts(board_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", cases, live)
+
+    assert found[sqlmap] == {"survived": True, "alerts": ["waf 942100 SQL Injection Attack Detected via libinjection"]}
+    assert {probe["marker"] for probe in cyber_range.gateway.probes} == {f"probe-{LISTED}"}

@@ -16016,3 +16016,25 @@ P10 leftovers from its ship report, and a CI failure.
   which counts the message and marks it in one step, and a restart chooses between the plain and the ended resume
   message and sends it under that same lock. The test ends its round only once the fresh session has started, so
   its order no longer rests on thread timing; 64 runs in parallel passed.
+
+## 2026-12-10 — A check reads a tool attack's WAF alerts live
+
+P11 review: the guide's 443 example could never pass its check. A check judged every attack request's alerts by
+replay only: the pcap through the version's IDS rules, and the recorded request through the live CRS on the scratch
+instance. A tool run is thousands of requests with no single recorded request, so the WAF never saw it in the check
+(`TOOL_CASE`), and its alerts came from the pcap alone. On 443 or 8443 the sensor between the WAF and the target sees
+only TLS, so a tool request whose `expect` names a WAF alert, as 보내 보기 offers it, failed `attack_alerted` with no
+alert on every check, and any port failed the same way once `expect` matched only the WAF. A round has no such gap: it
+reads the live alerts of both engines by marker.
+
+- After a tool request runs in a check, `checks.live_waf` reads the WAF alerts the check range raised under its marker,
+  as 보내 보기 does (`telemetry.alerts.Marked` on the check's slot, until a read finds alerts and the next finds the
+  same, at most 15 s). `rules.check_alerts` takes them per request; a tool recording so read is judged on the WAF like
+  a replayed one (`Probe.live`, `Recording.live`), with the benign requests' replayed WAF alerts still deciding which
+  signatures are noise. HTTP requests are replayed as before, and a round's replay of a WAF version still leaves tool
+  requests out.
+- A failed read leaves the tool request untested on the WAF, and its line, unless the IDS replay alone passed it,
+  names the read's error.
+- `remove_scratch_wargame` now passes over a human seat nobody took (no account, no name), as its entry above says;
+  it had taken one for a deleted learner's and refused until the round's rows were pruned, up to 60 minutes after
+  its range closed (`CR_RETAIN_CLOSED_MINUTES`).

@@ -137,6 +137,18 @@ def test_a_seat_whose_account_was_deleted_is_not_taken_for_staff(source, as_staf
     assert Wargame.objects.filter(pk=scratch).exists()
 
 
+def test_a_seat_nobody_took_is_an_empty_seat_not_a_deleted_learner(source, as_staff, staff):
+    scratch = made_scratch(as_staff)
+    left_open = played(scratch, attack=staff)
+    Player.objects.filter(round=left_open, side="defence").delete()
+    Player.objects.create(round=left_open, side="defence", client="human")
+
+    said = removed(scratch)
+
+    assert f"removed {scratch} (" in said
+    nothing_names(scratch, [left_open.pk])
+
+
 def test_a_wargame_with_an_open_range_is_kept_until_the_range_is_returned(source, as_staff, staff):
     scratch = made_scratch(as_staff)
     held = Allocation.objects.create(wargame_id=scratch, purpose="try", slot=3, expires_at=django_time.now(),

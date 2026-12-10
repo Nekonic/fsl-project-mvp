@@ -27,6 +27,7 @@ class Probe:
     expect: str | None = None
     recorded: bool = True
     tool_case: bool = False
+    live: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,7 +56,7 @@ class VerdictTable:
 def untested_reason(probe: Probe, engine: str) -> str | None:
     if not probe.recorded:
         return NOT_RECORDED
-    if probe.tool_case and engine == ENGINE_WAF:
+    if probe.tool_case and engine == ENGINE_WAF and not probe.live:
         return TOOL_CASE
     return None
 

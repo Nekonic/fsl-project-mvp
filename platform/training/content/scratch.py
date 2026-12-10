@@ -29,7 +29,8 @@ def seat(side: str, user, name: str) -> str:
 def learner_seats(found: Wargame) -> dict[int, list[str]]:
     seats: dict[int, list[str]] = defaultdict(list)
     for player in Player.objects.filter(round__in=rounds_of(found)).select_related("user").order_by("round_id", "side"):
-        if player.client == BOT or (player.user is not None and player.user.is_staff):
+        if player.client == BOT or (player.user is None and not player.username) or (
+                player.user is not None and player.user.is_staff):
             continue
         seats[player.round_id].append(seat(player.side, player.user, player.seated_username or ""))
     for record in records_of(found).select_related("attack_user", "defence_user"):
