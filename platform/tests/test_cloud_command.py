@@ -44,9 +44,11 @@ class Platform:
         return 200, {"removed": self.removed}
 
 
-def converge(platform):
-    clock = itertools.count()
-    return command().converge(platform, sleep=lambda seconds: None, clock=lambda: next(clock))
+def converge(platform, kept_ready=1, clock=None):
+    module = command()
+    module.prepare(platform)
+    ticks = itertools.count()
+    return module.fill(platform, kept_ready, sleep=lambda seconds: None, clock=clock or (lambda: next(ticks)))
 
 
 def test_up_builds_the_fabric_then_fills_the_pool_and_waits_until_every_slot_is_built_and_set_up():
@@ -79,7 +81,7 @@ def test_a_drifted_fabric_stops_up_before_any_slot_boots():
 def test_with_no_range_kept_ready_up_fills_nothing_and_waits_for_no_build(capsys):
     platform = Platform(refills=[slots("running", "idle")])
 
-    filled = command().converge(platform, 0, sleep=lambda seconds: None, clock=itertools.count().__next__)
+    filled = converge(platform, 0, clock=itertools.count().__next__)
 
     assert ("POST", "/pool/") in platform.calls and ("GET", "/") not in platform.calls, (
         "a learner's range still building is not waited for when compute.pool keeps none ready")
@@ -366,7 +368,8 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     monkeypatch.setattr(rebuild, "resume", lambda cloud, environment, address, sideload: calls.append("resume"))
     monkeypatch.setattr(rebuild, "rebuild", lambda cloud, environment, sideload: calls.append("rebuild")
                         or "203.0.113.8")
-    monkeypatch.setattr(module, "converge", lambda call, kept_ready: calls.append("converge"))
+    monkeypatch.setattr(module, "prepare", lambda call: calls.append("prepare"))
+    monkeypatch.setattr(module, "fill", lambda call, kept_ready: calls.append("fill"))
     monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import") or ["w1"])
     monkeypatch.setattr(module, "check_examples", lambda call, imported: calls.append(("check", imported)))
     monkeypatch.setattr(module.os, "environ", {})
@@ -376,8 +379,9 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     module.up(module.arguments(["up"]))
     module.up(module.arguments(["up", "--replace"]))
 
-    assert calls == ["resume", "import", "converge", ("check", ["w1"]), "rebuild", "import", "converge",
-                     ("check", ["w1"])]
+    assert calls == ["resume", "import", "prepare", ("check", ["w1"]), "fill", "rebuild", "import", "prepare",
+                     ("check", ["w1"]), "fill"], (
+        "the pool builds only a passed version, so a new store's examples are checked before the pool is filled")
 
 
 def test_every_line_up_prints_starts_with_the_time_it_was_printed():
@@ -448,7 +452,8 @@ def test_up_refresh_refreshes_the_standing_vm_in_place_and_builds_nothing(monkey
     monkeypatch.setattr(rebuild, "refresh", lambda cloud, address: calls.append(("refresh", address)) or 41.6)
     for name in ("rebuild", "resume"):
         monkeypatch.setattr(rebuild, name, lambda *args, name=name: calls.append(name))
-    monkeypatch.setattr(module, "converge", lambda call: calls.append("converge"))
+    monkeypatch.setattr(module, "prepare", lambda call: calls.append("prepare"))
+    monkeypatch.setattr(module, "fill", lambda call, kept_ready: calls.append("fill"))
     monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import") or [])
     monkeypatch.setattr(module, "check_examples", lambda call, imported: calls.append(("check", imported)))
     monkeypatch.setattr(module, "before_a_replace", lambda: calls.append("replace counted"))
@@ -581,14 +586,16 @@ def test_up_checks_the_examples_it_imported_waits_for_each_and_prints_its_lines(
 
 
 def test_up_checks_a_version_the_old_import_passed_without_a_check():
-    platform = Checking([{"id": "w1", "version": {"check_result": {"passed_by": "import"}}},
-                         {"id": "w2", "version": {"check_result": {"state": "passed", "lines": []}}}])
+    platform = Checking([{"id": "w1", "version": {"check_result": {"passed_by": "import"}}, "passed_version": 1},
+                         {"id": "w2", "version": {"check_result": {"state": "passed", "lines": []}},
+                          "passed_version": 1}])
 
     assert checked(platform, []) == {"w1": "passed"}
 
 
 def test_up_checks_nothing_when_every_version_holds_a_check_of_its_own():
-    platform = Checking([{"id": "w1", "version": {"check_result": {"state": "passed", "lines": []}}}])
+    platform = Checking([{"id": "w1", "version": {"check_result": {"state": "passed", "lines": []}},
+                          "passed_version": 1}])
 
     assert checked(platform, []) == {}
     assert platform.calls == [("staff_wargames", None)]
@@ -606,3 +613,17 @@ def test_an_example_whose_check_fails_stops_up_after_printing_the_failed_line(ca
     with pytest.raises(SystemExit, match="the check of w1 did not pass"):
         checked(platform, ["w1"])
     assert "FAIL judge_file reset: app 755" in capsys.readouterr().out
+
+
+def test_up_checks_again_an_example_an_earlier_run_left_with_no_passed_version():
+    platform = Checking([
+        {"id": "w1", "version": {"check_state": "failed", "check_result": {"state": "failed", "lines": []}},
+         "passed_version": None},
+        {"id": "w2", "version": {"check_state": "unchecked", "check_result": None}, "passed_version": None},
+        {"id": "w9", "version": {"check_state": "failed", "check_result": {"state": "failed", "lines": []}},
+         "passed_version": None},
+        {"id": "w3", "version": {"check_state": "unchecked", "check_result": None}, "passed_version": 2}])
+
+    assert checked(platform, []) == {"w1": "passed", "w2": "passed"}, (
+        "an interrupted or failed check of an example left it out of the lobby, and no screen starts a check; "
+        "a staff wargame of its own and a draft over a passed version are the staff's to check")

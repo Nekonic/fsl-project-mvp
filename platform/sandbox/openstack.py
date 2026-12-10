@@ -623,7 +623,8 @@ class OpenStack:
 
     @property
     def shares(self) -> dict[str, int]:
-        return {wargame: count for wargame, count in self.build.pool if count}
+        return {wargame: count for wargame, count in self.build.pool
+                if count and wargame in self.declared.definitions}
 
     def _quota_ranges(self) -> int:
         key = self._reaching().project

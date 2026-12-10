@@ -66,6 +66,8 @@ STORE_PROBE = (
 )
 STORE_EXEC = "sudo docker exec -i cr-postgres bash -s"
 PLATFORM_EXEC = "sudo docker exec -i cr-platform python -"
+PROBES_EXEC = (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T --user cr "
+               "--entrypoint bash platform -s")
 REGISTRY = "ghcr.io"
 OWNER = "nekonic"
 BUILDER = "cr-build-"
@@ -497,7 +499,8 @@ def back_up(old: Host, keep: int = 1, kind: str = POSTGRES) -> Path | None:
         environ = {**os.environ, "CR_PLATFORM_EXEC": shlex.join(["ssh", *old.options, old.target, PLATFORM_EXEC])}
         asked = ["--sqlite"]
     else:
-        environ = {**os.environ, "CR_STORE_EXEC": shlex.join(["ssh", *old.options, old.target, STORE_EXEC])}
+        environ = {**os.environ, "CR_STORE_EXEC": shlex.join(["ssh", *old.options, old.target, STORE_EXEC]),
+                   "CR_PROBES_EXEC": shlex.join(["ssh", *old.options, old.target, PROBES_EXEC])}
         asked = []
     done = subprocess.run([str(ROOT / "bin/backup"), "--keep", str(keep), *asked],
                           env=environ, capture_output=True, text=True)
@@ -853,6 +856,10 @@ def hand_over(new: Host, password: str, range_key: Path, store: Path | None,
         new.copy(store, f"{CHECKOUT}/backups/{store.name}")
         restored = new.ssh(f"cd {CHECKOUT} && {compose} stop {STORE_SERVICES} && {restore_command(store)}")
         print_what_the_restore_said(restored)
+        probes = probes_beside(store)
+        if probes is not None:
+            new.copy(probes, f"{CHECKOUT}/backups/{probes.name}")
+            print_what_the_restore_said(new.ssh(restore_probes_command(probes)))
     turnstile = turnstile_settings()
     if not turnstile:
         turnstile_off_said()
@@ -876,6 +883,20 @@ def restore_command(store: Path) -> str:
     return (f"sudo docker compose -f {CHECKOUT}/compose.yaml run --rm --no-deps -T "
             f"-v {CHECKOUT}/backups:/backups:ro --entrypoint gosu platform "
             f"cr python manage.py load_sqlite_store {shlex.quote(f'/backups/{store.name}')}")
+
+
+def probes_beside(store: Path) -> Path | None:
+    backup = backup_module()
+    if not backup.STAMPED.fullmatch(store.name):
+        return None
+    probes = backup.probes_beside(store)
+    return probes if probes.is_file() else None
+
+
+def restore_probes_command(probes: Path) -> str:
+    program = backup_module().PUT_PROBES.decode()
+    kept = shlex.quote(f"{CHECKOUT}/backups/{probes.name}")
+    return f"{{ printf '%s' {shlex.quote(program)}; cat {kept}; }} | {PROBES_EXEC}"
 
 
 def api_answers(address: str) -> bool:

@@ -537,6 +537,42 @@ def test_a_postgresql_archive_is_restored_by_bin_backup_s_own_restore_program(tm
     assert shlex.quote(module.backup_module().RESTORE) in restore
 
 
+
+def test_a_postgresql_backup_takes_the_probes_from_the_old_vm_over_ssh(monkeypatch, tmp_path):
+    module = rebuild()
+    old = module.Host("ubuntu", "203.0.113.7", tmp_path / "known_hosts", tmp_path / "id")
+    given = []
+    monkeypatch.setattr(module.subprocess, "run", lambda argv, env, **kw: given.append(env) or subprocess.CompletedProcess(
+        argv, 0, stdout=f"{tmp_path}/store-20261210T090000+0900.pgdump\n", stderr=""))
+
+    module.back_up(old)
+
+    reached = shlex.split(given[0]["CR_PROBES_EXEC"])
+    assert reached[0] == "ssh" and reached[-2] == old.target
+    assert reached[-1] == module.PROBES_EXEC and "compose.yaml run --rm --no-deps" in module.PROBES_EXEC, (
+        "bin/backup runs on the operator's host, where no cr-platform runs, and the old VM's platform is stopped")
+
+
+def test_the_probes_archive_beside_the_store_is_restored_on_the_new_vm_after_the_store(tmp_path):
+    module = rebuild()
+    store = tmp_path / "store-20261210T090000+0900.pgdump"
+    store.write_bytes(b"PGDMP")
+    probes = tmp_path / "probes-20261210T090000+0900.tar"
+    probes.write_bytes(b"tar")
+    key = tmp_path / "range-key"
+    key.write_bytes(b"-----BEGIN OPENSSH PRIVATE KEY-----\n")
+    platform = NewPlatform()
+
+    module.hand_over(platform, "secret", key, store)
+
+    assert f"copy {probes} /opt/cr/backups/{probes.name}" in platform.ran
+    [put] = [command for command in platform.ran if "probes.restoring" in command]
+    assert put.endswith(f"cat /opt/cr/backups/{probes.name}; }} | {module.PROBES_EXEC}")
+    assert shlex.quote(module.backup_module().PUT_PROBES.decode()) in put
+    assert platform.ran.index(restoring(platform.ran)) < platform.ran.index(put) < len(platform.ran) - 1, (
+        "the probes go in while platform and refill are stopped, before they start again")
+
+
 HEAD = "1" * 40
 BASE = "2" * 40
 

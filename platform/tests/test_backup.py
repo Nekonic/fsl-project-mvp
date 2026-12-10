@@ -42,6 +42,7 @@ def backup(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(module, "BACKUPS", backups)
     monkeypatch.delenv("CR_PLATFORM_EXEC", raising=False)
     monkeypatch.delenv("CR_STORE_EXEC", raising=False)
+    monkeypatch.delenv("CR_PROBES_EXEC", raising=False)
 
     def invoke(*asked):
         monkeypatch.setattr(sys, "argv", ["backup", *(asked or ("--sqlite",))])
@@ -480,3 +481,12 @@ def test_a_restore_hands_the_probes_archive_beside_the_store_to_the_platform(bac
     assert sent.startswith(backup.module.PUT_PROBES)
     assert sent[len(backup.module.PUT_PROBES):] == (backups / "probes-20261210T090000+0900.tar").read_bytes()
     assert backup.module.put_probes(backups / "store-20261101T000000+0900.pgdump") is None
+
+
+def test_the_probes_are_reached_through_a_new_container_of_the_platform_service_so_a_stopped_platform_is_no_bar(backup):
+    command = shlex.split(backup.module.PROBES_EXEC)
+
+    assert command[:4] == ["docker", "compose", "-f", str(ROOT / "compose.yaml")]
+    assert command[4:] == ["run", "--rm", "--no-deps", "-T", "--user", "cr", "--entrypoint", "bash", "platform", "-s"], (
+        "a replace stops platform and refill before the backup, and a restore runs while they are stopped, so "
+        "docker exec into cr-platform has no container to reach")

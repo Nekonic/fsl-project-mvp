@@ -370,3 +370,16 @@ def test_a_slot_s_sensor_starts_on_the_rules_its_own_wargame_names(cloud):
 
     assert started == {"w1": declared["w1"].ids_rules, "w2": declared["w2"].ids_rules}
     assert started["w1"] != started["w2"], "a corp round would start on the board's signatures"
+
+
+def test_the_pool_keeps_no_range_of_a_wargame_with_no_passed_version(cloud):
+    declared = fakecloud.adapter(cloud).declared
+    signed = OpenStackConfig(keystone="http://127.0.0.1:1", user="u", password="p", project="cr",
+                             ssh_key="/nonexistent", region="RegionOne", interface="public", domain="Default")
+    unchecked = dataclasses.replace(declared, definitions={"w2": declared.definitions["w2"]})
+
+    kept = openstack.connect(dataclasses.replace(signed, pool="w1=1 w2=1"), unchecked)
+
+    assert kept.shares == {"w2": 1}, (
+        "an imported example is unchecked until its check passes; a pool build of it fails as naming no target image "
+        "and stops up before any check")

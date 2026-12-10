@@ -175,12 +175,15 @@ def _refilled(call):
     return slots if all(slot["refill"]["state"] == "idle" for slot in slots) else None
 
 
-def converge(call, kept_ready: int = 1, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
+def prepare(call) -> None:
     _done(call, "POST", "/fabric/")
     removed = _done(call, "DELETE", "/leftovers/")["removed"]
     if removed:
         print("removed what an earlier range left: " + ", ".join(f"{r['kind']} {r['id']}" for r in removed),
               flush=True)
+
+
+def fill(call, kept_ready: int = 1, sleep=time.sleep, clock=time.monotonic) -> list[dict]:
     filled = _done(call, "POST", "/pool/")["slots"]
     if not kept_ready:
         print("compute.pool keeps no range ready; a range is built when a learner presses", flush=True)
@@ -213,12 +216,14 @@ def import_examples(platform, root: Path = ROOT) -> list[str]:
     return imported
 
 
-def owed_checks(platform, imported: list[str]) -> list[str]:
+def owed_checks(platform, imported: list[str], root: Path = ROOT) -> list[str]:
     status, listed = platform.operation("staff_wargames")
     if status != 200:
         raise Refused(f"cloud: listing the stored wargames answered {status}: {said(listed)}")
+    examples = {wargame for wargame, _ in example_wargames(root)}
     return [one["id"] for one in listed
-            if one["id"] in imported or (one.get("version") or {}).get("check_result") == PASSED_BY_IMPORT]
+            if one["id"] in imported or (one.get("version") or {}).get("check_result") == PASSED_BY_IMPORT
+            or (one["id"] in examples and one.get("version") and one.get("passed_version") is None)]
 
 
 def check_line(line: dict) -> str:
@@ -280,8 +285,9 @@ def up(args: argparse.Namespace) -> str:
         rebuild.resume(cloud, environment, address, args.sideload)
     platform = Platform(address)
     imported = import_examples(platform)
-    converge(platform, cloud.kept_ready)
+    prepare(platform)
     check_examples(platform, imported)
+    fill(platform, cloud.kept_ready)
     return address
 
 
