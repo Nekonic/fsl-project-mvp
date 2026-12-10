@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from training.content import problems as service
-from training.content import serializers, wargames
+from training.content import checks, serializers, wargames
 from users import permissions
 
 CATALOG = ["catalog"]
@@ -135,8 +135,7 @@ class Wargames(APIView):
         asked.is_valid(raise_exception=True)
         files = service.waf_files()
         return Response(serializers.StaffWargameLine(
-            [{**wargames.summary(found), "deleted": found.deleted, "waf_files": files,
-              "probes": service.probes_of(found.pk)}
+            [{**wargames.summary(found), "deleted": found.deleted, "waf_files": files}
              for found in wargames.listed(asked.validated_data["include_deleted"])], many=True).data)
 
     @extend_schema(tags=STAFF, request=serializers.WargameExport, responses={201: serializers.StoredWargame},
@@ -184,3 +183,17 @@ class WargameImport(APIView):
         found = wargames.import_document(request.data, author=request.user,
                                          into=request.query_params.get("into") or None)
         return Response(stored_wargame(found), status=status.HTTP_201_CREATED)
+
+
+class WargameCheck(APIView):
+    permission_classes = [permissions.IsStaff]
+
+    @extend_schema(tags=STAFF, responses=serializers.WargameCheck, operation_id="staff_wargame_check_progress")
+    def get(self, request, wargame_id: str):
+        return Response(serializers.WargameCheck(checks.progress(wargame_id)).data)
+
+    @extend_schema(tags=STAFF, request=None, responses={202: serializers.CheckStarted},
+                   operation_id="staff_wargame_check")
+    def post(self, request, wargame_id: str):
+        held = checks.start(wargame_id, request.user)
+        return Response(serializers.CheckStarted(held).data, status=status.HTTP_202_ACCEPTED)

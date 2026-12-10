@@ -414,3 +414,69 @@ def test_a_backup_counts_the_wargames_and_every_version_they_hold():
     assert {"training_wargame", "training_wargameversion"} <= tables, (
         "a wargame lives only in the store since its versions left the repo; a backup that never counts them "
         "cannot show they were kept")
+
+
+def probes_tar(path):
+    import tarfile
+
+    folder = path.parent / "data" / "probes" / "w1" / "v1"
+    folder.mkdir(parents=True)
+    (folder / "manifest.json").write_text("{}")
+    with tarfile.open(path, "w") as archive:
+        archive.add(path.parent / "data" / "probes", arcname="probes")
+    return path
+
+
+def test_a_backup_archives_the_recorded_probes_beside_the_store_under_the_same_stamp(backup, monkeypatch, tmp_path):
+    answer = probes_tar(tmp_path / "answer.tar")
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > /dev/null; cat {answer}"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    kept = backups / "store-20261210T090000+0900.pgdump"
+    kept.write_bytes(b"PGDMP")
+
+    beside, size = backup.module.take_probes(kept)
+
+    assert beside.name == "probes-20261210T090000+0900.tar" and size == answer.stat().st_size
+    assert beside.read_bytes() == answer.read_bytes()
+
+
+def test_an_answer_that_is_not_a_tar_keeps_no_probes_archive(backup, monkeypatch, tmp_path):
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", "cat > /dev/null; echo refused"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    kept = backups / "store-20261210T090000+0900.pgdump"
+    kept.write_bytes(b"PGDMP")
+
+    with pytest.raises(SystemExit, match="not a tar archive"):
+        backup.module.take_probes(kept)
+    assert backup.kept() == [kept.name]
+
+
+def test_thinning_removes_the_probes_of_every_store_backup_it_removes(backup):
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    for stamp in ("20261208T000000+0900", "20261209T000000+0900", "20261210T000000+0900"):
+        (backups / f"store-{stamp}.pgdump").write_bytes(b"PGDMP")
+        (backups / f"probes-{stamp}.tar").write_bytes(b"tar")
+
+    backup.module.thin(backups / "store-20261210T000000+0900.pgdump", 2)
+
+    assert backup.kept() == ["probes-20261209T000000+0900.tar", "probes-20261210T000000+0900.tar",
+                             "store-20261209T000000+0900.pgdump", "store-20261210T000000+0900.pgdump"]
+
+
+def test_a_restore_hands_the_probes_archive_beside_the_store_to_the_platform(backup, monkeypatch, tmp_path):
+    received = tmp_path / "received"
+    monkeypatch.setenv("CR_PROBES_EXEC", shlex.join(["sh", "-c", f"cat > {received}"]))
+    backups = backup.module.BACKUPS
+    backups.mkdir()
+    archive = backups / "store-20261210T090000+0900.pgdump"
+    archive.write_bytes(b"PGDMP")
+    probes_tar(backups / "probes-20261210T090000+0900.tar")
+
+    assert backup.module.put_probes(archive) == backups / "probes-20261210T090000+0900.tar"
+    sent = received.read_bytes()
+    assert sent.startswith(backup.module.PUT_PROBES)
+    assert sent[len(backup.module.PUT_PROBES):] == (backups / "probes-20261210T090000+0900.tar").read_bytes()
+    assert backup.module.put_probes(backups / "store-20261101T000000+0900.pgdump") is None

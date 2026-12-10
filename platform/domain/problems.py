@@ -20,14 +20,15 @@ class WargameCatalog:
     takes_loot: bool = False
 
 
-def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog]) -> list[FieldError]:
+def validate_problem(doc: object, catalog: Mapping[str, WargameCatalog],
+                     unchecked: frozenset[str] = frozenset()) -> list[FieldError]:
     if not isinstance(doc, Mapping):
         return [FieldError("", "not_an_object")]
     problem = doc.get("problem")
     if not isinstance(problem, Mapping):
         return [FieldError("problem", "required")]
 
-    errors = _problem(problem, catalog)
+    errors = _problem(problem, catalog, unchecked)
     wargame = catalog.get(problem["wargame"]) if _named_in(problem.get("wargame"), catalog) else None
 
     setup = doc.get("round")
@@ -68,12 +69,13 @@ def seats_attack(side: object) -> bool:
     return side in tuple(Side) and Side(side) in ATTACK_SEATS
 
 
-def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog]) -> list[FieldError]:
+def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog], unchecked: frozenset[str]) -> list[FieldError]:
     errors = unknown_fields(problem, PROBLEM_FIELDS + STORED_STAMPS, "problem", PROBLEM_FIELDS)
     if problem.get("side") not in tuple(Side):
         errors.append(FieldError("problem.side", "not_a_choice", (("choices", tuple(Side)),)))
     if not _named_in(problem.get("wargame"), catalog):
-        errors.append(FieldError("problem.wargame", "unknown_wargame", allowed(catalog)))
+        refused = "wargame_not_checked" if _named_in(problem.get("wargame"), dict.fromkeys(unchecked)) else "unknown_wargame"
+        errors.append(FieldError("problem.wargame", refused, allowed(catalog)))
     if not _text(problem.get("title")):
         errors.append(FieldError("problem.title", "required"))
     for name in ("summary", "body"):

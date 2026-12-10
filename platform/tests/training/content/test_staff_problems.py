@@ -293,13 +293,6 @@ def test_a_learner_is_refused_every_staff_problem_route(saved, as_learner):
     refused(as_learner.post("/api/staff/problems/validate/", factories.round_problem(), format="json"), 403, "not_staff")
 
 
-def test_the_staff_wargame_list_says_when_a_wargame_s_probes_were_recorded_and_how_many_cases_they_hold(source, as_staff):
-    listed = {wargame["id"]: wargame for wargame in as_staff.get("/api/staff/wargames/").json()}
-
-    board = listed["w1"]["probes"]
-    assert board["recorded_at"] and 0 < board["recorded"] <= board["total"]
-
-
 def test_the_check_of_an_empty_draft_names_what_publishing_it_still_needs_while_saving_the_draft_succeeds(
         source, as_staff):
     draft = factories.round_problem({"summary": "", "body": ""}, bot_steps=[])

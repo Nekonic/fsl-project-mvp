@@ -15,7 +15,7 @@ HTTP = ("*/views*.py", "*/serializers.py", "*/urls.py", "cr/urls.py", "cr/handle
 HTTP_LAYER = 10
 COORDINATORS = ("training/round/lifecycle.py", "training/round/allocation.py",
                 "training/round/site.py", "training/round/retention.py", "training/traffic/customers.py",
-                "training/content/probes.py", "training/round/bot_runs.py", "training/round/records.py",
+                "training/content/checks.py", "training/round/bot_runs.py", "training/round/records.py",
                 "training/round/debrief.py", "training/round/reading.py")
 LAYERS = (
     (HTTP_LAYER, HTTP),
@@ -204,7 +204,7 @@ SURFACES = {
     "users": {"users/permissions.py", "users/vpn.py"},
     "telemetry": {"telemetry/events.py", "telemetry/alerts.py", "telemetry/waf_log.py", "telemetry/command_log.py"},
     "scoring": set(SCORING_SURFACE),
-    "training/content": {"training/content/problems.py", "training/content/probes.py", "training/content/bot_catalog.py",
+    "training/content": {"training/content/problems.py", "training/content/checks.py", "training/content/bot_catalog.py",
                          "training/content/wargames.py"},
     "training/round": {"training/round/lifecycle.py", "training/round/allocation.py", "training/round/auth.py"},
     "training/traffic": {"training/traffic/customers.py"},

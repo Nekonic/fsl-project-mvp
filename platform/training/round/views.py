@@ -415,32 +415,6 @@ class StaffPool(MatchView):
         return shown_removed(sandbox.empty_pool())
 
 
-class RecordProbes(MatchView):
-    permission_classes = [permissions.IsStaff]
-
-    @extend_schema(tags=STAFF_TAGS, request=None, responses={202: serializers.ProbeAllocation},
-                   operation_id="staff_probes_record")
-    def post(self, request, wargame_id: str):
-        held = service.record_probes(wargame_id, request.user)
-        return Response(serializers.ProbeAllocation(held).data, status=status.HTTP_202_ACCEPTED)
-
-
-class ProbeRecordings(MatchView):
-    permission_classes = [permissions.IsStaff]
-
-    @extend_schema(tags=STAFF_TAGS, responses=serializers.ProbeRecordings, operation_id="staff_probes_download")
-    def get(self, request, wargame_id: str):
-        return Response(serializers.ProbeRecordings({"files": service.probe_recordings(wargame_id)}).data)
-
-
-class ProbeProgress(MatchView):
-    permission_classes = [permissions.IsStaff]
-
-    @extend_schema(tags=STAFF_TAGS, responses=serializers.ProbeProgress, operation_id="staff_probes_progress")
-    def get(self, request, allocation_id: int):
-        return Response(serializers.ProbeProgress(asdict(service.probe_progress(allocation_id))).data)
-
-
 class Passthrough(renderers.BaseRenderer):
     media_type = "*/*"
     format = "site"

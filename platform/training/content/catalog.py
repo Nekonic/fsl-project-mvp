@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +21,6 @@ from domain.wargames import (
     round_cases,
 )
 
-PROBES = Path("wargames") / "{wargame}" / "probes" / "manifest.json"
 CUSTOMER_TRAFFIC = Path(__file__).resolve().parents[1] / "traffic" / "customers.yaml"
 OBJECTIVE_DEFAULTS = {"values_any": {"min_matched": 1}, "values_all": {"coverage": 1.0}}
 
@@ -52,13 +50,6 @@ class Objective:
 
 
 @dataclass(frozen=True)
-class Probes:
-    image: str
-    recorded_at: str
-    cases: dict[str, Any]
-
-
-@dataclass(frozen=True)
 class Wargame:
     id: str
     name: str
@@ -66,7 +57,6 @@ class Wargame:
     document: Mapping[str, Any]
     cases: tuple[Case, ...]
     objectives: tuple[Objective, ...]
-    probes: Probes | None
     benign_requests: tuple[str, ...] = ()
     limit_floor_rpm: int | None = None
     limit_floor_burst: int | None = None
@@ -95,10 +85,6 @@ class Wargame:
         return (self.host,)
 
     @property
-    def recorded(self) -> frozenset[str]:
-        return frozenset(self.probes.cases) if self.probes else frozenset()
-
-    @property
     def secret_rotates(self) -> bool:
         return RESET in self.judge_files
 
@@ -117,7 +103,7 @@ class Wargame:
         return WargameCatalog(takes_loot=self.takes_loot)
 
 
-def built(wargame_id: str, version: int, document: Mapping[str, Any], source: Path, name: str = "",
+def built(wargame_id: str, version: int, document: Mapping[str, Any], name: str = "",
           lead: str = "", about: str = "") -> Wargame:
     broken = document_errors(document, SITE_PORTS)
     if broken:
@@ -128,7 +114,7 @@ def built(wargame_id: str, version: int, document: Mapping[str, Any], source: Pa
     return Wargame(
         id=wargame_id, name=name, lead=lead, about=about, version=version, document=document,
         cases=tuple(case_of(entry) for entry in round_cases(document)),
-        objectives=objectives_of(document), probes=read_probes(Path(source) / str(PROBES).format(wargame=wargame_id)),
+        objectives=objectives_of(document),
         benign_requests=benign,
         limit_floor_rpm=limit_floor(floor) if floor else None,
         limit_floor_burst=limit_burst_floor(floor) if floor else None,
@@ -168,14 +154,3 @@ def customer_traffic(path: Path = CUSTOMER_TRAFFIC) -> dict[str, Any]:
         return checked(loaded(path))
     except TrafficRefused as refused:
         raise CatalogBroken(f"{path}: {refused}") from None
-
-
-def read_probes(manifest: Path) -> Probes | None:
-    if not manifest.is_file():
-        return None
-    try:
-        declared = json.loads(manifest.read_text(encoding="utf-8"))
-        return Probes(image=declared["image"], recorded_at=declared["recorded_at"],
-                      cases=dict(declared.get("cases") or {}))
-    except (KeyError, TypeError, ValueError) as broken:
-        raise CatalogBroken(f"{manifest} is malformed: {broken!r}") from broken

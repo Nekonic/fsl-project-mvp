@@ -32,7 +32,6 @@ from telemetry import waf_log
 from training.attack import actions as attack
 from training.attack import origins
 from training.content import bot_catalog
-from training.content import probes
 from training.content import problems as content
 from training.defence import kibana_gate
 from training.defence import rules as defence
@@ -916,15 +915,3 @@ def site_requests(found: Round, playing: list[Player], after: int = 0) -> list[d
     if not playing:
         raise errors.NotAPlayer()
     return site.requests_of(found, playing, after)
-
-
-def record_probes(wargame_id: str, user) -> Allocation:
-    return probes.record(wargame_id, user)
-
-
-def probe_recordings(wargame_id: str) -> list[dict[str, str]]:
-    return probes.recordings(wargame_id)
-
-
-def probe_progress(allocation_id: int) -> probes.Progress:
-    return probes.progress(allocation_id)

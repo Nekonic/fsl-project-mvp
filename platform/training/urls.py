@@ -25,6 +25,7 @@ content_urls = [
     path("staff/wargames/import/", content.WargameImport.as_view()),
     path("staff/wargames/<str:wargame_id>/", content.OneWargame.as_view()),
     path("staff/wargames/<str:wargame_id>/export/", content.WargameExport.as_view()),
+    path("staff/wargames/<str:wargame_id>/check/", content.WargameCheck.as_view()),
 ]
 
 defence_urls = [
@@ -83,9 +84,6 @@ round_urls = [
     path("staff/range/fabric/", rounds.StaffFabric.as_view()),
     path("staff/range/leftovers/", rounds.StaffLeftovers.as_view()),
     path("staff/range/pool/", rounds.StaffPool.as_view()),
-    path("staff/wargames/<str:wargame_id>/probes/record/", rounds.RecordProbes.as_view()),
-    path("staff/wargames/<str:wargame_id>/probes/", rounds.ProbeRecordings.as_view()),
-    path("staff/probes/<int:allocation_id>/", rounds.ProbeProgress.as_view()),
 ]
 
 gate = [

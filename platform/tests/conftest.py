@@ -57,10 +57,13 @@ def example_wargames(request):
         return
     request.getfixturevalue(store)
     from training.content import wargames
+    from training.models import WargameVersion
 
     wargames.forget()
     for _, document in example_documents():
         wargames.import_document(document)
+    WargameVersion.objects.update(check_state=wargames.PASSED)
+    wargames.forget()
     yield
     wargames.forget()
 

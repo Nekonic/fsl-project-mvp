@@ -5,7 +5,7 @@ import pytest
 from cr.config import SITE_PORTS, WafConfig
 from domain.wargames import export_errors
 from tests.shape import refused
-from tests.training.content.conftest import RECORDED, REPO, example
+from tests.training.content.conftest import REPO, example
 from training.content import catalog
 from training.content import wargames as stored
 from training.models import WargameVersion
@@ -49,7 +49,7 @@ def test_the_limit_req_floor_comes_from_the_common_customers_file_for_every_warg
 def test_a_wargame_with_no_benign_requests_has_no_customers_and_no_floor(tmp_path):
     document = {**example("w2")["document"], "benign_requests": []}
 
-    corp = catalog.built("w2", 1, document, tmp_path)
+    corp = catalog.built("w2", 1, document)
 
     assert corp.benign_cases == ()
     assert (corp.limit_floor_rpm, corp.limit_floor_burst) == (None, None)
@@ -102,11 +102,6 @@ def test_every_wargame_keeps_its_named_benign_cases(db, wargame_id):
         "the benign cases are what the rule test replays; deleting one lets a rule that blocks everything go live")
 
 
-def test_the_probe_manifest_marks_its_cases_recorded(source, db):
-    assert stored.read("w1").recorded == frozenset(RECORDED)
-    assert stored.read("w2").recorded == frozenset()
-
-
 def test_each_objective_keeps_the_judge_it_names_the_rule_that_judge_reads_and_the_attacks_aimed_at_it(db):
     board, corp = stored.read("w1"), stored.read("w2")
 
@@ -123,7 +118,7 @@ def test_an_objective_no_attack_aims_at_carries_no_cases(tmp_path):
     for entry in document["attack_requests"]:
         entry["objectives"] = []
 
-    board = catalog.built("w1", 1, document, tmp_path)
+    board = catalog.built("w1", 1, document)
 
     assert [tier.rule for tier in board.objectives] == [
         {"judge": "values_any", "min_matched": 1}, {"judge": "values_account", "account": "admin"},
@@ -147,7 +142,7 @@ def test_the_wargame_steps_come_from_its_document(db):
 
 
 def test_a_wargame_without_steps_has_none(tmp_path):
-    assert catalog.built("w2", 1, {**example("w2")["document"], "missions": []}, tmp_path).missions == ()
+    assert catalog.built("w2", 1, {**example("w2")["document"], "missions": []}).missions == ()
 
 
 def test_a_stored_version_the_checks_refuse_is_a_server_fault(db, as_staff):
@@ -170,7 +165,7 @@ def test_a_wargame_reads_its_own_target_image_port_and_starting_ids_rules(tmp_pa
     document = {**example("w2")["document"], "image": "5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", "port": 8443,
                 "ids_rules": rules}
 
-    corp = catalog.built("w2", 1, document, tmp_path)
+    corp = catalog.built("w2", 1, document)
     assert (corp.target_image, corp.port, corp.ids_rules) == ("5b1f0c6e-8f0a-4c1e-9d7a-3f2a1e0b9c11", 8443, rules)
 
 
@@ -179,20 +174,12 @@ def test_staff_list_the_stored_wargames_with_their_versions(source, as_staff):
 
     assert [wargame["id"] for wargame in listed] == ["w1", "w2"]
     board = listed[0]
-    assert {key: value for key, value in board.items() if key not in ("version", "probes")} == {
+    assert {key: value for key, value in board.items() if key != "version"} == {
         "id": "w1", **example("w1")["wargame"], "revision": 1, "passed_version": 1, "deleted": None,
         "waf_files": list(WafConfig().files)}
     assert {key: value for key, value in board["version"].items() if key != "saved"} == {
-        "number": 1, "author": None, "check_state": "passed", "check_result": {"passed_by": "import"}}
-    assert board["probes"]["recorded"] == len(RECORDED)
+        "number": 1, "author": None, "check_state": "passed", "check_result": None}
 
 
 def test_a_learner_is_refused_the_wargame_list(source, as_learner):
     refused(as_learner.get("/api/staff/wargames/"), 403, "not_staff")
-
-
-def test_a_broken_probe_manifest_is_a_server_fault_not_the_staff_member_s(source, as_staff):
-    (source / "wargames" / "w1" / "probes" / "manifest.json").write_text("{}")
-    stored.forget()
-
-    refused(as_staff.get("/api/staff/wargames/"), 500, "server_error")

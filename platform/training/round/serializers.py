@@ -368,24 +368,6 @@ class Pool(serializers.Serializer):
     slots = SlotStanding(many=True)
 
 
-class ProbeAllocation(serializers.Serializer):
-    allocation = serializers.IntegerField(source="pk")
-
-
-class ProbeFailure(serializers.Serializer):
-    case = serializers.CharField()
-    code = serializers.CharField()
-
-
-class ProbeProgress(serializers.Serializer):
-    allocation = serializers.IntegerField()
-    wargame = serializers.CharField()
-    state = serializers.CharField()
-    total = serializers.IntegerField()
-    done = serializers.ListField(child=serializers.CharField())
-    failed = ProbeFailure(many=True)
-
-
 class PaceLine(serializers.Serializer):
     per_window = serializers.IntegerField()
     window_s = serializers.IntegerField()
@@ -507,12 +489,3 @@ class RecordShown(RecordLine):
     score = serializers.JSONField(allow_null=True)
     debrief = serializers.JSONField()
     bot = serializers.JSONField()
-
-
-class RecordedFile(serializers.Serializer):
-    name = serializers.CharField()
-    content = serializers.CharField()
-
-
-class ProbeRecordings(serializers.Serializer):
-    files = RecordedFile(many=True)

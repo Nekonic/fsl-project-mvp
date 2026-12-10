@@ -1,6 +1,8 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from training.content.checks import CODES as CHECK_CODES
+from training.content.checks import STATES as CHECK_STATES
 from training.content.problems import matchups_of
 from training.models import PROBLEM_SIDES
 
@@ -77,12 +79,6 @@ class Posture(serializers.Serializer):
     waf_files = serializers.DictField(child=serializers.CharField(allow_blank=True, trim_whitespace=False))
 
 
-class RecordedProbes(serializers.Serializer):
-    recorded_at = serializers.DateTimeField()
-    recorded = serializers.IntegerField()
-    total = serializers.IntegerField()
-
-
 class WargameFields(serializers.Serializer):
     name = serializers.CharField()
     lead = serializers.CharField(allow_blank=True, required=False, default="")
@@ -123,7 +119,30 @@ class WargamesQuery(serializers.Serializer):
 class StaffWargameLine(StaffWargame):
     deleted = serializers.DateTimeField(allow_null=True)
     waf_files = serializers.ListField(child=serializers.CharField())
-    probes = RecordedProbes(allow_null=True)
+
+
+class CheckLine(serializers.Serializer):
+    code = serializers.ChoiceField(choices=list(CHECK_CODES))
+    subject = serializers.CharField(allow_blank=True)
+    passed = serializers.BooleanField()
+    detail = serializers.CharField(allow_blank=True, trim_whitespace=False)
+
+
+class WargameCheck(serializers.Serializer):
+    wargame = serializers.CharField()
+    version = serializers.IntegerField()
+    check_state = serializers.ChoiceField(choices=["unchecked", "passed", "failed"])
+    state = serializers.ChoiceField(choices=list(CHECK_STATES), allow_null=True)
+    allocation = serializers.IntegerField(allow_null=True)
+    started = serializers.DateTimeField(allow_null=True)
+    finished = serializers.DateTimeField(allow_null=True)
+    lines = CheckLine(many=True)
+
+
+class CheckStarted(serializers.Serializer):
+    wargame = serializers.CharField(source="wargame_id")
+    version = serializers.IntegerField(source="checked_version")
+    allocation = serializers.IntegerField(source="pk")
 
 
 class StoredWargame(StaffWargame):

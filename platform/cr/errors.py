@@ -49,7 +49,7 @@ class Invalid(DomainError):
         "turnstile_failed", "turnstile_required",
         "password_too_common", "password_entirely_numeric", "password_too_similar",
         "not_an_object", "not_a_choice", "not_a_text", "not_a_boolean", "not_a_text_list", "not_a_positive_integer",
-        "unknown_field", "unknown_wargame",
+        "unknown_field", "unknown_wargame", "wargame_not_checked",
         "matchup_not_allowed", "missions_need_attack_seat", "one_bot_step",
         "name_taken", "unknown_step", "step_not_allowed",
         "problem_not_allowed", "not_a_check", "not_a_key", "duplicate_key", "loot_format", "loot_not_accounts", "same_account", "creator_unseated", "wrong_password",
@@ -74,7 +74,7 @@ class NotFound(DomainError):
     status = 404
     codes = frozenset({"not_found", "unknown_case", "unknown_tool", "unknown_run", "unknown_origin", "unknown_user",
                        "unknown_block", "unknown_round", "unknown_allocation", "unknown_problem", "unknown_posture",
-                       "unknown_bot_run", "unknown_record", "no_recordings"})
+                       "unknown_bot_run", "unknown_record"})
 
 
 class NotAllowed(DomainError):
@@ -96,7 +96,7 @@ class Conflict(DomainError):
         "conflict", "round_not_started", "round_closed", "round_running", "origins_spent", "origin_blocked", "stale_version",
         "stale_revision", "already_playing", "player_taken", "in_use",
         "own_account", "loot_not_taken", "allocation_closed", "players_open", "objective_fallen", "round_started",
-        "probe_running", "round_open", "range_not_cloud",
+        "check_running", "round_open", "range_not_cloud",
         "vpn_ports_full", "range_held", "account_in_play", "staff_account", "playing_elsewhere",
     })
 

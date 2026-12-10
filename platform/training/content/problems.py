@@ -23,10 +23,6 @@ PROBLEM_DEFAULTS = {"summary": "", "body": "", "published": False}
 POSTURE_KEYS = ("name", "suricata_rules", "waf_files")
 
 
-def source() -> Path:
-    return Path(settings.CR_SOURCE)
-
-
 def read_catalog() -> dict[str, catalog.Wargame]:
     return {wargame.id: wargame for wargame in stored_wargames.usable()}
 
@@ -49,6 +45,14 @@ def wargame_ids() -> set[str]:
 
 def wargame_held_until_commit(wargame_id: str) -> None:
     stored_wargames.held_until_commit(wargame_id, "wargame")
+
+
+def forget_wargames() -> None:
+    stored_wargames.forget()
+
+
+def wargame_refusal(wargame_id: str) -> errors.Invalid:
+    return stored_wargames.refusal(wargame_id, "wargame")
 
 
 def snapshot_cases(snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -79,11 +83,10 @@ def with_expect(rows, expects: Mapping[str, str | None]) -> list[dict]:
     return [{**row, "expect": expects.get(row["case"])} for row in rows]
 
 
-def probes_of(wargame_id: str) -> dict | None:
-    held = read_catalog().get(wargame_id)
-    if held is None or held.probes is None:
-        return None
-    return {"recorded_at": held.probes.recorded_at, "recorded": len(held.recorded), "total": len(held.cases)}
+def probes_of(snapshot: Mapping[str, Any]) -> tuple[Path, dict[str, Any]]:
+    wargame = snapshot.get("wargame") or {}
+    folder = stored_wargames.probes_folder(str(wargame.get("id")), int(wargame.get("version") or 0))
+    return folder, stored_wargames.recorded_cases(folder)
 
 
 def secret_rotates(wargame_id: str) -> bool:
@@ -170,7 +173,7 @@ def validate(doc: object) -> list[errors.FieldError]:
     declared = read_catalog()
     found = list(shown_errors(validate_problem(doc, {
         key: replace(value.for_validation(), steps=bot_catalog.step_ids())
-        for key, value in declared.items()})))
+        for key, value in declared.items()}, stored_wargames.unchecked_ids())))
     found += [errors.FieldError(path=key, code="unknown_field", params={"choices": list(DOCUMENT_KEYS)})
               for key in doc if key not in DOCUMENT_KEYS]
     problem_part = doc.get("problem")

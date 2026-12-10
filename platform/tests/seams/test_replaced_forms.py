@@ -15,7 +15,7 @@ HISTORY = (
     "uv.lock", "front/package-lock.json", "openapi/schema.yaml",
 )
 GUARDS = {"front/src/wording.test.ts", ".claude/skills/korean-ui-wording/SKILL.md"}
-GENERATED = re.compile(r"/migrations/|\.binlog$|^wargames/[^/]+/probes/|\.(?:png|jpg|jpeg|gif|ico|woff2?|mmdb|pcap|gz)$")
+GENERATED = re.compile(r"/migrations/|\.binlog$|\.(?:png|jpg|jpeg|gif|ico|woff2?|mmdb|pcap|gz)$")
 
 
 @dataclass(frozen=True)

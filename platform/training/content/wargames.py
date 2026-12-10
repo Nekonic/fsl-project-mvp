@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections.abc import Mapping
@@ -18,14 +19,26 @@ from training.content import catalog
 from training.models import Allocation, Problem, Wargame, WargameVersion
 
 UNCHECKED, PASSED, FAILED = "unchecked", "passed", "failed"
-PASSED_BY_IMPORT = {"passed_by": "import"}
+CHECK = "check"
 RECHECK_SECONDS = 5.0
 _built: dict[tuple[str, int], tuple[float, catalog.Wargame]] = {}
 _building = threading.Lock()
 
 
-def source() -> Path:
-    return Path(settings.CR_SOURCE)
+MANIFEST = "manifest.json"
+
+
+def probes_folder(wargame_id: str, number: int) -> Path:
+    return Path(settings.CR_PROBES) / wargame_id / f"v{number}"
+
+
+def recorded_cases(folder: Path) -> dict[str, Any]:
+    try:
+        declared = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    cases = declared.get("cases") if isinstance(declared, dict) else None
+    return dict(cases) if isinstance(cases, dict) else {}
 
 
 def stored():
@@ -55,7 +68,7 @@ def built(found: Wargame, version: WargameVersion) -> catalog.Wargame:
     if held is not None and now - held[0] < RECHECK_SECONDS and (held[1].name, held[1].lead, held[1].about) == (
             found.name, found.lead, found.about):
         return held[1]
-    made = catalog.built(found.pk, version.number, version.document, source(), name=found.name, lead=found.lead,
+    made = catalog.built(found.pk, version.number, version.document, name=found.name, lead=found.lead,
                          about=found.about)
     with _building:
         _built[key] = (now, made)
@@ -78,12 +91,30 @@ def usable_ids() -> set[str]:
     return {found.pk for found, _ in passed_versions()}
 
 
+def unchecked_ids() -> frozenset[str]:
+    return frozenset(stored().exclude(pk__in=usable_ids()).values_list("pk", flat=True))
+
+
+def refusal(wargame_id: str, path: str) -> errors.Invalid:
+    known = isinstance(wargame_id, str) and stored().filter(pk=wargame_id).exists()
+    return errors.Invalid(code="wargame_not_checked" if known else "unknown_wargame", path=path)
+
+
 def read(wargame_id: str) -> catalog.Wargame:
     found = stored().filter(pk=wargame_id).first()
     version = latest_passed(found) if found is not None else None
     if version is None:
-        raise errors.Invalid(code="unknown_wargame", path="wargame")
+        raise refusal(wargame_id, "wargame")
     return built(found, version)
+
+
+def checked_documents() -> dict[str, Mapping[str, Any]]:
+    found = {}
+    for held in Allocation.objects.filter(purpose=CHECK, closed=None).exclude(checked_version=None):
+        version = WargameVersion.objects.filter(wargame_id=held.wargame_id, number=held.checked_version).first()
+        if version is not None:
+            found[held.range_wargame] = version.document
+    return found
 
 
 _targets_held: list = []
@@ -102,6 +133,7 @@ def targets() -> dict[str, Mapping[str, Any]]:
     if held and now - held[0] < RECHECK_SECONDS:
         return held[1]
     found = {wargame.pk: version.document for wargame, version in passed_versions()}
+    found.update(checked_documents())
     with _building:
         _targets_held[:] = [now, found]
     return found
@@ -221,7 +253,7 @@ def delete(wargame_id: str) -> None:
 def held_until_commit(wargame_id: str, path: str) -> Wargame:
     found = stored().select_for_update().filter(pk=wargame_id).first()
     if found is None or latest_passed(found) is None:
-        raise errors.Invalid(code="unknown_wargame", path=path)
+        raise refusal(wargame_id, path)
     return found
 
 
@@ -233,7 +265,7 @@ def import_document(doc: object, author=None, into: str | None = None) -> Wargam
 
 def imported(given: Mapping[str, Any], author, into: str | None) -> Wargame:
     if not into:
-        return created(given, author, PASSED, PASSED_BY_IMPORT)
+        return created(given, author)
     with transaction.atomic():
         found = stored().select_for_update().filter(pk=into).first()
         if found is None:
@@ -243,7 +275,7 @@ def imported(given: Mapping[str, Any], author, into: str | None) -> Wargame:
         named(found, given["wargame"])
         found.revision += 1
         found.save(update_fields=["name", "lead", "about", "revision"])
-        versioned(found, given["document"], author, PASSED, PASSED_BY_IMPORT)
+        versioned(found, given["document"], author)
     return found
 
 

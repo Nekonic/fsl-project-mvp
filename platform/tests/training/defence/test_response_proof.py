@@ -79,8 +79,8 @@ def test_a_tunnelled_request_replayed_without_its_body_is_left_out_of_what_the_t
 
 
 def test_a_403_the_site_itself_answered_in_the_recording_is_no_refusal_by_the_waf(board_round, defender,
-                                                                                    source, cyber_range):
-    recording = source / "wargames/w1/probes/board-sqli-login-bypass.response.json"
+                                                                                    settings, cyber_range):
+    recording = settings.CR_PROBES / "w1/v1/board-sqli-login-bypass.response.json"
     recording.write_text(json.dumps({"status": 403, "body": "CSRF verification failed"}))
     sent(board_round, defender, "m-login", "case", case_id="board-sqli-login-bypass", malicious=True)
 

@@ -6,7 +6,6 @@ import threading
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from django.conf import settings
@@ -109,15 +108,8 @@ def customer_addresses(found: Round, cfg: config.Config | None = None) -> tuple[
     return tuple(address for address in held if address not in crawlers)
 
 
-def probes_of(found: Round):
-    declared = content.read_catalog().get(found.snapshot["wargame"]["id"])
-    if declared is None:
-        raise errors.ServerError()
-    return declared.probes
-
-
-def manifest_marker(probes, case: str) -> str | None:
-    entry = (probes.cases if probes else {}).get(case)
+def manifest_marker(recorded: Mapping, case: str) -> str | None:
+    entry = recorded.get(case)
     if entry is None:
         return None
     return str(entry.get("marker") or case) if isinstance(entry, Mapping) else case
@@ -139,12 +131,11 @@ def chosen_cases(found: Round, listed: Mapping, cases: Sequence[str] | None) -> 
 
 def recordings(found: Round, cases: Sequence[str] | None = None) -> list[ruletest.Recording]:
     listed = {case.name: case for case in content.snapshot_case_rows(found.snapshot)}
-    probes = probes_of(found)
-    folder = Path(settings.CR_SOURCE) / "wargames" / found.snapshot["wargame"]["id"] / "probes"
+    folder, recorded = content.probes_of(found.snapshot)
     made = []
     for name in chosen_cases(found, listed, cases):
         case = listed[name]
-        marker = manifest_marker(probes, name)
+        marker = manifest_marker(recorded, name)
         made.append(ruletest.Recording(case=name, malicious=case.malicious, tool_case=case.tool_case,
                                        expect=case.expect, marker=marker or name, in_manifest=marker is not None,
                                        folder=folder))
@@ -595,6 +586,20 @@ def close(found: Round) -> None:
 
 
 PROBE_CAPTURES = "/tmp/cr-probes"
+
+
+def check_alerts(allocation: Allocation, ids_rules: str, folder, cases: Sequence[Mapping]) -> dict[str, dict]:
+    reached = allocation_wired(allocation)
+    recordings = [ruletest.Recording(case=case["case"], malicious=case["malicious"], tool_case=case["tool_case"],
+                                     expect=case.get("expect"), marker=case["marker"], in_manifest=True,
+                                     folder=folder) for case in cases]
+    found = {case["case"]: {"survived": False, "alerts": []} for case in cases}
+    for engine, given in ((ENGINE_IDS, ids_rules), (ENGINE_WAF, crs.read(reached.gateway, reached.waf))):
+        for row in ruletest.judged(engine, given, reached, recordings, allocation.pk, allocation.pk)["cases"]:
+            held = found[row["case"]]
+            held["survived"] = held["survived"] or row["corroborated"] is True
+            held["alerts"] += [f"{engine} {alert['rule']} {alert['signature']}" for alert in row["alerts"]]
+    return found
 
 
 def detection_only(allocation: Allocation) -> dict[str, str]:

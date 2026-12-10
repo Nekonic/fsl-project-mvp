@@ -1,17 +1,9 @@
-import json
-
 import pytest
 
-from sandbox import refill
-from sandbox import service as sandbox
-from sandbox.runner import Ran
-from testing.fakes import JUDGE_RESET
 from tests.shape import refused
 from tests.training.round.conftest import pvp, url
-from training.content import probes
-from training.models import Action, Allocation
+from training.models import Action
 from training.attack import actions as attack
-from training.round import allocation as allocations
 from training.round import lifecycle as service
 from training.round import site as pane
 
@@ -144,136 +136,6 @@ def test_staff_read_the_range_s_slots(as_staff, cloud, allocation):
         (1, "w1", allocation.pk, "idle"), (2, "w2", None, "idle")]
 
 
-def test_recording_probes_writes_redacted_recordings_and_a_manifest_then_releases_the_allocation(
-        as_staff, cloud, settings, tmp_path, monkeypatch):
-    settings.CR_PROBES_OUT = tmp_path / "wargames"
-    slot = cloud.in_slot(1)
-    slot.box.answer("cr.status=", "HTTP/1.1 200 OK\r\n\r\nadmin hash pbkdf2_sha256$placeholder\ncr.status=200\n")
-    node = slot.defence.node_runner("sensor")
-    monkeypatch.setattr(type(node), "__call__", recording_node(type(node).__call__))
-    monkeypatch.setattr(probes, "threaded", lambda work: work())
-    slot.target.answer(JUDGE_RESET, json.dumps({"values": {"admin": "pbkdf2_sha256$placeholder"}}))
-
-    started = as_staff.post("/api/staff/wargames/w1/probes/record/")
-    allocation_id = started.json()["allocation"]
-    progress = as_staff.get(f"/api/staff/probes/{allocation_id}/").json()
-    folder = tmp_path / "wargames" / "w1" / "probes"
-    manifest = json.loads((folder / "manifest.json").read_text())
-
-    assert started.status_code == 202 and progress["state"] == "done", progress
-    assert progress["failed"] == [] and len(progress["done"]) == progress["total"]
-    assert "board-normal-search" in manifest["cases"] and manifest["image"]
-    response = json.loads((folder / "board-sqli-search.response.json").read_text())
-    assert "pbkdf2_sha256$placeholder" not in response["body"] and response["status"] == 200
-    assert (folder / "board-sqli-search.pcap").read_bytes() == b"pcap"
-    assert Allocation.objects.get(pk=allocation_id).closed is not None and slot.resets == 1
-    assert "SecRuleEngine DetectionOnly" in slot.defence.gateway.files["/etc/nginx/modsecurity/crs/crs-setup.conf"]
-    admitted = " ".join(one.stdin for one in slot.edge.matching("nft -f -"))
-    assert slot.worn() and all(f"pool {{ {address} }}" in admitted for address in slot.worn()), (
-        "the edge drops every address outside the pool, so the probe allocation admits the origin it wears")
-
-
-def test_staff_download_the_wargame_s_recordings_to_commit(as_staff, settings, tmp_path):
-    import base64
-
-    settings.CR_PROBES_OUT = tmp_path / "wargames"
-    refused(as_staff.get("/api/staff/wargames/w1/probes/"), 404, "no_recordings")
-    folder = tmp_path / "wargames" / "w1" / "probes"
-    folder.mkdir(parents=True)
-    (folder / "manifest.json").write_text('{"cases": {}}')
-    (folder / "board-sqli-search.pcap").write_bytes(b"pcap")
-
-    answer = as_staff.get("/api/staff/wargames/w1/probes/")
-
-    files = {one["name"]: base64.b64decode(one["content"]) for one in answer.json()["files"]}
-    assert files == {"board-sqli-search.pcap": b"pcap", "manifest.json": b'{"cases": {}}'}
-
-
-def recording_node(original):
-    def answered(self, argv, stdin=None, timeout=60.0):
-        text = " ".join(argv)
-        if "tcpdump" in text:
-            return Ran(0, "4242\n")
-        if "base64 -w0" in text:
-            return Ran(0, "cGNhcA==")
-        return original(self, argv, stdin, timeout)
-
-    return answered
-
-
-def test_a_case_running_past_the_idle_time_keeps_its_allocation(as_staff, cloud, settings, tmp_path, monkeypatch,
-                                                               make_user):
-    from datetime import timedelta
-
-    from django.utils import timezone
-    from rest_framework.test import APIClient
-
-    settings.CR_PROBES_OUT = tmp_path / "wargames"
-    another = APIClient()
-    another.force_authenticate(make_user("next-learner"))
-    still_open = []
-
-    def idle_past(allocation, declared, case, truth, folder):
-        Allocation.objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
-        another.post("/api/allocations/", {"wargame": "w1"}, format="json")
-        still_open.append(Allocation.objects.get(pk=allocation.pk).closed is None)
-        return {"marker": "m", "malicious": bool(case.get("malicious")), "tool_case": "tool" in case}
-
-    monkeypatch.setattr(probes, "one_case", idle_past)
-    monkeypatch.setattr(probes, "threaded", lambda work: work())
-    monkeypatch.setattr(probes, "truth_of", lambda allocation, declared: {})
-
-    allocation_id = as_staff.post("/api/staff/wargames/w1/probes/record/").json()["allocation"]
-
-    assert still_open and all(still_open)
-    assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "done"
-
-
-def recording_on_demand(cloud, settings, tmp_path, monkeypatch, between_reads):
-    settings.CR_PROBES_OUT = tmp_path / "wargames"
-    cloud.shares = {}
-    cloud.standing_from_the_start = False
-    switched = []
-    monkeypatch.setattr(probes, "threaded", lambda work: work())
-    monkeypatch.setattr(probes, "truth_of", lambda allocation, declared: {})
-    monkeypatch.setattr(probes, "one_case", lambda allocation, declared, case, truth, folder: {"marker": "m"})
-    monkeypatch.setattr(probes.defence, "detection_only",
-                        lambda allocation: switched.append(allocations.ready(allocation)))
-    monkeypatch.setattr(probes, "pause", lambda seconds: between_reads())
-    return switched
-
-
-def test_a_recording_on_a_range_still_being_built_waits_until_it_is_ready(as_staff, cloud, settings, tmp_path,
-                                                                         monkeypatch):
-    switched = recording_on_demand(cloud, settings, tmp_path, monkeypatch, sandbox.advance_refills)
-
-    allocation_id = as_staff.post("/api/staff/wargames/w1/probes/record/").json()["allocation"]
-
-    assert switched == [True], "review r190: the recording set DetectionOnly on a range whose stack was still building"
-    assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "done"
-    assert cloud.in_slot(1).configured == 1
-
-
-def test_a_recording_whose_range_did_not_build_fails_and_closes_the_allocation_with_the_build_s_reason(
-        as_staff, cloud, settings, tmp_path, monkeypatch):
-    switched = recording_on_demand(cloud, settings, tmp_path, monkeypatch,
-                                   lambda: refill.failed(sandbox.store(), 1, "no active image cr-kali-bake1 in Glance"))
-
-    allocation_id = as_staff.post("/api/staff/wargames/w1/probes/record/").json()["allocation"]
-
-    assert switched == []
-    assert as_staff.get(f"/api/staff/probes/{allocation_id}/").json()["state"] == "failed"
-    assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
-    assert cloud.in_slot(1).stood is None
-
-
-def test_a_second_recording_of_one_wargame_is_refused_while_the_first_holds_an_allocation(as_staff, cloud, monkeypatch):
-    monkeypatch.setattr(probes, "threaded", lambda work: None)
-
-    assert as_staff.post("/api/staff/wargames/w1/probes/record/").status_code == 202
-    refused(as_staff.post("/api/staff/wargames/w1/probes/record/"), 409, "probe_running")
-
-
 def test_each_player_reads_the_learner_map_for_its_own_side(browser, running, other, learner, monkeypatch):
     from sandbox import topology
 
@@ -305,10 +167,6 @@ def test_kali_s_address_on_the_map_is_its_current_origin_for_the_attacker_and_no
 
     assert asked == [(held.origin.ip, held.left - 1), ("", 0)], (
         "review r20: the map said 외 20개 while the console said 남은 IP 30/30, and the defender's map named the attacker's IP")
-
-
-def test_recording_is_for_staff(as_learner, cloud):
-    refused(as_learner.post("/api/staff/wargames/w1/probes/record/"), 403, "not_staff")
 
 
 def test_the_site_pane_lists_a_page_s_own_stylesheet_as_part_of_the_page_as_the_debrief_counts_it(

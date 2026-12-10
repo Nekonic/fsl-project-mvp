@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CR_SOURCE = Path(os.environ.get("CR_SOURCE") or BASE_DIR.parent)
-CR_PROBES_OUT = Path(os.environ.get("CR_PROBES_OUT") or CR_SOURCE / "wargames")
+CR_PROBES = Path(os.environ.get("CR_PROBES") or CR_SOURCE / "data" / "probes")
 ALLOCATION_IDLE_MINUTES = int(os.environ.get("CR_ALLOCATION_IDLE_MINUTES") or 30)
 BUILDING_IDLE_MINUTES = int(os.environ.get("CR_BUILDING_IDLE_MINUTES") or 5)
 RETAIN_CLOSED_MINUTES = int(os.environ.get("CR_RETAIN_CLOSED_MINUTES") or 60)

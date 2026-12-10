@@ -28,9 +28,9 @@ def test_a_waf_test_that_refuses_a_benign_case_does_not_pass(board_round, cyber_
     assert permits(cyber_range.gateway, "/var/lib/cr-reloaded/waf.passed") == []
 
 
-def test_a_waf_test_row_shows_the_refused_benign_request_as_recorded(board_round, cyber_range, source):
+def test_a_waf_test_row_shows_the_refused_benign_request_as_recorded(board_round, cyber_range, settings):
     cyber_range.gateway.blocks = {"probe-board-normal-search-with-apostrophe": "SQL Injection Attack"}
-    recorded = json.loads((source / "wargames" / "w1" / "probes"
+    recorded = json.loads((settings.CR_PROBES / "w1" / "v1"
                            / "board-normal-search-with-apostrophe.request.json").read_text(encoding="utf-8"))
 
     result = waf_test(board_round, {HTTP: DENY})
@@ -47,8 +47,8 @@ def test_an_ids_test_that_alerts_on_a_benign_case_does_not_pass(board_round, cyb
     assert result["passed"] is False and result["failed_benign"] == ["board-normal-search-with-apostrophe"]
 
 
-def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(board_round, cyber_range, source):
-    shutil.rmtree(source / "wargames" / "w1" / "probes")
+def test_a_test_with_a_benign_case_left_unrecorded_does_not_pass(board_round, cyber_range, settings):
+    shutil.rmtree(settings.CR_PROBES / "w1" / "v1")
 
     waf = waf_test(board_round, {HTTP: DENY})
     ids = rule_test(board_round, "ids", LOGIN_RULE)

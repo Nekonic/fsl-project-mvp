@@ -135,7 +135,7 @@ services:
       KIBANA_URL: "http://kibana:5601/kibana"
       CR_DB_HOST: "postgres"
       CR_REFILL_DIR: "/data/refill"
-      CR_PROBES_OUT: "/data/probes"
+      CR_PROBES: "/data/probes"
       CR_JUMP_DIR: "/data/jump"
       CR_VPN_DIR: "/data/vpn"
       CR_SOURCE: "/src"

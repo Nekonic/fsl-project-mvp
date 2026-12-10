@@ -61,9 +61,9 @@ def copied_source(into: Path) -> Path:
     return into
 
 
-def recorded(source: Path) -> None:
-    probes = source / "wargames" / "w1" / "probes"
-    probes.mkdir()
+def recorded(into: Path) -> None:
+    probes = into / "w1" / "v1"
+    probes.mkdir(parents=True)
     cases = {**RECORDED, **{case: None for case in TOOL_RECORDED}}
     (probes / "manifest.json").write_text(json.dumps({
         "image": "ghcr.io/nekonic/cr-board", "recorded_at": "2026-11-20T00:00:00+00:00",
@@ -86,7 +86,8 @@ def with_second_sensor(source: Path) -> None:
 @pytest.fixture
 def source(tmp_path, settings, monkeypatch):
     made = copied_source(tmp_path / "source")
-    recorded(made)
+    settings.CR_PROBES = tmp_path / "probes"
+    recorded(settings.CR_PROBES)
     settings.CR_SOURCE = made
     monkeypatch.setattr("cr.config.SUBSTRATE", "testing.fakerange.connect")
     monkeypatch.setenv("CR_JUMP_DIR", str(tmp_path / "jump"))

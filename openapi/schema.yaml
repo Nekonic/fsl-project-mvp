@@ -1940,33 +1940,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
-  /api/staff/probes/{allocation_id}/:
-    get:
-      operationId: staff_probes_progress
-      parameters:
-      - in: path
-        name: allocation_id
-        schema:
-          type: integer
-        required: true
-      tags:
-      - staff
-      security:
-      - player_token: []
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProbeProgress'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
   /api/staff/problems/:
     get:
       operationId: staff_problems
@@ -2597,6 +2570,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Errors'
+  /api/staff/wargames/{wargame_id}/check/:
+    get:
+      operationId: staff_wargame_check_progress
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WargameCheck'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
+    post:
+      operationId: staff_wargame_check
+      parameters:
+      - in: path
+        name: wargame_id
+        schema:
+          type: string
+        required: true
+      tags:
+      - staff
+      security:
+      - cr_session: []
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckStarted'
+          description: ''
+        default:
+          description: refused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Errors'
   /api/staff/wargames/{wargame_id}/export/:
     get:
       operationId: staff_wargame_export
@@ -2616,60 +2640,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WargameExport'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-  /api/staff/wargames/{wargame_id}/probes/:
-    get:
-      operationId: staff_probes_download
-      parameters:
-      - in: path
-        name: wargame_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - staff
-      security:
-      - player_token: []
-      - cr_session: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProbeRecordings'
-          description: ''
-        default:
-          description: refused
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Errors'
-  /api/staff/wargames/{wargame_id}/probes/record/:
-    post:
-      operationId: staff_probes_record
-      parameters:
-      - in: path
-        name: wargame_id
-        schema:
-          type: string
-        required: true
-      tags:
-      - staff
-      security:
-      - player_token: []
-      - cr_session: []
-      responses:
-        '202':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProbeAllocation'
           description: ''
         default:
           description: refused
@@ -3252,6 +3222,35 @@ components:
       description: |-
         * `http` - http
         * `tool` - tool
+    CheckLine:
+      type: object
+      properties:
+        code:
+          $ref: '#/components/schemas/CodeEnum'
+        subject:
+          type: string
+        passed:
+          type: boolean
+        detail:
+          type: string
+      required:
+      - code
+      - detail
+      - passed
+      - subject
+    CheckStarted:
+      type: object
+      properties:
+        wargame:
+          type: string
+        version:
+          type: integer
+        allocation:
+          type: integer
+      required:
+      - allocation
+      - version
+      - wargame
     CheckStateEnum:
       enum:
       - unchecked
@@ -3329,6 +3328,28 @@ components:
           format: date-time
       required:
       - closed
+    CodeEnum:
+      enum:
+      - range_ready
+      - target_clock
+      - judge_file
+      - reset_values
+      - check_clean
+      - benign_answered
+      - attack_alerted
+      - objective_lost
+      - check_interrupted
+      type: string
+      description: |-
+        * `range_ready` - range_ready
+        * `target_clock` - target_clock
+        * `judge_file` - judge_file
+        * `reset_values` - reset_values
+        * `check_clean` - check_clean
+        * `benign_answered` - benign_answered
+        * `attack_alerted` - attack_alerted
+        * `objective_lost` - objective_lost
+        * `check_interrupted` - check_interrupted
     CreateRoundRequest:
       type: object
       properties:
@@ -4593,58 +4614,6 @@ components:
       - name
       - waf_files
       - wargame
-    ProbeAllocation:
-      type: object
-      properties:
-        allocation:
-          type: integer
-      required:
-      - allocation
-    ProbeFailure:
-      type: object
-      properties:
-        case:
-          type: string
-        code:
-          type: string
-      required:
-      - case
-      - code
-    ProbeProgress:
-      type: object
-      properties:
-        allocation:
-          type: integer
-        wargame:
-          type: string
-        state:
-          type: string
-        total:
-          type: integer
-        done:
-          type: array
-          items:
-            type: string
-        failed:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProbeFailure'
-      required:
-      - allocation
-      - done
-      - failed
-      - state
-      - total
-      - wargame
-    ProbeRecordings:
-      type: object
-      properties:
-        files:
-          type: array
-          items:
-            $ref: '#/components/schemas/RecordedFile'
-      required:
-      - files
     ProblemFields:
       type: object
       properties:
@@ -4854,30 +4823,6 @@ components:
       - started
       - steps
       - wargame
-    RecordedFile:
-      type: object
-      properties:
-        name:
-          type: string
-        content:
-          type: string
-      required:
-      - content
-      - name
-    RecordedProbes:
-      type: object
-      properties:
-        recorded_at:
-          type: string
-          format: date-time
-        recorded:
-          type: integer
-        total:
-          type: integer
-      required:
-      - recorded
-      - recorded_at
-      - total
     Refill:
       type: object
       properties:
@@ -5549,10 +5494,6 @@ components:
           type: array
           items:
             type: string
-        probes:
-          allOf:
-          - $ref: '#/components/schemas/RecordedProbes'
-          nullable: true
       required:
       - about
       - deleted
@@ -5560,7 +5501,6 @@ components:
       - lead
       - name
       - passed_version
-      - probes
       - revision
       - version
       - waf_files
@@ -5984,6 +5924,54 @@ components:
       required:
       - path
       - text
+    WargameCheck:
+      type: object
+      properties:
+        wargame:
+          type: string
+        version:
+          type: integer
+        check_state:
+          $ref: '#/components/schemas/CheckStateEnum'
+        state:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/WargameCheckStateEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        allocation:
+          type: integer
+          nullable: true
+        started:
+          type: string
+          format: date-time
+          nullable: true
+        finished:
+          type: string
+          format: date-time
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckLine'
+      required:
+      - allocation
+      - check_state
+      - finished
+      - lines
+      - started
+      - state
+      - version
+      - wargame
+    WargameCheckStateEnum:
+      enum:
+      - running
+      - passed
+      - failed
+      type: string
+      description: |-
+        * `running` - running
+        * `passed` - passed
+        * `failed` - failed
     WargameExport:
       type: object
       properties:
@@ -6067,6 +6055,7 @@ components:
       - apply_refused
       - attacker_unavailable
       - blank
+      - check_running
       - conflict
       - creator_unseated
       - crs_refused
@@ -6093,7 +6082,6 @@ components:
       - min_value
       - missions_need_attack_seat
       - name_taken
-      - no_recordings
       - not_a_boolean
       - not_a_check
       - not_a_choice
@@ -6123,7 +6111,6 @@ components:
       - player_taken
       - players_open
       - playing_elsewhere
-      - probe_running
       - problem_not_allowed
       - range_drifted
       - range_held
@@ -6174,6 +6161,7 @@ components:
       - username_taken
       - vpn_ports_full
       - waf_unavailable
+      - wargame_not_checked
       - wrong_credentials
       - wrong_password
     FieldError:

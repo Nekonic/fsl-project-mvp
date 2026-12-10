@@ -13,6 +13,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from cr import errors
+from cr.config import check_range
 from domain.round_rules import Phase
 from sandbox import substrate
 from sandbox import service as sandbox
@@ -21,6 +22,7 @@ from training.models import Allocation, Round
 from training.round import lifecycle
 
 ROUND = "round"
+CHECK = "check"
 ENDED = Phase.ENDED.value
 BUILD_FAILED = "range_build_failed"
 
@@ -55,30 +57,41 @@ def open_allocation(user, wargame_id: str, purpose: str = ROUND) -> Allocation:
 
 def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool = True) -> tuple[Allocation, bool]:
     if wargame_id not in content.wargame_ids():
-        raise errors.Invalid(code="unknown_wargame", path="wargame")
+        raise content.wargame_refusal(wargame_id)
+    return opened(user, wargame_id, purpose, wargame_id, keep_held, content.wargame_held_until_commit)
+
+
+def open_check(user, wargame_id: str, number: int, held_until_commit: Callable[[str], None]) -> Allocation:
+    return opened(user, wargame_id, CHECK, check_range(wargame_id, number), False, held_until_commit, number)[0]
+
+
+def opened(user, wargame_id: str, purpose: str, built_as: str, keep_held: bool,
+           held_until_commit: Callable[[str], None], checked_version: int | None = None) -> tuple[Allocation, bool]:
     expire()
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False
-    looked = sandbox.seen(substrate.whole_range(), wargame_id, held_slots())
+    looked = sandbox.seen(substrate.whole_range(), built_as, held_slots())
     with choosing:
         if keep_held and (held := already_held(user, wargame_id)) is not None:
             return held, False
-        chosen = sandbox.opening(looked, wargame_id, held_slots())
-        begun = sandbox.begin_build(chosen.slot, wargame_id) if chosen.build else None
+        chosen = sandbox.opening(looked, built_as, held_slots())
+        begun = sandbox.begin_build(chosen.slot, built_as) if chosen.build else None
         try:
             with transaction.atomic():
-                content.wargame_held_until_commit(wargame_id)
+                held_until_commit(wargame_id)
                 made = Allocation.objects.create(wargame_id=wargame_id, purpose=purpose, slot=chosen.slot,
                                                  opened_by=user if getattr(user, "pk", None) else None,
                                                  expires_at=timezone.now() + idle(sandbox.slot_ready(chosen.slot)),
-                                                 browse_marker=uuid.uuid4().hex)
+                                                 browse_marker=uuid.uuid4().hex, checked_version=checked_version)
         except BaseException:
             sandbox.unbegin_build(begun)
             raise
+    if checked_version is not None:
+        content.forget_wargames()
     if chosen.build:
         try:
-            sandbox.build(chosen, wargame_id)
+            sandbox.build(chosen, built_as)
         except errors.DomainError:
             close_allocation(made, "allocation_expired", closed_reason=BUILD_FAILED)
             raise
@@ -87,7 +100,7 @@ def opened_or_held(user, wargame_id: str, purpose: str = ROUND, keep_held: bool 
 
 def range_free(user, wargame_id: str) -> bool:
     if wargame_id not in content.wargame_ids():
-        raise errors.Invalid(code="unknown_wargame", path="wargame")
+        raise content.wargame_refusal(wargame_id)
     expire()
     if any(one.wargame_id == wargame_id for one in held_open(user)) and not getattr(user, "is_staff", False):
         return True
@@ -126,15 +139,18 @@ def heartbeat(held: Allocation) -> Allocation:
 
 
 def wait_until_ready(held: Allocation, pause: Callable[[float], None], every: float = 5.0,
-                     clock: Callable[[], float] = time.monotonic) -> None:
+                     clock: Callable[[], float] = time.monotonic,
+                     beat: Callable[[Allocation], object] = heartbeat) -> None:
     deadline = clock() + sandbox.build_wait()
     while True:
         held.refresh_from_db()
+        failure = sandbox.build_failure(held.slot) if held.closed is None else None
         if close_if_failed(held):
-            raise errors.Unavailable(code="range_unavailable", message=f"the range did not build: {held.closed_reason}")
+            raise errors.Unavailable(code="range_unavailable",
+                                     message=f"the range did not build: {failure or held.closed_reason}")
         if held.closed is not None:
             raise errors.Conflict(code="allocation_closed")
-        heartbeat(held)
+        beat(held)
         if ready(held):
             return
         if clock() >= deadline:
@@ -174,7 +190,7 @@ def finish_closing(held: Allocation, closed: bool, holding: sandbox.Hold | None)
                             lambda one: lifecycle.end_reads(one, wait=True))
     finally:
         if closed:
-            sandbox.return_slot(holding, held.wargame_id, held_slots(), written_unless_held)
+            sandbox.return_slot(holding, held.range_wargame, held_slots(), written_unless_held)
         elif holding is not None:
             sandbox.let_go_of_refill(holding)
 

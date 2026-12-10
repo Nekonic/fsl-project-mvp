@@ -111,6 +111,15 @@ def test_an_unknown_wargame_names_the_values_it_allows():
     assert choices(doc) == {"problem.wargame": ("board",)}
 
 
+def test_a_stored_wargame_with_no_passed_version_is_named_unchecked_not_unknown():
+    doc = changed(ROUND, lambda d: d["problem"].update(wargame="drafted"))
+
+    found = validate_problem(doc, CATALOG, unchecked=frozenset({"drafted"}))
+
+    assert [(e.path, e.code) for e in found] == [("problem.wargame", "wargame_not_checked")]
+    assert dict(found[0].params) == {"choices": ("board",)}
+
+
 def test_a_published_problem_needs_the_summary_and_body_a_learner_reads_but_a_draft_does_not():
     blank = changed(ROUND, lambda d: d["problem"].update(summary=" ", body=""))
     published = changed(blank, lambda d: d["problem"].update(published=True))

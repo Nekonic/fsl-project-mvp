@@ -1,0 +1,23 @@
+from tests.training.defence.conftest import LOGIN_RULE
+from training.defence import rules
+
+LOGIN, LISTED = "board-sqli-login-bypass", "board-normal-post-list"
+CASES = [{"case": LOGIN, "malicious": True, "tool_case": False, "expect": "SQL", "marker": f"probe-{LOGIN}"},
+         {"case": LISTED, "malicious": False, "tool_case": False, "expect": None, "marker": f"probe-{LISTED}"}]
+
+
+def test_a_check_replays_its_recordings_through_the_wargame_s_ids_rules_and_the_live_waf(board_round, cyber_range,
+                                                                                        settings):
+    found = rules.check_alerts(board_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", CASES)
+
+    assert found[LOGIN]["survived"] is True and "ids 1002 SQL login bypass" in found[LOGIN]["alerts"]
+    assert found[LISTED] == {"survived": False, "alerts": []}
+    assert {probe["marker"] for probe in cyber_range.gateway.probes} == {f"probe-{LOGIN}", f"probe-{LISTED}"}
+
+
+def test_an_attack_alert_that_names_none_of_its_expect_does_not_count(board_round, cyber_range, settings):
+    cases = [{**CASES[0], "expect": "traversal"}, CASES[1]]
+
+    found = rules.check_alerts(board_round.allocation, LOGIN_RULE, settings.CR_PROBES / "w1" / "v1", cases)
+
+    assert found[LOGIN] == {"survived": False, "alerts": ["ids 1002 SQL login bypass"]}

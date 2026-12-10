@@ -317,7 +317,7 @@ def test_a_judge_the_contract_does_not_allow_is_refused_by_name(tmp_path, judge_
     document = examples.changed("w2", judge_files=judge_files, objectives=tiers, missions=[])
 
     with pytest.raises(catalog.CatalogBroken, match=said):
-        catalog.built("w2", 2, document, tmp_path)
+        catalog.built("w2", 2, document)
 
 
 def test_without_a_way_into_the_target_there_is_no_baseline(judged):

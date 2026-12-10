@@ -54,7 +54,7 @@ def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor
     assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
     found = as_staff.post("/api/staff/problems/validate/", factories.round_problem({"wargame": "w3"}),
                           format="json").json()
-    assert ("problem.wargame", "unknown_wargame") in {(error["path"], error["code"]) for error in found["errors"]}
+    assert ("problem.wargame", "wargame_not_checked") in {(error["path"], error["code"]) for error in found["errors"]}
 
 
 def test_a_document_the_checks_refuse_is_not_stored(source, as_staff):
@@ -127,13 +127,21 @@ def test_the_export_of_an_example_is_its_document_in_the_repo(source, as_staff):
     assert as_staff.get("/api/staff/wargames/w2/export/").json() == example("w2")
 
 
-def test_an_import_takes_a_new_number_and_counts_as_passed_until_the_check_exists(source, as_staff, reader):
+def test_an_import_takes_a_new_number_and_stays_unchecked_until_its_check_passes(source, as_staff, reader):
     answer = as_staff.post("/api/staff/wargames/import/", shop(), format="json")
 
     assert answer.status_code == 201, answer.content
-    assert (answer.json()["id"], answer.json()["passed_version"]) == ("w3", 1)
-    assert answer.json()["version"]["check_result"] == {"passed_by": "import"}
-    assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2", "w3"]
+    assert (answer.json()["id"], answer.json()["passed_version"]) == ("w3", None)
+    assert answer.json()["version"]["check_state"] == "unchecked" and answer.json()["version"]["check_result"] is None
+    assert [one["id"] for one in reader.get("/api/wargames/").json()] == ["w1", "w2"]
+
+
+def test_a_press_on_a_wargame_no_version_of_which_passed_answers_that_it_is_not_checked(source, as_staff, reader):
+    made = created(as_staff)
+
+    refused(reader.post("/api/allocations/", {"wargame": made["id"]}, format="json"), 400, "wargame_not_checked",
+            "wargame")
+    refused(reader.post("/api/allocations/", {"wargame": "w9"}, format="json"), 400, "unknown_wargame", "wargame")
 
 
 @pytest.mark.no_example_wargames
@@ -144,8 +152,9 @@ def test_an_import_into_a_wargame_kept_from_before_versions_gives_it_its_first_v
     answer = as_staff.post("/api/staff/wargames/import/?into=w2", examples.exported("w2"), format="json")
 
     assert answer.status_code == 201, answer.content
-    assert (answer.json()["id"], answer.json()["name"], answer.json()["passed_version"]) == (
+    assert (answer.json()["id"], answer.json()["name"], answer.json()["version"]["number"]) == (
         "w2", example("w2")["wargame"]["name"], 1)
+    assert answer.json()["passed_version"] is None
     refused(as_staff.post("/api/staff/wargames/import/?into=w2", examples.exported("w2"), format="json"),
             409, "conflict", "into")
     refused(as_staff.post("/api/staff/wargames/import/?into=w7", examples.exported("w2"), format="json"),

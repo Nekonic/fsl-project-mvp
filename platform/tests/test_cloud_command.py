@@ -367,7 +367,8 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     monkeypatch.setattr(rebuild, "rebuild", lambda cloud, environment, sideload: calls.append("rebuild")
                         or "203.0.113.8")
     monkeypatch.setattr(module, "converge", lambda call, kept_ready: calls.append("converge"))
-    monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import"))
+    monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import") or ["w1"])
+    monkeypatch.setattr(module, "check_examples", lambda call, imported: calls.append(("check", imported)))
     monkeypatch.setattr(module.os, "environ", {})
     cloud = type("Cloud", (), {"stack": "cr-platform", "kept_ready": 0})()
     monkeypatch.setattr(rebuild, "load", lambda args: (cloud, {}))
@@ -375,7 +376,8 @@ def test_up_on_a_standing_stack_finishes_its_hand_over_and_replace_makes_a_new_v
     module.up(module.arguments(["up"]))
     module.up(module.arguments(["up", "--replace"]))
 
-    assert calls == ["resume", "import", "converge", "rebuild", "import", "converge"]
+    assert calls == ["resume", "import", "converge", ("check", ["w1"]), "rebuild", "import", "converge",
+                     ("check", ["w1"])]
 
 
 def test_every_line_up_prints_starts_with_the_time_it_was_printed():
@@ -447,12 +449,13 @@ def test_up_refresh_refreshes_the_standing_vm_in_place_and_builds_nothing(monkey
     for name in ("rebuild", "resume"):
         monkeypatch.setattr(rebuild, name, lambda *args, name=name: calls.append(name))
     monkeypatch.setattr(module, "converge", lambda call: calls.append("converge"))
-    monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import"))
+    monkeypatch.setattr(module, "import_examples", lambda call: calls.append("import") or [])
+    monkeypatch.setattr(module, "check_examples", lambda call, imported: calls.append(("check", imported)))
     monkeypatch.setattr(module, "before_a_replace", lambda: calls.append("replace counted"))
 
     module.main(["up", "--refresh"])
 
-    assert calls == [("refresh", "203.0.113.7"), "import"]
+    assert calls == [("refresh", "203.0.113.7"), "import", ("check", [])]
     assert "to dev in 42s" in capsys.readouterr().out
 
 
@@ -532,6 +535,74 @@ def test_up_calls_only_wargame_operations_the_schema_has():
 
     entries = tools.operation_entries(tools.contract())
 
-    assert {"staff_wargames", "staff_wargame_import"} <= set(entries)
+    assert {"staff_wargames", "staff_wargame_import", "staff_wargame_check", "staff_wargame_check_progress"} <= set(
+        entries)
     assert ("include_deleted", "query") in {(one["name"], one["in"]) for one in entries["staff_wargames"][2]["parameters"]}
     assert ("into", "query") in {(one["name"], one["in"]) for one in entries["staff_wargame_import"][2]["parameters"]}
+
+
+PASSED_LINE = {"code": "range_ready", "subject": "", "passed": True, "detail": ""}
+FAILED_LINE = {"code": "judge_file", "subject": "reset", "passed": False, "detail": "app 755"}
+
+
+class Checking:
+    def __init__(self, listed, ended=None, started=202):
+        self.listed, self.calls, self.started = listed, [], started
+        self.ended = ended or {}
+        self.reads = itertools.count()
+
+    def operation(self, operation_id, body=None, **named):
+        self.calls.append((operation_id, named.get("wargame_id")))
+        if operation_id == "staff_wargames":
+            return 200, self.listed
+        if operation_id == "staff_wargame_check":
+            if self.started == 409:
+                return 409, {"errors": [{"path": "", "code": "check_running"}]}
+            return self.started, {"wargame": named["wargame_id"], "version": 1, "allocation": 7}
+        state = "running" if next(self.reads) == 0 else self.ended.get(named["wargame_id"], "passed")
+        lines = [PASSED_LINE] if state != "failed" else [PASSED_LINE, FAILED_LINE]
+        return 200, {"wargame": named["wargame_id"], "version": 1, "state": state, "lines": lines}
+
+
+def checked(platform, imported):
+    clock = itertools.count()
+    return command().check_examples(platform, imported, sleep=lambda seconds: None, clock=lambda: next(clock))
+
+
+def test_up_checks_the_examples_it_imported_waits_for_each_and_prints_its_lines(capsys):
+    platform = Checking([{"id": "w1", "version": {"check_result": None}}, {"id": "w2", "version": None}])
+
+    assert checked(platform, ["w1", "w2"]) == {"w1": "passed", "w2": "passed"}
+
+    assert [one for one in platform.calls if one[0] == "staff_wargame_check"] == [
+        ("staff_wargame_check", "w1"), ("staff_wargame_check", "w2")]
+    out = capsys.readouterr().out
+    assert "w1 version 1: passed" in out and "ok   range_ready: " in out
+
+
+def test_up_checks_a_version_the_old_import_passed_without_a_check():
+    platform = Checking([{"id": "w1", "version": {"check_result": {"passed_by": "import"}}},
+                         {"id": "w2", "version": {"check_result": {"state": "passed", "lines": []}}}])
+
+    assert checked(platform, []) == {"w1": "passed"}
+
+
+def test_up_checks_nothing_when_every_version_holds_a_check_of_its_own():
+    platform = Checking([{"id": "w1", "version": {"check_result": {"state": "passed", "lines": []}}}])
+
+    assert checked(platform, []) == {}
+    assert platform.calls == [("staff_wargames", None)]
+
+
+def test_a_check_already_running_is_followed_not_refused():
+    platform = Checking([{"id": "w1", "version": {"check_result": {"passed_by": "import"}}}], started=409)
+
+    assert checked(platform, []) == {"w1": "passed"}
+
+
+def test_an_example_whose_check_fails_stops_up_after_printing_the_failed_line(capsys):
+    platform = Checking([{"id": "w1", "version": None}], ended={"w1": "failed"})
+
+    with pytest.raises(SystemExit, match="the check of w1 did not pass"):
+        checked(platform, ["w1"])
+    assert "FAIL judge_file reset: app 755" in capsys.readouterr().out

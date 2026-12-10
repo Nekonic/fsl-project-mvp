@@ -1,0 +1,210 @@
+import json
+import time
+from contextlib import nullcontext
+from datetime import timedelta
+
+import pytest
+from django.utils import timezone
+
+from sandbox import refill
+from sandbox import service as sandbox
+from sandbox import targets
+from sandbox.runner import Ran
+from testing import factories
+from testing.fakerange import OK_PAGE
+from testing.fakes import BOARD_TRUTH
+from tests import examples
+from tests.shape import refused
+from training.content import checks
+from training.content import wargames as stored
+from training.models import Allocation, Wargame, WargameVersion
+
+DUMP = "| username | password |\n" + "".join(f"| {name} | {value} |\n" for name, value in BOARD_TRUTH.items())
+
+
+def recording_node(original):
+    def answered(self, argv, stdin=None, timeout=60.0):
+        text = " ".join(argv)
+        if "tcpdump" in text:
+            return Ran(0, "4242\n")
+        if "base64 -w0" in text:
+            return Ran(0, "cGNhcA==")
+        return original(self, argv, stdin, timeout)
+
+    return answered
+
+
+def every_attack_alerted(allocation, ids_rules, folder, cases):
+    return {case["case"]: {"survived": case["malicious"], "alerts": ["ids 1 SQL"] if case["malicious"] else []}
+            for case in cases}
+
+
+def drafted(wargame: str = "w1", **changes) -> WargameVersion:
+    found = Wargame.objects.get(pk=wargame)
+    made = stored.versioned(found, {**stored.latest(found).document, **changes}, None)
+    stored.forget()
+    return made
+
+
+@pytest.fixture
+def checking(cloud, settings, tmp_path, monkeypatch):
+    settings.CR_PROBES = tmp_path / "probes"
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: work())
+    monkeypatch.setattr(checks, "beating", lambda allocation_id: nullcontext())
+    monkeypatch.setattr(checks, "pause", lambda seconds: sandbox.advance_refills())
+    monkeypatch.setattr(checks.defence, "check_alerts", every_attack_alerted)
+    for one in (cloud.in_slot(1), cloud.in_slot(2)):
+        one.target.answers.insert(0, ("date +%s.%N", f"{time.time():.6f}\n", 0))
+        one.box.answer("cr.status=", OK_PAGE)
+        one.box.answer("sqlmap", DUMP)
+        node = one.defence.node_runner("sensor")
+        monkeypatch.setattr(type(node), "__call__", recording_node(type(node).__call__))
+    return cloud
+
+
+def codes(progress: dict) -> list[tuple[str, str, bool]]:
+    return [(one["code"], one["subject"], one["passed"]) for one in progress["lines"]]
+
+
+def test_a_check_builds_its_own_range_from_the_draft_runs_every_criterion_and_passes_the_version(
+        as_staff, checking, settings):
+    drafted("w1")
+
+    started = as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert started.status_code == 202, started.content
+    assert started.json()["wargame"] == "w1" and started.json()["version"] == 2
+    assert progress["state"] == "passed" and progress["check_state"] == "passed", codes(progress)
+    found = codes(progress)
+    assert found[:4] == [("range_ready", "", True), ("target_clock", "", True), ("judge_file", "reset", True),
+                         ("reset_values", "", True)]
+    assert {code for code, _, _ in found} == {"range_ready", "target_clock", "judge_file", "reset_values",
+                                              "benign_answered", "attack_alerted", "objective_lost"}
+    assert [subject for code, subject, _ in found if code == "objective_lost"] == [
+        "board-auth-user-partial", "board-auth-user-admin", "board-auth-user-full"]
+    assert "w1.check2" in [wargame for one in checking.held.values() for wargame in one.ensured]
+    assert stored.read("w1").version == 2
+    allocation = Allocation.objects.get(pk=started.json()["allocation"])
+    assert allocation.purpose == "check" and allocation.closed is not None
+
+
+def test_a_check_records_the_probes_of_its_version_with_the_target_s_values_hidden(as_staff, checking, settings):
+    drafted("w1")
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+
+    folder = settings.CR_PROBES / "w1" / "v2"
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert manifest["version"] == 2 and "board-normal-search" in manifest["cases"]
+    assert manifest["cases"]["board-sqli-search"]["malicious"] is True
+    assert (folder / "board-sqli-search.pcap").read_bytes() == b"pcap"
+    assert json.loads((folder / "board-sqli-search.response.json").read_text())["status"] == 200
+    assert [path.name for path in folder.parent.iterdir()] == ["v2"]
+
+
+def test_a_failing_criterion_fails_the_version_and_the_wargame_stays_out_of_problems(as_staff, checking):
+    made = as_staff.post("/api/staff/wargames/import/", examples.exported("w2"), format="json").json()
+    for one in checking.held.values():
+        one.target.answer("stat -c", "app 755")
+
+    as_staff.post(f"/api/staff/wargames/{made['id']}/check/")
+    progress = as_staff.get(f"/api/staff/wargames/{made['id']}/check/").json()
+
+    assert progress["state"] == "failed" and progress["check_state"] == "failed"
+    assert ("judge_file", "check", False) in codes(progress)
+    assert next(one for one in progress["lines"] if one["code"] == "judge_file")["detail"] == "app 755"
+    found = as_staff.post("/api/staff/problems/validate/", factories.round_problem({"wargame": made["id"]}),
+                          format="json").json()
+    assert ("problem.wargame", "wargame_not_checked") in {(error["path"], error["code"]) for error in found["errors"]}
+
+
+def test_an_attack_whose_chosen_alert_was_not_raised_fails_its_line(as_staff, checking, monkeypatch):
+    drafted("w1")
+    monkeypatch.setattr(checks.defence, "check_alerts", lambda allocation, ids_rules, folder, cases: {
+        case["case"]: {"survived": False, "alerts": []} for case in cases})
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert ("attack_alerted", "board-sqli-search", False) in codes(progress)
+    assert progress["check_state"] == "failed" and stored.read("w1").version == 1
+
+
+def test_an_objective_no_aimed_attack_takes_fails_its_line(as_staff, checking):
+    drafted("w1")
+    for one in checking.held.values():
+        one.box.answer("sqlmap", "no rows")
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert ("objective_lost", "board-auth-user-admin", False) in codes(progress)
+
+
+def test_a_second_check_of_one_wargame_is_refused_while_the_first_runs(as_staff, cloud, monkeypatch):
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+
+    assert as_staff.post("/api/staff/wargames/w1/check/").status_code == 202
+    refused(as_staff.post("/api/staff/wargames/w1/check/"), 409, "check_running")
+    assert as_staff.get("/api/staff/wargames/w1/check/").json()["state"] == "running"
+
+
+def test_a_check_with_no_range_left_to_build_answers_range_quota_full(as_staff, cloud, monkeypatch):
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+
+    refused(as_staff.post("/api/staff/wargames/w1/check/"), 503, "range_quota_full")
+    assert not Allocation.objects.filter(purpose="check").exists()
+
+
+def test_the_draft_under_check_is_built_on_its_own_range_and_never_offered_to_a_learner(as_staff, cloud,
+                                                                                        monkeypatch):
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+    targets.provide(stored.targets)
+    drafted("w1", port=8080)
+
+    as_staff.post("/api/staff/wargames/w1/check/")
+
+    assert targets.declared()["w1.check2"].port == 8080 and targets.declared()["w1"].port == 80
+    assert stored.read("w1").version == 1
+
+
+def test_a_check_the_platform_stopped_fails_cleanly_once_its_allocation_stops_beating(as_staff, cloud, monkeypatch):
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+    allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
+    Allocation.objects.filter(pk=allocation_id).update(expires_at=timezone.now() - timedelta(seconds=1))
+
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert progress["state"] == "failed" and codes(progress) == [("check_interrupted", "", False)]
+    assert Allocation.objects.get(pk=allocation_id).closed is not None
+
+
+def test_a_check_still_beating_is_left_running(as_staff, cloud, monkeypatch):
+    cloud.shares = {}
+    monkeypatch.setattr(checks, "threaded", lambda work: None)
+    as_staff.post("/api/staff/wargames/w1/check/")
+
+    assert checks.settle() == [] and as_staff.get("/api/staff/wargames/w1/check/").json()["state"] == "running"
+
+
+def test_a_check_whose_range_did_not_build_fails_with_the_build_s_reason_and_closes_its_allocation(
+        as_staff, checking, monkeypatch):
+    drafted("w1")
+    monkeypatch.setattr(checks, "pause", lambda seconds: refill.failed(sandbox.store(), 1, "no active image in Glance"))
+
+    allocation_id = as_staff.post("/api/staff/wargames/w1/check/").json()["allocation"]
+    progress = as_staff.get("/api/staff/wargames/w1/check/").json()
+
+    assert codes(progress) == [("range_ready", "", False)] and "no active image in Glance" in progress["lines"][0][
+        "detail"]
+    assert Allocation.objects.get(pk=allocation_id).closed_reason == "range_build_failed"
+
+
+def test_a_learner_may_not_start_or_read_a_check(as_learner):
+    refused(as_learner.post("/api/staff/wargames/w1/check/"), 403, "not_staff")
+    refused(as_learner.get("/api/staff/wargames/w1/check/"), 403, "not_staff")

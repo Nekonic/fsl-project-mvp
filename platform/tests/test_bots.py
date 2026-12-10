@@ -200,14 +200,14 @@ def test_a_schema_request_fills_the_path_encodes_the_query_and_refuses_what_the_
     session = Recording()
 
     rest.request(session, "round_list", state="open", mine=True)
-    rest.request(session, "staff_probes_record", wargame_id="a b")
+    rest.request(session, "staff_wargame_check", wargame_id="a b")
 
     assert session.sent == [("GET", "/api/rounds/", {"state": "open", "mine": "true"}, None),
-                            ("POST", "/api/staff/wargames/a%20b/probes/record/", {}, None)]
+                            ("POST", "/api/staff/wargames/a%20b/check/", {}, None)]
     with pytest.raises(TypeError, match="bogus"):
         rest.request(session, "round_list", bogus=1)
     with pytest.raises(TypeError, match="wargame_id"):
-        rest.request(session, "staff_probes_record")
+        rest.request(session, "staff_wargame_check")
     with pytest.raises(rest.UnknownOperation):
         rest.request(session, "nothing_here")
 
