@@ -42,7 +42,6 @@ const slots = [
   { slot: 5, wargame: "w2", allocation: null, refill: { state: "idle", reason: "" } },
 ];
 
-let probeReads = 0;
 
 export const fixtures = [
   reply("get", "/api/staff/users/", accounts),
@@ -78,24 +77,7 @@ export const fixtures = [
   reply("delete", "/api/staff/range/fabric/", undefined),
 
   reply("get", "/api/staff/wargames/", [
-    { id: "w1", name: "커뮤니티 게시판", lead: "Django, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: { passed_by: "import" } }, passed_version: 1, deleted: null, waf_files: WAF_FILES, probes: { recorded_at: "2026-11-23T09:58:53Z", recorded: 18, total: 20 } },
-    { id: "w2", name: "기업 사이트", lead: "WordPress, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: { passed_by: "import" } }, passed_version: 1, deleted: null, waf_files: WAF_FILES, probes: null },
+    { id: "w1", name: "커뮤니티 게시판", lead: "Django, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: null }, passed_version: 1, deleted: null, waf_files: WAF_FILES },
+    { id: "w2", name: "기업 사이트", lead: "WordPress, MySQL", about: "", revision: 1, version: { number: 1, saved: "2026-12-09T22:00:00Z", author: "admin", check_state: "passed", check_result: null }, passed_version: 1, deleted: null, waf_files: WAF_FILES },
   ]),
-  reply("post", "/api/staff/wargames/{wargame_id}/probes/record/", () => {
-    probeReads = 0;
-    return { allocation: 9 };
-  }, { status: 202 }),
-  refuse("post", "/api/staff/wargames/{wargame_id}/probes/record/", 409, [{ path: "", code: "probe_running" }], { variant: "probe-running" }),
-  reply("get", "/api/staff/probes/{allocation_id}/", (asked) => {
-    probeReads += 1;
-    const done = ["benign-home", "benign-search", "sqli-login", "xss-comment", "path-traversal", "cmd-injection"].slice(0, Math.min(6, probeReads));
-    return {
-      allocation: Number(asked.params.allocation_id),
-      wargame: "w2",
-      state: probeReads >= 7 ? "done" : "recording",
-      total: 7,
-      done,
-      failed: probeReads >= 7 ? [{ case: "upload-shell", code: "tool_unavailable" }] : [],
-    };
-  }),
 ];
