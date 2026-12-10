@@ -5,13 +5,14 @@ import { FOLLOW_EVERY_MS, HEARTBEAT_EVERY_MS } from "../api/follow";
 import { SessionContext } from "../api/hooks";
 import { t, tFor } from "../strings";
 import { Access } from "./Access";
-import { actionFacts, actionsBeforeSummaries, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts } from "./Debrief";
+import { actionFacts, actionsBeforeSummaries, blockedAfterText, Debrief, DebriefReport, freeActionLines, marksWithSeconds, matchedRuleLines, readsAgain, respondedText, rowParts } from "./Debrief";
 import { byEndDescending, playerOf, RecordPage, RECORDS_PER_PAGE, Records } from "./Records";
 import { botRoundProblems, endReasonText, endedByText } from "./roundText";
 import { noNewObjective } from "../panes/Loot";
 import { Signup } from "./Signup";
 import { SCORE_PENDING_READ_EVERY_MS } from "../panes/Score";
 import { readFileSync } from "node:fs";
+import { clockSeconds } from "../format";
 import { score } from "../../mock/fixtures/result";
 import { Login, safeNext } from "./Login";
 import { Result, viewerSide } from "./Result";
@@ -884,6 +885,25 @@ describe("debrief objective row", () => {
   it("names the objective alone, with the marks kept out of the sentence", () => {
     expect(rowText(lost, marks, false)).toBe(t("debrief.row.objective.lost", { name: "Admin taken" }));
     expect(rowText(lost, marks, true)).toBe(t("debrief.row.objective.lost", { name: "Admin taken" }));
+  });
+
+  it("says what the row's time is: the end of the attack that brought the values, the last attack, or the submission", () => {
+    expect(rowParts({ ...lost, timed_by: "answer" }).sub).toEqual([t("debrief.timed_by.answer")]);
+    expect(rowParts({ ...lost, timed_by: "action" }).sub).toEqual([t("debrief.timed_by.action")]);
+    expect(rowParts({ ...lost, timed_by: "submission" }).sub).toEqual([t("debrief.timed_by.submission")]);
+    expect(rowParts({ ...lost, timed_by: "check" }).sub).toEqual([]);
+    expect(rowParts(lost).sub).toEqual([]);
+  });
+
+  it("names the block that came after the data left under 대응 X, and nothing under 대응 O", () => {
+    const at = "2026-01-01T03:05:50Z";
+    const late = { key: "k", detected: true, responded: false, timed_by: "answer", blocked_after: { why: "version_after_loss", at, version: 2 } };
+    const denied = { ...late, blocked_after: { why: "origin_spent_after_loss", at, ip: "5.188.10.108", by: "deny" } };
+    expect(blockedAfterText(late)).toBe(t("debrief.blocked_after.version_after_loss", { at: clockSeconds(at), version: 2 }));
+    expect(blockedAfterText(denied)).toBe(t("debrief.blocked_after.origin_spent_after_loss", { at: clockSeconds(at), ip: "5.188.10.108" }));
+    expect(blockedAfterText({ ...late, responded: true })).toBe("");
+    expect(blockedAfterText({ ...late, timed_by: "check" })).toBe("");
+    expect(t("debrief.blocked_after.version_after_loss", { at: "00:35:50", version: 2 })).toContain("데이터가 나간 뒤");
   });
 });
 

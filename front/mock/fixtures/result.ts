@@ -6,6 +6,7 @@ export const score = {
     lost: [{
       key: "board-auth-user-partial", name: "Board accounts, partial", detected: true, responded: true, response_seconds: 43, attributed_marker: "m-7f3a", penalty: false,
       responded_by: { kind: "origin_spent" as const, at: "2026-01-01T03:03:00Z", ip: "5.188.10.10", by: "deny" as const, version: null },
+      fell_at: "2026-01-01T03:04:12Z", submitted_at: "2026-01-01T03:05:00Z", timed_by: "answer" as const,
     }],
     kept: [
       { key: "board-auth-user-admin", name: "Board admin account" },

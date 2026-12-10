@@ -2,7 +2,7 @@ import { RoundHeader } from "../console/RoundHeader";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { score } from "../../mock/fixtures/result";
-import { clock } from "../format";
+import { clock, clockSeconds } from "../format";
 import { Memo } from "../console/Memo";
 import { t, tFor } from "../strings";
 import { ConfirmButton, KeptPane } from "../ui";
@@ -331,8 +331,9 @@ describe("Score while the final judge is pending", () => {
 describe("ScoreReport", () => {
   it("marks each objective taken or not with detection, response and response time, and shows no score or points", () => {
     render(<ScoreReport score={score} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
-    expect(cellsOf("Board admin account")).toEqual(["Board admin account", "", "", "", ""]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", t("mark.yes"), clockSeconds("2026-01-01T03:04:12Z"), t("mark.yes"), t("mark.yes"), t("result.seconds", { seconds: "43" })]);
+    expect(cellsOf("Board admin account")).toEqual(["Board admin account", "", "", "", "", ""]);
+    expect(screen.getByText(t("result.fell_at"))).toBeTruthy();
     expect(document.body.textContent).not.toContain("deny함");
     expect(document.body.textContent).not.toContain("대응 O인");
     expect(document.body.textContent).not.toContain("막았거나");
@@ -343,7 +344,7 @@ describe("ScoreReport", () => {
   it("keeps every mark column empty until the judge and counts down to it", () => {
     const judgeAt = new Date(Date.now() + 95_000).toISOString();
     render(<ScoreReport score={{ ...score, pending: true }} judgeAt={judgeAt} />);
-    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "", "", "", ""]);
+    expect(cellsOf("Board accounts, partial")).toEqual(["Board accounts, partial", "", "", "", "", ""]);
     expect(document.body.textContent).not.toContain(t("score.pending"));
     expect(document.body.textContent).toMatch(/판정까지 9[45]초/);
   });
@@ -357,7 +358,7 @@ describe("ScoreReport", () => {
   it("shows no detection mark for an objective lost under the penalty rule, which judged no detection", () => {
     const lost = [{ key: "board-auth-user-admin", name: "Board admin account", detected: false, responded: false, response_seconds: null, attributed_marker: null, penalty: true }];
     render(<ScoreReport score={{ ...score, objectives: { lost, kept: [] } }} />);
-    expect(cellsOf("Board admin account").slice(1, 3)).toEqual([t("objective.lost_by_penalty"), ""]);
+    expect(cellsOf("Board admin account").slice(1, 4)).toEqual([t("objective.lost_by_penalty"), "", ""]);
   });
 
   it("keeps the objectives table with no reason line or penalty note under it, and no card title repeating its 목표 column", () => {

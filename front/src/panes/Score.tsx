@@ -4,7 +4,7 @@ import { settleRound } from "../api/follow";
 import { useResource, type Resource } from "../api/hooks";
 import { serverNow } from "../api/serverClock";
 import type { Schemas } from "../api/client";
-import { clock, count, responseSeconds } from "../format";
+import { clock, clockSeconds, count, responseSeconds } from "../format";
 import { to } from "../links";
 import { t } from "../strings";
 import {
@@ -33,6 +33,7 @@ interface ObjectiveLine {
   responded: boolean;
   responseSeconds: number | null;
   penalty: boolean;
+  fellAt: string | null;
 }
 
 export const SCORE_EVENTS = ["round.ended", "round.judged"];
@@ -42,10 +43,10 @@ function objectiveLines(score: ScoreShown): ObjectiveLine[] {
   return [
     ...score.objectives.lost.map((objective) => ({
       key: objective.key, name: objective.name, lost: true, detected: objective.detected, responded: objective.responded,
-      responseSeconds: responseSeconds(objective), penalty: objective.penalty,
+      responseSeconds: responseSeconds(objective), penalty: objective.penalty, fellAt: objective.penalty ? null : objective.fell_at ?? null,
     })),
     ...score.objectives.kept.map((objective) => ({
-      key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false,
+      key: objective.key, name: objective.name, lost: false, detected: false, responded: false, responseSeconds: null, penalty: false, fellAt: null,
     })),
   ];
 }
@@ -72,6 +73,7 @@ function Taken({ line }: { line: ObjectiveLine }) {
 function Objectives({ score }: { score: ScoreShown }) {
   const judged = (line: ObjectiveLine, shown: () => ComponentChild) => (line.lost && !score.pending ? shown() : null);
   const marks: Column<ObjectiveLine>[] = [
+    { key: "fell", label: t("result.fell_at"), kind: "mono", cell: (line) => judged(line, () => clockSeconds(line.fellAt)) },
     { key: "detected", label: t("result.detected"), kind: "nowrap", cell: (line) => judged(line, () => (line.penalty ? <Dash /> : <Mark on={line.detected} tone="ok" />)) },
     { key: "responded", label: t("result.responded"), kind: "nowrap", cell: (line) => judged(line, () => <Mark on={line.responded} tone="ok" />) },
     {
