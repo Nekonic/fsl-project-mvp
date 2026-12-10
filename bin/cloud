@@ -32,6 +32,10 @@ SLOT_WAIT = 1800
 GONE_WAIT = 1800
 SLOT_STACKS = "cr-range"
 POLL = 5
+CHECK_WAIT = 7200
+ACCEPTED = 202
+CHECK_ENDED = ("passed", "failed")
+PASSED_BY_IMPORT = {"passed_by": "import"}
 KOLLA_CLOUDS = Path("/etc/kolla/clouds.yaml")
 KOLLA_ADMIN = "kolla-admin"
 MEMBER = "member"
@@ -209,6 +213,50 @@ def import_examples(platform, root: Path = ROOT) -> list[str]:
     return imported
 
 
+def owed_checks(platform, imported: list[str]) -> list[str]:
+    status, listed = platform.operation("staff_wargames")
+    if status != 200:
+        raise Refused(f"cloud: listing the stored wargames answered {status}: {said(listed)}")
+    return [one["id"] for one in listed
+            if one["id"] in imported or (one.get("version") or {}).get("check_result") == PASSED_BY_IMPORT]
+
+
+def check_line(line: dict) -> str:
+    subject = f" {line['subject']}" if line.get("subject") else ""
+    return f"  {'ok  ' if line['passed'] else 'FAIL'} {line['code']}{subject}: {line['detail']}"
+
+
+def check_ended(platform, wargame: str):
+    status, body = platform.operation("staff_wargame_check_progress", wargame_id=wargame)
+    if status == 0:
+        return None
+    if status != 200:
+        raise Refused(f"cloud: reading the check of {wargame} answered {status}: {said(body)}")
+    return body if body.get("state") in CHECK_ENDED else None
+
+
+def check_examples(platform, imported: list[str], sleep=time.sleep, clock=time.monotonic) -> dict[str, str]:
+    owed = owed_checks(platform, imported)
+    for wargame in owed:
+        status, body = platform.operation("staff_wargame_check", wargame_id=wargame)
+        if status == ACCEPTED:
+            print(f"checking {wargame} version {body['version']} on allocation {body['allocation']}", flush=True)
+        elif not (status == 409 and "check_running" in said(body)):
+            raise Refused(f"cloud: starting the check of {wargame} answered {status}: {said(body)}")
+    ended = {}
+    for wargame in owed:
+        progress = _until(f"the check of {wargame}", CHECK_WAIT, sleep, clock,
+                          lambda wargame=wargame: check_ended(platform, wargame))
+        print(f"{wargame} version {progress['version']}: {progress['state']}", flush=True)
+        for line in progress["lines"]:
+            print(check_line(line), flush=True)
+        ended[wargame] = progress["state"]
+    failed = [wargame for wargame, state in ended.items() if state != "passed"]
+    if failed:
+        raise Refused(f"cloud: the check of {', '.join(failed)} did not pass; the lines above say which criterion")
+    return ended
+
+
 def refresh(args: argparse.Namespace) -> str:
     cloud, environment = rebuild.load(args)
     rebuild.sign_in(environment)
@@ -217,7 +265,8 @@ def refresh(args: argparse.Namespace) -> str:
         raise Refused(f"cloud: no platform VM stands in {cloud.stack} to refresh; run up")
     elapsed = rebuild.refresh(cloud, address)
     print(f"refreshed the platform at http://{address}:8000/ to {cloud.ref} in {elapsed:.0f}s")
-    import_examples(Platform(address))
+    platform = Platform(address)
+    check_examples(platform, import_examples(platform))
     return address
 
 
@@ -230,8 +279,9 @@ def up(args: argparse.Namespace) -> str:
     else:
         rebuild.resume(cloud, environment, address, args.sideload)
     platform = Platform(address)
-    import_examples(platform)
+    imported = import_examples(platform)
     converge(platform, cloud.kept_ready)
+    check_examples(platform, imported)
     return address
 
 

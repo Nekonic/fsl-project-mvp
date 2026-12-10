@@ -9,6 +9,7 @@ import shlex
 import shutil
 import sqlite3
 import subprocess
+import tarfile
 import tempfile
 from contextlib import closing, suppress
 from datetime import datetime, timedelta, timezone
@@ -18,11 +19,22 @@ ROOT = Path(__file__).resolve().parent.parent
 BACKUPS = ROOT / "backups"
 STORE_EXEC = "docker exec -i cr-postgres bash -s"
 PLATFORM_EXEC = "docker exec -i cr-platform python -"
+PROBES_EXEC = "docker exec -i -u cr cr-platform bash -s"
+TAKE_PROBES = b"mkdir -p /data/probes && tar -C /data -cf - probes\n"
+PUT_PROBES = b"""set -e
+rm -rf /data/probes.restoring
+mkdir -p /data/probes.restoring
+tar -C /data/probes.restoring -xf -
+rm -rf /data/probes
+mv /data/probes.restoring/probes /data/probes
+rmdir /data/probes.restoring
+"""
 TIMEOUT = 600
 CHUNK = 1 << 20
 ARCHIVE_MAGIC = b"PGDMP"
 STAMP = r"\d{8}T\d{6}(?:Z|[+-]\d{4})"
 STAMPED = re.compile(rf"store-({STAMP})\.pgdump")
+PROBES = re.compile(rf"probes-({STAMP})\.tar")
 LEGACY = re.compile(rf"db-({STAMP})\.sqlite3")
 UTC9 = timezone(timedelta(hours=9))
 ROWS_SAID = "rows "
@@ -266,11 +278,50 @@ def keep(legacy=False):
     return kept_as(f"store-{stamp}.pgdump", take_archive)
 
 
+def probes_beside(archive):
+    return archive.with_name(f"probes-{STAMPED.fullmatch(archive.name).group(1)}.tar")
+
+
+def take_probes(kept):
+    beside = probes_beside(kept)
+    partial = beside.with_name(f"{beside.name}.partial")
+    try:
+        with open(partial, "wb") as out:
+            size, _ = fetch(out, TAKE_PROBES, "CR_PROBES_EXEC", PROBES_EXEC)
+        if not tarfile.is_tarfile(partial):
+            raise SystemExit("backup: the probes answer is not a tar archive")
+        os.replace(partial, beside)
+        return beside, size
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def put_probes(archive):
+    beside = probes_beside(archive)
+    if not beside.is_file():
+        return None
+    chosen, command = way_in("CR_PROBES_EXEC", PROBES_EXEC)
+    running = started(command, "CR_PROBES_EXEC", PROBES_EXEC)
+    with running, open(beside, "rb") as data:
+        hand_over(running.stdin, PUT_PROBES, data)
+        said = drain(running, open(os.devnull, "wb"), chosen)
+    if running.returncode != 0:
+        said = said.decode(errors="replace").strip() or "(nothing on stderr)"
+        raise SystemExit(f"backup: {beside} was not restored; {chosen!r} exited {running.returncode}:\n{said}")
+    return beside
+
+
 def thin(kept, newest):
     older = [path for path in stamped(kept.parent) if path != kept]
     gone = older[:max(0, len(older) - newest + 1)]
     for path in gone:
         path.unlink()
+    stores = {STAMPED.fullmatch(path.name).group(1) for path in kept.parent.iterdir() if STAMPED.fullmatch(path.name)}
+    for path in sorted(kept.parent.iterdir()):
+        named = PROBES.fullmatch(path.name)
+        if named and named.group(1) not in stores:
+            path.unlink()
+            gone.append(path)
     return gone
 
 
@@ -298,8 +349,10 @@ def main():
     parser = argparse.ArgumentParser(
         description="Dump the platform's PostgreSQL store into backups/store-<UTC+9 stamp>.pgdump (pg_dump "
                     "custom format) while it keeps serving, then remove the older stamped backups beyond "
-                    f"--keep. CR_STORE_EXEC chooses how to reach the store (default: {STORE_EXEC}). "
-                    "With --restore, load such an archive into the store instead, replacing what it holds.",
+                    "--keep, and the recorded probes under /data/probes into probes-<the same stamp>.tar "
+                    f"(CR_PROBES_EXEC, default: {PROBES_EXEC}). CR_STORE_EXEC chooses how to reach the store "
+                    f"(default: {STORE_EXEC}). With --restore, load such an archive into the store instead, "
+                    "replacing what it holds, and the probes archive beside it into /data/probes.",
     )
     parser.add_argument("--keep", type=int, default=1,
                         help="how many backups to leave in backups/, this one included (default 1)")
@@ -316,6 +369,9 @@ def main():
         rows = restore(args.restore)
         print(f"restored {args.restore}")
         printed_rows(rows)
+        probes = put_probes(args.restore)
+        if probes is not None:
+            print(f"restored {probes} into /data/probes")
         return
 
     kept, size, rows = keep(args.sqlite)
@@ -324,10 +380,13 @@ def main():
               "so no older backup was removed")
         printed_rows(rows)
         return
+    probes = None if args.sqlite else take_probes(kept)
     gone = thin(kept, args.keep)
     print(kept)
     print(f"  {size} bytes, " + ("integrity_check ok" if args.sqlite else "pg_restore --list ok"))
     printed_rows(rows)
+    if probes is not None:
+        print(f"{probes[0]}\n  {probes[1]} bytes, the recorded probes of every checked wargame version")
     for path in gone:
         print(f"  removed {path.name}, older than the newest {args.keep}")
 

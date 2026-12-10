@@ -572,12 +572,14 @@ def tune_waf(played: Played, files: dict[str, str], timeout: float = SCORE_WAIT)
     return recorded_after(played, "waf", before, ran, timeout)
 
 
+RECORDED_LINES = ("benign_answered", "attack_alerted")
+
+
 def recorded_cases(wargame: str) -> set[str]:
-    manifest = WARGAMES / wargame / "probes" / "manifest.json"
-    if not manifest.is_file():
+    checked = done("staff_wargame_check_progress", operator(), wargame_id=wargame)
+    if checked["state"] != "passed":
         return set()
-    cases = json.loads(manifest.read_text()).get("cases") or {}
-    return {case for case, entry in cases.items() if entry is not None}
+    return {line["subject"] for line in checked["lines"] if line["code"] in RECORDED_LINES and line["passed"]}
 
 
 def traffic(played: Played) -> dict:
