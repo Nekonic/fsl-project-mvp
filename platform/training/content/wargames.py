@@ -14,7 +14,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from cr import errors
-from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered
+from cr.config import SITE_PORTS, WARGAME_ID, in_number_order, numbered, site_name
 from domain.wargames import export_errors
 from training.content import catalog
 from training.models import Allocation, Posture, Problem, RoundRecord, Wargame, WargameVersion
@@ -316,8 +316,8 @@ def version_part(version: WargameVersion | None) -> dict[str, Any] | None:
 
 def summary(found: Wargame) -> dict[str, Any]:
     passed = latest_passed(found)
-    return {"id": found.pk, **wargame_part(found), "revision": found.revision, "version": version_part(latest(found)),
-            "passed_version": passed.number if passed else None}
+    return {"id": found.pk, **wargame_part(found), "site": site_name(found.pk), "revision": found.revision,
+            "version": version_part(latest(found)), "passed_version": passed.number if passed else None}
 
 
 def document(found: Wargame) -> dict[str, Any]:

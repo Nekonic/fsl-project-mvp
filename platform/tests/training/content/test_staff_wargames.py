@@ -45,6 +45,12 @@ def test_a_new_wargame_takes_the_next_number_and_starts_unchecked(source, as_sta
     assert {key: value for key, value in made["version"].items() if key != "saved"} == {
         "number": 1, "author": "operator", "check_state": "unchecked", "check_result": None}
     assert made["passed_version"] is None and made["document"] == shop()["document"]
+    assert made["site"] == "w3.range.fsl.aps.or.kr"
+
+
+def test_the_staff_list_names_the_site_each_wargame_answers_on(source, as_staff):
+    assert [(one["id"], one["site"]) for one in as_staff.get("/api/staff/wargames/").json()] == [
+        ("w1", "w1.range.fsl.aps.or.kr"), ("w2", "w2.range.fsl.aps.or.kr")]
 
 
 def test_a_wargame_no_version_of_which_passed_is_neither_listed_for_learners_nor_offered_to_a_problem(

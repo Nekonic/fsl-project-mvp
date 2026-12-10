@@ -110,6 +110,7 @@ class StaffWargame(serializers.Serializer):
     name = serializers.CharField(allow_blank=True)
     lead = serializers.CharField(allow_blank=True)
     about = serializers.CharField(allow_blank=True)
+    site = serializers.CharField()
     revision = serializers.IntegerField()
     version = WargameVersion(allow_null=True)
     passed_version = serializers.IntegerField(allow_null=True)
@@ -169,6 +170,7 @@ class TriedAlert(serializers.Serializer):
     engine = serializers.ChoiceField(choices=list(TRIED_ENGINES))
     signature = serializers.CharField(allow_blank=True, trim_whitespace=False)
     rule = serializers.CharField(allow_blank=True)
+    count = serializers.IntegerField(min_value=1)
 
 
 class TriedObjective(serializers.Serializer):

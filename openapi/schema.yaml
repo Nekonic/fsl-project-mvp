@@ -5587,6 +5587,8 @@ components:
           type: string
         about:
           type: string
+        site:
+          type: string
         revision:
           type: integer
         version:
@@ -5612,6 +5614,7 @@ components:
       - name
       - passed_version
       - revision
+      - site
       - version
       - waf_files
     StartToolRequest:
@@ -5741,6 +5744,8 @@ components:
           type: string
         about:
           type: string
+        site:
+          type: string
         revision:
           type: integer
         version:
@@ -5762,6 +5767,7 @@ components:
       - name
       - passed_version
       - revision
+      - site
       - version
     ToolSpec:
       type: object
@@ -5853,7 +5859,11 @@ components:
           type: string
         rule:
           type: string
+        count:
+          type: integer
+          minimum: 1
       required:
+      - count
       - engine
       - rule
       - signature

@@ -3,7 +3,8 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from collections.abc import Iterator, Mapping
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import timedelta
 from typing import Any
@@ -179,7 +180,14 @@ def answer_part(probed: attack.Probed) -> dict[str, Any]:
             "body": text[:BODY_SHOWN], "truncated": len(text) > BODY_SHOWN}
 
 
-def alerts_raised(held: Allocation, marker: str, since) -> tuple[list[dict[str, str]], float]:
+def grouped(found: Iterable[Mapping[str, str]]) -> list[dict[str, Any]]:
+    counted = Counter((one["engine"], one["rule"], one["signature"]) for one in found)
+    return [{"engine": engine, "signature": signature, "rule": rule, "count": count}
+            for (engine, rule, signature), count in sorted(counted.items(),
+                                                           key=lambda item: (-item[1], *item[0]))]
+
+
+def alerts_raised(held: Allocation, marker: str, since) -> tuple[list[dict[str, Any]], float]:
     watch = marked_alerts.Marked(held.slot, since)
     began = clock()
     seen: list[dict[str, str]] = []
@@ -189,7 +197,7 @@ def alerts_raised(held: Allocation, marker: str, since) -> tuple[list[dict[str, 
         waited = clock() - began
         both = {one["engine"] for one in found} >= set(ENGINES)
         if waited >= ALERTS_WAIT_SECONDS or (both and found == seen):
-            return found, round(waited, 1)
+            return grouped(found), round(waited, 1)
         seen = found
         pause(ALERTS_EVERY_SECONDS)
 

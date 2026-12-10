@@ -35,6 +35,16 @@ def test_an_unpublished_problem_is_unknown_to_a_learner(stored, as_learner):
     refused(as_learner.get(f"/api/problems/{hidden}/"), 404, "unknown_problem")
 
 
+def test_staff_read_an_unpublished_problem_to_play_it_before_publishing(stored, as_staff):
+    _, hidden = stored
+
+    body = as_staff.get(f"/api/problems/{hidden}/").json()
+
+    assert (body["id"], body["title"], body["matchups"], body["bot_steps"]) == (
+        hidden, "Unpublished", ["def_vs_bot"], ["1"])
+    assert hidden not in [one["id"] for one in as_staff.get("/api/problems/").json()]
+
+
 def test_a_stranger_cannot_read_the_catalog(stored):
     refused(APIClient().get("/api/problems/"), 401, "not_signed_in")
 

@@ -30,7 +30,8 @@ class LearnerWargames(APIView):
 class OneProblem(APIView):
     @extend_schema(tags=CATALOG, responses=serializers.LearnerProblem, operation_id="problem")
     def get(self, request, problem_id: int):
-        return Response(serializers.LearnerProblem(service.published_problem(problem_id)).data)
+        found = service.problem(problem_id) if request.user.is_staff else service.published_problem(problem_id)
+        return Response(serializers.LearnerProblem(found).data)
 
 
 class StaffProblems(APIView):

@@ -220,7 +220,8 @@ def test_a_benign_try_goes_out_from_the_customers_box_through_the_waf_and_answer
     found = answer.json()
     assert found["kind"] == "benign" and found["status"] == 200 and "<p>hello</p>" in found["body"]
     assert found["answered"] is True and found["marker"] == MARKER and found["lost"] == []
-    assert found["alerts"] == [{"engine": "waf", "signature": "Inbound Anomaly Score Exceeded", "rule": "949110"}]
+    assert found["alerts"] == [{"engine": "waf", "signature": "Inbound Anomaly Score Exceeded", "rule": "949110",
+                                "count": 1}]
     assert found["alerts_waited_seconds"] >= trials.ALERTS_WAIT_SECONDS
     slot = next(one for one in trying.held.values() if one.wargame == "w1.check1")
     sent = slot.customers.matching(MARKER)
@@ -253,6 +254,24 @@ def test_an_attack_try_goes_out_from_kali_and_names_the_objectives_the_target_s_
     assert found["alerts_waited_seconds"] < trials.ALERTS_WAIT_SECONDS and found["judge_error"] == ""
     slot = next(one for one in trying.held.values() if one.wargame == "w1.check1")
     assert slot.box.matching("sqlmap") and not slot.customers.matching("sqlmap")
+
+
+def test_an_attack_try_answers_its_alerts_grouped_by_engine_rule_and_signature_with_a_count_most_first(
+        as_staff, trying, es, monkeypatch):
+    opened(as_staff)
+    monkeypatch.setattr(trials, "ALERTS_WAIT_SECONDS", 3.0)
+    for number in range(1, 41):
+        es.add(f"i{number}", {**ids_alert("SQLi attempt - URI"), "flow_id": number})
+    for number in range(1, 4):
+        es.add(f"x{number}", {**ids_alert("XSS attempt - script tag", 9000003), "flow_id": 100 + number})
+    es.add("w", waf_alert("SQL Injection Attack Detected via libinjection", "942100"))
+
+    found = as_staff.post(TRY.format("w1"), {"kind": "attack", "entry": SQLMAP}, format="json").json()
+
+    assert found["alerts"] == [
+        {"engine": "ids", "signature": "SQLi attempt - URI", "rule": "9000101", "count": 40},
+        {"engine": "ids", "signature": "XSS attempt - script tag", "rule": "9000003", "count": 3},
+        {"engine": "waf", "signature": "SQL Injection Attack Detected via libinjection", "rule": "942100", "count": 1}]
 
 
 def test_an_attack_whose_answer_holds_no_value_loses_nothing(as_staff, trying):
