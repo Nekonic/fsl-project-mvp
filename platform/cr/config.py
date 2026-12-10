@@ -36,6 +36,7 @@ SIGN_UP_FROM = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8")
 SIGN_UP_FROM_ANYWHERE = ("0.0.0.0/0", "::/0")
 SITE_DOMAIN = "range.fsl.aps.or.kr"
 WARGAME_ID = re.compile(r"w([1-9]|[1-4][0-9]|50)")
+CHECK_RANGE = re.compile(r"(?P<wargame>w[0-9]+)\.check(?P<number>[0-9]+)")
 UNNUMBERED = 1 << 16
 
 
@@ -57,8 +58,22 @@ def site_scheme(port: int) -> str:
     return "https" if port in HTTPS_SITE_PORTS else "http"
 
 
+def check_range(wargame: str, number: int) -> str:
+    return f"{wargame}.check{number}"
+
+
+def site_wargame(range_wargame: str) -> str:
+    found = CHECK_RANGE.fullmatch(range_wargame)
+    return found["wargame"] if found else range_wargame
+
+
+def checked_version(range_wargame: str) -> int | None:
+    found = CHECK_RANGE.fullmatch(range_wargame)
+    return int(found["number"]) if found else None
+
+
 def site_name(wargame: str, domain: str = "") -> str:
-    return f"{wargame}.{domain or site_domain()}"
+    return f"{site_wargame(wargame)}.{domain or site_domain()}"
 
 
 def numbered(wargame: str) -> tuple[int, str]:

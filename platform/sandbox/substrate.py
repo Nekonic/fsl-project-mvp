@@ -38,7 +38,7 @@ def slot_range(number: int | None, cfg: Config | None = None, wargame: str = "")
 
 def allocation_range(allocation, cfg: Config | None = None):
     config = cfg or configured()
-    wargame = getattr(allocation, "wargame_id", "") or ""
+    wargame = getattr(allocation, "range_wargame", "") or getattr(allocation, "wargame_id", "") or ""
     if not allocation.slot or allocation.pk is None:
         return slot_range(allocation.slot, config, wargame)
     key = (config.range, allocation.pk, allocation.slot)

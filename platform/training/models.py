@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from django.conf import settings
 from django.db import models
 
+from cr.config import check_range
 from domain.round_rules import BOT, CUSTOMER_REFUSED, END_REASONS, HUMAN, Matchup, Phase
 from domain.types import ACTION_KINDS, CORRELATION_STRATEGIES, ENGINES
 
@@ -92,7 +93,7 @@ class RoundSetup(models.Model):
     missions = models.JSONField(null=True, blank=True, default=None)
 
 
-PURPOSES = [(purpose, purpose) for purpose in ("round", "probe")]
+PURPOSES = [(purpose, purpose) for purpose in ("round", "check")]
 MATCHUPS = [(matchup.value, matchup.value) for matchup in Matchup]
 PHASES = [(phase.value, phase.value) for phase in Phase]
 START_SETTLED = frozenset({Phase.RUNNING.value, Phase.ENDED.value})
@@ -113,9 +114,14 @@ class Allocation(models.Model):
     closed = models.DateTimeField(null=True, blank=True)
     closed_reason = models.CharField(max_length=24, blank=True, default="")
     browse_marker = models.CharField(max_length=64, blank=True, default="")
+    checked_version = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["id"]
+
+    @property
+    def range_wargame(self) -> str:
+        return check_range(self.wargame_id, self.checked_version) if self.checked_version else self.wargame_id
 
 
 class Round(models.Model):

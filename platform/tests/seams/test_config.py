@@ -40,6 +40,14 @@ def test_the_config_is_built_from_the_common_range_and_the_environment():
     assert Path(built.range.declaration).is_file()
 
 
+def test_a_check_s_range_is_its_own_but_serves_the_wargame_s_own_site_name():
+    held = config.check_range("w3", 2)
+
+    assert held not in ("w3",) and config.site_wargame(held) == "w3" and config.site_wargame("w3") == "w3"
+    assert config.site_name(held, "range.example.org") == "w3.range.example.org"
+    assert config.checked_version(held) == 2 and config.checked_version("w3") is None
+
+
 def test_the_config_is_read_once_and_again_only_when_the_common_range_or_the_environment_changes(
         tmp_path, settings, monkeypatch):
     source = tmp_path / "source"
