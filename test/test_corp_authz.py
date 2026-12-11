@@ -1,18 +1,11 @@
-import pytest
-
-from shared_rounds import DEFACED, corp_is_declared
-
-
-@pytest.fixture
-def corp_stands(stack_is_up):
-    corp_is_declared()
+from shared_rounds import DEFACED
 
 
 def lost_in(score: dict) -> dict[str, dict]:
     return {line["key"]: line for line in score["objectives"]["lost"]}
 
 
-def test_a_live_rogue_admin_is_lost_from_the_targets_own_row_and_detected(corp_stands, rogue_admin_round):
+def test_a_live_rogue_admin_is_lost_from_the_targets_own_row_and_detected(rogue_admin_round):
     seen = rogue_admin_round
     assert seen["registered"].ok and seen["registered"].body["status"] == 302, (
         f"the rogue-admin registration did not complete: {seen['registered'].text}")
@@ -30,7 +23,7 @@ def test_a_live_rogue_admin_is_lost_from_the_targets_own_row_and_detected(corp_s
     assert breach["attributed_marker"], f"the breach was tied to no action of the attack player: {breach}"
 
 
-def test_a_live_content_overwrite_is_lost_from_the_targets_own_row(corp_stands, rogue_admin_round):
+def test_a_live_content_overwrite_is_lost_from_the_targets_own_row(rogue_admin_round):
     seen = rogue_admin_round
     assert '"success":true' in seen["overwrite"].body["body"], (
         f"the postId overwrite was refused: {seen['overwrite'].text}")
@@ -40,7 +33,7 @@ def test_a_live_content_overwrite_is_lost_from_the_targets_own_row(corp_stands, 
     assert "corp-content-overwrite" in lost_in(seen["score"]), seen["score"]["objectives"]
 
 
-def test_a_live_option_flip_is_lost_from_the_targets_own_row(corp_stands, option_flip_round):
+def test_a_live_option_flip_is_lost_from_the_targets_own_row(option_flip_round):
     seen = option_flip_round
     assert seen["flips"] == (200, 200), seen["flips"]
     assert seen["registration_open"] == "1"

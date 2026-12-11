@@ -9,7 +9,7 @@ import pytest
 
 import plays
 from conftest import STANDING, TARGET_PUBLIC, from_attacker, runs_the_declared_rules
-from range import ATTACKER, log_collector, missing, platform_addresses, run, run_side_by_side
+from range import ATTACKER, log_collector, platform_addresses, run, run_side_by_side
 
 CONTROL = "board-sqli-search"
 SECOND_SHAPE = "board-sqli-union-search"
@@ -44,7 +44,6 @@ CATCH_ALL_ATTACKS = ("board-sqli-search", "board-xss-script-tag-in-search", "boa
 SHELL_ATTACK = "/search/?q=%27%20OR%201%3D1--%20{token}"
 WINDOW_GAP_SECONDS = 6
 
-CORP = "corp-wp"
 CORP_WARGAME = "w2"
 CORP_DB = "corp-db"
 BOARD_DB = "board-db"
@@ -382,16 +381,6 @@ def post_overwrite(post_id: str, nonce: str) -> str:
     })
 
 
-def corp_is_declared():
-    absent = missing(CORP, CORP_DB)
-    assert not absent, (
-        f"the corp wargame is not on this range: "
-        f"{', '.join(absent)} {'has' if len(absent) == 1 else 'have'} no host "
-        f"in platform/sandbox/declaration.yaml for it, so nothing builds or boots "
-        f"the target and the live exploit has nothing to change"
-    )
-
-
 def lost_keys(played: plays.Played, wanted: set[str]) -> set[str]:
     deadline = time.monotonic() + EFFECT_WAIT
     while True:
@@ -448,7 +437,6 @@ def finished(*calls):
 
 @pytest.fixture(scope="session")
 def corp_rounds(stack_is_up):
-    corp_is_declared()
     rogue_admin, option_flip_seen = finished(rogue_admin_run, option_flip_run)
     return {"rogue_admin": rogue_admin.result(), "option_flip": option_flip_seen.result()}
 

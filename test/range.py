@@ -77,9 +77,6 @@ def declared_roles() -> dict[str, str]:
     return {**{role: name for name, entry in topology_devices().items() for role in entry.get("roles") or ()},
             **declared("roles")}
 
-def declared_hosts() -> set[str]:
-    return set(topology_devices()) | set(declared("roles").values())
-
 class Platform:
     def __init__(self, node=None, root=REPO_ROOT):
         self.node = node or declared_roles()[SCORER]
@@ -133,7 +130,7 @@ class ThroughPlatform:
 
     def __init__(self, platform=None):
         self.platform = platform or Platform()
-        self.roles, self.hosts = declared_roles(), declared_hosts()
+        self.roles = declared_roles()
 
     def run(self, role: str, argv, timeout: float = 60.0, allocation: int | None = None,
             slot: int | None = None) -> Ran:
@@ -164,20 +161,12 @@ class ThroughPlatform:
         stdout, stderr = split_output(ran["output"])
         return Ran(exit_code=ran["exit_code"], stdout=stdout, stderr=stderr)
 
-    def missing(self, *roles: str) -> list[str]:
-        placed = {role: on_the_target(role, [])[0] for role in roles}
-        return [f"{role} ({self.roles.get(placed[role], 'no host')})" for role in roles
-                if self.roles.get(placed[role]) not in self.hosts]
-
 RANGE = ThroughPlatform()
 _default_allocation: Callable[[], int | None] = lambda: None
 
 def default_to(allocation: Callable[[], int | None]) -> None:
     global _default_allocation
     _default_allocation = allocation
-
-def missing(*roles: str) -> list[str]:
-    return RANGE.missing(*roles)
 
 def run(role: str, argv, timeout: float = 60.0, allocation: int | None = None, slot: int | None = None) -> Ran:
     return RANGE.run(role, argv, timeout=timeout, allocation=allocation, slot=slot)
