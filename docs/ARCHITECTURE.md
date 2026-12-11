@@ -850,7 +850,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
   않게 함. 주소를 다시 붙이기 전(`hold_origins`)에는 `src`를 고정 주소로 돌려 기본 경로가 지워지지 않게 함.
 - 라운드를 시작할 때 `sandbox.edge.restart`가 `pool`과 `spent`(떠난 출발지)를 비우고 새 라운드의 주소로 다시 채움. slot은
   할당을 반납할 때만 다시 만들어지므로, 그러지 않으면 같은 할당의 다음 라운드가 앞 라운드에서 소진된 출발지를
-  물려받음. 라운드 중에는 다시 채우지 않음.
+  물려받음. 라운드 중에는 읽을 때마다 `origins.keep_edge`가 라우터의 `pool`을 라운드의 출발지와 견주어, 다르면(`slot-boot`가
+  테이블을 다시 읽어 비운 때 등) 같은 식으로 두 집합을 다시 채움.
 - 라운드가 끝나면 `training.attack.origins.close_edge`가 두 집합을 비움. 오류 로그는 라운드 중에만 읽으므로, 비우지 않으면 kali에
   남겨 둔 프로세스가 라운드 사이에 대상을 칠 수 있음.
 - `pool` 밖 주소도 established 허용보다 앞에서 버림. kali의 인터넷 포트는 모든 주소를 허용(`0.0.0.0/0`
@@ -869,7 +870,7 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 | 종류 | 보는 쪽 |
 |---|---|
 | `round.starting`(시작 준비에 들어감, 시작을 누른 시각을 담음), `round.started`, `round.ending`(끝내기 시작, 이유를 담음), `round.ended`, `round.judged`, `player.joined` | 양쪽 |
-| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(샌드박스 라운드의 미션 단계 하나가 끝남, 레드팀 메모가 읽음) | 공격, 스태프 |
+| `action.sent`, `tool.started`, `tool.ended`, `command.run`, `commands.stopped`, `commands.unmarked`, `origin.spent`, `origin.switched`, `origins.spent`, `loot.refused`, `mission.done`(미션 단계 하나가 끝남. 단계가 보이는 라운드, 곧 샌드박스 라운드와 문제가 단계를 정한 라운드에서만 남김. 레드팀 메모가 읽음) | 공격, 스태프 |
 | `alert.seen`, `rule.applied`, `rule.refused`, `limit.below_floor`, `limit.shared_key`, `defence.mistake`, `origin.refused`(deny나 limit_req로 공격자 IP 하나를 막음) | 방어, 스태프 |
 | `objective.lost` | 양쪽(누구 행동인지는 스태프만, 방어 실패로 잃은 것은 `penalty: true`) |
 
@@ -889,9 +890,9 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 - `tools.py`가 커밋된 스키마에서 쪽별 도구 명세와 `shell`을 만듦. 도구는 자기 쪽 동작, 라운드 읽기, 할당
   하트비트임. 상대 쪽 동작, 스태프 전용 `correlation`, 사람용 `defence_kibana`는 빠짐.
-- `calls.py`가 도구 명세로 인자를 검사한 뒤 `rest.py`로 한 번 호출함.
-- `rest.py`는 스키마의 `operationId`에서 메서드, 경로, 쿼리를 찾아 보냄. 생성 클라이언트는 없음. 상대 쪽
-  도구는 보내기 전에 거부함.
+- `calls.py`는 그 쪽에 없는 도구(상대 쪽 도구 포함)를 `unknown_tool`로 거부하고, 도구 명세로 인자를 검사한 뒤
+  `rest.py`로 한 번 호출함. `cli.py`도 어느 쪽에도 없는 도구와 `--side`로 고른 쪽에 없는 도구는 부르기 전에 거부함.
+- `rest.py`는 스키마의 `operationId`에서 메서드, 경로, 쿼리를 찾아 보냄. 생성 클라이언트는 없음.
 - `play.py`의 턴 루프에 `provider.py` 인터페이스로 모델을 붙임.
 - `shell`은 사람 플레이어와 같은 셸임. `attack_terminal`이나 `defence_waf_terminal`이 주는 SSH 권한으로 점프
   호스트를 거쳐, 공격 박스나 WAF(`analyst`)에서 명령 하나를 실행함(`shell.py`).
@@ -925,7 +926,10 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 
 ### 실행이 끝나는 때
 
-- 공격 봇은 첫 메시지 하나를 받고 입력이 닫힘. 턴이 끝나면 실행도 끝남.
+- 공격 봇도 라운드가 끝날 때까지 세션을 그대로 둠. 실행기가 30초(`watch.DEFAULT_WATCH_S`)마다 `attack_state`를
+  읽어(`watch.EndWatch`), 턴이 끝났는데 라운드가 아직 돌면 계속하라는 메시지(`KEEP_PLAYING`)를 보내고, 단계가
+  `ended`가 되면 `round_score`를 읽고 의도 메모를 쓰라는 마지막 메시지에 복기 타임라인의 자기 줄을 붙여 보낸 뒤
+  입력을 닫음.
 - 방어 봇은 라운드가 끝날 때까지 세션을 그대로 둠. 턴이 끝나도 실행은 이어짐.
 - 실행기는 난이도의 `watch_s`(1~3단계 75, 30, 10초)마다 플레이어 토큰으로 `defence_state`, `defence_alerts`,
   `defence_traffic`를 커서를 이어 읽음. 새 알림, 거부, 처음 보는 출발지 주소, 단계 변화가 있으면 그것을 담은
@@ -955,8 +959,8 @@ kali에서 학습자가 실행한 명령은 이렇게 기록됩니다.
 `deploy/suricata/`를 가리키는 링크임.
 
 - `deploy/roles/infra/edge.nft`: `pool`, `spent` 집합과 established 허용보다 앞선 `spent` drop 규칙. `slot-boot`가
-  테이블을 다시 읽으면 집합이 비고, 라운드 중에는 아무도 다시 채우지 않으므로 다음 라운드 시작까지 kali에서
-  대상에 닿지 않음. infra 이미지에는
+  테이블을 다시 읽으면 집합이 비어 kali에서 대상에 닿지 않고, 라운드 중이면 다음 읽기(`origins.keep_edge`)가, 아니면
+  다음 라운드 시작이 다시 채움. infra 이미지에는
   `conntrack`, `tcpdump`(점검의 probes), 오프라인 룰 테스트의 임시 폴더 `/var/lib/cr-ruletest`가 더해짐.
 - `deploy/roles/waf/sites.conf`: `$refused` 맵(400, 403) 하나와 모든 요청의 JSON 접근 로그
   `/var/log/nginx/access.json`(`client_ip`, `status`, `refused`, `request_id` 등). `request_id`는 마커 모양(`^[A-Za-z0-9._:-]{1,128}$`)일 때만 남기고 아니면 비움. 헤더를 부풀리거나 여러 번 넣어 줄이 64 KiB를 넘기면 `client_ip`가 사라지기 때문임.
