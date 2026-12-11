@@ -1300,17 +1300,29 @@ for line in sys.stdin:
 """
 
 
+FINISH_ROWS = [
+    {"id": "a1b2c3d4", "lane": "attack", "kind": "case", "at": "2026-12-11T01:00:00Z", "origin": "198.51.100.10"},
+    {"id": "0f0e0d0c", "lane": "defence", "kind": "rule.applied", "at": "2026-12-11T01:01:00Z", "engine": "waf",
+     "version": 2, "source": "console"},
+    {"id": "e5f6a7b8", "lane": "attack", "kind": "free_actions", "at": "2026-12-11T01:02:00Z", "origin": "198.51.100.10"}]
+INTENT_CLOSING = (f"{KOREAN_CLOSING}\n\n"
+                  "a1b2c3d4: 관리자 계정 해시를 노리고 검색창에 요청을 보냄\n"
+                  "0f0e0d0c: 공격 출발지를 막으려고 새 설정을 적용함\n"
+                  "e5f6a7b8: 데이터베이스 종류를 알아내려고 오류를 일으킴")
+
+
 def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_that_writes_the_closing(
         platform, tmp_path, monkeypatch):
     fake, fresh = tmp_path / "claude", tmp_path / "fresh-session"
     fake.write_text(FAKE_CLAUDE.replace("STOP_TEXT", repr(json.dumps(list(SAFEGUARD_STOP))))
-                    .replace("CLOSING_TEXT", repr(KOREAN_CLOSING)).replace("WORKING_TEXT", "진행 중입니다.")
+                    .replace("CLOSING_TEXT", repr(INTENT_CLOSING)).replace("WORKING_TEXT", "진행 중입니다.")
                     .replace("FRESH_FILE", repr(str(fresh))))
     fake.chmod(0o755)
     monkeypatch.setattr(launcher, "CLAUDE", str(fake))
     platform.on("GET", f"/api/rounds/{ROUND}/attack/state/",
                 body=lambda: {"phase": "ended", "end_reason": "time"} if fresh.exists() else {"phase": "running"})
     platform.on("GET", f"/api/rounds/{ROUND}/events/", body={"events": [], "next": 0})
+    platform.on("GET", f"/api/rounds/{ROUND}/debrief/", body={"timeline": FINISH_ROWS})
     platform.on("POST", "/api/bot-runs/4/notes/", body={})
     platform.on("POST", "/api/bot-runs/4/finish/", body={})
     settings = launcher.Settings(platform.url, "launcher-key", "credential", 1, 5.0, 60.0, (None,))
@@ -1322,8 +1334,10 @@ def test_a_session_left_refused_by_a_safeguard_stop_is_replaced_by_a_fresh_one_t
     assert not played.is_alive()
     finished = [seen["body"] for seen in platform.seen if seen["path"] == "/api/bot-runs/4/finish/"]
     notes = [note for seen in platform.seen if seen["path"] == "/api/bot-runs/4/notes/" for note in seen["body"]["notes"]]
-    assert finished and finished[0]["closing"] == KOREAN_CLOSING, (
+    assert finished and finished[0]["closing"] == INTENT_CLOSING, (
         "review r14 #2: run 117 in round 877 was refused on every message after one safeguard stop and left no closing")
+    assert finished[0]["intents"] == [{"row": "a1b2c3d4", "text": "관리자 계정 해시를 노리고 검색창에 요청을 보냄"},
+                                      {"row": "e5f6a7b8", "text": "데이터베이스 종류를 알아내려고 오류를 일으킴"}]
     assert finished[0]["refusals"] == 1 and finished[0]["exit"] == "success"
     assert not any(note["kind"] == "text" and "API Error" in note["text"] for note in notes)
 
