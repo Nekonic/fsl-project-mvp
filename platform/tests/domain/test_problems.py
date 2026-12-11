@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from domain.problems import WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
+from domain.problems import TITLE_MAX, WargameCatalog, matchups_for, seat_before_matchups_removed, validate_problem
 
 CATALOG = {"board": WargameCatalog(steps=frozenset({"1", "2"}), takes_loot=True)}
 
@@ -50,6 +50,13 @@ def test_the_document_must_carry_a_problem():
 ])
 def test_round_errors_come_back_by_path(edit, expected):
     assert errors(changed(ROUND, edit)) == [expected]
+
+
+def test_the_title_fits_what_a_problem_keeps():
+    assert errors(changed(ROUND, lambda d: d["problem"].update(title="T" * TITLE_MAX))) == []
+    assert [(e.path, e.code, e.params) for e in validate_problem(
+        changed(ROUND, lambda d: d["problem"].update(title="T" * (TITLE_MAX + 1))), CATALOG)] == [
+        ("problem.title", "max_length", (("max", TITLE_MAX),))]
 
 
 def test_a_published_problem_names_exactly_one_bot_step():

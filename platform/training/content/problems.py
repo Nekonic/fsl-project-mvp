@@ -11,7 +11,8 @@ from django.db import transaction
 from django.db.models import F, ProtectedError
 
 from cr import errors
-from domain.problems import ROUND_FIELDS, matchups_for, seat_before_matchups_removed, validate_problem
+from domain.problems import (POSTURE_NAME_MAX, ROUND_FIELDS, matchups_for, seat_before_matchups_removed,
+                             validate_problem)
 from domain.round_rules import WARGAME_MATCHUPS
 from sandbox.crs import editable, refusals
 from training.content import bot_catalog, catalog
@@ -202,6 +203,8 @@ def posture_errors(given: Mapping, at: str) -> list[errors.FieldError]:
     found = []
     if not isinstance(given.get("name"), str) or not given["name"].strip():
         found.append(errors.FieldError(path=f"{at}name", code="required"))
+    elif len(given["name"]) > POSTURE_NAME_MAX:
+        found.append(errors.FieldError(path=f"{at}name", code="max_length", params={"max": POSTURE_NAME_MAX}))
     if not isinstance(given.get("suricata_rules", ""), str):
         found.append(errors.FieldError(path=f"{at}suricata_rules", code="not_a_text"))
     found += [errors.FieldError(path=f"{at}waf_files" + (f".{one['file']}" if one["file"] else ""), code="crs_refused",

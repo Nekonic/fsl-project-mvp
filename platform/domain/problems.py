@@ -12,6 +12,8 @@ STORED_STAMPS = ("id", "revision", "author", "updated")
 ROUND_FIELDS = ("posture", "time_limit_s", "bot_steps", "missions")
 ATTACK_SEATS = frozenset({Side.ATTACK, Side.BOTH})
 SEAT_OF_ONE_MATCHUP = {Matchup.ATK_VS_BOT.value: Side.ATTACK.value, Matchup.DEF_VS_BOT.value: Side.DEFENCE.value}
+TITLE_MAX = 200
+POSTURE_NAME_MAX = 100
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,8 @@ def _problem(problem: Mapping, catalog: Mapping[str, WargameCatalog], unchecked:
         errors.append(FieldError("problem.wargame", refused, allowed(catalog)))
     if not _text(problem.get("title")):
         errors.append(FieldError("problem.title", "required"))
+    elif len(problem["title"]) > TITLE_MAX:
+        errors.append(FieldError("problem.title", "max_length", (("max", TITLE_MAX),)))
     for name in ("summary", "body"):
         if name in problem and not isinstance(problem[name], str):
             errors.append(FieldError(f"problem.{name}", "not_a_text"))

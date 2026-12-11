@@ -32,6 +32,7 @@ TRIED_NAME = "tried"
 RULE_ACTIONS = ("alert", "pass", "drop", "reject", "rejectsrc", "rejectdst", "rejectboth")
 EXPECT_MAX = 200
 TOOL_MAX = 32
+WARGAME_NAME_MAX = WARGAME_LEAD_MAX = 200
 
 
 def text_errors(given: Mapping, name: str, at: str, required: bool = False,
@@ -56,8 +57,9 @@ def unknown(given: Mapping, known: Sequence[str], at: str) -> list[FieldError]:
 def wargame_errors(given: object) -> list[FieldError]:
     if not isinstance(given, Mapping):
         return [FieldError("wargame", "required" if given is None else "not_an_object")]
-    return (unknown(given, WARGAME_KEYS, "wargame.") + text_errors(given, "name", "wargame.", required=True)
-            + text_errors(given, "lead", "wargame.") + text_errors(given, "about", "wargame."))
+    return (unknown(given, WARGAME_KEYS, "wargame.")
+            + text_errors(given, "name", "wargame.", required=True, longest=WARGAME_NAME_MAX)
+            + text_errors(given, "lead", "wargame.", longest=WARGAME_LEAD_MAX) + text_errors(given, "about", "wargame."))
 
 
 def export_errors(given: object, ports: Sequence[int]) -> list[FieldError]:

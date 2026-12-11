@@ -1,5 +1,6 @@
 import pytest
 
+from domain.problems import POSTURE_NAME_MAX
 from testing import factories
 from tests.shape import refused
 
@@ -41,6 +42,17 @@ def test_a_posture_is_updated_in_place(made, as_staff):
 ])
 def test_a_wrong_posture_is_refused_by_path(source, as_staff, fields, path, code):
     refused(as_staff.post("/api/staff/postures/", factories.posture(**fields), format="json"), 400, code, path)
+
+
+def test_a_posture_name_longer_than_a_posture_keeps_is_refused_on_its_own_and_inside_a_problem(source, as_staff):
+    longest = "p" * POSTURE_NAME_MAX
+    inside = factories.round_problem()
+    inside["start_posture"]["name"] = longest + "p"
+
+    refused(as_staff.post("/api/staff/postures/", factories.posture(name=longest + "p"), format="json"), 400,
+            "max_length", "name")
+    refused(as_staff.post("/api/staff/problems/", inside, format="json"), 400, "max_length", "start_posture.name")
+    assert as_staff.post("/api/staff/postures/", factories.posture(name=longest), format="json").status_code == 201
 
 
 def test_two_postures_of_one_wargame_cannot_share_a_name(made, as_staff):

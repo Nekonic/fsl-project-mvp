@@ -4,6 +4,8 @@ from domain.wargames import (
     DOCUMENT_KEYS,
     EXPECT_MAX,
     TOOL_MAX,
+    WARGAME_LEAD_MAX,
+    WARGAME_NAME_MAX,
     aimed_at,
     benign_answered,
     benign_names,
@@ -223,6 +225,15 @@ def test_the_wargame_part_needs_a_name_and_takes_an_optional_lead_and_about():
         ("wargame.name", "required"), ("wargame.lead", "not_a_text")]
     assert [(error.path, error.code) for error in wargame_errors({"name": "Shop", "app": "x"})] == [
         ("wargame.app", "unknown_field")]
+
+
+def test_the_wargame_name_and_lead_fit_what_a_wargame_keeps():
+    def named(**given):
+        return [(error.path, error.code, error.params) for error in wargame_errors({"name": "Shop", **given})]
+
+    assert named(name="S" * WARGAME_NAME_MAX, lead="L" * WARGAME_LEAD_MAX) == []
+    assert named(name="S" * (WARGAME_NAME_MAX + 1)) == [("wargame.name", "max_length", (("max", WARGAME_NAME_MAX),))]
+    assert named(lead="L" * (WARGAME_LEAD_MAX + 1)) == [("wargame.lead", "max_length", (("max", WARGAME_LEAD_MAX),))]
 
 
 def test_an_export_holds_the_wargame_part_and_the_document():
