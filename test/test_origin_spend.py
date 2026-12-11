@@ -8,8 +8,6 @@ import pytest
 import plays
 from range import ATTACKER, run
 
-WAF = "waf"
-DENY_FILE = "/etc/nginx/conf.d/acceptance-deny.conf"
 SETUP = plays.Setup(wargame="w1", title="Acceptance origin spend board")
 MOST_SENDS = 60
 HELD_FOR_S = 240
@@ -59,9 +57,8 @@ def connection_log(allocation: int, log: str) -> list[tuple[float, str]]:
 
 
 def denied_at_the_waf(played: plays.Played, ip: str) -> None:
-    loaded = f"printf 'deny %s;\\n' {shlex.quote(ip)} > {DENY_FILE} && nginx -t && systemctl reload nginx"
-    written = run(WAF, ["sh", "-c", loaded], allocation=played.allocation)
-    assert written.ok, f"the defender's deny rule did not load on the WAF: {written.stderr}"
+    denied = plays.tune_waf(played, plays.appended(played, plays.SITE_CONF, f"deny {ip};\n"))
+    assert denied.ok, f"the defender's deny rule did not load on the WAF: {denied.text}"
 
 
 def spend_the_first_origin(played: plays.Played) -> tuple[dict, list[plays.Answer]]:

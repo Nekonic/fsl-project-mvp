@@ -13,6 +13,7 @@ SHARED_ROUNDS = TEST / "shared_rounds.py"
 CRITERIA = TEST / "test_acceptance.py"
 RULE_CHANGES = TEST / "test_rule_changes.py"
 RULE_TEST_ISOLATION = TEST / "test_rule_test_isolation.py"
+ORIGIN_SPEND = TEST / "test_origin_spend.py"
 
 
 def executed(spec, monkeypatch):
@@ -279,3 +280,22 @@ def test_rule_test_isolation_holds_when_only_the_live_case_alerted(monkeypatch, 
     isolation = loaded(monkeypatch, RULE_TEST_ISOLATION)
 
     isolation.test_a_rule_test_adds_no_detection_to_the_round(isolation_round())
+
+
+def test_origin_spend_denies_the_first_origin_in_the_waf_files_through_the_defence_terminal(monkeypatch, driver):
+    plays = driver.plays
+    spend = loaded(monkeypatch, ORIGIN_SPEND)
+    ip, tuned, ran = "203.0.113.9", [], []
+    monkeypatch.setattr(plays, "attack_seen", lambda played: {"remaining": {"origin": {"ip": ip}}})
+    monkeypatch.setattr(plays, "waf_files", lambda played: {plays.SITE_CONF: "set $site 1;\n", plays.HTTP_CONF: ""})
+    monkeypatch.setattr(plays, "tune_waf", lambda played, files: tuned.append(files) or plays.Reloaded(
+        {"ok": True}, {"version": 2}))
+    monkeypatch.setattr(plays, "send", lambda played, method, path: plays.Answer(
+        200, {"status": 403, "remaining": {"spent": [ip]}}))
+    monkeypatch.setattr(spend, "run", lambda *given, **named: ran.append(given) or SimpleNamespace(ok=True, stderr=""))
+
+    first, _ = spend.spend_the_first_origin(plays.Played(allocation=1, round=7, wargame="w1", attack=None))
+
+    assert first["ip"] == ip
+    assert ran == [], f"the deny was written and nginx reloaded as root, outside the defence terminal: {ran}"
+    assert tuned == [{plays.SITE_CONF: f"set $site 1;\ndeny {ip};\n"}], tuned
