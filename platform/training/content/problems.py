@@ -76,14 +76,6 @@ def wargame_objectives(wargame_id: str) -> list[dict[str, str]]:
     return [{"key": tier.key, "name": tier.name} for tier in read_wargame(wargame_id).objectives]
 
 
-def titled(rows, titles: Mapping[str, str]) -> list[dict]:
-    return [{**row, "title": titles.get(row["case"], row["case"])} for row in rows]
-
-
-def with_expect(rows, expects: Mapping[str, str | None]) -> list[dict]:
-    return [{**row, "expect": expects.get(row["case"])} for row in rows]
-
-
 def probes_of(snapshot: Mapping[str, Any]) -> tuple[Path, dict[str, Any]]:
     wargame = snapshot.get("wargame") or {}
     folder = stored_wargames.probes_folder(str(wargame.get("id")), int(wargame.get("version") or 0))
@@ -226,15 +218,9 @@ def validated(doc: object) -> None:
         raise errors.Invalid(errors=tuple(found))
 
 
-def revision_given(base_revision: object) -> int:
-    if type(base_revision) is not int:
-        raise errors.Invalid(code="required", path="base_revision")
-    return base_revision
-
-
 def save_document(doc: Mapping, base_revision: object = None, *, problem_id: int | None = None, author=None) -> Problem:
     doc = {key: value for key, value in doc.items() if key != "base_revision"} if isinstance(doc, Mapping) else doc
-    expected = revision_given(base_revision) if problem_id is not None else None
+    expected = stored_wargames.revision_given(base_revision) if problem_id is not None else None
     validated(doc)
     with transaction.atomic():
         stored_wargames.held_until_commit(doc["problem"]["wargame"], "problem.wargame")
@@ -331,10 +317,6 @@ def missions_part(declared: catalog.Wargame, setup: RoundSetup | None) -> list[d
     if setup is not None and setup.missions is not None:
         return list(setup.missions)
     return [dict(step) for step in declared.missions]
-
-
-def default_missions(wargame_id: str) -> list[dict[str, Any]]:
-    return [dict(step) for step in read_wargame(wargame_id).missions]
 
 
 def declared_round_part(declared: catalog.Wargame) -> dict[str, Any]:
