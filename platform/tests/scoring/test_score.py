@@ -9,6 +9,7 @@ from scoring import score as service
 from scoring.models import ObjectiveLoss
 from tests import rounds
 from tests.scoring.targets import TRUTH
+from training.models import Round
 
 pytestmark = pytest.mark.django_db
 
@@ -261,3 +262,18 @@ def test_a_penalty_loss_and_a_loss_kept_before_its_fall_time_was_recorded_show_n
 
     assert {one["key"]: (one["fell_at"], one["timed_by"]) for one in lost} == {
         "board-auth-user-admin": (None, None), "board-auth-user-full": (None, None)}
+
+
+def test_a_defender_failed_round_s_score_lists_its_penalty_losses_and_a_loss_that_fell_as_it_ended(board_target):
+    found = rounds.opened(rounds.problem(objectives=["board-auth-user-admin", "board-auth-user-full"]),
+                          phase="ended", started=AT - timedelta(minutes=30), ended=AT)
+    Round.objects.filter(pk=found.pk).update(end_reason="defender_failed")
+    baselines.take_baseline(found, board_target)
+    losses.submit_loot(found, {"admin": TRUTH["admin"]}, at=AT)
+    losses.penalise_kept(found, found.ended)
+
+    scored = service.score(found, [], [])
+
+    assert [(one.key, one.penalty, one.detected, one.responded) for one in scored.lost] == [
+        ("board-auth-user-admin", False, False, False), ("board-auth-user-full", True, False, False)]
+    assert scored.kept == ()
